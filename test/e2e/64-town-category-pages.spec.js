@@ -367,7 +367,7 @@ test.describe("town category pages", () => {
     expect(without.painted / Math.max(1, without.inView)).toBeLessThan(0.1);
   });
 
-  test("the town's edge is dimmed outside its border while the town shows, and a free pan removes the dim until the recentre button brings it back", async ({ page }) => {
+  test("the town's edge is dimmed outside its border while the town shows, and a drag on the map removes the dim until the drag lets go", async ({ page }) => {
     await openLive(page, PUBS);
     await settleMapIconsAndDraw(page);
     // Mean brightness of the map just outside the town's border and just inside it, read from the canvas where the sheet does not cover it.
@@ -407,10 +407,15 @@ test.describe("town category pages", () => {
     expect(dimmed.insideCount).toBeGreaterThan(4);
     // The dim darkens everything outside the border, so the outside reads darker than the town itself.
     expect(dimmed.outside).toBeLessThan(dimmed.inside * 0.9);
-    // Panning the map away fades the edge away with the Nearby ring, and the recentre button brings it back.
-    await page.evaluate(() => { state.freePan = true; fadeWalkingRingTo(0); draw(); });
+    // Dragging the map fades the edge away, as it does on Nearby, and it comes back once the drag lets go.
+    const box = await page.evaluate(() => { const r = els.canvas.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; });
+    const startX = box.x + box.width * 0.2;
+    const startY = box.y + box.height * 0.25;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX + 60, startY + 25, { steps: 8 });
     await expect.poll(async () => (await brightness()).outside).toBeGreaterThan(dimmed.outside * 1.05);
-    await page.evaluate(() => { state.freePan = false; fadeWalkingRingTo(1); draw(); });
+    await page.mouse.up();
     await expect.poll(async () => (await brightness()).outside).toBeLessThan(dimmed.outside * 1.02);
   });
 

@@ -3039,8 +3039,12 @@ function townEdgeDimWanted() {
   return !hasRealSelection();
 }
 
+// While the reader drags or pinches the town map the edge wash steps back, as the Nearby ring does in a free pan. A town
+// map never enters free pan (freePanEligible is for the Nearby screen), so it follows the gesture itself and fades back in
+// once the gesture lets go.
 function townEdgeOpacity(now = performance.now()) {
-  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() ? 1 : 0, now);
+  const moving = Boolean(state.dragging || state.freePanPinch);
+  return easedRingOpacity(_townEdgeFade, townEdgeDimWanted() && !moving ? 1 : 0, now);
 }
 
 function drawTownEdgeDimming(ctx) {
