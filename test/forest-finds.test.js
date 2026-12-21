@@ -1267,7 +1267,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/tree-leaf-icons.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -3872,6 +3872,23 @@ test("treeSpeciesIconHtml returns leaf icon for known species", () => {
   assertShowsImage(fn("Common Beech", "Fagus sylvatica"), "trees/beach.png");
   assertShowsImage(fn("Hornbeam", "Carpinus betulus"), "trees/hornbeam.png");
   assert.equal(fn("Unknown species", ""), "");
+});
+
+test("trees show their own species leaf, and an unmapped species keeps the generic tree icon", () => {
+  const { treeSpeciesIconPath: path } = app;
+  assert.equal(path("Silver Birch", "Betula pendula"), "data/icons/trees/silver-birch.png", "a Leytonstone birch shows the birch leaf");
+  assert.equal(path("", "Betula pendula"), "data/icons/trees/silver-birch.png", "the Latin name alone is enough");
+  assert.equal(path("Wild Cherry", "Prunus avium"), "data/icons/trees/wild-cherry.png");
+  assert.equal(path("Cherry Plum", "Prunus cerasifera"), "data/icons/trees/wild-cherry.png");
+  assert.equal(path("London Plane", "Platanus x hispanica"), "data/icons/trees/london-plane.png");
+  assert.equal(path("Ashleaf Maple", "Acer negundo"), "data/icons/trees/ashleaf-maple.png", "an ashleaf maple is not an ash");
+  assert.equal(path("Small-leaved Lime", "Tilia cordata"), "data/icons/trees/small-leaved-lime.png");
+  assert.equal(path("Italian Alder", "Alnus cordata"), "data/icons/trees/italian-alder.png");
+  assert.equal(path("English Oak", "Quercus robur"), app.ICON_PATHS["tree-english-oak"], "the oak keeps its existing icon");
+  assert.equal(path("Mountain Ash", "Sorbus aucuparia"), app.ICON_PATHS["tree-ash"], "existing species still match first");
+  assert.equal(path("Blackthorn", "Prunus spinosa"), null, "no leaf yet, so the caller shows the generic tree");
+  assert.equal(app.treeSpeciesIconHtml("Blackthorn", "Prunus spinosa"), "");
+  assertShowsImage(app.treeSpeciesIconHtml("Silver Birch", "Betula pendula"), "trees/silver-birch.png");
 });
 
 test("list and rail icons load lazily at a fixed size, and the header icon loads at once", () => {
@@ -28853,8 +28870,10 @@ test("town trees: a tree with a species is titled by the umbrella name veteran t
   assert.equal(app.treeSpeciesIconPath(oak.commonName, oak.latinName), app.ICON_PATHS["tree-english-oak"]);
   assert.equal(plane.name, "London Plane");
   assert.match(plane.description, /Latin name: Platanus hispanica/);
-  assert.equal(app.placeIconSlug(plane), "tree", "a species with no leaf artwork keeps the generic tree");
-  assert.equal(app.placeIconSlug(ashleaf), "tree", "Ashleaf Maple is not an ash");
+  assert.equal(app.placeIconSlug(plane), "tree-london-plane", "a London Plane has its own leaf");
+  assert.equal(app.placeIconSlug(ashleaf), "tree-ashleaf-maple", "Ashleaf Maple is not an ash");
+  const [blackthorn] = app.normalizeTownTrees({ trees: [{ id: "osm:leytonstone:15", source: "osm", town: "leytonstone", lat: 51.567, lon: 0.005, commonName: "Blackthorn", latinName: "Prunus spinosa" }] });
+  assert.equal(app.placeIconSlug(blackthorn), "tree", "a species with no leaf artwork keeps the generic tree");
   assert.equal(bare.name, "Town tree");
 });
 

@@ -50,6 +50,7 @@ const APP_SHELL = [
   "./js/theme.js",
   "./js/native.js",
   "./js/shared.js",
+  "./js/tree-leaf-icons.js",
   "./js/categories.js",
   "./js/app-cache-version.js",
   "./js/data-cache-version.js",

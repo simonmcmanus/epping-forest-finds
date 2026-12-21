@@ -1961,7 +1961,8 @@
       "height": 256,
       "usedIn": [
         "index.html",
-        "js/categories.js"
+        "js/categories.js",
+        "js/router.js"
       ]
     },
     {
@@ -3293,6 +3294,17 @@
       ]
     },
     {
+      "id": "data/icons/trees/alder.png",
+      "kind": "icon",
+      "name": "alder",
+      "group": "trees",
+      "file": "data/icons/trees/alder.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/trees/ash.png",
       "kind": "icon",
       "name": "tree-ash",
@@ -3307,6 +3319,17 @@
         "js/categories.js",
         "js/icon-motion.js"
       ]
+    },
+    {
+      "id": "data/icons/trees/ashleaf-maple.png",
+      "kind": "icon",
+      "name": "ashleaf-maple",
+      "group": "trees",
+      "file": "data/icons/trees/ashleaf-maple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
     },
     {
       "id": "data/icons/trees/beach.png",
@@ -3325,6 +3348,94 @@
       ]
     },
     {
+      "id": "data/icons/trees/bird-cherry.png",
+      "kind": "icon",
+      "name": "bird-cherry",
+      "group": "trees",
+      "file": "data/icons/trees/bird-cherry.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/common-whitebeam.png",
+      "kind": "icon",
+      "name": "common-whitebeam",
+      "group": "trees",
+      "file": "data/icons/trees/common-whitebeam.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/crab-apple.png",
+      "kind": "icon",
+      "name": "crab-apple",
+      "group": "trees",
+      "file": "data/icons/trees/crab-apple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/downy-birch.png",
+      "kind": "icon",
+      "name": "downy-birch",
+      "group": "trees",
+      "file": "data/icons/trees/downy-birch.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/false-acacia.png",
+      "kind": "icon",
+      "name": "false-acacia",
+      "group": "trees",
+      "file": "data/icons/trees/false-acacia.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/field-maple.png",
+      "kind": "icon",
+      "name": "field-maple",
+      "group": "trees",
+      "file": "data/icons/trees/field-maple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/hawthorn.png",
+      "kind": "icon",
+      "name": "hawthorn",
+      "group": "trees",
+      "file": "data/icons/trees/hawthorn.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/himalayan-birch.png",
+      "kind": "icon",
+      "name": "himalayan-birch",
+      "group": "trees",
+      "file": "data/icons/trees/himalayan-birch.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/trees/holly.png",
       "kind": "icon",
       "name": "tree-holly",
@@ -3339,6 +3450,17 @@
         "js/categories.js",
         "js/icon-motion.js"
       ]
+    },
+    {
+      "id": "data/icons/trees/honey-locust.png",
+      "kind": "icon",
+      "name": "honey-locust",
+      "group": "trees",
+      "file": "data/icons/trees/honey-locust.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
     },
     {
       "id": "data/icons/trees/hornbeam.png",
@@ -3357,6 +3479,50 @@
       ]
     },
     {
+      "id": "data/icons/trees/horse-chestnut.png",
+      "kind": "icon",
+      "name": "horse-chestnut",
+      "group": "trees",
+      "file": "data/icons/trees/horse-chestnut.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/italian-alder.png",
+      "kind": "icon",
+      "name": "italian-alder",
+      "group": "trees",
+      "file": "data/icons/trees/italian-alder.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/juneberry.png",
+      "kind": "icon",
+      "name": "juneberry",
+      "group": "trees",
+      "file": "data/icons/trees/juneberry.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/lime.png",
+      "kind": "icon",
+      "name": "lime",
+      "group": "trees",
+      "file": "data/icons/trees/lime.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/trees/logo.png",
       "kind": "icon",
       "name": "logo",
@@ -3373,6 +3539,28 @@
       ]
     },
     {
+      "id": "data/icons/trees/london-plane.png",
+      "kind": "icon",
+      "name": "london-plane",
+      "group": "trees",
+      "file": "data/icons/trees/london-plane.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/norway-maple.png",
+      "kind": "icon",
+      "name": "norway-maple",
+      "group": "trees",
+      "file": "data/icons/trees/norway-maple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
       "id": "data/icons/trees/oak.png",
       "kind": "icon",
       "name": "tree-english-oak",
@@ -3387,6 +3575,171 @@
         "js/categories.js",
         "js/icon-motion.js"
       ]
+    },
+    {
+      "id": "data/icons/trees/paper-birch.png",
+      "kind": "icon",
+      "name": "paper-birch",
+      "group": "trees",
+      "file": "data/icons/trees/paper-birch.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/pear.png",
+      "kind": "icon",
+      "name": "pear",
+      "group": "trees",
+      "file": "data/icons/trees/pear.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/pride-of-india.png",
+      "kind": "icon",
+      "name": "pride-of-india",
+      "group": "trees",
+      "file": "data/icons/trees/pride-of-india.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/rowan.png",
+      "kind": "icon",
+      "name": "rowan",
+      "group": "trees",
+      "file": "data/icons/trees/rowan.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/silver-birch.png",
+      "kind": "icon",
+      "name": "silver-birch",
+      "group": "trees",
+      "file": "data/icons/trees/silver-birch.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/silver-maple.png",
+      "kind": "icon",
+      "name": "silver-maple",
+      "group": "trees",
+      "file": "data/icons/trees/silver-maple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/small-leaved-lime.png",
+      "kind": "icon",
+      "name": "small-leaved-lime",
+      "group": "trees",
+      "file": "data/icons/trees/small-leaved-lime.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/sugar-maple.png",
+      "kind": "icon",
+      "name": "sugar-maple",
+      "group": "trees",
+      "file": "data/icons/trees/sugar-maple.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/swedish-whitebeam.png",
+      "kind": "icon",
+      "name": "swedish-whitebeam",
+      "group": "trees",
+      "file": "data/icons/trees/swedish-whitebeam.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/sweet-gum.png",
+      "kind": "icon",
+      "name": "sweet-gum",
+      "group": "trees",
+      "file": "data/icons/trees/sweet-gum.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/sycamore.png",
+      "kind": "icon",
+      "name": "sycamore",
+      "group": "trees",
+      "file": "data/icons/trees/sycamore.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/tree-of-heaven.png",
+      "kind": "icon",
+      "name": "tree-of-heaven",
+      "group": "trees",
+      "file": "data/icons/trees/tree-of-heaven.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/turkish-hazel.png",
+      "kind": "icon",
+      "name": "turkish-hazel",
+      "group": "trees",
+      "file": "data/icons/trees/turkish-hazel.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/wild-cherry-double-gean.png",
+      "kind": "icon",
+      "name": "wild-cherry-double-gean",
+      "group": "trees",
+      "file": "data/icons/trees/wild-cherry-double-gean.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
+    },
+    {
+      "id": "data/icons/trees/wild-cherry.png",
+      "kind": "icon",
+      "name": "wild-cherry",
+      "group": "trees",
+      "file": "data/icons/trees/wild-cherry.png",
+      "slugs": [],
+      "width": 256,
+      "height": 256,
+      "usedIn": []
     },
     {
       "id": "data/icons/trees/wild.png",
@@ -5161,9 +5514,7 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": [
-        "js/inspector.js"
-      ]
+      "usedIn": []
     },
     {
       "id": "data/icons/walking.png",
@@ -5177,7 +5528,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/app.js",
         "js/inspector.js"
       ]
     },
@@ -5192,9 +5542,7 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": [
-        "js/towns.js"
-      ]
+      "usedIn": []
     },
     {
       "id": "data/icons/walks-waymarked.png",
@@ -5209,7 +5557,8 @@
       "height": 256,
       "usedIn": [
         "js/app.js",
-        "js/categories.js"
+        "js/categories.js",
+        "js/towns.js"
       ]
     },
     {

@@ -454,6 +454,8 @@ const ICON_PATHS = {
   "tree-hornbeam": "data/icons/trees/hornbeam.png",
   "tree-english-oak": "data/icons/trees/oak.png",
   "tree-wild-service": "data/icons/trees/wild.png",
+  // More species leaves: js/tree-leaf-icons.js (loaded first). Not precached; they load on demand.
+  ...(typeof TREE_LEAF_ICON_PATHS !== "undefined" ? TREE_LEAF_ICON_PATHS : {}),
 };
 
 // Matches a tree's common/latin name text to a leaf icon slug.
@@ -464,6 +466,8 @@ const TREE_SPECIES_ICON_TOKENS = [
   { tokens: ["holly", "ilex"], icon: "tree-holly" },
   { tokens: ["ash", "fraxinus"], icon: "tree-ash" },
   { tokens: ["wild service", "sorbus torminalis"], icon: "tree-wild-service" },
+  // The rest of the leaf set, in js/tree-leaf-icons.js. The six above stay first so they still match first.
+  ...(typeof TREE_LEAF_ICON_ENTRIES !== "undefined" ? TREE_LEAF_ICON_ENTRIES : []),
 ];
 
 // The umbrella name the app uses for veteran trees of each genus (the leaf-icon species above), so a
