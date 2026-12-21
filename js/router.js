@@ -605,6 +605,7 @@ function applyRouteFromUrlNow() {
     return applyRoute(raw, false);
   } finally {
     routePassSlideSeq = outerSlideSeq;
+    state.railCloseCardOnArrival = false;
   }
 }
 

@@ -1452,6 +1452,8 @@ function setupInspectorHandlers() {
       navigateInApp("/places/", "back");
       return;
     }
+    // On a phone the open category panel would cover the list the reader is coming back to, so the arrival closes it.
+    if (isBottomSheetLayout() && canGoBackInApp()) state.railCloseCardOnArrival = true;
     navigateBack();
   });
 
@@ -2487,6 +2489,29 @@ function cancelNearbyAnchorBarExit(bar) {
   bar._leaveHandler = null;
   bar._leaveTimer = null;
   if (bar.classList) bar.classList.remove("is-leaving");
+}
+
+// The one-off notice after ?nuke=true could not refresh the app (nuke.html leaves "nuke-refresh-failed"
+// in sessionStorage). It is read once and removed, so a reload never repeats it; it goes after a few
+// seconds, on a tap or on Escape.
+function showRefreshNotice() {
+  const notice = els.refreshNotice;
+  let failed = false;
+  try {
+    failed = sessionStorage.getItem("nuke-refresh-failed") === "1";
+    sessionStorage.removeItem("nuke-refresh-failed");
+  } catch {}
+  if (!notice || !failed) return;
+  const onKey = (event) => { if (event.key === "Escape") dismiss(); };
+  const dismiss = () => {
+    clearTimeout(notice._dismissTimer);
+    document.removeEventListener("keydown", onKey);
+    hideNearbyAnchorBar(notice);
+  };
+  notice.addEventListener("click", dismiss, { once: true });
+  document.addEventListener("keydown", onKey);
+  notice.hidden = false;
+  notice._dismissTimer = setTimeout(dismiss, 6000);
 }
 
 // Shows/hides #nearbyAnchorBar, the way back from a browsed spot. It lives in the inspector

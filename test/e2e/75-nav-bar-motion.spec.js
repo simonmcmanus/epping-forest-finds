@@ -197,3 +197,35 @@ test.describe("Bottom nav bar inactive ink", () => {
     });
   }
 });
+
+test.describe("Selected nav tab in light mode", () => {
+  async function selectedTabContrast(page) {
+    return page.evaluate(() => {
+      const parse = (css) => (css.match(/[\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => [r, g, b].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; })
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+      const over = (rgba, behind) => { const a = rgba.length > 3 ? rgba[3] : 1; return [0, 1, 2].map((i) => rgba[i] * a + behind[i] * (1 - a)); };
+      const white = [255, 255, 255];
+      const bar = over(parse(getComputedStyle(document.querySelector(".inspector-actions")).backgroundColor), white);
+      const fill = over(parse(getComputedStyle(document.querySelector(".nav-highlight")).backgroundColor), bar);
+      const [hi, lo] = [lum(fill), lum(bar)].sort((a, b) => b - a);
+      return (hi + 0.05) / (lo + 0.05);
+    });
+  }
+
+  test("the selected tab's fill is at least 3:1 against the nav bar", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await setup(page, "/nearby");
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+    expect(await selectedTabContrast(page)).toBeGreaterThanOrEqual(3);
+  });
+
+  test("snapshot: selected nav tab, light mode", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await setup(page, "/nearby");
+    await page.click("#settingsToggle");
+    await expect(page.locator("#settingsToggle")).toHaveClass(/screen-active/);
+    await expect(page.locator(".inspector-actions")).toHaveScreenshot("nav-selected-tab-light.png");
+  });
+});

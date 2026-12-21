@@ -945,7 +945,7 @@ test.describe("?nuke=true URL parameter", () => {
         const serviceWorker = navigator.serviceWorker;
         const controller = { postMessage: (message) => {
           record(`message:${message.type}`);
-          if (message.type === "SYNC_DATA") {
+          if (message.type === "SYNC_DATA" && !window.__nukeSyncSilent) {
             setTimeout(() => serviceWorker.dispatchEvent(new MessageEvent("message", {
               data: { type: "DATA_SYNC_COMPLETE", requestId: message.requestId, ok: !window.__nukeSyncFails, changed: 0, failed: 0 },
             })), 0);
@@ -993,6 +993,62 @@ test.describe("?nuke=true URL parameter", () => {
     expect(log.filter((entry) => entry.startsWith("deleted:") || entry === "unregistered")).toEqual([]);
     expect(new URL(page.url()).pathname).toBe("/nearby");
     expect(new URL(page.url()).searchParams.get("show")).toBe("trees");
+  });
+
+  const REFRESH_NOTICE = "We couldn't update the app just now, so you're still on the version you had. Try again when you have a better connection.";
+
+  test("tells the reader the app was not updated when the data download times out, then clears on a reload", async ({ page }) => {
+    // The worker never answers, so only the 20 second timeout can end the wait; the fake clock
+    // jumps it rather than the test sleeping.
+    await page.addInitScript(() => { window.__nukeSyncSilent = true; });
+    await page.clock.install();
+    await page.goto("/nearby?nuke=true");
+    await page.waitForFunction(() => JSON.parse(sessionStorage.getItem("refresh-log") || "[]").includes("message:SYNC_DATA"));
+    await page.clock.fastForward(20_000);
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveText(REFRESH_NOTICE);
+    expect(new URL(page.url()).pathname).toBe("/nearby");
+    await notice.click();
+    await expect(notice).toBeHidden();
+    await page.reload();
+    await expect(page.locator("#settingsToggle")).toBeVisible();
+    await expect(notice).toBeHidden();
+  });
+
+  test("says nothing about the update when the refresh succeeded", async ({ page }) => {
+    await setup(page, "/nearby?nuke=true");
+    // setup() resolves only once boot has finished, which is when the notice would have been shown.
+    expect(new URL(page.url()).searchParams.has("nuke")).toBe(false);
+    await expect(page.locator("#refreshNotice")).toBeHidden();
+  });
+
+  test("the app not updated notice can be dismissed with Escape", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    // A fake clock keeps the six second auto dismiss from hiding the notice before Escape does.
+    await page.clock.install();
+    await page.goto("/nearby?nuke=true");
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    await expect(notice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(notice).toBeHidden();
+  });
+
+  test("snapshot: app not updated notice", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    await page.clock.install();
+    await page.goto("/nearby?nuke=true");
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await waitForUiToSettle(page);
+    // Freeze the clock so the few-second auto dismiss cannot fire mid-capture.
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 50);
+    await expect(notice).toBeVisible();
+    await expect(page).toHaveScreenshot("app-not-updated-notice.png", { fullPage: false });
   });
 
   test("forgets stored data and cookies so the next visit is a brand-new user", async ({ page }) => {
