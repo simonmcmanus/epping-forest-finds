@@ -32,24 +32,64 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    # Decides whether a run changes anything the suite tests. Root *.md, docs/, plans/ and
+    # reviews/ changes are docs-only (spec/ stays in: tests read it). Scope reports code=false and the heavy jobs keep their check
+    # names but skip their test steps. Required checks need a success (a skipped job counts as
+    # missing in scripts/ready-gate.js), so the jobs still run, just without the test steps.
+    name: CI scope
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Decide whether the change touches code
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            # Three dots: changes on this branch only, not what landed on main since it branched.
+            if files=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && [ -n "$files" ]; then
+              if [ -z "$(printf '%s\n' "$files" | grep -Ev '^(docs|plans|reviews)/|^[^/]+\.md$' || true)" ]; then
+                code=false
+              fi
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changes: $code"
+
   unit:
     name: Unit tests
+    needs: scope
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - uses: actions/setup-python@v5
+        if: needs.scope.outputs.code == 'true'
         with:
           python-version: "3.x"
       - run: npm ci
+        if: needs.scope.outputs.code == 'true'
       # Runs both the JS suites and the scripts/test_*.py suite (report
       # rendering, the OSM/cow-boundary diff logic, etc.) -- see
       # package.json's "test" script.
       - run: npm test
+        if: needs.scope.outputs.code == 'true'
 
   e2e:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -77,6 +117,7 @@ jobs:
     # dependency on cdn.playwright.dev/the apt mirrors that added nothing but risk. Bump this
     # tag only in lockstep with the @playwright/test version in package.json.
     name: E2E tests (${{ matrix.project }}, shard ${{ matrix.shard }})
+    needs: scope
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
@@ -88,13 +129,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: needs.scope.outputs.code == 'true'
       - name: Build pages before browser tests
+        if: needs.scope.outputs.code == 'true'
         run: npm run build
       - name: Run E2E tests
+        if: needs.scope.outputs.code == 'true'
         # This is mainly a phone app, so desktop skips the specs the mobile project already runs
         # (see its testMatch in playwright.config.js) and keeps only what mobile never covers.
         # Desktop snapshots are unaffected: the visual-snapshots job still runs every spec.
@@ -149,6 +194,7 @@ jobs:
     # below joins them back into the one "Visual snapshots (desktop + mobile)" check and the one
     # `playwright-visual-candidates` artifact that the ready gate and the publisher read.
     name: Visual snapshots (${{ matrix.project }})
+    needs: scope
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -164,6 +210,7 @@ jobs:
           # Two commits so HEAD^1 (the base side of the PR merge ref) is available below.
           fetch-depth: 2
       - name: Trust the checked-out workspace for Git
+        if: needs.scope.outputs.code == 'true'
         # The reporter reads tracked baselines on every event, including main pushes.
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Show which changed files can move pixels
@@ -182,13 +229,17 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: needs.scope.outputs.code == 'true'
       - name: Build pages before visual tests
+        if: needs.scope.outputs.code == 'true'
         run: npm run build
       - name: Run visual snapshot tests (${{ matrix.project }})
+        if: needs.scope.outputs.code == 'true'
         id: visual
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}.json

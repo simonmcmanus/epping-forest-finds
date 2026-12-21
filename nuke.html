@@ -9,35 +9,45 @@
   <p>Refreshing the app cache…</p>
   <script>
     (async () => {
-      // Forget the visitor: local/session storage, cookies and IndexedDB, so the next load is
-      // indistinguishable from a brand-new user (onboarding, consent and settings all reset).
-      try { localStorage.clear(); } catch {}
-      try { sessionStorage.clear(); } catch {}
-      try {
-        for (const cookie of document.cookie.split(";")) {
-          const name = cookie.split("=")[0].trim();
-          if (!name) continue;
-          const parts = location.hostname.split(".");
-          const domains = [undefined];
-          for (let i = 0; i < parts.length - 1; i++) domains.push("." + parts.slice(i).join("."));
-          for (const domain of domains) {
-            document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/` +
-              (domain ? `; domain=${domain}` : "");
+      // ?nuke=all only: the full reset. The default (?nuke=true) refreshes app code and never
+      // touches the visitor's storage, cookies or IndexedDB.
+      const fullWipe = new URL(window.location.href).searchParams.get("nuke") === "all";
+      if (fullWipe) {
+        // Forget the visitor: local/session storage, cookies and IndexedDB, so the next load is
+        // indistinguishable from a brand-new user (onboarding, consent and settings all reset).
+        try { localStorage.clear(); } catch {}
+        try { sessionStorage.clear(); } catch {}
+        try {
+          for (const cookie of document.cookie.split(";")) {
+            const name = cookie.split("=")[0].trim();
+            if (!name) continue;
+            const parts = location.hostname.split(".");
+            const domains = [undefined];
+            for (let i = 0; i < parts.length - 1; i++) domains.push("." + parts.slice(i).join("."));
+            for (const domain of domains) {
+              document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/` +
+                (domain ? `; domain=${domain}` : "");
+            }
           }
-        }
-      } catch {}
-      try {
-        if (indexedDB.databases) {
-          const dbs = await indexedDB.databases();
-          await Promise.all(dbs.filter((db) => db.name).map((db) => new Promise((resolve) => {
-            const req = indexedDB.deleteDatabase(db.name);
-            req.onsuccess = req.onerror = req.onblocked = () => resolve();
-          })));
-        }
-      } catch {}
+        } catch {}
+        try {
+          if (indexedDB.databases) {
+            const dbs = await indexedDB.databases();
+            await Promise.all(dbs.filter((db) => db.name).map((db) => new Promise((resolve) => {
+              const req = indexedDB.deleteDatabase(db.name);
+              req.onsuccess = req.onerror = req.onblocked = () => resolve();
+            })));
+          }
+        } catch {}
+      }
 
       // Remove the worker registrations and the app's own caches (never another app's), which
-      // is what makes a stale app shell go away. Same end state as Settings > Refresh both.
+      // is what makes a stale app shell go away.
+      // Safe-to-delete rule (see sw.js): the app shell is `forest-finds-app-*` and the generated
+      // page cache `forest-finds-pages-*`; both are rebuilt by the next worker install. The data
+      // cache (`forest-finds-data-*`, ~34 MB of place datasets) and the community overlay cache
+      // (`forest-finds-community-*`) are content, not code, so the default refresh keeps them and
+      // the next load does not re-download them. Only ?nuke=all removes every `forest-finds-*` cache.
       const clearCachedApp = async () => {
         try {
           if ("serviceWorker" in navigator) {
@@ -53,7 +63,9 @@
             const names = await caches.keys();
             await Promise.all(
               names
-                .filter((name) => name.startsWith("forest-finds-"))
+                .filter((name) => fullWipe
+                  ? name.startsWith("forest-finds-")
+                  : /^forest-finds-(dev-)?(app|pages)-/.test(name))
                 .map((name) => caches.delete(name))
             );
           }
@@ -62,7 +74,7 @@
         }
       };
 
-      // A controlled page already has the current worker available to do the safe, transactional
+      // (?nuke=all only.) A controlled page already has the current worker available to do the safe, transactional
       // data download. Ask it first and wait for the result (the request id lets this page match
       // the reply and redirect only afterwards, so the normal app boot cannot race the refresh).
       // The cached app and worker are removed only when that download completed in full
@@ -72,7 +84,11 @@
       // this is the only value in it) and shows a notice after the redirect.
       let refreshFailed = false;
       const controller = "serviceWorker" in navigator ? navigator.serviceWorker.controller : null;
-      if (controller) {
+      if (!fullWipe) {
+        // Light refresh: no data download to wait for, so this is quick and cannot fail on a slow
+        // connection. The reader's data cache stays, so nothing large is fetched again.
+        await clearCachedApp();
+      } else if (controller) {
         const synced = await new Promise((resolve) => {
           const requestId = `nuke-${Date.now()}-${Math.random().toString(36).slice(2)}`;
           let timer;
