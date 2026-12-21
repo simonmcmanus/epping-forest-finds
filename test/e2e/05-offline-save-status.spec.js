@@ -185,7 +185,9 @@ test.describe("Saved for offline: first-time toast", () => {
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     const toast = page.locator("#offlineSavedBanner");
     await expect(toast).toBeVisible();
-    await page.clock.runFor(9000);
+    await page.clock.runFor(7000);
+    await expect(toast).toBeVisible();
+    await page.clock.runFor(2000);
     await expect(toast).toHaveCount(0);
   });
 
@@ -208,6 +210,8 @@ test.describe("Saved for offline: first-time toast", () => {
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     await expect(page.locator("#offlineSavedBanner")).toBeVisible();
     await expect(page.locator("#offlineSavedBanner")).toContainText("The map now works without signal.");
+    // Freeze the fake clock so the 8 s auto-close cannot fire mid-capture on a slow runner.
+    await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 50));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
