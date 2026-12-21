@@ -158,6 +158,34 @@ test.describe("Radius gesture with a location fix", () => {
     expect(label.height).toBeLessThan(120);
   });
 
+  test("the radius label sits on top of the ring and follows it as the radius changes", async ({ page }) => {
+    await trackpadPinch(page);
+    await expect(radiusLabel(page)).toBeVisible();
+    const gapAndDrift = async () => page.evaluate(() => {
+      const geometry = walkingRadiusScreenGeometry();
+      const stage = els.mapStage.getBoundingClientRect();
+      const canvas = els.canvas.getBoundingClientRect();
+      const scale = canvas.width / state.canvasLogicalWidth;
+      const ringTop = canvas.top - stage.top + (geometry.center.y - geometry.radiusPx) * scale;
+      const box = els.radiusGestureLabel.getBoundingClientRect();
+      // A ring whose top is off the screen keeps its label on the screen edge, so the gap is only checked when the top shows.
+      return { gap: ringTop - box.bottom, ringTopShows: ringTop > stage.top + 80, onScreen: box.top >= stage.top && box.bottom <= stage.bottom + 1 };
+    });
+    const first = await gapAndDrift();
+    expect(first.onScreen).toBe(true);
+    if (first.ringTopShows) {
+      expect(first.gap).toBeGreaterThanOrEqual(0);
+      expect(first.gap).toBeLessThan(24);
+    }
+    await trackpadPinch(page, 40);
+    const second = await gapAndDrift();
+    expect(second.onScreen).toBe(true);
+    if (second.ringTopShows) {
+      expect(second.gap).toBeGreaterThanOrEqual(0);
+      expect(second.gap).toBeLessThan(24);
+    }
+  });
+
   test("snapshot: radius label while pinching", async ({ page }) => {
     await markHintSeen(page);
     await page.reload();

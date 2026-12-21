@@ -714,6 +714,19 @@ a.nearest-item {
   transition: opacity var(--motion-base) var(--ease-out);
 }
 
+.radius-gesture-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-1) * -1);
+  width: var(--space-2);
+  height: var(--space-2);
+  background: var(--panel);
+  border-right: 1px solid var(--edge-hairline);
+  border-bottom: 1px solid var(--edge-hairline);
+  transform: translateX(-50%) rotate(45deg);
+}
+
 .radius-gesture-label[hidden] {
   display: none;
 }

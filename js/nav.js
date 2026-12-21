@@ -2883,20 +2883,29 @@ function measureRadiusGestureLabelOnce() {
     : { side: false, edge: cardRect.top - stageRect.top };
 }
 
-function placeRadiusGestureLabel() {
+// Positions the label from the ring as the map draws it: renderer.js calls this with the same geometry it draws the
+// ring with, in the same frame, so the label can never lag the ring or drift from it during a pan, zoom or pinch.
+// Called with no arguments (a gesture that has not drawn yet), it takes the geometry itself.
+function placeRadiusGestureLabel(ringCenter = null, ringRadiusPx = null) {
   const label = els.radiusGestureLabel;
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
-  if (!label || !width || !height) return;
-  const geometry = typeof walkingRadiusScreenGeometry === "function" ? walkingRadiusScreenGeometry() : null;
-  const hasRing = geometry && Number.isFinite(geometry.center.x) && Number.isFinite(geometry.center.y) && Number.isFinite(geometry.radiusPx);
-  const x = hasRing ? geometry.center.x : width / 2;
-  const below = hasRing ? geometry.center.y + geometry.radiusPx + 10 : height / 2;
+  if (!label || !width || !height || label.hidden) return;
+  let center = ringCenter;
+  let radiusPx = ringRadiusPx;
+  if (!center || !Number.isFinite(radiusPx)) {
+    const geometry = typeof walkingRadiusScreenGeometry === "function" ? walkingRadiusScreenGeometry() : null;
+    center = geometry ? geometry.center : null;
+    radiusPx = geometry ? geometry.radiusPx : null;
+  }
+  const hasRing = Boolean(center) && Number.isFinite(center.x) && Number.isFinite(center.y) && Number.isFinite(radiusPx);
+  const x = hasRing ? center.x : width / 2;
+  // On top of the ring, its tail pointing down at the ring, and kept on the map.
+  const above = hasRing ? center.y - radiusPx - 10 - radiusLabelSize.height : height / 2;
   const half = Math.min(width / 2, radiusLabelSize.width / 2);
   const f = radiusLabelFrame;
-  // The ring's position is in logical pixels; the panel's edges are in stage pixels.
   let left = f.x + clamp(x, half, width - half) * f.scale;
-  let top = f.y + clamp(below, 72, Math.max(72, height - radiusLabelSize.height - 8)) * f.scale;
+  let top = f.y + clamp(above, 8, Math.max(8, height - radiusLabelSize.height - 8)) * f.scale;
   if (radiusLabelPanel) {
     const panelEdge = radiusLabelPanel.edge;
     if (radiusLabelPanel.side) {
