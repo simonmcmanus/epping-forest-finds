@@ -290,8 +290,7 @@ The admin dashboard (`spec-admin.md`) gains community usage: active reporters, r
 ## Walks as quests (coins on a walk)
 
 Every walk is a quest. Walking a route earns no coins by itself; the only coins are the veteran-tree checkpoints a walker verifies (`checkpointCoinsEarned`). They are
-shown only inside the app: the walk-complete screen's "checkpoint coins" tile and the Walk progress
-summary (spec-data-rendering.md "Walks as quests"). They are computed from the device-only progress (`ff-walk-progress-v1`) and are not sent to the
+shown only inside the app: the walk-complete screen's "checkpoint coins" tile and each walk card's coin line (spec-data-rendering.md "Walks as quests"). They are computed from the device-only progress (`ff-walk-progress-v1`) and are not sent to the
 server or added to the Community score; awarding them to the ledger is a separate step. Walks themselves are a beta feature: `walksEnabled()` (`js/walks.js`) is the Community feature answer (`communityEnabled()`), so a person without the Community beta sees no walks at all (spec.md "Walks beta"). Coins are not part of the Community score.
 
 **Walk progress on the Community page (R11).** The Community hero shows "Your walks" (`data-hero="walks"`, `communityWalksProgressHtml`): an h3 "Your walks" with a "N started · M done" count pill, then one card per started walk, the same card as the place screen's walk row (`.place-walk-row`: walk icon in its tile, title, "N of M stops" or "All M stops · Done", and the progress ring). Tapping a card opens the walk at `/walks/<id>`. It reads the progress kept on this device, is hidden until a walk is started, and is absent without the walks beta.

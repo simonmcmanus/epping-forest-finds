@@ -161,28 +161,31 @@ test("the completion screen shows no walk or stop coins, only a next walk and Sh
   assert.match(last, /data-walk-all/);
 });
 
-test("the score view counts only verified-tree checkpoint coins, and says nothing before a first stop or a coin", () => {
-  const progressOf = (target) => (target.id === "save-the-forest" ? done(target) : target.id === "loughton-pub-crawl" ? partway(target, [0, 1]) : none(target));
-  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc), "");
-  const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc);
-  assert.match(markup, /Walk progress/);
-  assert.match(markup, /<strong>0 coins<\/strong> earned/, "a finished walk with no verified trees earns nothing");
-  assert.match(markup, /1 of \d+ done/);
-  const withTrees = walksLib.walksScoreMarkup(WALKS, progressOf, esc, (target) => (target.id === "save-the-forest" ? 3 : 0));
-  assert.match(withTrees, /<strong>3 coins<\/strong> earned/, "the total is the checkpoint coins alone");
+test("the walks list has no Walk progress banner: coins are shown on each walk's own card", () => {
+  assert.equal(typeof walksLib.walksScoreMarkup, "undefined", "the list-level banner is gone");
 });
 
-test("the score view shows the coins earned and the coins still to earn across the walks", () => {
-  const progressOf = (target) => (target.id === "save-the-forest" ? partway(target, [0]) : none(target));
-  const totals = { "save-the-forest": 5, "loughton-pub-crawl": 4 };
-  const markup = walksLib.walksScoreMarkup(WALKS, progressOf, esc, (target) => (target.id === "save-the-forest" ? 2 : 0), (target) => totals[target.id] || 0);
-  const text = markup.replace(/<[^>]+>/g, "");
-  assert.match(text, /2 coins earned · 7 coins still to earn · \d+ of \d+ done/);
-  assert.match(text, /Coins show in the app only\./);
-  const idle = walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, (target) => totals[target.id] || 0).replace(/<[^>]+>/g, "");
-  assert.match(idle, /Walk progress/, "nothing started but checkpoint totals known: the block shows");
-  assert.match(idle, /0 coins earned · 9 coins still to earn · 0 of \d+ done/);
-  assert.equal(walksLib.walksScoreMarkup(WALKS, (target) => none(target), esc, () => 0, () => 0), "", "no checkpoint totals loaded yet: no block");
+test("a walk card with no stop touched says how many coins could be earned on that walk", () => {
+  const checkpoints = require("../data/walk-checkpoints.json");
+  const { checkpointsFor } = require("../js/walk-checkpoints.js");
+  const target = WALKS.find((candidate) => walksLib.walkCheckpointCoinTotal(checkpointsFor(candidate.id, checkpoints)) > 0);
+  const total = walksLib.walkCheckpointCoinTotal(checkpointsFor(target.id, checkpoints));
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const tile = walksLib.walkCardMarkup(target, none(target), "s", esc, { coinTotal: total, coinsEarned: 0 });
+  assert.match(text(tile), new RegExp(`${total} ${total === 1 ? "coin" : "coins"} could be earned on this walk`));
+  assert.doesNotMatch(text(tile), /more to earn/);
+});
+
+test("a walk card with some stops reached shows the coins earned and the coins still to earn", () => {
+  const target = walk("save-the-forest");
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  const some = walksLib.walkCardMarkup(target, partway(target, [0]), "s", esc, { coinTotal: 8, coinsEarned: 3 });
+  assert.match(text(some), /3 coins earned · 5 more to earn/);
+  const all = walksLib.walkCardMarkup(target, done(target), "s", esc, { coinTotal: 8, coinsEarned: 8 });
+  assert.match(text(all), /All 8 coins earned/);
+  assert.doesNotMatch(text(all), /more to earn|could be earned/);
+  const none0 = walksLib.walkCardMarkup(target, none(target), "s", esc, {});
+  assert.doesNotMatch(text(none0), /coins? (earned|could)/, "no checkpoint total yet: no coin line");
 });
 
 test("the shared walk link names the walk and the shared card carries its stop's fact, the town and the app's name", () => {

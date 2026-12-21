@@ -615,19 +615,12 @@ test.describe("walks as quests", () => {
     expect((await storedProgress(page))[FOREST]).toBeUndefined();
   });
 
-  test("the walks list opens with a Walk progress summary once a walk is started, and not before", async ({ page }) => {
+  test("the walks list has no Walk progress banner, and each walk card carries its own coin line", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page.locator(".walk-score")).toHaveCount(0);
-    const other = await page.context().newPage();
-    await skipOnboarding(other);
-    await mockCowApi(other);
-    await other.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [PROGRESS_KEY, { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 }, "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null } }]);
-    await gotoAndWaitForMap(other, "/places/loughton/walks/");
-    await other.waitForFunction(() => loadedWalks());
-    await expect(other.locator(".walk-score")).toContainText("Walk progress");
-    await expect(other.locator(".walk-score")).toContainText("0 coins");
-    await expect(other.locator(".walk-score")).toContainText("1 of");
+    await expect(page.getByText("Walk progress")).toHaveCount(0);
+    await expect(page.getByText("Coins show in the app only.")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .walk-card .walk-card-coin-line").first()).toContainText(/\d+ coins? could be earned on this walk/);
   });
 
   test("walks stay out of point filters, pins and the map's place counts", async ({ page }) => {
@@ -964,7 +957,7 @@ test.describe("walks as quests", () => {
   test("snapshot: walk progress view", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await open(page, "/places/loughton/walks/", { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 }, "loughton-pub-crawl": { reached: [0, 1], startedAt: 1, completedAt: null } } });
-    await expect(page.locator(".walk-score")).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-progress-view.png");
   });
@@ -1032,7 +1025,7 @@ test.describe("walk screens at phone widths", () => {
       for (const over of widths.panel) expect(over, "completion panel").toBeLessThanOrEqual(0);
       await gotoAndWaitForMap(page, "/places/loughton/walks/");
       await page.waitForFunction(() => loadedTowns() && loadedWalks());
-      await expect(page.locator(".walk-score")).toBeVisible();
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
       widths = await noSideScroll(page);
       expect(widths.scroll, "score").toBeLessThanOrEqual(widths.inner);
       for (const over of widths.panel) expect(over, "score panel").toBeLessThanOrEqual(0);
