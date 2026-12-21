@@ -2797,6 +2797,7 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
 // Safari throws a SecurityError after ~100 calls in 30s), so it is never called per tick, and a
 // throw must never stop the view refresh that follows.
 function finishRadiusGesture(options = {}) {
+  scheduleRadiusGestureLabelHide();
   try { syncLiveQueryStringForScreen(); } catch {}
   // A selection the user has since opened is its own view: the Nearby refresh would replace it.
   if (!isOverviewScreenActive() && !secondaryScreenActive()) return;
@@ -2831,6 +2832,142 @@ function currentPinchDistance() {
   return Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
 }
 
+// -- The live radius label and its one-time hint ------------------------------------------------------------
+//
+// While a pinch, trackpad pinch or wheel resizes the ring, the minutes it now stands for sit just above the ring
+// (clamped onto the map, as the ring can be larger than the screen). The first time a reader ever does it, the
+// label also says that is what the gesture does. The slider is its own readout and never shows this.
+const RADIUS_LABEL_LINGER_MS = 900;
+const RADIUS_LABEL_HINT_LINGER_MS = 2600;
+const RADIUS_LABEL_LEAVE_MS = 260;
+const RADIUS_PINCH_HINT_SEEN_KEY = "ff-radius-pinch-hint-seen-v1";
+let radiusPinchHintSeenThisPage = false;
+let radiusGestureLabelTimer = null;
+
+function radiusPinchHintSeen() {
+  if (radiusPinchHintSeenThisPage) return true;
+  try { return localStorage.getItem(RADIUS_PINCH_HINT_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+function rememberRadiusPinchHint() {
+  radiusPinchHintSeenThisPage = true;
+  try { localStorage.setItem(RADIUS_PINCH_HINT_SEEN_KEY, "1"); } catch {}
+}
+
+// The label sits under the ring, on its bottom edge, and moves with it. Each move only writes its position: the
+// size and the panel's place are read once, when the label appears (measureRadiusGestureLabelOnce), so a pinch does
+// no layout reads per frame. A label that would sit under the Nearby panel is moved to the open part of the map.
+let radiusLabelSize = { width: 280, height: 76 };
+// The Nearby panel's place in the stage, read once when the label appears (no reads while a pinch runs):
+// a side card leaves the open strip on its left; a phone sheet leaves the strip above it.
+let radiusLabelPanel = null;
+// Where the map's logical canvas sits in the stage, as drawn: the canvas carries an overscan beyond the stage.
+let radiusLabelFrame = { x: 0, y: 0, scale: 1 };
+
+function measureRadiusGestureLabelOnce() {
+  const label = els.radiusGestureLabel;
+  const card = els.inspector;
+  const stage = els.mapStage;
+  radiusLabelPanel = null;
+  if (!label || label.hidden) return;
+  radiusLabelSize = { width: label.offsetWidth || radiusLabelSize.width, height: label.offsetHeight || radiusLabelSize.height };
+  if (!stage) return;
+  const stageRect = stage.getBoundingClientRect();
+  const canvasRect = els.canvas ? els.canvas.getBoundingClientRect() : null;
+  if (canvasRect && canvasRect.width && state.canvasLogicalWidth) {
+    radiusLabelFrame = { x: canvasRect.left - stageRect.left, y: canvasRect.top - stageRect.top, scale: canvasRect.width / state.canvasLogicalWidth };
+  }
+  if (!card || card.hidden) return;
+  const cardRect = card.getBoundingClientRect();
+  if (!stageRect.width || !cardRect.width || !cardRect.height) return;
+  const sideCard = cardRect.left > stageRect.left + stageRect.width / 2;
+  radiusLabelPanel = sideCard
+    ? { side: true, edge: cardRect.left - stageRect.left }
+    : { side: false, edge: cardRect.top - stageRect.top };
+}
+
+// Positions the label from the ring as the map draws it: renderer.js calls this with the same geometry it draws the
+// ring with, in the same frame, so the label can never lag the ring or drift from it during a pan, zoom or pinch.
+// Called with no arguments (a gesture that has not drawn yet), it takes the geometry itself.
+function placeRadiusGestureLabel(ringCenter = null, ringRadiusPx = null) {
+  const label = els.radiusGestureLabel;
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!label || !width || !height || label.hidden) return;
+  let center = ringCenter;
+  let radiusPx = ringRadiusPx;
+  if (!center || !Number.isFinite(radiusPx)) {
+    const geometry = typeof walkingRadiusScreenGeometry === "function" ? walkingRadiusScreenGeometry() : null;
+    center = geometry ? geometry.center : null;
+    radiusPx = geometry ? geometry.radiusPx : null;
+  }
+  const hasRing = Boolean(center) && Number.isFinite(center.x) && Number.isFinite(center.y) && Number.isFinite(radiusPx);
+  const x = hasRing ? center.x : width / 2;
+  // On top of the ring, its tail pointing down at the ring, and kept on the map.
+  const above = hasRing ? center.y - radiusPx - 10 - radiusLabelSize.height : height / 2;
+  const half = Math.min(width / 2, radiusLabelSize.width / 2);
+  const f = radiusLabelFrame;
+  let left = f.x + clamp(x, half, width - half) * f.scale;
+  let top = f.y + clamp(above, 8, Math.max(8, height - radiusLabelSize.height - 8)) * f.scale;
+  if (radiusLabelPanel) {
+    const panelEdge = radiusLabelPanel.edge;
+    if (radiusLabelPanel.side) {
+      const openHalf = Math.min(panelEdge / 2, radiusLabelSize.width / 2);
+      if (left + radiusLabelSize.width / 2 > panelEdge) left = clamp(left, openHalf, panelEdge - openHalf);
+    } else if (top + radiusLabelSize.height > panelEdge - 8) {
+      top = panelEdge - 8 - radiusLabelSize.height;
+    }
+  }
+  label.style.left = `${Math.round(left)}px`;
+  label.style.top = `${Math.round(top)}px`;
+}
+
+function showRadiusGestureLabel(minutes) {
+  const label = els.radiusGestureLabel;
+  if (!label || !els.radiusGestureValue) return;
+  clearTimeout(radiusGestureLabelTimer);
+  radiusGestureLabelTimer = null;
+  label.classList.remove("is-leaving");
+  const appearing = label.hidden;
+  if (appearing) {
+    const first = !radiusPinchHintSeen();
+    if (els.radiusGestureHint) els.radiusGestureHint.hidden = !first;
+    if (first) rememberRadiusPinchHint();
+    label.hidden = false;
+  }
+  // The app's own walking picture, the one that marks walking distance everywhere (walking-large, inspector.js).
+  if (els.radiusGestureIcon && !els.radiusGestureIcon.firstChild) els.radiusGestureIcon.innerHTML = appIconHtml("walking-large", "app-icon radius-gesture-walk-icon");
+  els.radiusGestureValue.textContent = formatWalkingRadius(minutes);
+  // Measured once the text and icon are in, so the size is the label as drawn.
+  if (appearing) {
+    placeRadiusGestureLabel();
+    measureRadiusGestureLabelOnce();
+  }
+  placeRadiusGestureLabel();
+}
+
+function scheduleRadiusGestureLabelHide() {
+  const label = els.radiusGestureLabel;
+  if (!label || label.hidden) return;
+  clearTimeout(radiusGestureLabelTimer);
+  const hinting = els.radiusGestureHint && !els.radiusGestureHint.hidden;
+  radiusGestureLabelTimer = setTimeout(() => {
+    label.classList.add("is-leaving");
+    radiusGestureLabelTimer = setTimeout(() => {
+      radiusGestureLabelTimer = null;
+      label.hidden = true;
+      label.classList.remove("is-leaving");
+      if (els.radiusGestureHint) els.radiusGestureHint.hidden = true;
+    }, RADIUS_LABEL_LEAVE_MS);
+  }, hinting ? RADIUS_LABEL_HINT_LINGER_MS : RADIUS_LABEL_LINGER_MS);
+}
+
+// The ring a gesture resizes needs somewhere to stand. With no fix at all (no answer to the location ask yet) the
+// forest's High Beach stand-in is that centre, as it is once the ask is declined, so the radius still works.
+function ensureNearbyRadiusOrigin() {
+  if (!state.userLocation && state.dataLoaded && typeof applyDefaultLocation === "function") applyDefaultLocation();
+}
+
 // Starts pinch-to-resize for the Nearby view's walking radius. Engages on any screen that still
 // draws that radius behind it -- the plain Nearby overview, and Filters/Settings/Report (see
 // secondaryScreenActive) -- so the circle can be adjusted wherever it is visible. Over a real
@@ -2838,6 +2975,7 @@ function currentPinchDistance() {
 function startNearbyRadiusPinch() {
   const distance = currentPinchDistance();
   if (distance == null) return;
+  ensureNearbyRadiusOrigin();
   state.pinchActive = true;
   endNearbyHoldForInput();
   _radiusGesturePending = null;
@@ -2911,6 +3049,7 @@ function flushRadiusGesture() {
 function applyWalkingRadiusGesture(rawMinutes) {
   const floor = zoomGestureFloorMinutes();
   const limit = rawMinutes <= floor ? "floor" : rawMinutes >= WALKING_RADIUS_MAX_MINUTES ? "ceiling" : null;
+  showRadiusGestureLabel(clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES));
   setWalkingRadiusLimitFeedback(Boolean(limit));
   const atFloor = rawMinutes < floor;
   const flagChanged = atFloor !== state.walkingRadiusAtFloor;
@@ -3080,6 +3219,7 @@ function normalizeWheelPixels(event) {
 function updateNearbyRadiusWheel(event) {
   const pixels = normalizeWheelPixels(event);
   if (!pixels) return;
+  ensureNearbyRadiusOrigin();
   const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
   // The wheel sets where the radius is heading; the ring and camera glide there frame by frame
   // (stepRadiusChase) rather than jumping by the full step on every event. Successive events
@@ -3181,6 +3321,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
 // the pinch ratio the two-finger gesture already speaks in. Same mapping as the phone's pinch:
 // spreading apart (scale > 1) shrinks the radius.
 function startNearbyRadiusGesture() {
+  ensureNearbyRadiusOrigin();
   state.gestureRadiusBaseMinutes = state.walkingDistanceMinutes;
   endNearbyHoldForInput();
   _radiusGesturePending = null;
@@ -3229,7 +3370,7 @@ function endNearbyRadiusGesture() {
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
   // A town's map is framed on the town, with no walking radius to resize: the wheel and pinch zoom the camera.
-  return Boolean(state.userLocation && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean((state.userLocation || state.dataLoaded) && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3533,6 +3674,9 @@ function freePanEligible() {
   if (selectedCompassTarget()) {
     return Boolean(state.userLocation && !secondaryScreenActive() && !state.searchScreenOpen);
   }
+  // A selected place (no compass target) is free to roam too: the map stays where the reader put it, and the shared
+  // Recentre button brings it back. Walks and towns keep their own framing.
+  if (state.selected && state.userLocation && !secondaryScreenActive() && !walkScreen() && !townMapShowing()) return true;
   return Boolean((isOverviewScreenActive() || secondaryScreenActive()) && nearbyNavigationAnchorActive());
 }
 
@@ -3824,7 +3968,7 @@ function recentreMap() {
 // A selected place takes every map gesture (wheel, trackpad pinch, two fingers) as free pan without a drag first,
 // so zooming it never refits it back, and the way back is offered.
 function selectedPlaceTakesGestures() {
-  return Boolean(selectedCompassTarget() && freePanEligible());
+  return Boolean(state.selected && freePanEligible());
 }
 
 // The Community screen draws no ring, so its map gestures zoom the map the same way: as free pan from the
@@ -3906,7 +4050,7 @@ function setupMapCanvasHandlers() {
         }
         return;
       }
-      if (state.activePointers.size === 2 && state.userLocation
+      if (state.activePointers.size === 2 && (state.userLocation || state.dataLoaded)
         && (isOverviewScreenActive() || secondaryScreenActive())) {
         startNearbyRadiusPinch();
       }

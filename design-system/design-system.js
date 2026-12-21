@@ -343,6 +343,16 @@
     });
   }
 
+  /** The live radius label shown above the walking ring while a pinch or wheel resizes it (css/map-ui.css .radius-gesture-label). */
+  function radiusGestureLabel() {
+    demo("radius-gesture-label", {
+      title: "Radius label while pinching",
+      html: `<div class="ds-radius-gesture-stage"><span class="radius-gesture-label" aria-hidden="true">15 min</span></div>`,
+      classes: [".radius-gesture-label"], source: "js/nav.js showRadiusGestureLabel(), css/map-ui.css",
+      note: "Shows the radius being set, above the ring. It fades about a second after the gesture ends.",
+    });
+  }
+
   function walkTiles(walks) {
     if (!walks || !walks.length) { placeholder("walk-tile", "Walk tile", [".walk-card", ".walk-card-map", ".walk-progress-ring", ".walk-card-chips"], "js/walks.js walkCardMarkup()", "data/walks.json could not be loaded, so the sample walks are not drawn."); return; }
     const chosen = walks.slice(0, 3);
@@ -944,6 +954,7 @@
     sectionTabs(towns);
     nearbyTiles(towns);
     townLabels(towns);
+    radiusGestureLabel();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();

@@ -654,6 +654,18 @@ moving the real GPS fix:
   (zoom out), tracking the pinch distance ratio from where the gesture started. Each pointermove
   applies its raw value directly, so the ring tracks the gesture with no perceptible snap; only
   the displayed label rounds, to the nearest whole minute.
+  **One rule per screen, with or without a fix.** On Nearby, Filter, Search, Settings and Feedback-style
+  screens that keep the ring behind them (`zoomInputResizesNearbyRadius()`), a pinch, Safari trackpad
+  pinch or wheel resizes the ring whether or not a fix exists. With no fix at all (the location ask not
+  yet answered) the first gesture puts the ring on the High Beach stand-in
+  (`ensureNearbyRadiusOrigin()` -> `applyDefaultLocation()`, as a declined ask does), so the radius still
+  works. Everywhere else (a walk, a town map, Community, a selected place) the same input zooms the map.
+  There are no zoom buttons. While a pinch, trackpad pinch or wheel resizes the ring, `#radiusGestureLabel`
+  shows the live `formatWalkingRadius` figure just above the ring (clamped onto the map), fading out ~0.9 s
+  after the gesture ends. The first time a reader ever does it, the label also carries one line,
+  "Pinch to change how far you're searching" (`#radiusGestureHint`; seen flag
+  `localStorage["ff-radius-pinch-hint-seen-v1"]`), kept ~2.6 s. The slider shows no label (it is its own
+  readout).
   **A zoom gesture hides the pins and calculates nothing item-related until it ends.**
   `zoomGestureLive()` (`js/nav.js`) is the one notion of "a zoom gesture is live": the set of
   inputs that called `beginZoomGesture(source)` and have not yet called `endZoomGesture(source)` —

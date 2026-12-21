@@ -81,6 +81,13 @@
       <!-- On a town whose frame leaves the reader outside it: points from the town towards where they are (js/app.js updateTownUserArrow). -->
       <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><img src="data/icons/map-you-are-here.png" width="28" height="28" alt="" aria-hidden="true"></div>
 
+      <!-- The live walking-radius minutes beside the ring while a pinch or wheel resizes it, and a one-time hint
+           (js/nav.js showRadiusGestureLabel). -->
+      <div id="radiusGestureLabel" class="radius-gesture-label" aria-hidden="true" hidden>
+        <span class="radius-gesture-figure"><span id="radiusGestureIcon" class="radius-gesture-icon" aria-hidden="true"></span><span id="radiusGestureValue" class="radius-gesture-value"></span></span>
+        <span id="radiusGestureHint" class="radius-gesture-hint" hidden>Pinch to change how far you're searching</span>
+      </div>
+
       <!-- Shown while the Nearby map has been dragged away from where it is anchored (free pan,
            js/nav.js); activating it eases the map back. Hidden the rest of the time. -->
       <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
