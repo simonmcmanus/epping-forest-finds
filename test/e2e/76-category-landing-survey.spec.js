@@ -264,9 +264,6 @@ test.describe("Zooming from a category survey into a place", () => {
     await startCameraTrace(page);
     const tapFirstRow = async () => {
       await page.evaluate(() => { window.__cameraTrace = []; });
-      // Going Back can leave a filter-rail category panel open over the list on a phone: close it like a user would.
-      const peekClose = page.locator('[data-rail-act="peek-close"]');
-      if (await peekClose.isVisible()) await peekClose.click();
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => cameraMoves(page).then((moves) => moves.filter((m) => m.kind === "tween").length)).toBeGreaterThan(0);
       await waitForUiToSettle(page);
@@ -456,4 +453,20 @@ test.describe("A survey never tilts", () => {
       expect(await page.evaluate(() => state.renderedTiltRotateXDeg || 0)).toBe(0);
     });
   }
+});
+
+test.describe("Back from a place on a category landing", () => {
+  test("on a phone, the category panel is closed so a nearby item can be tapped straight away", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "the open panel over the list is a phone-sheet problem; desktop keeps its behaviour");
+    await openLanding(page, "/nearby/food/");
+    await expect(page.locator(".rail-peek-head, .rail-peek").first()).toBeVisible();
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.locator("#inspectorBack").click();
+    await expect.poll(() => page.evaluate(() => !state.selected)).toBe(true);
+    await waitForUiToSettle(page);
+    await expect(page.locator(".rail-peek:visible")).toHaveCount(0);
+    await page.locator("#inspectorBody .nearest-item").first().click({ timeout: 5000 });
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+  });
 });
