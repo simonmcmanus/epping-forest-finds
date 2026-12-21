@@ -5571,7 +5571,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
 /* The lightbulb glows on a slow loop, so it shows whenever the fact is on screen, not only on a fresh page load. Off under reduced motion. */
-.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
+.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 16) var(--ease-in-out) infinite; }
 @keyframes walk-fact-bulb-glow {
   0%, 30%, 100% { filter: drop-shadow(0 0 0 currentColor); }
   12% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
@@ -5644,7 +5644,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-coin-state.is-pending .walk-coin-icon { animation: walk-coin-pulse calc(var(--motion-slow) * 8) var(--ease-in-out) infinite; }
 }
 @media (prefers-reduced-motion: reduce) { .walk-coin-state.is-pending .walk-coin-icon { animation: none; } }
-.walk-stop-panel .walk-fact { padding: 10px 12px; font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
+.walk-stop-panel .walk-fact { padding: var(--space-2) var(--space-3); font-size: 0.9rem; max-height: 6.5em; overflow-y: auto; } /* the whole fact: it scrolls rather than being cut off */
 .walk-stop-panel .walk-fact-label { display: inline; margin-right: 6px; }
 .walk-stop-panel .walk-stop-label { font-size: 0.78rem; }
 
@@ -5658,7 +5658,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-badge .walk-stop-check { top: 3px; right: 1px; width: 16px; height: 16px; font-size: .64rem; }
   .walk-stop-panel, .walk-stop-body { gap: var(--space-1); }
   .walk-stop-body > .walk-places { padding-top: 0; }
-  .walk-stop-panel .walk-fact { padding: var(--space-1) var(--space-3); }
+  .walk-stop-panel .walk-fact { padding: var(--space-2) var(--space-3); }
   .inspector-body:has(> .walk-stop-panel) { padding-top: 0; }
 }
 
