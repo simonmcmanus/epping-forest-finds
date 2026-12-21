@@ -54,8 +54,47 @@ test.describe("Nearby excluded-results line", () => {
     expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
     // The deferred focus move (a timer) must not fire for a tap that had no focus on the button.
-    await page.waitForTimeout(150);
+    await page.evaluate(() => new Promise((r) => setTimeout(() => setTimeout(r, 0), 0)));
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  });
+
+  test("Show everything keyboard-activated while the first row is removed before the deferred focus does not focus a detached row", async ({ page }) => {
+    await narrowToTrees(page);
+    const line = page.locator(EXCLUDED);
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeVisible();
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const result = await page.evaluate(async () => {
+      const detachedFocus = [];
+      const nativeFocus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (...args) {
+        if (!this.isConnected) detachedFocus.push(this.outerHTML.slice(0, 60));
+        return nativeFocus.apply(this, args);
+      };
+      const button = document.querySelector("#inspectorBody [data-nearby-show-everything]");
+      button.focus();
+      button.click();
+      // Same tick: the first row of the restored list goes before the deferred focus timer fires.
+      const row = document.querySelector("#inspectorBody .nearest-list > li:not(.nearest-more):not([aria-hidden])");
+      row.remove();
+      await new Promise((r) => setTimeout(() => setTimeout(r, 0), 0));
+      HTMLElement.prototype.focus = nativeFocus;
+      const active = document.activeElement;
+      return {
+        detachedFocus,
+        activeConnected: Boolean(active && active.isConnected),
+        activeIsRemovedRow: Boolean(active && row.contains(active)),
+        filtersReset: state.overviewFilters.length === everythingFilterKeys().length,
+        scrollTop: document.querySelector(".inspector-scroll").scrollTop,
+      };
+    });
+    expect(pageErrors).toEqual([]);
+    expect(result.filtersReset).toBe(true);
+    expect(result.scrollTop).toBe(0);
+    expect(result.detachedFocus).toEqual([]);
+    expect(result.activeConnected).toBe(true);
+    expect(result.activeIsRemovedRow).toBe(false);
   });
 
   test("no excluded line when every category is on", async ({ page }) => {
