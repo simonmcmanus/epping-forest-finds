@@ -415,6 +415,14 @@ function walkPlacesMarkup(towns, escape, { heading = false, tile = null } = {}) 
     }).join("") + `</ul></section>`;
 }
 
+/** One walk's two piles of coins in words: "3 coins earned · 5 more to earn", or what could be earned when none is yet. */
+function walkCardCoinLine(earned, total) {
+  const got = Math.max(0, Math.min(Number(earned) || 0, total));
+  if (got === 0) return `${walkCoinsPhrase(total)} could be earned on this walk`;
+  if (got >= total) return `All ${walkCoinsPhrase(total)} earned`;
+  return `${walkCoinsPhrase(got)} earned \u00b7 ${total - got} more to earn`;
+}
+
 function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   // A list tile names no places: its chips are the difficulty and the coin total (the walk page shows the town shields).
   // The difficulty and the coin total are the walk page's chips (.walk-chip: icon, then label).
@@ -422,6 +430,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const coinTotal = Number(extra.coinTotal) || 0;
   const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
     (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkPendingTotalHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
+  const coinLine = coinTotal > 0 ? `<span class="walk-card-meta walk-card-coin-line">${escape(walkCardCoinLine(extra.coinsEarned, coinTotal))}</span>` : "";
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   const indexAttr = Number.isInteger(extra.index) ? ` style="--walk-index:${extra.index}"` : "";
@@ -431,7 +440,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
     `<span class="walk-card-foot">` +
     `<span class="walk-card-body"><span class="walk-card-title">${escape(walk.title)}</span>` +
-    `<span class="walk-card-meta">${escape(summary).replace(/^(\d+ stops?)/, '<span class="walk-card-count">$1</span>')}</span>${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
+    `<span class="walk-card-meta">${escape(summary).replace(/^(\d+ stops?)/, '<span class="walk-card-count">$1</span>')}</span>${coinLine}${chips ? `<span class="walk-card-chips">${chips}</span>` : ""}</span></span></button></li>`;
 }
 
 // The overview rebuilds its walk cards on every render and every GPS fix, and each card's route preview is an SVG built from
@@ -446,6 +455,7 @@ function walkCardMarkupMemoised(walk, progress, summary, escape, extra = {}) {
     summary,
     extra.iconHtml || "",
     extra.coinTotal || 0,
+    extra.coinsEarned || 0,
     extra.coinIconHtml || "",
     extra.colour ? extra.colour.light : "",
   ].join("\u0002");
@@ -617,7 +627,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   if (checkpointCoinTotal > 0) {
     const all = coinsEarned >= checkpointCoinTotal;
     const main = all ? `${walkCoinStateMarkup("earned", coinIconHtml)}<span class="walk-chip-values"><strong>${escape(walkCoinsPhrase(checkpointCoinTotal))} earned</strong>` : `<span class="walk-chip-values"><strong>${walkPendingTotalHtml(checkpointCoinTotal, coinIconHtml)}</strong>`;
-    const side = !all && coinsEarned ? `${coinsEarned} earned so far` : "";
+    const side = all ? "" : walkCardCoinLine(coinsEarned, checkpointCoinTotal);
     badge = `<span class="walk-chip walk-chip--ready walk-coins-badge">${main}${side ? ` <span class="walk-coins-note">${escape(side)}</span>` : ""}</span></span>`;
   }
   const stops = walk.stops.map((stop, index) => {

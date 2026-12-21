@@ -127,7 +127,7 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
   assert.match(tile, /walk-coin-state is-pending/);
   assert.match(visibleText(tile), /\+3/);
   assert.doesNotMatch(visibleText(tile), /to earn/);
-  const detail = context.walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 3, checkpointCoinsEarned: 1, stats: [] }, esc);
+  const detail = context.walkDetailMarkup({ walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 3, checkpointCoinsEarned: 0, stats: [] }, esc);
   assert.match(detail, /walk-coin-state is-pending/);
   assert.match(visibleText(detail), /\+3/);
   assert.doesNotMatch(visibleText(detail), /to earn/);
@@ -167,4 +167,27 @@ test("a pending checkpoint shows its pulsing coin in a +1 chip, and an away stop
   assert.match(visibleText(chip[0]).trim(), /\+1$/);
   const stop = context.walkReachZoneMarkup({ name: "A" }, 3700, esc, true);
   assert.doesNotMatch(stop, /to check in|get within/);
+});
+
+test("the walk tile and the stage page say how many of the walk's coins are earned and how many are left", () => {
+  const src = fs.readFileSync(path.join(root, "js/walks.js"), "utf8");
+  const context = { console, Math, Number, String, document: { addEventListener: noop } };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, "js/points-currency.js"), "utf8"), context);
+  vm.runInContext(src, context);
+  const esc = (s) => String(s).replace(/[&<>"]/g, "");
+  const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
+  const progress = { status: "in-progress", reached: [] };
+  const cases = [[0, "5 coins could be earned on this walk"], [3, "3 coins earned \u00b7 2 more to earn"], [5, "All 5 coins earned"], [4, "4 coins earned \u00b7 1 more to earn"]];
+  for (const [earned, sentence] of cases) {
+    const tile = context.walkCardMarkup(walk, progress, "", esc, { coinTotal: 5, coinsEarned: earned, coinIconHtml: "<img>" });
+    assert.ok(visibleText(tile).includes(sentence), `tile with ${earned} earned says "${sentence}", got: ${visibleText(tile)}`);
+    if (earned === 5) continue; // the earned badge already reads "5 coins earned"; the page shows the sentence only while coins remain
+    const detail = context.walkDetailMarkup({ walk, progress, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 5, checkpointCoinsEarned: earned, stats: [] }, esc);
+    assert.ok(visibleText(detail).includes(sentence), `stage page with ${earned} earned says "${sentence}"`);
+  }
+  const done = context.walkDetailMarkup({ walk, progress, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 5, checkpointCoinsEarned: 5, stats: [] }, esc);
+  assert.match(visibleText(done), /5 coins earned/);
+  const one = context.walkCardMarkup(walk, progress, "", esc, { coinTotal: 1, coinsEarned: 0, coinIconHtml: "<img>" });
+  assert.ok(visibleText(one).includes("1 coin could be earned on this walk"));
 });

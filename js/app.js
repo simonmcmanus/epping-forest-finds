@@ -4892,6 +4892,7 @@ function walkCardTileHtml(walk) {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
       coinTotal: walkCheckpointCoinTotalFor(walk),
+      coinsEarned: walkCheckpointCoinsNow(walk),
       coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
