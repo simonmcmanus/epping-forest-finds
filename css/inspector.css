@@ -5311,8 +5311,8 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail p, .walk-stop-panel p, .walk-stop-panel h2, .walk-complete p { overflow-wrap: anywhere; }
 .walk-detail > .filter-rail { max-width: none; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
-/* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. */
-.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; width: 100%; }
+/* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
+.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 8px; width: 100%; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
