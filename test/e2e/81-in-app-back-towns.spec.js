@@ -23,7 +23,7 @@ test.describe("in-app back through towns and walks", () => {
     const back = page.locator("#inspectorBack");
     await back.click();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+    await expect(page.getByRole("heading", { name: "Walks in Loughton", exact: true })).toHaveText("Walks in Loughton");
     await back.click();
     await expect(page).toHaveURL(/\/places\/loughton\/$/);
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();

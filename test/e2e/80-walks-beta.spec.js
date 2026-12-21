@@ -783,8 +783,8 @@ test.describe("the /walks page", () => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
     await open(page, "/places/buckhurst-hill/walks/", { beta: true });
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Buckhurst Hill");
-    const headingBox = await page.locator("#inspectorBody .nearby-walks h3").boundingBox();
+    await expect(page.getByRole("heading", { name: "Walks in Buckhurst Hill", exact: true })).toHaveText("Walks in Buckhurst Hill");
+    const headingBox = await page.getByRole("heading", { name: "Walks in Buckhurst Hill", exact: true }).boundingBox();
     expect(headingBox.height, "the town's Walks tab shows no visible title: the heading is for screen readers only").toBeLessThanOrEqual(1);
     await expect(page.locator("#inspectorBody")).not.toContainText(/nearest .* first|walks through/i);
     await expect(page.locator("#inspectorType .list-cta-link[data-explore-forest], #inspectorType [data-town-away]")).toHaveCount(0);

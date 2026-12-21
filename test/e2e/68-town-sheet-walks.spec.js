@@ -39,7 +39,7 @@ test.describe("town sheet and walks", () => {
   test("/places/loughton/walks/ shows the town sheet with the Walks tab current and the walk cards", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+    await expect(page.getByRole("heading", { name: "Walks in Loughton", exact: true })).toHaveText("Walks in Loughton");
     // The Walks tab of the town's About | Nearby | Walks strip is the current one (the rail has no Walks chip).
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='walks']")).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#inspectorBody .town-tab[data-town-tab='places']")).not.toHaveAttribute("aria-current", "page");
@@ -334,7 +334,7 @@ test.describe("town sheet and walks", () => {
     await page.goBack();
     await expect(page.locator("body"), "the choosing map is closed").not.toHaveClass(/town-choosing/);
     await expect(page.locator(SHEET_TITLE)).toHaveText("Loughton");
-    await expect(page.locator("#inspectorBody .nearby-walks h3")).toHaveText("Walks in Loughton");
+    await expect(page.getByRole("heading", { name: "Walks in Loughton", exact: true })).toHaveText("Walks in Loughton");
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
     await expect.poll(() => page.evaluate(() => history.length)).toBeLessThanOrEqual(before + 1);
   });
