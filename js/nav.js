@@ -2913,7 +2913,8 @@ function showRadiusGestureLabel(minutes) {
     if (first) rememberRadiusPinchHint();
     label.hidden = false;
   }
-  els.radiusGestureValue.textContent = formatWalkingRadius(minutes);
+  // The walking figure the app uses everywhere else (inspector.js: "🚶 6 min"), so the label reads as walking time.
+  els.radiusGestureValue.textContent = `🚶 ${formatWalkingRadius(minutes)}`;
   placeRadiusGestureLabel();
 }
 

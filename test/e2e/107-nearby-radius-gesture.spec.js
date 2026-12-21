@@ -73,7 +73,7 @@ test.describe("Radius gesture with no location fix", () => {
     await expect.poll(() => minutes(page)).toBeLessThan(before);
     // The label follows the ring's glide and settles on its final minutes.
     await expect.poll(() => page.evaluate(() => (
-      document.getElementById("radiusGestureValue").textContent === formatWalkingRadius(state.walkingDistanceMinutes)
+      document.getElementById("radiusGestureValue").textContent === `🚶 ${formatWalkingRadius(state.walkingDistanceMinutes)}`
     ))).toBe(true);
   });
 
