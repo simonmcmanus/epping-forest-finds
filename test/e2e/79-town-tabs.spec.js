@@ -1304,9 +1304,13 @@ test.describe("the town sheet's height and header picture", () => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
         const icon = rect(".town-sheet-icon .app-icon");
         const title = rect(".inspector-title-copy");
-        return Math.abs((icon.top + icon.bottom) / 2 - (title.top + title.bottom) / 2);
+        // A name too wide to sit beside the "back to Epping Forest" chip drops under it (data-crumb="stacked"); the picture then
+        // spans the chip row and the name rows, so it is centred on that whole block. Beside the chip it is centred on the name block.
+        const stacked = document.querySelector(".inspector-title-section").dataset.crumb === "stacked";
+        const top = stacked ? rect(".inspector-title-section > .town-crumb").top : title.top;
+        return Math.abs((icon.top + icon.bottom) / 2 - (top + title.bottom) / 2);
       });
-      expect(gap, "icon centre vs the name and tagline block").toBeLessThanOrEqual(2);
+      expect(gap, "icon centre vs the chip (when stacked) and the name and tagline block").toBeLessThanOrEqual(2);
     });
   }
 });
