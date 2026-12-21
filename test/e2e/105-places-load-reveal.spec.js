@@ -42,3 +42,34 @@ test("under reduced motion a direct /places/ load lands on the towns frame at on
   expect(frames.length).toBeGreaterThan(0);
   expect(Math.min(...frames) / final).toBeGreaterThan(0.999);
 });
+
+test("leaving a town for Epping Forest pans the map out from the town's own view, with no cut", async ({ page }) => {
+  // Motion on: the harness defaults to reduced motion, and a cut only exists when the camera is allowed to move.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  await page.goto("/places/loughton/");
+  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !state.viewportAnimationTo);
+  await waitForUiToSettle(page);
+  // Sample the camera on every frame from the click on, so a single-frame jump cannot hide between samples.
+  await page.evaluate(() => {
+    window.__backCamera = [];
+    const sample = () => {
+      window.__backCamera.push(state.viewport.scale);
+      if (window.__backCamera.length < 120) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.locator("#inspectorBack").click();
+  await expect(page).toHaveURL(/\/places\/?$/);
+  await page.waitForFunction(() => window.__backCamera.length >= 120 || (!state.viewportAnimationTo && window.__backCamera.length > 30));
+  const frames = await page.evaluate(() => window.__backCamera.slice());
+  // The first frame that moves away from the town's scale must still be close to it. An eased move starts with a few percent
+  // of change in its first frame; the old one-frame cut landed on a scale about a quarter of the town's. This does not depend
+  // on how fast frames are drawn, unlike a limit on the change between neighbouring frames.
+  const start = frames[0];
+  const firstMove = frames.find((scale) => scale !== start);
+  expect(firstMove).toBeDefined();
+  expect(firstMove / start).toBeGreaterThan(0.8);
+});

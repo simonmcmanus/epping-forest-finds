@@ -5813,7 +5813,9 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   if (typeof selectOverview === "function" && isOverviewScreenActive()) selectOverview();
   // Only the first open of a page load can reveal: any other open (a link, or Back/Forward onto /places/) is an ordinary arrival.
   if (restoreToken !== "towns-page") townsPageRevealPlayed = true;
-  if (restoreToken === "towns-page" && !townsPageRevealPlayed && state.dataLoaded && !prefersReducedMotion()) townsPageLoadReveal();
+  // The reveal is for the direct load only. Back from a town, or Forward onto /places/, arrives mid-session from a town's own
+  // view: the reveal would cut the camera to its start scale in one frame, so those take the ordinary animated refit below.
+  if (restoreToken === "towns-page" && routerBooting && !townsPageRevealPlayed && state.dataLoaded && !prefersReducedMotion()) townsPageLoadReveal();
   else ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS, deliberate: true });
   requestDraw();
   // The address is /places/; the link that opened the picker may already have pushed it (navigateInApp), so mark that entry rather than stack a second.
