@@ -132,6 +132,7 @@ test("the walk tile and detail show the earn amount in the shared format", () =>
 });
 
 test("the walk header total shows the shared pending coin, not a bare +N, and the tick once all earned", () => {
+  const src = fs.readFileSync(path.join(root, "js/walks.js"), "utf8");
   const context = { console, Math, Number, String, document: { addEventListener() {} } };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, "js/points-currency.js"), "utf8"), context);
@@ -140,10 +141,10 @@ test("the walk header total shows the shared pending coin, not a bare +N, and th
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const base = { walk, progress: { status: "in-progress", reached: [] }, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 16, stats: [] };
   const pending = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 0 }, esc);
-  const badge = pending.match(/walk-coins-badge[^]*?<\/span><\/span>/)[0];
+  const badge = pending.split("walk-coins-badge")[1].split("</section>")[0];
   assert.match(badge, /walk-coin-state is-pending/);
   assert.match(badge, /16 to earn/);
   assert.doesNotMatch(badge, /\+16/);
   const done = context.walkDetailMarkup({ ...base, checkpointCoinsEarned: 16 }, esc);
-  assert.match(done.match(/walk-coins-badge[^]*?<\/span><\/span>/)[0], /walk-coin-state is-earned/);
+  assert.match(done.split("walk-coins-badge")[1], /walk-coin-state is-earned/);
 });

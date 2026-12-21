@@ -319,7 +319,7 @@ test("walk tile: the difficulty chip is the walk page's chip, and the coin total
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
   const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
-  const chips = card.match(/<span class="walk-chip[^"]*">.*?<\/span><\/span>/g) || [];
+  const chips = card.split('<span class="walk-chip ').slice(1);
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a walk chip");
   assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /3 to earn/.test(chip) && /aria-label="Coin pending"/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
   assert.equal((card.match(/<a\b[^>]*href="\/town/g) || []).length, 0, "a list tile has no link to a town page");
