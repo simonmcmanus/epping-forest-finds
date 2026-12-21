@@ -29,8 +29,6 @@ function overviewRefreshPending() {
 function cancelOverviewRefreshAfterData() {
   clearTimeout(overviewRefreshTimer);
   overviewRefreshTimer = null;
-  // A pass still waiting for its frame would re-arm the refresh for data the caller has just drawn.
-  if (dataChangePass) dataChangePass.listChanged = false;
 }
 function scheduleOverviewRefreshAfterData() {
   const now = Date.now();
@@ -58,9 +56,9 @@ function refreshAfterLateData() {
 // background does not run animation frames, so a short timer runs the pass there.
 const DATA_CHANGE_FALLBACK_MS = 100;
 let dataChangePass = null;
-function scheduleInteractiveDataChange({ treesLanded = false, listUnaffected = false } = {}) {
+function scheduleInteractiveDataChange({ treesLanded = false } = {}) {
   if (!dataChangePass) {
-    const pass = { applies: false, treesLanded: false, listChanged: false, frame: 0, timer: 0 };
+    const pass = { applies: false, treesLanded: false, frame: 0, timer: 0 };
     const run = () => {
       if (dataChangePass !== pass) return;
       dataChangePass = null;
@@ -76,7 +74,6 @@ function scheduleInteractiveDataChange({ treesLanded = false, listUnaffected = f
   if (state.dataLoaded) {
     dataChangePass.applies = true;
     if (treesLanded) dataChangePass.treesLanded = true;
-    if (!listUnaffected) dataChangePass.listChanged = true;
   }
 }
 
@@ -86,7 +83,7 @@ function flushInteractiveDataChange(pass) {
   state.bounds = calculateBounds();
   refreshPanLimitAfterBoundsChange();
   if (!state.selected && !state.clusterExpanded && (!state.filterScreenOpen || mapSetupModalActive()) && !state.searchScreenOpen) {
-    if (pass.listChanged) scheduleOverviewRefreshAfterData();
+    scheduleOverviewRefreshAfterData();
   } else if (pass.treesLanded) {
     refreshSelectedDetailForNearbyData();
   }
@@ -620,7 +617,7 @@ async function loadMapData() {
   // large environment file or a slow road request held back a shop-only view even though the
   // food landmarks were already available. Fetch every source in parallel and let each response
   // update the already-visible map independently.
-  const notifyInteractiveDataChange = (options) => scheduleInteractiveDataChange(options);
+  const notifyInteractiveDataChange = () => scheduleInteractiveDataChange();
   interactiveDataChangeNotifier = notifyInteractiveDataChange;
 
   const businessById = new Map();
@@ -839,13 +836,13 @@ async function loadMapData() {
       const data = await r.json();
       state.paths = clipLineItemsToMapReach((data.features || []).map(toPathFeature).filter(Boolean));
       setLoadStep("paths", "done", state.paths.length);
-      notifyInteractiveDataChange({ listUnaffected: true });
+      notifyInteractiveDataChange();
       return data;
     })
     .catch(() => {
       setLoadStep("paths", "error");
       // Search's "Still loading paths and roads" note and a walking route "being worked out" read this step: redraw them.
-      notifyInteractiveDataChange({ listUnaffected: true });
+      notifyInteractiveDataChange();
       return { features: [] };
     });
 
@@ -885,12 +882,12 @@ async function loadMapData() {
       // Cut at the reach in one pass (the outline is small and usually already in; if not, its arrival cuts them).
       state.roads = clipLineItemsToMapReach(state.roads);
       setLoadStep("roads", "done", state.roads.length);
-      notifyInteractiveDataChange({ listUnaffected: true });
+      notifyInteractiveDataChange();
       return data;
     })
     .catch(() => {
       setLoadStep("roads", "error");
-      notifyInteractiveDataChange({ listUnaffected: true });
+      notifyInteractiveDataChange();
       return { features: [] };
     });
 
@@ -906,7 +903,7 @@ async function loadMapData() {
       state.environmentFeatures = clipFeaturesToMapReach((data.features || []).filter((feature) => feature && feature.geometry && feature.properties));
       state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
-      notifyInteractiveDataChange({ listUnaffected: true });
+      notifyInteractiveDataChange();
       // Buildings follow the environment file rather than waiting for a draw, in idle time.
       idleThen(3000).then(loadBuildingsIfNeeded);
       return data;
@@ -927,13 +924,11 @@ async function loadMapData() {
         .sort((a, b) => FEATURE_LAYERS.findIndex((layer) => layer.key === a.key) - FEATURE_LAYERS.findIndex((layer) => layer.key === b.key));
       // A cold load's GPS fix usually lands before the boundary does, and the far-from-the-forest
       // check needs the boundary, so run it again now for a fix that is already in.
-      // Only the forest outline can change the list (it prunes places beyond the reach); the buffer layer never does.
-      const prunedPlaces = resolved.key === "forest" && pruneBeyondMapReach({ lines: true });
-      if (prunedPlaces) refitCategorySurveyAfterData();
+      if (resolved.key === "forest" && pruneBeyondMapReach({ lines: true })) refitCategorySurveyAfterData();
       if (resolved.key === "forest" && hasRealLocation()) {
         updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
       }
-      notifyInteractiveDataChange({ listUnaffected: !prunedPlaces });
+      notifyInteractiveDataChange();
       return resolved;
     }));
 
@@ -947,7 +942,7 @@ async function loadMapData() {
   ]).then(() => {
     const layerFeatureCount = state.layers.reduce((sum, layer) => sum + (layer.data.features || []).length, 0);
     setLoadStep("forest", "done", layerFeatureCount);
-    notifyInteractiveDataChange({ listUnaffected: true });
+    notifyInteractiveDataChange();
     ensureRoutingGraphWhenIdle();
   });
 
