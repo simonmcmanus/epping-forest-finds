@@ -178,7 +178,7 @@ test("the walk tile and the stage page say how many of the walk's coins are earn
   const esc = (s) => String(s).replace(/[&<>"]/g, "");
   const walk = { id: "w", name: "W", stops: [{ name: "A" }], difficulty: "Easy" };
   const progress = { status: "in-progress", reached: [] };
-  const cases = [[0, "5 coins could be earned on this walk"], [3, "3 coins earned \u00b7 2 more to earn"], [5, "All 5 coins earned"], [4, "4 coins earned \u00b7 1 more to earn"]];
+  const cases = [[3, "3 coins earned \u00b7 2 more to earn"], [5, "All 5 coins earned"], [4, "4 coins earned \u00b7 1 more to earn"]];
   for (const [earned, sentence] of cases) {
     const tile = context.walkCardMarkup(walk, progress, "", esc, { coinTotal: 5, coinsEarned: earned, coinIconHtml: "<img>" });
     assert.ok(visibleText(tile).includes(sentence), `tile with ${earned} earned says "${sentence}", got: ${visibleText(tile)}`);
@@ -189,5 +189,5 @@ test("the walk tile and the stage page say how many of the walk's coins are earn
   const done = context.walkDetailMarkup({ walk, progress, summary: "", startLine: "", coinIconHtml: "<img>", checkpointCoinTotal: 5, checkpointCoinsEarned: 5, stats: [] }, esc);
   assert.match(visibleText(done), /5 coins earned/);
   const one = context.walkCardMarkup(walk, progress, "", esc, { coinTotal: 1, coinsEarned: 0, coinIconHtml: "<img>" });
-  assert.ok(visibleText(one).includes("1 coin could be earned on this walk"));
+  assert.ok(!/could be earned/.test(visibleText(one)), "no sentence beside the coin chip when nothing is earned yet");
 });

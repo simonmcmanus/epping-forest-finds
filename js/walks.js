@@ -415,10 +415,10 @@ function walkPlacesMarkup(towns, escape, { heading = false, tile = null } = {}) 
     }).join("") + `</ul></section>`;
 }
 
-/** One walk's two piles of coins in words: "3 coins earned · 5 more to earn", or what could be earned when none is yet. */
+/** One walk's two piles of coins in words: "3 coins earned · 5 more to earn", or "" when none is earned yet (the chip shows the total). */
 function walkCardCoinLine(earned, total) {
   const got = Math.max(0, Math.min(Number(earned) || 0, total));
-  if (got === 0) return `${walkCoinsPhrase(total)} could be earned on this walk`;
+  if (got === 0) return ""; // the coin +N chip already says what can be earned; no sentence
   if (got >= total) return `All ${walkCoinsPhrase(total)} earned`;
   return `${walkCoinsPhrase(got)} earned \u00b7 ${total - got} more to earn`;
 }
@@ -430,7 +430,7 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
   const coinTotal = Number(extra.coinTotal) || 0;
   const chips = (walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-card-difficulty">${chipBadge(walkDifficultyIconSvg())}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "") +
     (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkPendingTotalHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
-  const coinLine = coinTotal > 0 ? `<span class="walk-card-meta walk-card-coin-line">${escape(walkCardCoinLine(extra.coinsEarned, coinTotal))}</span>` : "";
+  const coinLine = coinTotal > 0 && walkCardCoinLine(extra.coinsEarned, coinTotal) ? `<span class="walk-card-meta walk-card-coin-line">${escape(walkCardCoinLine(extra.coinsEarned, coinTotal))}</span>` : "";
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
   const indexAttr = Number.isInteger(extra.index) ? ` style="--walk-index:${extra.index}"` : "";
