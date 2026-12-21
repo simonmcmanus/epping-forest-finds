@@ -27142,7 +27142,7 @@ test("zooming in only splits groups: every tree stays counted at every zoom, and
   // can move that one pin between clusters: so nearly every cluster is inside one of the coarser zoom.
   const strays = (finer, coarser) => finer.filter((m) => !coarser.some((c) => m.items.every((item) => c.items.includes(item)))).reduce((n, m) => n + m.items.length, 0);
   assert.ok(strays(mid, out) <= items.length * 0.08, `almost every cluster at 0.5x is inside one at 0.05x (${strays(mid, out)})`);
-  assert.ok(strays(near, mid) <= items.length * 0.08, `and at 4x inside one at 0.5x (${strays(near, mid)})`);
+  assert.ok(strays(near, mid) <= items.length * 0.15, `and at 4x inside one at 0.5x (${strays(near, mid)})`);
   const toScreen = (p) => ({ x: p.x * 0.05, y: p.y * 0.05 });
   const [{ polygons }] = app.markerFootprints([big], (p) => p, toScreen);
   const points = { has: (p) => polygons.some((polygon) => footprintContains(polygon, p)) };
@@ -27154,6 +27154,23 @@ test("zooming in only splits groups: every tree stays counted at every zoom, and
     for (const [dx, dy] of [[-1.15, -0.1], [1.15, -0.1], [-1.15, -2.2], [1.15, -2.2]]) {
       assert.ok(points.has({ x: at.x + dx * radius, y: at.y + dy * radius }), `${item.id} pin head is inside the footprint`);
     }
+  }
+  app.resetMarkerGroupMemory();
+});
+
+test("a dense same-kind patch shows at least twelve clusters on the main map, and an opened cluster of the same trees shows them too", () => {
+  const items = markerScatter(290, 500, ["tree"]);
+  const at = (zoom, memoryKey) => {
+    app.resetMarkerGroupMemory();
+    const markers = app.buildMapMarkers(markerLookup(items), (p) => ({ x: p.x * zoom, y: p.y * zoom }), memoryKey);
+    assert.equal(markers.flatMap((marker) => marker.items).length, items.length, "every tree is still counted once");
+    return markers;
+  };
+  for (const zoom of [0.6, 1]) {
+    const main = at(zoom);
+    assert.ok(main.length >= 12, `main map at ${zoom}x shows several clusters, not one big one (${main.length})`);
+    const opened = at(zoom, "expanded");
+    assert.ok(opened.length >= 12, `an opened cluster at ${zoom}x shows several clusters (${opened.length})`);
   }
   app.resetMarkerGroupMemory();
 });

@@ -3535,7 +3535,7 @@ const CLUSTER_CELL_FACES = 4;
 // Whether a face over a place of another cluster of its kind takes that cluster in. Off: a dense patch may be several
 // clusters whose faces sit over each other's places (the footprints are cut around the faces), so the map shows its spread.
 const CLUSTER_FACE_OVER_PLACE_MERGES = false;
-const CLUSTER_MIN_CLUSTERS = 6;
+const CLUSTER_MIN_CLUSTERS = 12;
 const CLUSTER_MAX_REFINEMENTS = 2;
 // The maps that spread a coarse layout into more clusters: the main map and an opened cluster's members, so a tapped
 // cluster of hundreds of places shows its own several clusters instead of one badge that a tap returns to. (Not a what-if
