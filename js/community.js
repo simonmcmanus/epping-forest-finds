@@ -2212,8 +2212,8 @@ function communitySectionHtml(tree) {
   return communityUsualSlotHtml(tree, "tree");
 }
 
-// The same check on a veteran-tree checkpoint of a walk page: both slots of the tree page (the top one holds the card
-// once the walker is within 10 m of the tree, the usual one otherwise), so the Verify button, its copy and its points are the tree page's own.
+// The same check on a veteran-tree checkpoint of a walk page: exactly one card, the tree page's own (communityCardParts), so the
+// Verify button, its copy and its points are the tree page's own.
 function communityTreeCheckHtml(tree) {
   const parts = tree ? communityCardParts("tree", tree) : null;
   if (!parts) return "";
@@ -2224,7 +2224,7 @@ function communityTreeCheckHtml(tree) {
     : parts.tier === "" ? ""
     : `Walk within ${COMMUNITY_NEAR_METRES} m of the tree to tick this checkpoint. Then press Verify to earn the ${coins}.`;
   const promptHtml = prompt ? `<p class="community-checkpoint-prompt" data-checkpoint-prompt="${parts.tier || "verified"}">${escapeHtml(prompt)}</p>` : "";
-  return promptHtml + `<div class="community-slot community-slot-top" data-community-slot="top">${parts.tier === "near" ? parts.html : ""}</div><div class="community-slot community-slot-usual" data-community-slot="usual">${parts.tier === "near" ? "" : parts.html}</div>`;
+  return promptHtml + `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${parts.html}</div>`;
 }
 
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever

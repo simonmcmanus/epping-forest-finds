@@ -83,16 +83,16 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.match(html, /<a class="nearest-item nearby-link town-row town-neighbour" href="\/places\/nowhere\/"[^>]*>\s*<div class="nearest-content">/, "a town with no crest is still a tile");
   assert.equal((html.match(/<ul class="nearest-list related-cards">/g) || []).length >= 1 && !html.includes("walk-places-row"), true, "tiles, not the shield row");
   assert.ok(html.indexOf('class="walk-places"') > html.lastIndexOf("data-walk-checkpoint="), "Places are at the bottom");
-  assert.ok(html.endsWith(partOfHtml + "</article>"), "the row ends the page");
+  assert.ok(html.indexOf(partOfHtml) > 0 && html.slice(html.indexOf(partOfHtml) + partOfHtml.length).startsWith('<div class="walk-trail-credit">'), "the row is followed only by the credit and Sources");
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/, "heading shown: section named by it, heading not hidden");
   const panelRow = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
-  assert.match(panelRow, /<section class="walk-places" aria-label="Places this walk goes through">/, "no heading: named by aria-label");
+  assert.match(panelRow, /<section class="walk-places walk-places--panel" aria-labelledby="walk-places-heading-panel"><h3 class="detail-section-heading" id="walk-places-heading-panel">Places<\/h3>/, "panel row: headed Places");
   assert.match(panelRow, /<a class="walk-place-item" href="\/places\/chingford\/" aria-label="Chingford town page"><span class="walk-place-shield" aria-hidden="true"><img><\/span><span class="walk-place-name">Chingford<\/span>/, "panel row: a town with a shield is a link named for the town page");
   assert.match(panelRow, /<a class="walk-place-item" href="\/places\/nowhere\/" aria-label="Nowhere town page"><span class="walk-place-name">Nowhere<\/span>/, "panel row: no shield is a name-only link");
   assert.equal((panelRow.match(/<ul class="walk-places-row">/g) || []).length, 1, "one row");
   const withHeading = html;
-  assert.ok(!withHeading.includes("aria-label=\"Places this walk") && !withHeading.includes("aria-hidden=\"true\">Places"));
+  assert.ok(!withHeading.includes("aria-label=\"Places this walk"));
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });
@@ -151,7 +151,7 @@ test("checkpoint names: a corner without a stored name still gets a plain number
 });
 
 const ORIGINAL_COUNTS = {
-  "warlies-park-trail": 3, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 2, "lime-trail": 2,
+  "warlies-park-trail": 2, "chestnut-trail": 4, "gifford-wood-trail": 2, "holly-trail": 3, "hornbeam-trail": 1, "lime-trail": 2,
   "oak-trail": 6, "rowan-trail": 3, "willow-trail": 3, "epping-forest-big-walk": 14, "london-loop-section-19": 4,
   "london-loop-section-20": 8, "essex-way-epping-start": 7, "golden-hill-trail": 3,
 };
@@ -180,12 +180,12 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
       assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
     }
   }
-  assert.ok(trees >= 29, "no tree checkpoint was lost");
+  assert.ok(trees >= 25, "no tree checkpoint was lost");
 });
 
-test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had", () => {
+test("checkpoints: the Big Walk lists more tree checkpoints than the 12 it had, bar the two with no tagged tree", () => {
   const trees = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
-  assert.ok(trees.length >= 16, `the Big Walk lists ${trees.length} trees`);
+  assert.ok(trees.length >= 14, `the Big Walk lists ${trees.length} trees`);
 });
 
 test("checkpoint panel: a bend has no fact box and no filler text", () => {
@@ -204,6 +204,25 @@ test("checkpoint panel: a tree shows its recorded girth as the only fact", () =>
   const html = walkCheckpointPanelMarkup(walk, tree, false, (v) => String(v), "", { checkpoints: list, reachedIds: [] });
   assert.match(html, /Did you know/);
   assert.match(html, new RegExp(`girth of ${tree.feature.girthMetres} m`));
+});
+
+test("checkpoint coin convention: earned shows a coin with a tick, pending a plain coin, a non-earning checkpoint no coin", () => {
+  const { walkCheckpointPanelMarkup, walkCheckpointsMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = checkpointsFor(walk.id, data);
+  const tree = list.find((cp) => cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
+  const bend = list.find((cp) => cp.feature.type !== "veteran-tree");
+  const esc = (v) => String(v);
+  const opts = { checkpoints: list, reachedIds: [] };
+  const pending = walkCheckpointPanelMarkup(walk, tree, false, esc, "<i>coin</i>", opts);
+  assert.match(pending, /walk-coin-state is-pending[^]*?aria-label="Coin pending"/);
+  assert.doesNotMatch(pending, /walk-coin-tick|Coin earned/);
+  const earned = walkCheckpointPanelMarkup(walk, tree, true, esc, "<i>coin</i>", { ...opts, reachedIds: [`${walk.id}#${tree.order}`] });
+  assert.match(earned, /walk-coin-state is-earned[^]*?aria-label="Coin earned"[^]*?walk-coin-tick/);
+  if (bend) assert.doesNotMatch(walkCheckpointPanelMarkup(walk, bend, false, esc, "<i>coin</i>", opts), /walk-coin-state/);
+  const rows = (ids) => walkCheckpointsMarkup(walk, [tree], ids, esc, "<i>coin</i>");
+  assert.match(rows([]), /is-pending/);
+  assert.match(rows([`${walk.id}#${tree.order}`]), /is-earned[^]*?walk-coin-tick/);
 });
 
 test("checkpoint panel: one progress bar per checkpoint, the open one marked, each reachable by name", () => {
@@ -277,4 +296,27 @@ test("checkpoint panel: no header shield, the places row is the last thing in th
   assert.doesNotMatch(html, /walk-stop-town/, "no shield in the header");
   assert.ok(html.endsWith(placesHtml + "</div></article>"), "the row is pinned at the bottom of the panel body");
   assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
+});
+
+test("data file: a veteran-tree checkpoint stands at a tree with a tag", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "..", "data", "trees");
+  const tagged = new Set();
+  for (const f of fs.readdirSync(dir).filter((n) => /^chunk-/.test(n))) {
+    for (const t of JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).trees) {
+      const tag = String(t.tagNumber ?? t.nationalDatabaseTagNumber ?? "").trim();
+      if (tag && Number(tag) !== 0 && !/^no tag$/i.test(tag)) tagged.add(t.recordNumber);
+    }
+  }
+  for (const cp of data.checkpoints.filter((c) => c.feature.type === "veteran-tree")) {
+    assert.ok(tagged.has(cp.feature.recordNumber), `${cp.walk} checkpoint ${cp.order} is at a tagged tree`);
+  }
+});
+
+test("checkpoint list: a pending tree checkpoint row shows its coin with +1 in the same chip", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const list = checkpointsFor("epping-forest-big-walk", data).filter((cp) => cp.feature.type === "veteran-tree");
+  const html = walkCheckpointsMarkup({ id: "epping-forest-big-walk" }, list.slice(0, 1), [], (v) => String(v));
+  assert.match(html, /<span class="walk-chip walk-chip--ready[^"]*">[^]*walk-coin-state is-pending[^]*\+1<\/span><\/span>/);
 });

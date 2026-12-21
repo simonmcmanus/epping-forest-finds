@@ -90,7 +90,7 @@ test("walk cards: a coin chip with the checkpoint coin count, nothing when the w
   assert.equal(count, walksLib.checkpointCoinsEarned(checkpoints, ["w#1", "w#2", "w#3", "w#4"].map((id) => id.replace("w", walk.id)), walk.id), "the total is what reaching every checkpoint earns");
   const withCoins = walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: count, coinIconHtml: "<img>" });
   assert.match(withCoins, /walk-card-coin-total[^]*?<img>[^]*?\+2/, "the chip shows the coin picture then +2");
-  assert.match(withCoins, /role="img" aria-label="earn 2 coins"/, "screen readers hear what the walk earns");
+  assert.match(withCoins, /role="img" aria-label="Coin pending"/, "screen readers hear the pending coin");
   for (const none of [0, undefined]) assert.doesNotMatch(walksLib.walkCardMarkup(walk, null, summary, esc, { coinTotal: none, coinIconHtml: "<img>" }), /coin-total|>0 coin|earn/, "no chip, never a 0");
 });
 
@@ -267,7 +267,7 @@ test("trail walks summarise from the source's own figures, never 0.0 km", () => 
 test("a start-only trail walk labels its route approximate and links and credits its source", () => {
   const walk = require("../data/walks-trails.json").walks.find((item) => item.routeKind === "start-only");
   const html = walksLib.trailWalkMarkup(walk, esc);
-  assert.match(html, /Route approximate \/ see source/);
+  assert.match(html, /Start marker only/);
   assert.match(html, /href="https:\/\//);
   assert.match(html, /<section class="sources-block"><h3[^>]*>Sources<\/h3>/);
   assert.match(html, /<a class="sources-row" href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"><span class="sources-row-text"><span class="sources-row-title">Route source<\/span>/);
@@ -319,9 +319,9 @@ test("walk tile: the difficulty chip is the walk page's chip, and the coin total
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';
   const card = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 3, coinIconHtml: coinHtml });
-  const chips = card.match(/<span class="walk-chip[^"]*">.*?<\/span><\/span>/g) || [];
+  const chips = card.split('<span class="walk-chip ').slice(1);
   assert.ok(chips.some((chip) => /Challenging/.test(chip)), "the difficulty is a walk chip");
-  assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /\+3/.test(chip) && /aria-label="earn 3 coins"/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
+  assert.ok(chips.some((chip) => /walk-card-coin-total/.test(chip) && /\+3/.test(chip) && /aria-label="Coin pending"/.test(chip) && /coin\.png/.test(chip)), "the coin total sits in a chip with the coin image");
   assert.equal((card.match(/<a\b[^>]*href="\/town/g) || []).length, 0, "a list tile has no link to a town page");
   assert.doesNotMatch(card, /walk-place-shield/, "a list tile has no place shield");
   const none = walksLib.walkCardMarkup(walk, prog, "5 stops", esc, { coinTotal: 0, coinIconHtml: coinHtml });
@@ -337,8 +337,8 @@ test("walk stage page shows the same coin total as the tile", () => {
   const prog = progress.progressFor(walk.id, walk.stops.length, fakeStorage());
   const tile = walksLib.walkCardMarkup(walk, prog, "s", esc, { coinTotal: total, coinIconHtml: coinHtml });
   const stage = walksLib.walkDetailMarkup({ walk, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
-  assert.match(tile, /3 coins/);
-  assert.match(stage, /walk-coins-badge[^]*3 coins/);
+  assert.match(tile, /\+3/);
+  assert.match(stage, /walk-coins-badge[^]*\+3/);
   assert.equal(walksLib.walkCheckpointCoinTotal([]), 0);
   const withDifficulty = walksLib.walkDetailMarkup({ walk: { ...walk, difficulty: "Moderate" }, progress: prog, summary: "s", startLine: "", coinIconHtml: coinHtml, checkpointCoinTotal: total, checkpointCoinsEarned: 0 }, esc);
   assert.match(withDifficulty, /Moderate/, "the walk page shows its difficulty");

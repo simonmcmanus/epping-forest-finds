@@ -555,7 +555,7 @@ function treeDetailParts(tree) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
-    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres}m`],
+    ["Girth", Number(tree.girthMetres) > 0 ? `${tree.girthMetres}m` : null],
   ];
   const tag = treeTagLabel(tree);
   const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${escapeHtml(tag ?? "No tag recorded")}</dd></div>`;
@@ -593,6 +593,8 @@ function treeDetailParts(tree) {
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
     storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    commentsHtml,
+    measurementStoryHtml,
     technicalHtml: technicalRows.length
       ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
       : "",
@@ -605,7 +607,7 @@ function treeCheckpointDetailsHtml(tree) {
   // No recorded girth (null, empty or 0): no girth line, and the age that rests on it goes too.
   const girth = Number(tree.girthMetres);
   const parts = treeDetailParts(tree.girthMetres != null && tree.girthMetres !== "" && girth > 0 ? tree : { ...tree, girthMetres: null });
-  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.storyHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 
 function showTreeDetails(tree, distance, label) {
@@ -1038,14 +1040,24 @@ function serverRenderedNearbyListStillValid() {
   return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
 }
 
-// Replaces the list with a "requesting your location" state while a reader's own location request
-// is pending (locateUser, js/app.js). Deliberately not routed through transitionInspectorBody: that
-// slides the whole body in, and this is a state change inside a list that is already on screen.
+// Starts the inline "Finding your location..." line while a reader's own location request is pending (locateUser,
+// js/app.js). The list underneath never goes away: the caller has already put the default (High Beach) list in place,
+// and this only arms the line and the 8 s "still looking" step. The caller redraws the list so the line appears above it.
 function showNearbyLocatingState() {
   endNearbyHold();
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
-  els.inspectorBody.innerHTML = nearbyLocatingHtml();
+  _nearbyLocatingLineOn = true;
+  armNearbyLocatingSlow(NEARBY_LOCATING_SLOW_MS);
+}
+
+// Takes the line away (the request answered, was refused, abandoned or skipped). The caller redraws the list.
+function clearNearbyLocatingLine() {
+  clearTimeout(_nearbyLocatingSlowTimer);
+  _nearbyLocatingLineOn = false;
+  _nearbyLocatingSlow = false;
+  clearLoadingStatus("Finding your location\u2026");
+  clearLoadingStatus("Still looking for your location\u2026");
 }
 
 // --- Nearby settling hold ---
@@ -1060,9 +1072,6 @@ function showNearbyLocatingState() {
 const NEARBY_SKELETON_MAX_MS = 8000;
 let _nearbySkeletonHold = false;
 let _nearbyHoldMode = "skeleton";
-// The bound passed while the first fix was still on its way: the hold stays (boot's own location bound ends
-// it) and the skeleton gives way to the "locating" state, so no stand-in list paints only to repaint on the fix.
-let _nearbyHoldLocating = false;
 let _nearbySkeletonTimer = null;
 let _landingBlurbSnapshot = null;
 
@@ -1112,13 +1121,55 @@ function nearbySkeletonHolding() {
   return _nearbySkeletonHold;
 }
 
-// A status line with the spinner, shown in place of a list that is not there yet.
+// A status line with the spinner, shown in place of a list that is not there yet (a town's places still loading). Not used for
+// the location wait: that never replaces a list (nearbyLocatingLineHtml).
 function nearbyLoadingHtml(text) {
-  return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
+  return `<div class="nearby-locating" role="status" aria-live="polite" tabindex="-1"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
 }
 
-function nearbyLocatingHtml() {
-  return nearbyLoadingHtml("Requesting your location…");
+// The wait for a location answer is a line above the list, never a replacement for it. For the first 8 s
+// (NEARBY_LOCATING_SLOW_MS) it reads "Finding your location..."; after that it says it is still looking, with a hint and
+// two buttons (the "way out"). The buttons are wired by delegation in js/nav.js (data-action) to js/app.js. The words
+// are also said through the persistent #inspectorStatus (announceLoadingStatus): a live region created with the list is
+// not reliably read out, and a button press must not re-announce them.
+const NEARBY_LOCATING_SLOW_MS = 8000;
+let _nearbyLocatingLineOn = false;
+let _nearbyLocatingSlow = false;
+let _nearbyLocatingSlowTimer = null;
+
+function nearbyLocatingLineShowing() {
+  if (!_nearbyLocatingLineOn) return false;
+  if (typeof locationRequestPending === "undefined" || !locationRequestPending || hasRealLocation()) return false;
+  return true;
+}
+
+function nearbyLocatingLineHtml() {
+  if (!nearbyLocatingLineShowing()) {
+    clearLoadingStatus("Finding your location\u2026");
+    clearLoadingStatus("Still looking for your location\u2026");
+    return "";
+  }
+  if (!_nearbyLocatingSlow) {
+    clearLoadingStatus("Still looking for your location\u2026");
+    announceLoadingStatus("Finding your location\u2026", ".nearby-locating-inline");
+    return `<p class="nearby-locating-inline" role="status" tabindex="-1">Finding your location\u2026</p>`;
+  }
+  clearLoadingStatus("Finding your location\u2026");
+  announceLoadingStatus("Still looking for your location\u2026", ".nearby-locating-inline");
+  return `<div class="nearby-locating-inline nearby-locating-inline--slow" tabindex="-1"><p>Still looking for your location\u2026</p><p class="nearby-locating-hint">Check that location is allowed for this site and switched on for your device. Or continue to see places near High Beach.</p><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div>`;
+}
+
+// Starts the wait over (delayMs from now), or, with 0, makes the line slow at once (the boot hold has already waited).
+function armNearbyLocatingSlow(delayMs) {
+  clearTimeout(_nearbyLocatingSlowTimer);
+  _nearbyLocatingSlow = delayMs <= 0;
+  if (_nearbyLocatingSlow) return;
+  _nearbyLocatingSlowTimer = setTimeout(() => {
+    // Only while the request is still unanswered.
+    if (!nearbyLocatingLineShowing()) return;
+    _nearbyLocatingSlow = true;
+    if (isOverviewScreenActive()) selectOverview();
+  }, delayMs);
 }
 
 // Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
@@ -1133,7 +1184,7 @@ function paintNearbyHold(animate = false) {
   const body = els.inspectorBody;
   if (_nearbyHoldMode === "static") {
     // No visual treatment: the static list is the valid default list, and a dim would flash at boot.
-    setNearbyBusy(!_nearbyHoldLocating);
+    setNearbyBusy(true);
     return;
   }
   // A category landing keeps its own type line: "Finding places near you…" would flash over it.
@@ -1158,17 +1209,16 @@ function paintNearbyHold(animate = false) {
     if (forestHold) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
     else els.inspectorType.textContent = "Finding places near you…";
   }
-  const locating = _nearbyHoldLocating;
-  if (locating ? body.querySelector(".nearby-locating") : nearbySkeletonShowing()) {
-    setNearbyBusy(!locating);
+  if (nearbySkeletonShowing()) {
+    setNearbyBusy(true);
     return;
   }
   _overviewListKey = undefined;
-  const html = locating ? nearbyLocatingHtml() : nearbySkeletonHtml();
+  const html = nearbySkeletonHtml();
   if (animate) transitionInspectorBody(html, animate === "forward" ? "forward" : "back", null, {});
   else body.innerHTML = html;
   // After the swap: a body replaced by another screen drops the busy mark (transitionInspectorBody).
-  setNearbyBusy(!locating);
+  setNearbyBusy(true);
 }
 
 // Starts the hold. "skeleton" also paints at once, over the placeholder app.html ships. The bound means a
@@ -1176,7 +1226,6 @@ function paintNearbyHold(animate = false) {
 function beginNearbySkeleton(mode = "skeleton") {
   _nearbySkeletonHold = true;
   _nearbyHoldMode = mode;
-  _nearbyHoldLocating = false;
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonTimer = setTimeout(() => releaseNearbySkeleton({ timedOut: true }), NEARBY_SKELETON_MAX_MS);
   els.inspector.classList.add("nearby-overview");
@@ -1212,7 +1261,6 @@ function endNearbyHold(keepPendingCue = false) {
   if (!keepPendingCue && nearbyCue && !nearbyCue.shown) nearbyCue = null;
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonHold = false;
-  _nearbyHoldLocating = false;
   els.inspectorBody?.removeAttribute("aria-busy");
 }
 
@@ -1231,14 +1279,15 @@ function endNearbyHoldForInput() {
 
 function releaseNearbySkeleton({ timedOut = false } = {}) {
   if (!_nearbySkeletonHold) return;
-  // Bound reached while the first fix is still on its way: keep holding, but say so. Boot's own location
-  // bound releases it, and the list then renders once for the fix (or for the refusal).
-  if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
-    _nearbyHoldLocating = true;
-    // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
-    els.inspectorBody?.removeAttribute("aria-busy");
-    if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();
-    return;
+  // Bound reached while the first fix is still on its way: the skeleton gives way to the default (High Beach) list, with the
+  // "still looking" line above it and its way out. The list is never blanked for the wait; the fix (or the refusal) redraws
+  // it. Boot's own location bound ends nothing more here: the hold is over.
+  const stillLocating = timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation();
+  if (stillLocating) {
+    if (!state.userLocation && typeof applyDefaultLocation === "function") applyDefaultLocation();
+    _nearbyLocatingLineOn = true;
+    // The request has been waiting since boot: the way out is offered as soon as the line shows.
+    armNearbyLocatingSlow(0);
   }
   endNearbyHold(true);
   // No data by the bound: show the landing's blurb again rather than a skeleton that never resolves. Data that
@@ -1339,9 +1388,6 @@ function selectOverview(animate = false) {
     deferOverviewRefreshUntilScrollRests();
     return;
   }
-  // The reader's own location request is still unanswered and its "requesting" state is what is on screen: a data or
-  // tree refresh landing meanwhile must not draw the list over it. The answer (fix or refusal) redraws the list itself.
-  if (!animate && !_nearbySkeletonHold && locationRequestPending && els.inspectorBody?.querySelector(".nearby-locating")) return;
   els.inspector.classList.add("nearby-overview");
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
@@ -1440,7 +1486,9 @@ function selectOverview(animate = false) {
   nearbyCueSettle();
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
-  const nearestSummary = `${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
+  // While a location request is pending, one line above the list says so (and, after 8 s, offers a way out). The list itself stays.
+  const locatingHtml = forestView ? "" : nearbyLocatingLineHtml();
+  const nearestSummary = `${locatingHtml}${listHtml}${sunsetHtml}${townAboutOpen ? "" : nearbyMissingToggleHtml()}`;
   els.inspectorType.classList.toggle("town-sheet-line", Boolean(townSheet && !categoryScope));
   els.inspectorType.classList.toggle("forest-sheet-line", Boolean(!(townSheet && !categoryScope) && (forestView || forestWideTopLevel)));
   // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
@@ -1448,7 +1496,7 @@ function selectOverview(animate = false) {
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
   else els.inspectorType.textContent = overviewHeadingText();
   // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
-  const listKey = overviewListKeyOf((listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
+  const listKey = overviewListKeyOf((locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
 
   // The town About tab and the forest panel have no list: the same markup again keeps its nodes, so their pictures are not re-created
   // (and re-decoded) on every GPS fix.
@@ -2548,12 +2596,13 @@ function applyScreenTransition(direction, onDone) {
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
-  const slideTarget = screen.querySelector(".walk-stop-panel .walk-segments") && ghost.querySelector(".walk-stop-panel .walk-segments")
+  const progress = ".walk-stop-panel .walk-segments-row, .walk-stop-panel > .walk-segments";
+  const slideTarget = screen.querySelector(progress) && ghost.querySelector(progress)
     ? screen.querySelector(".walk-stop-body") : null;
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
-  if (slideTarget) ghost.querySelector(".walk-stop-panel .walk-segments").style.visibility = "hidden";
+  if (slideTarget) ghost.querySelector(progress).style.visibility = "hidden";
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";

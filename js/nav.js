@@ -1835,6 +1835,7 @@ function setupSearchAndNavHandlers() {
   window.addEventListener("popstate", () => {
     restoreNearbyAnchorFromHistory();
     applyRouteFromUrl(popstateDirection());
+    if (typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
   window.addEventListener("hashchange", () => {
     applyRouteFromUrl();
@@ -1888,6 +1889,8 @@ function setupSearchAndNavHandlers() {
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
+    if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
+    if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");
     if (shareBtn) { shareCurrentLocation(); return; }
     const walkRadiusBtn = event.target.closest("[data-action='walk-radius']");
@@ -1962,6 +1965,7 @@ function setupSearchAndNavHandlers() {
     const walkCard = event.target.closest(".walk-card[data-walk-id]");
     if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
+    if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
