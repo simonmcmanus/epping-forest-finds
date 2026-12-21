@@ -6920,13 +6920,27 @@ function overviewSummaryHtml(withTreesLoading = true) {
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
+// How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
+// (the same town scan, so Show everything reveals exactly this many) minus the rows the active filters list. Memoised on the town,
+// the filters and the place data.
+let _townHiddenCache = null;
+function townHiddenByFiltersCount(townScope, shown) {
+  const key = `${townScope.town.slug}|${state.overviewFilters.join(",")}|${shown}`;
+  if (_townHiddenCache && _townHiddenCache.key === key && _townHiddenCache.landmarks === state.landmarks && _townHiddenCache.trees === state.trees
+    && _townHiddenCache.cows === state.cows && _townHiddenCache.paths === state.paths && _townHiddenCache.waterFeatures === state.waterFeatures) return _townHiddenCache.count;
+  const everything = { town: townScope.town, def: TOWN_PLACES_DEF, filterKeys: everythingFilterKeys().filter((filterKey) => !WALK_FILTER_KEYS.has(filterKey)) };
+  const total = townScopeEntries(everything, townScope.town.centre.lat, townScope.town.centre.lon).length;
+  _townHiddenCache = { key, count: Math.max(0, total - shown), landmarks: state.landmarks, trees: state.trees, cows: state.cows, paths: state.paths, waterFeatures: state.waterFeatures };
+  return _townHiddenCache.count;
+}
+
 // The last row of the Nearby walking-radius list when the category filters leave things out: how many, and a button that
-// clears the filters (showEverythingFromNearbyList). Nothing for a town or survey list, a clicked cluster, no filters, or a full set.
-function nearbyExcludedRowHtml(townScope) {
+// clears the filters (showEverythingFromNearbyList). Also the foot of a town category list (counted over the whole town). Nothing for a clicked cluster, no filters, or a full set.
+function nearbyExcludedRowHtml(townScope, townShown = 0) {
   // A category landing (the survey) counts: it is the first list a reader opens a category into.
-  if (townScope || state.clusterExpanded || walksPageSurvey() || !state.overviewFilters.length) return "";
+  if (state.clusterExpanded || walksPageSurvey() || !state.overviewFilters.length) return "";
   if (everythingFilterKeys().every((key) => state.overviewFilters.includes(key))) return "";
-  const hidden = overviewHiddenByFiltersCount();
+  const hidden = townScope ? townHiddenByFiltersCount(townScope, townShown) : overviewHiddenByFiltersCount();
   if (hidden < 1) return "";
   const count = formatCount(hidden);
   const noun = hidden === 1 ? "result" : "results";
@@ -7041,7 +7055,7 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope);
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`

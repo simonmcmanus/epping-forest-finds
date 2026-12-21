@@ -3,7 +3,7 @@
  * "Show everything" (spec/spec-data-rendering.md, "Nearby list: the excluded line").
  */
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, waitForUiToSettle, settleMapIconsAndDraw, useSourcePlaces } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.6405, longitude: 0.0485, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -161,5 +161,34 @@ test.describe("Nearby excluded-results line", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-excluded-results.png");
+  });
+});
+
+test.describe("Nearby excluded-results line on a town category list", () => {
+  test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
+
+  test("Cafes in Loughton ends with the excluded line, and its count is what Show everything adds", async ({ page }) => {
+    await setup(page, "/places/loughton/cafes/");
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
+    const line = page.locator(EXCLUDED);
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeVisible();
+    await expect(line).toContainText(/Excluded [\d,]+ results? that didn't match your filters\./);
+    // The foot of the list: after the rows (and any "Show more" row).
+    expect(await page.locator("#inspectorBody .nearest-list > li:last-child").evaluate((li) => li.classList.contains("nearest-excluded"))).toBe(true);
+    const stated = Number((await line.innerText()).match(/Excluded ([\d,]+) result/)[1].replace(/,/g, ""));
+    expect(stated).toBeGreaterThan(0);
+    // The town's total (every row the list holds, not just the rendered stretch) before and after the tap.
+    const townTotal = () => page.evaluate(() => {
+      const context = townCategoryScope();
+      return townScopeEntries(context, 51.6482, 0.0556).length;
+    });
+    const before = await townTotal();
+    await line.getByRole("button", { name: /^Show everything/ }).click();
+    await expect(line).toHaveCount(0);
+    await waitForUiToSettle(page);
+    expect(await townTotal() - before).toBe(stated);
+    expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
   });
 });
