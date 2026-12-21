@@ -4818,7 +4818,7 @@ function walkCardsHtml(entries) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
   const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }) => walkCardTileHtml(walk)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}">`)).join("")}</ul>` : "";
   return cards;
 }
 

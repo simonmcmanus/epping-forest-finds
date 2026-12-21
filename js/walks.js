@@ -424,7 +424,8 @@ function walkCardMarkup(walk, progress, summary, escape, extra = {}) {
     (coinTotal > 0 && extra.coinIconHtml ? `<span class="walk-chip walk-chip--ready walk-card-coin-total"><span class="walk-chip-values">${walkPendingTotalHtml(coinTotal, extra.coinIconHtml)}</span></span>` : "");
   const ring = walkProgressMarkup(progress, escape);
   const colour = extra.colour ? ` style="--walk-colour:${escape(extra.colour.light)};--walk-colour-dark:${escape(extra.colour.dark)}"` : "";
-  return `<li><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
+  const indexAttr = Number.isInteger(extra.index) ? ` style="--walk-index:${extra.index}"` : "";
+  return `<li${indexAttr}><button class="walk-card" type="button" data-walk-id="${escape(walk.id)}"${colour}>` +
     `<span class="walk-card-map">${walkMapPreviewSvg(walk, extra.backdrop, extra.project)}` +
     `${ring ? `<span class="walk-card-progress">${ring}</span>` : ""}` +
     `${extra.iconHtml ? `<span class="walk-card-icon" aria-hidden="true">${extra.iconHtml}</span>` : ""}</span>` +
@@ -618,7 +619,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   const stops = walk.stops.map((stop, index) => {
     const reached = progress.reached.includes(index);
     const justReached = justReachedStopIndex === index;
-    return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-stop="${index}">` +
+    return `<li class="walk-stop-item" style="--walk-index:${index}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-stop="${index}">` +
       `${walkStopBadgeMarkup(index + 1, reached, escape, "walk-stop-num", "lazy", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
       `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +

@@ -5299,6 +5299,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 @media (prefers-reduced-motion: reduce) {
   .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
 }
+/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. */
+@media (prefers-reduced-motion: no-preference) {
+  .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
+  /* An open walk's stops slide up into place the same way. */
+  .walk-detail .walk-stop-item { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
+}
 .walk-thumb { flex: none; width: 56px; height: 56px; }
 .walk-thumb-svg { width: 100%; height: 100%; display: block; }
 .walk-thumb-bg { fill: #e6efe0; }
