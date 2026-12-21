@@ -1677,6 +1677,42 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearest-list li").first()).toBeVisible();
   });
 
+  test("after a short wait the requesting state says it is still looking and offers a way out", async ({ page }) => {
+    await page.clock.install();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => {
+      window.__requests = 0;
+      navigator.geolocation.getCurrentPosition = () => { window.__requests += 1; };
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    const locating = page.locator("#inspectorBody .nearby-locating");
+    await expect(locating).toContainText("Requesting your location");
+    await expect(locating.getByRole("button")).toHaveCount(0);
+
+    await page.clock.runFor(8100);
+    await expect(locating).toContainText("Still looking for your location");
+    await expect(locating).toContainText("Places near High Beach are shown until you have a fix.");
+    const buttons = locating.getByRole("button");
+    await expect(buttons).toHaveText(["Try again", "Continue without location"]);
+
+    // Try again asks the browser once more and starts the wait over.
+    const before = await page.evaluate(() => window.__requests);
+    await locating.getByRole("button", { name: "Try again" }).click();
+    expect(await page.evaluate(() => window.__requests)).toBe(before + 1);
+    await expect(locating).toContainText("Requesting your location");
+    await expect(locating.getByRole("button")).toHaveCount(0);
+    await page.clock.runFor(8100);
+    await expect(locating).toContainText("Still looking for your location");
+
+    // Continue without location gives up at once and shows the High Beach list.
+    await locating.getByRole("button", { name: "Continue without location" }).click();
+    await expect(page.locator("#inspectorBody .nearby-locating")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
   test("the Nearby list comes back instead of waiting for ever on the requesting-location state", async ({ page }) => {
     await page.clock.install();
     await startUnansweredRequest(page);

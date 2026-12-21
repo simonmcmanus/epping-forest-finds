@@ -653,6 +653,12 @@
       html: frame(`<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>Finding your location...</p></div>`),
       classes: [".nearby-locating", ".nearby-locating-spinner"], source: "js/inspector.js nearbyLoadingHtml()",
     });
+    demo("states", {
+      title: "Loading: locating, still looking",
+      html: frame(`<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div role="status" aria-live="polite"><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is on for this browser. Places near High Beach are shown until you have a fix.</p></div><div class="nearby-locating-actions"><button class="button" type="button">Try again</button><button class="button button-ghost" type="button">Continue without location</button></div></div></div>`),
+      classes: [".nearby-locating--slow", ".nearby-locating-main", ".nearby-locating-hint", ".nearby-locating-actions", ".button", ".button-ghost"], source: "js/inspector.js nearbyLocatingHtml()",
+      note: "Replaces the locating state after 8 s with no answer: Try again asks again, Continue without location shows the High Beach list.",
+    });
     const steps = ["Places &amp; landmarks", "Paths &amp; trails", "Forest boundaries"].map((label, i) => `<li class="loading-step ${["done", "active", "pending"][i]}"><span class="step-icon" aria-hidden="true"></span><span class="step-label">${label}</span></li>`).join("");
     demo("states", {
       title: "Loading: first-load card",

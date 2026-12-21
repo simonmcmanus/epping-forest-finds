@@ -1043,6 +1043,7 @@ function showNearbyLocatingState() {
   endNearbyHold();
   _serverRenderedNearbyList = false;
   _overviewListKey = undefined;
+  armNearbyLocatingSlow(NEARBY_LOCATING_SLOW_MS);
   els.inspectorBody.innerHTML = nearbyLocatingHtml();
 }
 
@@ -1115,8 +1116,31 @@ function nearbyLoadingHtml(text) {
   return `<div class="nearby-locating" role="status" aria-live="polite"><span class="nearby-locating-spinner" aria-hidden="true"></span><p>${escapeHtml(text)}</p></div>`;
 }
 
+// After NEARBY_LOCATING_SLOW_MS without an answer the locating state says it is still looking and offers a way out.
+// One shared state for both ways the state appears: the reader's own request (showNearbyLocatingState) and the boot hold
+// (paintNearbyHold). The buttons are wired by delegation in js/nav.js (data-action) to js/app.js.
+const NEARBY_LOCATING_SLOW_MS = 8000;
+let _nearbyLocatingSlow = false;
+let _nearbyLocatingSlowTimer = null;
+
 function nearbyLocatingHtml() {
-  return nearbyLoadingHtml("Requesting your location…");
+  if (!_nearbyLocatingSlow) return nearbyLoadingHtml("Requesting your location…");
+  // Only the words sit in the live region, so a button press never re-announces them.
+  return `<div class="nearby-locating nearby-locating--slow"><span class="nearby-locating-spinner" aria-hidden="true"></span><div class="nearby-locating-main"><div role="status" aria-live="polite"><p>Still looking for your location…</p><p class="nearby-locating-hint">Check that location is on for this browser. Places near High Beach are shown until you have a fix.</p></div><div class="nearby-locating-actions"><button class="button" type="button" data-action="locating-retry">Try again</button><button class="button button-ghost" type="button" data-action="locating-skip">Continue without location</button></div></div></div>`;
+}
+
+// Starts the wait over (delayMs from now), or, with 0, makes the state slow at once (the boot hold has already waited).
+function armNearbyLocatingSlow(delayMs) {
+  clearTimeout(_nearbyLocatingSlowTimer);
+  _nearbyLocatingSlow = delayMs <= 0;
+  if (_nearbyLocatingSlow) return;
+  _nearbyLocatingSlowTimer = setTimeout(() => {
+    // Only while the request is still unanswered and its state is what is on screen.
+    if (typeof locationRequestPending === "undefined" || !locationRequestPending || hasRealLocation()) return;
+    if (!els.inspectorBody || !els.inspectorBody.querySelector(".nearby-locating")) return;
+    _nearbyLocatingSlow = true;
+    els.inspectorBody.innerHTML = nearbyLocatingHtml();
+  }, delayMs);
 }
 
 // Draws the hold's placeholder. A screen entry (back arrow, Nearby tab) slides it in like any list;
@@ -1211,6 +1235,8 @@ function endNearbyHold(keepPendingCue = false) {
   clearTimeout(_nearbySkeletonTimer);
   _nearbySkeletonHold = false;
   _nearbyHoldLocating = false;
+  clearTimeout(_nearbyLocatingSlowTimer);
+  _nearbyLocatingSlow = false;
   els.inspectorBody?.removeAttribute("aria-busy");
 }
 
@@ -1233,6 +1259,8 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
   // bound releases it, and the list then renders once for the fix (or for the refusal).
   if (timedOut && state.dataLoaded && typeof locationRequestPending !== "undefined" && locationRequestPending && !hasRealLocation()) {
     _nearbyHoldLocating = true;
+    // The request has been waiting since boot: the way out is offered as soon as the state shows.
+    armNearbyLocatingSlow(0);
     // Whatever is on screen is no longer "busy", including when a gesture or another screen skips the repaint.
     els.inspectorBody?.removeAttribute("aria-busy");
     if (isOverviewScreenActive() && !state.pinchActive) paintNearbyHold();

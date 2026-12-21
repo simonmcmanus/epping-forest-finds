@@ -337,8 +337,26 @@ test.describe("Nearby loading hold", () => {
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
     await page.clock.runFor(9000);
-    await expect(page.locator("#inspectorBody .nearby-locating")).toBeVisible();
+    // The hold has waited past its bound with no answer: the state now offers the way out.
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Still looking for your location");
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-still-locating.png");
+  });
+
+  test("snapshot: Nearby, location still not found", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/app.html");
+    await freezeAtPendingLocation(page);
+    // The reader's own request, which nothing answers (same as tapping locate on an empty list).
+    await page.evaluate(() => {
+      els.inspectorBody.innerHTML = "";
+      locateUser({ initial: false });
+    });
+    await expect(page.locator("#inspectorBody .nearby-locating")).toContainText("Requesting your location");
+    await page.clock.runFor(9000);
+    const locating = page.locator("#inspectorBody .nearby-locating");
+    await expect(locating).toContainText("Still looking for your location");
+    await expect(locating.getByRole("button")).toHaveText(["Try again", "Continue without location"]);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-location-still-not-found.png");
   });
 
   test("snapshot: Nearby, static list on first paint", async ({ page }) => {

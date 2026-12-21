@@ -1618,6 +1618,29 @@ function locateUser({ initial, preserveSelection = false }) {
   );
 }
 
+// The two ways out of the Nearby list's "still looking" state (nearbyLocatingHtml, js/inspector.js).
+// "Try again" replaces the request in flight with a new one (locateUser supersedes it without redrawing the list),
+// so the state restarts at "Requesting your location".
+function retryNearbyLocation() {
+  endNearbyHold();
+  locateUser({ initial: false });
+}
+
+// "Continue without location" gives up now and shows the High Beach list. A late fix still applies.
+function continueWithoutLocation() {
+  const wasHolding = nearbySkeletonHolding();
+  endNearbyHold();
+  if (abandonPendingLocationRequest) abandonPendingLocationRequest();
+  else setLocationRequestPending(false);
+  const stillLocating = els.inspectorBody?.querySelector(".nearby-locating");
+  if (stillLocating && !hasRealLocation()) {
+    if (wasHolding && !state.userLocation) applyDefaultLocation();
+    selectOverview();
+  }
+  const status = document.getElementById("inspectorStatus");
+  if (status) status.textContent = "Showing places near High Beach.";
+}
+
 // Metres from the forest boundary, or null while the outline has not loaded.
 function distanceToForestMetres(latitude, longitude) {
   const forestLayer = state.layers.find(layer => layer.key === "forest");

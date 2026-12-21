@@ -92,6 +92,34 @@
   animation: step-spin 1.1s linear infinite;
 }
 
+/* The "still looking" variant: the same block with a hint and two buttons (.button, .button-ghost) under the words. */
+.nearby-locating--slow {
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.nearby-locating-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.nearby-locating-main p + p {
+  margin-top: var(--space-1);
+}
+
+.nearby-locating-hint {
+  font-size: 0.85rem;
+}
+
+.nearby-locating-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nearby-locating-spinner {
     animation-duration: 3.3s;
