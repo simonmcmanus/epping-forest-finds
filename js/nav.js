@@ -2167,6 +2167,8 @@ function setupNearbyRadiusSlider() {
     const valueLabel = document.getElementById("nearbyWalkMinsValue");
     if (valueLabel) valueLabel.textContent = label;
     range.setAttribute("aria-valuetext", label);
+    // A slider drag is a zoom gesture like the pinch: the pins hide and the floor is held until the slider is let go.
+    beginZoomGesture("slider");
     applyWalkingRadiusGesture(value, { label: false, feedback: false });
   });
   document.addEventListener("change", (event) => {
@@ -2174,6 +2176,7 @@ function setupNearbyRadiusSlider() {
     if (!range || range.id !== "nearbyWalkMins") return;
     const hadFocus = document.activeElement === range;
     state.walkingRadiusAtFloor = false;
+    endZoomGesture("slider");
     finishRadiusGesture();
     // The release re-renders the list, slider included: keep a keyboard reader's place on it.
     const fresh = document.getElementById("nearbyWalkMins");
@@ -2797,6 +2800,8 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
     els.canvas.classList.remove("dragging");
   }
   setWalkingRadiusLimitFeedback(false);
+  // A slider drag whose change never arrives (the page hides mid-drag) must not keep the pins hidden.
+  endZoomGesture("slider");
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
