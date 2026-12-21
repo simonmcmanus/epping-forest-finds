@@ -5155,6 +5155,38 @@ function scheduleWalkTrustCheck() {
   walkTrustTimer = setTimeout(() => { refreshWalkReachZone(); scheduleWalkTrustCheck(); }, WALK_TRUST_RECHECK_MS);
 }
 
+// The progress bars of the stage just rebuilt are replaced by the ones already on screen, brought up to date, so they never blink
+// between stages: only the yellow marker moves, sliding across with a transform (the shared slow motion, none for reduced motion).
+function keepWalkSegments(kept) {
+  const fresh = els.inspectorBody.querySelector(".walk-segments");
+  if (!fresh || fresh === kept) return;
+  const keptBars = Array.from(kept.querySelectorAll(".walk-segment"));
+  const freshBars = Array.from(fresh.querySelectorAll(".walk-segment"));
+  const keptMarker = kept.querySelector(".walk-segments-marker");
+  const freshMarker = fresh.querySelector(".walk-segments-marker");
+  const sameKind = keptBars.length && keptBars.length === freshBars.length && keptMarker && freshMarker
+    && keptBars[0].getAttributeNames().some((name) => name.startsWith("data-walk-") && freshBars[0].hasAttribute(name));
+  if (!sameKind) return;
+  const fromIndex = Number(keptMarker.dataset.index);
+  keptBars.forEach((bar, i) => {
+    const next = freshBars[i];
+    bar.className = next.className;
+    bar.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.removeAttribute(name));
+    next.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.setAttribute(name, next.getAttribute(name)));
+  });
+  kept.setAttribute("aria-label", fresh.getAttribute("aria-label") || "");
+  keptMarker.className = freshMarker.className;
+  keptMarker.dataset.index = freshMarker.dataset.index;
+  keptMarker.style.cssText = freshMarker.style.cssText;
+  fresh.replaceWith(kept);
+  const toIndex = Number(keptMarker.dataset.index);
+  if (fromIndex !== toIndex && !prefersReducedMotion()) {
+    keptMarker.getAnimations().forEach((animation) => animation.cancel());
+    const step = keptMarker.offsetWidth + 4;
+    keptMarker.animate([{ transform: `translateX(${(fromIndex - toIndex) * step}px)` }, { transform: "translateX(0)" }], { duration: motionToken("--motion-slow", 280), easing: motionToken("--ease-in-out", "cubic-bezier(0.4, 0, 0.2, 1)") });
+  }
+}
+
 function renderWalkScreen({ inPlace = false } = {}) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
@@ -5179,7 +5211,9 @@ function renderWalkScreen({ inPlace = false } = {}) {
   const walkColour = walkColourFor(walk);
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
   els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
+  const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments") : null;
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
+  if (keptSegments) keepWalkSegments(keptSegments);
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
