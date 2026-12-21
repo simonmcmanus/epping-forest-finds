@@ -141,6 +141,8 @@ body:has(.onboarding-overlay:not([hidden])) .ds-stage .consent-banner { visibili
 p.ds-icon-used { margin: 0; }
 
 /* Map town label: the badge breaks out of the left end of a name pill. */
+.ds-radius-gesture-stage { position: relative; display: grid; place-items: center; min-height: calc(var(--space-5) * 4); }
+.ds-radius-gesture-stage .radius-gesture-label { position: static; transform: none; }
 .ds-town-label-panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .ds-town-label-panel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--stat-chip-radius); }
 .ds-town-label-panel.is-light { background: var(--surface); color: var(--ink); }
