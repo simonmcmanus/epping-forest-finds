@@ -113,12 +113,12 @@ test.describe("Admin navigation", () => {
   test("the Admin navigation lists every page as a link, groups them, and marks the current one with aria-current", async ({ page }) => {
     await openAdmin(page);
     const nav = page.getByRole("navigation", { name: "Admin" });
-    await expect(nav.getByRole("link")).toHaveText(["Overview", "People", "Places", "Navigation", "Map", "Community", "Beta"]);
-    for (const [group, names] of [["Understand", ["Overview", "People", "Places", "Navigation"]], ["Explore", ["Map"]], ["Manage", ["Community", "Beta"]]]) {
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]);
+    for (const [group, names] of [["Understand", ["Overview", "People", "Places", "Navigation", "Walks"]], ["Explore", ["Map"]], ["Manage", ["Community", "Beta"]]]) {
       await expect(nav.getByRole("group", { name: group }).getByRole("link")).toHaveText(names);
     }
     await expect(page.getByRole("button", { name: "Access" })).toHaveCount(0);
-    for (const [name, hash] of [["People", "people"], ["Places", "places"], ["Navigation", "navigation"], ["Map", "tracks"], ["Community", "community"], ["Beta", "beta"], ["Overview", "overview"]]) {
+    for (const [name, hash] of [["People", "people"], ["Places", "places"], ["Navigation", "navigation"], ["Walks", "walks"], ["Map", "tracks"], ["Community", "community"], ["Beta", "beta"], ["Overview", "overview"]]) {
       await nav.getByRole("link", { name, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`#${hash}$`));
       await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
@@ -175,7 +175,7 @@ test.describe("Admin navigation", () => {
   test("Tab runs through the links in reading order", async ({ page }) => {
     await openAdmin(page);
     await page.getByRole("link", { name: "Overview", exact: true }).focus();
-    for (const name of ["People", "Places", "Navigation", "Map", "Community", "Beta"]) {
+    for (const name of ["People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name, exact: true })).toBeFocused();
     }
@@ -184,7 +184,7 @@ test.describe("Admin navigation", () => {
   test("on a phone the links sit in one scrolling row of 44px targets with no page scroll at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page);
-    for (const name of ["Overview", "People", "Places", "Navigation", "Map", "Community", "Beta"]) {
+    for (const name of ["Overview", "People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]) {
       const box = await page.getByRole("link", { name, exact: true }).boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(44);
     }

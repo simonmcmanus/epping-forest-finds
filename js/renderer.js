@@ -4,6 +4,8 @@ const MAP_PNG_ICON_SIZE = 30;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
 const USER_RADAR_RADIUS_METRES = 80;
 const USER_RADAR_SPREAD_DEG = 24;
+// On a town's map the frame is the whole town, where 80 m is a few pixels: the cone is drawn at least this long (CSS px).
+const TOWN_RADAR_MIN_RADIUS_CSS_PX = 64;
 const USER_RADAR_ARC_RATIOS = [0.42, 0.7, 1];
 
 const mapImageCache = new Map();
@@ -15,8 +17,8 @@ const mapImageCache = new Map();
 // white (#cfd4da) in dark, so PNG icons that assume a pale ground stay legible without a halo in both.
 const MAP_PALETTE_LIGHT = Object.freeze({
   baseFrom: "#f3f5f3", baseTo: "#e9eeeb", baseLine: "rgba(50, 70, 70, 0.03)", loadingText: "#526158",
-  layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(20, 110, 105, 0.82)", width: 1.8 },
-  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(30, 36, 34, 0.85)", width: 1.5 },
+  layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(45, 120, 112, 0.5)", width: 1 },
+  layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(52, 104, 70, 0.55)", width: 1 },
   forestOverviewFill: "rgba(79, 139, 98, 0.42)",
   confirmedRim: "rgba(46, 125, 56, 0.55)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
@@ -35,7 +37,7 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   gardenFill: "rgba(120, 170, 100, 0.1)", gardenStroke: "rgba(90, 140, 70, 0.14)",
   buildingFill: "rgb(225, 228, 226)", buildingOutline: "rgba(130, 140, 135, 0.12)",
   pastureFill: "rgba(154, 106, 47, 0.10)", pastureStroke: "rgba(154, 106, 47, 0.35)",
-  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)",
+  townBorder: "rgba(134, 102, 12, 0.92)", townBorderCasing: "rgba(255, 252, 240, 0.78)", townLabelInk: "#1b2a22", townLabelChip: "rgba(255, 255, 255, 0.97)", townLabelShadow: "rgba(27, 42, 34, 0.22)", townBadgeGlow: "rgba(255, 252, 240, 1)",
   movedLine: "rgba(122, 82, 8, 0.85)", movedLabelHalo: "#fff", movedLabelInk: "#5c4600",
   anchor: "#c9660c",
   walkLine: "#1f5f8b", walkLineCasing: "#fff", walkStopTodo: "#806100", walkStopDone: "#1f6b43", walkStopRim: "#fff", walkStopInk: "#fff",
@@ -48,14 +50,18 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   rimHighlight: "rgba(255, 250, 235, 0.55)", rimShadow: "rgba(20, 30, 24, 0.16)", ringEdge: null, ringEdgeBand: null,
   limitCore: "180, 40, 64", limitHighlight: "255, 200, 186", limitHalo: "150, 30, 54", limitHaloInner: "170, 35, 60",
 });
+// The forest edge (layerMain/layerBuffer strokes) is a 1 px line in the fill's own hue, so the detailed edge reads as the
+// flat forestOverviewFill silhouette it fades into, rather than a heavy dark outline appearing as you zoom in.
+// These strokes are area-edge tone, deliberately exempt from the 3:1 information-line floor, so they read as the flat forestOverviewFill silhouette.
 // Dark is a soft slate map: a cool slate ground close to the panel (#1c2025, kept distinguishable from it), muted
 // mid-luminance paths and roads in a clear hierarchy, soft tonal land areas whose fill (not outline) carries them, a
 // deeper readable blue for water, quiet buildings with no bright outline, and soft off-white labels with a dark halo
-// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information).
+// (labels 4.5:1, lines used as information 3:1 against the ground; the area fills are tone, not information, and the
+// forest edge strokes (layerMain, layerBuffer) are area-edge tone, deliberately exempt from the 3:1 floor so they read as the flat forestOverviewFill silhouette).
 const MAP_PALETTE_DARK = Object.freeze({
   baseFrom: "#272d34", baseTo: "#222830", baseLine: "rgba(150, 175, 205, 0.025)", loadingText: "#a3afbd",
-  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 180, 188, 0.8)", width: 1.8 },
-  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(10, 13, 16, 0.85)", width: 1.5 },
+  layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 175, 182, 0.5)", width: 1 },
+  layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(110, 180, 145, 0.5)", width: 1 },
   forestOverviewFill: "rgba(80, 150, 120, 0.36)",
   confirmedRim: "rgba(96, 184, 129, 0.5)",
   pathCasing: "rgba(14, 17, 21, 0.5)",
@@ -74,7 +80,7 @@ const MAP_PALETTE_DARK = Object.freeze({
   gardenFill: "rgba(84, 124, 96, 0.1)", gardenStroke: "rgba(104, 146, 114, 0.1)",
   buildingFill: "rgb(48, 55, 64)", buildingOutline: "rgba(66, 76, 88, 0.2)",
   pastureFill: "rgba(190, 144, 72, 0.12)", pastureStroke: "rgba(214, 168, 90, 0.58)",
-  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)",
+  townBorder: "rgba(226, 188, 84, 0.92)", townBorderCasing: "rgba(9, 12, 16, 0.7)", townLabelInk: "#f7efd2", townLabelChip: "rgba(24, 29, 35, 0.97)", townLabelShadow: "rgba(0, 0, 0, 0.5)", townBadgeGlow: "rgba(255, 240, 190, 0.7)",
   movedLine: "rgba(236, 190, 110, 0.9)", movedLabelHalo: "rgba(9, 12, 16, 0.88)", movedLabelInk: "#f0d78a",
   anchor: "#f0944a",
   walkLine: "#6fb4e6", walkLineCasing: "#10161c", walkStopTodo: "#e0b23a", walkStopDone: "#4fbf84", walkStopRim: "#10161c", walkStopInk: "#10161c",
@@ -501,6 +507,7 @@ function draw() {
     _frameViewScope = false;
     _frameViewMemo = null;
     endTiltFrame();
+    if (typeof endTownFrame === "function") endTownFrame();
   }
 }
 
@@ -943,6 +950,7 @@ function drawFrame() {
   ctx.setTransform(state.canvasMotion.scale, 0, 0, state.canvasMotion.scale, 0, 0);
   // From here the frame only paints: tiltActive() is answered once and reused for every vertex (see tilt.js).
   beginTiltFrame();
+  if (typeof beginTownFrame === "function") beginTownFrame();
   const width = state.canvasLogicalWidth;
   const height = state.canvasLogicalHeight;
   const animatedEmojiScale = updateAnimatedEmojiScale();
@@ -1881,7 +1889,7 @@ const _townLabelSprites = new Map();
 function townLabelSprite(box, spot, tier, dpr) {
   const image = townLabelImage(box.town, tier, dpr);
   const hot = box.current || box.hover;
-  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
   let sprite = _townLabelSprites.get(key);
   if (sprite) return sprite;
   if (_townLabelSprites.size > 120) _townLabelSprites.clear();
@@ -1921,6 +1929,13 @@ function townLabelSprite(box, spot, tier, dpr) {
   }
   const badgeOnlyHot = hot && !spot.named;
   if (image) {
+    // A soft white-gold halo lifts the badge off the map in both themes. It is baked into this cached sprite, so it costs nothing per frame.
+    c.save();
+    c.shadowColor = MP.townBadgeGlow;
+    c.shadowBlur = 12 * dpr;
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.restore();
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
@@ -2978,7 +2993,7 @@ function fadeWalkingRingTo(to, fullDurationMs = RING_FADE_MS, now = performance.
   if (typeof requestDraw === "function") requestDraw();
 }
 
-// With the radius off (state.showAllOutsideRadius, a survey/landing state) no radius is applied, so the ring and its wash fade
+// With the radius off (walkingRadiusOff(), a survey/landing state) no radius is applied, so the ring and its wash fade
 // out; the radius coming back on fades them in. Driven from the state on each draw, with its own fade so it
 // composes with the free-pan fade above instead of fighting it.
 const _ringAllFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
@@ -3421,6 +3436,12 @@ const MARKER_SPLIT_MARGIN_CSS_PX = 6;
 // cell is a power of two in world units (so cells nest as the map zooms in), chosen so it is at least this many
 // painted faces wide on screen: neighbouring faces then fit side by side with room to spare.
 const CLUSTER_CELL_FACES = 4;
+// Fewer clusters than this on one map is read as "too coarse": the grid is retried at half the cell width (see groupMapMarkers).
+// Whether a face over a place of another cluster of its kind takes that cluster in. Off: a dense patch may be several
+// clusters whose faces sit over each other's places (the footprints are cut around the faces), so the map shows its spread.
+const CLUSTER_FACE_OVER_PLACE_MERGES = false;
+const CLUSTER_MIN_CLUSTERS = 6;
+const CLUSTER_MAX_REFINEMENTS = 2;
 // Clusters are per kind: inside a cell each kind of place gets its own cluster (badge, count and coverage of only its own
 // members), so the map shows where trees are dense apart from where food or shops are. A kind is a coarse group of the
 // categories the face already tells apart (see clusterKindOf). Each kind has a fixed slot in a 3x3 sub-grid of the
@@ -4247,7 +4268,7 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
     // A cluster whose face would cover a place that belongs to another cluster takes it in: that place's footprint
     // cannot also stay clear of the face.
     // (Only within a kind: a face over another kind's cluster is not a conflict, kinds share ground.)
-    {
+    if (CLUSTER_FACE_OVER_PLACE_MERGES) {
       const kindsConflict = (a, b) => kindOfGroup[a] === kindOfGroup[b];
       for (const group of fresh) {
         if (group.members.length < 2) continue;
@@ -4803,8 +4824,6 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // A chain wider than one world cell is cut along the cell grid (clusterCellLevel): one group per occupied cell,
   // anchored on the member nearest the cell's centre (on the visible map when any is). Then mergeOverlappingGroups
   // makes sure no painted face sits under another.
-  let groups = [];
-  let cutAny = false;
   let cellWidth = 0, cellLevel = null;
   const levelOf = () => {
     if (cellLevel === null) {
@@ -4817,45 +4836,71 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   // clusters cut from them: those follow from the layout alone, and an anchor chosen by the cut would feed back into
   // the next build's chains.
   const nextMemory = new Map();
+  const chains = [];
   for (const root of roots) {
     const members = [];
     for (let i = headOfRoot[root]; i >= 0; i = mnext[i]) members.push(i);
     if (!countsOnly) nextMemory.set(nodes[nodes[root].seed].item, members.map((i) => nodes[i].item));
-    if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
-    const width = levelOf();
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const i of members) {
-      const point = nodes[i].item.point;
-      if (point.x < minX) minX = point.x;
-      if (point.x > maxX) maxX = point.x;
-      if (point.y < minY) minY = point.y;
-      if (point.y > maxY) maxY = point.y;
-    }
-    cutAny = true;
-    const firstKind = nodes[members[0]].kind;
-    const oneKind = members.every((i) => nodes[i].kind === firstKind);
-    if (oneKind && Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: true }); continue; }
-    // One cluster per kind in each cell it occupies.
-    const byCell = new Map();
-    for (const i of members) {
-      const point = nodes[i].item.point;
-      const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
-      const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
-      const cell = byCell.get(key);
-      if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
-    }
-    for (const { cx, cy, kind, part } of byCell.values()) {
-      if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
-      const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
-      const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
-      // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
-      groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
-    }
+    chains.push({ root, members });
   }
-  // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
-  // the same way build after build and a pan, which changes what is visible, moves none.
-  const placedAnchors = cutAny ? placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, memoryEntry && memoryEntry.anchors) : new Map();
-  if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth);
+  // The groups of the chains cut along a grid of `width`-wide world cells, their anchors placed and overlaps merged.
+  const layoutAt = (width) => {
+    let groups = [];
+    let cutAny = false;
+    for (const { root, members } of chains) {
+      if (members.length < 2) { groups.push({ members, seed: nodes[root].seed, cut: false }); continue; }
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const i of members) {
+        const point = nodes[i].item.point;
+        if (point.x < minX) minX = point.x;
+        if (point.x > maxX) maxX = point.x;
+        if (point.y < minY) minY = point.y;
+        if (point.y > maxY) maxY = point.y;
+      }
+      cutAny = true;
+      const firstKind = nodes[members[0]].kind;
+      const oneKind = members.every((i) => nodes[i].kind === firstKind);
+      if (oneKind && Math.max(maxX - minX, maxY - minY) <= width) { groups.push({ members, seed: nodes[root].seed, cut: true }); continue; }
+      // One cluster per kind in each cell it occupies.
+      const byCell = new Map();
+      for (const i of members) {
+        const point = nodes[i].item.point;
+        const cx = Math.floor((point.x - CLUSTER_GRID_ORIGIN) / width), cy = Math.floor((point.y - CLUSTER_GRID_ORIGIN) / width);
+        const key = clusterWorldCellKey(nodes[i].kind, cx, cy);
+        const cell = byCell.get(key);
+        if (cell) cell.part.push(i); else byCell.set(key, { cx, cy, kind: nodes[i].kind, part: [i] });
+      }
+      for (const { cx, cy, kind, part } of byCell.values()) {
+        if (part.length === 1) { groups.push({ members: part, seed: part[0], cut: true }); continue; }
+        const slot = CLUSTER_KIND_SLOTS[kind] || [1, 1];
+        const centreX = CLUSTER_GRID_ORIGIN + (cx + (slot[0] + 0.5) / 3) * width, centreY = CLUSTER_GRID_ORIGIN + (cy + (slot[1] + 0.5) / 3) * width;
+        // The anchor is chosen below, once every cluster's candidates are known (placeClusterAnchors).
+        groups.push({ members: part, seed: -1, cut: true, aim: { x: centreX, y: centreY }, key: `${cx},${cy},${kind}#${part[0]}` });
+      }
+    }
+    // The anchors as first placed (before any merge or move) are what the next build starts from, so the same camera lays out
+    // the same way build after build and a pan, which changes what is visible, moves none.
+    const placedAnchors = cutAny ? placeClusterAnchors(nodes, groups, threshold, dpr, margin, nodeOfItem, memoryEntry && memoryEntry.anchors) : new Map();
+    if (cutAny) groups = mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, width);
+    return { groups, placedAnchors, cutAny };
+  };
+  const firstWidth = chains.some((chain) => chain.members.length > 1) ? levelOf() : 0;
+  let { groups, placedAnchors, cutAny } = layoutAt(firstWidth);
+  // The map should show how places are spread, never one or two clusters where there is room for several: a cell wide
+  // enough to hold a whole small view (or a patch that is all one kind) is tried again at half the width, up to
+  // CLUSTER_MAX_REFINEMENTS times, each finer grid kept only when it shows more clusters. The common case (enough
+  // clusters already) pays nothing. (Not for a what-if probe of a tapped group's own members, whose few clusters say
+  // nothing about the live map: the probe must answer for the grid the live map uses. Nor for an opened cluster's members or search results, which are a narrowed view that taps zoom through.)
+  // The level remembered is the one before any refinement, so a build with memory and a fresh one settle alike.
+  const baseLevel = cellLevel;
+  const shown = (layout) => layout.groups.filter((g) => g.members.length).length;
+  for (let refined = 0; !countsOnly && memoryKey === "main" && refined < CLUSTER_MAX_REFINEMENTS && cutAny && Number.isFinite(cellWidth) && shown({ groups }) < CLUSTER_MIN_CLUSTERS; refined++) {
+    const finer = layoutAt(cellWidth / 2);
+    if (shown(finer) <= shown({ groups })) break;
+    ({ groups, placedAnchors, cutAny } = finer);
+    cellLevel -= 1;
+    cellWidth /= 2;
+  }
   // In lookup order (first member), so the same layout lists its markers the same way with or without memory.
   groups.sort((a, b) => a.members[0] - b.members[0]);
   if (countsOnly) {
@@ -4888,7 +4933,7 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
     });
   }
   const anchors = placedAnchors;
-  _markerMemory.set(memoryKey, { seeds: nextMemory, level: cellLevel === null ? (memoryEntry && memoryEntry.level) : cellLevel, anchors });
+  _markerMemory.set(memoryKey, { seeds: nextMemory, level: baseLevel === null ? (memoryEntry && memoryEntry.level) : baseLevel, anchors });
   return markers;
 }
 
@@ -6073,10 +6118,8 @@ function lonePinOpacity(type, item) {
 const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
 const _outOfRingMemo = new WeakMap();
 
-// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed: with the
-// ring off ("All" distances) there is nothing to be outside of. Resolved once per draw pass.
+// The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
 function ringOutsideSet() {
-  if (state.showAllOutsideRadius) return null;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
   return outside && outside.size ? outside : null;
@@ -6918,6 +6961,13 @@ function drawLandmarkIcon(ctx, place, x, y, iconSize) {
   return drawEmojiMapPin(ctx, landmarkEmoji(place), x, y, iconSize);
 }
 
+// The cone's outer radius in device pixels: the walking-scale metres, or on a town's map at least TOWN_RADAR_MIN_RADIUS_CSS_PX.
+function userRadarOuterRadius(point, toScreen, dpr) {
+  const metric = radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen);
+  const enlarged = typeof townMapShowing === "function" && townMapShowing() ? TOWN_RADAR_MIN_RADIUS_CSS_PX * dpr : 0;
+  return Math.max(0.5, metric, enlarged);
+}
+
 // Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
 // redraw as the live user marker. Always points in the direction the user is facing (forward
 // in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
@@ -6939,7 +6989,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
-  const outerRadius = Math.max(0.5, radarRadiusForMetres(point, USER_RADAR_RADIUS_METRES, toScreen));
+  const outerRadius = userRadarOuterRadius(point, toScreen, dpr);
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 

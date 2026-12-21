@@ -54,6 +54,22 @@ test("the homepage's veteran-tree headline matches the dataset it describes", ()
   assert.ok(html.includes(`${formatCount(counts.trees)} veteran trees`));
 });
 
+test("the grouped homepage inventory matches the app's map inventory", () => {
+  const html = readHomepage();
+  const inventory = require("../scripts/report/map-inventory.js").buildInventory(ROOT);
+  assert.match(html, new RegExp(`inventory-total[\\s\\S]*?<strong>${formatCount(inventory.total)}</strong>`));
+  for (const group of inventory.groups) {
+    const block = html.match(new RegExp(`data-inventory-group="${group.key}"([\\s\\S]*?)</section>`));
+    assert.ok(block, `the homepage should show the ${group.label} group`);
+    assert.ok(block[1].includes(`<strong>${formatCount(group.count)}</strong>`));
+    for (const subfilter of group.subfilters) {
+      const label = subfilter.label.replace(/&/g, "&amp;").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      assert.match(block[1], new RegExp(`<dt><a href="/nearby/${subfilter.key.replace(/_/g, "-")}/"><img[^>]*>${label}</a></dt><dd>${formatCount(subfilter.count)}</dd>`));
+    }
+  }
+  assert.match(html, new RegExp(`data-inventory-always[\\s\\S]*?<strong>${formatCount(inventory.alwaysShown.count)}</strong>`));
+});
+
 /**
  * The test above says when the page is wrong. It took a person reading the
  * failure and editing the copy to make it right again -- which the weekly
@@ -62,12 +78,39 @@ test("the homepage's veteran-tree headline matches the dataset it describes", ()
  * scripts/sync-homepage-counts.js closes that loop, so it has to actually
  * correct a stale page rather than merely notice one.
  */
-test("the count sync corrects a stale veteran-tree headline", () => {
+test("the count sync corrects a homepage that has drifted", () => {
   const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
   const counts = readCounts(ROOT);
-  const stale = readHomepage().replace(/[\d,]+( veteran trees)/, "123$1");
+  const inventory = require("../scripts/report/map-inventory.js").buildInventory(ROOT);
+  const stale = readHomepage().replace(
+    /(<dt><a href="\/nearby\/shops\/"><img[^>]*>Shops<\/a><\/dt><dd>)[\d,]+(<\/dd>)/,
+    "$1123$2"
+  );
+
   assert.notStrictEqual(stale, readHomepage(), "the fixture should actually be stale");
-  assert.ok(updateHomepage(stale, counts).includes(`${formatCount(counts.trees)} veteran trees`));
+  const fixed = updateHomepage(stale, counts, inventory);
+  const shops = inventory.groups.find(group => group.key === "food").subfilters.find(item => item.key === "shops");
+  assert.ok(
+    new RegExp(`<dt><a href="/nearby/shops/"><img[^>]*>Shops</a></dt><dd>${formatCount(shops.count)}</dd>`).test(fixed),
+    "sync-homepage-counts.js should put the real shop count back"
+  );
+  assert.ok(!fixed.includes(">123<"), "the stale number should be gone");
+});
+
+test("the count sync corrects the headline total beside its map-pin icon", () => {
+  const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
+  const counts = readCounts(ROOT);
+  const inventory = require("../scripts/report/map-inventory.js").buildInventory(ROOT);
+  const stale = readHomepage().replace(
+    /(class="inventory-total"><img[^>]*><strong>)[\d,]+(<\/strong>)/,
+    "$1123$2"
+  );
+
+  assert.notStrictEqual(stale, readHomepage(), "the fixture should actually be stale");
+  assert.match(
+    updateHomepage(stale, counts, inventory),
+    new RegExp(`class="inventory-total"><img[^>]*><strong>${formatCount(inventory.total)}</strong>`)
+  );
 });
 
 test("the count sync corrects the marketing spec too", () => {

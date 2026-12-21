@@ -50,6 +50,18 @@
        required for as="fetch" and makes the preload match the loader's same-origin fetch. Walks are a beta feature
        fetched only when switched on, so they are not preloaded. -->
   <link rel="preload" href="data/towns.json" as="fetch" crossorigin>
+  <!-- The first screen's map data (the pre-built places file, the forest silhouette, the tree index and the named-tree
+       stories) is fetched on every boot and every route by loadMapData (js/loader.js), but only once all the scripts
+       below have downloaded and run (11.8 s on Slow 4G). Starting those downloads with the page lets each loader fetch
+       reuse its request: same URL string (BOOT_PLACES_URL in js/loader.js and the EVENTS_URL, FOREST_OUTLINE_URL,
+       TREE_CHUNK_INDEX_URL and NAMED_TREES_URL constants in js/app.js, which must stay in step) and the
+       default same-origin credentials that crossorigin selects. Paths, roads, environment, buildings, forest land and the
+       tree chunks are not preloaded: they wait their turn behind the places (js/loader.js loads them in idle time). -->
+  <link rel="preload" href="data/boot-places.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/events.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/forest-outline.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/trees/index.json" as="fetch" crossorigin>
+  <link rel="preload" href="data/named-trees.json" as="fetch" crossorigin>
   <link rel="preload" href="data/icons/pin.png" as="image">
   <link rel="preload" href="data/icons/trees/logo.png" as="image">
   <link rel="preload" href="assets/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>

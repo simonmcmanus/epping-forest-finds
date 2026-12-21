@@ -116,9 +116,9 @@
 
   var targets = document.querySelectorAll([
     "main > section:not(.hero) > h2",
-    ".section-intro", ".tag-copy > p",
+    ".section-intro", ".counts-intro", ".tag-copy > p",
     ".app-shot img", ".app-shot figcaption", ".tag-feature img", ".pillars article",
-    ".signup", ".steps li", ".offline-note",
+    ".map-inventory", ".signup", ".steps li", ".offline-note",
     ".faq-list", ".ledger"
   ].join(","));
 
@@ -143,6 +143,8 @@
   }, { rootMargin: "0px 0px -8% 0px" });
 
   Array.prototype.forEach.call(targets, function (el) {
+    // The screenshot twin for the other colour scheme is not rendered, so it would never reveal.
+    if (el.tagName === "IMG" && !el.getClientRects().length) return;
     // Siblings in a row arrive one after another, capped so nothing lags.
     // A screenshot's phone and caption move as two objects: the caption
     // trails its phone, so they read as separate pieces.
@@ -265,3 +267,23 @@
   });
 })();
 
+// Map inventory: on wide screens the category lists are always open, so the expand control goes away;
+// on phones they start collapsed. Without JavaScript they stay closed and the summary stays usable.
+(function () {
+  "use strict";
+
+  var inventory = document.querySelector(".map-inventory");
+  if (!inventory || !window.matchMedia) return;
+  var wide = window.matchMedia("(min-width: 760px)");
+
+  function sync(initial) {
+    inventory.toggleAttribute("data-always-open", wide.matches);
+    var lists = inventory.querySelectorAll(".inventory-details");
+    // Phones keep whatever the visitor opened; only the move to a wide screen forces them open.
+    if (wide.matches) lists.forEach(function (list) { list.open = true; });
+    else if (!initial) lists.forEach(function (list) { list.open = false; });
+  }
+
+  sync(true);
+  if (wide.addEventListener) wide.addEventListener("change", function () { sync(false); });
+})();

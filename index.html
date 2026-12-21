@@ -39,6 +39,7 @@
   <link rel="apple-touch-icon" href="assets/home/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-title" content="Epping Forest Finds">
   <link rel="preload" href="assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/home/fonts/Fraunces-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" as="image" type="image/webp" imagesrcset="assets/home/epping-longhorns-480.webp 480w, assets/home/epping-longhorns-768.webp 768w, assets/home/epping-longhorns-960.webp 960w, assets/home/epping-longhorns-1280.webp 1280w, assets/home/epping-longhorns-1600.webp 1600w" imagesizes="(min-width: 1040px) 457px, (min-width: 640px) calc(46vw - 22px), (max-width: 420px) calc(100vw - 36px), calc(100vw - 48px)" fetchpriority="high">
   <link rel="stylesheet" href="assets/home/home.css">
@@ -112,7 +113,6 @@
     </a>
     <a class="head-link" href="/reports/">The Ledger</a>
   </header>
-  <nav class="home-tabs" aria-label="Epping Forest sections"><a class="home-tab" href="/nearby">Nearby</a><a class="home-tab" href="/places/">Places</a></nav>
 
   <main id="main" tabindex="-1">
 
@@ -137,6 +137,44 @@
         </picture>
         <figcaption>Epping Forest’s longhorns wear GPS collars.</figcaption>
       </figure>
+    </section>
+
+    <section class="counts">
+      <h2>What’s on the map</h2>
+      <p class="counts-intro">Explore the categories to see the places and features included.</p>
+      <div class="map-inventory">
+        <div class="inventory-total"><img src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,795</strong><span>places and features</span></div>
+        <div class="inventory-groups">
+          <section class="inventory-group" data-inventory-group="nature">
+            <h3><a href="/nearby/nature/"><span><img src="assets/home/map-icons/nature.png" alt="">Nature</span><strong>25,007</strong></a></h3>
+            <details class="inventory-details"><summary>Show nature categories</summary><dl><div data-inventory-key="trees"><dt><a href="/nearby/trees/"><img src="assets/home/map-icons/tree.png" alt="">Trees</a></dt><dd>24,906</dd></div><div data-inventory-key="ponds_streams"><dt><a href="/nearby/ponds-streams/"><img src="assets/home/map-icons/ponds.png" alt="">Ponds &amp; streams</a></dt><dd>101</dd></div></dl></details>
+          </section>
+          <section class="inventory-group" data-inventory-group="food">
+            <h3><a href="/nearby/food/"><span><img src="assets/home/map-icons/food.png" alt="">Food</span><strong>1,302</strong></a></h3>
+            <details class="inventory-details"><summary>Show food categories</summary><dl><div data-inventory-key="pubs"><dt><a href="/nearby/pubs/"><img src="assets/home/map-icons/beer.png" alt="">Pubs &amp; bars</a></dt><dd>125</dd></div><div data-inventory-key="restaurants"><dt><a href="/nearby/restaurants/"><img src="assets/home/map-icons/restaurant.png" alt="">Restaurants</a></dt><dd>543</dd></div><div data-inventory-key="cafes"><dt><a href="/nearby/cafes/"><img src="assets/home/map-icons/cafe.png" alt="">Cafés</a></dt><dd>200</dd></div><div data-inventory-key="shops"><dt><a href="/nearby/shops/"><img src="assets/home/map-icons/shop.png" alt="">Shops</a></dt><dd>434</dd></div></dl></details>
+          </section>
+          <section class="inventory-group" data-inventory-group="transport">
+            <h3><a href="/nearby/transport/"><span><img src="assets/home/map-icons/bus.png" alt="">Transport</span><strong>1,863</strong></a></h3>
+            <details class="inventory-details"><summary>Show transport categories</summary><dl><div data-inventory-key="bus"><dt><a href="/nearby/bus/"><img src="assets/home/map-icons/bus.png" alt="">Bus stops</a></dt><dd>1,069</dd></div><div data-inventory-key="underground"><dt><a href="/nearby/underground/"><img src="assets/home/map-icons/underground.png" alt="">Underground</a></dt><dd>13</dd></div><div data-inventory-key="national_rail"><dt><a href="/nearby/national-rail/"><img src="assets/home/map-icons/national-rail.png" alt="">National Rail</a></dt><dd>14</dd></div><div data-inventory-key="parking"><dt><a href="/nearby/parking/"><img src="assets/home/map-icons/parking.png" alt="">Car parks</a></dt><dd>767</dd></div></dl></details>
+          </section>
+          <section class="inventory-group" data-inventory-group="history">
+            <h3><a href="/nearby/history/"><span><img src="assets/home/map-icons/history.png" alt="">History</span><strong>264</strong></a></h3>
+            <details class="inventory-details"><summary>Show history categories</summary><dl><div data-inventory-key="historic"><dt><a href="/nearby/historic/"><img src="assets/home/map-icons/historic.png" alt="">Historic sites</a></dt><dd>109</dd></div><div data-inventory-key="plaques"><dt><a href="/nearby/plaques/"><img src="assets/home/map-icons/blue-plaques.png" alt="">Plaques</a></dt><dd>77</dd></div><div data-inventory-key="monuments"><dt><a href="/nearby/monuments/"><img src="assets/home/map-icons/monument.png" alt="">Monuments</a></dt><dd>66</dd></div><div data-inventory-key="ww2"><dt><a href="/nearby/ww2/"><img src="assets/home/map-icons/wwII.png" alt="">WWII sites</a></dt><dd>12</dd></div></dl></details>
+          </section>
+          <section class="inventory-group" data-inventory-group="locations">
+            <h3><a href="/nearby/locations/"><span><img src="assets/home/map-icons/pin.png" alt="">Locations</span><strong>150</strong></a></h3>
+            <details class="inventory-details"><summary>Show locations categories</summary><dl><div data-inventory-key="churches"><dt><a href="/nearby/churches/"><img src="assets/home/map-icons/church.png" alt="">Churches</a></dt><dd>130</dd></div><div data-inventory-key="education"><dt><a href="/nearby/education/"><img src="assets/home/map-icons/education.png" alt="">Education</a></dt><dd>3</dd></div><div data-inventory-key="medicine" hidden><dt><a href="/nearby/medicine/"><img src="assets/home/map-icons/medicine.png" alt="">Medical sites</a></dt><dd>0</dd></div><div data-inventory-key="campsites"><dt><a href="/nearby/campsites/"><img src="assets/home/map-icons/campsite.png" alt="">Campsites</a></dt><dd>17</dd></div></dl></details>
+          </section>
+          <section class="inventory-group" data-inventory-group="stories">
+            <h3><a href="/nearby/stories/"><span><img src="assets/home/map-icons/stories.png" alt="">Stories</span><strong>40</strong></a></h3>
+            <details class="inventory-details"><summary>Show stories categories</summary><dl><div data-inventory-key="legends"><dt><a href="/nearby/legends/"><img src="assets/home/map-icons/ghost.png" alt="">Legends</a></dt><dd>32</dd></div><div data-inventory-key="literature" hidden><dt><a href="/nearby/literature/"><img src="assets/home/map-icons/literature.png" alt="">Literature</a></dt><dd>0</dd></div><div data-inventory-key="film_tv"><dt><a href="/nearby/film-tv/"><img src="assets/home/map-icons/film.png" alt="">Film &amp; TV</a></dt><dd>7</dd></div><div data-inventory-key="art"><dt><a href="/nearby/art/"><img src="assets/home/map-icons/art.png" alt="">Art</a></dt><dd>1</dd></div></dl></details>
+          </section>
+        </div>
+        <div class="inventory-always" data-inventory-always>
+          <div><img src="assets/home/map-icons/gate.png" alt=""><span><strong>Gates, benches &amp; other facilities</strong><small>Always shown on the map</small></span></div>
+          <strong>3,169</strong>
+        </div>
+      </div>
     </section>
 
     <section class="ledger" aria-labelledby="ledger-heading">
@@ -233,15 +271,18 @@
       </div>
       <div class="tag-story">
         <figure class="app-shot app-shot-search">
-          <img src="assets/home/app-search.jpg" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
+          <img class="app-shot-light" src="assets/home/app-search.jpg" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
+          <img class="app-shot-dark" src="assets/home/app-search-dark.jpg" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s search screen with the number 440 entered, listing matching trees by tag number with their walking distance.">
           <figcaption><strong>1. Look it up.</strong> Search veteran trees by tag, common or Latin name — or find places by name or category. Results are ranked by relevance and nearby distance.</figcaption>
         </figure>
         <figure class="app-shot app-shot-route">
-          <img src="assets/home/app-nearby-route.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s tilted 3D map with oak markers ahead of you, and the nearest English Oaks listed by walking distance and direction.">
+          <img class="app-shot-light" src="assets/home/app-nearby-route.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s tilted 3D map with oak markers ahead of you, and the nearest English Oaks listed by walking distance and direction.">
+          <img class="app-shot-dark" src="assets/home/app-nearby-route-dark.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s Nearby screen with the surrounding forest on the map, and the nearest English Oaks listed by walking distance and direction.">
           <figcaption><strong>2. Find your way there.</strong> Get a route that aims to favour forest paths and alleyways. Check the tag when you arrive.</figcaption>
         </figure>
         <figure class="app-shot app-shot-age">
-          <img src="assets/home/app-tree-age.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
+          <img class="app-shot-light" src="assets/home/app-tree-age.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
+          <img class="app-shot-dark" src="assets/home/app-tree-age-dark.png" width="1320" height="2868" loading="lazy" decoding="async" alt="The app’s detail screen for English Oak tag 18241, showing its estimated age and a walking route from your location to the tree.">
           <figcaption><strong>3. See its estimated age.</strong> An estimate from recorded girth and species, where available — not an exact birthday.</figcaption>
         </figure>
       </div>

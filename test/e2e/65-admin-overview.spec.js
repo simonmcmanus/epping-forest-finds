@@ -270,7 +270,7 @@ test.describe("Admin Overview", () => {
   test("a phone tab row reaches every page and nothing scrolls sideways", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page);
-    const pages = [["Overview", "overview"], ["People", "people"], ["Places", "places"], ["Navigation", "navigation"], ["Map", "tracks"], ["Community", "community"], ["Beta", "beta"]];
+    const pages = [["Overview", "overview"], ["People", "people"], ["Places", "places"], ["Navigation", "navigation"], ["Walks", "walks"], ["Map", "tracks"], ["Community", "community"], ["Beta", "beta"]];
     for (const [name, hash] of pages) {
       const link = page.getByRole("link", { name, exact: true });
       await link.scrollIntoViewIfNeeded();

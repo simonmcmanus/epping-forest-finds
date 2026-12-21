@@ -278,6 +278,12 @@ def apply_changeset(master, changeset, segments, ref_lat_rad, live_record_ids=No
             (ROOT / "netlify.toml").read_text(), re.MULTILINE,
         )
     }
+    # data/landmark-corrections.json lists OSM ids merged into another record,
+    # including ones with no /find/ redirect, so no '# was' comment exists.
+    corrections_path = ROOT / "data" / "landmark-corrections.json"
+    if corrections_path.exists():
+        for record_id in (json.loads(corrections_path.read_text()).get("mergedDuplicates") or {}):
+            merged_places.setdefault(record_id, None)
     for entry in changeset.get("add", []):
         entry_id = entry.get("id")
         osm_id = None
@@ -287,7 +293,7 @@ def apply_changeset(master, changeset, segments, ref_lat_rad, live_record_ids=No
         # A generated manual ID is name-based, so only reuse its merge
         # decision near the old premises; another branch may share the name.
         fallback_id = f"manual/{slugify(entry['name'])}"
-        if not merged_id and not entry_id and fallback_id in merged_places and fallback_id not in live_ids:
+        if (not merged_id and not entry_id and merged_places.get(fallback_id) and fallback_id not in live_ids):
             if metres_between((float(entry["lon"]), float(entry["lat"])), merged_places[fallback_id]) < 100:
                 merged_id = fallback_id
         if merged_id:

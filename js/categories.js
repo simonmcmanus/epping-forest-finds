@@ -543,10 +543,27 @@ function buildOsmCategoryTags(properties) {
   return Array.from(tags);
 }
 
+// hasPlaceTag runs a dozen times per place per filter pass, each an Array.includes over the tag list. The list is
+// turned into a Set once per array; the array's length is compared on every call, so tags pushed into it (or the
+// array replaced by a reload) rebuild the Set. Short lists stay on includes, where a Set would cost more than it saves.
+const _placeTagSetCache = new WeakMap();
+const PLACE_TAG_SET_MIN = 6;
+function placeTagLookup(tags) {
+  if (tags.length < PLACE_TAG_SET_MIN) return null;
+  const hit = _placeTagSetCache.get(tags);
+  if (hit && hit.length === tags.length) return hit.set;
+  const set = new Set(tags);
+  _placeTagSetCache.set(tags, { length: tags.length, set });
+  return set;
+}
+
 function hasPlaceTag(place, tag) {
   if (!place) return false;
+  const tags = place.categoryTags;
+  if (!Array.isArray(tags)) return false;
   const normalized = normalizeTag(tag);
-  return Array.isArray(place.categoryTags) && place.categoryTags.includes(normalized);
+  const set = placeTagLookup(tags);
+  return set ? set.has(normalized) : tags.includes(normalized);
 }
 
 // --- Folklore classification ---
@@ -932,12 +949,26 @@ function isTransportCategory(place) {
 // artwork a plaque draws is decided by PLACE_FILTER_PRIORITY instead:
 // `blue_plaques` sits ahead of `plaques`, so a blue one gets the roundel and
 // anything else gets the bronze plate.
+// Run for every place, for every filter, on every pass, so the answer is kept per place. It is a pure function of
+// five raw fields, which are compared on each call (five string compares, no normalising): a place whose fields
+// change (a correction, a reload that replaces the value) recomputes, and a new object has no entry.
+const _osmPlaqueKindCache = new WeakMap();
 function osmPlaqueKind(place) {
   if (!place) return null;
-  const kinds = [place.memorial, place["memorial:type"], place.historic, place.category].map(normalizeTag);
-  if (kinds.includes("blue_plaque")) return "blue_plaque";
-  if (!kinds.includes("plaque")) return null;
-  return normalizeTag(place.colour) === "blue" ? "blue_plaque" : "plaque";
+  const memorial = place.memorial;
+  const memorialType = place["memorial:type"];
+  const historic = place.historic;
+  const category = place.category;
+  const colour = place.colour;
+  const hit = _osmPlaqueKindCache.get(place);
+  if (hit && hit.memorial === memorial && hit.memorialType === memorialType && hit.historic === historic
+    && hit.category === category && hit.colour === colour) return hit.kind;
+  const kinds = [memorial, memorialType, historic, category].map(normalizeTag);
+  let kind = null;
+  if (kinds.includes("blue_plaque")) kind = "blue_plaque";
+  else if (kinds.includes("plaque")) kind = normalizeTag(colour) === "blue" ? "blue_plaque" : "plaque";
+  _osmPlaqueKindCache.set(place, { memorial, memorialType, historic, category, colour, kind });
+  return kind;
 }
 
 function osmPlaqueProperties(place) {
@@ -971,9 +1002,20 @@ function isRoyalCategory(place) {
   return hasFolkloreTopic(place, "royal");
 }
 
+// A place whose data carries an OSM `historic` or `heritage` type (a listed
+// building, a gate pier, a telephone kiosk, a church...) is a historic thing
+// in the area, even when no other rule recognises its category.
+function hasHistoricTypeTag(place) {
+  return Boolean(place) && [place.historic, place.heritage].some(
+    (value) => value !== null && value !== undefined && String(value).trim() !== "" && String(value).trim().toLowerCase() !== "no"
+  );
+}
+
 function isHistoryCategory(place) {
   return Boolean(place) && (
-    place.folkloreCategory === "history"
+    hasHistoricTypeTag(place)
+    || place.historyChip === true
+    || place.folkloreCategory === "history"
     || place.category === "history"
     || ["historic", "memorial", "monument", "archaeological_site", "ruins", "castle", "boundary_stone", "roman_road", "museum", "folly"].includes(place.category)
     || hasPlaceTag(place, "historic_site")
@@ -1078,8 +1120,12 @@ const BLUE_PLAQUE_EXCLUDED_FILTER_KEYS = new Set([
   "theatre", "politics", "art", "churches", "church", "campsites", "legends", "film_tv",
 ]);
 
-function matchesPlaceFilter(place, filterKey) {
+function computePlaceFilterMatch(place, filterKey) {
   if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey) && isBluePlaqueCategory(place)) return false;
+  return placeFilterMatchBody(place, filterKey);
+}
+
+function placeFilterMatchBody(place, filterKey) {
   switch (filterKey) {
     case "events": return isEventCategory(place);
     case "pubs": return isPubCategory(place);
@@ -1123,6 +1169,70 @@ function matchesPlaceFilter(place, filterKey) {
     case "legends": return isLegendCategory(place);
     default: return false;
   }
+}
+
+// Which filters a place is in is asked once per place, per filter, per scan: a list scan, the map's pin lookup and the
+// search index each walk every place (about 7,000) against every selected filter, and again when a dataset lands. A
+// place's answer is a pure function of the fields listed below, so each answer is remembered on the place itself under a
+// non-enumerable symbol (so a spread, a JSON copy or a structured clone leaves it behind, a reloaded or replaced place
+// object starts empty, and nothing outlives its place). The fields are compared on
+// every call, which costs a few property reads rather than the predicate chain: a place whose category, name, plaque
+// colour and so on are corrected in place is classified afresh. The two arrays (categoryTags, folkloreTopics) are
+// compared by identity and length, and the loader replaces them rather than editing their items.
+const PLACE_FILTER_MATCH_KEY = Symbol("placeFilterMatch");
+
+function placeFilterMatchRecord(place) {
+  const record = place[PLACE_FILTER_MATCH_KEY];
+  if (record
+    && record.category === place.category
+    && record.name === place.name
+    && record.shop === place.shop
+    && record.historic === place.historic
+    && record.memorial === place.memorial
+    && record.memorialType === place["memorial:type"]
+    && record.colour === place.colour
+    && record.dataSource === place.dataSource
+    && record.folkloreCategory === place.folkloreCategory
+    && record.folkloreTopics === place.folkloreTopics
+    && record.categoryTags === place.categoryTags
+    && record.folkloreTopicsLength === (place.folkloreTopics ? place.folkloreTopics.length : -1)
+    && record.categoryTagsLength === (place.categoryTags ? place.categoryTags.length : -1)) return record;
+  const fresh = {
+    category: place.category,
+    name: place.name,
+    shop: place.shop,
+    historic: place.historic,
+    memorial: place.memorial,
+    memorialType: place["memorial:type"],
+    colour: place.colour,
+    dataSource: place.dataSource,
+    folkloreCategory: place.folkloreCategory,
+    folkloreTopics: place.folkloreTopics,
+    categoryTags: place.categoryTags,
+    folkloreTopicsLength: place.folkloreTopics ? place.folkloreTopics.length : -1,
+    categoryTagsLength: place.categoryTags ? place.categoryTags.length : -1,
+    blue: undefined,
+    results: Object.create(null),
+  };
+  Object.defineProperty(place, PLACE_FILTER_MATCH_KEY, { value: fresh, writable: true, configurable: true, enumerable: false });
+  return fresh;
+}
+
+function matchesPlaceFilter(place, filterKey) {
+  if (!place || typeof place !== "object" || !Object.isExtensible(place)) return computePlaceFilterMatch(place, filterKey);
+  const record = placeFilterMatchRecord(place);
+  let match = record.results[filterKey];
+  if (match === undefined) {
+    // The blue plaque test leads 19 of the ~35 filters, so it is worked out once per place, not once per filter.
+    if (BLUE_PLAQUE_EXCLUDED_FILTER_KEYS.has(filterKey)) {
+      if (record.blue === undefined) record.blue = Boolean(isBluePlaqueCategory(place));
+      match = record.blue ? false : placeFilterMatchBody(place, filterKey);
+    } else {
+      match = placeFilterMatchBody(place, filterKey);
+    }
+    record.results[filterKey] = match;
+  }
+  return match;
 }
 
 function getTransportType(place) {

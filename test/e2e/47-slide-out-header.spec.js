@@ -1,6 +1,9 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+const { useSourcePlaces, setup, FIXTURE_TREE, waitForUiToSettle } = require("./helpers");
+
+// These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
+test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
 
 const PLACE = { route: "/nearby#place=id:slide-fixture-pub", name: "Slide fixture pub" };
 const placeFixture = {

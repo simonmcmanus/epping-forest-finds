@@ -188,7 +188,8 @@ Guard rails, because this runs unattended:
   being re-added by a source that has not caught up.
 
 The apply script also refuses additions whose record ID appears in the merge
-provenance (`# was <id> at ...`) in `netlify.toml`, even if the source changes
+provenance (`# was <id> at ...`) in `netlify.toml`, or whose OSM ID is a key of
+`mergedDuplicates` in `data/landmark-corrections.json`, even if the source changes
 the name or the watchlist dismissal is absent. It logs a skip for human review;
 IDs present before the changeset remain eligible for changed-hands replacements;
 a generated manual ID is matched only within 100 metres of the old position,
@@ -472,7 +473,7 @@ local find, not evidence of a new opening. The map legend and search description
 use “local find” for the historical `opening` category.
 
 The report uses the homepage’s dark-green heading panel beside its longhorn
-photo without a caption, on a cream page, with Fraunces headings and Public Sans body
+photo without a caption, on a cream page, with Roboto Slab headings and Public Sans body
 text, with the homepage oak brand mark, longhorn photograph and Ledger image
 from `assets/home/`. The hero selects from the shared 480, 768, 960, 1280 and
 1600px WebP variants using responsive `srcset`/`sizes`, with a JPEG fallback,
@@ -592,8 +593,8 @@ finding's `subcategory` overrides this (unknown keys: no icon), and a card
 with a `line` shows the line icon instead. Notices (facility/access/works)
 and road closures have no app subcategory, so they get no icon (known gap).
 
-The listing wears the homepage's look (palette, Fraunces and Public Sans, cards)
-with its styles inlined, loading only the oak leaf and Ledger icon from
+The listing wears the homepage's look (palette, Roboto Slab and Public Sans, cards)
+with its styles inlined (and the two self-hosted `@font-face` rules), loading only the oak leaf and Ledger icon from
 `assets/home/` (including the shaded `ledger.png`) and nothing from the app. It has the homepage's brand header
 (linking to `/`, with a "Get updates" link to `/#signup`), a cream text-and-photo hero using the homepage longhorn image
 with the "Field notes · Published weekly" eyebrow, then **Every edition**: one
@@ -720,3 +721,15 @@ totals. Local finds are not labelled as confirmed new openings.
 `scripts/report/map-inventory.js` remains available for the homepage and other
 count consumers. It reconciles explicitly linked OSM/curated records before counting and classifies places using the app’s own filter rules; the
 newsletter renderer does not load the full inventory to publish a report.
+
+## Fonts
+
+The ledger reports, the `/reports` index and the community tree report load no third-party
+font host (no `fonts.googleapis.com` or `fonts.gstatic.com`, so nothing render-blocks and the
+pages read offline). Headings use Roboto Slab (then the Times-metric `Roboto Slab Fallback`, then
+Georgia) and body copy uses Public Sans, from the same self-hosted variable woff2 files the
+marketing pages use (`/assets/home/fonts/`), declared with `@font-face` and `font-display: swap`
+inside each generated page and preloaded. Numbers and addresses that were set in JetBrains Mono now
+use the system monospace stack. Reports published before this change keep their old Google Fonts
+links until the weekly pipeline re-renders them. The italic `.eyebrow` and `.report-label`
+styles use Roboto Slab's synthesised italic, because only the upright file is self-hosted.

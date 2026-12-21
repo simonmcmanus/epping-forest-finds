@@ -3881,7 +3881,8 @@
         "phone": null,
         "address": "Abridge Road, Theydon Bois, Essex",
         "distanceToForestBoundaryMetres": 976.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 700.0,
+        "historyChip": true
       }
     },
     {

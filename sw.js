@@ -23,6 +23,13 @@ const DATA_CACHE_NAME = `forest-finds-data-${DATA_CACHE_VERSION}`;
 const COMMUNITY_CACHE_VERSION = 1;
 const COMMUNITY_CACHE_NAME = `forest-finds-community-v${COMMUNITY_CACHE_VERSION}`;
 const COMMUNITY_OVERLAY_PATH = "/api/community/overlay";
+// Generated pages (/find/<slug>/, /nearby/<slug>/, /places/**, /plaques/<slug>/, /walks/*) a visitor has
+// actually opened, so a revisit works offline with that page's own content. Named from
+// APP_CACHE_VERSION on purpose: a stored page carries the scripts of the release that served it, so each
+// release starts this cache empty and the activate cleanup removes the previous one. Kept apart from the
+// shared ./app.html slot, which must stay generic. Capped; the least recently opened page goes first.
+const PAGES_CACHE_NAME = `forest-finds-pages-${APP_CACHE_VERSION}`;
+const PAGES_CACHE_MAX_ENTRIES = 30;
 
 // APP_SHELL: Critical app code only — install blocks until all succeed
 // "./" is deliberately absent: after the alpha URL split it resolves to the
@@ -91,6 +98,7 @@ const APP_SHELL = [
 const DATA_SHELL = [
   "./data/trees/index.json",
   "./data/forest-outline.json",
+  "./data/boot-places.json",
   "./data/epping-forest-land.geojson",
   "./data/epping-buffer-land.geojson",
   "./data/local-landmarks-food.geojson",
@@ -590,6 +598,25 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // adding a new offline asset cannot make the refresh path forget to download it.
 const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
 
+// A phone shows each walk and town badge at one of three generated sizes, chosen by its own screen
+// density, so it needs one size cached, not all three (~14 MB of the 384 px copies alone). The page says
+// which size(s) it renders (js/nav.js deviceBadgeSizes) and the worker remembers it. A device that never
+// said falls back to every size. A size nobody precached is cached the first time it is used (the
+// runtime handler below), and offline a never-seen size is answered with a cached sibling.
+const BADGE_URL_SET = new Set(RESPONSIVE_BADGE_URLS);
+const BADGE_SIZE_PATTERN = /-(\d+)\.png$/;
+function normaliseBadgeSizes(sizes) {
+  if (!Array.isArray(sizes)) return null;
+  const valid = [...new Set(sizes.map(Number))].filter((size) => WALK_BADGE_SIZES.includes(size));
+  return valid.length > 0 ? valid.sort((a, b) => a - b) : null;
+}
+// The data URLs this device needs offline: everything, minus badge sizes it does not render.
+function neededDataUrls(sizes) {
+  const wanted = normaliseBadgeSizes(sizes);
+  if (!wanted) return ALL_DATA_URLS;
+  return ALL_DATA_URLS.filter((url) => !BADGE_URL_SET.has(url) || wanted.includes(Number(BADGE_SIZE_PATTERN.exec(url)[1])));
+}
+
 // Helper: determine if a path is app code vs data
 // The map application's own navigable URLs -- its five screen paths, each a pretty URL
 // rewritten to /app.html by netlify.toml and server.js, plus the underlying file itself.
@@ -628,10 +655,75 @@ function isGeneratedPageNavigation(pathname) {
 // shown. Longer than a healthy mobile round trip, shorter than the app's own 4 s towns.json bound.
 const GENERATED_PAGE_TIMEOUT_MS = 3000;
 
+// One key per page: the query, hash and trailing slash do not make a different page.
+function pageCacheKey(url) {
+  const parsed = new URL(url);
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "") || "/"}`;
+}
+
+// Cache API order is oldest-written first, so a page's place in keys() is its recency: opening a page
+// removes and rewrites its entry (no network involved) and the cap drops from the front.
+let pagesCacheQueue = Promise.resolve();
+function inPagesQueue(task) {
+  const run = pagesCacheQueue.then(task, task);
+  pagesCacheQueue = run.catch(() => {});
+  return run;
+}
+
+async function storePage(request, response) {
+  // Only a real page: 200, same origin, not a redirect (a captive portal's usual answer), HTML, and
+  // carrying this app's own scripts (a portal's sign-in page can answer 200 HTML for any URL).
+  const type = response.headers.get("content-type") || "";
+  if (response.status !== 200 || response.redirected || response.type === "opaque" || !/^text\/html/i.test(type)) return;
+  const copy = response.clone();
+  const text = await copy.clone().text();
+  if (!text.includes("js/app-cache-version.js")) return;
+  // A newer release is installing or waiting: this page already references its scripts, which this
+  // release's cache must not hold (the page cache is named from this release's version).
+  const newerRelease = () => Boolean(self.registration && (self.registration.waiting || self.registration.installing));
+  if (newerRelease()) return;
+  const key = pageCacheKey(request.url);
+  await inPagesQueue(async () => {
+    // Re-checked here: the release may have started installing while this write waited its turn.
+    if (newerRelease()) return;
+    const cache = await caches.open(PAGES_CACHE_NAME);
+    await cache.delete(key);
+    await cache.put(key, copy);
+    await trimPages(cache);
+  });
+}
+
+async function trimPages(cache) {
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - PAGES_CACHE_MAX_ENTRIES))) await cache.delete(old);
+}
+
+async function storedPage(request) {
+  const cache = await caches.open(PAGES_CACHE_NAME);
+  const key = pageCacheKey(request.url);
+  const saved = await cache.match(key);
+  if (!saved) return undefined;
+  // Opening it again makes it the most recent.
+  // The refresh runs in the queue and re-reads the entry there: a fresher copy stored meanwhile is
+  // kept as is, and an entry evicted meanwhile is not brought back.
+  inPagesQueue(async () => {
+    const current = await cache.match(key);
+    if (!current) return;
+    await cache.delete(key);
+    await cache.put(key, current);
+    await trimPages(cache);
+  }).catch(() => {});
+  return saved;
+}
+
 function generatedPageResponse(request, cachedShell) {
   const network = fetch(request);
   // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
   network.catch(() => {});
+  // The page the visitor opened before, then the generic shell.
+  const fallback = async () => (await storedPage(request).catch(() => undefined)) || (await cachedShell().catch(() => undefined));
+  // A page that answers is remembered, even after the timeout has already shown a stored copy.
+  network.then((response) => storePage(request, response)).catch(() => {});
   return new Promise((resolve) => {
     let settled = false;
     const settle = (value) => {
@@ -640,19 +732,19 @@ function generatedPageResponse(request, cachedShell) {
       resolve(value);
     };
     const timer = setTimeout(async () => {
-      const shell = await cachedShell().catch(() => undefined);
+      const shell = await fallback();
       if (shell) settle(shell);
     }, GENERATED_PAGE_TIMEOUT_MS);
     network.then(
       async (response) => {
         clearTimeout(timer);
         // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
-        const shell = response.status >= 500 ? await cachedShell().catch(() => undefined) : undefined;
+        const shell = response.status >= 500 ? await fallback() : undefined;
         settle(shell || response);
       },
       async () => {
         clearTimeout(timer);
-        const shell = await cachedShell().catch(() => undefined);
+        const shell = await fallback();
         // Offline with no shell cached: surface the network's own failure, as before.
         if (shell) settle(shell);
         else settle(network);
@@ -733,6 +825,18 @@ async function writeDataSyncState(cache, patch) {
   );
 }
 
+// The badge sizes this device told us it needs: from this data cache, else from an older data cache
+// (an app or data release must keep what the page last said until the page says it again).
+async function readBadgeSizes(cache) {
+  const own = normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes);
+  if (own) return own;
+  for (const name of (await caches.keys()).filter((key) => key !== DATA_CACHE_NAME && /^forest-finds-(dev-)?data-/.test(key))) {
+    const older = normaliseBadgeSizes((await readDataSyncState(await caches.open(name))).badgeSizes);
+    if (older) return older;
+  }
+  return null;
+}
+
 // When DATA_CACHE_NAME moves, carry the previous cache's bodies into the new one instead of
 // letting activate drop them and install re-download everything. The user keeps a working offline
 // map for the whole of the upgrade, and the actual refresh happens later, off the critical path,
@@ -754,7 +858,10 @@ async function adoptPreviousDataCache(cache) {
     }
   }
 
-  if (adopted > 0) await writeDataSyncState(cache, { staleSince: Date.now() });
+  // The sizes the page last said it needs travel with the bodies, or the next sync would fetch every size.
+  const badgeSizes = await readBadgeSizes(cache);
+  if (adopted > 0) await writeDataSyncState(cache, badgeSizes ? { staleSince: Date.now(), badgeSizes } : { staleSince: Date.now() });
+  else if (badgeSizes && !normaliseBadgeSizes((await readDataSyncState(cache)).badgeSizes)) await writeDataSyncState(cache, { badgeSizes });
   return adopted;
 }
 
@@ -792,7 +899,8 @@ self.addEventListener("install", (event) => {
 
       // Pre-cache optional data in the background, again only what is missing. These files are not
       // part of install's critical path because the app can render without them.
-      missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC).then((optional) => {
+      const wantedUrls = new Set(neededDataUrls(await readBadgeSizes(cache)));
+      missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC.filter((url) => wantedUrls.has(url))).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
     });
@@ -805,7 +913,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME)
+          .filter((key) => key !== APP_CACHE_NAME && key !== DATA_CACHE_NAME && key !== COMMUNITY_CACHE_NAME && key !== PAGES_CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
@@ -839,6 +947,15 @@ function responseChanged(cached, fresh) {
   return true;
 }
 
+// A copy the cache took in the last few minutes (the page hands over what it just downloaded on a first visit, and the
+// worker caches what passes through it) was fetched from the network a moment ago: asking the server again whether it
+// changed is a second request for nothing. Only a forced sync (Refresh) revalidates such a copy.
+const DATA_SYNC_FRESH_MS = 5 * 60 * 1000;
+function cachedCopyIsFresh(cached) {
+  const stamp = Date.parse(cached && cached.headers.get("Date"));
+  return Number.isFinite(stamp) && Math.abs(Date.now() - stamp) < DATA_SYNC_FRESH_MS;
+}
+
 let dataSyncInFlight = null;
 
 // Background freshness pass. The production fetch handler below is cache-first, so on its own it
@@ -846,14 +963,20 @@ let dataSyncInFlight = null;
 // load ever waiting on the network. The client asks for it once the map is up
 // (requestBackgroundDataSync in js/nav.js). Each entry is revalidated conditionally, so an
 // unchanged file costs a 304 and no bytes; only entries whose validators moved are written back.
-async function syncData({ force = false } = {}) {
+async function syncData({ force = false, badgeSizes = null } = {}) {
   if (dataSyncInFlight) return dataSyncInFlight;
 
   dataSyncInFlight = (async () => {
     const cache = await caches.open(DATA_CACHE_NAME);
     const syncState = await readDataSyncState(cache);
+    const told = normaliseBadgeSizes(badgeSizes);
+    const known = normaliseBadgeSizes(syncState.badgeSizes);
+    const sizesChanged = Boolean(told) && JSON.stringify(told) !== JSON.stringify(known);
+    if (sizesChanged) await writeDataSyncState(cache, { badgeSizes: told });
+    const sizes = told || (await readBadgeSizes(cache));
     const due =
       force ||
+      sizesChanged ||
       syncState.staleSince != null ||
       !syncState.lastSyncAt ||
       Date.now() - syncState.lastSyncAt >= DATA_SYNC_INTERVAL_MS;
@@ -861,13 +984,13 @@ async function syncData({ force = false } = {}) {
 
     const cachedRequests = (await cache.keys()).filter((request) => !isDataSyncStateRequest(request));
     const cachedUrls = new Set(cachedRequests.map((request) => request.url));
-    const missingUrls = ALL_DATA_URLS.filter((url) => {
+    const missingUrls = neededDataUrls(sizes).filter((url) => {
       const absolute = new URL(url, self.location.href).href;
       return !cachedUrls.has(absolute);
     });
     // Missing guide photos first (21 small files a walker needs offline), then revalidate what is cached, then
     // fill in the other missing files, which include the large map data.
-    const isPriorityImage = (url) => GUIDE_PHOTO_URLS.includes(url) || RESPONSIVE_BADGE_URLS.includes(url);
+    const isPriorityImage = (url) => GUIDE_PHOTO_URLS.includes(url) || BADGE_URL_SET.has(url);
     const requests = [
       ...missingUrls.filter(isPriorityImage),
       ...cachedRequests,
@@ -897,6 +1020,7 @@ async function syncData({ force = false } = {}) {
         const syncOne = async () => {
           const cached = await cache.match(request);
           const requestUrl = typeof request === "string" ? new URL(request, self.location.href).href : request.url;
+          if (!force && syncState.staleSince == null && cachedCopyIsFresh(cached)) { clearTimeout(responseTimer); return "unchanged"; }
           // "no-store" keeps the browser's HTTP cache out of it entirely — the conditional
           // headers above are the whole mechanism, so a 304 here really did cost no bytes.
           const fresh = await fetch(requestUrl, {
@@ -958,6 +1082,31 @@ async function syncData({ force = false } = {}) {
   return dataSyncInFlight;
 }
 
+// How much of what this device needs offline is in this worker's own caches (never what a page happened to
+// load): the app shell in the app cache, the data in the data cache. The page shows it in Settings.
+const absoluteUrls = new Map();
+function absoluteWorkerUrl(url) {
+  let absolute = absoluteUrls.get(url);
+  if (absolute === undefined) {
+    absolute = new URL(url, self.location.href).href;
+    absoluteUrls.set(url, absolute);
+  }
+  return absolute;
+}
+
+async function saveStatus(badgeSizes) {
+  const [appCache, dataCache] = await Promise.all([caches.open(APP_CACHE_NAME), caches.open(DATA_CACHE_NAME)]);
+  const sizes = normaliseBadgeSizes(badgeSizes) || (await readBadgeSizes(dataCache));
+  const held = async (cache) => new Set((await cache.keys()).map((request) => request.url));
+  const [inApp, inData] = await Promise.all([held(appCache), held(dataCache)]);
+  const abs = absoluteWorkerUrl;
+  const appUrls = [...new Set(APP_SHELL)];
+  const dataUrls = neededDataUrls(sizes);
+  const cached = appUrls.filter((url) => inApp.has(abs(url))).length + dataUrls.filter((url) => inData.has(abs(url))).length;
+  const total = appUrls.length + dataUrls.length;
+  return { type: "SAVE_STATUS", cached, total, complete: cached === total };
+}
+
 async function notifyDataUpdated(changed) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true });
   clients.forEach((client) => client.postMessage({ type: "DATA_UPDATED", changed }));
@@ -989,9 +1138,18 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  if (event.data?.type === "SAVE_STATUS") {
+    event.waitUntil(
+      saveStatus(event.data.badgeSizes)
+        .then((status) => { if (event.source) event.source.postMessage(status); })
+        .catch(() => {})
+    );
+    return;
+  }
+
   if (event.data?.type === "SYNC_DATA") {
     event.waitUntil(
-      syncData({ force: event.data.force === true })
+      syncData({ force: event.data.force === true, badgeSizes: event.data.badgeSizes })
         .then(async (result) => {
           if (result.ran && result.changed > 0) await notifyDataUpdated(result.changed);
           if (event.source) {
@@ -1003,6 +1161,10 @@ self.addEventListener("message", (event) => {
               failed: result.failed || 0,
             });
           }
+          // Finished (or gave up): tell the asking page how much of the map is now saved.
+          try {
+            if (event.source) event.source.postMessage({ ...(await saveStatus(event.data.badgeSizes)), syncFinished: true });
+          } catch (error) {}
         })
         .catch(() => {
           if (event.source) {
@@ -1168,7 +1330,8 @@ self.addEventListener("fetch", (event) => {
   // Read from this worker's own cache only. caches.match() searches every cache, including a
   // waiting release's, so an older worker could hand out a newer release's file beside its own.
   event.respondWith(
-    caches.open(cacheName).then((cache) => cache.match(event.request)).then((cached) => {
+    caches.open(cacheName).then(async (cache) => {
+      const cached = await cache.match(event.request);
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
@@ -1183,7 +1346,23 @@ self.addEventListener("fetch", (event) => {
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      });
+      }).catch((error) => badgeSiblingFromCache(cache, requestUrl, error));
     })
   );
 });
+
+// Offline, a badge size this device never saved (its screen density changed, or a size was only
+// ever shown in a view it has not opened) is answered with the nearest size it did save, larger
+// first, rather than a broken image. Anything else that fails stays a failure.
+async function badgeSiblingFromCache(cache, requestUrl, error) {
+  const match = /^(.*)-(\d+)\.png$/.exec(requestUrl.pathname);
+  if (!match || !/\/data\/icons\//.test(match[1]) || !WALK_BADGE_SIZES.includes(Number(match[2]))) throw error;
+  const wanted = Number(match[2]);
+  const others = WALK_BADGE_SIZES.filter((size) => size !== wanted)
+    .sort((a, b) => (a > wanted) === (b > wanted) ? Math.abs(a - wanted) - Math.abs(b - wanted) : (a > wanted ? -1 : 1));
+  for (const size of others) {
+    const hit = await cache.match(`${requestUrl.origin}${match[1]}-${size}.png`);
+    if (hit) return hit;
+  }
+  throw error;
+}
