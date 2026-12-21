@@ -56,13 +56,6 @@ async function holdRadiusLabel(page) {
 }
 
 // A pinch leaves the radius between the slider's steps; the thumb sits on the nearest one.
-async function expectSliderToMatchRadius(page, selector) {
-  await expect.poll(async () => {
-    const [value, radius] = await Promise.all([page.locator(selector).inputValue(), minutes(page)]);
-    return Math.abs(Number(value) - radius) <= 0.25;
-  }).toBe(true);
-}
-
 async function markHintSeen(page) {
   await page.addInitScript(() => localStorage.setItem("ff-radius-pinch-hint-seen-v1", "1"));
 }
@@ -131,43 +124,6 @@ test.describe("Radius gesture with a location fix", () => {
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
     await expect(page.locator("#radiusGestureHint")).toBeHidden();
-  });
-
-  test("the Nearby panel has the Settings slider, and the two stay in step", async ({ page }) => {
-    const slider = page.locator("#nearbyWalkMins");
-    await expect(slider).toBeVisible();
-    await expect(slider).toHaveAttribute("type", "range");
-    await slider.evaluate((el) => {
-      el.value = "10";
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await expect(page.locator("#nearbyWalkMinsValue")).toHaveText("10 min");
-    await expect.poll(() => minutes(page)).toBe(10);
-    await slider.evaluate((el) => el.dispatchEvent(new Event("change", { bubbles: true })));
-    // Dragging the slider is its own readout: no pinch label or hint.
-    await expect(radiusLabel(page)).toBeHidden();
-    await page.click("#settingsToggle");
-    await expect(page.locator("#settingsWalkMins")).toHaveValue("10");
-    await expect(page.locator("#settingsWalkMinsValue")).toHaveText("10 min");
-    // And the other way: a pinch over Settings moves both.
-    await trackpadPinch(page, 40);
-    await expect.poll(() => minutes(page)).toBeGreaterThan(10);
-    await expectSliderToMatchRadius(page, "#settingsWalkMins");
-    await page.click("#nearbyToggle");
-    await expectSliderToMatchRadius(page, "#nearbyWalkMins");
-  });
-
-  test("a pinch changes the Nearby slider to match", async ({ page }) => {
-    await trackpadPinch(page, 40);
-    await expect(radiusLabel(page)).toBeHidden({ timeout: 8000 });
-    await expectSliderToMatchRadius(page, "#nearbyWalkMins");
-  });
-
-  test("snapshot: nearby walking radius slider", async ({ page }) => {
-    await expect(page.locator("#nearbyWalkMins")).toBeVisible();
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await expect(page).toHaveScreenshot("nearby-walking-radius-slider.png", { fullPage: false });
   });
 
   test("snapshot: radius label while pinching", async ({ page }) => {

@@ -2137,51 +2137,18 @@ function ensureWalkingRadiusCoversNearest() {
 // radius, so only the gesture-end callers pass { userChange: true } to reveal it; every automatic
 // path may hide it but never shows it, and it is never showing on arrival.
 function syncSettingsWalkSlider({ userChange = false } = {}) {
+  const range = document.getElementById("settingsWalkMins");
+  if (!range) return;
   const minutes = state.walkingDistanceMinutes;
   // Same origin settingsFormHtml derives the rendered floor from.
   const floorMinutes = ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation));
-  // The Settings control and the Nearby panel's copy of it are one slider in two places.
-  for (const [rangeId, valueId] of [["settingsWalkMins", "settingsWalkMinsValue"], ["nearbyWalkMins", "nearbyWalkMinsValue"]]) {
-    const range = document.getElementById(rangeId);
-    if (!range) continue;
-    range.min = String(floorMinutes);
-    range.step = String(floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES);
-    range.value = String(minutes);
-    range.setAttribute("aria-valuetext", formatWalkingRadius(minutes));
-    const valueLabel = document.getElementById(valueId);
-    if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
-  }
+  range.min = String(floorMinutes);
+  range.step = String(floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES);
+  range.value = String(minutes);
+  const valueLabel = document.getElementById("settingsWalkMinsValue");
+  if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
   const floorNote = document.getElementById("settingsWalkMinsFloorNote");
   if (floorNote) floorNote.hidden = minutes > floorMinutes || !(userChange || !floorNote.hidden);
-}
-
-// The Nearby panel's slider (nearbyWalkRadiusHtml, js/settings.js). Delegated, as the list it sits in is swapped
-// on every render. While it is dragged only the ring and camera follow (the same live path as a pinch), so the
-// control under the finger is never replaced; the list catches up once, on release.
-function setupNearbyRadiusSlider() {
-  document.addEventListener("input", (event) => {
-    const range = event.target;
-    if (!range || range.id !== "nearbyWalkMins") return;
-    const value = roundWalkingMinutes(Number(range.value));
-    const label = formatWalkingRadius(value);
-    const valueLabel = document.getElementById("nearbyWalkMinsValue");
-    if (valueLabel) valueLabel.textContent = label;
-    range.setAttribute("aria-valuetext", label);
-    // A slider drag is a zoom gesture like the pinch: the pins hide and the floor is held until the slider is let go.
-    beginZoomGesture("slider");
-    applyWalkingRadiusGesture(value, { label: false, feedback: false });
-  });
-  document.addEventListener("change", (event) => {
-    const range = event.target;
-    if (!range || range.id !== "nearbyWalkMins") return;
-    const hadFocus = document.activeElement === range;
-    state.walkingRadiusAtFloor = false;
-    endZoomGesture("slider");
-    finishRadiusGesture();
-    // The release re-renders the list, slider included: keep a keyboard reader's place on it.
-    const fresh = document.getElementById("nearbyWalkMins");
-    if (hadFocus && fresh) fresh.focus({ preventScroll: true });
-  });
 }
 
 // Moves the Nearby view's browse anchor to an arbitrary map point (see nearbyOrigin above),
@@ -2800,8 +2767,6 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
     els.canvas.classList.remove("dragging");
   }
   setWalkingRadiusLimitFeedback(false);
-  // A slider drag whose change never arrives (the page hides mid-drag) must not keep the pins hidden.
-  endZoomGesture("slider");
   // A free-pan pinch whose end never arrives (its pointers are dropped below) lets the pins back.
   endFreePanPinch();
   // A drag whose end never arrives must not keep the pan pause open: the map settles where it is.
@@ -3015,11 +2980,11 @@ function flushRadiusGesture() {
 // the floor is the one scanned at the start. The gesture's end handler calls refreshNearbyRadiusView
 // once, which recalculates the items, re-renders the list and brings the pins back.
 
-function applyWalkingRadiusGesture(rawMinutes, { label = true, feedback = true } = {}) {
+function applyWalkingRadiusGesture(rawMinutes) {
   const floor = zoomGestureFloorMinutes();
   const limit = rawMinutes <= floor ? "floor" : rawMinutes >= WALKING_RADIUS_MAX_MINUTES ? "ceiling" : null;
-  if (label) showRadiusGestureLabel(clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES));
-  setWalkingRadiusLimitFeedback(Boolean(limit) && feedback);
+  showRadiusGestureLabel(clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES));
+  setWalkingRadiusLimitFeedback(Boolean(limit));
   const atFloor = rawMinutes < floor;
   const flagChanged = atFloor !== state.walkingRadiusAtFloor;
   state.walkingRadiusAtFloor = atFloor;
@@ -3970,7 +3935,6 @@ function renderRecentreMapIcon() {
 
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
-  setupNearbyRadiusSlider();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   if (els.walkBackButton) {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));

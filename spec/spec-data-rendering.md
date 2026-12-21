@@ -665,13 +665,6 @@ moving the real GPS fix:
   "Pinch to change how far you're searching" (`#radiusGestureHint`; seen flag
   `localStorage["ff-radius-pinch-hint-seen-v1"]`), kept ~2.6 s. The slider shows no label (it is its own
   readout).
-  **A Nearby slider.** The same range control as Settings (`nearbyWalkRadiusHtml`, `js/settings.js`, ids
-  `nearbyWalkMins`/`nearbyWalkMinsValue`, `.walk-radius-range`) sits under the summary line of the Nearby
-  list (`overviewSummaryHtml`, `js/app.js`) wherever there is a radius to set (not a town's list, the walks
-  pages or a radius-off survey). Dragging it moves the ring and camera live (`applyWalkingRadiusGesture`
-  with no label) without re-rendering the list under the finger; on release the list re-renders once and
-  a keyboard reader keeps focus on the slider. `syncSettingsWalkSlider` keeps both sliders and the
-  Settings one in step after any other radius change.
   **A zoom gesture hides the pins and calculates nothing item-related until it ends.**
   `zoomGestureLive()` (`js/nav.js`) is the one notion of "a zoom gesture is live": the set of
   inputs that called `beginZoomGesture(source)` and have not yet called `endZoomGesture(source)` —

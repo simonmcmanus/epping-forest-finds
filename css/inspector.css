@@ -1228,11 +1228,6 @@ button.settings-toggle.has-update::after {
   font-weight: 700;
 }
 
-/* The Nearby panel's copy of the Settings slider (nearbyWalkRadiusHtml, js/settings.js), under the summary line. */
-.nearby-walk-radius { padding: var(--space-2) 0; }
-.nearby-walk-radius .walk-radius-row { min-height: 44px; }
-.nearby-walk-radius .walk-radius-range { min-width: 0; width: 100%; }
-
 .walk-radius-row {
   display: flex;
   align-items: center;
