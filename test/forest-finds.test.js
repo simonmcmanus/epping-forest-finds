@@ -28750,6 +28750,41 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   assert.match(html, /data-walk-checkpoint-back/, "the panel keeps its back button and progress bars");
 });
 
+test("a checkpoint row shows the tree's Latin name as a subline, and none for a bend", () => {
+  const { walkCheckpointsMarkup } = require("../js/walks.js");
+  const walk = { id: "w" };
+  const tree = { order: 1, feature: { type: "veteran-tree", name: "English Oak", latin: "Quercus robur", recordNumber: 1 } };
+  const bend = { order: 2, feature: { type: "corner" } };
+  const html = walkCheckpointsMarkup(walk, [tree, bend], [], (v) => String(v));
+  assert.match(html, /walk-stop-fact nearest-meta">Quercus robur</);
+  assert.equal((html.match(/walk-stop-fact/g) || []).length, 1, "a bend has no subline");
+});
+
+const treeHtml = (phone, tree) => {
+  phone.state.trees = [{ ...tree, latitude: tree.location.wgs84.latitude, longitude: tree.location.wgs84.longitude }];
+  return phone.walkCheckpointTreeHtml({ feature: { type: "veteran-tree", recordNumber: tree.recordNumber } });
+};
+
+test("a checkpoint tree with a girth of 0 shows no girth, and a real girth still shows", () => {
+  const phone = loadAppForTests();
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees[0];
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const zero = plain(treeHtml(phone, { ...record, girthMetres: 0 }));
+  assert.doesNotMatch(zero, /Girth/);
+  const real = plain(treeHtml(phone, { ...record, girthMetres: 5.2 }));
+  assert.match(real, /Girth\s*5\.2m/);
+});
+
+test("a checkpoint tree's comments appear above the monarch badge", () => {
+  const phone = loadAppForTests();
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees[0];
+  const html = treeHtml(phone, { ...record, girthMetres: 5.2, comments: "Hollow trunk with a split crown" });
+  const comments = html.indexOf("Hollow trunk with a split crown");
+  const badge = html.indexOf("tree-history-badge");
+  assert.ok(comments > -1 && badge > -1, "both render");
+  assert.ok(comments < badge, "comments come first");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

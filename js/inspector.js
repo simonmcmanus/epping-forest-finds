@@ -555,7 +555,7 @@ function treeDetailParts(tree) {
   const estimatedAge = estimateTreeAgeFromGirth(tree);
   const primaryRows = [
     ["Estimated age", estimatedAge],
-    ["Girth", tree.girthMetres == null ? null : `${tree.girthMetres}m`],
+    ["Girth", Number(tree.girthMetres) > 0 ? `${tree.girthMetres}m` : null],
   ];
   const tag = treeTagLabel(tree);
   const tagHtml = `<div class="row tree-tag${tag == null ? " tree-tag--missing" : ""}"><dt>Tag number</dt><dd>${escapeHtml(tag ?? "No tag recorded")}</dd></div>`;
@@ -593,6 +593,8 @@ function treeDetailParts(tree) {
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
     storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    commentsHtml,
+    measurementStoryHtml,
     technicalHtml: technicalRows.length
       ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(technicalRows)}</details>`
       : "",
@@ -603,7 +605,7 @@ function treeDetailParts(tree) {
 // story and Technical data. The distance, arrival and community slots need the inspector's live state, so they stay on the tree page.
 function treeCheckpointDetailsHtml(tree) {
   const parts = treeDetailParts(tree);
-  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.storyHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 
 function showTreeDetails(tree, distance, label) {

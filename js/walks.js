@@ -635,6 +635,12 @@ function checkpointFactText(cp) {
   return parts.join(" ");
 }
 
+// The one line under a checkpoint's name in the list: a veteran tree's Latin name, nothing for a bend or landmark.
+function checkpointSublineText(cp) {
+  const feature = (cp && cp.feature) || {};
+  return feature.type === "veteran-tree" && feature.name && feature.latin ? String(feature.latin) : "";
+}
+
 function checkpointTitleText(cp) {
   const feature = cp.feature || {};
   if (feature.name) return feature.name;
@@ -749,6 +755,7 @@ function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHt
     return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
+      `${checkpointSublineText(cp) ? `<span class="walk-stop-fact nearest-meta">${escape(checkpointSublineText(cp))}</span>` : ""}` +
       `${walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
