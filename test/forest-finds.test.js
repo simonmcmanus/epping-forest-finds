@@ -28949,6 +28949,30 @@ test("on a town page the reader's radar cone is drawn larger than the 80 m cone,
   assert.ok(elsewhere < onTown / 2, `off a town the cone stays the plain 80 m (${elsewhere} vs ${onTown})`);
 });
 
+test("every veteran-tree checkpoint on every walk shows its own tagged tree on the verify card and tree facts", () => {
+  const fs = require("node:fs");
+  const dir = require("node:path").join(__dirname, "..", "data", "trees");
+  const register = new Map();
+  for (const f of fs.readdirSync(dir).filter((n) => /^chunk-/.test(n))) {
+    for (const t of JSON.parse(fs.readFileSync(require("node:path").join(dir, f), "utf8")).trees) {
+      if (t.location && t.location.wgs84) register.set(String(t.recordNumber), { ...t, latitude: t.location.wgs84.latitude, longitude: t.location.wgs84.longitude });
+    }
+  }
+  const phone = loadAppForTests();
+  phone.communityEnabled = () => true;
+  phone.state.trees = [...register.values()];
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const trees = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.feature.type === "veteran-tree");
+  assert.ok(trees.length > 20);
+  for (const cp of trees) {
+    const where = `${cp.walk} checkpoint ${cp.order}`;
+    const record = register.get(String(cp.feature.recordNumber));
+    assert.ok(record, `${where} has a register tree`);
+    assert.doesNotMatch(plain(phone.walkCheckpointTreeHtml(cp)), /No tag recorded/, `${where} shows a tag number`);
+    assert.match(phone.walkCheckpointVerifyHtml(cp), new RegExp(`data-community-target="tree:${record.recordNumber}"`), `${where} verifies its own tree`);
+  }
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
