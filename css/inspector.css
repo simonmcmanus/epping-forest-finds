@@ -6001,5 +6001,7 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 /* The coin and its "+N" sit on one centred line in every chip (header, card, checkpoint): the value wrapper is a flex row, so the coin never rides the text baseline. */
 /* The one coin chip (walkCoinChipHtml): the same spacing wherever it sits; the title width sets its size. */
 .walk-coin-chip .walk-chip-values { display: inline-flex; align-items: center; gap: var(--space-1); }
+/* The chip is only as wide as its coin and +N: a stage or card row never stretches it (flex or grid stretch, a block width). */
+.walk-chip.walk-coin-chip { display: inline-flex; width: fit-content; max-width: 100%; flex: 0 0 auto; align-self: flex-start; justify-self: start; justify-content: center; }
 .walk-coin-total-text { line-height: 1; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
