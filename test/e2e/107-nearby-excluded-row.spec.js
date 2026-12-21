@@ -118,6 +118,26 @@ test.describe("Nearby excluded-results line", () => {
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
   });
 
+  test("a category landing's stated excluded count is what Show everything reveals inside the walk", async ({ page }) => {
+    await setup(page, "/nearby/nature");
+    await waitForUiToSettle(page);
+    const line = page.locator(EXCLUDED);
+    await expect(line).toHaveCount(1);
+    const stated = Number((await line.innerText()).match(/Excluded ([\d,]+) result/)[1].replace(/,/g, ""));
+    expect(stated).toBeGreaterThan(0);
+    // The walk's own total (the list's in-radius count, rows beyond the walk excluded) before and after the tap.
+    const walkTotal = () => page.evaluate(() => {
+      const origin = stableNearbyOrigin();
+      return everythingInRadiusCount(origin.latitude, origin.longitude, walkingDistanceToMetres(state.walkingDistanceMinutes), state.overviewFilters);
+    });
+    const before = await walkTotal();
+    await line.getByRole("button", { name: /^Show everything/ }).click();
+    await expect(line).toHaveCount(0);
+    await waitForUiToSettle(page);
+    const after = await walkTotal();
+    expect(after - before).toBe(stated);
+  });
+
   test("a category landing keeps the excluded line, with the same count, after opening a place and pressing Back", async ({ page }) => {
     await setup(page, "/nearby/nature");
     await waitForUiToSettle(page);

@@ -4021,12 +4021,13 @@ function overviewHiddenByFiltersCount() {
   // A category landing lists the whole category at any distance, so its rows are not flagged out of radius: count the active
   // matches inside the walk by the same scan, so what "Show everything" adds is still measured against the same ring.
   const survey = categoryLandingSurvey();
-  const shown = survey
-    ? everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres, state.overviewFilters)
-    : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
+  // The survey's shown count is a full in-radius scan, so it is taken only on a memo miss (it is a function of the key's inputs);
+  // the non-survey count reads the list's own cached entries, which is cheap, and stays in the key.
+  const listShown = survey ? null : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
   const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
-  const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${shown}|${survey}`;
+  const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${listShown}|${survey}`;
   if (_hiddenByFiltersCache && _hiddenByFiltersCache.key === key && overviewItemsDatasetsUnchanged(_hiddenByFiltersCache)) return _hiddenByFiltersCache.count;
+  const shown = survey ? everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres, state.overviewFilters) : listShown;
   const total = everythingInRadiusCount(origin.latitude, origin.longitude, maxMetres);
   _hiddenByFiltersCache = {
     key,
