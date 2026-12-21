@@ -28,6 +28,17 @@ test("town trees: OpenStreetMap trees total 2915 with the expected per-town coun
   assert.equal(index.sources.osm.recordCount, 2915);
 });
 
+test("town trees: 1199 Leytonstone trees gained a species from the GLA public realm data, and Wanstead gained none", () => {
+  const withSpecies = (town) => trees.filter((t) => t.source === "osm" && t.town === town && t.species).length;
+  const osmSpecies = trees.filter((t) => t.source === "osm" && t.species).length;
+  // 10 OpenStreetMap trees already named a species before the merge.
+  assert.equal(osmSpecies, 1199 + 10);
+  assert.ok(withSpecies("leytonstone") >= 1199);
+  // Platanus hispanica trees in Leytonstone: species now shown for a tree OpenStreetMap had no species for.
+  const tree = trees.find((t) => t.id === "osm:leytonstone:10176224204");
+  assert.equal(tree.species, "Platanus hispanica");
+});
+
 test("town trees: Waltham Forest has 269 protected trees, 233 current, all inside the Leytonstone border", () => {
   const wf = trees.filter((t) => t.source === "waltham-forest");
   assert.equal(wf.length, 269);

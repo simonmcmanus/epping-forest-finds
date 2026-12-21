@@ -93,3 +93,5 @@ Built by `npm run build:town-trees` from the CSVs in `data/town-trees/source/`. 
 - Woodland Trust and Redbridge data are NOT used.
 
 Each OSM tree is listed once, under the first town in `data/towns.json` order whose border contains it, so every id is unique.
+
+Leytonstone OpenStreetMap trees that had no species gain one from the GLA London Public Realm Trees dataset (Borough_tree_list_2025Nov.csv): a GLA row inside the town border within 5 m of an OSM tree fills its `species` and `species:en`, binomial names only, never overwriting an OSM species and never adding GLA-only trees. Redbridge rows are excluded (no reuse licence), so Wanstead gets none. The data is Greater London Authority, Open Government Licence v3.0, credited in the place panel.

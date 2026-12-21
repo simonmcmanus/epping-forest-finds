@@ -28792,6 +28792,10 @@ test("town trees: an OpenStreetMap tree reads as a Town tree and a Waltham Fores
   assert.match(osm.sourceCredit, /OpenStreetMap contributors/);
   assert.equal(tpo.sourceCredit, "Contains public sector information licensed under the Open Government Licence v3.0. \u00a9 London Borough of Waltham Forest.");
   assert.equal(osm.sourceCredit, "\u00a9 OpenStreetMap contributors");
+  const gla = app.normalizeTownTrees({ trees: [{ id: "osm:leytonstone:1", source: "osm", town: "leytonstone", lat: 51.562, lon: 0.005, species: "Platanus hispanica" }] })[0];
+  assert.match(gla.description, /Species: Platanus hispanica/);
+  assert.match(gla.sourceCredit, /OpenStreetMap contributors/);
+  assert.match(gla.sourceCredit, /London Public Realm Trees, Greater London Authority, licensed under the Open Government Licence v3\.0/);
   for (const tree of trees) {
     assert.equal(app.placeIconSlug(tree), "tree");
     assert.ok(Number.isFinite(tree.point.x));
