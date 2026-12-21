@@ -2694,7 +2694,9 @@ function zoomChaseFraction(dtMs) {
 const FREE_PAN_ZOOM_CEILING_FACTOR = 48;
 function freePanScaleCeiling(current) {
   // Scales are in device pixels and a pin is about 50 CSS pixels wide, so the ceiling follows the pixel ratio.
-  return Math.max(state.fitScale * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
+  // From the forest-wide fit, not the last camera fit: a town or place frame is tighter, and would put the ceiling out of reach.
+  const base = state.baseFitScale > 0 ? state.baseFitScale : state.fitScale;
+  return Math.max(base * 220 * FREE_PAN_ZOOM_CEILING_FACTOR * Math.max(1, pixelRatio()), current);
 }
 
 // How far a free-panned map can be zoomed out: the forest-wide framing at 0.65x, but never so far that the
@@ -5998,9 +6000,9 @@ function setupTownHoverRows() {
   });
 }
 
-// The points that frame a town: its cameraBounds (else its bounds), so the camera shows the whole town whoever is where.
+// The points that frame a town: its drawn bounds, so the camera shows the whole town, centred, whoever is where.
 function townFitPoints(context) {
-  const [west, south, east, north] = context.town.cameraBounds || context.town.bounds;
+  const [west, south, east, north] = context.town.bounds;
   return [[west, south], [east, south], [east, north], [west, north]].map(([lon, lat]) => projectLonLat(lon, lat));
 }
 

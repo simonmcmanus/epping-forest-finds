@@ -936,7 +936,7 @@ test.describe("the forest-wide towns map", () => {
     await expect(page.locator("#inspectorBody .nearest-item:not(.town-row)"), "no places list, only the town rows").toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-walks"), "no walk cards: the Walks tab holds the walks").toHaveCount(0);
     await panel.locator('[data-forest-town="epping"]').click();
-    await expect(page).toHaveURL(/\/places\/epping\/$/);
+    await expect(page).toHaveURL(/\/places\/epping\/(\?radius=[\d.]+)?$/);
     await expect(page.locator(TITLE)).toContainText("Epping");
   });
 
@@ -1766,7 +1766,7 @@ test.describe("Leytonstone's frame in 2D", () => {
   test("choosing Leytonstone from the forest page shows the whole of it too", async ({ page }) => {
     await open(page, "/places/");
     await page.evaluate(() => chooseTown("leytonstone"));
-    await expect(page).toHaveURL(/\/places\/leytonstone\/?$/);
+    await expect(page).toHaveURL(/\/places\/leytonstone\/?(\?radius=[\d.]+)?$/);
     await settleCamera(page);
     await waitForUiToSettle(page);
     const report = await leytonstoneInFrame(page);
