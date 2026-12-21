@@ -31,6 +31,52 @@ test.describe("places map town names", () => {
     await expect(page).toHaveScreenshot("places-map-labels-chips.png");
   });
 
+  // Reads the drawn name label of one town from the label sprite cache and measures it in pixels (no source text is asserted).
+  async function measureNamedLabel(page) {
+    return page.evaluate(() => {
+      const dpr = window.devicePixelRatio || 1;
+      const tier = TOWN_LABEL_TIERS[townLabelTierFor(visibleCanvasRect().width / dpr)];
+      const sprite = [..._townLabelSprites.values()].filter((c) => c.width > (tier.badge + 60) * dpr).sort((a, b) => b.width - a.width)[0];
+      const probe = document.createElement("canvas").getContext("2d");
+      probe.fillStyle = MP.townLabelInk; probe.fillRect(0, 0, 1, 1);
+      const [ir, ig, ib] = probe.getImageData(0, 0, 1, 1).data;
+      const c = sprite.getContext("2d");
+      const { data, width, height } = c.getImageData(0, 0, sprite.width, sprite.height);
+      const pad = 14 * dpr, pillH = tier.pill * dpr, badgeW = tier.badge * (63 / 96) * dpr;
+      const pillTop = pad + (height - 2 * pad) - 2 * dpr - pillH, pillBottom = pillTop + pillH;
+      let minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+      for (let y = Math.ceil(pillTop + 2 * dpr); y < pillBottom - 2 * dpr; y += 1) {
+        for (let x = Math.ceil(pad + badgeW); x < width - pad - 4 * dpr; x += 1) {
+          const i = (y * width + x) * 4;
+          if (Math.abs(data[i] - ir) + Math.abs(data[i + 1] - ig) + Math.abs(data[i + 2] - ib) < 90 && data[i + 3] > 200) {
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      // Glow check: a pill pixel just clear of the badge, on the pill's middle row, against the pill's own fill colour.
+      probe.clearRect(0, 0, 1, 1); probe.fillStyle = MP.townLabelChip; probe.fillRect(0, 0, 1, 1);
+      const chip = Array.from(probe.getImageData(0, 0, 1, 1).data);
+      const row = Math.round(pillTop + pillH / 2);
+      const px = (x) => Array.from(data.slice((row * width + Math.round(x)) * 4, (row * width + Math.round(x)) * 4 + 3));
+      return { dpr, above: minY - pillTop, below: pillBottom - 1 - maxY, left: minX - (pad + badgeW), right: width - pad - 1 - maxX, nearBadge: px(pad + badgeW + 2 * dpr), chip };
+    });
+  }
+
+  test("a town's name sits centred in its black label, with equal room above and below and left and right", async ({ page }) => {
+    await openPlacesMap(page);
+    const m = await measureNamedLabel(page);
+    expect(Math.abs(m.above - m.below), `room above ${m.above}px, below ${m.below}px`).toBeLessThanOrEqual(1.5 * m.dpr);
+    // The pill's rounded end leaves a little more visible room than the straight side, so the sides match within a couple of pixels.
+    expect(Math.abs(m.left - m.right), `room left ${m.left}px, right ${m.right}px`).toBeLessThanOrEqual(2.5 * m.dpr);
+  });
+
+  test("the glow behind a town's badge does not tint its black name label", async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await openPlacesMap(page);
+    const m = await measureNamedLabel(page);
+    m.nearBadge.forEach((channel, i) => expect(Math.abs(channel - m.chip[i]), `label fill ${m.nearBadge} next to the badge against the chip colour ${m.chip}`).toBeLessThanOrEqual(3));
+  });
+
   test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {
     const expectedPill = testInfo.project.name === "mobile" ? 24 : 31;
     await openPlacesMap(page);

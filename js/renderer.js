@@ -1906,6 +1906,16 @@ function townLabelSprite(box, spot, tier, dpr) {
   c.lineJoin = "round";
   const right = spot.side !== "left";
   const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
+  // A soft white-gold halo lifts the badge off the map in both themes. It is painted first, so the name pill covers it and the halo never
+  // tints the pill's fill. It is baked into this cached sprite, so it costs nothing per frame.
+  if (image) {
+    c.save();
+    c.shadowColor = MP.townBadgeGlow;
+    c.shadowBlur = 12 * dpr;
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.restore();
+  }
   if (spot.named) {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
     const pillY = pad + h - 2 * dpr - pillH;
@@ -1926,20 +1936,19 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
     if ("letterSpacing" in c) c.letterSpacing = "0px";
     c.textAlign = "left";
-    c.textBaseline = "middle";
+    c.textBaseline = "alphabetic";
     c.fillStyle = MP.townLabelInk;
-    const textX = right ? pad + box.badgeWidth + tier.padL * dpr : pad + tier.padR * dpr;
-    c.fillText(box.town.name, textX, pillY + pillH / 2 + 0.5 * dpr);
+    // Centre the drawn glyphs (not the font's line box) in the stretch of pill the badge leaves clear, so the room above and below, and left and right, is equal.
+    const ink = c.measureText(box.town.name);
+    const regionX = right ? pad + box.badgeWidth : pad;
+    const regionW = w - box.badgeWidth;
+    const inkW = ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight;
+    const textX = regionX + (regionW - inkW) / 2 + ink.actualBoundingBoxLeft;
+    const textY = pillY + pillH / 2 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2;
+    c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
   if (image) {
-    // A soft white-gold halo lifts the badge off the map in both themes. It is baked into this cached sprite, so it costs nothing per frame.
-    c.save();
-    c.shadowColor = MP.townBadgeGlow;
-    c.shadowBlur = 12 * dpr;
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.restore();
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
