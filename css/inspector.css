@@ -5492,6 +5492,9 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .walk-stop-text .walk-stop-name { font-weight: 800; white-space: normal; overflow-wrap: anywhere; }
 .walk-stop-fact { color: var(--muted); font-size: 0.9rem; }
+.walk-stop-info { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--space-3); background: var(--surface-2, rgba(128, 128, 128, 0.1)); color: var(--muted); font-size: 0.9rem; line-height: 1.35; }
+.walk-stop-info-icon { flex: none; width: 20px; height: 20px; margin: 0; }
+.walk-stop-info-text { min-width: 0; overflow-wrap: anywhere; }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: 10px; align-items: stretch; }
@@ -5589,7 +5592,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .inspector-body:has(> .walk-stop-panel) { flex: 1; display: flex; flex-direction: column; }
 .walk-stop-panel { flex: 1; display: flex; flex-direction: column; gap: 10px; }
 .walk-stop-body { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); }
+.walk-stop-body > .walk-places { margin-top: auto; padding-top: var(--space-4); border-top: 1px solid var(--line, rgba(128, 128, 128, 0.25)); }
 /* Technical data and sources always close a checkpoint's panel, below the places row: the embedded tree facts dissolve into the body's
    flex column so those two can be ordered after it. */
 .walk-stop-body > .tree-embedded { display: contents; }

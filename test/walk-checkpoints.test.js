@@ -87,12 +87,12 @@ test("walk page: a trail walk's detail lists each of its checkpoints", () => {
   assert.match(html, /<h3 class="detail-section-heading"[^>]*>Checkpoints<\/h3>/, "same small heading as Nearest and Related");
   assert.match(html, /<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places<\/h3>/, "heading shown: section named by it, heading not hidden");
   const panelRow = walkPlacesMarkup([{ name: "Chingford", iconHtml: "<img>", href: "/places/chingford/" }, { name: "Nowhere", iconHtml: "", href: "/places/nowhere/" }], escape);
-  assert.match(panelRow, /<section class="walk-places" aria-label="Places this walk goes through">/, "no heading: named by aria-label");
+  assert.match(panelRow, /<section class="walk-places walk-places--panel" aria-labelledby="walk-places-heading-panel"><h3 class="detail-section-heading" id="walk-places-heading-panel">Places<\/h3>/, "panel row: headed Places");
   assert.match(panelRow, /<a class="walk-place-item" href="\/places\/chingford\/" aria-label="Chingford town page"><span class="walk-place-shield" aria-hidden="true"><img><\/span><span class="walk-place-name">Chingford<\/span>/, "panel row: a town with a shield is a link named for the town page");
   assert.match(panelRow, /<a class="walk-place-item" href="\/places\/nowhere\/" aria-label="Nowhere town page"><span class="walk-place-name">Nowhere<\/span>/, "panel row: no shield is a name-only link");
   assert.equal((panelRow.match(/<ul class="walk-places-row">/g) || []).length, 1, "one row");
   const withHeading = html;
-  assert.ok(!withHeading.includes("aria-label=\"Places this walk") && !withHeading.includes("aria-hidden=\"true\">Places"));
+  assert.ok(!withHeading.includes("aria-label=\"Places this walk"));
   assert.equal((html.match(/data-walk-checkpoint=/g) || []).length, list.length);
   assert.ok(html.includes("Golding’s Hill Pond"), "the pond start is listed first");
 });

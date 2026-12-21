@@ -405,8 +405,8 @@ function walkPlacesMarkup(towns, escape, { heading = false, tile = null } = {}) 
     return `<section class="walk-places" aria-labelledby="walk-places-heading"><h3 class="detail-section-heading" id="walk-places-heading">Places</h3><ul class="nearest-list related-cards">` +
       towns.map((town) => `<li>${tile(town)}</li>`).join("") + `</ul></section>`;
   }
-  const labelAttr = heading ? ` aria-labelledby="walk-places-heading"` : ` aria-label="Places this walk goes through"`;
-  return `<section class="walk-places"${labelAttr}>${heading ? `<h3 class="detail-section-heading" id="walk-places-heading">Places</h3>` : ""}<ul class="walk-places-row">` +
+  const headingId = heading ? "walk-places-heading" : "walk-places-heading-panel";
+  return `<section class="walk-places${heading ? "" : " walk-places--panel"}" aria-labelledby="${headingId}"><h3 class="detail-section-heading" id="${headingId}">Places</h3><ul class="walk-places-row">` +
     towns.map((town) => {
       const tag = town.href ? "a" : "div";
       return `<li><${tag} class="walk-place-item${town.href ? "" : " walk-place-static"}"${town.href ? ` href="${escape(town.href)}" aria-label="${escape(town.name)} town page"` : ""}>` +
@@ -912,7 +912,7 @@ function walkStopTravelMarkup(metres, escape) {
 
 /** What else a stop's data says: its address, then its source links (https only), each only when the data has it. */
 function walkStopExtraMarkup(stop, escape) {
-  const address = stop && typeof stop.address === "string" && stop.address.trim() ? `<p class="walk-stop-address walk-stop-fact">${escape(stop.address.trim())}</p>` : "";
+  const address = stop && typeof stop.address === "string" && stop.address.trim() ? `<p class="walk-stop-address walk-stop-info" role="group" aria-label="Address">${typeof appIconHtml === "function" ? appIconHtml("pin", "app-icon walk-stop-info-icon") : ""}<span class="walk-stop-info-text">${escape(stop.address.trim())}</span></p>` : "";
   const links = stop && Array.isArray(stop.sourceLinks) ? stop.sourceLinks.filter((href) => typeof href === "string" && /^https:\/\//.test(href)) : [];
   const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
   return address + (links.length ? build(links, { heading: "Sources", kind: "sources", level: 3 }) : "");

@@ -307,6 +307,11 @@ test("a walk stop shows its address and its source links when the data has them,
   const walk = { id: "w", title: "Walk", stops: [rich, bare] };
   const progress = { status: "in-progress", reached: [], count: 0, total: 2 };
   const withData = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 0 }, esc);
+  globalThis.appIconHtml = (name, cls) => `<img class="${cls}" data-icon="${name}">`;
+  try {
+    const iconed = walksLib.walkStopPanelMarkup({ walk, progress, stopIndex: 0 }, esc);
+    assert.match(iconed, /<p class="walk-stop-address walk-stop-info"[^>]*><img class="app-icon walk-stop-info-icon" data-icon="pin"><span class="walk-stop-info-text">Station Road, London E4 6AL<\/span><\/p>/, "address is an info row with an icon");
+  } finally { delete globalThis.appIconHtml; }
   assert.match(withData, /walk-stop-address[^]*?Station Road, London E4 6AL/);
   assert.match(withData, /href="https:\/\/example\.org\/a"/);
   assert.doesNotMatch(withData, /insecure\.example/, "only https source links are linked");
@@ -339,4 +344,10 @@ test("a walk tile keeps the stop count and its unit together as one unbroken uni
     assert.equal(match[1], `${n} ${unit}`);
   }
   assert.match(css, /\.walk-card-count\s*\{[^}]*white-space:\s*nowrap/, "that element never wraps");
+});
+
+test("a walk stop's places list is headed Places", () => {
+  const walksLib = require("../js/walks.js");
+  const html = walksLib.walkPlacesMarkup([{ name: "Chingford", iconHtml: "", href: "/places/chingford/" }], String);
+  assert.match(html, /<h3 class="detail-section-heading"[^>]*>Places<\/h3><ul/);
 });
