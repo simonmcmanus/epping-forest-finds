@@ -802,14 +802,17 @@ async function revealMapCenteredOnUser() {
 }
 
 
-// ?nuke=true clears exactly what Settings' "Refresh both" clears, then returns to the same URL
+// ?nuke=all clears exactly what Settings' "Refresh both" clears (plus storage); ?nuke=true only
+// refreshes the app code and keeps data and storage. Both then return to the same URL
 // without the flag. The flag is stripped before refreshCachedState reloads the page: otherwise the
 // reload would land back on ?nuke=true and wipe everything again, forever. Online, boot must pause
 // while the clear is in flight or the normal route setup can rewrite the URL before reload. Offline
 // there is nothing to clear, so the flag is simply dropped and boot carries on as normal.
 function nukeIfRequested() {
   const url = new URL(window.location.href);
-  if (url.searchParams.get("nuke") !== "true") return false;
+  // "true" refreshes app code only; "all" is the full reset (nuke.html decides which from the URL).
+  const nuke = url.searchParams.get("nuke");
+  if (nuke !== "true" && nuke !== "all") return false;
 
   // A stale service worker can serve this app shell before the current app code is available.
   // Hand the request to the uncached recovery page so it can unregister that worker and delete
