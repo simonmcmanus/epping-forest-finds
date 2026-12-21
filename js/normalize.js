@@ -564,9 +564,8 @@ const TOWN_TREE_CREDITS = {
   "osm-gla-species": "\u00a9 OpenStreetMap contributors. Species from London Public Realm Trees, Greater London Authority, licensed under the Open Government Licence v3.0.",
   "waltham-forest": "Contains public sector information licensed under the Open Government Licence v3.0. \u00a9 London Borough of Waltham Forest.",
 };
-// Species on Leytonstone's OpenStreetMap trees are merged from the GLA London Public Realm Trees dataset (data/README.md),
-// and the merged CSV does not record which species came from it, so every Leytonstone OSM tree that has a species carries both credits.
-const TOWN_TREE_GLA_SPECIES_TOWNS = new Set(["leytonstone"]);
+// Species merged from the GLA London Public Realm Trees dataset (data/README.md) are marked speciesSource "gla" in the chunks;
+// only those trees carry the GLA credit alongside the OpenStreetMap one.
 const TOWN_TREE_TOWN_NAMES = {
   leytonstone: "Leytonstone",
   wanstead: "Wanstead",
@@ -614,7 +613,7 @@ function normalizeTownTrees(data) {
         categoryTags: ["town_tree"],
         categoryLabel: protectedTree ? "Protected tree (Waltham Forest)" : "Town tree",
         town: item.town || null,
-        sourceCredit: TOWN_TREE_CREDITS[protectedTree ? "waltham-forest" : item.species && TOWN_TREE_GLA_SPECIES_TOWNS.has(item.town) ? "osm-gla-species" : "osm"],
+        sourceCredit: TOWN_TREE_CREDITS[protectedTree ? "waltham-forest" : item.species && item.speciesSource === "gla" ? "osm-gla-species" : "osm"],
         latitude,
         longitude,
         point: projectLonLat(longitude, latitude),
