@@ -1019,6 +1019,9 @@ function drawFrame() {
 
   if (filterPinTransitionActive()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
+  // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
+  // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
+  if (Math.abs(framePinFade() - mapPinFadeTarget()) > 1e-6) requestDraw();
   if (selectionOutgoingRevealInProgress()) requestDraw();
   if (selectionDestinationRevealInProgress()) requestDraw();
 
@@ -1864,8 +1867,8 @@ function drawTownChoiceNames(ctx) {
 // (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
 const TOWN_BADGE_ASPECT = 63 / 96;
 const TOWN_LABEL_TIERS = {
-  chip: { pill: 31, font: 17, badge: 44, overlap: 13, padL: 18, padR: 13, reach: 28, blur: 10 },
-  compact: { pill: 24, font: 13, badge: 34, overlap: 10, padL: 14, padR: 10, reach: 24, blur: 8 },
+  chip: { pill: 31, font: 17, badge: 52, overlap: 16, padL: 18, padR: 13, reach: 28, blur: 10 },
+  compact: { pill: 24, font: 13, badge: 40, overlap: 12, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
 const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
 function townBadgeSrc(town, tier, dpr) {
@@ -1903,9 +1906,19 @@ function townLabelSprite(box, spot, tier, dpr) {
   c.lineJoin = "round";
   const right = spot.side !== "left";
   const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
+  // A soft white-gold halo lifts the badge off the map in both themes. It is painted first, so the name pill covers it and the halo never
+  // tints the pill's fill. It is baked into this cached sprite, so it costs nothing per frame.
+  if (image) {
+    c.save();
+    c.shadowColor = MP.townBadgeGlow;
+    c.shadowBlur = 12 * dpr;
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.restore();
+  }
   if (spot.named) {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
-    const pillY = pad + h - 2 * dpr - pillH;
+    const pillY = pad + (h - pillH) / 2; // the pill's middle is the badge's middle
     const pillX = right ? pad + box.badgeWidth - overlap : pad;
     const pillW = w - box.badgeWidth + overlap;
     c.beginPath();
@@ -1923,20 +1936,24 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
     if ("letterSpacing" in c) c.letterSpacing = "0px";
     c.textAlign = "left";
-    c.textBaseline = "middle";
+    c.textBaseline = "alphabetic";
     c.fillStyle = MP.townLabelInk;
-    const textX = right ? pad + box.badgeWidth + tier.padL * dpr : pad + tier.padR * dpr;
-    c.fillText(box.town.name, textX, pillY + pillH / 2 + 0.5 * dpr);
+    // Centre the drawn glyphs (not the font's line box) in the stretch of pill the badge leaves clear, so the room above and below, and left and right, is equal.
+    const ink = c.measureText(box.town.name);
+    const regionX = right ? pad + box.badgeWidth : pad;
+    const regionW = w - box.badgeWidth;
+    // Each ink metric falls back to the advance width / font-size approximation when a browser does not provide it, so the name always draws.
+    const fontPx = tier.font * dpr;
+    const inkLeft = Number.isFinite(ink.actualBoundingBoxLeft) ? ink.actualBoundingBoxLeft : 0;
+    const inkRight = Number.isFinite(ink.actualBoundingBoxRight) ? ink.actualBoundingBoxRight : ink.width;
+    const inkAscent = Number.isFinite(ink.actualBoundingBoxAscent) ? ink.actualBoundingBoxAscent : fontPx * 0.72;
+    const inkDescent = Number.isFinite(ink.actualBoundingBoxDescent) ? ink.actualBoundingBoxDescent : 0;
+    const textX = regionX + (regionW - (inkLeft + inkRight)) / 2 + inkLeft;
+    const textY = pillY + pillH / 2 + (inkAscent - inkDescent) / 2;
+    c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
   if (image) {
-    // A soft white-gold halo lifts the badge off the map in both themes. It is baked into this cached sprite, so it costs nothing per frame.
-    c.save();
-    c.shadowColor = MP.townBadgeGlow;
-    c.shadowBlur = 12 * dpr;
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.restore();
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
@@ -6251,8 +6268,9 @@ function lonePinOpacity(type, item) {
 }
 
 // How strongly a cluster whose members all lie outside the walking ring is drawn (face, count chip and footprint),
-// against 1 inside it: clearly quieter, still easy to read and tap. Lone pins are not dimmed.
-const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
+// against 1 inside it. 1: at rest a pin is either fully drawn or not drawn, never half faded (the ring itself still
+// tells inside from outside). The constant stays so the dim has one place to return to.
+const OUT_OF_RING_CLUSTER_ALPHA = 1;
 const _outOfRingMemo = new WeakMap();
 
 // The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
@@ -6280,7 +6298,7 @@ function clusterOutsideRing(marker, outside) {
 }
 
 // A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours; one wholly
-// outside the walking ring is quieter again (OUT_OF_RING_CLUSTER_ALPHA).
+// outside the walking ring is still drawn at full strength at rest (OUT_OF_RING_CLUSTER_ALPHA is 1); the ring tells inside from outside.
 function groupOpacity(marker, outside = ringOutsideSet()) {
   const ring = clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
   return ring * groupMemberOpacity(marker);
@@ -6301,7 +6319,7 @@ function groupMemberOpacity(marker) {
 
 // How strongly other places stay drawn while a place is selected (markerOpacityFor, js/inspector.js). The
 // other members of a picked cluster group are not drawn at all. Static, so reduced motion needs no variant.
-const SELECTION_SIBLING_OPACITY = 0.45;
+const SELECTION_SIBLING_OPACITY = 1;
 
 // While a location is selected the Nearby pins give way to the selected destination.
 function pinsHiddenBySelection(tilted) {
