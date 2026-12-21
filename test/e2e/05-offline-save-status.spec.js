@@ -175,7 +175,17 @@ test.describe("Saved for offline: first-time toast", () => {
     await expect(toast).toHaveAttribute("aria-live", "polite");
     // Non-blocking: the screen underneath still answers taps.
     await expect(page.locator("#settingsWalkMins")).toBeEnabled();
-    await toast.getByRole("button", { name: "Got it" }).click();
+    await expect(toast.getByRole("button", { name: "Got it" })).toHaveCount(0);
+    await toast.getByRole("button", { name: "Close" }).click();
+    await expect(toast).toHaveCount(0);
+  });
+
+  test("the notice fades out on its own without any tap", async ({ page }) => {
+    await openSettings(page);
+    await saveStatus(page, { cached: 100, total: 100, complete: true });
+    const toast = page.locator("#offlineSavedBanner");
+    await expect(toast).toBeVisible();
+    await page.clock.runFor(9000);
     await expect(toast).toHaveCount(0);
   });
 
@@ -183,7 +193,7 @@ test.describe("Saved for offline: first-time toast", () => {
     await openSettings(page);
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     await expect(page.locator("#offlineSavedBanner")).toBeVisible();
-    await page.locator("#offlineSavedBanner").getByRole("button", { name: "Got it" }).click();
+    await page.locator("#offlineSavedBanner").getByRole("button", { name: "Close" }).click();
     await expect(page.locator("#offlineSavedBanner")).toHaveCount(0);
     await saveStatus(page, { cached: 100, total: 100, complete: true });
     await expect(page.locator("#offlineSavedBanner")).toHaveCount(0);
