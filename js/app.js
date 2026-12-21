@@ -5048,7 +5048,8 @@ function walkCheckpointTreeHtml(cp) {
   const feature = cp && cp.feature;
   if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees)) return "";
   const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
-  return tree ? treeCheckpointDetailsHtml(tree) + (typeof communityTreeCheckHtml === "function" && treeIsTagged(tree) ? communityTreeCheckHtml(tree) : "") : "";
+  // The Verify card leads, above the facts and the long text.
+  return tree ? (typeof communityTreeCheckHtml === "function" && treeIsTagged(tree) ? communityTreeCheckHtml(tree) : "") + treeCheckpointDetailsHtml(tree) : "";
 }
 
 function walkScreenHtml(walk, screen) {

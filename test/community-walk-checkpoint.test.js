@@ -97,3 +97,15 @@ test("a walker at the tree of a checkpoint sees no button that does nothing, onl
   assert.match(html, /<button[^>]*class="community-verify[^"]*"[^>]*data-status="VERIFIED"/);
   assert.ok(!/class="community-verify[^>]*aria-disabled/.test(html), "Verify is enabled");
 });
+
+test("far from the tree, the checkpoint says to walk within 10 m, then press Verify to earn the coins", () => {
+  const { api } = loadCommunity({ fix: { accuracy: 6 }, at: north(30) });
+  assert.match(text(api.communityTreeCheckHtml(LISTED)), /Walk within 10 m of the tree to tick this checkpoint\. Then press Verify to earn the coins\./);
+});
+
+test("within 10 m and not yet verified, the checkpoint tells the walker to press Verify for the coins", () => {
+  const { api } = loadCommunity({ fix: { accuracy: 6 }, at: north(4) });
+  const shown = text(api.communityTreeCheckHtml(LISTED));
+  assert.match(shown, /You're within 10 m\. Press Verify to earn the coins for this tree\./);
+  assert.ok(!/Walk within 10 m of the tree to tick/.test(shown));
+});

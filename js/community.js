@@ -2218,7 +2218,13 @@ function communityTreeCheckHtml(tree) {
   const parts = tree ? communityCardParts("tree", tree) : null;
   if (!parts) return "";
   // No placeholder pointer: it scrolls to a .tree-detail card, which a walk page does not have, so it would do nothing.
-  return `<div class="community-slot community-slot-top" data-community-slot="top">${parts.tier === "near" ? parts.html : ""}</div><div class="community-slot community-slot-usual" data-community-slot="usual">${parts.tier === "near" ? "" : parts.html}</div>`;
+  // The walker's journey on this checkpoint, one line above the button: walk to the tree, then press Verify; within range, Verify is still to press; verified, nothing.
+  const coins = POINTS_CURRENCY.plural;
+  const prompt = parts.tier === "near" ? `You're within ${COMMUNITY_NEAR_METRES} m. Press Verify to earn the ${coins} for this tree.`
+    : parts.tier === "" ? ""
+    : `Walk within ${COMMUNITY_NEAR_METRES} m of the tree to tick this checkpoint. Then press Verify to earn the ${coins}.`;
+  const promptHtml = prompt ? `<p class="community-checkpoint-prompt" data-checkpoint-prompt="${parts.tier || "verified"}">${escapeHtml(prompt)}</p>` : "";
+  return promptHtml + `<div class="community-slot community-slot-top" data-community-slot="top">${parts.tier === "near" ? parts.html : ""}</div><div class="community-slot community-slot-usual" data-community-slot="usual">${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever

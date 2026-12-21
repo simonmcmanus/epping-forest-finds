@@ -28862,6 +28862,21 @@ test("an untagged tree checkpoint on a walk page shows no Verify card, a tagged 
   assert.match(phone.walkCheckpointTreeHtml(cp), /community-check/);
 });
 
+test("a checkpoint's Verify card comes before the tree facts and a tree with no girth shows no girth", () => {
+  const phone = loadAppForTests();
+  phone.communityTreeCheckHtml = () => '<div class="community-check">Verify</div>';
+  const cp = { feature: { type: "veteran-tree", recordNumber: 1 } };
+  const tree = { recordNumber: 1, tagNumber: "20074", commonName: "Hornbeam", latitude: 51.65, longitude: 0.04, location: { wgs84: { latitude: 51.65, longitude: 0.04 }, britishNationalGrid: {} } };
+  phone.state.trees = [{ ...tree, girthMetres: 3.2 }];
+  const withGirth = phone.walkCheckpointTreeHtml(cp);
+  assert.ok(withGirth.indexOf("community-check") >= 0 && withGirth.indexOf("community-check") < withGirth.indexOf("tree-facts"), "Verify is above the facts");
+  assert.match(withGirth, /Girth/);
+  for (const girthMetres of [null, undefined, "", 0]) {
+    phone.state.trees = [{ ...tree, girthMetres }];
+    assert.doesNotMatch(phone.walkCheckpointTreeHtml(cp), /Girth/, `girth ${JSON.stringify(girthMetres)} is not shown`);
+  }
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");

@@ -5366,6 +5366,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail-note { margin: 0; color: var(--ink); }
 /* "Getting to the start" is plain information, so a neutral card; gold stays with the coins. */
 .walk-start-line { margin: 0; color: var(--muted); }
+.community-checkpoint-prompt { margin: 0 0 var(--space-2); color: var(--ink); font-weight: 600; line-height: 1.35; }
 .walk-start-card { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft, #fff); }
 .walk-start-heading { margin: 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .walk-start-name { margin: 0; font-weight: 800; }
