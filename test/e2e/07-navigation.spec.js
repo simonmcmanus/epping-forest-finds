@@ -89,7 +89,7 @@ test.describe("URL navigation", () => {
   });
 
   test.describe("a place's Everything button without a location fix", () => {
-    test("does not list every place, but asks for a location and keeps the saved filters", async ({ page }) => {
+    test("lists what is around the place within the walking radius, not every place, and keeps the saved filters", async ({ page }) => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("tree");
       expect(await page.evaluate(() => state.userLocation)).toBeNull();
@@ -98,8 +98,13 @@ test.describe("URL navigation", () => {
       await page.locator("#inspectorBody [data-action='walk-radius']").click();
 
       await expect.poll(() => page.evaluate(() => state.selected)).toBeNull();
-      await expect(page.locator("#inspectorBody p.empty", { hasText: "Use your location to list the nearest" })).toBeVisible();
-      await expect(page.locator("#inspectorBody .nearest-item[data-overview-type]")).toHaveCount(0);
+      // With no fix of the reader's own, the list is centred on the place the button was on (a #near= address).
+      await expect(page).toHaveURL(/#near=/);
+      await expect(page.locator("#inspectorBody p.empty", { hasText: "Use your location to list the nearest" })).toHaveCount(0);
+      const rows = page.locator("#inspectorBody .nearest-item[data-overview-type]");
+      await expect(rows.first()).toBeVisible();
+      // Within the walking radius of that place, so far fewer than every place in the forest.
+      expect(await rows.count()).toBeLessThan(await page.evaluate(() => state.landmarks.length + state.trees.length));
       // The screen keeps the reader's own saved set rather than switching to every category.
       expect(await page.evaluate(() => state.overviewFilters.slice().sort().join(","))).toBe(
         await page.evaluate(() => loadStoredOverviewFilters().slice().sort().join(",")),
