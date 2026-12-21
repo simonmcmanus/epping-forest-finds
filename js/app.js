@@ -3201,7 +3201,8 @@ function townFrameOffScreen() {
 function refitTownFrameIfOff() {
   if (!state.dataLoaded || !isOverviewScreenActive()) return;
   if (state.dragging || state.freePanPinch || state.zoomChase || state.freePan || manualCameraOverrideActive()) return;
-  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
+  // A camera move still running (the first fit, easing in): look again once it has landed, not never.
+  if (state.viewportAnimationFrame != null || state.viewportAnimationTo) { if (townFrameScope()) scheduleTownFrameCheck(); return; }
   // A sheet the reader has collapsed to see the map is left collapsed (the fit below would open it).
   if (els.inspector && els.inspector.classList.contains("minimized")) return;
   const scope = townFrameScope();
@@ -6010,8 +6011,11 @@ const TOWN_CATEGORY_FRAME_MARGIN = 0.18;
 const TOWN_CATEGORY_FRAME_MIN_SHARE = 0.3;
 function townCategoryFrameBounds(context) {
   const [west, south, east, north] = context.town.bounds;
-  if (context.def === TOWN_PLACES_DEF || townPlacesPending()) return [west, south, east, north];
-  const places = townScopePlaces(context).filter((place) => Number.isFinite(place.longitude) && Number.isFinite(place.latitude));
+  // The places the list shows now (the route's category while the rail still shows exactly it, else the town under a plain
+  // "Places" heading, which frames the whole town): changing the rail never leaves places off screen.
+  const scope = townCategoryScope();
+  if (!scope || scope.def === TOWN_PLACES_DEF || townPlacesPending()) return [west, south, east, north];
+  const places = townScopePlaces(scope).filter((place) => Number.isFinite(place.longitude) && Number.isFinite(place.latitude));
   if (places.length < 2) return [west, south, east, north];
   const lons = places.map((place) => place.longitude), lats = places.map((place) => place.latitude);
   const grow = (low, high, townLow, townHigh) => {
