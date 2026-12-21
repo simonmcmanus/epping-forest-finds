@@ -1019,6 +1019,9 @@ function drawFrame() {
 
   if (filterPinTransitionActive()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
+  // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
+  // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
+  if (Math.abs(framePinFade() - mapPinFadeTarget()) > 1e-6) requestDraw();
   if (selectionOutgoingRevealInProgress()) requestDraw();
   if (selectionDestinationRevealInProgress()) requestDraw();
 
@@ -6251,8 +6254,9 @@ function lonePinOpacity(type, item) {
 }
 
 // How strongly a cluster whose members all lie outside the walking ring is drawn (face, count chip and footprint),
-// against 1 inside it: clearly quieter, still easy to read and tap. Lone pins are not dimmed.
-const OUT_OF_RING_CLUSTER_ALPHA = 0.6;
+// against 1 inside it. 1: at rest a pin is either fully drawn or not drawn, never half faded (the ring itself still
+// tells inside from outside). The constant stays so the dim has one place to return to.
+const OUT_OF_RING_CLUSTER_ALPHA = 1;
 const _outOfRingMemo = new WeakMap();
 
 // The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
@@ -6277,7 +6281,7 @@ function clusterOutsideRing(marker, outside) {
 }
 
 // A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours; one wholly
-// outside the walking ring is quieter again (OUT_OF_RING_CLUSTER_ALPHA).
+// outside the walking ring is still drawn at full strength at rest (OUT_OF_RING_CLUSTER_ALPHA is 1); the ring tells inside from outside.
 function groupOpacity(marker, outside = ringOutsideSet()) {
   const ring = clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
   return ring * groupMemberOpacity(marker);
@@ -6298,7 +6302,7 @@ function groupMemberOpacity(marker) {
 
 // How strongly other places stay drawn while a place is selected (markerOpacityFor, js/inspector.js). The
 // other members of a picked cluster group are not drawn at all. Static, so reduced motion needs no variant.
-const SELECTION_SIBLING_OPACITY = 0.45;
+const SELECTION_SIBLING_OPACITY = 1;
 
 // While a location is selected the Nearby pins give way to the selected destination.
 function pinsHiddenBySelection(tilted) {

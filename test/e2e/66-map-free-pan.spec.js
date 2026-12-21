@@ -202,7 +202,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     expect(scanned, "far more trees than the old cap").toBeGreaterThan(400);
   });
 
-  test("snapshot: nearby map panned past the ring, a cluster wholly outside it drawn quieter than one in reach", async ({ page }) => {
+  test("snapshot: nearby map panned past the ring, a cluster wholly outside it drawn at full strength like one in reach", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
     const box = await openNearby(page);
     // Pan until the screen holds a cluster wholly outside the ring and one the walker can reach, as a hand would.
@@ -211,7 +211,8 @@ test.describe("Free pan, pins and the Nearby view", () => {
       const rect = bestVisibleCanvasRect();
       const groups = buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1
         && m.screenPt.x >= rect.x && m.screenPt.x <= rect.x + rect.width && m.screenPt.y >= rect.y && m.screenPt.y <= rect.y + rect.height);
-      return { quiet: groups.filter((m) => groupOpacity(m) < 1).length, full: groups.filter((m) => groupOpacity(m) === 1).length };
+      const outside = ringOutsideSet();
+      return { quiet: groups.filter((m) => clusterOutsideRing(m, outside)).length, full: groups.filter((m) => !clusterOutsideRing(m, outside)).length };
     });
     let previous = null;
     let seen = { quiet: 0, full: 0 };
@@ -222,8 +223,9 @@ test.describe("Free pan, pins and the Nearby view", () => {
       previous = await reachKey(page);
       seen = await outsideAndInside();
     }
-    expect(seen.quiet, "a cluster wholly outside the ring is on screen, drawn quieter").toBeGreaterThan(0);
-    expect(seen.full, "and one the walker can reach is at full strength beside it").toBeGreaterThan(0);
+    expect(seen.quiet, "a cluster wholly outside the ring is on screen").toBeGreaterThan(0);
+    expect(seen.full, "and one the walker can reach is beside it").toBeGreaterThan(0);
+    expect(await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false).filter((m) => m.items.length > 1).every((m) => groupOpacity(m) === 1)), "every cluster is at full strength, outside the ring or in it").toBe(true);
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("map-free-pan-out-of-ring-cluster.png", { fullPage: false });

@@ -2831,7 +2831,8 @@ function markerOpacityFor(kind, item) {
     // The other members of the group the place was picked from are not drawn at all.
     const pickGroup = selectionClusterGroup();
     if (pickGroup && clusterGroupHasItem(pickGroup, item)) return 0;
-    // Everything else stays faintly drawn, still dimmed further by the filters.
+    // Other places stay fully drawn beside a selection (SELECTION_SIBLING_OPACITY is 1); a place the filter
+    // does not match is not drawn at all.
     return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
   return filterMarkerOpacityFor(kind, item);
@@ -2842,14 +2843,13 @@ function filterMarkerOpacityFor(kind, item) {
     return 1;
   }
 
-  if (kind === "cow") {
-    return isSubfilterActive("cows") ? 1 : 0.5;
-  }
+  // A place the filter does not match is not drawn (0); cows are not hidden by it. At rest a pin is fully drawn or not drawn, never half faded.
+  if (kind === "cow") return 1;
 
   const activePlaceFilters = getActivePlaceFilterKeys();
-  if (!activePlaceFilters.length) return 0.3;
+  if (!activePlaceFilters.length) return 0;
   if (activePlaceFilters.some((filterKey) => matchesPlaceFilter(item, filterKey))) return 1;
-  return 0.3;
+  return 0;
 }
 
 // --- Focus from overview ---
