@@ -214,8 +214,8 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
     await fix(page);
-    await advanceUntil(page, () => rowsVisible(page));
-    await expect(page.locator("#inspectorBody .nearby-locating-inline")).toHaveCount(0);
+    await advanceUntil(page, () => page.evaluate(() => !document.querySelector("#inspectorBody .nearby-locating-inline")));
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
   test("a refused location falls straight through to the real list", async ({ page }) => {
@@ -337,7 +337,7 @@ test.describe("Nearby loading hold", () => {
     // The hold has waited past its bound with no answer: the default list shows, with the way out above it.
     await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Still looking for your location");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-still-locating.png");
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-still-looking-above-list.png");
   });
 
   test("snapshot: Nearby, location still not found", async ({ page }) => {

@@ -971,10 +971,13 @@ async function boot() {
       Native.geolocation.getCurrentPosition(
         (pos) => {
           setLocationRequestPending(false);
+          // Past the hold's bound the "still looking" line is on screen above the default list: the answer takes it away.
+          settleNearbyLocatingLine();
           resolve({ ok: true, position: pos });
         },
         (error) => {
           setLocationRequestPending(false);
+          settleNearbyLocatingLine();
           resolve({ ok: false, code: error && error.code });
         },
         // maximumAge 0: a position the browser cached before this page opened can be tens of metres
