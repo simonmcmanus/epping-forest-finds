@@ -194,6 +194,29 @@ function settingsFloorMinutes() {
   return _settingsFloorMemo.value;
 }
 
+// The walking-radius range and its minute label: the one control Settings and the Nearby panel both render
+// (ids differ because both can be in the document's history, never on screen together). Kept in step by
+// syncSettingsWalkSlider (js/nav.js).
+function walkRadiusRowHtml({ rangeId, valueId, floorMinutes, stepMinutes, sliderValue }) {
+  return `<span class="walk-radius-row">
+          <span class="walk-radius-track-wrap">
+            <input type="range" id="${rangeId}" class="walk-radius-range"
+              min="${floorMinutes}" max="${WALKING_RADIUS_MAX_MINUTES}" step="${stepMinutes}"
+              value="${sliderValue}" aria-valuetext="${formatWalkingRadius(sliderValue)}">
+          </span>
+          <span class="walk-radius-value" id="${valueId}" aria-hidden="true">${formatWalkingRadius(sliderValue)}</span>
+        </span>`;
+}
+
+// The same control for the Nearby panel, under its summary line (overviewSummaryHtml, js/app.js).
+function nearbyWalkRadiusHtml() {
+  const floorMinutes = settingsFloorMinutes();
+  const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
+  const sliderValue = clamp(state.walkingDistanceMinutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
+  return `<label class="settings-label nearby-walk-radius" for="nearbyWalkMins">Walking time
+    ${walkRadiusRowHtml({ rangeId: "nearbyWalkMins", valueId: "nearbyWalkMinsValue", floorMinutes, stepMinutes, sliderValue })}</label>`;
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -213,14 +236,7 @@ function settingsFormHtml() {
       <h3 class="settings-section-title">Walking radius</h3>
       <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
       <label for="settingsWalkMins" class="settings-label">Walking time
-        <span class="walk-radius-row">
-          <span class="walk-radius-track-wrap">
-            <input type="range" id="settingsWalkMins" class="walk-radius-range"
-              min="${floorMinutes}" max="${WALKING_RADIUS_MAX_MINUTES}" step="${stepMinutes}"
-              value="${sliderValue}" aria-valuetext="${formatWalkingRadius(sliderValue)}">
-          </span>
-          <span class="walk-radius-value" id="settingsWalkMinsValue" aria-hidden="true">${formatWalkingRadius(sliderValue)}</span>
-        </span>
+        ${walkRadiusRowHtml({ rangeId: "settingsWalkMins", valueId: "settingsWalkMinsValue", floorMinutes, stepMinutes, sliderValue })}
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>

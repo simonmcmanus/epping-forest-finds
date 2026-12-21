@@ -2137,18 +2137,48 @@ function ensureWalkingRadiusCoversNearest() {
 // radius, so only the gesture-end callers pass { userChange: true } to reveal it; every automatic
 // path may hide it but never shows it, and it is never showing on arrival.
 function syncSettingsWalkSlider({ userChange = false } = {}) {
-  const range = document.getElementById("settingsWalkMins");
-  if (!range) return;
   const minutes = state.walkingDistanceMinutes;
   // Same origin settingsFormHtml derives the rendered floor from.
   const floorMinutes = ceilWalkingMinutes(walkingRadiusFloorMinutes(state.userLocation));
-  range.min = String(floorMinutes);
-  range.step = String(floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES);
-  range.value = String(minutes);
-  const valueLabel = document.getElementById("settingsWalkMinsValue");
-  if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
+  // The Settings control and the Nearby panel's copy of it are one slider in two places.
+  for (const [rangeId, valueId] of [["settingsWalkMins", "settingsWalkMinsValue"], ["nearbyWalkMins", "nearbyWalkMinsValue"]]) {
+    const range = document.getElementById(rangeId);
+    if (!range) continue;
+    range.min = String(floorMinutes);
+    range.step = String(floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES);
+    range.value = String(minutes);
+    range.setAttribute("aria-valuetext", formatWalkingRadius(minutes));
+    const valueLabel = document.getElementById(valueId);
+    if (valueLabel) valueLabel.textContent = formatWalkingRadius(minutes);
+  }
   const floorNote = document.getElementById("settingsWalkMinsFloorNote");
   if (floorNote) floorNote.hidden = minutes > floorMinutes || !(userChange || !floorNote.hidden);
+}
+
+// The Nearby panel's slider (nearbyWalkRadiusHtml, js/settings.js). Delegated, as the list it sits in is swapped
+// on every render. While it is dragged only the ring and camera follow (the same live path as a pinch), so the
+// control under the finger is never replaced; the list catches up once, on release.
+function setupNearbyRadiusSlider() {
+  document.addEventListener("input", (event) => {
+    const range = event.target;
+    if (!range || range.id !== "nearbyWalkMins") return;
+    const value = roundWalkingMinutes(Number(range.value));
+    const label = formatWalkingRadius(value);
+    const valueLabel = document.getElementById("nearbyWalkMinsValue");
+    if (valueLabel) valueLabel.textContent = label;
+    range.setAttribute("aria-valuetext", label);
+    applyWalkingRadiusGesture(value, { label: false, feedback: false });
+  });
+  document.addEventListener("change", (event) => {
+    const range = event.target;
+    if (!range || range.id !== "nearbyWalkMins") return;
+    const hadFocus = document.activeElement === range;
+    state.walkingRadiusAtFloor = false;
+    finishRadiusGesture();
+    // The release re-renders the list, slider included: keep a keyboard reader's place on it.
+    const fresh = document.getElementById("nearbyWalkMins");
+    if (hadFocus && fresh) fresh.focus({ preventScroll: true });
+  });
 }
 
 // Moves the Nearby view's browse anchor to an arbitrary map point (see nearbyOrigin above),
@@ -2793,6 +2823,7 @@ function endAllZoomGestures({ dropPointers = false } = {}) {
 // Safari throws a SecurityError after ~100 calls in 30s), so it is never called per tick, and a
 // throw must never stop the view refresh that follows.
 function finishRadiusGesture(options = {}) {
+  scheduleRadiusGestureLabelHide();
   try { syncLiveQueryStringForScreen(); } catch {}
   // A selection the user has since opened is its own view: the Nearby refresh would replace it.
   if (!isOverviewScreenActive() && !secondaryScreenActive()) return;
@@ -2827,6 +2858,80 @@ function currentPinchDistance() {
   return Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
 }
 
+// -- The live radius label and its one-time hint ------------------------------------------------------------
+//
+// While a pinch, trackpad pinch or wheel resizes the ring, the minutes it now stands for sit just above the ring
+// (clamped onto the map, as the ring can be larger than the screen). The first time a reader ever does it, the
+// label also says that is what the gesture does. The slider is its own readout and never shows this.
+const RADIUS_LABEL_LINGER_MS = 900;
+const RADIUS_LABEL_HINT_LINGER_MS = 2600;
+const RADIUS_LABEL_LEAVE_MS = 260;
+const RADIUS_PINCH_HINT_SEEN_KEY = "ff-radius-pinch-hint-seen-v1";
+let radiusPinchHintSeenThisPage = false;
+let radiusGestureLabelTimer = null;
+
+function radiusPinchHintSeen() {
+  if (radiusPinchHintSeenThisPage) return true;
+  try { return localStorage.getItem(RADIUS_PINCH_HINT_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+function rememberRadiusPinchHint() {
+  radiusPinchHintSeenThisPage = true;
+  try { localStorage.setItem(RADIUS_PINCH_HINT_SEEN_KEY, "1"); } catch {}
+}
+
+function placeRadiusGestureLabel() {
+  const label = els.radiusGestureLabel;
+  const width = state.canvasLogicalWidth;
+  const height = state.canvasLogicalHeight;
+  if (!label || !width || !height) return;
+  const geometry = typeof walkingRadiusScreenGeometry === "function" ? walkingRadiusScreenGeometry() : null;
+  const hasRing = geometry && Number.isFinite(geometry.center.x) && Number.isFinite(geometry.center.y) && Number.isFinite(geometry.radiusPx);
+  const x = hasRing ? geometry.center.x : width / 2;
+  const top = hasRing ? geometry.center.y - geometry.radiusPx - 12 : 72;
+  const half = Math.min(width / 2, 140);
+  label.style.left = `${Math.round(clamp(x, half, width - half))}px`;
+  label.style.top = `${Math.round(clamp(top, 72, Math.max(72, height * 0.5)))}px`;
+}
+
+function showRadiusGestureLabel(minutes) {
+  const label = els.radiusGestureLabel;
+  if (!label || !els.radiusGestureValue) return;
+  clearTimeout(radiusGestureLabelTimer);
+  radiusGestureLabelTimer = null;
+  label.classList.remove("is-leaving");
+  if (label.hidden) {
+    const first = !radiusPinchHintSeen();
+    if (els.radiusGestureHint) els.radiusGestureHint.hidden = !first;
+    if (first) rememberRadiusPinchHint();
+    label.hidden = false;
+  }
+  els.radiusGestureValue.textContent = formatWalkingRadius(minutes);
+  placeRadiusGestureLabel();
+}
+
+function scheduleRadiusGestureLabelHide() {
+  const label = els.radiusGestureLabel;
+  if (!label || label.hidden) return;
+  clearTimeout(radiusGestureLabelTimer);
+  const hinting = els.radiusGestureHint && !els.radiusGestureHint.hidden;
+  radiusGestureLabelTimer = setTimeout(() => {
+    label.classList.add("is-leaving");
+    radiusGestureLabelTimer = setTimeout(() => {
+      radiusGestureLabelTimer = null;
+      label.hidden = true;
+      label.classList.remove("is-leaving");
+      if (els.radiusGestureHint) els.radiusGestureHint.hidden = true;
+    }, RADIUS_LABEL_LEAVE_MS);
+  }, hinting ? RADIUS_LABEL_HINT_LINGER_MS : RADIUS_LABEL_LINGER_MS);
+}
+
+// The ring a gesture resizes needs somewhere to stand. With no fix at all (no answer to the location ask yet) the
+// forest's High Beach stand-in is that centre, as it is once the ask is declined, so the radius still works.
+function ensureNearbyRadiusOrigin() {
+  if (!state.userLocation && state.dataLoaded && typeof applyDefaultLocation === "function") applyDefaultLocation();
+}
+
 // Starts pinch-to-resize for the Nearby view's walking radius. Engages on any screen that still
 // draws that radius behind it -- the plain Nearby overview, and Filters/Settings/Report (see
 // secondaryScreenActive) -- so the circle can be adjusted wherever it is visible. Over a real
@@ -2834,6 +2939,7 @@ function currentPinchDistance() {
 function startNearbyRadiusPinch() {
   const distance = currentPinchDistance();
   if (distance == null) return;
+  ensureNearbyRadiusOrigin();
   state.pinchActive = true;
   endNearbyHoldForInput();
   _radiusGesturePending = null;
@@ -2904,10 +3010,11 @@ function flushRadiusGesture() {
 // the floor is the one scanned at the start. The gesture's end handler calls refreshNearbyRadiusView
 // once, which recalculates the items, re-renders the list and brings the pins back.
 
-function applyWalkingRadiusGesture(rawMinutes) {
+function applyWalkingRadiusGesture(rawMinutes, { label = true, feedback = true } = {}) {
   const floor = zoomGestureFloorMinutes();
   const limit = rawMinutes <= floor ? "floor" : rawMinutes >= WALKING_RADIUS_MAX_MINUTES ? "ceiling" : null;
-  setWalkingRadiusLimitFeedback(Boolean(limit));
+  if (label) showRadiusGestureLabel(clamp(rawMinutes, floor, WALKING_RADIUS_MAX_MINUTES));
+  setWalkingRadiusLimitFeedback(Boolean(limit) && feedback);
   const atFloor = rawMinutes < floor;
   const flagChanged = atFloor !== state.walkingRadiusAtFloor;
   state.walkingRadiusAtFloor = atFloor;
@@ -3076,6 +3183,7 @@ function normalizeWheelPixels(event) {
 function updateNearbyRadiusWheel(event) {
   const pixels = normalizeWheelPixels(event);
   if (!pixels) return;
+  ensureNearbyRadiusOrigin();
   const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
   // The wheel sets where the radius is heading; the ring and camera glide there frame by frame
   // (stepRadiusChase) rather than jumping by the full step on every event. Successive events
@@ -3177,6 +3285,7 @@ function endNearbyRadiusWheel({ feedbackReleaseGraceMs = 0 } = {}) {
 // the pinch ratio the two-finger gesture already speaks in. Same mapping as the phone's pinch:
 // spreading apart (scale > 1) shrinks the radius.
 function startNearbyRadiusGesture() {
+  ensureNearbyRadiusOrigin();
   state.gestureRadiusBaseMinutes = state.walkingDistanceMinutes;
   endNearbyHoldForInput();
   _radiusGesturePending = null;
@@ -3225,7 +3334,7 @@ function endNearbyRadiusGesture() {
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
   // A town's map is framed on the town, with no walking radius to resize: the wheel and pinch zoom the camera.
-  return Boolean(state.userLocation && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  return Boolean((state.userLocation || state.dataLoaded) && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3856,6 +3965,7 @@ function renderRecentreMapIcon() {
 
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
+  setupNearbyRadiusSlider();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
   if (els.walkBackButton) {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
@@ -3902,7 +4012,7 @@ function setupMapCanvasHandlers() {
         }
         return;
       }
-      if (state.activePointers.size === 2 && state.userLocation
+      if (state.activePointers.size === 2 && (state.userLocation || state.dataLoaded)
         && (isOverviewScreenActive() || secondaryScreenActive())) {
         startNearbyRadiusPinch();
       }

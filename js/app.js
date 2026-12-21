@@ -6867,17 +6867,23 @@ function nearbyTreesLoadingHtml() {
   announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-loading-note");
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
+// A walking radius to set: the plain Nearby list, not a town's count, the walks pages or a view with the radius off.
+function nearbyRadiusSliderShown() {
+  return Boolean(state.userLocation && !townCategoryScope() && !state.walksPage && !walkingRadiusOff() && !walksListActive());
+}
 function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
   if (!text) return "";
+  // The Settings slider again, right under the line: another way to set how far the list and ring reach.
+  const slider = nearbyRadiusSliderShown() ? nearbyWalkRadiusHtml() : "";
   if (withTreesLoading && nearbyTreesStillLoading()) {
     announceLoadingStatus(TREES_LOADING_TEXT, ".nearby-summary-loading");
     // The wait's wording stands in for the sentence (one line either way), so the first row below does not move when it goes.
-    return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
+    return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>${slider}`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
-  return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
+  return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>${slider}`;
 }
 function overviewPlacesListHtml() {
   // The forest-wide Walks tab (/walks) starts right under the tabs: no category rail. A town's Walks tab keeps its own.

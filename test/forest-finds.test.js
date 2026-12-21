@@ -11751,14 +11751,17 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
   });
 });
 
+test("a wheel with no location fix still resizes the Nearby ring", () => {
+  setUpWheelNearby(app);
+  app.state.userLocation = null;
+  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the ring sits on the Nearby centre, so the radius still resizes");
+});
+
 test("a wheel over a real selection is left to zoom the map", () => {
   setUpWheelNearby(app);
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   assert.equal(app.zoomInputResizesNearbyRadius(), false, "a selection replaces the ring view entirely");
   app.state.selected = null;
-
-  app.state.userLocation = null;
-  assert.equal(app.zoomInputResizesNearbyRadius(), false, "and with no location there is no ring to resize");
 });
 
 test("Safari's own trackpad pinch events resize the radius too", () => {
