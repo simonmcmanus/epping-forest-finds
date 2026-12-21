@@ -95,6 +95,14 @@ for (const [label, size] of [["phone 360 wide", [360, 640]], ["phone 393 wide", 
         for (const el of els) el.querySelector(".walk-stat-text").textContent = hour[el.dataset.walkStat];
       });
       expectLevelAndContained(await tiles.evaluateAll(measureTiles));
+      const row = await page.locator(".walk-stats").evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        right: el.getBoundingClientRect().right,
+        parentRight: el.parentElement.getBoundingClientRect().right,
+      }));
+      expect(row.scrollWidth, "the figures row does not overflow sideways").toBeLessThanOrEqual(row.clientWidth);
+      expect(row.right, "the figures row stays inside its container").toBeLessThanOrEqual(row.parentRight + 0.5);
     });
   }
 }
