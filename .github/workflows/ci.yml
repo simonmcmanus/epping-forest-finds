@@ -4,18 +4,18 @@ on:
   # Draft pushes run no CI: the lead validates the same checks locally before
   # pushing, and CI runs once the PR is marked ready (ready_for_review).
   pull_request:
- reviews/ changes are docs-onlytypes: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
- reviews/ changes are docs-onlybranches: [main]
- reviews/ changes are docs-only# Bot commits that follow every merge (the cache-version bump and the snapshot-baseline
- reviews/ changes are docs-only# commit) change nothing the suite tests: the merge they sit on already ran CI. Running the
- reviews/ changes are docs-only# full suite again for each of them tripled the main runs per merge and filled the account's
- reviews/ changes are docs-only# concurrent-job limit, so PR runs queued for hours. A push that also touches anything else
- reviews/ changes are docs-only# still runs.
- reviews/ changes are docs-onlypaths-ignore:
- reviews/ changes are docs-only  - js/app-cache-version.js
- reviews/ changes are docs-only  - js/data-cache-version.js
- reviews/ changes are docs-only  - test/e2e/__screenshots__/**
+    branches: [main]
+    # Bot commits that follow every merge (the cache-version bump and the snapshot-baseline
+    # commit) change nothing the suite tests: the merge they sit on already ran CI. Running the
+    # full suite again for each of them tripled the main runs per merge and filled the account's
+    # concurrent-job limit, so PR runs queued for hours. A push that also touches anything else
+    # still runs.
+    paths-ignore:
+      - js/app-cache-version.js
+      - js/data-cache-version.js
+      - test/e2e/__screenshots__/**
   # Manual "Run workflow" button. The weekly-ledger workflow no longer needs
   # it: that job pushes and opens PRs as WEEKLY_LEDGER_PAT rather than its own
   # GITHUB_TOKEN, so the pull_request event above fires normally and its PRs
@@ -33,292 +33,292 @@ concurrency:
 
 jobs:
   scope:
- reviews/ changes are docs-only# Decides whether a run changes anything the suite tests. Root *.md, docs/, plans/ and
- reviews/ changes are docs-only# reviews/ changes are docs-only: scope reports code=false and the heavy jobs keep their check
- reviews/ changes are docs-only# names but skip their test steps. Required checks need a success (a skipped job counts as
- reviews/ changes are docs-only# missing in scripts/ready-gate.js), so the jobs still run, just without the test steps.
- reviews/ changes are docs-onlyname: CI scope
- reviews/ changes are docs-onlyif: github.event_name != 'pull_request' || github.event.pull_request.draft == false
- reviews/ changes are docs-onlyruns-on: ubuntu-latest
- reviews/ changes are docs-onlypermissions:
- reviews/ changes are docs-only  contents: read
- reviews/ changes are docs-onlyoutputs:
- reviews/ changes are docs-only  code: ${{ steps.scope.outputs.code }}
- reviews/ changes are docs-onlysteps:
- reviews/ changes are docs-only  - uses: actions/checkout@v5
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      fetch-depth: 0
- reviews/ changes are docs-only  - name: Decide whether the change touches code
- reviews/ changes are docs-only    id: scope
- reviews/ changes are docs-only    env:
- reviews/ changes are docs-only      EVENT: ${{ github.event_name }}
- reviews/ changes are docs-only      BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
- reviews/ changes are docs-only      HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      code=true
- reviews/ changes are docs-only      if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
- reviews/ changes are docs-only        # Three dots: changes on this branch only, not what landed on main since it branched.
- reviews/ changes are docs-only        if files=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && [ -n "$files" ]; then
- reviews/ changes are docs-only          if [ -z "$(printf '%s\n' "$files" | grep -Ev '^(docs|plans|reviews)/|^[^/]+\.md$' || true)" ]; then
- reviews/ changes are docs-only            code=false
- reviews/ changes are docs-only          fi
- reviews/ changes are docs-only        fi
- reviews/ changes are docs-only      fi
- reviews/ changes are docs-only      echo "code=$code" >> "$GITHUB_OUTPUT"
- reviews/ changes are docs-only      echo "Code changes: $code"
+    # Decides whether a run changes anything the suite tests. Root *.md, docs/, plans/ and
+    # reviews/ changes are docs-only (spec/ stays in: tests read it). Scope reports code=false and the heavy jobs keep their check
+    # names but skip their test steps. Required checks need a success (a skipped job counts as
+    # missing in scripts/ready-gate.js), so the jobs still run, just without the test steps.
+    name: CI scope
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Decide whether the change touches code
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
+            # Three dots: changes on this branch only, not what landed on main since it branched.
+            if files=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && [ -n "$files" ]; then
+              if [ -z "$(printf '%s\n' "$files" | grep -Ev '^(docs|plans|reviews)/|^[^/]+\.md$' || true)" ]; then
+                code=false
+              fi
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changes: $code"
 
   unit:
- reviews/ changes are docs-onlyname: Unit tests
- reviews/ changes are docs-onlyneeds: scope
- reviews/ changes are docs-onlyif: github.event_name != 'pull_request' || github.event.pull_request.draft == false
- reviews/ changes are docs-onlyruns-on: ubuntu-latest
- reviews/ changes are docs-onlysteps:
- reviews/ changes are docs-only  - uses: actions/checkout@v5
- reviews/ changes are docs-only  - uses: actions/setup-node@v5
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      node-version: 22
- reviews/ changes are docs-only      cache: npm
- reviews/ changes are docs-only  - uses: actions/setup-python@v5
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      python-version: "3.x"
- reviews/ changes are docs-only  - run: npm ci
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only  # Runs both the JS suites and the scripts/test_*.py suite (report
- reviews/ changes are docs-only  # rendering, the OSM/cow-boundary diff logic, etc.) -- see
- reviews/ changes are docs-only  # package.json's "test" script.
- reviews/ changes are docs-only  - run: npm test
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
+    name: Unit tests
+    needs: scope
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        if: needs.scope.outputs.code == 'true'
+        with:
+          python-version: "3.x"
+      - run: npm ci
+        if: needs.scope.outputs.code == 'true'
+      # Runs both the JS suites and the scripts/test_*.py suite (report
+      # rendering, the OSM/cow-boundary diff logic, etc.) -- see
+      # package.json's "test" script.
+      - run: npm test
+        if: needs.scope.outputs.code == 'true'
 
   e2e:
- reviews/ changes are docs-onlyif: github.event_name != 'pull_request' || github.event.pull_request.draft == false
- reviews/ changes are docs-only# One Playwright project per runner, rather than both on one. A GitHub-hosted runner has
- reviews/ changes are docs-only# 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
- reviews/ changes are docs-only# starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
- reviews/ changes are docs-only# runners at 2 workers each (see playwright.config.js) gives every worker a full core for
- reviews/ changes are docs-only# the same total parallelism. Each project is split into five shards, balanced by recorded
- reviews/ changes are docs-only# test duration (see the run step), so the ten resulting jobs run concurrently. Setup is
- reviews/ changes are docs-only# about a minute of each job and the tests are the rest, so the shard count barely changes
- reviews/ changes are docs-only# total runner time but decides how long a run takes: three shards ran 20-29 minutes each.
- reviews/ changes are docs-only# Standard runners are free for this public repository; the constraint is the account's
- reviews/ changes are docs-only# 20 concurrent jobs, which depends on total runner time rather than the job count.
- reviews/ changes are docs-only# fail-fast is off so one shard's failure still lets the others report.
- reviews/ changes are docs-only#
- reviews/ changes are docs-only# This job excludes every "snapshot: ..." test (see the `visual-snapshots` job below) --
- reviews/ changes are docs-only# it only ever carries functional assertions, so a red check here always means a real
- reviews/ changes are docs-only# behavioural regression, never a pixel-diff flake.
- reviews/ changes are docs-only#
- reviews/ changes are docs-only# container pins the exact image Playwright publishes for this repo's own
- reviews/ changes are docs-only# @playwright/test version and ubuntu-latest's codename (noble/24.04), with Chromium and
- reviews/ changes are docs-only# every OS dependency already baked in. That replaces the separate
- reviews/ changes are docs-only# "npx playwright install --with-deps chromium" step -- which re-downloaded the browser and
- reviews/ changes are docs-only# apt-installed fonts/libs from scratch on every job, ~25-30s of setup and a network
- reviews/ changes are docs-only# dependency on cdn.playwright.dev/the apt mirrors that added nothing but risk. Bump this
- reviews/ changes are docs-only# tag only in lockstep with the @playwright/test version in package.json.
- reviews/ changes are docs-onlyname: E2E tests (${{ matrix.project }}, shard ${{ matrix.shard }})
- reviews/ changes are docs-onlyneeds: scope
- reviews/ changes are docs-onlyruns-on: ubuntu-latest
- reviews/ changes are docs-onlycontainer:
- reviews/ changes are docs-only  image: mcr.microsoft.com/playwright:v1.61.1-noble
- reviews/ changes are docs-onlystrategy:
- reviews/ changes are docs-only  fail-fast: false
- reviews/ changes are docs-only  matrix:
- reviews/ changes are docs-only    project: [desktop, mobile]
- reviews/ changes are docs-only    shard: [1, 2, 3, 4, 5]
- reviews/ changes are docs-onlysteps:
- reviews/ changes are docs-only  - uses: actions/checkout@v5
- reviews/ changes are docs-only  - uses: actions/setup-node@v5
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      node-version: 22
- reviews/ changes are docs-only      cache: npm
- reviews/ changes are docs-only  - run: npm ci
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only  - name: Build pages before browser tests
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    run: npm run build
- reviews/ changes are docs-only  - name: Run E2E tests
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    # This is mainly a phone app, so desktop skips the specs the mobile project already runs
- reviews/ changes are docs-only    # (see its testMatch in playwright.config.js) and keeps only what mobile never covers.
- reviews/ changes are docs-only    # Desktop snapshots are unaffected: the visual-snapshots job still runs every spec.
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      files=""
- reviews/ changes are docs-only      if [ "${{ matrix.project }}" = desktop ]; then
- reviews/ changes are docs-only        files=$(ls test/e2e/*.spec.js | grep -vE '/(0[1-5]|09|13-tilt-3d|27)-')
- reviews/ changes are docs-only      fi
- reviews/ changes are docs-only      # Split by recorded duration, not test count: Playwright's --shard gives every shard the
- reviews/ changes are docs-only      # same number of tests in file order, which left the slow spec files together in one
- reviews/ changes are docs-only      # 22-minute shard. scripts/e2e-shard-plan.js puts each test location on the shard with
- reviews/ changes are docs-only      # the least recorded time (scripts/e2e-shard-durations.json); every shard computes the
- reviews/ changes are docs-only      # same plan from the same list, so together they run each test exactly once.
- reviews/ changes are docs-only      npx playwright test --list --reporter=json --project=${{ matrix.project }} \
- reviews/ changes are docs-only        --grep-invert "snapshot:" $files > "$RUNNER_TEMP/e2e-list.json"
- reviews/ changes are docs-only      tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" ${{ matrix.project }} ${{ matrix.shard }} 5)
- reviews/ changes are docs-only      if [ -z "$tests" ]; then
- reviews/ changes are docs-only        echo "No tests are planned for this shard."
- reviews/ changes are docs-only        exit 0
- reviews/ changes are docs-only      fi
- reviews/ changes are docs-only      npx playwright test --project=${{ matrix.project }} --grep-invert "snapshot:" $tests
- reviews/ changes are docs-only  - name: Upload Playwright report
- reviews/ changes are docs-only    uses: actions/upload-artifact@v4
- reviews/ changes are docs-only    if: always()
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      # Per project+shard, or the jobs collide on one artifact name.
- reviews/ changes are docs-only      name: playwright-report-${{ matrix.project }}-shard${{ matrix.shard }}
- reviews/ changes are docs-only      path: playwright-report/
- reviews/ changes are docs-only      retention-days: 14
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # One Playwright project per runner, rather than both on one. A GitHub-hosted runner has
+    # 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
+    # starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
+    # runners at 2 workers each (see playwright.config.js) gives every worker a full core for
+    # the same total parallelism. Each project is split into five shards, balanced by recorded
+    # test duration (see the run step), so the ten resulting jobs run concurrently. Setup is
+    # about a minute of each job and the tests are the rest, so the shard count barely changes
+    # total runner time but decides how long a run takes: three shards ran 20-29 minutes each.
+    # Standard runners are free for this public repository; the constraint is the account's
+    # 20 concurrent jobs, which depends on total runner time rather than the job count.
+    # fail-fast is off so one shard's failure still lets the others report.
+    #
+    # This job excludes every "snapshot: ..." test (see the `visual-snapshots` job below) --
+    # it only ever carries functional assertions, so a red check here always means a real
+    # behavioural regression, never a pixel-diff flake.
+    #
+    # container pins the exact image Playwright publishes for this repo's own
+    # @playwright/test version and ubuntu-latest's codename (noble/24.04), with Chromium and
+    # every OS dependency already baked in. That replaces the separate
+    # "npx playwright install --with-deps chromium" step -- which re-downloaded the browser and
+    # apt-installed fonts/libs from scratch on every job, ~25-30s of setup and a network
+    # dependency on cdn.playwright.dev/the apt mirrors that added nothing but risk. Bump this
+    # tag only in lockstep with the @playwright/test version in package.json.
+    name: E2E tests (${{ matrix.project }}, shard ${{ matrix.shard }})
+    needs: scope
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: needs.scope.outputs.code == 'true'
+      - name: Build pages before browser tests
+        if: needs.scope.outputs.code == 'true'
+        run: npm run build
+      - name: Run E2E tests
+        if: needs.scope.outputs.code == 'true'
+        # This is mainly a phone app, so desktop skips the specs the mobile project already runs
+        # (see its testMatch in playwright.config.js) and keeps only what mobile never covers.
+        # Desktop snapshots are unaffected: the visual-snapshots job still runs every spec.
+        run: |
+          files=""
+          if [ "${{ matrix.project }}" = desktop ]; then
+            files=$(ls test/e2e/*.spec.js | grep -vE '/(0[1-5]|09|13-tilt-3d|27)-')
+          fi
+          # Split by recorded duration, not test count: Playwright's --shard gives every shard the
+          # same number of tests in file order, which left the slow spec files together in one
+          # 22-minute shard. scripts/e2e-shard-plan.js puts each test location on the shard with
+          # the least recorded time (scripts/e2e-shard-durations.json); every shard computes the
+          # same plan from the same list, so together they run each test exactly once.
+          npx playwright test --list --reporter=json --project=${{ matrix.project }} \
+            --grep-invert "snapshot:" $files > "$RUNNER_TEMP/e2e-list.json"
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" ${{ matrix.project }} ${{ matrix.shard }} 5)
+          if [ -z "$tests" ]; then
+            echo "No tests are planned for this shard."
+            exit 0
+          fi
+          npx playwright test --project=${{ matrix.project }} --grep-invert "snapshot:" $tests
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          # Per project+shard, or the jobs collide on one artifact name.
+          name: playwright-report-${{ matrix.project }}-shard${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 14
 
   visual-snapshots:
- reviews/ changes are docs-onlyif: github.event_name != 'pull_request' || github.event.pull_request.draft == false
- reviews/ changes are docs-only# The "snapshot: ..." tests only (see the `e2e` job above for everything else), as their
- reviews/ changes are docs-only# own check so a pixel-diff shows up as "Visual snapshots (desktop + mobile)" rather than muddying
- reviews/ changes are docs-only# "E2E tests" -- the two have very different reliability characteristics and a failure in
- reviews/ changes are docs-only# one says nothing about the other. Every app screen and public page has desktop and mobile
- reviews/ changes are docs-only# baselines; the no-JavaScript snapshots are desktop only.
- reviews/ changes are docs-only#
- reviews/ changes are docs-only# --retries=1, unlike the e2e job's retries:0: canvas screenshot diffs here have repeatedly
- reviews/ changes are docs-only# proven non-deterministic on an otherwise-unchanged commit (see spec/agents.md), where the
- reviews/ changes are docs-only# e2e job's functional assertions have not. A retry absorbs that known noise instead of
- reviews/ changes are docs-only# requiring a human to notice and re-run CI by hand; a persistent pixel difference produces comparison images
- reviews/ changes are docs-only# and a warning. Setup, boot, assertion and timeout failures remain blocking.
- reviews/ changes are docs-only# A pixel diff is published for review, not committed into the PR branch. The trusted
- reviews/ changes are docs-only# workflow_run publisher consumes the uploaded renders and updates the PR description. The
- reviews/ changes are docs-only# main-branch snapshot workflow regenerates canonical baselines after the source change merges
- reviews/ changes are docs-only# and commits them directly to main through the same protected-branch App path as cache bumps,
- reviews/ changes are docs-only# so binary baseline files cannot conflict across feature branches.
- reviews/ changes are docs-only#
- reviews/ changes are docs-only# One job per project, run side by side: mobile and desktop one after the other in a single
- reviews/ changes are docs-only# job took about 27 minutes, the longest job in a run. The `visual-snapshots-result` job
- reviews/ changes are docs-only# below joins them back into the one "Visual snapshots (desktop + mobile)" check and the one
- reviews/ changes are docs-only# `playwright-visual-candidates` artifact that the ready gate and the publisher read.
- reviews/ changes are docs-onlyname: Visual snapshots (${{ matrix.project }})
- reviews/ changes are docs-onlyneeds: scope
- reviews/ changes are docs-onlyruns-on: ubuntu-latest
- reviews/ changes are docs-onlystrategy:
- reviews/ changes are docs-only  fail-fast: false
- reviews/ changes are docs-only  matrix:
- reviews/ changes are docs-only    project: [mobile, desktop]
- reviews/ changes are docs-onlycontainer:
- reviews/ changes are docs-only  image: mcr.microsoft.com/playwright:v1.61.1-noble
- reviews/ changes are docs-onlypermissions:
- reviews/ changes are docs-only  contents: read
- reviews/ changes are docs-onlysteps:
- reviews/ changes are docs-only  - uses: actions/checkout@v5
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      # Two commits so HEAD^1 (the base side of the PR merge ref) is available below.
- reviews/ changes are docs-only      fetch-depth: 2
- reviews/ changes are docs-only  - name: Trust the checked-out workspace for Git
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    # The reporter reads tracked baselines on every event, including main pushes.
- reviews/ changes are docs-only    run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
- reviews/ changes are docs-only  - name: Show which changed files can move pixels
- reviews/ changes are docs-only    if: github.event_name == 'pull_request'
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      files=$(git diff --name-only HEAD^1 HEAD -- index.html app.html admin.html terms.html cookie-consent.js css js sw.js data assets reports netlify scripts test/e2e/__screenshots__ || true)
- reviews/ changes are docs-only      {
- reviews/ changes are docs-only        echo "### Files in this PR that can change a snapshot"
- reviews/ changes are docs-only        echo
- reviews/ changes are docs-only        if [ -z "$files" ]; then
- reviews/ changes are docs-only          echo "None in the tracked paths. This is a heuristic; inspect unexpected differences before attributing them to noise or drift."
- reviews/ changes are docs-only        else
- reviews/ changes are docs-only          echo "A snapshot difference is expected if these changed. If this PR should not touch the app, it is probably stacked on an unmerged branch: rebase it onto main."
- reviews/ changes are docs-only          echo
- reviews/ changes are docs-only          echo "$files" | sed 's/^/- `/; s/$/`/'
- reviews/ changes are docs-only        fi
- reviews/ changes are docs-only      } >> "$GITHUB_STEP_SUMMARY"
- reviews/ changes are docs-only  - uses: actions/setup-node@v5
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      node-version: 22
- reviews/ changes are docs-only      cache: npm
- reviews/ changes are docs-only  - run: npm ci
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only  - name: Build pages before visual tests
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    run: npm run build
- reviews/ changes are docs-only  - name: Run visual snapshot tests (${{ matrix.project }})
- reviews/ changes are docs-only    if: needs.scope.outputs.code == 'true'
- reviews/ changes are docs-only    id: visual
- reviews/ changes are docs-only    env:
- reviews/ changes are docs-only      PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}.json
- reviews/ changes are docs-only      VISUAL_PROJECT: ${{ matrix.project }}
- reviews/ changes are docs-only      VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}
- reviews/ changes are docs-only      PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      bash -o pipefail -c '
- reviews/ changes are docs-only        set +e
- reviews/ changes are docs-only        npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
- reviews/ changes are docs-only          --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
- reviews/ changes are docs-only          --update-snapshots=missing --retries=1
- reviews/ changes are docs-only        status=$?
- reviews/ changes are docs-only        set -e
- reviews/ changes are docs-only        [ ! -d test-results ] || mv test-results "test-results-$VISUAL_PROJECT"
- reviews/ changes are docs-only        node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT.json" "$status"
- reviews/ changes are docs-only      '
- reviews/ changes are docs-only    continue-on-error: true
- reviews/ changes are docs-only  - name: Upload visual snapshot candidates
- reviews/ changes are docs-only    if: always()
- reviews/ changes are docs-only    uses: actions/upload-artifact@v4
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      name: playwright-visual-candidates-${{ matrix.project }}
- reviews/ changes are docs-only      # A re-run of failed jobs uploads again into the same run.
- reviews/ changes are docs-only      overwrite: true
- reviews/ changes are docs-only      path: |
- reviews/ changes are docs-only        test-results-${{ matrix.project }}/
- reviews/ changes are docs-only        test/e2e/__screenshots__/
- reviews/ changes are docs-only        playwright-report-${{ matrix.project }}/
- reviews/ changes are docs-only        visual-results-${{ matrix.project }}.json
- reviews/ changes are docs-only        visual-evidence-${{ matrix.project }}/
- reviews/ changes are docs-only      if-no-files-found: ignore
- reviews/ changes are docs-only      retention-days: 14
- reviews/ changes are docs-only  - name: Upload Playwright report
- reviews/ changes are docs-only    uses: actions/upload-artifact@v4
- reviews/ changes are docs-only    if: always()
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      name: playwright-report-visual-${{ matrix.project }}
- reviews/ changes are docs-only      path: playwright-report-${{ matrix.project }}/
- reviews/ changes are docs-only      retention-days: 14
- reviews/ changes are docs-only  - name: Fail on incomplete or non-screenshot visual test failures
- reviews/ changes are docs-only    if: always() && steps.visual.outcome == 'failure'
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      echo "::error title=Visual test execution failed::A visual journey did not complete a screenshot comparison. Inspect the JSON report, failure trace and uploaded artifacts."
- reviews/ changes are docs-only      exit 1
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # The "snapshot: ..." tests only (see the `e2e` job above for everything else), as their
+    # own check so a pixel-diff shows up as "Visual snapshots (desktop + mobile)" rather than muddying
+    # "E2E tests" -- the two have very different reliability characteristics and a failure in
+    # one says nothing about the other. Every app screen and public page has desktop and mobile
+    # baselines; the no-JavaScript snapshots are desktop only.
+    #
+    # --retries=1, unlike the e2e job's retries:0: canvas screenshot diffs here have repeatedly
+    # proven non-deterministic on an otherwise-unchanged commit (see spec/agents.md), where the
+    # e2e job's functional assertions have not. A retry absorbs that known noise instead of
+    # requiring a human to notice and re-run CI by hand; a persistent pixel difference produces comparison images
+    # and a warning. Setup, boot, assertion and timeout failures remain blocking.
+    # A pixel diff is published for review, not committed into the PR branch. The trusted
+    # workflow_run publisher consumes the uploaded renders and updates the PR description. The
+    # main-branch snapshot workflow regenerates canonical baselines after the source change merges
+    # and commits them directly to main through the same protected-branch App path as cache bumps,
+    # so binary baseline files cannot conflict across feature branches.
+    #
+    # One job per project, run side by side: mobile and desktop one after the other in a single
+    # job took about 27 minutes, the longest job in a run. The `visual-snapshots-result` job
+    # below joins them back into the one "Visual snapshots (desktop + mobile)" check and the one
+    # `playwright-visual-candidates` artifact that the ready gate and the publisher read.
+    name: Visual snapshots (${{ matrix.project }})
+    needs: scope
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, desktop]
+    container:
+      image: mcr.microsoft.com/playwright:v1.61.1-noble
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Two commits so HEAD^1 (the base side of the PR merge ref) is available below.
+          fetch-depth: 2
+      - name: Trust the checked-out workspace for Git
+        if: needs.scope.outputs.code == 'true'
+        # The reporter reads tracked baselines on every event, including main pushes.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Show which changed files can move pixels
+        if: github.event_name == 'pull_request'
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD -- index.html app.html admin.html terms.html cookie-consent.js css js sw.js data assets reports netlify scripts test/e2e/__screenshots__ || true)
+          {
+            echo "### Files in this PR that can change a snapshot"
+            echo
+            if [ -z "$files" ]; then
+              echo "None in the tracked paths. This is a heuristic; inspect unexpected differences before attributing them to noise or drift."
+            else
+              echo "A snapshot difference is expected if these changed. If this PR should not touch the app, it is probably stacked on an unmerged branch: rebase it onto main."
+              echo
+              echo "$files" | sed 's/^/- `/; s/$/`/'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v5
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: needs.scope.outputs.code == 'true'
+      - name: Build pages before visual tests
+        if: needs.scope.outputs.code == 'true'
+        run: npm run build
+      - name: Run visual snapshot tests (${{ matrix.project }})
+        if: needs.scope.outputs.code == 'true'
+        id: visual
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}.json
+          VISUAL_PROJECT: ${{ matrix.project }}
+          VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}
+        run: |
+          bash -o pipefail -c '
+            set +e
+            npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
+              --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
+              --update-snapshots=missing --retries=1
+            status=$?
+            set -e
+            [ ! -d test-results ] || mv test-results "test-results-$VISUAL_PROJECT"
+            node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT.json" "$status"
+          '
+        continue-on-error: true
+      - name: Upload visual snapshot candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-candidates-${{ matrix.project }}
+          # A re-run of failed jobs uploads again into the same run.
+          overwrite: true
+          path: |
+            test-results-${{ matrix.project }}/
+            test/e2e/__screenshots__/
+            playwright-report-${{ matrix.project }}/
+            visual-results-${{ matrix.project }}.json
+            visual-evidence-${{ matrix.project }}/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-visual-${{ matrix.project }}
+          path: playwright-report-${{ matrix.project }}/
+          retention-days: 14
+      - name: Fail on incomplete or non-screenshot visual test failures
+        if: always() && steps.visual.outcome == 'failure'
+        run: |
+          echo "::error title=Visual test execution failed::A visual journey did not complete a screenshot comparison. Inspect the JSON report, failure trace and uploaded artifacts."
+          exit 1
 
   visual-snapshots-result:
- reviews/ changes are docs-only# Joins the per-project visual jobs into the check and artifact everything downstream reads:
- reviews/ changes are docs-only# scripts/ready-gate.js requires "Visual snapshots (desktop + mobile)", and
- reviews/ changes are docs-only# publish-visual-snapshots.yml downloads `playwright-visual-candidates`. The two projects'
- reviews/ changes are docs-only# files never collide (their folders and new baselines are named per project; the committed
- reviews/ changes are docs-only# baselines are identical in both), so merging the artifacts gives the layout the single job
- reviews/ changes are docs-only# used to upload. Skipped with the visual jobs on a draft; red if either of them is not green.
- reviews/ changes are docs-onlyif: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
- reviews/ changes are docs-onlyneeds: visual-snapshots
- reviews/ changes are docs-onlyname: Visual snapshots (desktop + mobile)
- reviews/ changes are docs-onlyruns-on: ubuntu-latest
- reviews/ changes are docs-onlypermissions:
- reviews/ changes are docs-only  contents: read
- reviews/ changes are docs-onlysteps:
- reviews/ changes are docs-only  - name: Download both projects' visual snapshot candidates
- reviews/ changes are docs-only    uses: actions/download-artifact@v4
- reviews/ changes are docs-only    continue-on-error: true
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      pattern: playwright-visual-candidates-*
- reviews/ changes are docs-only      merge-multiple: true
- reviews/ changes are docs-only      path: visual-candidates
- reviews/ changes are docs-only  - name: Upload the combined visual snapshot candidates
- reviews/ changes are docs-only    uses: actions/upload-artifact@v4
- reviews/ changes are docs-only    with:
- reviews/ changes are docs-only      name: playwright-visual-candidates
- reviews/ changes are docs-only      path: visual-candidates/
- reviews/ changes are docs-only      overwrite: true
- reviews/ changes are docs-only      if-no-files-found: ignore
- reviews/ changes are docs-only      retention-days: 14
- reviews/ changes are docs-only  - name: Fail unless both projects' visual jobs passed
- reviews/ changes are docs-only    if: needs.visual-snapshots.result != 'success'
- reviews/ changes are docs-only    env:
- reviews/ changes are docs-only      RESULT: ${{ needs.visual-snapshots.result }}
- reviews/ changes are docs-only    run: |
- reviews/ changes are docs-only      echo "::error title=Visual snapshots incomplete::A per-project visual job did not pass (result: $RESULT). Open the Visual snapshots (mobile) and (desktop) jobs."
- reviews/ changes are docs-only      exit 1
+    # Joins the per-project visual jobs into the check and artifact everything downstream reads:
+    # scripts/ready-gate.js requires "Visual snapshots (desktop + mobile)", and
+    # publish-visual-snapshots.yml downloads `playwright-visual-candidates`. The two projects'
+    # files never collide (their folders and new baselines are named per project; the committed
+    # baselines are identical in both), so merging the artifacts gives the layout the single job
+    # used to upload. Skipped with the visual jobs on a draft; red if either of them is not green.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    needs: visual-snapshots
+    name: Visual snapshots (desktop + mobile)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Download both projects' visual snapshot candidates
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: playwright-visual-candidates-*
+          merge-multiple: true
+          path: visual-candidates
+      - name: Upload the combined visual snapshot candidates
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-visual-candidates
+          path: visual-candidates/
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail unless both projects' visual jobs passed
+        if: needs.visual-snapshots.result != 'success'
+        env:
+          RESULT: ${{ needs.visual-snapshots.result }}
+        run: |
+          echo "::error title=Visual snapshots incomplete::A per-project visual job did not pass (result: $RESULT). Open the Visual snapshots (mobile) and (desktop) jobs."
+          exit 1
