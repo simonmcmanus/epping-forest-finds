@@ -88,3 +88,12 @@ test("a tree with no position gives no card", () => {
   const { api } = loadCommunity({ fix: null });
   assert.equal(api.communityTreeCheckHtml({ recordNumber: 1 }), "");
 });
+
+test("a walker at the tree of a checkpoint sees no button that does nothing, only the working Verify button", () => {
+  const { api } = loadCommunity({ fix: { accuracy: 6 }, at: north(4) });
+  const html = api.communityTreeCheckHtml(LISTED);
+  assert.ok(!/data-action="community-goto-check"/.test(html), "no pointer button: a walk page has no tree card to scroll to");
+  assert.ok(!/community-placeholder/.test(html));
+  assert.match(html, /<button[^>]*class="community-verify[^"]*"[^>]*data-status="VERIFIED"/);
+  assert.ok(!/class="community-verify[^>]*aria-disabled/.test(html), "Verify is enabled");
+});

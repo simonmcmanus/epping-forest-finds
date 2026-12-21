@@ -2215,7 +2215,10 @@ function communitySectionHtml(tree) {
 // The same check on a veteran-tree checkpoint of a walk page: both slots of the tree page (the top one holds the card
 // once the walker is within 10 m of the tree, the usual one otherwise), so the Verify button, its copy and its points are the tree page's own.
 function communityTreeCheckHtml(tree) {
-  return tree ? `${communityTopSlotHtml(tree)}${communityUsualSlotHtml(tree, "tree")}` : "";
+  const parts = tree ? communityCardParts("tree", tree) : null;
+  if (!parts) return "";
+  // No placeholder pointer: it scrolls to a .tree-detail card, which a walk page does not have, so it would do nothing.
+  return `<div class="community-slot community-slot-top" data-community-slot="top">${parts.tier === "near" ? parts.html : ""}</div><div class="community-slot community-slot-usual" data-community-slot="usual">${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever
