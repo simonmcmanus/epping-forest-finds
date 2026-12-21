@@ -224,6 +224,13 @@ function advanceLocationGlide(now = performance.now()) {
   const alpha = 1 - Math.exp(-dt / glide.tau);
   const next = { x: from.x + dx * alpha, y: from.y + dy * alpha };
   state.userLocation = locationAtPoint(next, glide.accuracy);
+  // The ease takes seconds to land to the centimetre, and the list was drawn for where it started: refresh it once
+  // the position is within a couple of metres of the fix (a comparison here, no extra work per frame).
+  if (!glide.track && !glide.listSettled
+      && Math.abs(dx) * (1 - alpha) < LOCATION_GLIDE_LIST_SETTLE && Math.abs(dy) * (1 - alpha) < LOCATION_GLIDE_LIST_SETTLE) {
+    glide.listSettled = true;
+    refreshOverviewOnGlideLanding({ midGlide: true });
+  }
   if (glide.track) panViewportWithUser(from, next);
   refitHeadingUpOnGlide();
   return true;
@@ -233,10 +240,10 @@ function advanceLocationGlide(now = performance.now()) {
 // rebuilds the list once it lands, so a reader who has stopped walking would be left with distances and arrows for
 // where they were a moment ago. One refresh after the landing frame (not inside it: it is mid-draw) puts them right;
 // it is a cheap no-op when the list is already what the landed position gives.
-function refreshOverviewOnGlideLanding() {
+function refreshOverviewOnGlideLanding({ midGlide = false } = {}) {
   if (typeof selectOverview !== "function" || typeof isOverviewScreenActive !== "function") return;
   setTimeout(() => {
-    if (state.locationGlide || !isOverviewScreenActive()) return;
+    if ((state.locationGlide && !midGlide) || !isOverviewScreenActive()) return;
     selectOverview();
     if (typeof updateOverviewDirectionArrows === "function") updateOverviewDirectionArrows();
   }, 0);

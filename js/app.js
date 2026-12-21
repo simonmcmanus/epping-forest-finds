@@ -1390,6 +1390,9 @@ const LOCATION_FAST_SNAP_METRES = 150;
 // How close counts as arrived, in projected units -- comfortably sub-metre, so the ease
 // lands on the fix rather than crawling at it forever.
 const LOCATION_GLIDE_EPSILON = 1e-7;
+// Close enough to the fix for the Nearby list's distances and arrows to be drawn for it: about two metres, reached
+// in a few seconds instead of the eight or so the ease needs to land to a centimetre. The list is refreshed once then.
+const LOCATION_GLIDE_LIST_SETTLE = 2e-5;
 
 function applyLocationFix(position, { preserveSelection = false } = {}) {
   const { latitude, longitude, accuracy, speed } = position.coords;
