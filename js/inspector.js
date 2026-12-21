@@ -2831,7 +2831,8 @@ function markerOpacityFor(kind, item) {
     // The other members of the group the place was picked from are not drawn at all.
     const pickGroup = selectionClusterGroup();
     if (pickGroup && clusterGroupHasItem(pickGroup, item)) return 0;
-    // Everything else stays faintly drawn, still dimmed further by the filters.
+    // Other places stay fully drawn beside a selection (SELECTION_SIBLING_OPACITY is 1); a place the filter
+    // does not match is still dimmed by the filter.
     return SELECTION_SIBLING_OPACITY * filterMarkerOpacityFor(kind, item);
   }
   return filterMarkerOpacityFor(kind, item);

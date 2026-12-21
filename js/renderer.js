@@ -6281,7 +6281,7 @@ function clusterOutsideRing(marker, outside) {
 }
 
 // A group is as strong as its strongest member, so a group of dimmed pins dims like its neighbours; one wholly
-// outside the walking ring is quieter again (OUT_OF_RING_CLUSTER_ALPHA).
+// outside the walking ring is still drawn at full strength at rest (OUT_OF_RING_CLUSTER_ALPHA is 1); the ring tells inside from outside.
 function groupOpacity(marker, outside = ringOutsideSet()) {
   const ring = clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1;
   return ring * groupMemberOpacity(marker);
