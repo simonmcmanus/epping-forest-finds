@@ -83,7 +83,7 @@ test("walk cards: summary wording, no progress until started, progress ring, and
 test("walk cards: a coin chip with the checkpoint coin count, nothing when the walk has no coin checkpoints", () => {
   const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
   const summary = "5 stops · 3 km · about 40 min";
-  const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber, points: recordNumber ? 1 : 0 } });
+  const tree = (order, recordNumber) => ({ order, feature: { type: "veteran-tree", recordNumber } });
   const checkpoints = [tree(1, "A1"), { order: 2, feature: { type: "corner" } }, tree(3, "A3"), tree(4, null)];
   const count = walksLib.walkCheckpointCoinTotal(checkpoints);
   assert.equal(count, 2, "one coin for each veteran tree with a register record, the rule check-ins pay by");
@@ -330,7 +330,7 @@ test("walk tile: the difficulty chip is the walk page's chip, and the coin total
 
 test("walk stage page shows the same coin total as the tile", () => {
   const walk = WALKS.find((candidate) => candidate.id === "loughton-pub-crawl");
-  const cps = [1, 2, 3].map((order) => ({ walk: walk.id, order, feature: { type: "veteran-tree", recordNumber: 100 + order, points: 1 } })).concat([{ walk: walk.id, order: 4, feature: { type: "corner" } }]);
+  const cps = [1, 2, 3].map((order) => ({ walk: walk.id, order, feature: { type: "veteran-tree", recordNumber: 100 + order } })).concat([{ walk: walk.id, order: 4, feature: { type: "corner" } }]);
   const total = walksLib.walkCheckpointCoinTotal(cps);
   assert.equal(total, 3);
   const coinHtml = '<img class="walk-coin-img" src="/coin.png" alt="">';

@@ -165,9 +165,9 @@ test("checkpoints: no walk loses a checkpoint, and they run in walking order", (
   }
 });
 
-test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and only one with points earns", () => {
+test("checkpoints: a tree checkpoint is a real register tree named for it, close to the route, and the only kind that earns a coin", () => {
   const { checkpointCoinsEarned } = require("../js/walks.js");
-  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) > 0;
+  const earns = (cp) => checkpointCoinsEarned([cp], [checkpointId(cp)], cp.walk) === 1;
   let trees = 0;
   for (const cp of data.checkpoints) {
     const f = cp.feature;
@@ -175,7 +175,7 @@ test("checkpoints: a tree checkpoint is a real register tree named for it, close
       trees++;
       assert.ok(f.recordNumber && f.name && f.name !== "Veteran tree", `${checkpointId(cp)} is named by its tree`);
       assert.ok(f.treeOffsetM <= 40, `${checkpointId(cp)} tree is ${f.treeOffsetM} m from the route`);
-      assert.equal(earns(cp), cp.feature.points > 0, `${checkpointId(cp)} earns exactly when it carries points`);
+      assert.ok(earns(cp));
     } else {
       assert.ok(!earns(cp), `${checkpointId(cp)} earns no coin`);
     }
@@ -277,95 +277,4 @@ test("checkpoint panel: no header shield, the places row is the last thing in th
   assert.doesNotMatch(html, /walk-stop-town/, "no shield in the header");
   assert.ok(html.endsWith(placesHtml + "</div></article>"), "the row is pinned at the bottom of the panel body");
   assert.match(html, /<a class="walk-place-item" href="\/places\/loughton\/" aria-label="Loughton town page">/);
-});
-
-test("tree checkpoint row: shows its tag, info and points, and a reached tree earns those points", () => {
-  const { walkCheckpointsMarkup, checkpointCoinsEarned, walkCheckpointCoinTotal } = require("../js/walks.js");
-  const walk = { id: "oak-trail" };
-  const tree = { walk: walk.id, order: 2, feature: { type: "veteran-tree", name: "Oak", recordNumber: 21515, tag: "T-21515", info: "Oak (Quercus robur), girth 5.1 m.", points: 10 } };
-  const corner = { walk: walk.id, order: 1, feature: { type: "corner" } };
-  const plainTree = { walk: walk.id, order: 3, feature: { type: "veteran-tree", name: "Beech", recordNumber: 5 } };
-  const list = [corner, tree, plainTree];
-  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  assert.equal(walkCheckpointCoinTotal(list), 10, "only the tree with points counts, at its own points");
-  assert.equal(checkpointCoinsEarned(list, []), 0);
-  assert.equal(checkpointCoinsEarned(list, ["oak-trail#1", "oak-trail#2", "oak-trail#3"], walk.id), 10);
-  const before = text(walkCheckpointsMarkup(walk, list, [], String));
-  assert.match(before, /T-21515/);
-  assert.match(before, /Oak \(Quercus robur\), girth 5\.1 m\./);
-  assert.match(before, /10/, "the points on offer are shown");
-  assert.doesNotMatch(before, /earned/);
-  const after = text(walkCheckpointsMarkup(walk, list, ["oak-trail#2"], String));
-  assert.match(after, /T-21515/);
-  assert.match(after, /10 coins earned/);
-  assert.doesNotMatch(after, /T-5\b/);
-});
-
-test("walk page: a walk with no tree checkpoints says it has no points to earn", () => {
-  const { walkDetailMarkup } = require("../js/walks.js");
-  const walk = { id: "w", name: "W", stops: [{ name: "A" }] };
-  const base = { walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [] };
-  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  assert.match(text(walkDetailMarkup({ ...base, checkpointsLoaded: true, checkpointCoinTotal: 0 }, String)), /This walk has no points to earn\./);
-  assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: false, checkpointCoinTotal: 0 }, String)), /no points to earn/, "not said while checkpoints are still loading");
-  assert.doesNotMatch(text(walkDetailMarkup({ ...base, checkpointsLoaded: true, checkpointCoinTotal: 20 }, String)), /no points to earn/);
-});
-
-test("a walker who reached a tree under the old rule keeps that coin, and a newly reached tree pays its points", () => {
-  const walkModule = require("../js/walks.js");
-  const walkCheckpoints = require("../js/walk-checkpoints.js");
-  const storage = memoryStorage();
-  const tree = (order, lat) => ({ walk: "oak-trail", order, lat, lon: 0, feature: { type: "veteran-tree", name: "Oak " + order, recordNumber: 100 + order, tag: "T-" + (100 + order), info: "An oak.", points: 10 } });
-  const all = { checkpoints: [tree(1, 51.6), tree(2, 51.7)] };
-  const list = checkpointsFor("oak-trail", all);
-  // Stored before the change: tree 1 reached, paid 1 coin then.
-  writeWalkCheckpoints({ "oak-trail": ["oak-trail#1"] }, storage);
-  const earned = () => {
-    const legacy = walkCheckpoints.readLegacyCheckpoints(storage)["oak-trail"] || [];
-    return walkModule.checkpointCoinsEarned(list, readWalkCheckpoints(storage)["oak-trail"] || [], "oak-trail", legacy);
-  };
-  assert.equal(earned(), 1, "the earlier reach keeps its old value");
-  assert.deepEqual(tickWalkCheckpoints("oak-trail", { lat: 51.7, lon: 0 }, all, storage), ["oak-trail#2"]);
-  assert.equal(earned(), 11, "the new reach pays 10 on top");
-  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  const rows = text(walkModule.walkCheckpointsMarkup({ id: "oak-trail" }, list, ["oak-trail#1", "oak-trail#2"], String, "", { legacyIds: ["oak-trail#1"] }));
-  assert.match(rows, /1 coin earned/);
-  assert.match(rows, /10 coins earned/);
-  // Start again forgets the old value: reaching that tree afresh pays 10.
-  resetWalkCheckpoints("oak-trail", storage);
-  tickWalkCheckpoints("oak-trail", { lat: 51.6, lon: 0 }, all, storage);
-  assert.equal(earned(), 10);
-});
-
-test("a walker's coins earned never exceed the walk total when a legacy-reached tree has lost its points", () => {
-  const walkModule = require("../js/walks.js");
-  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  const tree = (order, points) => ({ walk: "oak-trail", order, feature: { type: "veteran-tree", name: "Oak", recordNumber: 100 + order, ...(points ? { points } : {}) } });
-  const list = [tree(1), tree(2, 10)];
-  const legacyIds = ["oak-trail#1"];
-  const total = walkModule.walkCheckpointCoinTotal(list, "oak-trail", legacyIds);
-  const earned = walkModule.checkpointCoinsEarned(list, ["oak-trail#1", "oak-trail#2"], "oak-trail", legacyIds);
-  assert.equal(earned, 11);
-  assert.ok(earned <= total, "earned " + earned + " <= total " + total);
-  assert.equal(walkModule.walkCheckpointCoinTotal(list, "oak-trail", []), 10, "without a legacy reach the pointless tree adds nothing");
-  const walk = { id: "oak-trail", name: "W", stops: [{ name: "A" }] };
-  const only = [tree(1)];
-  const html = walkModule.walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [], checkpointsLoaded: true, checkpointCoinTotal: walkModule.walkCheckpointCoinTotal(only, "oak-trail", legacyIds), checkpointCoinsEarned: 1 }, String);
-  assert.doesNotMatch(text(html), /no points to earn/);
-  assert.match(text(html), /1 coin earned/);
-});
-
-test("a first read before any new tick freezes the old reaches, so a later reach is not legacy", () => {
-  const storage = memoryStorage();
-  const all = { checkpoints: [{ walk: "w", order: 1, lat: 51.6, lon: 0 }, { walk: "w", order: 2, lat: 51.7, lon: 0 }] };
-  writeWalkCheckpoints({ w: ["w#1"] }, storage);
-  assert.deepEqual(require("../js/walk-checkpoints.js").readLegacyCheckpoints(storage), { w: ["w#1"] });
-  tickWalkCheckpoints("w", { lat: 51.7, lon: 0 }, all, storage);
-  assert.deepEqual(require("../js/walk-checkpoints.js").readLegacyCheckpoints(storage), { w: ["w#1"] }, "w#2 is a new reach");
-});
-
-test("Start again on a walk with nothing stored writes no legacy ledger", () => {
-  const storage = memoryStorage();
-  assert.equal(resetWalkCheckpoints("w", storage), false);
-  assert.equal(storage.getItem("ff-walk-checkpoints-legacy-v1"), null);
 });

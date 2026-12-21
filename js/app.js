@@ -5071,13 +5071,13 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, legacyIds: readLegacyCheckpoints()[walk.id] || [], placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), checkpointsLoaded: !!walkCheckpointsData, shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -5133,12 +5133,12 @@ function walkCheckpointCoinsNow(walk) {
   if (!walkCheckpointsData) return 0;
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
-  return checkpointCoinsEarned(list, reached, walk.id, readLegacyCheckpoints()[walk.id] || []);
+  return checkpointCoinsEarned(list, reached, walk.id);
 }
 // The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
 function walkCheckpointCoinTotalFor(walk) {
   ensureWalkCheckpointsLoaded();
-  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData), walk.id, readLegacyCheckpoints()[walk.id] || []) : 0;
+  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
@@ -5147,7 +5147,7 @@ function walkCheckpointsScreenHtml(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   const reward = walkRewardFor(walk);
-  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [], legacyIds: readLegacyCheckpoints()[walk.id] || [] });
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [] });
 }
 // Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
 function tickOpenWalkCheckpoints(latitude, longitude) {

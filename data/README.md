@@ -53,7 +53,6 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
 
 - `walk-checkpoints.json`
   - Source: hand-reviewed checkpoint candidates (2026-12-15), then generated: `node scripts/name-walk-checkpoints.js` adds register trees within 40 m of a route where checkpoints are more than 1500 m apart (route lines and existing checkpoints are never changed), renumbers in walking order and names the corners from the register trees (`data/trees`, `named-trees.json`), `local-landmarks-*.geojson`, `local-roads.geojson` and `local-paths.geojson` (`--check` reports whether they are current).
-  - Then `node scripts/select-tree-checkpoints.js` marks the verifiable trees: per trail walk the register trees within 30 m of the route, at least 1600 m apart along it, get `tag` (`T-<record number>`), `info` and `points` (10) in `feature`. Run the naming script again after it.
 
 - `local-paths.geojson`
   - Source: OpenStreetMap via Overpass API.

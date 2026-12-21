@@ -5,8 +5,6 @@
 
 const WALK_CHECKPOINTS_KEY = "ff-walk-checkpoints-v1";
 const CHECKPOINT_TICK_METRES = 10;
-// Checkpoints reached under the old rule (1 coin per register tree), kept so those reaches keep their old value. See legacyCheckpointIds.
-const LEGACY_CHECKPOINTS_KEY = "ff-walk-checkpoints-legacy-v1";
 
 /** Great-circle distance in metres between two { lat, lon } points. */
 function checkpointDistanceMetres(a, b) {
@@ -80,38 +78,10 @@ function writeWalkCheckpoints(all, storage) {
   }
 }
 
-/**
- * The checkpoint ids reached before tree checkpoints paid feature.points, per walk, for the coin total to count at the old value.
- * The first call on a device freezes whatever is reached by then; reaches after that are never legacy. Returns { walkId: [ids] }.
- */
-function readLegacyCheckpoints(storage) {
-  const store = walkCheckpointsStorage(storage);
-  if (!store) return {};
-  try {
-    const saved = store.getItem(LEGACY_CHECKPOINTS_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
-    }
-    const frozen = readWalkCheckpoints(storage);
-    store.setItem(LEGACY_CHECKPOINTS_KEY, JSON.stringify(frozen));
-    return frozen;
-  } catch {
-    return {};
-  }
-}
-
 /** Forgets one walk's reached checkpoints ("Start again"). Other walks are untouched. */
 function resetWalkCheckpoints(walkId, storage) {
   const all = readWalkCheckpoints(storage);
   if (!(walkId in all)) return false;
-  const legacy = readLegacyCheckpoints(storage);
-  if (walkId in legacy) {
-    delete legacy[walkId];
-    try {
-      walkCheckpointsStorage(storage).setItem(LEGACY_CHECKPOINTS_KEY, JSON.stringify(legacy));
-    } catch {}
-  }
   delete all[walkId];
   return writeWalkCheckpoints(all, storage);
 }
@@ -119,7 +89,6 @@ function resetWalkCheckpoints(walkId, storage) {
 /** Ticks every checkpoint within reach of the position, stores them, and returns the ids newly ticked. */
 function tickWalkCheckpoints(walkId, position, all, storage) {
   const checkpoints = checkpointsFor(walkId, all);
-  readLegacyCheckpoints(storage); // freeze what was reached under the old rule before anything new is ticked
   const store = readWalkCheckpoints(storage);
   const reached = store[walkId] || [];
   const fresh = checkpointsToTick(position, checkpoints, reached).map(checkpointId);
@@ -139,8 +108,6 @@ if (typeof module !== "undefined" && module.exports) {
     checkpointId,
     checkpointsToTick,
     readWalkCheckpoints,
-    readLegacyCheckpoints,
-    LEGACY_CHECKPOINTS_KEY,
     writeWalkCheckpoints,
     tickWalkCheckpoints,
     resetWalkCheckpoints,
