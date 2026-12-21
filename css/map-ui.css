@@ -243,6 +243,28 @@ a.nearest-item {
   font-weight: 700;
 }
 
+/* The foot of a filtered Nearby list (nearbyExcludedRowHtml, js/app.js): the count on its own line in the muted ink
+   of .nearest-beyond-label, then a full-width left-aligned "Show everything" button. No card chrome on the row.
+   Only this row's button is restyled; .nearest-more-btn stays as the town "Show N more" button has it. */
+.nearest-excluded {
+  display: block;
+  padding-top: var(--space-3);
+}
+
+.nearest-excluded .source-note {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.nearest-excluded .nearest-more-btn {
+  display: block;
+  padding: var(--space-2) var(--space-4);
+  text-align: left;
+}
+
 .nearest-kind {
   display: inline-flex;
   align-items: center;
