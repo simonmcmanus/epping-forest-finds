@@ -7241,6 +7241,15 @@ function syncNearbySunsetLine() {
   footer.insertAdjacentHTML("beforebegin", nearbySunsetLineHtml());
 }
 
+// A page restored from the back-forward cache (Safari) or a history step landing on /walks comes back with the list as it was
+// left, or stale. Draw the list again from current state, the same render a fresh /walks load uses, so it never shows the
+// empty Nearby state.
+function redrawRestoredWalksList() {
+  if (!walksPageShowing() || !isOverviewScreenActive()) return;
+  overviewRefreshNow = true;
+  try { selectOverview(); } finally { overviewRefreshNow = false; }
+}
+
 function setupVisibilityRecovery() {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
@@ -7258,7 +7267,10 @@ function setupVisibilityRecovery() {
   // here too and removed: it fires on every tab/window focus, so the resume work ran
   // constantly rather than on an actual resume. The watchdog below is the real safety net.
   window.addEventListener("pageshow", (event) => {
-    if (event && event.persisted) handleForegroundResume();
+    if (event && event.persisted) {
+      handleForegroundResume();
+      redrawRestoredWalksList();
+    }
   });
 
   // Foreground watchdog -- iOS can silently stall watchPosition AND deviceorientation

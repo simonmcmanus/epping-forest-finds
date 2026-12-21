@@ -123,6 +123,19 @@ test.describe("walks beta guard", () => {
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
   });
+  test("the Walks list re-renders after a back-forward cache restore", async ({ page }) => {
+    // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
+    await open(page, "/walks", { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await page.evaluate(() => {
+      els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+    });
+    await expect(page.getByText("No nearby places found.")).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+  });
   test("a first visit straight to a town's Walks tab shows the coin chip on a walk with tree checkpoints", async ({ page }) => {
     // The checkpoints arrive after the list has drawn and everything else has settled, as on a slow connection.
     let releaseCheckpoints;
