@@ -2058,9 +2058,11 @@ function communityInitialTier(target, lat, lon, kind) {
 
 // A tree's distance says why it matters: a check has to be made within COMMUNITY_NEAR_METRES to count. Lines are
 // separated by "\n": a far tree gives the distance, then the walking instruction, each on its own line.
-function communityDistanceText(metres, kind = "place") {
+function communityDistanceText(metres, kind = "place", checkpoint = false) {
   if (!Number.isFinite(metres)) return "";
   if (kind !== "tree") return `${formatDistance(metres)} away`;
+  // On a walk checkpoint the Verify box says what the walker does: tick it within range, then press Verify for the coins.
+  if (checkpoint) return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. Press Verify for the coins.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to tick it, then press Verify for the coins`;
   return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to verify`;
 }
 
@@ -2219,12 +2221,12 @@ function communityTreeCheckHtml(tree) {
   if (!parts) return "";
   // No placeholder pointer: it scrolls to a .tree-detail card, which a walk page does not have, so it would do nothing.
   // The walker's journey on this checkpoint, one line above the button: walk to the tree, then press Verify; within range, Verify is still to press; verified, nothing.
-  const coins = POINTS_CURRENCY.plural;
-  const prompt = parts.tier === "near" ? `You're within ${COMMUNITY_NEAR_METRES} m. Press Verify to earn the ${coins} for this tree.`
-    : parts.tier === "" ? ""
-    : `Walk within ${COMMUNITY_NEAR_METRES} m of the tree to tick this checkpoint. Then press Verify to earn the ${coins}.`;
-  const promptHtml = prompt ? `<p class="community-checkpoint-prompt" data-checkpoint-prompt="${parts.tier || "verified"}">${escapeHtml(prompt)}</p>` : "";
-  return promptHtml + `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${parts.html}</div>`;
+  // The walker's guidance is the Verify box's own distance line (communityDistanceText, checkpoint copy), not a paragraph above it.
+  // The copy the tree card renders in its range line, swapped for the checkpoint wording (same distance, same lines).
+  const html = parts.html
+    .split(`Walk within ${COMMUNITY_NEAR_METRES}m to verify`).join(`Walk within ${COMMUNITY_NEAR_METRES}m to tick it, then press Verify for the coins`)
+    .split(`Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.`).join(`Within ${COMMUNITY_NEAR_METRES}m. Press Verify for the coins.`);
+  return `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${html}</div>`;
 }
 
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever
@@ -2408,7 +2410,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 function communityPatchDistance(section, metres) {
   section.querySelectorAll("[data-community-distance]").forEach((el) => {
-    communitySetLines(el, communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place"));
+    communitySetLines(el, communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place", Boolean(el.closest(".walk-checkpoint-verify"))));
   });
   communitySetLines(section.querySelector("[data-community-sub]"), communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree", section.dataset.hv || ""));
 }
