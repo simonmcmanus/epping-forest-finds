@@ -5744,6 +5744,26 @@ test("a town category measures from the town centre until the reader has a real 
   });
 });
 
+test("a town's map with no location fix pins only that town's places, and does not reuse another town's pins", () => {
+  withTownCategory(app, () => {
+    const savedEphemeral = app.state.overviewFiltersEphemeral;
+    try {
+      app.state.userLocation = null;
+      app.state.overviewFiltersEphemeral = true;
+      app.refreshAddress();
+      const names = () => Array.from(app.buildFullNearbyIconLookup().landmark).map((place) => place.name).sort();
+      assert.deepEqual(names(), ["Far Pub", "Near Pub"], "Loughton's pubs only, none from Epping or elsewhere");
+      app.windowStub.location.pathname = "/places/epping/pubs/";
+      app.refreshAddress();
+      assert.deepEqual(names(), ["Epping Pub"], "another town does not reuse Loughton's pins");
+    } finally {
+      app.state.overviewFiltersEphemeral = savedEphemeral;
+      app.windowStub.location.pathname = "/";
+      app.refreshAddress(); // the address is cached, so leave it unscoped for the next test
+    }
+  });
+});
+
 test("walkingRadiusOff keeps the radius on an ordinary Nearby path off a town path", () => {
   withTownCategory(app, () => {
     app.windowStub.location.pathname = "/nearby/pubs/";

@@ -6726,6 +6726,12 @@ function nearbyScanOrigin() {
   return typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin();
 }
 
+// The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
+function townKeyForLookup() {
+  const scope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  return scope ? scope.town.slug : "";
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   // The scan itself runs from the stable origin (a few metres of GPS wobble or glide changes nothing in it), so that is
   // what keys it: a glide frame then reuses the lookup, and the grouping built on it, instead of rebuilding both. A
@@ -6737,10 +6743,9 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
     // buildFullNearbyIconLookup's fallback below still shows every match for the active
     // filter(s), so the key must still tell different filter sets apart rather than every
     // no-location state colliding on one constant "none".
-    return `none|${state.overviewFilters.join(",")}`;
+    return `none|${state.overviewFilters.join(",")}|${townKeyForLookup()}`;
   }
-  // The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
-  const townKey = typeof townCategoryScope === "function" && townCategoryScope() ? townCategoryScope().town.slug : "";
+  const townKey = townKeyForLookup();
   // The radius is part of the key on every screen now, Filters/Settings/Report included: their
   // highlighted set is the in-radius one, so a ring resized from any of them has to invalidate
   // this. The old filter-screen key named neither the radius nor the active filters, which is
@@ -6978,8 +6983,10 @@ function buildFullNearbyIconLookup() {
   // showed none of them. Gated the same way that fallback is -- see
   // activeFiltersShowFullListWithoutLocation's comment (js/app.js).
   const reach = panReachActive() ? state.panReach : null;
+  // On a town's map the full list is that town's places, as on the with-location path (townScopeEntries).
+  const noLocationTown = !state.userLocation && activeFiltersShowFullListWithoutLocation() ? townCategoryScope() : null;
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
-    ? allEntriesForActiveFilters()
+    ? (noLocationTown ? townScopeEntries(noLocationTown, noLocationTown.town.centre.lat, noLocationTown.town.centre.lon) : allEntriesForActiveFilters())
     : reach
       ? panReachScanEntries(reach)
       : overviewItemsForActiveFilter();
