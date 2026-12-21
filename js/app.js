@@ -301,6 +301,8 @@ const state = {
   surveyCameraMovedFor: null,
   // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
   townCameraMovedFor: null,
+  // The selection (Community, or a place with no fix) whose map the reader has moved off its home framing; see markMapMovedAway.
+  homeMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -3719,14 +3721,19 @@ function openCommunity() {
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
   const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
-  fitToPoints(points, false, {
+  const fit = {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
     animate: Boolean(options.animate),
+    deliberate: Boolean(options.deliberate),
     durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
     padding: OVERVIEW_FIT_PADDING_PX,
-  });
+  };
+  // No marks of the reader's own: the forest as a whole is the home, framed in what the sheet leaves free of the map
+  // (the whole-canvas fit put High Beach behind the Community sheet on a phone).
+  if (!points.length) { fitToBounds(false, { ...fit, minScale: undefined }); return; }
+  fitToPoints(points, false, fit);
 }
 
 // A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
@@ -5487,21 +5494,44 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
+// The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
+// Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so
+// another screen starts fresh). Called by every gesture that moves the map (markMapMovedAway).
+function markMapMovedAway() {
+  markWalkMapExplored();
+  markSurveyCameraMoved();
+  const policy = mapGesturePolicyNow();
+  if ((policy.screen === "community" || policy.screen === "place") && !freePanEligible()) state.homeMovedFor = state.selected;
+}
+
+// Where the single "back" pill (#walkBackButton) leads for the screen on show, or null while the map is at home:
+// a walk, a town, Community far from the forest and a selected place with no fix. The anchored screens (Nearby, a
+// selected place with a fix, Community near the forest) have the round Recentre control (#recentreMapButton) instead.
+function mapHomePill() {
+  const town = townMapShowing() ? townFrameScope() : null;
+  if (town && state.townCameraMovedFor === town.town.slug) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored()) return { name: "Back to the walk", go: walkBackToRoute };
+  if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
+    return communityScreenOpen()
+      ? { name: "Back to High Beach", go: recentreCommunityHome }
+      : { name: "Back to the place", go: recentreSelectedPlaceHome };
+  }
+  return null;
+}
+
 // Called as the map is explored, as the walk is framed and every frame (reconcileFreePan), so it also goes when the walk is left.
 function syncWalkBackButton() {
   const button = els.walkBackButton;
   if (!button) return;
-  // The same pill is the way back to the town on a town's map the reader has moved.
-  const town = townMapShowing() ? townFrameScope() : null;
-  const townMoved = Boolean(town && state.townCameraMovedFor === town.town.slug);
-  const name = townMoved ? `Back to ${town.town.name}` : "Back to the walk";
+  const pill = mapHomePill();
+  const name = pill ? pill.name : button.title;
   if (button.title !== name) {
     button.title = name;
     button.setAttribute("aria-label", name);
     const label = button.querySelector(".walk-back-label");
     if (label) label.textContent = name;
   }
-  const show = walkMapExplored() || townMoved;
+  const show = Boolean(pill);
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
@@ -5517,8 +5547,23 @@ function backToTown() {
   syncWalkBackButton();
 }
 
+function recentreCommunityHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
+function recentreSelectedPlaceHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
 function walkBackToRoute() {
-  if (townMapShowing()) return backToTown();
+  const pill = mapHomePill();
+  if (pill && pill.go !== walkBackToRoute) return pill.go();
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -7195,10 +7240,23 @@ function overviewPlacesListHtml() {
     : "";
   const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
 
-  const fallbackNotice = state.overviewOutsideRadiusFallback
-    ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
-    : "";
+  const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+}
+
+// What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
+// are those out-of-radius matches): it names how far the closest is and offers the smallest radius that reaches it.
+function outsideSearchAreaHtml(entries) {
+  const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
+  if (!nearest) return "";
+  const keys = getActivePointFilterKeys();
+  const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
+  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
+  const button = reach > state.walkingDistanceMinutes
+    ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
+    : "";
+  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. The closest is ${formatDistance(nearest.metres)} away, outside your search area.</p>${button}</div>`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a

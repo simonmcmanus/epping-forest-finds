@@ -1966,6 +1966,8 @@ function setupSearchAndNavHandlers() {
     if (walkCard) { openWalk(walkCard.dataset.walkId); return; }
     if (event.target.closest("[data-nearby-more]")) { loadMoreTownListRows(); return; }
     if (event.target.closest("[data-nearby-show-everything]")) { showEverythingFromNearbyList(); return; }
+    const widen = event.target.closest("[data-nearby-widen-radius]");
+    if (widen) { widenSearchRadiusFromNearbyList(Number(widen.dataset.nearbyWidenRadius)); return; }
     const railControl = event.target.closest(".filter-rail button");
     if (railControl) {
       const { railKey, railSub, railAct } = railControl.dataset;
@@ -2119,6 +2121,14 @@ function walkingRadiusGrowBackMinutes() {
   if (!nearbyRadiusIsEmpty()) return null;
   const floor = ceilWalkingMinutes(walkingRadiusFloorMinutes(origin));
   return floor > state.walkingDistanceMinutes ? floor : null;
+}
+
+// The "outside your search area" state's button (outsideSearchAreaHtml, js/app.js): widens the walking radius to the one
+// that reaches the closest match. The Settings slider and the URL follow, like any other change of radius.
+function widenSearchRadiusFromNearbyList(minutes) {
+  if (!Number.isFinite(minutes) || minutes <= state.walkingDistanceMinutes) return;
+  applyWalkingRadiusChange(minutes, { animate: true });
+  syncSettingsWalkSlider({ userChange: true });
 }
 
 // Applies the above. Called from the watchPosition handler (ensureLocationWatch, index.html) on
@@ -3463,8 +3473,22 @@ function endNearbyRadiusGesture() {
 // The Community screen draws no ring (walkingRingHiddenOnScreen), so there a wheel, trackpad pinch,
 // Safari gesture or two-finger pinch is a plain map zoom and never touches the saved radius.
 function zoomInputResizesNearbyRadius() {
-  // A town's map is framed on the town, with no walking radius to resize: the wheel and pinch zoom the camera.
-  return Boolean((state.userLocation || state.dataLoaded) && !townMapShowing() && !communityScreenOpen() && !radiusOffSurvey() && (isOverviewScreenActive() || secondaryScreenActive()));
+  // The one policy table (js/map-gestures.js): only the Nearby row (and the screens that keep its ring behind them) resizes the radius.
+  return Boolean((state.userLocation || state.dataLoaded) && mapGesturePolicyNow().zoom === "radius");
+}
+
+// The screen's row of the gesture table (MAP_GESTURE_RULES, js/map-gestures.js), from the facts of the screen on show.
+// A town, a walk with no route being navigated, Community, a real selected place and a category survey zoom the map; the
+// rest (Nearby, Filter, Search, Settings, Feedback) resize the walking radius.
+function mapGesturePolicyNow() {
+  const navigated = Boolean(state.selected && selectedCompassTarget());
+  return mapGesturePolicy({
+    townMap: townMapShowing(),
+    community: communityScreenOpen(),
+    walk: Boolean(walkScreen()) && !navigated,
+    selected: Boolean(state.selected) && !secondaryScreenActive() && !state.searchScreenOpen,
+    survey: radiusOffSurvey(),
+  });
 }
 
 // -- Zooming a free-panned map about where the user is looking --------------------------------------
@@ -3505,6 +3529,7 @@ function startFreePanPinch(kind, point, distance) {
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
+  markMapMovedAway();
   stopViewportAnimation();
   cancelZoomChase();
   beginPanLimitGesture();
@@ -4059,20 +4084,19 @@ function recentreMap() {
   });
 }
 
-// A selected place takes every map gesture (wheel, trackpad pinch, two fingers) as free pan without a drag first,
-// so zooming it never refits it back, and the way back is offered.
-function selectedPlaceTakesGestures() {
-  return Boolean(state.selected && freePanEligible());
-}
-
-// The Community screen draws no ring, so its map gestures zoom the map the same way: as free pan from the
-// first touch while the camera is anchored on the user (the recentre button is the way back).
-function communityTakesGestures() {
-  return Boolean(communityScreenOpen() && freePanEligible());
-}
-
+// The rows of the gesture table that take every map gesture (wheel, trackpad pinch, two fingers) as free pan without a
+// drag first, so zooming never refits the map back and the way back (Recentre) is offered: a selected place and Community,
+// while the camera is anchored on the reader.
 function mapTakesGesturesAsFreePan() {
-  return selectedPlaceTakesGestures() || communityTakesGestures();
+  return Boolean(mapGesturePolicyNow().takes && freePanEligible());
+}
+
+function selectedPlaceTakesGestures() {
+  return Boolean(state.selected && mapTakesGesturesAsFreePan());
+}
+
+function communityTakesGestures() {
+  return Boolean(communityScreenOpen() && mapTakesGesturesAsFreePan());
 }
 
 // Whether a two-finger pinch or Safari gesture zooms the camera (the free-pan path) instead of resizing the
@@ -4080,13 +4104,13 @@ function mapTakesGesturesAsFreePan() {
 // A free pan the screen has just lost eligibility for is ended first, so the zoom never starts under a pan that
 // reconcileFreePan would end next frame.
 function mapGestureZoomsCamera() {
-  // A town's map zooms in place like Community far from the forest: no free pan, so no recentre button to leave behind.
-  if (townMapShowing()) return true;
-  if (communityScreenOpen()) {
-    if (state.freePan && !freePanEligible()) endFreePan();
-    return true;
-  }
-  return Boolean((state.freePan || mapTakesGesturesAsFreePan()) && freePanEligible());
+  const policy = mapGesturePolicyNow();
+  // Community far from the forest zooms in place (no free pan): a free pan the screen has just lost eligibility for is ended first.
+  if (policy.screen === "community" && state.freePan && !freePanEligible()) endFreePan();
+  // Every other row of the table zooms the map whatever the fix: a town, a walk, a selected place, a survey.
+  if (policy.zoom === "camera") return true;
+  // Nearby and the screens that keep its ring: the radius, unless the map is panned away (the pan is what the pinch zooms).
+  return Boolean(state.freePan && freePanEligible());
 }
 
 // The crosshair comes from the shared icon registry (communityIcon, js/community.js); app.html holds no SVG.
@@ -4227,8 +4251,7 @@ function setupMapCanvasHandlers() {
         }
       }
       state.moved = true;
-      markWalkMapExplored();
-      markSurveyCameraMoved();
+      markMapMovedAway();
       state.clusterZoomed = false;
       exitClusterExpansion({ forgetInHistory: true });
       dx = event.clientX - state.dragStart.x;
@@ -4362,7 +4385,7 @@ function setupMapCanvasHandlers() {
     // a trackpad's small deltas are small steps. Clamped so a page-mode scroll cannot leap.
     const pixels = clamp(normalizeWheelPixels(event), -300, 300);
     if (!pixels) return;
-    markWalkMapExplored();
+    markMapMovedAway();
     const rate = WHEEL_RADIUS_RATE_PER_PIXEL * (event.ctrlKey ? TRACKPAD_PINCH_RATE_MULTIPLIER : 1);
     if (state.freePan || mapTakesGesturesAsFreePan()) {
       // A panned map zooms where the cursor is; the pins wait for it and are scanned once it stops.

@@ -243,6 +243,24 @@ a.nearest-item {
   font-weight: 700;
 }
 
+/* The Nearby list's "outside your search area" state (outsideSearchAreaHtml, js/app.js): the sentence and one button that
+   widens the radius, above the out-of-radius rows. Reuses .empty and .nearest-more-btn; only the spacing is its own. */
+.nearby-outside-area {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-bottom: var(--space-3);
+}
+
+.nearby-outside-area .empty {
+  margin: 0;
+}
+
+.nearby-outside-area .nearest-more-btn {
+  width: auto;
+  padding: 0 var(--space-5);
+}
+
 /* The foot of a filtered Nearby list (nearbyExcludedRowHtml, js/app.js): a quiet, centred caption (the count, in the muted ink of
    .nearest-beyond-label) over one pill button, the shape and outline of a rail chip, so it reads as the list's own control and not a
    second card. The generous --space-5 above separates it from the last row; no card chrome on the row. Only this row's button is

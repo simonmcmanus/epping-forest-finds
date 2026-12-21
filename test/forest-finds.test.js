@@ -1264,7 +1264,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -7051,7 +7051,7 @@ test("the nearby list only re-sorts once you have actually turned", () => {
   assert.equal(app.nearbyListHeading(), 40 + app.HEADS_UP_REORDER_DEGREES + 1);
 });
 
-test("fallback notice names the selected walking distance", () => {
+test("the outside-your-search-area state names the closest match and offers the radius that reaches it", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.overviewFilters = ["trees"];
@@ -7060,8 +7060,9 @@ test("fallback notice names the selected walking distance", () => {
 
   const html = app.overviewNearestHtml();
 
-  assertShowsText(html, "Nothing found within 10 min walking distance");
-  assertShowsText(html, "Showing the closest match for each selected type instead");
+  assertShowsText(html, "No trees found nearby.");
+  assertShowsText(html, "outside your search area");
+  assert.match(html, /data-nearby-widen-radius="\d+"/, "a button widens the radius");
 });
 
 test("out-of-radius rows in a mixed list sit below a label that names the walking radius", () => {
@@ -7078,7 +7079,7 @@ test("out-of-radius rows in a mixed list sit below a label that names the walkin
   assert.ok(labelAt > -1, "a label names the walking radius above the greyed rows");
   assert.ok(html.indexOf("Near tree") < labelAt, "the tree inside the radius is listed above the label");
   assert.ok(html.indexOf("out-of-radius") > labelAt, "the cow outside the radius is listed below the label");
-  assertLacksText(html, "Nothing found within", "a list with an in-radius match is not the all-fallback notice case");
+  assertLacksText(html, "outside your search area", "a list with an in-radius match is not the all-fallback notice case");
 });
 
 test("no out-of-radius label when every nearby row is inside the walking radius", () => {
@@ -9456,7 +9457,7 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
   })));
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
-  assertShowsText(app.overviewNearestHtml(), "Nothing found within 30 min walking distance");
+  assertShowsText(app.overviewNearestHtml(), "No cows found nearby.");
   assert.equal(app.overviewHeadingText(), "0 Cows around you");
 
   app.state.walkingDistanceMinutes = 75;
