@@ -12222,6 +12222,9 @@ function formatWalkTime(metres) {
   return mins > 0 ? `~${hours} hr ${mins} mins walk` : `~${hours} hr walk`;
 }
 
+// The open-out length of .walk-chip--enter (css/inspector.css, 420ms).
+const WALK_CHIP_ENTER_MS = 420;
+
 // Rewrites the walking figure only when its markup changes. A live refresh that changes nothing used to
 // replace the chip node anyway, detaching it under the reader's tap, a measure or a running animation.
 function setLiveWalkFigure(pill, html) {
@@ -12263,7 +12266,15 @@ function updateSelectedDetailFields() {
   if (distancePill && canGuideToPlaces() && (arrived || Number.isFinite(metres))) {
     const isFirstFigure = !distancePill.querySelector(".walk-chip--ready");
     const changed = setLiveWalkFigure(distancePill, arrived ? walkHereHtml() : noWalkableRoute ? walkNoRouteHtml() : walkInfoExpandableHtml(metres));
-    if (changed && isFirstFigure) distancePill.querySelector(".walk-chip--ready")?.classList.add("walk-chip--enter");
+    if (changed && isFirstFigure) {
+      // The entrance clips its own overflow while the chip opens out, which also clips the chip's 44px hit area
+      // (its ::after). Drop the class once the open-out has run, so the chip keeps its tap target.
+      const entering = distancePill.querySelector(".walk-chip--ready");
+      if (entering) {
+        entering.classList.add("walk-chip--enter");
+        setTimeout(() => entering.classList.remove("walk-chip--enter"), WALK_CHIP_ENTER_MS);
+      }
+    }
   }
   updateCowTimeAgoField();
 }
