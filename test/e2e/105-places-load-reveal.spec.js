@@ -65,11 +65,11 @@ test("leaving a town for Epping Forest pans the map out from the town's own view
   await expect(page).toHaveURL(/\/places\/?$/);
   await page.waitForFunction(() => window.__backCamera.length >= 120 || (!state.viewportAnimationTo && window.__backCamera.length > 30));
   const frames = await page.evaluate(() => window.__backCamera.slice());
-  // Consecutive frames never change the scale by more than 1.5x: an eased pan does not, a cut to another zoom does.
-  let largest = 1;
-  for (let index = 1; index < frames.length; index += 1) {
-    const ratio = Math.max(frames[index] / frames[index - 1], frames[index - 1] / frames[index]);
-    largest = Math.max(largest, ratio);
-  }
-  expect(largest).toBeLessThan(1.5);
+  // The first frame that moves away from the town's scale must still be close to it. An eased move starts with a few percent
+  // of change in its first frame; the old one-frame cut landed on a scale about a quarter of the town's. This does not depend
+  // on how fast frames are drawn, unlike a limit on the change between neighbouring frames.
+  const start = frames[0];
+  const firstMove = frames.find((scale) => scale !== start);
+  expect(firstMove).toBeDefined();
+  expect(firstMove / start).toBeGreaterThan(0.8);
 });
