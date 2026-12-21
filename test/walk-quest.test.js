@@ -221,7 +221,7 @@ test("the next walk is never a start-only or trail walk, and its card counts the
   const next = walksLib.nextWalkAfter([forest, trail], forest, none);
   assert.equal(next, null, "a trail walk has no quest to carry on with");
   const pub = walk("loughton-pub-crawl");
-  const card = (reached) => walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "s", next: pub, nextProgress: partway(pub, reached), iconHtml: "" }, esc);
+  const card = (reached) => walksLib.walkCompleteMarkup({ walk: forest, progress: done(forest), summary: "s", next: pub, nextProgress: partway(pub, reached), iconHtml: "" }, esc).replace(/<[^>]*>/g, "");
   assert.match(card([0]), new RegExp(`${pub.stops.length - 1} stops to go`));
   assert.match(card(pub.stops.slice(1).map((_, i) => i)), /1 stop to go/);
   assert.doesNotMatch(card(pub.stops.slice(1).map((_, i) => i)), /1 stops to go/);
@@ -364,4 +364,25 @@ test("a walk's header offers a back link to the Walks list", () => {
   assert.match(html, /class="town-crumb"/);
   assert.match(html, /href="\/walks"/);
   assert.match(html, /aria-label="Back to Walks"/);
+});
+
+test("every stop count and its unit stays in one unbroken element for 1, 3, 10 and 100 stops", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "../css/inspector.css"), "utf8");
+  assert.match(css, /\.walk-card-count\s*\{[^}]*white-space:\s*nowrap/);
+  const counts = (markup) => [...markup.matchAll(/<span class="walk-card-count">([^<]*)<\/span>/g)].map((m) => m[1]);
+  for (const n of [1, 3, 10, 100]) {
+    const unit = n === 1 ? "stop" : "stops";
+    const stops = Array.from({ length: n }, (_, i) => ({ name: `Stop ${i}`, lat: 51.6, lon: 0.05 }));
+    const target = { id: "many", title: "Many", stops };
+    const next = { ...target, id: "next" };
+    const complete = walksLib.walkCompleteMarkup({ walk: target, progress: done(target), summary: "s", next, nextProgress: none(next), nextIconHtml: "", iconHtml: "" }, esc);
+    assert.deepEqual(counts(complete), [`${n} ${unit}`], `${n}: the "to go" count and unit are one element`);
+    assert.match(complete, new RegExp(`</span> to go</span>`));
+    const row = walksLib.walkStopRowMarkup(target, n - 1, "1.9 km", "", esc);
+    assert.deepEqual(counts(row), [`Stop ${n} of ${n}`], `${n}: the place-sheet row's position is one element`);
+    assert.deepEqual(counts(walksLib.walkProgressSummaryMarkup(partway(target, [0]), esc)), [`1 of ${n} stops`]);
+    assert.deepEqual(counts(walksLib.walkProgressSummaryMarkup(done(target), esc)), [`All ${n} stops`]);
+    const detail = walksLib.walkDetailMarkup({ walk: target, progress: none(target), summary: `${n} ${unit} · 1.0 km`, startLine: "", coinIconHtml: "", stats: null }, esc);
+    assert.deepEqual(counts(detail), [`${n} ${unit}`], `${n}: the walk screen summary count is one element`);
+  }
 });

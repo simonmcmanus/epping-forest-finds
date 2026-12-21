@@ -604,7 +604,9 @@ function treeDetailParts(tree) {
 // A tree's facts for a checkpoint's panel: the tree page's tag number, status, age, girth, monarch history badge, comments, named-tree
 // story and Technical data. The distance, arrival and community slots need the inspector's live state, so they stay on the tree page.
 function treeCheckpointDetailsHtml(tree) {
-  const parts = treeDetailParts(tree);
+  // No recorded girth (null, empty or 0): no girth line, and the age that rests on it goes too.
+  const girth = Number(tree.girthMetres);
+  const parts = treeDetailParts(tree.girthMetres != null && tree.girthMetres !== "" && girth > 0 ? tree : { ...tree, girthMetres: null });
   return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 

@@ -28973,6 +28973,36 @@ test("every veteran-tree checkpoint on every walk shows its own tagged tree on t
   }
 });
 
+test("an untagged tree checkpoint on a walk page shows no Verify card, a tagged one does", () => {
+  const phone = loadAppForTests();
+  phone.communityTreeCheckHtml = () => '<div class="community-check">Verify</div>';
+  const cp = { feature: { type: "veteran-tree", recordNumber: 1 } };
+  const tree = { recordNumber: 1, commonName: "Hornbeam", latitude: 51.65, longitude: 0.04, location: { wgs84: { latitude: 51.65, longitude: 0.04 }, britishNationalGrid: {} } };
+  for (const tagNumber of ["0", null, "", "No Tag"]) {
+    phone.state.trees = [{ ...tree, tagNumber }];
+    assert.doesNotMatch(phone.walkCheckpointVerifyHtml(cp), /community-check/, `tag ${JSON.stringify(tagNumber)} is not verifiable`);
+  }
+  phone.state.trees = [{ ...tree, tagNumber: "20074" }];
+  assert.match(phone.walkCheckpointVerifyHtml(cp), /community-check/);
+});
+
+test("a checkpoint's Verify card comes before the tree facts and a tree with no girth shows no girth", () => {
+  const phone = loadAppForTests();
+  phone.communityTreeCheckHtml = () => '<div class="community-check">Verify</div>';
+  const cp = { feature: { type: "veteran-tree", recordNumber: 1 } };
+  const tree = { recordNumber: 1, tagNumber: "20074", commonName: "Hornbeam", latitude: 51.65, longitude: 0.04, location: { wgs84: { latitude: 51.65, longitude: 0.04 }, britishNationalGrid: {} } };
+  phone.state.trees = [{ ...tree, girthMetres: 3.2 }];
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const withGirth = walkCheckpointPanelMarkup(walk, { walk: walk.id, order: 1, lat: 51.65, lon: 0.04, feature: cp.feature }, false, (v) => String(v), "", { treeDetailsHtml: phone.walkCheckpointTreeHtml(cp), verifyHtml: phone.walkCheckpointVerifyHtml(cp) });
+  assert.ok(withGirth.indexOf("community-check") >= 0 && withGirth.indexOf("community-check") < withGirth.indexOf("tree-facts"), "Verify is above the facts");
+  assert.match(withGirth, /Girth/);
+  for (const girthMetres of [null, undefined, "", 0]) {
+    phone.state.trees = [{ ...tree, girthMetres }];
+    assert.doesNotMatch(phone.walkCheckpointTreeHtml(cp), /Girth/, `girth ${JSON.stringify(girthMetres)} is not shown`);
+  }
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
@@ -29054,6 +29084,33 @@ test("a checkpoint of a register tree offers Verify this tree when the reader is
   const bend = list.find((item) => item.feature.type !== "veteran-tree");
   if (bend) assert.doesNotMatch(panel(bend), /community-check|data-status="VERIFIED"/, "a bend offers no verify");
   assert.equal(phone.walkCheckpointVerifyHtml({ feature: { type: "landmark" } }), "", "a landmark offers no verify");
+});
+
+test("a veteran-tree checkpoint shows exactly one Verify card whose state follows the walker's distance", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
+  const cp = list.find((item) => item.order === 3);
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+  const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const render = (locate) => {
+    const phone = loadAppForTests();
+    const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
+    phone.state.trees = [tree];
+    phone.state.userLocation = locate(phone, tree);
+    return walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp), verifyHtml: phone.walkCheckpointVerifyHtml(cp) });
+  };
+  const near = render((phone, tree) => makePoint(phone, tree.latitude, tree.longitude));
+  assert.equal((near.match(/data-community-target="tree:/g) || []).length, 1, "one card, not two");
+  assert.equal((near.match(/<button[^>]*class="community-verify[ "]/g) || []).length, 1, "one Verify button");
+  assert.match(near, /<button[^>]*class="community-verify[^"]*"[^>]*data-status="VERIFIED"/);
+  assert.doesNotMatch(near, /data-action="community-goto-check"|community-placeholder/, "no pointer that does nothing");
+  const far = render((phone, tree) => makePoint(phone, tree.latitude + 30 / 111320, tree.longitude));
+  assert.equal((far.match(/data-community-target="tree:/g) || []).length, 1);
+  assert.match(text(far), /Walk within 10m/);
+  const none = render(() => null);
+  assert.equal((none.match(/data-community-target="tree:/g) || []).length, 1);
+  assert.match(text(none), /Walk within 10m|Turn on location/);
 });
 
 runRegisteredTests().catch((error) => {

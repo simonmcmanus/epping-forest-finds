@@ -136,6 +136,40 @@ test.describe("walk checkpoint panel", () => {
     await expect(page).toHaveScreenshot("walk-checkpoint-tree-reached.png");
   });
 
+  // The Common Beech (register 20828) of golden-hill-trail checkpoint 3 stands at 51.6625759, 0.055712; the fix is a fixed position fixture.
+  const BEECH = { latitude: 51.6625759, longitude: 0.055712 };
+  const metresNorth = (m) => ({ latitude: BEECH.latitude + m / 111320, longitude: BEECH.longitude, accuracy: 5 });
+
+  test.describe("Verify card on a tree checkpoint", () => {
+    test.describe("near the tree", () => {
+      test.use({ geolocation: metresNorth(4), permissions: ["geolocation"] });
+      test("snapshot: walk page, tree checkpoint with Verify card (near)", async ({ page }) => {
+        await openCheckpoint(page, "golden-hill-trail", 3);
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toHaveCount(1);
+        await expect(page.locator('.walk-checkpoint-panel [data-community-target="tree:20828"]')).toHaveCount(1);
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toBeVisible();
+        await expect(page.locator('.walk-checkpoint-panel [data-action="community-goto-check"]')).toHaveCount(0);
+        await settleMapIconsAndDraw(page);
+        await expect(page).toHaveScreenshot("walk-checkpoint-tree-verify-near.png");
+      });
+    });
+
+    test.describe("on the route, away from the tree", () => {
+      test.use({ geolocation: metresNorth(30), permissions: ["geolocation"] });
+      test("snapshot: walk page, tree checkpoint with Verify card (far, walk within 10m)", async ({ page }) => {
+        await openCheckpoint(page, "golden-hill-trail", 3);
+        const panel = page.locator(".walk-checkpoint-panel");
+        await expect(panel.locator(".community-verify")).toHaveCount(1);
+        await expect(panel.locator("[data-community-target]")).toHaveCount(1);
+        await expect(panel.locator(".community-verify")).toBeVisible();
+        await expect(panel).toContainText("Walk within 10m");
+        await expect(panel.locator('[data-action="community-goto-check"]')).toHaveCount(0);
+        await settleMapIconsAndDraw(page);
+        await expect(page).toHaveScreenshot("walk-checkpoint-tree-verify-far.png");
+      });
+    });
+  });
+
   test("snapshot: a trail walk's screen scrolled to its Checkpoints and Places", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await skipOnboarding(page);

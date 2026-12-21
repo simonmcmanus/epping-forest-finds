@@ -2058,9 +2058,11 @@ function communityInitialTier(target, lat, lon, kind) {
 
 // A tree's distance says why it matters: a check has to be made within COMMUNITY_NEAR_METRES to count. Lines are
 // separated by "\n": a far tree gives the distance, then the walking instruction, each on its own line.
-function communityDistanceText(metres, kind = "place") {
+function communityDistanceText(metres, kind = "place", checkpoint = false) {
   if (!Number.isFinite(metres)) return "";
   if (kind !== "tree") return `${formatDistance(metres)} away`;
+  // On a walk checkpoint the Verify box says what the walker does: tick it within range, then press Verify for the coins.
+  if (checkpoint) return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. Press Verify for the coins.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to tick it, then press Verify for the coins`;
   return metres <= COMMUNITY_NEAR_METRES ? `Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.` : `${formatDistance(metres)} away\nWalk within ${COMMUNITY_NEAR_METRES}m to verify`;
 }
 
@@ -2210,6 +2212,21 @@ function communityAddCheckToOpenTreeDetail() {
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
 function communitySectionHtml(tree) {
   return communityUsualSlotHtml(tree, "tree");
+}
+
+// The same check on a veteran-tree checkpoint of a walk page: exactly one card, the tree page's own (communityCardParts), so the
+// Verify button, its copy and its points are the tree page's own.
+function communityTreeCheckHtml(tree) {
+  const parts = tree ? communityCardParts("tree", tree) : null;
+  if (!parts) return "";
+  // No placeholder pointer: it scrolls to a .tree-detail card, which a walk page does not have, so it would do nothing.
+  // The walker's journey on this checkpoint, one line above the button: walk to the tree, then press Verify; within range, Verify is still to press; verified, nothing.
+  // The walker's guidance is the Verify box's own distance line (communityDistanceText, checkpoint copy), not a paragraph above it.
+  // The copy the tree card renders in its range line, swapped for the checkpoint wording (same distance, same lines).
+  const html = parts.html
+    .split(`Walk within ${COMMUNITY_NEAR_METRES}m to verify`).join(`Walk within ${COMMUNITY_NEAR_METRES}m to tick it, then press Verify for the coins`)
+    .split(`Within ${COMMUNITY_NEAR_METRES}m. You can verify it now.`).join(`Within ${COMMUNITY_NEAR_METRES}m. Press Verify for the coins.`);
+  return `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${html}</div>`;
 }
 
 // The panel slide clones the outgoing screen as an inert ghost (.inspector-screen-ghost). Nothing here ever
@@ -2393,7 +2410,7 @@ if (typeof window !== "undefined" && window.addEventListener) {
 
 function communityPatchDistance(section, metres) {
   section.querySelectorAll("[data-community-distance]").forEach((el) => {
-    communitySetLines(el, communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place"));
+    communitySetLines(el, communityDistanceText(metres, el.dataset.communityDistance === "tree" ? "tree" : "place", Boolean(el.closest(".walk-checkpoint-verify"))));
   });
   communitySetLines(section.querySelector("[data-community-sub]"), communityQuietSub(metres, section.dataset.kind === "place" ? "place" : "tree", section.dataset.hv || ""));
 }
@@ -4355,12 +4372,11 @@ function communityWalksProgressHtml() {
     if (!rows.length) return "";
     const done = rows.filter(({ progress }) => progress.status === "complete").length;
     const items = rows.map(({ walk, progress }) => {
-      const complete = progress.status === "complete";
-      const text = complete ? `All ${progress.total} stops \u00b7 Done` : `${progress.count} of ${progress.total} stops`;
+      const text = walkProgressSummaryMarkup(progress, escapeHtml);
       const icon = typeof appIconHtml === "function" ? appIconHtml(walk.icon) : "";
       const ring = typeof walkProgressMarkup === "function" ? walkProgressMarkup(progress, escapeHtml) : "";
       return `<li data-walk-progress="${escapeHtml(walk.id)}"><a class="place-walk-row community-walk-row" href="/walks/${encodeURIComponent(walk.id)}">${icon}` +
-        `<span class="place-walk-text"><span class="place-walk-title">${escapeHtml(walk.title)}</span><span class="place-walk-meta">${escapeHtml(text)}</span></span>${ring}</a></li>`;
+        `<span class="place-walk-text"><span class="place-walk-title">${escapeHtml(walk.title)}</span><span class="place-walk-meta">${text}</span></span>${ring}</a></li>`;
     }).join("");
     return `<div class="community-walks-heading"><h3 id="communityWalksHeading">Your walks</h3><span class="walks-count">${rows.length} started \u00b7 ${done} done</span></div>` +
       `<ul class="community-walks-list" aria-labelledby="communityWalksHeading">${items}</ul>`;

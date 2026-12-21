@@ -4892,6 +4892,7 @@ function walkCardTileHtml(walk) {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
       colour: walkColourFor(walk),
       coinTotal: walkCheckpointCoinTotalFor(walk),
+      coinsEarned: walkCheckpointCoinsNow(walk),
       coinIconHtml: walkCoinIconHtml(),
       backdropKey: walkBackdropKey(),
       backdrop: () => walkBackdropFor(walk),
@@ -5137,15 +5138,13 @@ function walkCheckpointTreeHtml(cp) {
   return tree ? treeCheckpointDetailsHtml(tree) : "";
 }
 
-// The tree page's own check card (community.js communityCardParts) for a checkpoint that earns a coin: its "Verify this tree" button
-// when the reader is within reach, the walk-to-it distance guidance when farther, and the verified state once they have. A bend or
-// landmark has no register record, so no card.
+// The tree page's own check card (community.js communityTreeCheckHtml, one card, with the walk-then-Verify prompt) for a checkpoint that
+// earns a coin; it leads the checkpoint card, above the facts. A bend or landmark, or an untagged tree, has no card.
 function walkCheckpointVerifyHtml(cp) {
   const feature = cp && cp.feature;
-  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees) || typeof communityCardParts !== "function") return "";
+  if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees) || typeof communityTreeCheckHtml !== "function") return "";
   const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
-  const parts = tree ? communityCardParts("tree", tree) : null;
-  return parts ? `<div class="community-slot walk-checkpoint-verify" data-community-slot="checkpoint">${parts.html}</div>` : "";
+  return tree && treeIsTagged(tree) ? communityTreeCheckHtml(tree) : "";
 }
 
 function walkScreenHtml(walk, screen) {

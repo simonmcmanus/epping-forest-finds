@@ -207,13 +207,18 @@ test.describe("Selected nav tab in light mode", () => {
       const over = (rgba, behind) => { const a = rgba.length > 3 ? rgba[3] : 1; return [0, 1, 2].map((i) => rgba[i] * a + behind[i] * (1 - a)); };
       const white = [255, 255, 255];
       const bar = over(parse(getComputedStyle(document.querySelector(".inspector-actions")).backgroundColor), white);
-      const fill = over(parse(getComputedStyle(document.querySelector(".nav-highlight")).backgroundColor), bar);
-      const [hi, lo] = [lum(fill), lum(bar)].sort((a, b) => b - a);
+      const chip = getComputedStyle(document.querySelector(".nav-highlight"));
+      const fill = over(parse(chip.backgroundColor), bar);
+      // The chip's visible edge is its inset ring (the last rgba() in box-shadow's inset layer).
+      const ringCss = (chip.boxShadow.match(/rgba?\([^)]*\)\s*0px 0px 0px 1px inset|inset\s+0px 0px 0px 1px\s*rgba?\([^)]*\)/) || [""])[0];
+      const ring = parse((ringCss.match(/rgba?\([^)]*\)/) || [""])[0]);
+      const edge = over(ring, fill);
+      const [hi, lo] = [lum(edge), lum(bar)].sort((a, b) => b - a);
       return (hi + 0.05) / (lo + 0.05);
     });
   }
 
-  test("the selected tab's fill is at least 3:1 against the nav bar", async ({ page }) => {
+  test("the selected tab's edge is at least 3:1 against the nav bar", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await setup(page, "/nearby");
     await page.click("#settingsToggle");
