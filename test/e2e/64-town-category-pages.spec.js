@@ -371,7 +371,9 @@ test.describe("town category pages", () => {
     await openLive(page, PUBS);
     await settleMapIconsAndDraw(page);
     // Mean brightness of the map just outside the town's border and just inside it, read from the canvas where the sheet does not cover it.
-    const brightness = () => page.evaluate(() => {
+    // The outside points are chosen on the first read and re-read at the same places afterwards, so a drag that shifts the camera
+    // cannot bring different (brighter) ground into the sample.
+    const brightness = (fixedOutside) => page.evaluate((fixed) => {
       const town = loadedTownBySlug("loughton");
       const canvas = els.canvas;
       const ctx = canvas.getContext("2d");
@@ -386,23 +388,52 @@ test.describe("town category pages", () => {
         const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
         return (r + g + b) / 3;
       };
-      const [minLon, minLat, maxLon, maxLat] = town.bounds;
+      // The camera frames the listed pubs, not the whole town, so points beyond the town's bounds can be off canvas. Instead push
+      // each border vertex outward from the centre (1.15x, 1.3x, 1.5x); keep the ones that fall outside the border polygon
+      // (ray cast in lon/lat) and still land on the visible map.
+      const insideBorder = (lon, lat) => {
+        let hit = false;
+        for (let i = 0, j = town.border.length - 1; i < town.border.length; j = i++) {
+          const [xi, yi] = town.border[i];
+          const [xj, yj] = town.border[j];
+          if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) hit = !hit;
+        }
+        return hit;
+      };
       const outside = [];
       const inside = [];
-      for (let i = 1; i <= 9; i += 1) {
-        // Points ring the town's bounds, a step beyond them: outside the border whatever its shape.
-        const f = i / 10;
-        for (const [lon, lat] of [[minLon - 0.02 * f, minLat + (maxLat - minLat) * f], [maxLon + 0.02 * f, minLat + (maxLat - minLat) * f]]) {
-          const v = sample(lon, lat);
-          if (v != null) outside.push(v);
+      const points = [];
+      if (fixed) {
+        for (const [lon, lat] of fixed) {
+          outside.push(sample(lon, lat));
         }
+      } else {
+        for (const [lon, lat] of town.border) {
+          for (const k of [1.15, 1.3, 1.5]) {
+            const oLon = town.centre.lon + (lon - town.centre.lon) * k;
+            const oLat = town.centre.lat + (lat - town.centre.lat) * k;
+            if (insideBorder(oLon, oLat)) continue;
+            const v = sample(oLon, oLat);
+            if (v != null) { outside.push(v); points.push([oLon, oLat]); }
+          }
+        }
+      }
+      for (let i = 1; i <= 9; i += 1) {
         const v = sample(town.centre.lon + 0.0004 * (i - 5), town.centre.lat + 0.0003 * (i - 5));
         if (v != null) inside.push(v);
       }
-      const mean = (list) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-      return { outside: mean(outside), inside: mean(inside), outsideCount: outside.length, insideCount: inside.length };
-    });
+      const mean = (list) => { const kept = list.filter((v) => v != null); return kept.reduce((a, b) => a + b, 0) / Math.max(1, kept.length); };
+      return { outside: mean(outside), inside: mean(inside), outsideCount: outside.filter((v) => v != null).length, insideCount: inside.length, points, values: outside };
+    }, fixedOutside);
     const dimmed = await brightness();
+    // Brightness now over the dimmed read's own brightness, both averaged over only the points visible in both reads, so a shifted
+    // camera cannot change which ground is compared. 1 means as dim as at first; above 1 means the dim is gone.
+    const outsideRatio = async () => {
+      const now = (await brightness(dimmed.points)).values;
+      const both = now.map((v, i) => (v != null && dimmed.values[i] != null ? i : -1)).filter((i) => i >= 0);
+      if (both.length < 3) return NaN;
+      return both.reduce((a, i) => a + now[i], 0) / both.reduce((a, i) => a + dimmed.values[i], 0);
+    };
     expect(dimmed.outsideCount).toBeGreaterThan(4);
     expect(dimmed.insideCount).toBeGreaterThan(4);
     // The dim darkens everything outside the border, so the outside reads darker than the town itself.
@@ -414,9 +445,9 @@ test.describe("town category pages", () => {
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     await page.mouse.move(startX + 60, startY + 25, { steps: 8 });
-    await expect.poll(async () => (await brightness()).outside).toBeGreaterThan(dimmed.outside * 1.05);
+    await expect.poll(outsideRatio).toBeGreaterThan(1.05);
     await page.mouse.up();
-    await expect.poll(async () => (await brightness()).outside).toBeLessThan(dimmed.outside * 1.02);
+    await expect.poll(outsideRatio).toBeLessThan(1.02);
   });
 
   test.describe("while towns.json is on its way or cannot be read", () => {
