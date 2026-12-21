@@ -9762,11 +9762,25 @@ test("search results are never dimmed by the active category filters", () => {
   const pub = app.state.landmarks.find((place) => place.id === "pub-1");
 
   app.setOverviewFilters(["cows"]);
-  assert.equal(app.markerOpacityFor("landmark", pub), 0.3, "off Search, a filtered-out category is dimmed as usual");
+  assert.equal(app.markerOpacityFor("landmark", pub), 0, "off Search, a filtered-out category is not drawn at all");
 
   app.state.searchScreenOpen = true;
   assert.equal(app.markerOpacityFor("landmark", pub), 1, "inside Search the same item is full strength");
   assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1);
+});
+
+test("a place the category filter does not match is not on the map: not in the pin set and not drawn", () => {
+  resetSearchData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  addSearchFixtures(app);
+  const pub = app.state.landmarks.find((place) => place.id === "pub-1");
+  const shop = app.state.landmarks.find((place) => place.id === "shop-1");
+
+  app.setOverviewFilters(["pubs"]);
+  const lookup = app.buildNearbyIconLookup();
+  assert.ok(!lookup.landmark.has(shop), "a shop is not in the set clusters count when only pubs are filtered");
+  assert.equal(app.markerOpacityFor("landmark", shop), 0, "and it is not drawn if it ever reaches the draw pass");
+  assert.equal(app.markerOpacityFor("landmark", pub), 1, "a matching pub is drawn solid");
 });
 
 test("with a place selected, other places and cows stay fully drawn instead of vanishing", () => {
@@ -9782,7 +9796,7 @@ test("with a place selected, other places and cows stay fully drawn instead of v
     assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1, "so is a cow");
     app.setOverviewFilters(["cows"]);
     app.state.selected = { type: "landmark", item: selected };
-    assert.ok(Math.abs(app.markerOpacityFor("landmark", other) - 0.3) < 1e-9, "a filtered-out place is still dimmed by the filter alone");
+    assert.equal(app.markerOpacityFor("landmark", other), 0, "a place the filter does not match is not drawn, with or without a selection");
     assert.equal(app.markerOpacityFor("cow", { id: "any-cow" }), 1, "a cow is not dimmed by the filter");
   } finally {
     app.state.selected = null;
