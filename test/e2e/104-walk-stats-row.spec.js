@@ -84,5 +84,25 @@ for (const [label, size] of [["phone 360 wide", [360, 640]], ["phone 393 wide", 
       });
       expectLevelAndContained(await tiles.evaluateAll(measureTiles));
     });
+
+    test(`walk stats row: an hour-long walk (7 stops, 7.4 km, 1 hr 28 min) fits its tiles (${label}, ${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: size[0], height: size[1] });
+      await openWalk(page, theme);
+      const tiles = page.locator(".walk-stats .walk-stat");
+      await expect(tiles).toHaveCount(3);
+      await tiles.evaluateAll((els) => {
+        const hour = { stops: "7 stops", stop: "7 stops", distance: "7.4 km", time: "1 hr 28 min" };
+        for (const el of els) el.querySelector(".walk-stat-text").textContent = hour[el.dataset.walkStat];
+      });
+      expectLevelAndContained(await tiles.evaluateAll(measureTiles));
+      const row = await page.locator(".walk-stats").evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+        right: el.getBoundingClientRect().right,
+        parentRight: el.parentElement.getBoundingClientRect().right,
+      }));
+      expect(row.scrollWidth, "the figures row does not overflow sideways").toBeLessThanOrEqual(row.clientWidth);
+      expect(row.right, "the figures row stays inside its container").toBeLessThanOrEqual(row.parentRight + 0.5);
+    });
   }
 }
