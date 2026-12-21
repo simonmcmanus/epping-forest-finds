@@ -5142,6 +5142,8 @@ body.nearby-missing-open { overflow: hidden; }
   color: var(--tile-name-ink); text-decoration: none; white-space: nowrap;
 }
 .town-crumb-link::after { content: ""; position: absolute; inset: -12px -8px; }
+/* A walk's back pill is quieter still: the muted ink on a faint line, never an accent colour, so it does not outshout the walk title. */
+.town-crumb-quiet .town-crumb-link { color: var(--muted); border-color: var(--line); background: transparent; }
 /* The label is one line; only a name wider than the title column ends in an ellipsis. */
 .town-crumb-link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

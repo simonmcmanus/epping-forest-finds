@@ -1551,6 +1551,8 @@ function fitTownCrumb() {
   const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
   const title = document.getElementById("inspectorTitle");
   if (!crumb || !title) return;
+  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
+  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
   section.dataset.crumb = "inline";
   const chip = crumb.getBoundingClientRect();
   const range = document.createRange();

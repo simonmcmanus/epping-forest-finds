@@ -494,7 +494,7 @@ function walkKickerText(walk, townName) {
 
 /** The "\u2039 Walks" back pill in a walk's header (the same pill a town page uses): a plain link to the Walks list, opened in place by js/nav.js. */
 function walksCrumbMarkup(escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="/walks" aria-label="Back to Walks"><span aria-hidden="true">\u2039 ${escape("Walks")}</span></a></div>`;
+  return `<div class="town-crumb town-crumb-quiet" data-crumb-stacked><a class="town-crumb-link" href="/walks" aria-label="Back to Walks"><span aria-hidden="true">\u2039 ${escape("Walks")}</span></a></div>`;
 }
 
 function walkLabelMarkup(stop, escape) {
