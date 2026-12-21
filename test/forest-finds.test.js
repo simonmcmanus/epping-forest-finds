@@ -5837,6 +5837,15 @@ test("filterKeysFromFindPath never mistakes the /nearby/filter or /nearby/search
   assert.deepEqual(Array.from(app.filterKeysFromFindPath("/nearby/search")), [], "/nearby/search is a screen, not a category");
 });
 
+test("a /walks launch counts as its own arrival, so Nearby's location hold never gates the Walks list", () => {
+  app.location.search = "";
+  app.location.hash = "";
+  for (const pathname of ["/walks", "/walks/golden-hill-trail"]) {
+    app.location.pathname = pathname;
+    assert.equal(app.isLandingPageArrival(), true, `${pathname} shows walks, not the position-sorted Nearby list`);
+  }
+});
+
 test("isLandingPageArrival recognises a /nearby/<slug> path or a first-touch ?show= link, but not the plain Nearby screen", () => {
   app.location.pathname = "/nearby/pubs";
   app.location.search = "";

@@ -1089,7 +1089,10 @@ function isLandingPageArrival() {
   return filterKeysFromFindPath(window.location.pathname).length > 0
     || filterKeysFromQuery(window.location.search).length > 0
     || hasSelectionHash
-    || placePage != null;
+    || placePage != null
+    // The Walks pages list walks, not what is near the reader: boot never holds them for a location answer (location only re-sorts later).
+    || window.location.pathname === WALKS_PAGE_PATH
+    || walkIdFromPath(window.location.pathname) != null;
 }
 
 // Boot never blocks the page: every launch (browser tab, installed PWA, native wrapper, and every
