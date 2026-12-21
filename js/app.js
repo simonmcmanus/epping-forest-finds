@@ -5135,7 +5135,7 @@ function walkCheckpointTreeHtml(cp) {
   const feature = cp && cp.feature;
   if (!feature || feature.type !== "veteran-tree" || feature.recordNumber == null || !Array.isArray(state.trees)) return "";
   const tree = state.trees.find((item) => String(item.recordNumber) === String(feature.recordNumber));
-  return tree ? treeCheckpointDetailsHtml(tree) + (typeof communityTreeCheckHtml === "function" ? communityTreeCheckHtml(tree) : "") : "";
+  return tree ? treeCheckpointDetailsHtml(tree) : "";
 }
 
 // The tree page's own check card (community.js communityCardParts) for a checkpoint that earns a coin: its "Verify this tree" button

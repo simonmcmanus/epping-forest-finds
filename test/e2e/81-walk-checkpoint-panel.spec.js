@@ -145,8 +145,9 @@ test.describe("walk checkpoint panel", () => {
       test.use({ geolocation: metresNorth(4), permissions: ["geolocation"] });
       test("snapshot: walk page, tree checkpoint with Verify card (near)", async ({ page }) => {
         await openCheckpoint(page, "golden-hill-trail", 3);
-        const verify = page.locator(".walk-checkpoint-panel .community-verify").first();
-        await expect(verify).toBeVisible();
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toHaveCount(1);
+        await expect(page.locator('.walk-checkpoint-panel [data-community-target="tree:20828"]')).toHaveCount(1);
+        await expect(page.locator(".walk-checkpoint-panel .community-verify")).toBeVisible();
         await expect(page.locator('.walk-checkpoint-panel [data-action="community-goto-check"]')).toHaveCount(0);
         await settleMapIconsAndDraw(page);
         await expect(page).toHaveScreenshot("walk-checkpoint-tree-verify-near.png");
@@ -158,7 +159,9 @@ test.describe("walk checkpoint panel", () => {
       test("snapshot: walk page, tree checkpoint with Verify card (far, walk within 10m)", async ({ page }) => {
         await openCheckpoint(page, "golden-hill-trail", 3);
         const panel = page.locator(".walk-checkpoint-panel");
-        await expect(panel.locator(".community-verify").first()).toBeVisible();
+        await expect(panel.locator(".community-verify")).toHaveCount(1);
+        await expect(panel.locator("[data-community-target]")).toHaveCount(1);
+        await expect(panel.locator(".community-verify")).toBeVisible();
         await expect(panel).toContainText("Walk within 10m");
         await expect(panel.locator('[data-action="community-goto-check"]')).toHaveCount(0);
         await settleMapIconsAndDraw(page);

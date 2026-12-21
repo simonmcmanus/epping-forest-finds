@@ -29032,6 +29032,33 @@ test("a checkpoint of a register tree offers Verify this tree when the reader is
   assert.equal(phone.walkCheckpointVerifyHtml({ feature: { type: "landmark" } }), "", "a landmark offers no verify");
 });
 
+test("a veteran-tree checkpoint shows exactly one Verify card whose state follows the walker's distance", () => {
+  const { walkCheckpointPanelMarkup } = require("../js/walks.js");
+  const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
+  const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
+  const cp = list.find((item) => item.order === 3);
+  const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+  const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const render = (locate) => {
+    const phone = loadAppForTests();
+    const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
+    phone.state.trees = [tree];
+    phone.state.userLocation = locate(phone, tree);
+    return walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp), verifyHtml: phone.walkCheckpointVerifyHtml(cp) });
+  };
+  const near = render((phone, tree) => makePoint(phone, tree.latitude, tree.longitude));
+  assert.equal((near.match(/data-community-target="tree:/g) || []).length, 1, "one card, not two");
+  assert.equal((near.match(/<button[^>]*class="community-verify[ "]/g) || []).length, 1, "one Verify button");
+  assert.match(near, /<button[^>]*class="community-verify[^"]*"[^>]*data-status="VERIFIED"/);
+  assert.doesNotMatch(near, /data-action="community-goto-check"|community-placeholder/, "no pointer that does nothing");
+  const far = render((phone, tree) => makePoint(phone, tree.latitude + 30 / 111320, tree.longitude));
+  assert.equal((far.match(/data-community-target="tree:/g) || []).length, 1);
+  assert.match(text(far), /Walk within 10m/);
+  const none = render(() => null);
+  assert.equal((none.match(/data-community-target="tree:/g) || []).length, 1);
+  assert.match(text(none), /Walk within 10m|Turn on location/);
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
