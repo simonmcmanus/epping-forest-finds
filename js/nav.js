@@ -2490,7 +2490,7 @@ function cancelNearbyAnchorBarExit(bar) {
 
 // The one-off notice after ?nuke=true could not refresh the app (nuke.html leaves "nuke-refresh-failed"
 // in sessionStorage). It is read once and removed, so a reload never repeats it; it goes after a few
-// seconds or on a tap.
+// seconds, on a tap or on Escape.
 function showRefreshNotice() {
   const notice = els.refreshNotice;
   let failed = false;
@@ -2499,11 +2499,14 @@ function showRefreshNotice() {
     sessionStorage.removeItem("nuke-refresh-failed");
   } catch {}
   if (!notice || !failed) return;
+  const onKey = (event) => { if (event.key === "Escape") dismiss(); };
   const dismiss = () => {
     clearTimeout(notice._dismissTimer);
+    document.removeEventListener("keydown", onKey);
     hideNearbyAnchorBar(notice);
   };
   notice.addEventListener("click", dismiss, { once: true });
+  document.addEventListener("keydown", onKey);
   notice.hidden = false;
   notice._dismissTimer = setTimeout(dismiss, 6000);
 }

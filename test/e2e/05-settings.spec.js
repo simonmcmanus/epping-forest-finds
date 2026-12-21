@@ -1017,10 +1017,23 @@ test.describe("?nuke=true URL parameter", () => {
   });
 
   test("says nothing about the update when the refresh succeeded", async ({ page }) => {
-    await page.goto("/nearby?nuke=true");
-    await expect.poll(() => new URL(page.url()).searchParams.has("nuke")).toBe(false);
-    await expect(page.locator("#settingsToggle")).toBeVisible();
+    await setup(page, "/nearby?nuke=true");
+    // setup() resolves only once boot has finished, which is when the notice would have been shown.
+    expect(new URL(page.url()).searchParams.has("nuke")).toBe(false);
     await expect(page.locator("#refreshNotice")).toBeHidden();
+  });
+
+  test("the app not updated notice can be dismissed with Escape", async ({ page }) => {
+    await page.addInitScript(() => { window.__nukeSyncFails = true; });
+    // A fake clock keeps the six second auto dismiss from hiding the notice before Escape does.
+    await page.clock.install();
+    await page.goto("/nearby?nuke=true");
+    const notice = page.locator("#refreshNotice");
+    await expect(notice).toBeVisible();
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    await expect(notice).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(notice).toBeHidden();
   });
 
   test("snapshot: app not updated notice", async ({ page }) => {
