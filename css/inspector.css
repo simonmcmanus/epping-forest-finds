@@ -5909,3 +5909,7 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .panel-header > .inspector-title-emoji :is(.town-sheet-icon, .inspector-title-link) { width: 100%; height: 100%; display: grid; place-items: center; }
 /* Header artwork always owns the shared 84px slot. Contain keeps transparent or unusually proportioned artwork from
    changing the title's position or making one panel feel visually heavier than another. */
+
+/* The one coin convention (walkCoinStateMarkup): a coin with a tick is earned, a plain coin is pending. */
+.walk-coin-state { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; align-self: center; }
+.walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
