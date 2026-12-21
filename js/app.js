@@ -1390,6 +1390,7 @@ const LOCATION_FAST_SNAP_METRES = 150;
 // How close counts as arrived, in projected units -- comfortably sub-metre, so the ease
 // lands on the fix rather than crawling at it forever.
 const LOCATION_GLIDE_EPSILON = 1e-7;
+const REFIT_UNCHANGED_CENTRE_EPSILON_PX = 1; // css px: a refit whose centre lands within this of where it is does not glide.
 // Close enough to the fix for the Nearby list's distances and arrows to be drawn for it: about two metres, reached
 // in a few seconds instead of the eight or so the ease needs to land to a centimetre. The list is refreshed once then.
 const LOCATION_GLIDE_LIST_SETTLE = 2e-5;
@@ -2042,10 +2043,12 @@ function applyBoundsToViewport(bounds, options = {}) {
   const targetTx = focusRect.x + (viewportWidth - rangeX * targetScale) / 2 - bounds.minX * targetScale;
   const targetTy = focusRect.y + (viewportHeight - rangeY * targetScale) / 2 - bounds.minY * targetScale;
 
-  // A refit of a view that is already framed (the routing graph finishing) has nothing to zoom: leave the
-  // camera alone rather than glide a few pixels at the same scale.
+  // A refit of a view that is already framed (the routing graph finishing) has nothing to move: leave the
+  // camera alone rather than glide a few pixels at the same scale. A real centre move still glides.
   if (options.animate && options.skipIfScaleUnchanged
-    && state.viewport.scale > 0 && Math.abs(Math.log(targetScale / state.viewport.scale)) < 0.001) return;
+    && state.viewport.scale > 0 && Math.abs(Math.log(targetScale / state.viewport.scale)) < 0.001
+    && Math.abs(targetTx - state.viewport.tx) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()
+    && Math.abs(targetTy - state.viewport.ty) < REFIT_UNCHANGED_CENTRE_EPSILON_PX * pixelRatio()) return;
 
   if (options.animate) {
     moveCamera(

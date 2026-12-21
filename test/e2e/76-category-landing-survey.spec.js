@@ -486,4 +486,33 @@ test.describe("Refit after the routing graph is ready", () => {
     const moves = await cameraMoves(page);
     expect(moves.filter((m) => m.kind === "tween" && Math.abs(Math.log(m.toScale / m.fromScale)) < 0.001), "no tween at an unchanged scale").toEqual([]);
   });
+
+  test("a refit at the scale the camera already has still glides when the centre has to move", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openLanding(page, "/nearby/pubs/");
+    await page.waitForFunction(() => state.userLocation && !state.userLocation.isDefault);
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
+    await waitForUiToSettle(page);
+    // Settle the camera on the fit first, so the next refit lands on the scale it already has.
+    await page.evaluate(() => ensureUserAndSelectionVisible({ animate: false, force: true }));
+    await waitForUiToSettle(page);
+    await startCameraTrace(page);
+    // Move the framing sideways without touching the zoom, so the selection and the user fall off the edge.
+    await page.evaluate(() => {
+      window.__cameraTrace = [];
+      state.viewport.tx += visibleCanvasRect().width;
+      refitSelectionAfterRoutingGraphReady();
+    });
+    await waitForUiToSettle(page);
+    const moves = await cameraMoves(page);
+    expect(moves.filter((m) => m.kind === "tween" && Math.abs(Math.log(m.toScale / m.fromScale)) < 0.001).length, "a tween runs although the scale is unchanged").toBeGreaterThan(0);
+    const inView = await page.evaluate(() => {
+      const rect = visibleCanvasRect();
+      const screen = worldToScreen(selectedCompassTarget().point);
+      return screen.x >= rect.x && screen.x <= rect.x + rect.width && screen.y >= rect.y && screen.y <= rect.y + rect.height;
+    });
+    expect(inView, "the selection is back in view").toBe(true);
+  });
 });
