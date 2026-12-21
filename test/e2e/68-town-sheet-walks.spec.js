@@ -562,7 +562,7 @@ test.describe("town sheet and walks", () => {
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's page ends with a standard place tile for each place it goes through (${size.name})`, async ({ page }) => {
+    test(`a walk's page shows a standard place tile for each place it goes through, ahead of the other walks (${size.name})`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await open(page, "/walks/turpins-trail");
       const row = page.locator(".walk-detail .walk-places");
@@ -578,10 +578,10 @@ test.describe("town sheet and walks", () => {
       }
       const bottom = await page.evaluate(() => {
         const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();
-        const article = document.querySelector(".walk-detail").getBoundingClientRect();
-        return { gap: article.bottom - row.bottom, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
+        const next = document.querySelector(".walk-detail .walk-other-walks, .walk-detail .list-cta").getBoundingClientRect();
+        return { gap: next.top - row.bottom, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
       });
-      expect(bottom.gap, "the tiles are the last thing on the page").toBeLessThanOrEqual(24);
+      expect(bottom.gap, "the tiles sit directly above the other walks at the foot of the page").toBeLessThanOrEqual(24);
       expect(bottom.fits, "no sideways overflow").toBe(true);
     });
   }
