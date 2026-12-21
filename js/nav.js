@@ -1888,6 +1888,8 @@ function setupSearchAndNavHandlers() {
       openSearchResult(searchResult.dataset.searchType, searchResult.dataset.searchKey);
       return;
     }
+    if (event.target.closest("[data-action='locating-retry']")) { retryNearbyLocation(); return; }
+    if (event.target.closest("[data-action='locating-skip']")) { continueWithoutLocation(); return; }
     const shareBtn = event.target.closest("[data-action='share-location']");
     if (shareBtn) { shareCurrentLocation(); return; }
     const walkRadiusBtn = event.target.closest("[data-action='walk-radius']");
