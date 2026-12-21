@@ -671,8 +671,9 @@ function checkpointCoinsEarned(checkpoints, reachedIds, walkId, legacyIds = []) 
 }
 
 /** How many coins a walk's checkpoints can pay in all (the most checkpointCoinsEarned can count): the tile and the stage page both show this one number. */
-function walkCheckpointCoinTotal(checkpoints) {
-  return Array.isArray(checkpoints) ? checkpoints.reduce((sum, cp) => sum + checkpointPoints(cp), 0) : 0;
+function walkCheckpointCoinTotal(checkpoints, walkId = "", legacyIds = []) {
+  // A checkpoint reached under the old rule counts at least its old value, so coins earned never exceed the total.
+  return Array.isArray(checkpoints) ? checkpoints.reduce((sum, cp) => sum + Math.max(checkpointPoints(cp), (legacyIds || []).includes(walkId + "#" + cp.order) ? checkpointLegacyPoints(cp) : 0), 0) : 0;
 }
 
 // The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.

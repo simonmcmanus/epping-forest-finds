@@ -321,7 +321,7 @@ test("a walker who reached a tree under the old rule keeps that coin, and a newl
   // Stored before the change: tree 1 reached, paid 1 coin then.
   writeWalkCheckpoints({ "oak-trail": ["oak-trail#1"] }, storage);
   const earned = () => {
-    const legacy = walkCheckpoints.readLegacyCheckpoints ? walkCheckpoints.readLegacyCheckpoints(storage)["oak-trail"] || [] : [];
+    const legacy = walkCheckpoints.readLegacyCheckpoints(storage)["oak-trail"] || [];
     return walkModule.checkpointCoinsEarned(list, readWalkCheckpoints(storage)["oak-trail"] || [], "oak-trail", legacy);
   };
   assert.equal(earned(), 1, "the earlier reach keeps its old value");
@@ -335,4 +335,37 @@ test("a walker who reached a tree under the old rule keeps that coin, and a newl
   resetWalkCheckpoints("oak-trail", storage);
   tickWalkCheckpoints("oak-trail", { lat: 51.6, lon: 0 }, all, storage);
   assert.equal(earned(), 10);
+});
+
+test("a walker's coins earned never exceed the walk total when a legacy-reached tree has lost its points", () => {
+  const walkModule = require("../js/walks.js");
+  const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const tree = (order, points) => ({ walk: "oak-trail", order, feature: { type: "veteran-tree", name: "Oak", recordNumber: 100 + order, ...(points ? { points } : {}) } });
+  const list = [tree(1), tree(2, 10)];
+  const legacyIds = ["oak-trail#1"];
+  const total = walkModule.walkCheckpointCoinTotal(list, "oak-trail", legacyIds);
+  const earned = walkModule.checkpointCoinsEarned(list, ["oak-trail#1", "oak-trail#2"], "oak-trail", legacyIds);
+  assert.equal(earned, 11);
+  assert.ok(earned <= total, "earned " + earned + " <= total " + total);
+  assert.equal(walkModule.walkCheckpointCoinTotal(list, "oak-trail", []), 10, "without a legacy reach the pointless tree adds nothing");
+  const walk = { id: "oak-trail", name: "W", stops: [{ name: "A" }] };
+  const only = [tree(1)];
+  const html = walkModule.walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [], checkpointsLoaded: true, checkpointCoinTotal: walkModule.walkCheckpointCoinTotal(only, "oak-trail", legacyIds), checkpointCoinsEarned: 1 }, String);
+  assert.doesNotMatch(text(html), /no points to earn/);
+  assert.match(text(html), /1 coin earned/);
+});
+
+test("a first read before any new tick freezes the old reaches, so a later reach is not legacy", () => {
+  const storage = memoryStorage();
+  const all = { checkpoints: [{ walk: "w", order: 1, lat: 51.6, lon: 0 }, { walk: "w", order: 2, lat: 51.7, lon: 0 }] };
+  writeWalkCheckpoints({ w: ["w#1"] }, storage);
+  assert.deepEqual(require("../js/walk-checkpoints.js").readLegacyCheckpoints(storage), { w: ["w#1"] });
+  tickWalkCheckpoints("w", { lat: 51.7, lon: 0 }, all, storage);
+  assert.deepEqual(require("../js/walk-checkpoints.js").readLegacyCheckpoints(storage), { w: ["w#1"] }, "w#2 is a new reach");
+});
+
+test("Start again on a walk with nothing stored writes no legacy ledger", () => {
+  const storage = memoryStorage();
+  assert.equal(resetWalkCheckpoints("w", storage), false);
+  assert.equal(storage.getItem("ff-walk-checkpoints-legacy-v1"), null);
 });

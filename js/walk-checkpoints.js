@@ -103,6 +103,8 @@ function readLegacyCheckpoints(storage) {
 
 /** Forgets one walk's reached checkpoints ("Start again"). Other walks are untouched. */
 function resetWalkCheckpoints(walkId, storage) {
+  const all = readWalkCheckpoints(storage);
+  if (!(walkId in all)) return false;
   const legacy = readLegacyCheckpoints(storage);
   if (walkId in legacy) {
     delete legacy[walkId];
@@ -110,8 +112,6 @@ function resetWalkCheckpoints(walkId, storage) {
       walkCheckpointsStorage(storage).setItem(LEGACY_CHECKPOINTS_KEY, JSON.stringify(legacy));
     } catch {}
   }
-  const all = readWalkCheckpoints(storage);
-  if (!(walkId in all)) return false;
   delete all[walkId];
   return writeWalkCheckpoints(all, storage);
 }

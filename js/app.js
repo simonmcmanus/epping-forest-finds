@@ -5138,7 +5138,7 @@ function walkCheckpointCoinsNow(walk) {
 // The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
 function walkCheckpointCoinTotalFor(walk) {
   ensureWalkCheckpointsLoaded();
-  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
+  return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData), walk.id, readLegacyCheckpoints()[walk.id] || []) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
   if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
