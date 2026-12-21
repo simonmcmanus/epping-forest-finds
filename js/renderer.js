@@ -6778,12 +6778,14 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
     // no-location state colliding on one constant "none".
     return `none|${state.overviewFilters.join(",")}`;
   }
+  // The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
+  const townKey = typeof townCategoryScope === "function" && townCategoryScope() ? townCategoryScope().town.slug : "";
   // The radius is part of the key on every screen now, Filters/Settings/Report included: their
   // highlighted set is the in-radius one, so a ring resized from any of them has to invalidate
   // this. The old filter-screen key named neither the radius nor the active filters, which is
   // exactly why resizing the ring from those screens left the same pins on the map.
   const scope = reachesPastRing ? "reach" : "ring";
-  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${state.cowLastUpdatedAt}`;
+  return `${scope}|${panReachKey()}|${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${walkingRadiusOff()}|${townKey}|${state.cowLastUpdatedAt}`;
 }
 
 // Mirrors overviewItemsDatasetsUnchanged in index.html: a key built from primitives alone
