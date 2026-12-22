@@ -3318,3 +3318,29 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits-only-open.png", { fullPage: false });
   });
 });
+
+// The card, its stack photos and its enlarge button are dressed in the app's shared shadow and surface tokens, so a
+// palette change carries through to them in either theme.
+for (const theme of ["light", "dark"]) {
+  test(`the How to identify card casts the app's shared shadows in ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide).toBeVisible();
+    const looks = await guide.evaluate((card) => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      const resolve = (prop, value) => { probe.style.cssText = `${prop}: ${value}`; return getComputedStyle(probe).getPropertyValue(prop); };
+      const shared = { shadow: resolve("box-shadow", "var(--tile-hover-shadow)"), surface: resolve("background-color", "var(--surface)") };
+      probe.remove();
+      return {
+        shared,
+        card: getComputedStyle(card).boxShadow,
+        photo: getComputedStyle(card.querySelector(".tree-guide-stack-photo")).boxShadow,
+        enlarge: getComputedStyle(card.querySelector(".tree-guide-enlarge")).backgroundColor,
+      };
+    });
+    expect(looks.card).toBe(looks.shared.shadow);
+    expect(looks.photo).toBe(looks.shared.shadow);
+    expect(looks.enlarge).toBe(looks.shared.surface);
+  });
+}

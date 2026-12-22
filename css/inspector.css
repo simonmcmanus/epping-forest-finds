@@ -4045,10 +4045,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   /* How to identify tokens: dark retunes them (see the dark block at the end of this file); the light values are the long-standing look. */
   --tree-guide-frame: var(--surface); /* the photo frame of the stack photos, which the thumbnails wear in flight */
   --tree-guide-photo-rule: var(--line); /* the border round the row thumbnails and the viewer photo (the same as --tree-rule in light) */
-  --tree-guide-card-shadow: 0 3px 12px rgba(27, 65, 43, 0.14);
+  --tree-guide-card-shadow: var(--tile-hover-shadow);
   --tree-guide-on-fill: #fff; /* text on --tree-guide-fill: white in both themes */
-  --tree-guide-photo-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
-  --tree-guide-lift-shadow: 0 14px 26px rgba(27, 65, 43, 0.3);
+  --tree-guide-photo-shadow: var(--tile-hover-shadow);
+  --tree-guide-lift-shadow: var(--shadow);
   --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
 }
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: var(--tree-guide-card-shadow); overflow: hidden; }
@@ -4190,7 +4190,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-row-btn[hidden] { display: none; }
 .tree-guide-row-btn:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .tree-guide-row-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
-.tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); color: var(--forest-deep); }
+.tree-guide-enlarge { position: absolute; right: 4px; bottom: 4px; box-sizing: content-box; padding: 3px; border-radius: 50%; background: var(--surface); color: var(--forest-deep); }
 /* The form note, set apart from the Latin name above it (so that does not read as its heading), with the Heritage Trust page that explains it
    as a quiet text link on its own row under it (only drawn with a pollard, coppard or coppice). The row is 44px tall to touch and no wider
    than its words, so its tap area never reaches the note above or the Credits summary below, and its text sits in the note's own size
@@ -5035,15 +5035,12 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .tree-measurements dd small { color: var(--muted); }
 :root[data-theme="dark"] .tree-detail .community-check { background: var(--surface); }
 /* How to identify in dark: the frame of the stack photos (and of the thumbnails in flight, which copy it) and the rules round the row thumbnails and
-   the viewer photo are deliberately white, so the photos keep their white print frame on the dark card. The shadows are black, and the pill and
+   the viewer photo are deliberately white, so the photos keep their white print frame on the dark card. The shadows follow the shared tokens, and the pill and
    the viewer's Close take a mid green that holds white text at 4.5:1 and the card at 3:1. Text and links use the light green (#8fd1a5, 9:1 on
    the card); every surface (card, rows, viewer, buttons) follows --surface. */
 :root[data-theme="dark"] {
   --tree-guide-frame: #fff;
   --tree-guide-photo-rule: #fff;
-  --tree-guide-card-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
-  --tree-guide-photo-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
-  --tree-guide-lift-shadow: 0 14px 26px rgba(0, 0, 0, 0.6);
   --tree-guide-fill: #2f8558;
 }
 :root[data-theme="dark"] :is(.tree-guide-label, .tree-guide-part, .tree-guide-viewer-title, .tree-guide-link-find .tree-guide-link-icon, .tree-guide-form-link, .search-species-clear) { color: #8fd1a5; }
@@ -5090,7 +5087,6 @@ body.nearby-missing-open { overflow: hidden; }
 /* Dark counterparts for the newer light-only rules: the tree guide thumbnail glyph (the rest of the guide is themed in the block above), the category rail chip outline and the
    Nearby skeleton chevron. --forest-deep is a text green in light; in dark it is a light green, so its filled uses take a dark fill. */
 :root[data-theme="dark"] { --forest-deep: #8fd1a5; --chip-outline: #7f8a95; --chip-outline-hover: #aab4be; --rail-on-bg: #1f3a2b; }
-:root[data-theme="dark"] .tree-guide-enlarge { background: rgba(28, 32, 37, 0.92); }
 :root[data-theme="dark"] .nearby-skel-chevron { background: var(--surface-tint); }
 :root[data-theme="dark"] .rail-ico-n { color: #0f1613; } /* white on the pale-blue dark --tree badge is ~2:1 */
 :root[data-theme="dark"] .rail-chip-tick { stroke: #0f1613; } /* white on the dark theme's light --verified-green disc is ~2.4:1 */

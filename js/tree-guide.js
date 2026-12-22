@@ -532,8 +532,8 @@ function treeGuideToggleAnimated(card) {
         from: `translate(${dx}px, ${dy}px) rotate(${tilt}deg) scale(${scale})`, to: "translate(0px, 0px) rotate(0deg) scale(1)" });
     }
   }
-  // The lifted shadow is a token so dark can use black; the resting and starting shadows are read from the photo and the thumbnail themselves.
-  const liftShadow = getComputedStyle(card).getPropertyValue("--tree-guide-lift-shadow").trim() || "0 14px 26px rgba(27, 65, 43, 0.3)";
+  // The lifted shadow is a shared token, so it follows the theme; the resting and starting shadows are read from the photo and the thumbnail themselves.
+  const liftShadow = getComputedStyle(card).getPropertyValue("--tree-guide-lift-shadow").trim() || "none";
   const anims = [];
   let longest = null;
   let longestEnd = -1;
