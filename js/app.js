@@ -5750,6 +5750,8 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   renderWalkScreen();
   updateCompassOverlay();
   syncHashFromSelection();
+  // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
+  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -5775,7 +5777,8 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
   delete screen.navTarget;
-  clearWalkBanner();
+  // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
+  if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();

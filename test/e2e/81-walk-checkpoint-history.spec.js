@@ -26,7 +26,8 @@ const pathAndHash = (page) => page.evaluate(() => `${location.pathname}${locatio
 test.describe("walk checkpoint history", () => {
   test("Nearby > Walks > a walk > a tree: Back returns to the walk, Forward to the tree, reload reopens it", async ({ page }) => {
     await openApp(page, "/nearby");
-    await page.evaluate(() => openWalksPage());
+    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/walks$/);
     await waitForUiToSettle(page);
     await page.locator("#inspectorBody .walk-card", { hasText: "Save the forest" }).first().click();
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
@@ -42,6 +43,7 @@ test.describe("walk checkpoint history", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
     await expect(page.locator(".walk-checkpoint-panel")).toHaveCount(0);
     await expect(page.locator(".walk-stops-section .walk-stop-row")).toHaveCount(5);
+    await expect(page.locator(".walk-detail")).toBeVisible();
 
     await page.goForward();
     await waitForUiToSettle(page);
@@ -61,6 +63,13 @@ test.describe("walk checkpoint history", () => {
     await waitForUiToSettle(page);
     expect(await pathAndHash(page)).toBe(withTree);
     await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+
+    // Back past the tree and the walk reaches the Walks list.
+    await page.goBack();
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks$/);
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
   });
 
   test("the numbered tree pin on the map and the next arrow write the checkpoint hash", async ({ page }) => {
@@ -121,6 +130,41 @@ test.describe("walk checkpoint history", () => {
 
   test("a stale tree number in the link is the walk itself", async ({ page }) => {
     await openApp(page, "/walks/golden-hill-trail#checkpoint-999");
+    await expect(page.locator(".walk-detail")).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/walks\/golden-hill-trail$/);
+  });
+
+  test("a trail walk's tree: Forward adds no extra history entry", async ({ page }) => {
+    await openApp(page, "/walks/golden-hill-trail");
+    await page.waitForFunction(() => walkCheckpointsData);
+    await waitForUiToSettle(page);
+    await page.locator('[data-walk-checkpoint="4"]').first().click();
+    await expect(page).toHaveURL(/\/walks\/golden-hill-trail#checkpoint-4$/);
+    const length = await page.evaluate(() => history.length);
+    await page.goBack();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/golden-hill-trail$/);
+    await expect(page.locator(".walk-detail")).toBeVisible();
+    await page.goForward();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/golden-hill-trail#checkpoint-4$/);
+    await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+    expect(await page.evaluate(() => history.length)).toBe(length);
+  });
+
+  test("Back or Forward onto a tree the walk lacks drops the stale hash from the address bar", async ({ page }) => {
+    await openApp(page, "/walks");
+    await page.waitForFunction(() => walkCheckpointsData);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+    // A history entry with a tree number the walk does not have, reached by Back from the Walks list (not a fresh load).
+    await page.evaluate(() => {
+      history.pushState(history.state, "", "/walks/golden-hill-trail#checkpoint-999");
+      history.pushState(history.state, "", "/walks");
+    });
+    await page.goBack();
+    await waitForUiToSettle(page);
     await expect(page.locator(".walk-detail")).toBeVisible();
     await expect(page.locator(".walk-checkpoint-panel")).toHaveCount(0);
     await expect(page).toHaveURL(/\/walks\/golden-hill-trail$/);
