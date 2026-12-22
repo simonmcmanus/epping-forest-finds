@@ -2601,18 +2601,24 @@ function applyScreenTransition(direction, onDone) {
   ghost.inert = true;
   // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
   const progress = ".walk-stop-panel .walk-segments-row, .walk-stop-panel > .walk-segments";
+  // Moving between the views of one walk (the walk, a stop, a tree, the finish card) keeps the header the same way: only the body slides.
+  const walkView = ".walk-detail, .walk-stop-panel, .walk-complete";
+  const sameWalkView = Boolean(screen.querySelector(walkView) && ghost.querySelector(walkView)
+    && _transitionSnapshotTitle && _transitionSnapshotTitle === (els.inspectorTitle ? els.inspectorTitle.textContent : ""));
+  const slideBody = sameWalkView && !(screen.querySelector(progress) && ghost.querySelector(progress));
   const slideTarget = screen.querySelector(progress) && ghost.querySelector(progress)
-    ? screen.querySelector(".walk-stop-body") : null;
+    ? screen.querySelector(".walk-stop-body") : (slideBody ? screen.querySelector(".inspector-body") : null);
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
   // The header (title, kicker, icon, back) and the progress row stay as they are too: neither is drawn on the outgoing copy, so
   // nothing of them ghosts or drifts while the body slides (the copy keeps their space so the body stays where it was).
   if (slideTarget) {
-    ghost.querySelector(progress).style.visibility = "hidden";
+    const ghostProgress = ghost.querySelector(progress);
+    if (ghostProgress) ghostProgress.style.visibility = "hidden";
     ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
     // The outgoing copy's body wrapper has the panel fill: left on, it paints over the kept bars, which then vanish until the slide ends.
-    ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
+    if (!slideBody) ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
   }
 
   // Lock height so the panel doesn't jump as content height changes
@@ -2628,7 +2634,7 @@ function applyScreenTransition(direction, onDone) {
   const incoming = slideTarget || screen;
   incoming.style.willChange = "transform, opacity";
 
-  const ghostSlide = slideTarget ? ghost.querySelector(".walk-stop-body") : ghost;
+  const ghostSlide = slideTarget ? (slideBody ? ghost.querySelector(".inspector-body") : ghost.querySelector(".walk-stop-body")) : ghost;
   ghostSlide.animate([
     { transform: "translateX(0)",   opacity: 1 },
     { transform: `translateX(${outX})`, opacity: 0 },
