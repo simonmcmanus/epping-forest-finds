@@ -5,27 +5,27 @@
     "motion": 4
   },
   "filter.css": {
-    "colour": 1,
+    "colour": 0,
     "spacing": 2,
     "motion": 0
   },
   "inspector.css": {
-    "colour": 449,
+    "colour": 303,
     "spacing": 331,
     "motion": 184
   },
   "loading.css": {
-    "colour": 11,
+    "colour": 10,
     "spacing": 17,
     "motion": 8
   },
   "map-ui.css": {
-    "colour": 13,
+    "colour": 12,
     "spacing": 13,
     "motion": 9
   },
   "onboarding.css": {
-    "colour": 29,
+    "colour": 27,
     "spacing": 40,
     "motion": 37
   },

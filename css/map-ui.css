@@ -638,7 +638,7 @@ a.nearest-item {
 
 .walk-back-button:active {
   transform: scale(0.97);
-  box-shadow: 0 1px 4px rgba(20, 36, 28, 0.25);
+  box-shadow: var(--press-shadow);
 }
 
 .walk-back-button:focus-visible {

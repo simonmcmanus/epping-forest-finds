@@ -426,7 +426,7 @@
   /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
   border: 1px solid var(--verified-green);
   background: var(--verified-green);
-  color: #fff;
+  color: var(--on-fill);
   font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
@@ -744,7 +744,7 @@
   align-items: center;
   gap: 8px 12px;
   padding: 10px 12px;
-  background: var(--surface-warning, #fff1cf);
+  background: var(--surface-warning);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 14px;

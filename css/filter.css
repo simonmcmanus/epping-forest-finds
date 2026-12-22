@@ -61,9 +61,8 @@
   height: 10px;
   border-radius: 50%;
   background: currentColor;
-  border: 2px solid #fff;
+  border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px currentColor;
 }
 
 /* Dark theme (tokens in css/base.css). */
-:root[data-theme="dark"] .legend .dot { border-color: var(--surface); }

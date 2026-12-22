@@ -346,7 +346,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 .loading-step.done    .step-icon::after   { content: ""; position: absolute; inset: -2px; background: url('../data/icons/tick.png') center / contain no-repeat; }
 .loading-step.done    .step-icon          { background: transparent; border-color: transparent; }
 .loading-step.error   .step-icon::after   { content: "!"; font-size: calc(0.85rem * var(--icon-scale)); }
-.loading-step.error   .step-icon          { background: var(--selected); border-color: var(--selected); color: #fff; }
+.loading-step.error   .step-icon          { background: var(--selected); border-color: var(--selected); color: var(--on-fill); }
 
 .step-count {
   font-size: 0.85rem;

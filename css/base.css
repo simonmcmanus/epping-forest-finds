@@ -129,6 +129,29 @@
   --tile-press-scale: 0.985;
   /* The quieter pressed fill of a beyond-radius row, which is grey, so it must stay quieter than --tile-press-bg. */
   --tile-press-bg-quiet: #e8efea;
+  /* Text and glyphs on a solid fill (--tree-fill, --selected...): white in both themes. */
+  --on-fill: #fff;
+  /* Forest-tinted card roles (they follow --forest-rgb, so dark retunes them for free). */
+  --tint-disc: rgba(var(--forest-rgb), 0.1);
+  --tint-hairline: rgba(var(--forest-rgb), 0.18);
+  --tint-border: rgba(var(--forest-rgb), 0.25);
+  --disc-idle: #eef1ec; /* an empty or zero-state disc (points, week dots, badge medals) */
+  --card-hover-bg: #f7faf7;
+  --action-hover-bg: #e8f1ea;
+  --disabled-bg: #f5f5f5; /* a dashed, unavailable choice */
+  --disabled-line: #8a8e94;
+  --chip-ink: #1a5236; /* green text on a forest-tinted pill */
+  --button-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
+  --press-shadow: 0 1px 4px rgba(20, 36, 28, 0.25);
+  --amber-line: #d9a21b; /* amber outline for "questioned" and coin marks */
+  --moved-line: #7a5208; /* the reported-spot figure's line */
+  --error-ink: #8a2c0d;
+  --recover-ink: #2f6b3a;
+  /* Walk route drawings. The cards pick the -dark values in dark mode; thumbnails stay on the light map. */
+  --walk-map-bg: #e6efe0;
+  --walk-route: #1f5f8b;
+  --walk-route-dark: #6fb4e6;
+  --walk-route-casing-dark: #10161c;
   --buffer: #55a7a0;
   --tree: #2e3a46;
   /* --tree as a text/outline colour versus as a button fill: one value in light, two in dark. */
@@ -230,6 +253,15 @@
   --ok-bg: #1f3a2b;
   --ok-ink: #8fd1a5;
   --warn-ink: #f0c85a;
+  --disc-idle: var(--surface-tint);
+  --card-hover-bg: var(--surface-tint);
+  --action-hover-bg: var(--surface-tint);
+  --disabled-bg: var(--surface-soft);
+  --chip-ink: #9fd3b3;
+  --button-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+  --moved-line: #e0b44a;
+  --error-ink: var(--status-error);
+  --recover-ink: #8fd1a5;
   --c-reward-ink: #f0c85a;
   --c-reward-tint: #3d3314;
   --c-hairline: 1px solid rgba(255, 255, 255, 0.1);
