@@ -21,6 +21,27 @@ async function listed(page) {
   return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
 }
 
+// High Beach has shops in the data (#1381), so the empty-state checks drop the food places inside its border from the
+// source file. What is left is the empty state under test, not the data.
+function insideBorder([lon, lat], border) {
+  let inside = false;
+  for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
+    const [xi, yi] = border[i];
+    const [xj, yj] = border[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+async function emptyHighBeachShops(page) {
+  const town = require("../../data/towns.json").towns.find((t) => t.slug === "high-beach");
+  await page.route("**/data/local-landmarks-food.geojson*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.features = data.features.filter((feature) => !insideBorder(feature.geometry.coordinates, town.border));
+    await route.fulfill({ response, json: data });
+  });
+}
+
 async function setup(page, { located = false, at = LOUGHTON_CENTRE } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -320,6 +341,7 @@ test.describe("town category pages", () => {
   });
 
   test("a town with nothing in the category says so and links back to the town page", async ({ page }) => {
+    await emptyHighBeachShops(page);
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
@@ -455,6 +477,7 @@ test.describe("town category pages", () => {
       let release;
       const gate = new Promise((resolve) => { release = resolve; });
       await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
+      await emptyHighBeachShops(page);
       await openEarly(page, "/places/high-beach/shops/");
       await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
       await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
