@@ -256,29 +256,32 @@ test.describe("Settings screen", () => {
   test("a single update banner appears once an update is ready and one tap restarts", async ({ page }) => {
     await expect(page.locator("#updateBanner")).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.evaluate(() => {
-      window.__updateBannerTransitionRuns = 0;
-      _markDataUpdateAvailable();
-      document.getElementById("updateBanner").addEventListener("transitionrun", () => {
-        window.__updateBannerTransitionRuns += 1;
-      });
-    });
+    await page.evaluate(() => { _markDataUpdateAvailable(); });
     await expect(page.locator("#updateBanner")).toBeVisible();
     await expect(page.locator("#updateBanner")).toHaveClass(/is-visible/);
-    // Wait for the entrance to have settled rather than for its transitionrun event. The worker's own
-    // DATA_UPDATED can show the banner first, so the entrance may already have run before the listener
-    // above was attached and the event would never arrive.
+    // The exit only animates from a settled entrance.
     await expect.poll(() => page.evaluate(() => {
       const banner = document.getElementById("updateBanner");
       return banner.getAnimations({ subtree: true }).length === 0 && getComputedStyle(banner).opacity === "1";
     })).toBe(true);
     await expect(page.locator("#updateBanner")).toContainText("New map data");
-    const entranceTransitionRuns = await page.evaluate(() => window.__updateBannerTransitionRuns);
-    await page.evaluate(() => { window.__reloadMarker = true; });
+    // The restart reloads the page moments after the tap, taking the banner with it. So the page
+    // records the exit as it starts, in storage that outlives the reload.
+    await page.evaluate(() => {
+      window.__reloadMarker = true;
+      const banner = document.getElementById("updateBanner");
+      const observer = new MutationObserver(() => {
+        if (!banner.classList.contains("is-exiting")) return;
+        observer.disconnect();
+        const exiting = banner.getAnimations().map((animation) => animation.transitionProperty).sort();
+        sessionStorage.setItem("test-update-banner-exit", JSON.stringify(exiting));
+      });
+      observer.observe(banner, { attributeFilter: ["class"] });
+    });
     await page.click("#updateBannerButton");
-    await expect(page.locator("#updateBanner")).toHaveClass(/is-exiting/);
-    await page.waitForFunction((count) => window.__updateBannerTransitionRuns > count, entranceTransitionRuns);
     await page.waitForFunction(() => !window.__reloadMarker);
+    const exitTransitions = await page.evaluate(() => JSON.parse(sessionStorage.getItem("test-update-banner-exit")));
+    expect(exitTransitions).toEqual(expect.arrayContaining(["opacity", "transform"]));
   });
 
   test("a failed restart restores the banner, focus, and retry state", async ({ page }) => {
