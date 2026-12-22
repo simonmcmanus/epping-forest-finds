@@ -595,7 +595,7 @@ function trailWalkBodyMarkup(walk, escape) {
 
 /**
  * The licence credit (for example "Route from OpenStreetMap, ODbL ... \u00a9 OpenStreetMap contributors") and the shared Sources block
- * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with stops of its own.
+ * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with no `attribution`; a curated walk with one shows the same note.
  */
 function trailCreditMarkup(walk, escape) {
   if (!walk.routeKind) {
