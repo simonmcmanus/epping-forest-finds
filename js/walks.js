@@ -575,7 +575,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
   return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
-    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="async">` +
+    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
     `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
     `<span class="walk-stop-ground" aria-hidden="true"></span>` +
     (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
