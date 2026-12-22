@@ -37,7 +37,7 @@ test("a closed-place report is accepted into the ledger and a repeat of the same
   assert.strictEqual(first.statusCode, 200);
   assert.strictEqual(store.data.get("reports/place-report-0001").target, "place:id:node/42");
   const again = await post(closed("place-report-0001", "device-aaaa01_padpadpadpadpadpadpadpad"));
-  assert.deepStrictEqual(JSON.parse(again.body), { ok: true, duplicate: true });
+  assert.deepStrictEqual(JSON.parse(again.body), { ok: true, duplicate: true, ts: store.data.get("reports/place-report-0001").ts });
   assert.strictEqual([...store.data.keys()].filter((k) => k.startsWith("reports/")).length, 1);
 });
 

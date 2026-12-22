@@ -1122,7 +1122,9 @@ test("with reduced motion losing the heading snaps the arrows and the radar cone
   const lost = frames.filter((f) => f.live == null);
   expect(lost.length).toBeGreaterThan(0);
   const paintedAfterLoss = lost.filter((f, i) => !(i === 0 && f.cone && f.cone.live != null));
-  expect(new Set(lost.filter((f) => f.list != null).map((f) => Math.round(f.list))).size, "the list arrow is only ever north-up").toBe(1);
+  // The failure message carries every frame's list-arrow value (V live, L lost), so a CI failure shows where the arrow was.
+  const listValues = JSON.stringify(frames.map((f) => [f.live == null ? "L" : "V", f.list == null ? null : Math.round(f.list)]));
+  expect(new Set(lost.filter((f) => f.list != null).map((f) => Math.round(f.list))).size, `the list arrow is only ever north-up (frames ${listValues})`).toBe(1);
   expect(paintedAfterLoss.every((f) => f.cone == null), "no cone fades out").toBe(true);
 });
 

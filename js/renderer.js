@@ -3110,7 +3110,7 @@ function drawWalkingRadius(ctx) {
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
   // The live radius label follows the ring from the same geometry, in the same frame (js/nav.js placeRadiusGestureLabel).
-  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx);
+  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx, tilted);
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
@@ -7279,6 +7279,14 @@ function drawUserRadarOverlayTilted(ctx) {
 // { side, x, baseline, box }, x/baseline being the fillText origin.
 const USER_LABEL_SIDES = ["right", "left", "below", "above"];
 let _userLabelSide = "right";
+// The label keeps the side it last sat on only while the map is moving, so it does not flicker from frame to frame. At rest
+// the resting picture is worked out from the default side alone, so it depends on where the camera ended up and not on the
+// frames drawn on the way there (the settled map is compared against that in test/e2e/68-settled-map-render.spec.js).
+function labelSideForFrame() {
+  const moving = state.viewportAnimationFrame != null || state.dragging || state.freePanPinch || state.zoomChase;
+  return moving ? _userLabelSide : USER_LABEL_SIDES[0];
+}
+
 function placeUserLabel(dot, radius, textWidth, fontSize, gap, rightBaselineDrop, rects, lastSide, ascent = fontSize * 0.8, descent = fontSize * 0.2, paddingX = 0, paddingY = 0, bounds = null) {
   const at = (side) => {
     let x, baseline;
@@ -7482,7 +7490,7 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     : null;
   const townLayout = state.townChoosing ? townUserLayout(ctx, dpr) : null;
   const label = townLayout ? townLayout.label
-    : placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, _userLabelSide, ascent, descent, paddingX, paddingY, labelBounds);
+    : placeUserLabel(point, radius, textWidth, fontSize, 4 * dpr, 4 * dpr * dotScale, rects, labelSideForFrame(), ascent, descent, paddingX, paddingY, labelBounds);
   if (label) {
     _userLabelSide = label.side;
     traceRoundedRect(ctx, label.box.left, label.box.top, label.box.right, label.box.bottom, 7 * dpr);

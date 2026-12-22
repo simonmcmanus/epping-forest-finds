@@ -74,7 +74,7 @@ jobs:
               ["food", "data/icons/food.png", [["pubs", "beer"], ["restaurants", "restaurant"], ["cafes", "cafe"], ["shops", "shop"]]],
               ["transport", "data/icons/bus.png", [["bus", "bus"], ["underground", "underground"], ["national-rail", "national-rail"], ["parking", "landmark-parking"]]],
               ["history", "data/icons/history.png", [["historic", "historic"], ["plaques", "blue-plaques"], ["monuments", "landmark-monument"], ["ww2", "wwII"]]],
-              ["locations", "data/icons/pin.png", [["churches", "church"], ["education", "education"], ["medicine", "medicine"], ["campsites", "campsite"]]],
+              ["locations", "data/icons/pin.png", [["churches", "church"], ["education", "education"], ["medicine", "medicine"], ["campsites", "campsite"], ["courts", "landmark-museum"], ["gyms", "walking-large"], ["leisure", "landmark-picnic"]]],
               ["stories", "data/icons/stories.png", [["legends", "ghost"], ["literature", "literature"], ["film-tv", "film"], ["art", "art"]]],
               ["events", "data/icons/event.png", [["events", "event"]]],
             ];
@@ -120,7 +120,7 @@ jobs:
                 ref: sha,
               });
               const index = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
-              const exampleSubfilterKeys = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites"];
+              const exampleSubfilterKeys = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure"];
               // Prefer a real OSM/manual place over a folklore-sourced blue plaque as the example --
               // both are valid entries, but a plaque is a confusing "example medical site" when an
               // actual one exists (sorted first alphabetically either way, so this stays deterministic).

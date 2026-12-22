@@ -301,6 +301,8 @@ const state = {
   surveyCameraMovedFor: null,
   // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
   townCameraMovedFor: null,
+  // The selection (Community, or a place with no fix) whose map the reader has moved off its home framing; see markMapMovedAway.
+  homeMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -579,6 +581,9 @@ const state = {
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
+// The sheet's settled footprint, held while a zoom gesture is live (inspectorCanvasOverlapRect); beginZoomGesture, endZoomGesture
+// and resizeCanvas drop it.
+let _gestureSettledOverlapRect = undefined;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -1881,8 +1886,18 @@ function cameraPoseMoved(a, b) {
     || Math.abs(a.tilt - b.tilt) > 0.1 || Math.abs(a.rotation - b.rotation) > 0.1;
 }
 
+// The per-frame start of the inspector footprint cache. A live zoom or radius gesture (zoomGestureLive, js/nav.js) keeps it
+// across frames: the sheet and the nav bar cannot move under the reader's fingers, and re-reading their boxes each frame
+// came straight after the frame's own style writes, so every pinch frame paid a forced layout (about two per frame).
+// beginZoomGesture drops it once, as the gesture starts, so the held footprint is one read at that moment.
+function dropFrameOverlapRect() {
+  if (typeof zoomGestureLive === "function" && zoomGestureLive()) return;
+  _overlapRectCache = undefined;
+}
+
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _gestureSettledOverlapRect = undefined;
   _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
@@ -2622,6 +2637,13 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   const navVisible = Boolean(els.inspectorActions) && !els.inspectorActions.hidden;
   if (!inspectorVisible && !navVisible) return null;
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
+  // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
+  // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
+  // The held rect cannot go stale mid-gesture: the sheet's height is explicit (default or the reader's dragged height,
+  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a radius pinch leaves
+  // its settled footprint as it was. A resize clears it (resizeCanvas).
+  const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
+  if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
 
   // assumeInspectorOpen asks for the footprint the sheet is about to settle at, not the one it has
   // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
@@ -2654,6 +2676,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
 
   if (overlapRight <= overlapLeft || overlapBottom <= overlapTop) {
     if (!assumeInspectorOpen) _overlapRectCache = null;
+    if (holdingForGesture) _gestureSettledOverlapRect = null;
     return null;
   }
 
@@ -2665,6 +2688,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
     height: (overlapBottom - overlapTop) * dpr,
   };
   if (!assumeInspectorOpen) _overlapRectCache = result;
+  if (holdingForGesture) _gestureSettledOverlapRect = result;
   return result;
 }
 
@@ -3711,14 +3735,19 @@ function openCommunity() {
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
   const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
-  fitToPoints(points, false, {
+  const fit = {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
     animate: Boolean(options.animate),
+    deliberate: Boolean(options.deliberate),
     durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
     padding: OVERVIEW_FIT_PADDING_PX,
-  });
+  };
+  // No marks of the reader's own: the forest as a whole is the home, framed in what the sheet leaves free of the map
+  // (the whole-canvas fit put High Beach behind the Community sheet on a phone).
+  if (!points.length) { fitToBounds(false, { ...fit, minScale: undefined }); return; }
+  fitToPoints(points, false, fit);
 }
 
 // A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
@@ -4384,13 +4413,16 @@ function landingPageCategoryLabel() {
 const APP_SHELL_TITLE = "Nearby | Epping Forest Finds";
 const SERVED_PAGE = { path: window.location.pathname, title: typeof document !== "undefined" ? document.title : "" };
 
+// A path without its trailing slash: a host may serve a generated page at either form.
+const bareServedPath = (value) => String(value || "").replace(/\/$/, "");
+
 // The served title, while the screen is still the one the page was served for: the place whose own page this is, or a
 // landing page with nothing opened over it. Null otherwise.
 function servedPageTitle() {
   const { path, title } = SERVED_PAGE;
-  if (!title || title === APP_SHELL_TITLE || window.location.pathname !== path) return null;
+  if (!title || title === APP_SHELL_TITLE || bareServedPath(window.location.pathname) !== bareServedPath(path)) return null;
   const selected = state.selected;
-  if (selected) return selected.type === "landmark" && placePagePath(selected.item) === path ? title : null;
+  if (selected) return selected.type === "landmark" && bareServedPath(placePagePath(selected.item)) === bareServedPath(path) ? title : null;
   return state.searchScreenOpen || state.filterScreenOpen ? null : title;
 }
 
@@ -4698,12 +4730,18 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
+// `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
 }
 document.addEventListener("animationend", (event) => {
+  if (event.animationName === "walk-icon-pulse") {
+    const badges = document.querySelectorAll(".walk-card-icon");
+    if (badges.length && event.target === badges[badges.length - 1]) townEntered.pulse.add("walks");
+    return;
+  }
   const el = event.target && event.target.closest ? event.target.closest("[data-enter]") : null;
   const mark = el && el.getAttribute("data-enter");
   if (!mark) return;
@@ -4822,7 +4860,8 @@ function townLoadingKeep(current, pattern, fallback) {
 
 // Whether the Walks chip is one of the reader's chosen chips ("Everything" is not a choice of it).
 function walksListActive() {
-  return railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
+  // The /walks page lists walks whatever the filters read for a moment (Back from a walk can draw it before the Walks chip is back on).
+  return Boolean(state.walksPage) || railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
 }
 
 // A Walks address (a town's Walks tab or /walks) opened before the feature answer (/api/features) is in: the chip does not exist yet,
@@ -4936,11 +4975,13 @@ function walkCardTileHtml(walk) {
   );
 }
 
-function walkCardsHtml(entries) {
+// `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
+function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
   const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}">`)).join("")}</ul>` : "";
+  const pulse = state.walksPage && !townEntered.pulse.has("walks");
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -5009,9 +5050,13 @@ function walksPageGroupsHtml(walks) {
   const groups = towns ? walksGroupedByTown(walks, towns) : [];
   const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
-  return realGroups.map(({ town, walks: inTown }) =>
-    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
-    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
+  let before = 0;
+  return realGroups.map(({ town, walks: inTown }) => {
+    const html = `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
+      `${walkCardsHtml(inTown.map((walk) => ({ walk })), before)}</section>`;
+    before += inTown.length;
+    return html;
+  }).join("");
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
@@ -5022,6 +5067,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
+  townEntered.pulse.clear(); // every open of the page pulses the badges again
   state.townSlug = null;
   state.townCameraMovedFor = null;
   state.townTab = "about";
@@ -5254,7 +5300,12 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsFailures = 0;
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
-    else if (data && document.querySelector(".walk-card")) refreshAfterLateData();
+    else if (data && document.querySelector(".walk-card")) {
+      // A whole-screen slide still running (Back to the Walks list) is not cut short by the redraw: the figures fill in as it lands.
+      const redraw = () => { if (document.querySelector(".walk-card")) refreshAfterLateData(); };
+      if (typeof screenSlideRunning === "function" && screenSlideRunning()) setTimeout(redraw, motionToken("--motion-slow", 280) + 60);
+      else redraw();
+    }
   }).catch(() => {
     walkCheckpointsRequested = false;
     walkCheckpointsFailures += 1;
@@ -5418,16 +5469,22 @@ function keepWalkSegments(kept) {
     && keptBars[0].getAttributeNames().some((name) => name.startsWith("data-walk-") && freshBars[0].hasAttribute(name));
   if (!sameKind) return;
   const fromIndex = Number(keptMarker.dataset.index);
+  // Only what differs is written: a bar that is not changing stage is not touched at all (no attribute churn across the whole row).
+  const syncAttrs = (from, to, keep) => {
+    const wanted = to.getAttributeNames().filter(keep);
+    from.getAttributeNames().filter((name) => keep(name) && !to.hasAttribute(name)).forEach((name) => from.removeAttribute(name));
+    wanted.forEach((name) => { if (from.getAttribute(name) !== to.getAttribute(name)) from.setAttribute(name, to.getAttribute(name)); });
+  };
   keptBars.forEach((bar, i) => {
     const next = freshBars[i];
-    bar.className = next.className;
-    bar.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.removeAttribute(name));
-    next.getAttributeNames().filter((name) => name.startsWith("data-walk-") || name.startsWith("aria-")).forEach((name) => bar.setAttribute(name, next.getAttribute(name)));
+    if (bar.className !== next.className) bar.className = next.className;
+    syncAttrs(bar, next, (name) => name.startsWith("data-walk-") || name.startsWith("aria-"));
   });
-  keptStrip.setAttribute("aria-label", freshStrip.getAttribute("aria-label") || "");
-  keptMarker.className = freshMarker.className;
-  keptMarker.dataset.index = freshMarker.dataset.index;
-  keptMarker.style.cssText = freshMarker.style.cssText;
+  const label = freshStrip.getAttribute("aria-label") || "";
+  if (keptStrip.getAttribute("aria-label") !== label) keptStrip.setAttribute("aria-label", label);
+  if (keptMarker.className !== freshMarker.className) keptMarker.className = freshMarker.className;
+  if (keptMarker.dataset.index !== freshMarker.dataset.index) keptMarker.dataset.index = freshMarker.dataset.index;
+  if (keptMarker.style.cssText !== freshMarker.style.cssText) keptMarker.style.cssText = freshMarker.style.cssText;
   fresh.replaceWith(kept);
   const toIndex = Number(keptMarker.dataset.index);
   if (fromIndex !== toIndex && !prefersReducedMotion()) {
@@ -5534,21 +5591,46 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
+// The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
+// Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so
+// another screen starts fresh). Called by every gesture that moves the map (markMapMovedAway).
+function markMapMovedAway() {
+  markWalkMapExplored();
+  markSurveyCameraMoved();
+  const policy = mapGesturePolicyNow();
+  if ((policy.screen === "community" || policy.screen === "place") && !freePanEligible()) state.homeMovedFor = state.selected;
+  // The walk and town marks are made above, before homeMovedFor: show the pill for whichever applies now, not on the next frame.
+  syncWalkBackButton();
+}
+
+// Where the single "back" pill (#walkBackButton) leads for the screen on show, or null while the map is at home:
+// a walk, a town, Community far from the forest and a selected place with no fix. The anchored screens (Nearby, a
+// selected place with a fix, Community near the forest) have the round Recentre control (#recentreMapButton) instead.
+function mapHomePill() {
+  const town = townMapShowing() ? townFrameScope() : null;
+  if (town && state.townCameraMovedFor === town.town.slug) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored()) return { name: "Back to the walk", go: walkBackToRoute };
+  if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
+    return communityScreenOpen()
+      ? { name: "Back to High Beach", go: recentreCommunityHome }
+      : { name: "Back to the place", go: recentreSelectedPlaceHome };
+  }
+  return null;
+}
+
 // Called as the map is explored, as the walk is framed and every frame (reconcileFreePan), so it also goes when the walk is left.
 function syncWalkBackButton() {
   const button = els.walkBackButton;
   if (!button) return;
-  // The same pill is the way back to the town on a town's map the reader has moved.
-  const town = townMapShowing() ? townFrameScope() : null;
-  const townMoved = Boolean(town && state.townCameraMovedFor === town.town.slug);
-  const name = townMoved ? `Back to ${town.town.name}` : "Back to the walk";
+  const pill = mapHomePill();
+  const name = pill ? pill.name : button.title;
   if (button.title !== name) {
     button.title = name;
     button.setAttribute("aria-label", name);
     const label = button.querySelector(".walk-back-label");
     if (label) label.textContent = name;
   }
-  const show = walkMapExplored() || townMoved;
+  const show = Boolean(pill);
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
@@ -5564,8 +5646,23 @@ function backToTown() {
   syncWalkBackButton();
 }
 
+function recentreCommunityHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
+function recentreSelectedPlaceHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
 function walkBackToRoute() {
-  if (townMapShowing()) return backToTown();
+  const pill = mapHomePill();
+  if (pill && pill.go !== walkBackToRoute) return pill.go();
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -7242,10 +7339,23 @@ function overviewPlacesListHtml() {
     : "";
   const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
 
-  const fallbackNotice = state.overviewOutsideRadiusFallback
-    ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
-    : "";
+  const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+}
+
+// What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
+// are those out-of-radius matches): it names how far the closest is and offers the smallest radius that reaches it.
+function outsideSearchAreaHtml(entries) {
+  const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
+  if (!nearest) return "";
+  const keys = getActivePointFilterKeys();
+  const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
+  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
+  const button = reach > state.walkingDistanceMinutes
+    ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
+    : "";
+  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. The closest is ${formatDistance(nearest.metres)} away, outside your search area.</p>${button}</div>`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -7629,6 +7739,8 @@ function syncNearbySunsetLine() {
 // empty Nearby state.
 function redrawRestoredWalksList() {
   if (!walksPageShowing() || !isOverviewScreenActive()) return;
+  // The route pass has just slid the list in (Back from a walk): drawing it again would cancel that slide, and it is already fresh.
+  if (typeof screenSlideRunning === "function" && screenSlideRunning()) return;
   overviewRefreshNow = true;
   try { selectOverview(); } finally { overviewRefreshNow = false; }
 }
@@ -7999,7 +8111,7 @@ function startCompassSmoothing() {
   const tick = (timestamp) => {
     // Keep the watchdog timestamp until this frame completes or queues its successor.
     // A render error must leave evidence of the stranded handle so recovery can restart it.
-    _overlapRectCache = undefined;
+    dropFrameOverlapRect();
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
@@ -10687,7 +10799,7 @@ function prepareCanvasForDraw() {
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
   if (advanceLocationGlide()) requestDraw();
-  _overlapRectCache = undefined;
+  dropFrameOverlapRect();
   _tiltProjectionCache = undefined;
   // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
   if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;

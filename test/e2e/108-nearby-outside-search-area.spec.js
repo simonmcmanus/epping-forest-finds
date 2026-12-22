@@ -1,0 +1,55 @@
+/**
+ * When the Nearby list has no match inside the walking radius but the chosen type has matches outside it, the list
+ * says so, names how far the closest is, and offers a button that widens the radius to reach it
+ * (spec/spec-data-rendering.md, "Nearby list: outside your search area").
+ */
+const { test, expect } = require("@playwright/test");
+const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+
+test.use({ geolocation: { latitude: 51.6405, longitude: 0.0485, accuracy: 10 }, permissions: ["geolocation"] });
+
+const STATE = "#inspectorBody .nearby-outside-area";
+
+// A one-minute ring around High Beach holds no pub, but pubs sit a few minutes away.
+async function pubsOutsideTheRing(page) {
+  await page.evaluate(() => {
+    setOverviewFilters(["pubs"]);
+    applyWalkingRadiusChange(1);
+  });
+  await waitForUiToSettle(page);
+}
+
+test.describe("Nearby: outside your search area", () => {
+  test.beforeEach(async ({ page }) => { await setup(page); });
+
+  test("says the closest match is outside the search area and widens the radius to reach it", async ({ page }) => {
+    await pubsOutsideTheRing(page);
+    const block = page.locator(STATE);
+    await expect(block).toBeVisible();
+    await expect(block).toContainText(/^No pubs and bars found nearby\./);
+    await expect(block).toContainText(/The closest is \d[\d.]*(m|km) away, outside your search area\./);
+    const button = block.getByRole("button", { name: /^Search \d+ min$/ });
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await button.click();
+    await waitForUiToSettle(page);
+    await expect(page.locator(STATE)).toHaveCount(0);
+    expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(1);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(0);
+  });
+
+  test("a list with matches inside the radius shows no outside-your-search-area state", async ({ page }) => {
+    await page.evaluate(() => { setOverviewFilters(["pubs"]); applyWalkingRadiusChange(30); });
+    await waitForUiToSettle(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(page.locator(STATE)).toHaveCount(0);
+  });
+
+  test("snapshot: nearby list with matches only outside the search area", async ({ page }) => {
+    await pubsOutsideTheRing(page);
+    await expect(page.locator(STATE)).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-outside-search-area.png");
+  });
+});

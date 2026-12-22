@@ -45,7 +45,7 @@
 
 ## Follow-ups
 
-<!-- Link GitHub issues filed for out-of-scope work, or write "none". Use `Closes #N` only for issues fully fixed here. -->
+<!-- Follow-ups done in this PR, or link an issue only for an owner decision, or write "none". Use `Closes #N` only for issues fully fixed here. -->
 
 ## Specialist review
 
