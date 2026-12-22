@@ -10323,7 +10323,7 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access shows the sign-up link only to someone who is not invited", () => {
+test("settings Your access offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
@@ -10331,6 +10331,7 @@ test("settings Your access shows the sign-up link only to someone who is not inv
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already have access?");
+    assertShowsText(html, "Get updates by email, and an invite to the community features when they open up.");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });
@@ -10351,12 +10352,10 @@ test("settings Your access shows the sign-up link only to someone who is not inv
   }
 });
 
-test("settings form keeps the Tester ID with the refresh buttons inside the closed Troubleshooting disclosure", () => {
+test("settings form keeps the refresh buttons inside the closed Troubleshooting disclosure", () => {
   const html = app.settingsFormHtml();
-  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #testerIdDisplay");
-  assertHasElement(html, "details#settingsTroubleshooting #refreshDataButton");
+  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #refreshDataButton");
   assert.equal(/<details[^>]*settingsTroubleshooting[^>]*\sopen/.test(html), false, "closed by default");
-  assert.equal(html.includes("Simon to try"), false);
 });
 
 test("settings form's floor note is an aria-live region, so hitting the floor is announced", () => {
@@ -25484,45 +25483,6 @@ test("reports merged from the server never add optimistic points or extend the s
   const { local } = app.communityMergeRemoteReports({}, [{ id: "remote-llll-0012", kind: "tree", target: "tree:8", status: "VERIFIED", ts: Date.now() }], new Set());
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(app.communityStreaks(local, Date.now()).current, 0);
-});
-
-// --- Feature gate: who sees Community ---
-const featureGate = require("../netlify/functions/lib/feature-gate");
-
-test("Community is on for nobody while the early-access list is empty", () => {
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, false);
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, false);
-});
-
-test("once anyone is listed, only the listed testers (by device or account hash) have Community", () => {
-  const list = featureGate.normalizeList({ community: [{ id: "A1B2C3D4E5", note: "Simon" }, { id: "a1b2c3d4e5" }] });
-  assert.equal(list.community.length, 1, "ids are lower-cased and de-duplicated");
-  assert.equal(featureGate.enabledFor(list, ["a1b2c3d4e5"]).community, true);
-  assert.equal(featureGate.enabledFor(list, ["ffffffffff", "a1b2c3d4e5"]).community, true, "either hash may match");
-  assert.equal(featureGate.enabledFor(list, ["ffffffffff"]).community, false);
-  assert.equal(featureGate.enabledFor(list, []).community, false);
-});
-
-test("the tester id is a short hash, never the device id itself", () => {
-  const id = featureGate.testerHash("some-device-id-1234567890");
-  assert.match(id, /^[a-f0-9]{10}$/);
-  assert.equal(id, featureGate.testerHash("some-device-id-1234567890"));
-  assert.notEqual(id, featureGate.testerHash("another-device-id"));
-});
-
-test("the features endpoint answers the public check and keeps the list admin-only", async () => {
-  const features = require("../netlify/functions/features");
-  const previous = process.env.ADMIN_PASSWORD;
-  process.env.ADMIN_PASSWORD = "secret-pw";
-  try {
-    const open = await features.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { id: "0123456789" } });
-    assert.equal(open.statusCode, 200);
-    assert.equal(typeof JSON.parse(open.body).community, "boolean");
-    assert.equal((await features.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { admin: "1" } })).statusCode, 401);
-    assert.equal((await features.handler({ httpMethod: "POST", headers: {}, body: "{}" })).statusCode, 401);
-  } finally {
-    if (previous === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = previous;
-  }
 });
 
 // The offline outbox (js/outbox.js) is its own script in the browser, so it is loaded here into a

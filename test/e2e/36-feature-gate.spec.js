@@ -6,8 +6,8 @@ const FEATURES_URL = "**/api/features**";
 const answer = (community) => (route) =>
   route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community }) });
 
-test.describe("Community feature gate", () => {
-  test("without the gate the tab is Feedback, /community opens the Feedback page and tree pages carry no check card", async ({ page }) => {
+test.describe("Community is shown to beta members only", () => {
+  test("a non-member's tab is Feedback, /community opens the Feedback page and tree pages carry no check card", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
     await page.route(FEATURES_URL, answer(false));
     await setup(page, "/community");
@@ -20,7 +20,7 @@ test.describe("Community feature gate", () => {
     await expect(page.locator(".community-check")).toHaveCount(0);
   });
 
-  test("without the gate, /community settles on /feedback with the form open, and Back and closing do not return to /community", async ({ page }) => {
+  test("for a non-member, /community settles on /feedback with the form open, and Back and closing do not return to /community", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
     await page.route(FEATURES_URL, answer(false));
     await setup(page, "/community");
@@ -97,13 +97,10 @@ test.describe("Community feature gate", () => {
     await expect(page.locator("#reportToggle .nav-label")).toHaveText("Feedback");
   });
 
-  test("Settings shows a short Tester ID to give to the admin, not the device id", async ({ page }) => {
+  test("asking whether Community is on sends nothing that identifies the device", async ({ page }) => {
+    const asked = page.waitForRequest((request) => request.url().includes("/api/features"));
     await page.route(FEATURES_URL, answer(true));
-    await setup(page, "/settings");
-    await page.locator("#settingsTroubleshooting summary").click();
-    const shown = (await page.locator("#testerIdDisplay").innerText()).trim();
-    expect(shown).toMatch(/^[a-f0-9]{10}$/);
-    const deviceId = await page.evaluate(() => communityPrimaryDeviceId());
-    expect(shown).not.toContain(deviceId);
+    await setup(page, "/nearby");
+    expect(new URL((await asked).url()).search).toBe("");
   });
 });
