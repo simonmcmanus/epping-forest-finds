@@ -133,6 +133,24 @@ const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
   };
   requestAnimationFrame(tick);
 }));
+// The native settle scroll is over in a few frames, less than a loaded machine takes to deliver the pointer and the wheel. This draws the
+// scroller's smooth scroll at one pixel a frame instead; an instant scrollTo (the takeover) stops it, as it stops the native one.
+const slowSettle = (page) => page.evaluate(() => {
+  const sc = window.__scroller;
+  const scrollTo = sc.scrollTo.bind(sc);
+  let frame = null;
+  sc.scrollTo = (options) => {
+    cancelAnimationFrame(frame);
+    if (options.behavior !== "smooth") { scrollTo(options); return; }
+    let top = sc.scrollTop;
+    const step = () => {
+      top += Math.sign(options.top - top) * Math.min(1, Math.abs(options.top - top));
+      scrollTo({ top, behavior: "instant" });
+      if (top !== options.top) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  };
+});
 // Records, in the capture phase before anything else can react, whether the spacer was there when the press (pointerdown) landed and
 // whether it landed on the summary.
 const armPressProbe = (page) => page.evaluate(() => { window.__down = null; window.__scroller.addEventListener("pointerdown", (e) => { window.__down = { hold: !!window.__scroller.querySelector(".tree-guide-scroll-hold"), onSummary: !!(e.target.closest && e.target.closest(".tree-guide-summary")), at: window.__rec.length }; }, { capture: true, once: true }); });
@@ -1351,6 +1369,7 @@ test.describe("How to identify card", () => {
     test(`a wheel scroll ${where} during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped`, async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
       await startRecorder(page);
+      await slowSettle(page);
       const spot = await closeIntoSettle(page);
       expect(spot && spot.ok, "the settle scroll was running").toBe(true);
       if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
@@ -1365,7 +1384,8 @@ test.describe("How to identify card", () => {
       for (const f of r.rec.slice(r.wheelMark, r.wheelMark + 4)) expect(f.hold, "spacer in the frames just after the wheel").toBe(true);
       const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
       for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i} is no more than the reader's own scroll and the eased settle`).toBeLessThanOrEqual(45);
-      expect(r.rec.at(-1).hold, "no spacer at the end").toBe(false);
+      // The recorder can take its last frame before the spacer is removed, so the end state is read live.
+      await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
     });
   }
 
@@ -3327,3 +3347,29 @@ test.describe("How to identify card", () => {
     await expect(page).toHaveScreenshot("tree-detail-how-to-identify-credits-only-open.png", { fullPage: false });
   });
 });
+
+// The card, its stack photos and its enlarge button are dressed in the app's shared shadow and surface tokens, so a
+// palette change carries through to them in either theme.
+for (const theme of ["light", "dark"]) {
+  test(`the How to identify card casts the app's shared shadows in ${theme}`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await expect(guide).toBeVisible();
+    const looks = await guide.evaluate((card) => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      const resolve = (prop, value) => { probe.style.cssText = `${prop}: ${value}`; return getComputedStyle(probe).getPropertyValue(prop); };
+      const shared = { shadow: resolve("box-shadow", "var(--tile-hover-shadow)"), surface: resolve("background-color", "var(--surface)") };
+      probe.remove();
+      return {
+        shared,
+        card: getComputedStyle(card).boxShadow,
+        photo: getComputedStyle(card.querySelector(".tree-guide-stack-photo")).boxShadow,
+        enlarge: getComputedStyle(card.querySelector(".tree-guide-enlarge")).backgroundColor,
+      };
+    });
+    expect(looks.card).toBe(looks.shared.shadow);
+    expect(looks.photo).toBe(looks.shared.shadow);
+    expect(looks.enlarge).toBe(looks.shared.surface);
+  });
+}
