@@ -671,6 +671,22 @@ function buildStaticDetailStep(ctx, key) {
     _staticDetailBuild = null;
   }
 }
+// While a long camera move runs on the silhouette and ends close enough for detail, the detail bitmap for where it ends is painted
+// ahead, one layer group per frame (the same cost the wait after it spent), by drawing with the destination viewport swapped in for
+// that one step. When the camera settles the cache already matches, so the detail starts fading in at once instead of after the paint.
+function prebuildDestinationDetail(ctx) {
+  const to = state.viewportAnimationTo;
+  if (!to || !(to.scale > 0) || !bigCameraMoveActive() || metresPerPixelAt(to.scale) >= DETAIL_SHOW_METRES_PER_PX) return;
+  const view = state.viewport;
+  const live = { scale: view.scale, tx: view.tx, ty: view.ty };
+  view.scale = to.scale; view.tx = to.tx; view.ty = to.ty;
+  try {
+    const key = staticDetailKey(ctx);
+    if (key && !(_staticDetailCache && sameStaticDetailKey(_staticDetailCache.key, key))) buildStaticDetailStep(ctx, key);
+  } finally {
+    view.scale = live.scale; view.tx = live.tx; view.ty = live.ty;
+  }
+}
 const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
 function overviewDetailMix(ctx) {
   const target = overviewDetailTarget();
@@ -678,6 +694,7 @@ function overviewDetailMix(ctx) {
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
   const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (target === 0 && !reduced) prebuildDestinationDetail(ctx);
   if (target === 1 && _overviewDetail.value === 0 && !reduced && !detailRevealReady(ctx)) {
     _overviewDetail.at = performance.now();
     return 0;

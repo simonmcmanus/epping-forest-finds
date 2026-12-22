@@ -5572,11 +5572,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-text { flex: 1; min-width: 0; }
 .walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
-/* The lightbulb glows on a slow loop, so it shows whenever the fact is on screen, not only on a fresh page load. Off under reduced motion. */
-.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 16) var(--ease-in-out) infinite; }
+/* The lightbulb flashes once, half a second after the stop has loaded, then once a minute (the period is 214.3 x --motion-slow, ~60 s;
+   the flash is the first 2.4% of it). Off under reduced motion. */
+.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 214.3) var(--ease-in-out) calc(var(--motion-slow) * 2) infinite; }
 @keyframes walk-fact-bulb-glow {
-  0%, 30%, 100% { filter: drop-shadow(0 0 0 currentColor); }
-  12% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
+  0%, 2.4%, 100% { filter: drop-shadow(0 0 0 currentColor); }
+  1.2% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
 }
 @media (prefers-reduced-motion: reduce) { .walk-fact-icon { animation: none; } }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
