@@ -13,15 +13,16 @@ const path = require("path");
 const DEV_ONLY_FILES = ["dev/fake-tree.js"];
 const INJECTED_PAGES = ["app.html", "nearby-index.html"];
 const KEEP_CONTEXTS = ["deploy-preview", "branch-deploy"];
-const NATIVE_SCRIPT_TAG = '<script src="js/native.js"></script>';
+// The release version may follow the file name (scripts/release-version.js).
+const NATIVE_SCRIPT_PATTERN = /<script src="js\/native\.js(?:\?[^"]*)?"><\/script>/;
 const FLAG_MARKUP = "<script>window.__FF_DEV_TOOLS_ALLOWED__=true</script>";
 
 // Adds the allow flag and the dev script just before js/native.js (so the fake geolocation is in place before
 // the app reads it). Pages without that tag, and pages already injected, are returned unchanged.
 function injectDevTools(html) {
-  if (!html.includes(NATIVE_SCRIPT_TAG) || html.includes("__FF_DEV_TOOLS_ALLOWED__")) return html;
-  return html.replace(NATIVE_SCRIPT_TAG, () =>
-    `${FLAG_MARKUP}\n  <script src="/dev/fake-tree.js"></script>\n  ${NATIVE_SCRIPT_TAG}`);
+  if (!NATIVE_SCRIPT_PATTERN.test(html) || html.includes("__FF_DEV_TOOLS_ALLOWED__")) return html;
+  return html.replace(NATIVE_SCRIPT_PATTERN, (tag) =>
+    `${FLAG_MARKUP}\n  <script src="/dev/fake-tree.js"></script>\n  ${tag}`);
 }
 
 // "keep" | "strip" | "skip"
@@ -71,4 +72,4 @@ function main(argv, env) {
 
 if (require.main === module) main(process.argv.slice(2), process.env);
 
-module.exports = { stripDevTools, injectBuiltPages, injectDevTools, decide, DEV_ONLY_FILES, NATIVE_SCRIPT_TAG };
+module.exports = { stripDevTools, injectBuiltPages, injectDevTools, decide, DEV_ONLY_FILES };
