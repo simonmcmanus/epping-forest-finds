@@ -67,6 +67,11 @@ const LANDING_PAGE_WALKING_RADIUS_METRES = SHARED_RULES.walkingDistanceToMetres(
 // individual businesses and points of interest, not yet built).
 const CATEGORY_DIR_NAME = "nearby";
 const APP_HTML_NAME = "app.html";
+const { readReleaseVersion, stampAssetUrls } = require("./release-version");
+// app.html with this release's version in every script and stylesheet URL (scripts/release-version.js), so every page templated off it carries it.
+function readAppHtml(siteRoot) {
+  return stampAssetUrls(fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8"), readReleaseVersion(siteRoot));
+}
 // A category slug can never equal one of these: both are real app screens at /nearby/filter
 // and /nearby/search, exact-matched ahead of any static file (netlify.toml, server.js) -- a
 // subfilter or group key that collided with either would silently never get its own page.
@@ -897,7 +902,7 @@ function generateTownCategoryPages(siteRoot = path.join(__dirname, "..")) {
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const categories = townCategories(rules);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   const businessesById = new Map();
   for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   const written = [];
@@ -937,7 +942,7 @@ function generateTownNearbyPages(siteRoot = path.join(__dirname, "..")) {
   const towns = loadTowns(siteRoot);
   const places = loadPlaces(rules, siteRoot);
   const category = townNearbyCategory(rules);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   const businessesById = new Map();
   for (const entry of loadPageIndex()) businessesById.set(entry.id, entry);
   return towns.map((town) => {
@@ -1061,7 +1066,7 @@ function generateTownHubPages(siteRoot = path.join(__dirname, "..")) {
   const places = loadPlaces(rules, siteRoot);
   const grouped = placesByTown(towns, places, (place) => rules.placeLabelFilterKey(place));
   const categories = townCategories(rules);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   return towns.map((town) => {
     const dir = path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, town.slug);
     fs.mkdirSync(dir, { recursive: true });
@@ -1106,7 +1111,7 @@ function renderTownsIndexPage(appHtml, context) {
 function generateTownsIndexPage(siteRoot = path.join(__dirname, "..")) {
   const rules = loadAppRules();
   const towns = loadTowns(siteRoot);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   fs.mkdirSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME), { recursive: true });
   fs.writeFileSync(path.join(siteRoot, TOWN_CATEGORY_DIR_NAME, "index.html"), renderTownsIndexPage(appHtml, { towns, rules }), "utf8");
   return towns.length;
@@ -1144,7 +1149,7 @@ function listTownPagePaths(siteRoot) {
 function generate(siteRoot = path.join(__dirname, ".."), inventory = buildInventory(siteRoot)) {
   const rules = loadAppRules();
   const pages = collectPages(rules, inventory);
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   const categoryDir = path.join(siteRoot, CATEGORY_DIR_NAME);
   fs.mkdirSync(categoryDir, { recursive: true });
   // Loaded once up front, not per page: both read a dataset no other part of this generator
