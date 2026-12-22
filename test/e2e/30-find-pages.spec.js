@@ -912,12 +912,12 @@ test.describe("bare /nearby static rail handoff", () => {
       await skipOnboarding(page);
       await mockCowApi(page);
       // First the page as served: the app's scripts held back, so only the static markup, CSS and head script act.
-      await page.route("**/js/app.js", (route) => route.abort());
+      await page.route("**/js/app.js?v=*", (route) => route.abort());
       await page.goto("/nearby");
       await expect(page.locator(".filter-rail.nearby-category-nav")).toBeVisible();
       const early = await listTop(page);
       expect(await page.locator(".filter-rail .rail-summary").isVisible(), "the static page draws the bar when folded").toBe(folded);
-      await page.unroute("**/js/app.js");
+      await page.unroute("**/js/app.js?v=*");
       await gotoAndWaitForMap(page, "/nearby");
       await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
       await waitForUiToSettle(page);
