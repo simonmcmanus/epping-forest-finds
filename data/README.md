@@ -17,6 +17,11 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Script: `npm run split:trees`.
   - Contents: the veteran tree register split into 0.01-degree geographic chunks for mobile-friendly loading and runtime caching.
 
+- `town-trees/index.json` and `town-trees/chunk-*.json`
+  - Source: generated from the snapshots in `docs/research/tree-data-2026-12-22/` (GLA public-realm trees and Waltham Forest TPO records, both Open Government Licence v3.0; attribution strings are in `index.json`).
+  - Script: `npm run build:town-trees`. Never edit by hand. The filter and dedupe rules are at the top of `scripts/build-town-trees.js`.
+  - Contents: ordinary and protected trees for Chingford, Woodford, Wanstead and Leytonstone in 0.01-degree chunks. Not the veteran register, and not a definitive TPO register.
+
 - `epping-forest-land.geojson`
   - Source layer: City of London ArcGIS REST, `INSPIRE/MapServer/143`
   - Layer name: `Epping Forest - Forest Land`
