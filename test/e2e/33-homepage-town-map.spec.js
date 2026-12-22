@@ -216,7 +216,8 @@ test("map, town list and town view are one panel: list on the right on a wide sc
 });
 
 test("choosing a town on the map brings its row into view", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 600 });
+  // From 760px the towns are a column down the panel's right; on a phone they are a rail (covered by its own test).
+  await page.setViewportSize({ width: 1280, height: 600 });
   await openMap(page);
   await panel(page).locator("[data-town-map]").evaluate((el) => el.scrollIntoView({ block: "start" }));
   // Far enough down the list to start off the screen.
@@ -563,12 +564,13 @@ test("on a phone the towns are a sideways rail and a town tapped on the map scro
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test("on a wide screen the primary link is the full width of the left column, under the peek", async ({ page }) => {
+test("on a wide screen the primary link is the full width of the town view, under the peek", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openMap(page);
-  const map = await page.locator("[data-town-map]").boundingBox();
+  const view = await page.locator(".town-view").boundingBox();
   const primary = await cta(page, "places").boundingBox();
-  expect(primary.width).toBeGreaterThanOrEqual(map.width - 1);
+  const inset = 2 * 16; // the town view's side padding
+  expect(primary.width).toBeGreaterThanOrEqual(view.width - inset - 1);
   expect(primary.y).toBeGreaterThan((await taste(page).boundingBox()).y);
 });
 

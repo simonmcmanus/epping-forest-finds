@@ -258,13 +258,15 @@
     figures.forEach(function (entry) {
       entry.node.textContent = selected ? entry.read(townCounts[selected]).toLocaleString("en-GB") : entry.forest;
     });
-    if (rendered && totalNode.textContent !== before) flashTotal();
+    var wasRendered = rendered;
+    if (wasRendered && totalNode.textContent !== before) flashTotal();
     rendered = true;
     totalLabel.textContent = selected ? forestLabel + " in " + name : forestLabel;
     showCategories();
     showTaste();
     showMap();
-    if (button) showSelectedRow(button);
+    // Not on the first draw: that must not scroll the page.
+    if (button && wasRendered) showSelectedRow(button);
   }
 
   // The town rows, map and peek need script; the link list is what the page offers without them.
@@ -344,7 +346,6 @@
       selected = target.getAttribute("data-town");
       fromMap = true;
       render();
-      showSelectedRow(chosenButton());
     });
     container.appendChild(root);
   }
@@ -355,7 +356,6 @@
     selected = button.getAttribute("data-town");
     fromMap = false;
     render();
-    showSelectedRow(button);
   });
 
   // Only the map is lost: the rows, peek and links all work from what the page already carries.

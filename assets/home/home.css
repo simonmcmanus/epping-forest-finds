@@ -354,6 +354,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .steps.steps-four li + li { border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (min-width: 900px) {
+  .is-enhanced .town-taste { min-height: 6rem; }
   .steps.steps-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .steps.steps-four li + li { border-top: 0; border-left: 1px solid var(--line); }
 }
@@ -524,9 +525,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .map-app-view.is-enhanced { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-rows: auto 1fr; grid-template-areas: "map list" "view list"; align-items: start; }
   .is-enhanced .town-map { grid-area: map; }
   .is-enhanced .town-view { grid-area: view; }
+  .is-enhanced .town-taste { min-height: 10rem; } /* the peek's tallest content in the narrowest left column: two lines of copy plus chips, kept so choosing a town moves nothing below it */
   .is-enhanced .town-row-meta { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
   .is-enhanced .town-filter { grid-area: list; align-self: stretch; border-top: 0; border-left: 1px solid var(--line); }
-  .is-enhanced .map-app-links .cta-btn { flex-basis: auto; }
   /* The counts share the panel's left side with the map: one column until there is room for two. */
   .is-enhanced .inventory-groups { grid-template-columns: minmax(0, 1fr); }
   .is-enhanced .inventory-group:nth-child(n) { border-left: 0; }
