@@ -53,7 +53,6 @@ const TREE_GUIDES = [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
       { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
-      { part: "Shape", text: "A large tree that can grow 20 to 40 m tall." },
     ],
     links: [treeGuideWoodlandTrustLink("English oak", "english-oak")],
   },
