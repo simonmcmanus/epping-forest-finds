@@ -450,11 +450,11 @@ test.describe("walks as quests", () => {
       await fits("check in, no location");
       await standAtStop(page, { offsetMetres: 420 });
       await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
-    await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
-    await check("out of range");
-    await standAtStop(page);
-    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
-    await check("in range");
+      await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+      await fits("out of range");
+      await standAtStop(page);
+      await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+      await fits("in range");
     }
   });
   }
