@@ -350,6 +350,23 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".inventory-always")).toContainText(formatCount(inventory.alwaysShown.count));
   });
 
+  for (const colorScheme of ["light", "dark"]) {
+    test(`keeps each inventory count beside its label at tablet and desktop widths (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      for (const width of [760, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/");
+        await expect(page.locator('[data-inventory-key="ponds_streams"]')).toBeVisible();
+        const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
+          const label = row.querySelector("dt").getBoundingClientRect();
+          const count = row.querySelector("dd").getBoundingClientRect();
+          return Math.abs(count.top - label.top) >= 1 || count.left < label.right;
+        }).map(row => row.dataset.inventoryKey));
+        expect(astray, `${width}px`).toEqual([]);
+      }
+    });
+  }
+
   test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
