@@ -5585,7 +5585,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-score-line { font-size: 0.9rem; white-space: nowrap; }
 .walk-score-note { flex-basis: 100%; }
 .walk-score-note { color: var(--muted); font-size: 0.78rem; }
-.walk-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 60; pointer-events: none; }
+.walk-confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 .walk-share { position: fixed; inset: 0; z-index: 2100; display: flex; flex-direction: column; justify-content: flex-end; }
 .walk-share-backdrop { position: absolute; inset: 0; background: #2e3a46; }
 .walk-share-panel { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; min-height: 0; flex: 1; justify-content: flex-end; }
