@@ -625,8 +625,8 @@ def render_newsletter_signup():
     <img src="/assets/home/ledger.png" alt="" width="80" height="80" loading="lazy">
     <div><h2 class="section-title">A little closer to the forest</h2>
     <p>Local discoveries, things to do and updates for your next visit. You do not need the app to enjoy the Ledger.</p>
-    <p>Sign up for launch news and to take part as an early tester. Weekly Ledger updates are optional.</p>
-    <a class="app-link" href="{SITE_BASE}/#signup">Keep me in the loop →</a></div>
+    <p>Sign up for news and weekly Ledger updates.</p>
+    <a class="app-link" href="{SITE_BASE}/#signup">Get updates →</a></div>
   </section>'''
 
 

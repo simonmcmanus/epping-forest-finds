@@ -236,6 +236,9 @@ Sections, in order:
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
+   The card's outer border and group dividers use `--line-defined` (a mix of `--muted` and `--paper`, at least 3:1
+   against the page and card fills). Below it, a lazy-loaded captioned picture of the app's `/places/` town map
+   (`assets/home/town-browse.jpg`, a committed capture) says the map can be browsed by town, names a few towns and links to `/places/`.
 3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
    cards have rounded borders, shadows and 80px centred independent brand
    icons from `assets/home/`, with centred headings. Use three equal columns
