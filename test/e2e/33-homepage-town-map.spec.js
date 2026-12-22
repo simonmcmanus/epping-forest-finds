@@ -67,6 +67,19 @@ test("tapping a town's name on the map opens that town", async ({ page }) => {
   await expect(page).toHaveURL(/\/places\/chingford\/$/);
 });
 
+test("pointing at a town or its name highlights that town's area", async ({ page }) => {
+  await openMap(page);
+  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
+  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
+  const point = await pointInTown(page, "epping");
+  await page.mouse.move(point.x, point.y);
+  await expect(area).not.toHaveCSS("fill", resting);
+  await page.mouse.move(0, 0);
+  await expect(area).toHaveCSS("fill", resting);
+  await page.locator("[data-town-map] text", { hasText: "Epping" }).hover();
+  await expect(area).not.toHaveCSS("fill", resting);
+});
+
 test("the keyboard reaches each town once, through the list, and Enter opens it", async ({ page }) => {
   await openMap(page);
   const links = section(page).locator("ul a");
@@ -98,12 +111,33 @@ test("without JavaScript the list names all the towns and there is no empty map 
 
 test("when the town data cannot be loaded the list stays and the map goes away", async ({ page }) => {
   await page.route("**/data/towns.json", (route) => route.fulfill({ status: 500, body: "down" }));
-  await page.goto("/");
   const response = page.waitForResponse("**/data/towns.json");
+  await page.goto("/");
   await section(page).locator("ul").scrollIntoViewIfNeeded();
-  await response;
+  expect((await response).status()).toBe(500);
   await expect(page.locator("[data-town-map]")).toBeHidden();
   await expect(section(page).locator("ul a")).toHaveCount(TOWNS.length);
+});
+
+test("town data that never arrives removes the map after ten seconds, keeping the list", async ({ page }) => {
+  await page.clock.install();
+  await page.route("**/data/towns.json", () => {}); // never answers
+  const request = page.waitForRequest("**/data/towns.json");
+  await page.goto("/");
+  await section(page).locator("ul").scrollIntoViewIfNeeded();
+  await request;
+  await expect(page.locator("[data-town-map]")).toBeVisible();
+  await page.clock.runFor(10_000);
+  await expect(page.locator("[data-town-map]")).toBeHidden();
+  await expect(section(page).locator("ul a")).toHaveCount(TOWNS.length);
+});
+
+test("snapshot: homepage town map, town highlighted", async ({ page }) => {
+  await openMap(page);
+  await page.evaluate(() => document.fonts.ready);
+  const point = await pointInTown(page, "epping");
+  await page.mouse.move(point.x, point.y);
+  await expect(page.locator("[data-town-map]")).toHaveScreenshot("homepage-town-map-highlighted.png");
 });
 
 test("snapshot: homepage town map", async ({ page }) => {
@@ -118,14 +152,18 @@ test("snapshot: homepage town map, loading", async ({ page }) => {
   const request = page.waitForRequest("**/data/towns.json");
   await section(page).locator("ul").scrollIntoViewIfNeeded();
   await request;
+  await expect(page.locator("[data-town-map]")).toBeVisible();
+  await expect(areas(page)).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   await expect(section(page)).toHaveScreenshot("homepage-town-map-loading.png");
 });
 
 test("snapshot: homepage town map, unavailable", async ({ page }) => {
   await page.route("**/data/towns.json", (route) => route.fulfill({ status: 500, body: "down" }));
+  const response = page.waitForResponse("**/data/towns.json");
   await page.goto("/");
   await section(page).locator("ul").scrollIntoViewIfNeeded();
+  expect((await response).status()).toBe(500);
   await expect(page.locator("[data-town-map]")).toBeHidden();
   await page.evaluate(() => document.fonts.ready);
   await expect(section(page)).toHaveScreenshot("homepage-town-map-unavailable.png");

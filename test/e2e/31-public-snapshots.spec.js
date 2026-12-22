@@ -35,11 +35,13 @@ async function expectLedgerPreviewSettled(page) {
   await expect(preview.locator(".ledger-story")).toHaveCount(3);
 }
 
+const TOWNS = require("../../data/towns.json").towns;
+
 // The town map only loads as it nears the screen: draw it before the full-page shot, so it cannot race.
 async function expectHomepageSettled(page) {
   await expectLedgerPreviewSettled(page);
   await page.locator(".town-links ul").scrollIntoViewIfNeeded();
-  await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(9);
+  await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(TOWNS.length);
 }
 
 const PUBLIC_SNAPSHOTS = [

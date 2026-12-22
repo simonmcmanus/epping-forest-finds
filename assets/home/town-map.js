@@ -9,6 +9,9 @@
   var MAX_POINTS = 150;
   var WIDTH = 1000;
   var MARGIN = 30;
+  var TIMEOUT_MS = 10000;
+  // Narrow towns whose name would otherwise run over a neighbour: move the label, in map units.
+  var LABEL_NUDGE = { chingford: [-30, 0], woodford: [0, 140], leytonstone: [-65, 0] };
 
   // Equirectangular, with longitude shrunk by the cosine of the mean latitude, fitted to all the bounds.
   function layoutTowns(towns) {
@@ -37,7 +40,9 @@
           name: town.name,
           points: town.border.filter(function (_, i) { return i % step === 0; })
             .map(function (point) { return project(point[0], point[1]); }),
-          label: project(town.centre.lon, town.centre.lat)
+          label: project(town.centre.lon, town.centre.lat).map(function (value, i) {
+            return value + (LABEL_NUDGE[town.slug] ? LABEL_NUDGE[town.slug][i] : 0);
+          })
         };
       })
     };
@@ -47,7 +52,7 @@
   if (typeof document === "undefined") return;
 
   var container = document.querySelector("[data-town-map]");
-  if (!container || !window.fetch || !("IntersectionObserver" in window)) return;
+  if (!container || !window.fetch || !window.AbortController || !("IntersectionObserver" in window)) return;
 
   function svg(name, attributes) {
     var node = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -69,7 +74,14 @@
       areaLink.appendChild(area);
       root.appendChild(areaLink);
       var label = svg("text", { x: town.label[0], y: town.label[1] });
-      label.textContent = town.name;
+      // One word to a line, so a long name stays within its town.
+      var words = town.name.split(" ");
+      words.forEach(function (word, i) {
+        var line = svg("tspan", { x: town.label[0], dy: i ? "1.1em" : (words.length - 1) * -0.55 + "em" });
+        line.textContent = word;
+        if (i) label.appendChild(document.createTextNode(" "));
+        label.appendChild(line);
+      });
       var labelLink = link(town);
       labelLink.appendChild(label);
       // Pointing at a name lights its town, as pointing at the area does.
@@ -84,13 +96,16 @@
   var observer = new IntersectionObserver(function (entries) {
     if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
     observer.disconnect();
-    fetch("/data/towns.json")
+    var controller = new AbortController();
+    var timeout = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    fetch("/data/towns.json", { signal: controller.signal })
       .then(function (response) {
         if (!response.ok) throw new Error("Town data unavailable");
         return response.json();
       })
       .then(function (data) { draw(data.towns); })
-      .catch(function () { container.hidden = true; });
+      .catch(function () { container.hidden = true; })
+      .then(function () { clearTimeout(timeout); });
   }, { rootMargin: "300px 0px" });
 
   // Reserve the space now, while the block is still below the fold, so nothing jumps when it draws.

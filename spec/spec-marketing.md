@@ -458,9 +458,10 @@ The homepage also ends its `<main>` with a "Browse places" block (`.town-links`,
 
 Above the list (beside it from 760px) is a small **town map** teaser, drawn as inline SVG by `assets/home/town-map.js`
 from `data/towns.json`, the one data file the homepage reads, fetched only as the block nears the screen. Tapping a
-town's area or name opens `/places/<slug>/`; pointing at it highlights the town. The map is hidden from assistive
-technology and has no tab stops: the list is the single accessible route. Its space is reserved while it loads. Without
-JavaScript, or if the data cannot be loaded, the map is not shown and the list is the whole block. Tests:
+town's area or name opens `/places/<slug>/`; pointing at either highlights the town. Names of two words sit on two
+lines. The map is hidden from assistive technology and has no tab stops: the list is the single accessible route. Its
+space is reserved, with a plain tinted placeholder, while it loads. Without JavaScript, or if the data cannot be loaded
+within 10 seconds, the map is not shown and the list is the whole block. Tests:
 `test/home-town-map.test.js`, `test/e2e/33-homepage-town-map.spec.js`.
 
 ### 6.5 Sitemap and robots
