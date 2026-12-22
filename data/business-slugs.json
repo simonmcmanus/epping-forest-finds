@@ -3378,6 +3378,22 @@
       "id": "manual/chingford-news-wine"
     },
     {
+      "slug": "chingford-plain-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "Chingford Plain dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.636357,
+      "lon": 0.013214,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Open grassland and woodland below Queen Elizabeth's Hunting Lodge. Longhorn cattle can graze here, so keep your distance with dogs on leads, and put any dog that may react to cattle on a lead. Grazing signs are put up at site entrances, but stay alert wherever you are. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-chingford-plain"
+    },
+    {
       "slug": "chiqwell-bbq-meze",
       "key": "restaurants",
       "groupKey": "food",
@@ -4080,6 +4096,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "way/468229899"
+    },
+    {
+      "slug": "connaught-water-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "Connaught Water dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.637147,
+      "lon": 0.028574,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "A firm, level path of about 1 km goes round the lake, a good choice on muddy days. There are ducks, geese and swans, so keep dogs close, and check for algae warnings before letting your dog swim. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-connaught-water"
     },
     {
       "slug": "connie-and-sons",
@@ -8053,6 +8085,22 @@
       "id": "manual/heron-s-nest"
     },
     {
+      "slug": "high-beach-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "High Beach dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.664534,
+      "lon": 0.040887,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Deep forest walks start from the visitor centre, which has maps, toilets and parking. For a longer route, head towards Loughton Camp. Keep dogs on a lead around the centre. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-high-beach"
+    },
+    {
       "slug": "high-beech-kiosk",
       "key": "cafes",
       "groupKey": "food",
@@ -8323,6 +8371,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/holland-barrett"
+    },
+    {
+      "slug": "hollow-ponds-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "Hollow Ponds dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.579459,
+      "lon": 0.005338,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Open lakeside walking that is easy to find your way around, and a sociable spot. Check for algae warnings before letting your dog into the water. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-hollow-ponds"
     },
     {
       "slug": "holly-trail-cafe",
@@ -10959,6 +11023,22 @@
       "summary": null,
       "verifiedAt": "2026-12-19",
       "id": "node/6601829116"
+    },
+    {
+      "slug": "loughton-camp-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "Loughton Camp dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.659299,
+      "lon": 0.049323,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "An Iron Age earthwork among beech trees, in quieter woodland that suits energetic dogs. It is a protected ancient monument. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-loughton-camp"
     },
     {
       "slug": "loughton-food-and-wine",
@@ -22014,6 +22094,22 @@
       "summary": null,
       "verifiedAt": null,
       "id": "manual/wanstead-fish"
+    },
+    {
+      "slug": "wanstead-flats-dog-walk",
+      "key": "dog_walks",
+      "groupKey": "nature",
+      "name": "Wanstead Flats dog walk",
+      "address": null,
+      "phone": null,
+      "website": null,
+      "lat": 51.555104,
+      "lon": 0.032488,
+      "distanceToForestBoundaryMetres": null,
+      "openingHours": null,
+      "summary": "Large open grassland with room to run and practise recall. Skylarks nest here from February to September, so stay out of roped-off areas and keep dogs under control. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "verifiedAt": null,
+      "id": "dog-walk-wanstead-flats"
     },
     {
       "slug": "wanstead-house-community-assoc",

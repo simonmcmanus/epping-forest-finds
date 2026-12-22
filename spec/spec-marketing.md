@@ -835,7 +835,7 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites, courts, gyms, leisure), plus **plaques**, the one place in the History group that gets
+campsites, courts, gyms, leisure), **dog walks** (under Nature), plus **plaques**, the one place in the History group that gets
 a page (at `/plaques/<slug>/`, below). Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far

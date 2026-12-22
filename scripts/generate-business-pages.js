@@ -85,6 +85,7 @@ const SCHEMA_TYPE = {
   courts: "Courthouse",
   gyms: "ExerciseGym",
   leisure: "TouristAttraction",
+  dog_walks: "TouristAttraction",
   plaques: "LandmarksOrHistoricalBuildings",
 };
 

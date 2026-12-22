@@ -348,6 +348,7 @@ Category-specific rendering:
 | Education | `education` | Standard |
 | Medicine | `medicine` | Standard |
 | Campsites | `landmark-campsite` | Standard |
+| Dog walks | `dog-walk` | Standard |
 | Courts | `landmark-museum` | Standard |
 | Gyms | `walking-large` | Standard |
 | Leisure | `landmark-picnic` | Standard |
@@ -1380,12 +1381,14 @@ Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single sour
 
 | Group | Subfilters |
 |-------|-----------|
-| 🌿 Nature | Trees, Cows, Ponds & streams |
+| 🌿 Nature | Trees, Cows, Ponds & streams, Dog walks |
 | 🍽️ Food | Pubs & bars, Restaurants, Cafés, Shops |
 | 🚌 Transport | Bus stops, Underground, National Rail, Car parks |
 | 📜 History | Historic sites, Plaques, Monuments, WWII sites |
 | 📍 Locations | Churches, Education, Medical sites, Campsites, Courts, Gyms, Leisure |
 | ✨ Stories | Legends, Literature, Film & TV, Art |
+
+Dog walks matches the place's `category` (`dog_walk`, set for a folklore-file record whose own category is `dog walk`). Such a record takes no folklore topics, so no other chip picks it up.
 
 Courts, Gyms and Leisure match the place's `category` (`court`, `gym`, `leisure`) and have their own `/find/` and `/nearby/` pages. A set saved before these three chips existed that held every other category still reads as Everything; sets saved since carry a version and are kept as chosen (`js/filter-state.js`).
 

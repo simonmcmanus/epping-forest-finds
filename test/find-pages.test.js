@@ -346,6 +346,15 @@ test("renderPage's trees/ponds-streams/nature pages show a real nearest-item lis
   );
 });
 
+test("the /nearby/nature/ page shows dog walks in the same one distance-ordered list as the trees, as the live screen does", () => {
+  const trees = [treeFixture({ recordNumber: 1, commonName: "English Oak", latitude: 51.667591, longitude: 0.037454 })];
+  const naturePage = { key: "nature", slug: "nature", label: "Nature", title: "trees, water features and dog walks", count: 7, isGroup: true, members: [{ key: "trees", slug: "trees", label: "Trees" }, { key: "dog_walks", slug: "dog-walks", label: "Dog walks" }] };
+  const html = renderPage(naturePage, APP_HTML, { trees, waterFeatures: [], rules: loadAppRules() });
+  assert.equal((html.match(/class="nearest-list"/g) || []).length, 1);
+  const list = html.slice(html.indexOf('class="nearest-list"'));
+  assert.ok(list.indexOf("/nearby/trees/#tree=r1") < list.indexOf('href="/find/high-beach-dog-walk/"'), "nearest first, across both");
+});
+
 test("natureNearestListHtml caps the combined, distance-sorted list to the live Nearby list's own display cap (10)", () => {
   const { natureNearestListHtml } = require("../scripts/generate-find-pages.js");
   const trees = Array.from({ length: 12 }, (_, i) => treeFixture({ recordNumber: i, commonName: `Tree ${i}`, latitude: 51.667591 + i * 0.0001, longitude: 0.037454 }));

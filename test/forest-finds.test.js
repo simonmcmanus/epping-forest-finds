@@ -5919,7 +5919,7 @@ test("a town category tests each place against the borders once, however often i
 test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category is exactly the filter set", () => {
   assert.equal(app.nearbyLandingPathForFilters(["cows"]), "/nearby/cows/");
   assert.equal(app.nearbyLandingPathForFilters(["ponds_streams"]), "/nearby/ponds-streams/");
-  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams", "trees", "cows"]), "/nearby/nature/", "a whole group's subfilters, in any order");
+  assert.equal(app.nearbyLandingPathForFilters(["ponds_streams", "trees", "dog_walks", "cows"]), "/nearby/nature/", "a whole group's subfilters, in any order");
   assert.equal(app.nearbyLandingPathForFilters(["trees", "cows"]), "", "part of a group has no page of its own");
   assert.equal(app.nearbyLandingPathForFilters(["trees", "pubs"]), "", "two groups have no page of its own");
   assert.equal(app.nearbyLandingPathForFilters([]), "");
@@ -6165,7 +6165,7 @@ test("the Nearby rail has one icon per group, each naming how many of its subcat
   app.state.overviewFilters = ["pubs", "trees"];
   const html = app.filterRailHtml();
   assertHasElement(html, 'nav.filter-rail[aria-label="Filter nearby places"]');
-  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-label="Nature: 1 of 3 categories shown"]');
+  assertHasElement(html, '.rail-ico.is-on[data-rail-key="nature"][aria-label="Nature: 1 of 4 categories shown"]');
   assertHasElement(html, '.rail-ico.is-on[data-rail-key="food"][aria-label="Food: 1 of 4 categories shown"]');
   assertHasElement(html, '.rail-ico[data-rail-key="transport"][aria-label="Transport: 0 of 4 categories shown"]');
   assert.equal(htmlNodeText(queryHtmlAll(html, '[data-rail-key="nature"] .rail-ico-n')[0]), "1", "an enabled group carries its count");
@@ -6194,7 +6194,7 @@ test("the folded bar's button is named for what it does and what it shows, and d
   const fold = queryHtmlAll(html, ".rail-fold")[0];
   const visible = htmlNodeText(queryHtmlAll(html, ".rail-summary-text")[0]);
   assert.equal(fold.attrs.get("aria-label"), `Show categories: ${visible}`, "the name starts with a verb and contains the visible text (WCAG 2.5.3)");
-  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
+  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 4 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
   assertHasElement(html, '.rail-fold[aria-expanded="false"][aria-describedby="railFoldHint"]');
   assert.equal(queryHtmlAll(html, ".rail-summary-icons img.app-icon").length, 4, "one decorative icon per chosen group");
   assertHasElement(html, '.rail-summary-icons[aria-hidden="true"]');
@@ -29286,6 +29286,35 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const none = render(() => null);
   assert.equal((none.match(/data-community-target="tree:/g) || []).length, 1);
   assert.match(text(none), /Walk within 10m|Turn on location/);
+});
+
+const DOG_RULE = "Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.";
+
+test("Dog walks lists six spots with a dog pin and the shared dog rule, and none of them shows as history or a story", () => {
+  const places = app.normalizeFolkloreLocations(require("../data/epping_forest_folklore_locations.json"));
+  const spots = places.filter((place) => app.matchesPlaceFilter(place, "dog_walks"));
+  assert.equal(spots.length, 6);
+  assert.equal(app.FILTER_GROUPS.find((group) => group.key === "nature").subfilters.some((sub) => sub.key === "dog_walks" && sub.label === "Dog walks"), true);
+  assert.equal(app.DEFAULT_FILTERS.includes("dog_walks"), false, "not switched on until chosen");
+  const otherKeys = app.FILTER_GROUPS.flatMap((group) => group.subfilters.map((sub) => sub.key)).filter((key) => key !== "dog_walks")
+    .concat("blue_plaques", "royal", "social_history", "history_general", "science", "celebrity_association", "theatre", "politics");
+  for (const spot of spots) {
+    assert.equal(app.placeIconSlug(spot), "dog-walk", spot.name);
+    assert.equal(app.placeLabelFilterKey(spot), "dog_walks", spot.name);
+    assert.deepEqual(Array.from(otherKeys.filter((key) => app.matchesPlaceFilter(spot, key))), [], spot.name);
+    assert.ok(spot.folkloreSummary.includes(DOG_RULE), spot.name);
+    assert.ok(spot.sourceLinks.some((link) => /cityoflondon\.gov\.uk\/.*dog-walking-in-epping-forest/.test(link.url)), spot.name);
+  }
+});
+
+test("opening a dog walk spot shows it as a Dog walk with the dog rules, no confidence or history label", () => {
+  const record = require("../data/epping_forest_folklore_locations.json").locations.find((item) => (item.category || []).includes("dog walk"));
+  assert.ok(record, "the data holds a dog walk");
+  const { type, text, html } = folkloreDetailsText(record);
+  assert.equal(type, "Dog walk");
+  assert.ok(text.includes(DOG_RULE));
+  assert.match(html, /dog-walking-in-epping-forest/);
+  assert.doesNotMatch(text, /Confidence|Disputed|Tradition/);
 });
 
 runRegisteredTests().catch((error) => {

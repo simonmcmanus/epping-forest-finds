@@ -7047,6 +7047,146 @@
         }
       ],
       "has_more_detail_links": true
+    },
+    {
+      "id": "dog-walk-connaught-water",
+      "name": "Connaught Water dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "Connaught Water, Chingford",
+      "coordinates": {
+        "latitude": 51.637147,
+        "longitude": 0.028574,
+        "accuracy": "OSM mapped point: car park"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/way/24236383",
+      "confidence": "high",
+      "story": "A firm, level path of about 1 km goes round the lake, a good choice on muddy days. There are ducks, geese and swans, so keep dogs close, and check for algae warnings before letting your dog swim. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.jjsvippets.com/thedogblog/dog-walks-epping-forest-loughton",
+        "https://www.eddiesdoggydaycare.co.uk/post/3-of-the-best-dog-walks-in-epping-forest",
+        "https://www.amiebarron.co.uk/news/top-dog-walks-in-london-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
+    },
+    {
+      "id": "dog-walk-high-beach",
+      "name": "High Beach dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "High Beach, near Loughton",
+      "coordinates": {
+        "latitude": 51.664534,
+        "longitude": 0.040887,
+        "accuracy": "OSM mapped point: High Beach Visitor Centre car park"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/way/245856282",
+      "confidence": "high",
+      "story": "Deep forest walks start from the visitor centre, which has maps, toilets and parking. For a longer route, head towards Loughton Camp. Keep dogs on a lead around the centre. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.jjsvippets.com/thedogblog/dog-walks-epping-forest-loughton",
+        "https://www.eddiesdoggydaycare.co.uk/post/3-of-the-best-dog-walks-in-epping-forest",
+        "https://www.amiebarron.co.uk/news/top-dog-walks-in-london-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
+    },
+    {
+      "id": "dog-walk-chingford-plain",
+      "name": "Chingford Plain dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "Chingford Plain, below Queen Elizabeth's Hunting Lodge",
+      "coordinates": {
+        "latitude": 51.636357,
+        "longitude": 0.013214,
+        "accuracy": "OSM mapped point: car park"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/way/391156700",
+      "confidence": "high",
+      "story": "Open grassland and woodland below Queen Elizabeth's Hunting Lodge. Longhorn cattle can graze here, so keep your distance with dogs on leads, and put any dog that may react to cattle on a lead. Grazing signs are put up at site entrances, but stay alert wherever you are. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.jjsvippets.com/thedogblog/dog-walks-epping-forest-loughton",
+        "https://www.eddiesdoggydaycare.co.uk/post/3-of-the-best-dog-walks-in-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/how-we-manage-epping-forest/grazing-in-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
+    },
+    {
+      "id": "dog-walk-hollow-ponds",
+      "name": "Hollow Ponds dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "Hollow Ponds, Whipps Cross",
+      "coordinates": {
+        "latitude": 51.579459,
+        "longitude": 0.005338,
+        "accuracy": "OSM mapped point: The Boat House Car Park"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/way/265460898",
+      "confidence": "high",
+      "story": "Open lakeside walking that is easy to find your way around, and a sociable spot. Check for algae warnings before letting your dog into the water. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.eddiesdoggydaycare.co.uk/post/3-of-the-best-dog-walks-in-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
+    },
+    {
+      "id": "dog-walk-wanstead-flats",
+      "name": "Wanstead Flats dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "Wanstead Flats",
+      "coordinates": {
+        "latitude": 51.555104,
+        "longitude": 0.032488,
+        "accuracy": "OSM mapped point: Wanstead Flats Car Park"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/way/24614789",
+      "confidence": "high",
+      "story": "Large open grassland with room to run and practise recall. Skylarks nest here from February to September, so stay out of roped-off areas and keep dogs under control. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.amiebarron.co.uk/news/top-dog-walks-in-london-epping-forest",
+        "https://news.cityoflondon.gov.uk/epping-forest-visitors-urged-to-help-protect-skylarks-on-wanstead-flats/",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
+    },
+    {
+      "id": "dog-walk-loughton-camp",
+      "name": "Loughton Camp dog walk",
+      "category": [
+        "dog walk"
+      ],
+      "area": "Loughton Camp, near High Beach",
+      "coordinates": {
+        "latitude": 51.659299,
+        "longitude": 0.049323,
+        "accuracy": "OSM mapped point: Loughton Camp earthwork"
+      },
+      "coordinate_source": "https://www.openstreetmap.org/node/3136624128",
+      "confidence": "high",
+      "story": "An Iron Age earthwork among beech trees, in quieter woodland that suits energetic dogs. It is a protected ancient monument. Keep your dog under effective control, on a lead if it does not come back when called, never let it chase cattle, deer or wildlife, follow seasonal lead signs, and take waste home.",
+      "sources": [
+        "https://www.jjsvippets.com/thedogblog/dog-walks-epping-forest-loughton",
+        "https://www.amiebarron.co.uk/news/top-dog-walks-in-london-epping-forest",
+        "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest"
+      ],
+      "external_links": [],
+      "has_more_detail_links": false
     }
   ],
   "version": "v14_external_links",
@@ -7469,6 +7609,7 @@
     "https://en.wikipedia.org/wiki/Wanstead_Flats": "Wanstead Flats - Wikipedia",
     "https://essex.muddystilettos.co.uk/things-to-do/film-tv/film-and-tv-shows-that-were-filmed-in-essex/": "Film and TV shows filmed in Essex | Muddy Stilettos",
     "https://londonist.com/london/great-outdoors/epping-forest-walk": "14 Alternative Sites To Visit In Epping Forest | Londonist",
+    "https://news.cityoflondon.gov.uk/epping-forest-visitors-urged-to-help-protect-skylarks-on-wanstead-flats/": "Epping Forest visitors urged to help protect skylarks on Wanstead Flats",
     "https://openplaques.org/plaques/1915": "José Collins blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1916": "William Wymark Jacobs blue plaque - OpenPlaques",
     "https://openplaques.org/plaques/1919": "William Addison blue plaque - OpenPlaques",
@@ -7520,6 +7661,7 @@
     "https://thelostbyway.com/tag/epping-forest-walks": "epping forest walks Archives - the lost byway",
     "https://treecouncil.org.uk/guidance-resources/ancient-tree-inventory/": "Ancient Tree Inventory - The Tree Council",
     "https://wikishire.co.uk/wiki/Loughton": "Loughton - Wikishire",
+    "https://www.amiebarron.co.uk/news/top-dog-walks-in-london-epping-forest": "Top Dog Walks in London: Epping Forest » Amie Barron Dog Photography in London",
     "https://www.ancientandsacredtrees.org/post/growing-up-in-epping-forest-part-2-from-forest-to-jungle-and-back": "Growing up in Epping Forest Part 2 From forest to jungle and back!",
     "https://www.ancienttreeforum.co.uk/wp-content/uploads/2019/07/EFVTTtext_v1_July-2019.pdf": "Epping Forest Veteran Tree Trail",
     "https://www.ancienttreeforum.org.uk/ancient-trees/ancient-tree-sites-to-visit/veteran-tree-trails/epping-forest/": "Epping Forest | Ancient Tree Forum",
@@ -7527,10 +7669,13 @@
     "https://www.buckhursthillpc.gov.uk/our-community/heritage-locations/": "Heritage Locations | Buckhurst Hill Parish Council",
     "https://www.buckhursthillsearch.com/buckhurst-hill-facts.php": "Buckhurst Hill Facts",
     "https://www.businesswire-essex.co.uk/essex-church-lands-starring-role-in-new-knives-out-film/": "Essex church lands starring role in new Knives Out film | Business Wire Essex",
+    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/activities-in-epping-forest/dog-walking-in-epping-forest": "Dog walking in Epping Forest - City of London",
     "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/apply-for-a-licence-in-epping-forest/filming-and-photography-in-epping-forest": "Filming and photography in Epping Forest - City of London",
+    "https://www.cityoflondon.gov.uk/things-to-do/green-spaces/epping-forest/how-we-manage-epping-forest/grazing-in-epping-forest": "Grazing in Epping Forest - City of London",
     "https://www.coppedhalltrust.org.uk/about?catid=21&id=98&view=article": "Copped Hall Trust: Elizabethan history",
     "https://www.coppedhalltrust.org.uk/services?catid=29&id=268&view=article": "Copped Hall Trust: A Midsummer Night's Dream",
     "https://www.countingtoten.co.uk/2024/09/where-in-essex-has-been-tv-film-location.html": "Lights, Camera, Essex! Discovering Where In Essex Has Featured In TV and Film - Counting To Ten",
+    "https://www.eddiesdoggydaycare.co.uk/post/3-of-the-best-dog-walks-in-epping-forest": "3 of the Best Dog Walks in Epping Forest",
     "https://www.efcv.co.uk/fl/fl-sp20.pdf": "Forest Leaves: Spring 2020",
     "https://www.efcv.co.uk/tk/tk-sp16.php": "Epping Forest Conservation Volunteers - Task List for February to May 2016",
     "https://www.efcv.co.uk/tk/tk-sp20.php": "Epping Forest Conservation Volunteers - Task List for February to May 2020",
@@ -7542,6 +7687,7 @@
     "https://www.flickr.com/photos/loughtonkid/12249996186": "Monty Python & The Holy Grail filming location, Epping Forest | Flickr",
     "https://www.historichouses.org/house/copped-hall/history/": "Copped Hall – Historic Houses",
     "https://www.ianvisits.co.uk/articles/exhibition-charts-the-city-of-london-ended-up-owning-epping-forest-88561/": "Exhibition charts how the City of London ended up owning Epping Forest",
+    "https://www.jjsvippets.com/thedogblog/dog-walks-epping-forest-loughton": "Dog Walks in Epping Forest Near Loughton: A Local Guide — JJ's VIP Pets",
     "https://www.london-walking-tours.co.uk/london-history/dick-turpin.htm": "The Legend of Dick Turpin",
     "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf": "Blue Heritage Plaques (Loughton Town Council, Aug 2024)",
     "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf": "Blue Heritage Plaques (Loughton Town Council, Feb 2026)",

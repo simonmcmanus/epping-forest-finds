@@ -520,13 +520,14 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - **Default filters:** On first visit, **Trees**, **Cows**, **Events**, **Pubs & bars**, **Churches**, **Campsites** and **Plaques** are pre-selected in the onboarding chip screen. All other subfilters start deselected. If onboarding is skipped without changes, the same seven filters are active.
 - **Filter persistence:** Active filters and expanded groups are saved to `localStorage` under `forest-finds-filter-state-v1` and restored on next visit.
 - Supported overview filter groups and subfilters:
-  - **Nature:** trees, cows, waymarked trails, ponds & streams
+  - **Nature:** trees, cows, waymarked trails, ponds & streams, dog walks
   - **Food:** pubs & bars, restaurants, cafés, shops
   - **Transport:** bus stops, underground stations, national rail stations, car parks
   - **History:** historic places, royal history, WWII sites, social history, plaques, blue plaques
   - **Locations:** celebrity associations, science, education, medicine, literature, theatre, politics, art, churches
   - **Stories:** legends, film/TV locations
 - **Events:** events (a single subfilter — fairs, guided walks, markets; see "Events" above)
+- **Dog walks:** curated dog walking spots, off by default. Each is a record with the `dog walk` category in the folklore file, placed on an OpenStreetMap feature. Its screen reads "Dog walk" and shows the description, which ends with the shared dog rules, and its sources. It has its own `/find/<slug>/` page and `/nearby/dog-walks/`. A dog walk is never listed under History or Stories.
 - **Note:** Paths, hydrology, nature designations, and buildings are always visible as base layers and not included in filters.
 - Filters are multi-select within and across groups.
 - Selecting a top-level group enables all subfilters within that group.

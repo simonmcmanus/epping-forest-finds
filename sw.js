@@ -336,6 +336,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/campsite.png",
   "./data/icons/celebreties.png",
   "./data/icons/church.png",
+  "./data/icons/dog-walk.png",
   "./data/icons/badges/epping-plaque-hunter-96.png",
   "./data/icons/detail/access-v1.png",
   "./data/icons/detail/address-v1.png",

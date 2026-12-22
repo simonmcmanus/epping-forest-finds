@@ -10,6 +10,7 @@ const FILTER_GROUPS = [
       { key: "trees", label: "Trees", icon: "tree", title: "trees" },
       { key: "cows", label: "Cows", icon: "cow", title: "cows" },
       { key: "ponds_streams", label: "Ponds & streams", icon: "ponds", title: "ponds and streams" },
+      { key: "dog_walks", label: "Dog walks", icon: "dog-walk", title: "dog walks" },
     ],
   },
   {
@@ -132,6 +133,7 @@ const PLACE_FILTER_PRIORITY = [
   "bus", "underground", "national_rail", "parking",
   "blue_plaques", "plaques", "ww2",
   "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure",
+  "dog_walks",
   "legends", "literature", "film_tv", "art",
 ];
 
@@ -239,6 +241,7 @@ const ICON_PATHS = {
   celebrities: "data/icons/celebreties.png",
   church: "data/icons/church.png",
   cow: "data/icons/cow.png",
+  "dog-walk": "data/icons/dog-walk.png",
   education: "data/icons/education.png",
   event: "data/icons/event.png",
   crown: "data/icons/crown.png",
@@ -577,6 +580,8 @@ function classifyFolkloreCategory(item) {
     item && item.name,
     Array.isArray(item && item.category) ? item.category.join(" ") : item && item.category,
   ].filter(Boolean).join(" ").toLowerCase();
+  // Only the record's own category decides this: a name or a type that mentions dog walks does not.
+  if ([].concat((item && item.category) || []).some((value) => normalizeTag(value) === "dog_walk")) return "dog_walk";
   if (blob.includes("plaque")) return "plaque";
   if (blob.includes("legend") || blob.includes("folklore") || blob.includes("ghost") || blob.includes("haunt")) return "legend";
   return "history";
@@ -634,6 +639,7 @@ function filterKindEmoji(kind) {
     case "history_general": return appIconHtml("historic");
     case "monuments": return appIconHtml("landmark-monument");
     case "campsites": return appIconHtml("landmark-campsite");
+    case "dog_walks": return appIconHtml("dog-walk");
     case "social_history": return appIconHtml("social-history");
     case "celebrity_association": return appIconHtml("celebrities");
     case "science": return appIconHtml("science");
@@ -686,6 +692,7 @@ function filterKindIconSlug(kind) {
     case "history_general": return "historic";
     case "monuments": return "landmark-monument";
     case "campsites": return "landmark-campsite";
+    case "dog_walks": return "dog-walk";
     case "social_history": return "social-history";
     case "celebrity_association": return "celebrities";
     case "science": return "science";
@@ -857,6 +864,7 @@ function filterKindColor(kind) {
     case "courts": return filterKindColor("politics");
     case "gyms": return filterKindColor("medicine");
     case "leisure": return filterKindColor("campsites");
+    case "dog_walks": return filterKindColor("campsites");
     case "legends": return "rgba(111, 77, 140, 0.85)";
     default: return "rgba(118, 112, 47, 0.85)";
   }
@@ -1134,6 +1142,12 @@ function isCampsiteCategory(place) {
   );
 }
 
+// A curated dog walking spot (classifyFolkloreCategory, js/normalize.js). It is a place to go, not a story or a
+// piece of history, so no other filter picks it up.
+function isDogWalkCategory(place) {
+  return Boolean(place) && place.category === "dog_walk";
+}
+
 // Every blue plaque belongs to the Plaques chip alone. Its tags (medicine,
 // art, education...) describe the person or building it marks, so they must
 // not list it under, or label it as, a topic chip. Amenity, transport and
@@ -1180,6 +1194,7 @@ function placeFilterMatchBody(place, filterKey) {
     case "monuments": return isMonumentCategory(place);
     case "churches": return isChurchCategory(place);
     case "campsites": return isCampsiteCategory(place);
+    case "dog_walks": return isDogWalkCategory(place);
     case "courts": return isCourtCategory(place);
     case "gyms": return isGymCategory(place);
     case "leisure": return isLeisureCategory(place);

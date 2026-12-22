@@ -530,8 +530,8 @@ test.describe("Nearby category strip", () => {
   });
 
   test("each group icon names its group and how much of it is shown", async ({ page }) => {
-    // The saved set starts as Trees and Cows out of Nature's three, and Pubs out of Food's four.
-    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 2 of 3 categories shown");
+    // The saved set starts as Trees and Cows out of Nature's four, and Pubs out of Food's four.
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 2 of 4 categories shown");
     await expect(icon(page, "nature")).toHaveClass(/is-on/);
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
     await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
@@ -544,9 +544,9 @@ test.describe("Nearby category strip", () => {
     await icon(page, "nature").click();
     await expect(card(page)).toBeVisible();
     await expect(page.getByRole("group", { name: "Nature" })).toBeVisible();
-    await expect(card(page).locator(".rail-chip")).toHaveText(["Trees", "Cows", "Ponds & streams"]);
-    await expect(card(page).locator(".rail-chip img.app-icon")).toHaveCount(3);
-    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    await expect(card(page).locator(".rail-chip")).toHaveText(["Trees", "Cows", "Ponds & streams", "Dog walks"]);
+    await expect(card(page).locator(".rail-chip img.app-icon")).toHaveCount(4);
+    await expect(cardCount(page)).toHaveText("2 of 4 shown");
     await expect(icon(page, "nature")).toHaveAttribute("aria-expanded", "true");
     await expect(icon(page, "food")).toHaveAttribute("aria-expanded", "false");
     const controls = await icon(page, "nature").getAttribute("aria-controls");
@@ -572,15 +572,15 @@ test.describe("Nearby category strip", () => {
     await icon(page, "nature").click();
     await chip(page, "ponds_streams").click();
     await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
-    await expect(cardCount(page)).toHaveText("3 of 3 shown");
-    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 3 categories shown");
+    await expect(cardCount(page)).toHaveText("3 of 4 shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 4 categories shown");
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("3");
     await expect(card(page), "the card stays open while its chips are used").toBeVisible();
     expect(await savedFilters(page)).toEqual(expect.arrayContaining(["trees", "cows", "ponds_streams"]));
 
     await chip(page, "cows").click();
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "false");
-    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    await expect(cardCount(page)).toHaveText("2 of 4 shown");
     expect(await savedFilters(page)).not.toContain("cows");
     await expect(page).toHaveURL(/\/nearby(?:\?radius=30)?$/);
   });
@@ -591,7 +591,7 @@ test.describe("Nearby category strip", () => {
       await showAll(page);
       await icon(page, "nature").click();
       await chip(page, "trees").click();
-      await expect(cardCount(page)).toHaveText("1 of 3 shown");
+      await expect(cardCount(page)).toHaveText("1 of 4 shown");
       await waitForUiToSettle(page);
       const tag = () => page.evaluate(() => {
         const imgs = [document.querySelector("#inspectorTitleEmoji img"), ...document.querySelectorAll("#inspectorBody .nearest-list img")];
@@ -607,7 +607,7 @@ test.describe("Nearby category strip", () => {
       expect(before).toBeGreaterThan(2);
       // On: ponds join the trees, so the tree rows stay and only pond rows arrive.
       await chip(page, "ponds_streams").click();
-      await expect(cardCount(page)).toHaveText("2 of 3 shown");
+      await expect(cardCount(page)).toHaveText("2 of 4 shown");
       await waitForUiToSettle(page);
       let after = await untouched();
       expect(after.heading, "the heading icon is not rebuilt").toBe(true);
@@ -616,7 +616,7 @@ test.describe("Nearby category strip", () => {
       await page.evaluate(() => window.taggedIcons.forEach((n) => { delete n.keptNode; }));
       const mid = await tag();
       await chip(page, "ponds_streams").click();
-      await expect(cardCount(page)).toHaveText("1 of 3 shown");
+      await expect(cardCount(page)).toHaveText("1 of 4 shown");
       await waitForUiToSettle(page);
       after = await untouched();
       expect(after.heading, "the heading icon is not rebuilt").toBe(true);
@@ -656,7 +656,7 @@ test.describe("Nearby category strip", () => {
     await chip(page, "cows").click();
     await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "true");
     await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
-    await expect(cardCount(page)).toHaveText("1 of 3 shown");
+    await expect(cardCount(page)).toHaveText("1 of 4 shown");
     await expect(icon(page, "nature")).toHaveClass(/is-on/);
     expect(await savedFilters(page)).toEqual(["cows"]);
   });
@@ -1189,11 +1189,11 @@ test.describe("Nearby category strip", () => {
       return { w: r.width, h: r.height, clip: getComputedStyle(el).clipPath, live: el.getAttribute("aria-live") };
     });
     expect(await drawn()).toEqual({ w: 1, h: 1, clip: "inset(50%)", live: "polite" });
-    await expect(cardCount(page)).toHaveText("2 of 3 shown");
+    await expect(cardCount(page)).toHaveText("2 of 4 shown");
     await chip(page, "ponds_streams").click();
-    await expect(cardCount(page), "the persistent live node is updated in place").toHaveText("3 of 3 shown");
+    await expect(cardCount(page), "the persistent live node is updated in place").toHaveText("3 of 4 shown");
     // The icon badge and its name still carry the count.
-    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 3 categories shown");
+    await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 3 of 4 categories shown");
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("3");
   });
 
@@ -1210,7 +1210,7 @@ test.describe("Nearby category strip", () => {
     await expect(cardCount(page)).toHaveAttribute("aria-live", "polite");
     await expect(page.locator("#inspectorBody [aria-live]")).toHaveCount(1);
     await chip(page, "ponds_streams").click();
-    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await expect(cardCount(page)).toHaveText("3 of 4 shown");
     await icon(page, "food").click();
     await expect(cardCount(page)).toHaveText("1 of 4 shown");
     await icon(page, "food").click();
@@ -1241,10 +1241,10 @@ test.describe("Nearby category strip", () => {
   });
 
   test("snapshot: Nearby category strip, card open with the group on", async ({ page }) => {
-    await seedFilters(page, ["trees", "cows", "ponds_streams"]);
+    await seedFilters(page, ["trees", "cows", "ponds_streams", "dog_walks"]);
     await setup(page, "/nearby");
     await icon(page, "nature").click();
-    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await expect(cardCount(page)).toHaveText("4 of 4 shown");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-on.png");
   });
@@ -1799,7 +1799,7 @@ test.describe("Nearby category strip motion", () => {
     await expect(chip(page, "ponds_streams")).toHaveAttribute("aria-pressed", "true");
     await waitForRailMoveEnd(page);
     await expect(card(page)).toBeVisible();
-    await expect(cardCount(page)).toHaveText("3 of 3 shown");
+    await expect(cardCount(page)).toHaveText("3 of 4 shown");
   });
 
   /**
@@ -2313,7 +2313,7 @@ test.describe("Nearby category rail fold", () => {
     await expect(summary(page)).toHaveText("Nature, Food +2");
     // The name starts with a verb, contains the visible text (WCAG 2.5.3) and its description spells out the fractions.
     await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food +2");
-    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups");
+    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 4 categories shown, Food: 1 of 4 categories shown, 2 more groups");
     await waitForUiToSettle(page);
     expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
@@ -2357,7 +2357,7 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await expect(summary(page)).toHaveText("Nature, Food");
     await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food");
-    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown");
+    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 4 categories shown, Food: 1 of 4 categories shown");
     await fold(page).click();
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await fold(page).click();

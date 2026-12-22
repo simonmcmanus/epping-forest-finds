@@ -414,6 +414,8 @@ function folkloreLinks(urls, titleFor) {
   return links;
 }
 
+const FOLKLORE_CATEGORY_LABELS = { legend: "Folklore", plaque: "Plaque", history: "History", dog_walk: "Dog walk" };
+
 function normalizeFolkloreLocations(data) {
   const input = Array.isArray(data && data.locations) ? data.locations : [];
   const linkTitles = data && data.link_titles && typeof data.link_titles === "object" ? data.link_titles : {};
@@ -429,7 +431,8 @@ function normalizeFolkloreLocations(data) {
       const externalLinks = folkloreLinks((Array.isArray(item.external_links) ? item.external_links : []).map((link) => link && link.url), titleFor)
         .filter((link) => !seenUrls.has(link.url));
       const folkloreCategory = classifyFolkloreCategory(item);
-      const folkloreTopics = classifyFolkloreTopics(item);
+      // A dog walk's text names lodges and camps; those words must not file it under a history or story topic.
+      const folkloreTopics = folkloreCategory === "dog_walk" ? [] : classifyFolkloreTopics(item);
       const summary = item.folklore_summary || item.story_summary || item.story || "";
       return {
         id: item.id || `folklore-${index + 1}`,
@@ -439,7 +442,7 @@ function normalizeFolkloreLocations(data) {
         categoryTags: buildFolkloreCategoryTags(item),
         folkloreCategory,
         folkloreTopics,
-        categoryLabel: folkloreCategory === "legend" ? "Folklore" : folkloreCategory === "plaque" ? "Plaque" : "History",
+        categoryLabel: FOLKLORE_CATEGORY_LABELS[folkloreCategory],
         type: item.type || null,
         area: item.area || item.location_description || null,
         ...(folkloreCategory === "plaque" ? {} : { confidence: item.confidence || null }),

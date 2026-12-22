@@ -28,6 +28,9 @@ A timber waymarker post with a single arrow plaque
 filter-ponds-streams
 A blue woodland pool edged with a few reeds
 
+filter-dog-walks
+A dog (`dog-walk`: the chip, list and map pin for dog walking spots)
+
 filter-pubs
 A British nonic pint glass with a curved rim, tapered body and creamy head, without a handle
 

@@ -107,11 +107,12 @@ test("no two entries in the real index ever share a slug", () => {
   }
 });
 
-test("every entry belongs to the confirmed /find/ scope (food + locations), never trees/transport/history/stories", () => {
+test("every entry belongs to the confirmed /find/ scope (food, locations and dog walks), never trees/transport/history/stories", () => {
   const { entries } = buildIndex();
   const allowedGroups = new Set(["food", "locations"]);
   for (const entry of entries) {
-    assert.ok(allowedGroups.has(entry.groupKey), `"${entry.name}" (${entry.key}) is in group "${entry.groupKey}", outside scope`);
+    // Dog walks are the one Nature category whose places are individual spots with their own page.
+    assert.ok(allowedGroups.has(entry.groupKey) || entry.key === "dog_walks", `"${entry.name}" (${entry.key}) is in group "${entry.groupKey}", outside scope`);
   }
 });
 

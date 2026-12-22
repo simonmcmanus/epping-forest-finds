@@ -241,8 +241,10 @@ function natureEntriesForFilterKey(filterKey, enrichment) {
   return [];
 }
 
-function natureNearestListHtml(filterKeys, enrichment, rules) {
-  const entries = filterKeys.flatMap((key) => natureEntriesForFilterKey(key, enrichment));
+// `places` are the group's own places with a page of their own (dog walks), merged into the one list by distance.
+function natureNearestListHtml(filterKeys, enrichment, rules, places = []) {
+  const entries = filterKeys.flatMap((key) => natureEntriesForFilterKey(key, enrichment))
+    .concat(nearestWithinWalkingRadius(places, (p) => ({ latitude: p.lat, longitude: p.lon })).map(({ item, metres }) => ({ type: "place", item, metres })));
   if (!entries.length) return "";
   entries.sort((a, b) => a.metres - b.metres);
   const cards = entries.slice(0, NEAREST_ITEMS_COUNT).map(({ type, item, metres }) => {
@@ -250,6 +252,11 @@ function natureNearestListHtml(filterKeys, enrichment, rules) {
       const icon = rules.treeSpeciesIconHtml(item.commonName, item.latinName) || rules.filterKindEmoji("trees");
       return nearestItemCardHtml(`/nearby/trees/#tree=${encodeURIComponent(rules.treeHashKey(item))}`, icon, rules.treeDisplayName(item), metres, {
         rules, typeLabel: "Tree", tag: rules.treeTagLabel(item), latitude: item.latitude, longitude: item.longitude,
+      });
+    }
+    if (type === "place") {
+      return nearestItemCardHtml(entryPagePath(item), rules.filterKindEmoji(item.key), item.name, metres, {
+        rules, typeLabel: subfilterByKey(rules, item.key)?.label || "Place", latitude: item.lat, longitude: item.lon,
       });
     }
     const icon = rules.filterKindEmoji("ponds_streams");
@@ -387,7 +394,7 @@ function groupContainingSubfilter(rules, subfilterKey) {
 // and never reaches this map; a group with no entry here gets no page of its own (see
 // collectPages) rather than falling back to its bare label.
 const GROUP_TITLES = {
-  nature: "trees and water features",
+  nature: "trees, water features and dog walks",
   food: "places to eat, drink and shop",
   transport: "bus stops, stations and car parks",
   history: "historic sites, plaques and memorials",
@@ -526,7 +533,11 @@ function renderPage(page, appHtml, enrichment = {}) {
   // naturally empty for them and the page falls back to the plain summary sentence it always had.
   const businesses = listBusinessesForFilterKey(page.key);
   const nearestBusinesses = nearestWithinWalkingRadius(businesses, (b) => ({ latitude: b.lat, longitude: b.lon }));
-  const businessListHtml = businesses.length
+  // A group that mixes in trees or water lists its places in that one merged list instead (below).
+  const natureFilterKeys = page.isGroup
+    ? page.members.filter((m) => NATURE_FILTER_KEYS.has(m.key)).map((m) => m.key)
+    : (NATURE_FILTER_KEYS.has(page.key) ? [page.key] : []);
+  const businessListHtml = businesses.length && !natureFilterKeys.length
     ? nearestListHtml(nearestBusinesses.slice(0, NEAREST_ITEMS_COUNT).map(({ item: b, metres }) =>
         nearestItemCardHtml(entryPagePath(b), rules.filterKindEmoji(b.key), b.name, metres, {
           rules, typeLabel: page.label, latitude: b.lat, longitude: b.lon,
@@ -540,11 +551,8 @@ function renderPage(page, appHtml, enrichment = {}) {
   // so a /nearby/trees/, /nearby/ponds-streams/ or /nearby/nature/ landing shows exactly the
   // items, order and (on the nature group page) tree-dominated mix the live Nearby list shows a
   // moment later, not a second, disagreeing guess.
-  const natureFilterKeys = page.isGroup
-    ? page.members.filter((m) => NATURE_FILTER_KEYS.has(m.key)).map((m) => m.key)
-    : (NATURE_FILTER_KEYS.has(page.key) ? [page.key] : []);
   const enrichedListHtml = natureFilterKeys.length
-    ? natureNearestListHtml(natureFilterKeys, { trees, waterFeatures }, rules)
+    ? natureNearestListHtml(natureFilterKeys, { trees, waterFeatures }, rules, businesses)
     : "";
 
   const group = page.isGroup

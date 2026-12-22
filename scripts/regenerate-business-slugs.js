@@ -30,10 +30,10 @@ const PLAQUE_OUTPUT_PATH = path.join(APP_ROOT, "data", "plaque-slugs.json");
 
 // Only these subfilters get an individual page -- confirmed scope is
 // "businesses" (food) plus the non-commercial but individually-searched
-// Locations group (churches, education, medicine, campsites, courts, gyms, leisure). Never trees,
+// Locations group (churches, education, medicine, campsites, courts, gyms, leisure) and dog walking spots. Never trees,
 // cows, transport, history or stories: thin content at a much larger scale
 // for places with no individual identity beyond a pin.
-const BUSINESS_SUBFILTER_KEYS = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure"];
+const BUSINESS_SUBFILTER_KEYS = ["pubs", "restaurants", "cafes", "shops", "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure", "dog_walks"];
 
 const LANDMARK_FILES = [
   "data/local-landmarks-food.geojson",

@@ -337,7 +337,7 @@ async function expectPlainNearbyLabels(page) {
   await expect(page.locator(".nearby-category-results")).toHaveCount(0);
 }
 
-const SUBFILTER_KEYS = ["trees", "cows", "ponds_streams", "pubs", "restaurants", "cafes", "shops", "bus", "underground", "national_rail", "parking", "historic", "plaques", "monuments", "ww2", "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure", "legends", "literature", "film_tv", "art", "events"];
+const SUBFILTER_KEYS = ["trees", "cows", "ponds_streams", "dog_walks", "pubs", "restaurants", "cafes", "shops", "bus", "underground", "national_rail", "parking", "historic", "plaques", "monuments", "ww2", "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure", "legends", "literature", "film_tv", "art", "events"];
 
 /** Opens a group's card (if it is not open) and taps off every chip of it that is on, leaving the other groups alone. */
 async function railTurnGroupOff(page, key) {
