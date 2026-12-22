@@ -217,12 +217,18 @@ test("checkpoint coin convention: earned shows a coin with a tick, pending a pla
   const pending = walkCheckpointPanelMarkup(walk, tree, false, esc, "<i>coin</i>", opts);
   assert.match(pending, /walk-coin-state is-pending[^]*?aria-label="Coin pending"/);
   assert.doesNotMatch(pending, /walk-coin-tick|Coin earned/);
-  const earned = walkCheckpointPanelMarkup(walk, tree, true, esc, "<i>coin</i>", { ...opts, reachedIds: [`${walk.id}#${tree.order}`] });
+  // Reaching a checkpoint pays nothing: the coin ticks only once its tree is verified (earnedIds), so reached-only stays pending.
+  const reachedOnly = walkCheckpointPanelMarkup(walk, tree, true, esc, "<i>coin</i>", { ...opts, reachedIds: [`${walk.id}#${tree.order}`] });
+  assert.match(reachedOnly, /walk-coin-state is-pending/);
+  assert.doesNotMatch(reachedOnly, /walk-coin-tick|Coin earned/);
+  const earned = walkCheckpointPanelMarkup(walk, tree, true, esc, "<i>coin</i>", { ...opts, reachedIds: [`${walk.id}#${tree.order}`], earnedIds: [`${walk.id}#${tree.order}`] });
   assert.match(earned, /walk-coin-state is-earned[^]*?aria-label="Coin earned"[^]*?walk-coin-tick/);
   if (bend) assert.doesNotMatch(walkCheckpointPanelMarkup(walk, bend, false, esc, "<i>coin</i>", opts), /walk-coin-state/);
-  const rows = (ids) => walkCheckpointsMarkup(walk, [tree], ids, esc, "<i>coin</i>");
-  assert.match(rows([]), /is-pending/);
-  assert.match(rows([`${walk.id}#${tree.order}`]), /is-earned[^]*?walk-coin-tick/);
+  const id = `${walk.id}#${tree.order}`;
+  const rows = (reached, earnedIds) => walkCheckpointsMarkup(walk, [tree], reached, esc, "<i>coin</i>", { earnedIds });
+  assert.match(rows([], []), /is-pending/);
+  assert.match(rows([id], []), /is-pending/);
+  assert.match(rows([id], [id]), /is-earned[^]*?walk-coin-tick/);
 });
 
 test("checkpoint panel: one progress bar per checkpoint, the open one marked, each reachable by name", () => {
