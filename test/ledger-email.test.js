@@ -374,6 +374,12 @@ test("the email is email-safe: no style block, svg, data: URIs, scripts or CSS v
   for (const href of html.match(/href="[^"]*"/g)) assert.ok(/^href="(https:\/\/|\{\{ unsubscribe \}\})/.test(href), href);
 });
 
+test("town links in the edition reach the email as absolute links, and addresses still read as before", () => {
+  const html = campaign({ editionHtml, mapUrl: null }).htmlContent;
+  assert.match(html, /<a href="https:\/\/site\.test\/places\/loughton\/" style="color:#1d4a2f;">Loughton<\/a>/);
+  assert.ok(textOf(html).includes("High Beech , Loughton") || textOf(html).includes("High Beech, Loughton"));
+});
+
 test("the map is an absolute-URL image placed in the email when the edition has one, and omitted otherwise", () => {
   const withMap = campaign({ editionHtml, mapUrl: `https://site.test/reports/epping-forest-ledger-${EDITION}-map.png` }).htmlContent;
   assert.ok(withMap.includes(`src="https://site.test/reports/epping-forest-ledger-${EDITION}-map.png"`));

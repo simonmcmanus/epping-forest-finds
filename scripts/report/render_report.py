@@ -22,12 +22,12 @@ from urllib.parse import quote
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.report import business_links, places, png_icon, png_map, svg_map, template  # noqa: E402
+    from scripts.report import business_links, places, png_icon, png_map, svg_map, template, town_links  # noqa: E402
     from scripts.report.categories import CATEGORY_STYLES, style_for  # noqa: E402
     from scripts.report.jargon_guard import assert_reader_friendly  # noqa: E402
     from scripts.report.text_utils import oxford_comma_join, pluralize_label  # noqa: E402
 else:
-    from . import business_links, places, png_icon, png_map, svg_map, template
+    from . import business_links, places, png_icon, png_map, svg_map, template, town_links
     from .categories import CATEGORY_STYLES, style_for
     from .jargon_guard import assert_reader_friendly
     from .text_utils import oxford_comma_join, pluralize_label
@@ -895,6 +895,7 @@ def render_report(report_data, repo_root):
 </body>
 </html>
 '''
+    html = town_links.link_towns(html)
     assert_reader_friendly(html)
     return html
 

@@ -5,6 +5,7 @@ Unit tests for scripts/report/render_report.py.
 Run with:  python3 scripts/test_render_report.py
 """
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from scripts.report import render_report as rr  # noqa: E402
+from scripts.report import render_report as rr, town_links  # noqa: E402
 
 REAL_COW_ICON = Path(__file__).resolve().parent.parent / "data" / "icons" / "cow.png"
 
@@ -565,6 +566,72 @@ class RenderReportEndToEndTests(unittest.TestCase):
             path = rr.write_report(BASE_REPORT_DATA, root)
             self.assertTrue(path.exists())
             self.assertEqual(path.name, "epping-forest-ledger-2026-09-03.html")
+
+
+class TownLinkTests(unittest.TestCase):
+    """A reader who sees a town named in the Ledger can tap through to its town page."""
+
+    def link(self, fragment):
+        return town_links.link_towns(f"<html><body>{fragment}</body></html>")[len("<html><body>"):-len("</body></html>")]
+
+    def linked(self, fragment):
+        return re.findall(r'<a href="/places/([\w-]+)/"[^>]*>([^<]*)</a>', self.link(fragment))
+
+    def test_rendered_report_links_towns_in_intro_address_body_side_list_and_footer(self):
+        data = dict(BASE_REPORT_DATA, intro="News from Woodford Green.", coverage_area=["Loughton", "Chingford"])
+        data["findings"] = [dict(data["findings"][0], body="Now open in Buckhurst Hill.")]
+        with tempfile.TemporaryDirectory() as tmp:
+            html = rr.render_report(data, make_repo_root(Path(tmp), ["Pub"]))
+        self.assertRegex(html, r'<p class="banner">News from <a href="/places/woodford/"[^>]*>Woodford Green</a>')
+        self.assertIn('<p class="addr"><a href="/places/loughton/">Loughton</a></p>', html)
+        self.assertIn('<p>Now open in <a href="/places/buckhurst-hill/">Buckhurst Hill</a>.</p>', html)
+        self.assertIn('<span><a href="/places/loughton/">Loughton</a></span>', html)
+        self.assertIn('<a href="/places/chingford/">Chingford</a></footer>', html)
+
+    def test_names_that_include_a_district_word_link_as_a_whole_phrase(self):
+        self.assertEqual(self.linked("<p>In South Woodford.</p>"), [("woodford", "South Woodford")])
+        self.assertEqual(self.linked("<p>In North Chingford.</p>"), [("chingford", "North Chingford")])
+        self.assertEqual(self.linked("<p>Near High Beech.</p><p>Near High Beach.</p>"),
+                         [("high-beach", "High Beech"), ("high-beach", "High Beach")])
+
+    def test_a_high_street_or_possessive_still_links_the_town(self):
+        self.assertEqual(self.linked("<p>Loughton High Street.</p><p>Leytonstone High Road.</p><p>Epping's lanes.</p>"),
+                         [("loughton", "Loughton"), ("leytonstone", "Leytonstone"), ("epping", "Epping")])
+
+    def test_names_that_are_not_the_town_are_left_alone(self):
+        for text in ("Epping Forest's cattle", "the Epping forest edge", "Epping Upland", "Epping Forest District",
+                     "Woodford New Road", "Chingford Road", "Chingford road", "Epping New Road", "Loughton Way",
+                     "Woodford Avenue", "Wanstead Flats", "Woodford Bridge", "Woodford Super Store",
+                     "Chingford Mount Road", "Woodford Memorial Hall", "Epping Bean", "Woodford Green Cricket Club",
+                     "Eppingham", "high-beech-loughton", "example.org/Loughton"):
+            with self.subTest(text=text):
+                self.assertEqual(self.linked(f"<p>{text}</p>"), [])
+
+    def test_only_the_first_mention_of_a_town_in_each_paragraph_is_linked(self):
+        self.assertEqual(self.linked("<p>Loughton and Woodford Green, South Woodford, Loughton.</p><p>Loughton.</p>"),
+                         [("loughton", "Loughton"), ("woodford", "Woodford Green"), ("loughton", "Loughton")])
+
+    def test_headings_links_controls_code_and_promos_are_left_alone(self):
+        for fragment in ('<h2>Loughton</h2>', '<a href="/x">Loughton</a>', '<button>Loughton</button>',
+                         '<figure><figcaption>Loughton</figcaption></figure>', '<svg><text>Loughton</text></svg>',
+                         '<script>var a = "<p>Loughton</p>";</script>', '<style>.a{content:"Loughton"}</style>',
+                         '<img alt="Loughton > Epping">', '<!-- <p>Loughton</p> -->', '<form><p>Loughton</p></form>',
+                         '<section id="app"><p>Loughton</p></section>',
+                         '<section id="newsletter"><p>Loughton</p></section>',
+                         '<div class="txt"><strong>Loughton Fair</strong><strong>Loughton</strong></div>'):
+            with self.subTest(fragment=fragment):
+                self.assertEqual(self.link(fragment), fragment)
+
+    def test_running_it_twice_changes_nothing_more(self):
+        once = self.link("<p>Loughton, then Loughton again, and Epping.</p>")
+        self.assertEqual(self.link(once), once)
+
+    def test_every_published_edition_has_its_town_links_and_nothing_else_would_change(self):
+        for path in sorted((Path(__file__).resolve().parent.parent / "reports").glob("epping-forest-ledger-*.html")):
+            with self.subTest(edition=path.name):
+                html = path.read_bytes().decode("utf-8")
+                self.assertIn('href="/places/', html)
+                self.assertEqual(town_links.link_towns(html), html)
 
 
 def render_findings(findings):
