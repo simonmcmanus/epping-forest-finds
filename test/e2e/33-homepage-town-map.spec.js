@@ -78,6 +78,8 @@ test("pointing at a town or its name highlights that town's area", async ({ page
   await expect(area).toHaveCSS("fill", resting);
   await page.locator("[data-town-map] text", { hasText: "Epping" }).hover();
   await expect(area).not.toHaveCSS("fill", resting);
+  await page.mouse.move(0, 0);
+  await expect(area).toHaveCSS("fill", resting);
 });
 
 test("the keyboard reaches each town once, through the list, and Enter opens it", async ({ page }) => {
@@ -135,8 +137,11 @@ test("town data that never arrives removes the map after ten seconds, keeping th
 test("snapshot: homepage town map, town highlighted", async ({ page }) => {
   await openMap(page);
   await page.evaluate(() => document.fonts.ready);
+  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
+  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
   const point = await pointInTown(page, "epping");
   await page.mouse.move(point.x, point.y);
+  await expect(area).not.toHaveCSS("fill", resting);
   await expect(page.locator("[data-town-map]")).toHaveScreenshot("homepage-town-map-highlighted.png");
 });
 
