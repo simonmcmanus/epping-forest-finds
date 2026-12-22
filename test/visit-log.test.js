@@ -222,3 +222,24 @@ test("visit history: clearing or switching with storage that refuses reports fai
   assert.equal(visits.setVisitLogEnabled(false, refusing), false);
   assert.equal(visits.createVisitTracker(refusing).clear(), false);
 });
+
+test("visit history: a failed clear does not hold the place the phone is standing at", () => {
+  const data = {};
+  const storage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }, removeItem() { throw new Error("blocked"); } };
+  const tracker = visits.createVisitTracker(storage);
+  const at = (f, now) => tracker.onFix(f, PLACES, { key, now: T0 + now });
+  assert.deepEqual(at(fix(PUB, 2), 0), ["id:pub"]);
+  assert.equal(tracker.clear(), false);
+  assert.deepEqual(at(fix(PUB, 2), 7 * HOUR), ["id:pub"], "behaviour unchanged: a long stay still counts again");
+});
+
+test("visit history: a stored value that reads as no visits still counts as something to clear", () => {
+  assert.equal(visits.hasStoredVisitLog(fakeStorage()), false);
+  assert.equal(visits.hasStoredVisitLog(fakeStorage({ "ff-visit-log-v1": "" })), false);
+  const corrupt = fakeStorage({ "ff-visit-log-v1": "{not json" });
+  assert.deepEqual(visits.readVisitLog(corrupt), {});
+  assert.equal(visits.hasStoredVisitLog(corrupt), true);
+  assert.equal(visits.hasStoredVisitLog(fakeStorage({ "ff-visit-log-v1": JSON.stringify({ a: { count: 0 } }) })), true);
+  assert.equal(visits.clearVisitLog(corrupt), true);
+  assert.equal(visits.hasStoredVisitLog(corrupt), false);
+});

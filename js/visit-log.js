@@ -102,6 +102,25 @@ function setVisitLogEnabled(enabled, storage) {
   }
 }
 
+/** True when something is stored under the history key other than nothing or an empty log, even if it reads as no visits (so corrupt data can still be cleared). */
+function hasStoredVisitLog(storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return false;
+  let raw = null;
+  try {
+    raw = store.getItem(VISIT_LOG_KEY);
+  } catch {
+    return false;
+  }
+  if (typeof raw !== "string" || raw === "") return false;
+  try {
+    const parsed = JSON.parse(raw);
+    return !(parsed === null || (typeof parsed === "object" && !Array.isArray(parsed) && !Object.keys(parsed).length));
+  } catch {
+    return true; // present but unreadable: still worth clearing
+  }
+}
+
 /** Deletes the whole history (the on/off switch is left as it is). */
 function clearVisitLog(storage) {
   const store = visitLogStorage(storage);
@@ -237,7 +256,7 @@ function createVisitTracker(storage) {
    */
   function clear() {
     const cleared = clearVisitLog(storage);
-    for (const info of seen.values()) if (info.inside) info.held = true;
+    if (cleared) for (const info of seen.values()) if (info.inside) info.held = true;
     return cleared;
   }
 
@@ -248,6 +267,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     VISIT_LOG_KEY, VISIT_LOG_ENABLED_KEY, VISIT_RADIUS_METRES, VISIT_LEAVE_METRES, VISIT_MAX_ACCURACY_METRES,
     VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
-    visitLogLineText, createVisitTracker,
+    hasStoredVisitLog, visitLogLineText, createVisitTracker,
   };
 }

@@ -314,7 +314,7 @@ function setupSettingsVisitLogRow() {
     say("");
   });
   clear.addEventListener("click", () => {
-    if (!Object.keys(readVisitLog()).length) { say("Nothing to clear."); return; }
+    if (!hasStoredVisitLog()) { say("Nothing to clear."); return; }
     say("");
     clear.hidden = true;
     confirmBox.hidden = false;
