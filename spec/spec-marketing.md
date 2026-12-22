@@ -1151,7 +1151,7 @@ The map is open to everyone, so the homepage shows the open state:
 | --- | --- |
 | Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Sign up below." (“Sign up below” links to `#signup`.) |
 
-No public page describes the app as invite-only, waitlisted, on trial or in beta.
+No marketing page describes the app as invite-only, waitlisted, on trial or in beta.
 The signup heading is “Be in the know”, the submit button
 is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
 The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.

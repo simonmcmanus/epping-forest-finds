@@ -757,7 +757,7 @@ test.describe("Settings Your access", () => {
     await expect(access.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/settings");
   });
 
-  test("the Get updates link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
+  test("the Sign up for updates link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
     await openAccess(page, { community: false });
     const link = page.locator("#settingsAccount").getByRole("link", { name: "Sign up for updates" });
     const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 5000 }), link.click()]);
