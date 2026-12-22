@@ -291,7 +291,7 @@
       })
       .catch(mapUnavailable)
       .then(function () { clearTimeout(timeout); });
-  }, { rootMargin: "300px 0px" });
+  }, { rootMargin: "100px 0px" });
 
   // Reserve the space now, while the section is still below the fold, so nothing jumps when it draws.
   enhance();
