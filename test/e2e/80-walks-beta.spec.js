@@ -898,6 +898,9 @@ test.describe("the /walks page", () => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
     await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    const coinChip = page.locator("#inspectorBody .walk-card .walk-card-coin-total").first();
+    await expect(coinChip, "a curated walk card shows what it can earn").toBeVisible();
+    await expect(coinChip).toContainText(/\+\d+/);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-page.png");
   });

@@ -224,7 +224,9 @@ Sections, in order:
    independent homepage copy of the corresponding app category icon, with a
    smaller app icon beside every subcategory. Parent icons are deliberately
    larger so the group hierarchy remains clear. Both icon sizes sit centred
-   in the same 38px column, with aligned category and subcategory labels. The
+   in the same 38px column, with aligned category and subcategory labels. In a
+   narrow column a long label wraps onto a second line and its count stays
+   beside the first line, never on a line of its own. The
    Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
    `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
    change together with the app art without marketing loading app assets. The
