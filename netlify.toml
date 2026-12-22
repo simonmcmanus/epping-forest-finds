@@ -478,6 +478,12 @@
   to = "/nearby/"
   status = 301
 
+# A place removed from the map because it is not there: its old /find/<slug>/ address goes to Nearby.
+[[redirects]]
+  from = "/find/onest/"
+  to = "/nearby/"
+  status = 301
+
 # Places merged as duplicates or renamed: their old /find/<slug>/ pages move to the
 # record's current page. Permanent, so search results and bookmarks follow the record.
 # Each block names the old record (id and position) so test/find-redirects.test.js can check
