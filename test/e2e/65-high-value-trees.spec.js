@@ -37,11 +37,11 @@ async function mockOverlay(page, { loads = true } = {}) {
   // a later communityLoadOverlay() joins (it reuses the load in progress), so the overlay would never be applied.
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const overlay = { entries: {}, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
+  const overlay = { entries: {}, conflicts: undefined, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
   await page.route(OVERLAY_URL, async (route) => {
     if (!loads) { await route.abort("failed"); return; }
     await gate;
-    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }));
+    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries, conflicts: overlay.conflicts }));
   });
   await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
   return overlay;
@@ -1331,6 +1331,7 @@ test.describe("High-value trees in the Nearby list", () => {
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
     ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
     ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn +2." }],
+    ["snapshot: tree detail, check card for a tree with disagreeing reports, far opened (being reviewed, no cue)", "tree-detail-being-reviewed-far-opened.png", { entries: {}, conflicts: ["tree:17338"], plain: "Being reviewed" }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -1338,6 +1339,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
       const overlay = await mockOverlay(page);
       overlay.entries = build.entries;
+      overlay.conflicts = build.conflicts;
       overlay.available = true;
       await setup(page, "/nearby#tree=r17338");
       const card = page.locator("#inspectorBody .community-check").first();
