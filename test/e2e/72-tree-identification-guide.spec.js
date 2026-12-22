@@ -133,6 +133,16 @@ const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
   };
   requestAnimationFrame(tick);
 }));
+// Rests the pointer for a wheel before the card is closed: the settle scroll lasts only a few frames, so nothing but the wheel itself may
+// be sent once it is running. A close leaves the summary where it is and the glide then carries it down, so the point just above its
+// bottom edge is on the summary throughout; the other point is the scroller's centre.
+async function restPointer(page, where) {
+  const point = await page.evaluate((overSummary) => {
+    const r = (overSummary ? document.querySelector(".tree-detail .tree-guide > summary") : window.__scroller).getBoundingClientRect();
+    return overSummary ? { x: r.x + r.width * 0.55, y: r.bottom - 4 } : { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, where === "over the summary");
+  await page.mouse.move(point.x, point.y);
+}
 // Records, in the capture phase before anything else can react, whether the spacer was there when the press (pointerdown) landed and
 // whether it landed on the summary.
 const armPressProbe = (page) => page.evaluate(() => { window.__down = null; window.__scroller.addEventListener("pointerdown", (e) => { window.__down = { hold: !!window.__scroller.querySelector(".tree-guide-scroll-hold"), onSummary: !!(e.target.closest && e.target.closest(".tree-guide-summary")), at: window.__rec.length }; }, { capture: true, once: true }); });
@@ -1342,9 +1352,9 @@ test.describe("How to identify card", () => {
     test(`a wheel scroll ${where} during the settle scroll takes the scroller over, and the hold is given back once the reader has stopped`, async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
       await startRecorder(page);
+      await restPointer(page, where);
       const spot = await closeIntoSettle(page);
       expect(spot && spot.ok, "the settle scroll was running").toBe(true);
-      if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);
       await page.mouse.wheel(0, -30);
       await expect(guide).toHaveJSProperty("open", false);
       await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
