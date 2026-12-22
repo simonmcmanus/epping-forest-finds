@@ -381,10 +381,7 @@ function tweenAllowances(frames, pos) {
     seg.zoomTravel = Math.abs(Math.log(seg.to / seg.from));
     seg.pivotTravel = dist(pos(frames[Math.max(0, seg.first - 1)]), pos(frames[Math.min(frames.length - 1, seg.last + 1)]));
   }
-  return (i) => {
-    const tw = frames[i].tw || frames[i - 1].tw;
-    if (!tw) return null;
-    const seg = segments.get(keyOf(tw));
+  const allowanceFor = (i, seg) => {
     const st = seg.st == null ? frames[seg.first].t : seg.st;
     const t0 = frames[Math.max(0, i - 2)].t - 16;
     const t1 = frames[i].t + 8;
@@ -394,6 +391,17 @@ function tweenAllowances(frames, pos) {
     const span = pHi - pLo;
     // The 0.9 and 0.5 spans allow for the cinematic arc's shallow pull-back, which is not part of the straight travel.
     return { zoom: 0.02 + 1.5 * (seg.zoomTravel * share + 0.9 * span), pivot: 25 + 1.5 * seg.pivotTravel * (share + 0.5 * span) };
+  };
+  return (i) => {
+    const tw = frames[i].tw || frames[i - 1].tw;
+    if (!tw) return null;
+    const own = allowanceFor(i, segments.get(keyOf(tw)));
+    const before = frames[i - 1].tw;
+    if (!before || keyOf(before) === keyOf(tw)) return own;
+    // One tween landed and the next began between these two samples (a late frame under load), so the step carries the
+    // first one's remaining travel as well as the second one's start.
+    const landed = allowanceFor(i, segments.get(keyOf(before)));
+    return { zoom: landed.zoom + own.zoom, pivot: landed.pivot + own.pivot };
   };
 }
 

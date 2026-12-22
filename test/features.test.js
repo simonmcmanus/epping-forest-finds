@@ -1,22 +1,23 @@
 /**
- * Testers-only features (netlify/functions/features.js, lib/feature-gate.js): who sees a gated feature, and
- * what happens when the list cannot be read or saved. A storage failure must never switch a feature on.
+ * Who sees Community (netlify/functions/features.js): beta members only, read-only, and never switched on by
+ * a storage failure. test/beta-access.test.js covers redeeming and revoking.
  */
 
 "use strict";
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const auth = require("../netlify/functions/lib/auth-session.js");
 const features = require("../netlify/functions/features.js");
-const gate = require("../netlify/functions/lib/feature-gate.js");
 
-const ADMIN = "features-admin-pw";
+const KEY = "k".repeat(40);
+const ENV = { AUTH0_DOMAIN: "tenant.example.auth0.test", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "s", AUTH_SECRET: KEY, ADMIN_PASSWORD: "features-admin-pw" };
 const TESTER_ID = "0123456789";
-const OTHER_ID = "9876543210";
 
 function memoryStore(initial = {}) {
   const data = new Map(Object.entries(initial));
   return {
+    data,
     async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
     async getStrict(key) { return this.get(key); },
     async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
@@ -25,78 +26,46 @@ function memoryStore(initial = {}) {
   };
 }
 
-const brokenStore = () => {
-  const fail = async () => { throw new Error("blob store unavailable"); };
-  return { get: async () => null, getStrict: fail, put: fail, delete: fail, list: fail };
-};
-
 async function withStore(store, run) {
+  const saved = {};
+  for (const k of Object.keys(ENV)) saved[k] = process.env[k];
+  Object.assign(process.env, ENV);
   features.setStore(store);
-  process.env.ADMIN_PASSWORD = ADMIN;
-  try { return await run(); } finally { features.setStore(null); }
+  try { return await run(); } finally {
+    features.setStore(null);
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
 }
 
-const adminHeaders = { authorization: `Bearer ${ADMIN}` };
-const readFor = (id) => features.handler({ httpMethod: "GET", queryStringParameters: { id }, headers: {} });
+const cookieFor = (sub) => `ff_session=${encodeURIComponent(auth.sign({ sub, name: "Sam", exp: Date.now() + 60000 }, KEY))}`;
 
-test("with no testers named, nobody has the feature", async () => {
-  await withStore(memoryStore(), async () => {
-    assert.deepEqual(JSON.parse((await readFor(OTHER_ID)).body), { community: false });
-    assert.deepEqual(JSON.parse((await readFor(undefined)).body), { community: false }, "anonymous with no Tester ID");
-  });
-});
-
-test("once testers are named, only they have the feature", async () => {
+test("a Tester ID left on the old list no longer gives anyone Community", async () => {
   const store = memoryStore({ "features-allowlist": { community: [{ id: TESTER_ID, note: "" }] } });
   await withStore(store, async () => {
-    assert.deepEqual(JSON.parse((await readFor(TESTER_ID)).body), { community: true });
-    assert.deepEqual(JSON.parse((await readFor(OTHER_ID)).body), { community: false });
-  });
-});
-
-test("when the tester list cannot be read, no one is given a tester-only feature", async () => {
-  await withStore(brokenStore(), async () => {
-    const response = await readFor(TESTER_ID);
+    const response = await features.handler({ httpMethod: "GET", queryStringParameters: { id: TESTER_ID }, headers: {} });
     assert.equal(response.statusCode, 200);
     assert.deepEqual(JSON.parse(response.body), { community: false });
   });
 });
 
-test("an admin's save that cannot reach storage is reported as a failure, not a success", async () => {
-  await withStore(brokenStore(), async () => {
-    const response = await features.handler({
-      httpMethod: "POST",
-      headers: adminHeaders,
-      body: JSON.stringify({ community: [{ id: TESTER_ID, note: "" }] }),
-    });
-    assert.equal(response.statusCode, 503, "the admin must learn that nothing was saved");
-  });
-});
-
-test("an admin saves the tester list and reads it back", async () => {
+test("the endpoint is read-only: an admin cannot switch Community on through it", async () => {
   const store = memoryStore();
   await withStore(store, async () => {
-    const saved = await features.handler({ httpMethod: "POST", headers: adminHeaders, body: JSON.stringify({ community: [{ id: TESTER_ID, note: "Sam" }] }) });
-    assert.equal(saved.statusCode, 200);
-    const listed = await features.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: adminHeaders });
-    assert.deepEqual(JSON.parse(listed.body).community, [{ id: TESTER_ID, note: "Sam" }]);
+    const response = await features.handler({
+      httpMethod: "POST",
+      headers: { authorization: `Bearer ${ENV.ADMIN_PASSWORD}` },
+      body: JSON.stringify({ community: [{ id: TESTER_ID, note: "Sam" }] }),
+    });
+    assert.equal(response.statusCode, 405);
+    assert.equal(store.data.size, 0, "nothing was saved");
   });
 });
 
-test("the tester list is only readable or writable with the admin password in the header", async () => {
-  await withStore(memoryStore(), async () => {
-    assert.equal((await features.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: {} })).statusCode, 401);
-    assert.equal((await features.handler({ httpMethod: "POST", headers: {}, body: "{}" })).statusCode, 401);
+test("when the store cannot be read, a signed-in person is not given Community", async () => {
+  const fail = async () => { throw new Error("blob store unavailable"); };
+  await withStore({ get: fail, getStrict: fail, put: fail, delete: fail, list: fail }, async () => {
+    const response = await features.handler({ httpMethod: "GET", headers: { cookie: cookieFor("auth0|a") } });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.body), { community: false });
   });
-});
-
-test("the admin password is refused in the address, even when correct", async () => {
-  await withStore(memoryStore(), async () => {
-    const response = await features.handler({ httpMethod: "GET", queryStringParameters: { admin: "1", pw: ADMIN }, headers: {} });
-    assert.equal(response.statusCode, 401);
-  });
-});
-
-test("the gate module exposes the store it uses so tests can replace it", () => {
-  assert.equal(typeof gate.setStore, "function");
 });

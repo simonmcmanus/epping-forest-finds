@@ -16,6 +16,8 @@ const TABS = [
 ];
 
 async function waitForIdleApp(page) {
+  // The Search index is ready once the app has prepared it off the tap (js/app.js prepareNavScreensWhenIdle).
+  await page.waitForFunction(() => document.documentElement.dataset.searchIndexReady === "true", null, { timeout: 20000 });
   // Idle callbacks run in the order they were asked for: once a few of ours have run, the app's own idle work has too.
   await page.evaluate(async () => {
     for (let i = 0; i < 6; i += 1) await new Promise((resolve) => requestIdleCallback(() => resolve(undefined), { timeout: 3000 }));
