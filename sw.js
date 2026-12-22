@@ -73,6 +73,7 @@ const APP_SHELL = [
   "./js/renderer.js",
   "./js/tree-guide.js",
   "./js/inspector.js",
+  "./js/map-gestures.js",
   "./js/nav.js",
   "./js/onboarding.js",
   "./js/permission-asks.js",

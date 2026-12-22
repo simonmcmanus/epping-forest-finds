@@ -520,7 +520,7 @@ function walkKickerText(walk, townName) {
 
 /** The "\u2039 Walks" back pill in a walk's header (the same pill a town page uses): a plain link to the Walks list, opened in place by js/nav.js. */
 function walksCrumbMarkup(escape) {
-  return `<div class="town-crumb"><a class="town-crumb-link" href="/walks" aria-label="Back to Walks"><span aria-hidden="true">\u2039 ${escape("Walks")}</span></a></div>`;
+  return `<div class="town-crumb town-crumb-quiet" data-crumb-stacked><a class="town-crumb-link" href="/walks" aria-label="Back to Walks"><span aria-hidden="true">\u2039 ${escape("Walks")}</span></a></div>`;
 }
 
 function walkLabelMarkup(stop, escape) {
@@ -575,7 +575,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
   return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
-    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="async">` +
+    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
     `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
     `<span class="walk-stop-ground" aria-hidden="true"></span>` +
     (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
@@ -595,10 +595,18 @@ function trailWalkBodyMarkup(walk, escape) {
 
 /**
  * The licence credit (for example "Route from OpenStreetMap, ODbL ... \u00a9 OpenStreetMap contributors") and the shared Sources block
- * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with stops of its own.
+ * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with no `attribution`; a curated walk with one shows the same note.
  */
 function trailCreditMarkup(walk, escape) {
-  if (!walk.routeKind) return "";
+  if (!walk.routeKind) {
+    // A curated walk with an `attribution` object shows the same quiet source note, and its links when it has them.
+    const own = walk.attribution && typeof walk.attribution === "object" ? walk.attribution : null;
+    if (!own || !own.text) return "";
+    const ownLinks = Array.isArray(own.sourceLinks) ? own.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
+    const buildOwn = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+    const ownRows = ownLinks.map((href, index) => ({ url: href, title: index ? "More about the walk" : "Walk source" }));
+    return `<div class="walk-trail-credit"><p class="source-note">${escape(own.text)}</p>${ownRows.length ? buildOwn(ownRows, { heading: "Sources", kind: "sources", level: 3 }) : ""}</div>`;
+  }
   const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
   const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
   const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
@@ -654,6 +662,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
       `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
   }).join("");
   const trail = walk.routeKind ? trailWalkBodyMarkup(walk, escape) || " " : "";
+  // A trail walk's credit sits ahead of the other walks; a curated walk's source note closes the page, so its place tiles stay directly above the other walks.
   const credit = trailCreditMarkup(walk, escape);
   const primary = complete
     ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
@@ -667,7 +676,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
-    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}${otherWalksHtml || ""}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its

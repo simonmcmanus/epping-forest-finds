@@ -272,7 +272,17 @@ test("a start-only trail walk labels its route approximate and links and credits
   assert.match(html, /<section class="sources-block"><h3[^>]*>Sources<\/h3>/);
   assert.match(html, /<a class="sources-row" href="https:\/\/[^"]+" target="_blank" rel="noopener noreferrer"><span class="sources-row-text"><span class="sources-row-title">Route source<\/span>/);
   assert.ok(html.includes(esc(walk.attribution.text)));
-  assert.equal(walksLib.trailWalkMarkup(WALKS[0], esc), "");
+  assert.equal(walksLib.trailWalkMarkup({ ...WALKS[0], attribution: undefined }, esc), "");
+});
+
+test("a curated walk with its own attribution shows a quiet source note on its page, and one without shows none", () => {
+  const base = WALKS[0];
+  const detail = (walk) => walksLib.walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [] }, esc);
+  const credited = { ...base, attribution: { text: "Walk written for Epping Forest Finds.", sourceLinks: ["https://example.org/walk"] } };
+  const html = detail(credited);
+  assert.match(html, /<p class="source-note">Walk written for Epping Forest Finds\.<\/p>/);
+  assert.match(html, /href="https:\/\/example\.org\/walk"/);
+  assert.doesNotMatch(detail({ ...base, attribution: undefined }), /source-note/);
 });
 
 test("walking directions go to the stop with no origin, so the maps app starts from the reader", () => {

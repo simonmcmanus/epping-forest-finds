@@ -93,7 +93,7 @@ exports.handler = async (event) => {
   const existing = await store.get(key);
   if (existing) {
     await ensureMine(store, existing, report.deviceId);
-    return respond(200, { ok: true, duplicate: true });
+    return respond(200, { ok: true, duplicate: true, ts: existing.ts });
   }
 
   // Cheap daily caps (device, account, IP), each a small count document so we never list every report. The check
@@ -137,10 +137,14 @@ exports.handler = async (event) => {
   if (!(await putIfNew(store, key, report))) {
     // Best effort: a failed cleanup only leaves an unreferenced private photo.
     if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
-    await ensureMine(store, (await store.get(key)) || report, report.deviceId);
-    return respond(200, { ok: true, duplicate: true });
+    const stored = (await store.get(key)) || report;
+    await ensureMine(store, stored, report.deviceId);
+    return respond(200, { ok: true, duplicate: true, ts: stored.ts });
   }
   for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
   await ensureMine(store, report, report.deviceId);
-  return respond(200, { ok: true });
+  // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
+  // without trusting the phone's clock. `ts` (taken at the start of the request) stays the report's time for the
+  // rules; a rebuild that ran in between would otherwise make a not-yet-stored report look already counted.
+  return respond(200, { ok: true, ts: report.ts, storedAt: Date.now() });
 };

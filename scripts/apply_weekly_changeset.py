@@ -115,6 +115,9 @@ VALID_VENUE_CATEGORIES = {
     "library": ("amenity", "Library"),
     "social_centre": ("amenity", "Social Club"),
     "place_of_worship": ("amenity", "Place Of Worship"),
+    "court": ("amenity", "Court"),
+    "gym": ("amenity", "Gym"),
+    "leisure": ("amenity", "Leisure"),
 }
 
 VALID_CATEGORIES = {**VALID_FOOD_CATEGORIES, **VALID_VENUE_CATEGORIES}

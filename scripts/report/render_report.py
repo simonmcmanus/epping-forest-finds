@@ -22,12 +22,12 @@ from urllib.parse import quote
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-    from scripts.report import business_links, places, png_icon, png_map, svg_map, template  # noqa: E402
+    from scripts.report import business_links, places, png_icon, png_map, svg_map, template, town_links  # noqa: E402
     from scripts.report.categories import CATEGORY_STYLES, style_for  # noqa: E402
     from scripts.report.jargon_guard import assert_reader_friendly  # noqa: E402
     from scripts.report.text_utils import oxford_comma_join, pluralize_label  # noqa: E402
 else:
-    from . import business_links, places, png_icon, png_map, svg_map, template
+    from . import business_links, places, png_icon, png_map, svg_map, template, town_links
     from .categories import CATEGORY_STYLES, style_for
     from .jargon_guard import assert_reader_friendly
     from .text_utils import oxford_comma_join, pluralize_label
@@ -83,6 +83,9 @@ INVENTORY_ICON_SOURCES = {
     "education": Path("data") / "icons" / "education.png",
     "medicine": Path("data") / "icons" / "medicine.png",
     "campsites": Path("data") / "icons" / "campsite.png",
+    "courts": Path("data") / "icons" / "landmark-museum.png",
+    "gyms": Path("data") / "icons" / "walking-large.png",
+    "leisure": Path("data") / "icons" / "landmark-picnic.png",
     "legends": Path("data") / "icons" / "ghost.png",
     "literature": Path("data") / "icons" / "literature.png",
     "film_tv": Path("data") / "icons" / "film.png",
@@ -697,10 +700,12 @@ def meta_description(report_data, findings, coverage_area, date_display):
     listed = list(coverage_area)
 
     def name_towns(shown):
-        towns = oxford_comma_join(listed[:shown])
-        if len(listed) > shown:
-            towns += f" and {len(listed) - shown} more"
-        return towns
+        rest = len(listed) - shown
+        if rest <= 0:
+            return oxford_comma_join(listed)
+        words = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+        count = words[rest - 1] if rest <= len(words) else str(rest)
+        return oxford_comma_join(listed[:shown] + [f"{count} other {'town' if rest == 1 else 'towns'}"])
 
     summary = oxford_comma_join(parts) if parts else "no changes of note"
     lead = f"Epping Forest news for {date_display}: " if date_display else "Epping Forest news: "
@@ -890,6 +895,7 @@ def render_report(report_data, repo_root):
 </body>
 </html>
 '''
+    html = town_links.link_towns(html)
     assert_reader_friendly(html)
     return html
 

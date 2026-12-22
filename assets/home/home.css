@@ -9,6 +9,7 @@
   --muted: #52514e;
   --line: #ded9c6;
   --line-strong: #c9c3ac;
+  --table-line: #8a8570;
   --paper: #f4f4ec;
   --surface: #fff;
   --surface-alt: #eaeedd;
@@ -29,6 +30,7 @@
   --cta-bg: var(--surface);
   --cta-hover: var(--surface-alt);
   --cta-ink: var(--tree-deep);
+  color-scheme: light;
   --display-font: "Fraunces", Georgia, "Times New Roman", serif;
   --heading-font: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif;
   --shadow: 0 1px 2px rgba(24, 28, 17, .06), 0 16px 36px -20px rgba(24, 28, 17, .35);
@@ -543,4 +545,54 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 @media (forced-colors: active) { .map-pill.is-selected .pill-bg { stroke-width: 4px; } }
 @media (prefers-reduced-motion: reduce) {
   .town-map *, .map-panel *, .map-hint { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+
+/* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
+   stay light. Screen only, so printing stays on white paper. */
+@media screen and (prefers-color-scheme: dark) {
+  :root.home {
+    --ink: #eef0e4;
+    --muted: #b9bdad;
+    --line: #353e2d;
+    --line-strong: #737d68;
+    --table-line: #6d7782;
+    --paper: #12160f;
+    --surface: #1b2117;
+    --surface-alt: #242c1d;
+    --tree: #8fcf9f;
+    --tree-deep: #abdcb7;
+    --gold: #f3d36b;
+    --gold-line: #a98b36;
+    --bark: #c99457;
+    --panel: #183822;
+    --signup-bg: #2a2613;
+    --target-bg: #2c3122;
+    --bark-ink: #e3ac72;
+    --gold-ink: #e3c45a;
+    --error-ink: #ff9f87;
+    --btn-bg: #8fcf9f;
+    --btn-hover: #abdcb7;
+    --btn-ink: #0f2416;
+    --cta-bg: #eef0e4;
+    --cta-hover: #d9e5d0;
+    --cta-ink: #15321f;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 16px 36px -20px rgba(0, 0, 0, .8);
+    color-scheme: dark;
+  }
+  /* A green number badge would sink into the dark panel behind it. */
+  .home .steps li::before { background: var(--btn-bg); color: var(--btn-ink); }
+  /* Dark-outlined artwork (the shop trolley, the mortarboard) needs a faint halo to stay visible. */
+  .home .inventory-group dt img, .home .community-icon { filter: drop-shadow(0 0 1px rgba(238, 240, 228, .65)); }
+  /* The dark app captures need an edge that shows against the page. */
+  .home .tag-story .app-shot img { border-color: var(--line-strong); }
+  /* The first-visit banner is styled by /cookie-consent.js; these out-rank it on the homepage. */
+  :root.home #cookieConsentBanner { border-color: var(--line-strong); border-left-color: var(--tree); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+  :root.home #cookieConsentBanner p { color: var(--muted); }
+  :root.home #cookieConsentBanner a { color: var(--tree-deep); }
+  :root.home #cookieConsentBanner button[data-action="accept"] { background: var(--btn-bg); color: var(--btn-ink); }
+  :root.home #cookieConsentBanner button[data-action="accept"]:hover { background: var(--btn-hover); }
+  :root.home #cookieConsentBanner button[data-action="decline"] { border-color: var(--tree); background: transparent; color: var(--tree-deep); }
+  :root.home #cookieConsentBanner button[data-action="decline"]:hover { background: var(--surface-alt); }
+  :root.home #cookieConsentBanner:focus-visible { outline-color: var(--tree); }
 }

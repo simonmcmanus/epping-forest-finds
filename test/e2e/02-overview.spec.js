@@ -274,7 +274,7 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Cows nearby");
-      await expect(page.locator("#inspectorBody")).toContainText("Nothing found within 30 min walking distance");
+      await expect(page.locator("#inspectorBody")).toContainText("No cows found nearby.");
       await expect(page.locator("#inspectorBody .nearest-item.out-of-radius")).toHaveCount(3);
       await page.screenshot({ path: `/tmp/nearby-cows-${test.info().project.name}.png` });
     });
