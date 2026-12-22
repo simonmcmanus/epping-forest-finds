@@ -87,7 +87,7 @@ const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingfores
 const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
-  '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
+  '<p class="empty" hidden>All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
@@ -491,7 +491,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const titleTag = pageTitle(page.isGroup
     ? `${page.label} near Epping Forest — ${page.count.toLocaleString("en-GB")} places`
     : `${page.count.toLocaleString("en-GB")} ${page.label} near Epping Forest`);
-  const description = clampDescription(`Find all ${page.count} ${page.title} in Epping Forest, mapped and ready to walk to.`);
+  const description = clampDescription(`Find all ${page.count} ${page.title} near Epping Forest, mapped and ready to walk to.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -553,7 +553,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const activeKeys = page.isGroup && displayedGroup ? displayedGroup.subfilters.map((s) => s.key) : page.isGroup ? page.members.map((member) => member.key) : [page.key];
   const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup, currentKey: page.isGroup ? null : page.key, currentGroupKey: page.isGroup ? page.key : null });
 
-  // A generic "Find all N <title> in Epping Forest, mapped and ready to walk to" lead sentence
+  // A generic "Find all N <title> near Epping Forest, mapped and ready to walk to" lead sentence
   // read as boilerplate filler once a real list (business, tree or water) already sat right
   // below it -- dropped there; kept only for the categories with neither (transport, history,
   // locations, stories), which would otherwise show nothing but pills and a sibling-links
@@ -562,7 +562,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const hasItemizedList = Boolean(businessListHtml || enrichedListHtml);
   const summarySentence = hasItemizedList
     ? ""
-    : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
+    : `<p>Find all ${page.count} ${escapeHtml(page.title)} near Epping Forest, mapped and ready to walk to.</p>`;
 
   // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
   // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
@@ -594,7 +594,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(
     html,
     APP_OG_TITLE,
-    `<meta property="og:title" content="${escapeHtml(page.label)} near Epping Forest">`,
+    `<meta property="og:title" content="${escapeHtml(titleTag)}">`,
     "og:title"
   );
   html = replaceOnce(
@@ -663,7 +663,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Events near Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
@@ -704,7 +704,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Epping Forest grazing cattle">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
@@ -764,7 +764,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
@@ -870,7 +870,7 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = withOgImageAlt(html);

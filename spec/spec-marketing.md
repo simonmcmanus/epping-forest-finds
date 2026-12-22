@@ -483,7 +483,7 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
-**No JavaScript.** The bare app shell (`app.html`) says it needs JavaScript to show the map and links to `/places/`; generated pages drop that notice.
+**No JavaScript.** The bare app shell (`app.html`) says it needs JavaScript to show the map and links to `/places/`; its boot placeholder stays hidden until the app runs, so it claims nothing is shown; generated pages drop that notice.
 
 **One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), the same `<h1>` that `app.html` carries, so the live app and every generated page share one heading element and one set of panel-header styles (the shared panel heading size and weight, no per-element override), and boot keeps it in place (the live app only changes its text). The `/design-system/` specimen keeps an `h2` because that page has its own single `h1`. Covered by `test/business-pages.test.js` and `test/e2e/30-find-pages.spec.js`.
 
@@ -732,7 +732,7 @@ branches.
   the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
   and says "around High Beach" only
   while `state.userLocation.isDefault`.
-- **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
+- **The generic "Find all `<count>` `<title>` near Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
   real itemized list already demonstrates the page's content** (businesses,
   or trees/water) — it read as boilerplate filler sitting right above a real
@@ -1086,10 +1086,14 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   dropped before a long name runs over). No title claims a place is "in Epping
   Forest". Places that would share a title add where they are (town or
   district, then postcode, then street; numbered only when the data cannot
-  tell them apart). Descriptions are at most 160 characters and never cut
-  mid-word (these three rules hold for every sitemap page,
-  `test/seo-metadata.test.js`). Then a description naming the category and distance from the
-  forest boundary, and a `LocalBusiness` JSON-LD block typed per category
+  tell them apart). A place page's description names the category and the
+  distance from the forest boundary. Every sitemap page
+  (`test/seo-metadata.test.js`) follows the same rules: `og:title`, where the
+  page has one, equals the `<title>`; the description is at most 160 characters
+  and never cut mid-word. A Ledger edition's description is whole sentences
+  from its link preview, and a count such as "and 5 more" only closes a list of
+  town names. Category pages say "near Epping Forest", never "in". A place page
+  also carries a `LocalBusiness` JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
   `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
   known.

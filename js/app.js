@@ -830,6 +830,9 @@ function nukeIfRequested() {
 
 async function boot() {
   if (nukeIfRequested()) return;
+  // app.html ships its placeholder hidden: without this script nothing on the map is shown, so it must not say so.
+  const shellPlaceholder = document.querySelector("#inspectorBody > p.empty[hidden]");
+  if (shellPlaceholder) shellPlaceholder.hidden = false;
   state.tiltTuning = tiltTuningFromSearch(window.location.search);
   floatConsentPrompts();
 

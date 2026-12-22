@@ -15,7 +15,8 @@ const ORIGIN = "https://www.eppingforestfinds.uk";
 
 const decode = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
 const titleOf = (html) => decode((/<title>([^<]*)<\/title>/.exec(html) || [])[1] || "");
-const descriptionOf = (html) => decode((/<meta name="description" content="([^"]*)"/.exec(html) || [])[1] || "");
+const metaOf = (html, key) => decode((new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)"`).exec(html) || [])[1] || "");
+const descriptionOf = (html) => metaOf(html, "description");
 const canonicalOf = (html) => (/<link rel="canonical" href="([^"]*)"/.exec(html) || [])[1] || "";
 
 let cached;
@@ -24,7 +25,7 @@ function site() {
   if (cached) return cached;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "seo-"));
   for (const name of ["app.html", "index.html", "terms.html"]) fs.copyFileSync(path.join(ROOT, name), path.join(dir, name));
-  for (const name of ["data", "reports"]) fs.cpSync(path.join(ROOT, name), path.join(dir, name), { recursive: true });
+  for (const name of ["contribute", "data", "reports"]) fs.cpSync(path.join(ROOT, name), path.join(dir, name), { recursive: true });
   fs.writeFileSync(path.join(dir, "reports", "index.html"), buildIndexHtml(listReportFiles(path.join(dir, "reports"))));
   find.generate(dir);
   find.generateTownCategoryPages(dir);
@@ -34,8 +35,9 @@ function site() {
   business.generate(dir);
   const pages = [];
   for (const { loc } of collectUrls(dir)) {
-    const file = path.join(dir, loc.endsWith("/") ? `${loc}index.html` : loc);
-    if (!fs.existsSync(file)) continue; // /contribute is not a file of its own
+    // A trailing-slash address and an extensionless one (/contribute) are both served from their folder's index.html.
+    const file = path.join(dir, path.extname(loc) ? loc : `${loc}/index.html`);
+    assert.ok(fs.existsSync(file), `${loc} is in the sitemap but has no file at ${file}`);
     const html = fs.readFileSync(file, "utf8");
     pages.push({ loc, title: titleOf(html), description: descriptionOf(html), canonical: canonicalOf(html), html });
   }
@@ -44,6 +46,44 @@ function site() {
 }
 
 test.after(() => { if (cached) fs.rmSync(cached.dir, { recursive: true, force: true }); });
+
+test("the sitemap check reads /contribute too", () => {
+  assert.ok(site().pages.some((page) => page.loc === "/contribute"));
+});
+
+test("a shared link is headed by the same title as the search result", () => {
+  for (const { loc, title, html } of site().pages) {
+    if (loc === "/") continue; // the hand-written homepage words its link preview for itself
+    const shared = metaOf(html, "og:title");
+    if (/^\/(find|plaques|nearby|places)\//.test(loc)) assert.ok(shared, `${loc} has an og:title`);
+    if (shared) assert.equal(shared, title, loc);
+  }
+  const nearby = fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8");
+  assert.equal(metaOf(nearby, "og:title"), titleOf(nearby));
+});
+
+test("a category page says its places are near Epping Forest, not in it", () => {
+  for (const { loc, description, html } of site().pages.filter((page) => page.loc.startsWith("/nearby/"))) {
+    assert.doesNotMatch(description, /\bin Epping Forest\b/, loc);
+    assert.doesNotMatch(html, /Find all [^<]*\bin Epping Forest\b/, loc);
+  }
+});
+
+test("a Ledger edition's search description reads as whole sentences and says what its link preview says", () => {
+  const editions = site().pages.filter(({ loc }) => loc.startsWith("/reports/epping-forest-ledger-"));
+  assert.ok(editions.length > 3);
+  for (const { loc, description, html } of editions) {
+    // "and 5 more" may only close a list of town names, never stand in for the rest of a sentence.
+    if (/\band \d+ more\b/.test(description)) assert.match(description, /^Epping Forest news\b.* around [A-Z][A-Za-z ,]* and \d+ more\./, loc);
+    const preview = metaOf(html, "og:description");
+    if (!preview || preview === description) continue;
+    if (/^Epping Forest news\b/.test(description)) {
+      assert.equal(description.split(" around ")[0], preview.split(" around ")[0], loc);
+    } else {
+      assert.ok(preview.startsWith(`${description} `) && /[.!?]$/.test(description), `${loc}: ${description}`);
+    }
+  }
+});
 
 test("every sitemap page has its own title, so no two search results read the same", () => {
   const byTitle = new Map();
@@ -87,6 +127,8 @@ test("without JavaScript the app shell says it needs it and links to the places 
   const notice = (/<noscript>([\s\S]*?)<\/noscript>/.exec(app) || [])[1] || "";
   assert.match(notice, /needs JavaScript/);
   assert.match(notice, /href="\/places\/"/);
+  // Nothing else in the bare shell may claim the map is up: the boot placeholder stays hidden until the app runs.
+  assert.match(app, /<p class="empty" hidden>All veteran trees are shown\./);
   for (const { loc, html } of site().pages) assert.doesNotMatch(html, /needs JavaScript/, loc);
   assert.doesNotMatch(fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8"), /needs JavaScript/);
 });

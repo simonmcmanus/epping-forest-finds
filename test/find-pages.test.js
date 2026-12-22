@@ -131,7 +131,7 @@ test("renderPage replaces the app's initial empty-state message with real, crawl
   assert.match(html, /data-rail-peek="food"/, "the landing's group card is open in the first HTML");
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page">/);
   assert.match(html, /<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby<\/h3>/);
-  assert.match(html, /Find all 42 pubs and bars in Epping Forest/);
+  assert.match(html, /Find all 42 pubs and bars near Epping Forest/);
   assert.match(html, /href="\/nearby\/cafes\/"/, "a sibling cross-link uses the trailing slash Netlify serves directly");
   assert.match(html, /More in <a href="\/nearby\/food\/">Food<\/a>/, "and links back up to its own group page");
 });
@@ -143,7 +143,7 @@ test("renderPage renders a group page's own title, count and member pills in the
   assert.match(html, /<title>Food near Epping Forest — 49 places \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/food\/">/);
   assert.match(html, /"numberOfItems":49/, "the group's count is its members' counts summed");
-  assert.match(html, /Find all 49 places to eat, drink and shop in Epping Forest/);
+  assert.match(html, /Find all 49 places to eat, drink and shop near Epping Forest/);
   assert.match(html, /<a class="rail-ico is-on is-open" href="\/nearby\/food\/" data-rail-key="food" aria-current="page" aria-label="Food: 4 of 4 categories shown">/);
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/">/);
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/cafes\/">/);

@@ -70,3 +70,15 @@ test("the town Nearby page (/places/loughton/nearby/) is a real page without Jav
     await context.close();
   }
 });
+
+test("without JavaScript the app shell does not claim the veteran trees are shown", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false, viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  try {
+    await page.goto("/settings");
+    await expect(page.locator("#inspector a[href='/places/']")).toBeVisible();
+    await expect(page.getByText("All veteran trees are shown")).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
