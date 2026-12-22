@@ -1375,7 +1375,8 @@ test.describe("How to identify card", () => {
       for (const f of r.rec.slice(r.wheelMark, r.wheelMark + 4)) expect(f.hold, "spacer in the frames just after the wheel").toBe(true);
       const after = r.rec.slice(Math.max(1, r.wheelMark - 1));
       for (let i = 1; i < after.length; i += 1) expect(Math.abs(after[i].top - after[i - 1].top), `scrollTop step at frame ${i} is no more than the reader's own scroll and the eased settle`).toBeLessThanOrEqual(45);
-      expect(r.rec.at(-1).hold, "no spacer at the end").toBe(false);
+      // The recorder can take its last frame before the spacer is removed, so the end state is read live.
+      await expect.poll(() => page.evaluate(() => window.__scroller.querySelectorAll(".tree-guide-scroll-hold").length), { timeout: 4000 }).toBe(0);
     });
   }
 
