@@ -466,6 +466,14 @@ class SearchEngineTests(unittest.TestCase):
         text = rr.meta_description({}, [], ["Loughton"], "Monday, 15 September 2026")
         self.assertIn("no changes of note", text)
 
+    def test_description_fits_a_search_snippet_and_ends_a_sentence(self):
+        findings = [{"category": c} for c in ["opening"] * 12 + ["closing"] * 3 + ["road"] * 19 + ["event"] * 11]
+        towns = ["Loughton", "Chingford", "Buckhurst Hill", "Chigwell", "Theydon Bois", "Epping", "Woodford Green", "Waltham Abbey"]
+        text = rr.meta_description({}, findings, towns, "Wednesday, 23 September 2026")
+        self.assertLessEqual(len(text), 160)
+        self.assertRegex(text, r"(\.|…)$")
+        self.assertIn("12 local finds", text)
+
     def test_has_a_canonical_address_on_the_official_domain(self):
         self.assertIn(
             '<link rel="canonical" href="https://www.eppingforestfinds.uk/reports/'

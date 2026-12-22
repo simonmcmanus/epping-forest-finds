@@ -24,6 +24,33 @@ function replaceOnce(html, needle, replacement, label) {
   return html.replace(needle, replacement);
 }
 
+// Search results cut titles at about 60 characters and descriptions at about 160 (spec-marketing.md, section 6).
+const TITLE_MAX = 60;
+const DESCRIPTION_MAX = 160;
+const TITLE_SUFFIX = " | Epping Forest Finds";
+
+/** The <title> for the first lead (most informative first) that fits, with the brand when there is room. A name too
+ * long for any of them is kept whole: the last lead. */
+function pageTitle(...leads) {
+  for (const lead of leads) {
+    if (`${lead}${TITLE_SUFFIX}`.length <= TITLE_MAX) return `${lead}${TITLE_SUFFIX}`;
+    if (lead.length <= TITLE_MAX) return lead;
+  }
+  return leads[leads.length - 1];
+}
+
+/** `text`, or its opening words and an ellipsis: a meta description is never cut mid-word. */
+function clampDescription(text) {
+  if (text.length <= DESCRIPTION_MAX) return text;
+  const cut = text.slice(0, DESCRIPTION_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s.,;:!?–—-]+$/, "")}…`;
+}
+
+/** app.html's "needs JavaScript" notice belongs to the bare app shell only: a generated page reads fine without it. */
+function withoutShellNoscript(html) {
+  return html.replace(/[ \t]*<noscript>[\s\S]*?<\/noscript>\n?/, "");
+}
+
 // app.html's own default copy inside #consentBanner's .consent-banner-copy -- generic, since the
 // shared app shell has no page of its own to be specific about.
 const APP_CONSENT_BANNER_TEXT =
@@ -45,4 +72,4 @@ function customizeConsentBannerText(html, leadPhrase) {
   );
 }
 
-module.exports = { escapeHtml, replaceOnce, customizeConsentBannerText };
+module.exports = { TITLE_MAX, DESCRIPTION_MAX, pageTitle, clampDescription, withoutShellNoscript, escapeHtml, replaceOnce, customizeConsentBannerText };

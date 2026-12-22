@@ -113,7 +113,7 @@ test("renderPage swaps in the category's own title, canonical, OG and JSON-LD, n
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
 
-  assert.match(html, /<title>42 Pubs &amp; bars in Epping Forest \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>42 Pubs &amp; bars near Epping Forest \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/pubs\/">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/nearby\/pubs\/">/);
   assert.match(html, /"numberOfItems":42/);
@@ -140,7 +140,7 @@ test("renderPage renders a group page's own title, count and member pills in the
   const food = collectPages(FAKE_RULES, FAKE_INVENTORY).find((p) => p.isGroup);
   const html = renderPage(food, APP_HTML);
 
-  assert.match(html, /<title>Food in Epping Forest — 49 places \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>Food near Epping Forest — 49 places \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/food\/">/);
   assert.match(html, /"numberOfItems":49/, "the group's count is its members' counts summed");
   assert.match(html, /Find all 49 places to eat, drink and shop in Epping Forest/);
@@ -186,7 +186,7 @@ test("renderPage's own trees pill marks the current page and never doubles up wi
 test("renderEventsPage lists real event titles/dates and the server-rendered rail", () => {
   const events = [{ title: "Autumn Fair", date: "2026-10-13" }, { title: "Recurring litter pick", date: null }];
   const html = renderEventsPage(APP_HTML, events);
-  assert.match(html, /<title>2 Events in Epping Forest \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>2 Events near Epping Forest \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/events\/">/);
   assert.match(html, /Autumn Fair \(2026-10-13\)/);
   assert.match(html, /Recurring litter pick<\/li>/, "an event with no date still lists, just without a parenthetical");
@@ -196,7 +196,7 @@ test("renderEventsPage lists real event titles/dates and the server-rendered rai
 
 test("renderCowsPage has no fixed count (live-tracked data) but is a real, linkable page", () => {
   const html = renderCowsPage(APP_HTML);
-  assert.match(html, /<title>Grazing Cattle in Epping Forest \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>Epping Forest grazing cattle \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/nearby\/cows\/">/);
   assert.match(html, /GPS collar/);
   assert.ok(!html.includes('"numberOfItems"'), "no fixed count to quote for live-tracked positions");

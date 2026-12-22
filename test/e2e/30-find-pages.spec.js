@@ -173,7 +173,7 @@ test.describe("generated find/nearby pages", () => {
       expect(response.ok()).toBe(true);
       const html = await response.text();
 
-      expect(html).toMatch(/<title>\d[\d,]* Pubs &amp; [Bb]ars in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(html).toMatch(/<title>\d[\d,]* Pubs &amp; [Bb]ars near Epping Forest \| Epping Forest Finds<\/title>/);
       // The same .nearest-item card the live Nearby list renders (css/map-ui.css), not a plain
       // browser-default-styled <ul> that then visibly restyled itself the instant JS booted.
       expect(html).toContain('class="nearest-list"');
@@ -379,10 +379,10 @@ test.describe("generated find/nearby pages", () => {
       const nearbyEvents = await (await request.get("/nearby/events/")).text();
       const findEvents = await (await request.get("/find/events/")).text();
 
-      expect(nearbyEvents).toMatch(/<title>\d+ Events in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(nearbyEvents).toMatch(/<title>\d+ Events near Epping Forest \| Epping Forest Finds<\/title>/);
       expect(nearbyEvents).toContain('href="/find/events/"');
 
-      expect(findEvents).toMatch(/<title>Events in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(findEvents).toMatch(/<title>Events near Epping Forest \| Epping Forest Finds<\/title>/);
 
       // Not a copy-pasted pair of pages: /find/events/ carries each event's own description,
       // which /nearby/events/'s deliberately brief title-and-date list does not.
