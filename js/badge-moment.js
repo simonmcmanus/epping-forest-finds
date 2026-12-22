@@ -143,7 +143,7 @@ function badgeMomentServerSide(local) {
   const waiting = typeof pointsHudState !== "undefined" && pointsHudState.waiting ? pointsHudState.waiting : new Set();
   const counted = {};
   for (const [key, entry] of Object.entries(local || {})) {
-    if (entry && Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) <= (stored.generatedAt || 0) && !waiting.has(entry.id)) counted[key] = entry;
+    if (entry && (Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0)) <= (stored.generatedAt || 0) && !waiting.has(entry.id)) counted[key] = entry;
   }
   return { earned: communityBadges(stored, counted).earned.map((b) => b.id), rank: badgeMomentRankIndex(stored.points) };
 }
