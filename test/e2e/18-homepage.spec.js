@@ -481,6 +481,17 @@ test.describe("the marketing homepage", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
+  for (const [screen, width, listed] of [["a phone", 375, false], ["a wide screen", 1280, true]]) {
+    test(`on ${screen} the town picture is described as what it shows`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto("/");
+      const shot = page.locator(".counts figure").getByRole("img");
+      await expect(shot).toHaveCount(1);
+      await expect(shot).toHaveAccessibleName("The app’s Places screen: a map of the towns around Epping Forest, from Epping in the north to Leytonstone in the south"
+        + (listed ? ", beside a list of the towns." : "."));
+    });
+  }
+
   test("on a phone the town picture is close enough to read the town names", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/");

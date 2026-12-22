@@ -354,7 +354,7 @@ function settingsAccountHtml(account, note = "") {
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   return `<p class="settings-description">Community features are in early access. Sign up to get news and weekly Ledger updates by email.</p>
-    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>
+    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }
 

@@ -38,7 +38,7 @@ test.describe("Settings screen", () => {
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("You have early access to Community");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("settings screen shows a walking radius slider", async ({ page }) => {
@@ -757,16 +757,16 @@ test.describe("Settings Your access", () => {
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("Community features are in early access");
     await expect(access).toContainText("Sign up to get news and weekly Ledger updates by email.");
-    const link = access.getByRole("link", { name: "Sign up for early access" });
+    const link = access.getByRole("link", { name: "Sign up for updates" });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/#signup");
     await expect(access).toContainText("Already have access?");
     await expect(access.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/settings");
   });
 
-  test("the early access link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
+  test("the sign-up link opens the homepage signup in a new tab and leaves the app on Settings", async ({ page }) => {
     await openAccess(page, { community: false });
-    const link = page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" });
+    const link = page.locator("#settingsAccount").getByRole("link", { name: "Sign up for updates" });
     const [popup] = await Promise.all([page.waitForEvent("popup", { timeout: 5000 }), link.click()]);
     await popup.waitForURL(/\/#signup$/);
     await popup.waitForLoadState("domcontentloaded");
@@ -780,7 +780,7 @@ test.describe("Settings Your access", () => {
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("You have early access to Community. Sign in to keep your coins on any device.");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("a signed-in person sees who they are, Sign out and no sign-up link", async ({ page }) => {
@@ -789,7 +789,7 @@ test.describe("Settings Your access", () => {
     await expect(access).toContainText("Signed in as Sam");
     await expect(access).toContainText("You have early access to Community.");
     await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("the block updates when the feature answer arrives after Settings opens", async ({ page }) => {
@@ -798,7 +798,7 @@ test.describe("Settings Your access", () => {
     await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
     await setup(page, "/settings");
     await expect(page.locator("#settingsAccount")).toContainText("You have early access to Community");
-    await expect(page.locator("#settingsAccount").getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(page.locator("#settingsAccount").getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("no sign-up while the feature answer is still pending", async ({ page }) => {
@@ -806,11 +806,11 @@ test.describe("Settings Your access", () => {
     const access = page.locator("#settingsAccount");
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
     await accountAnswered;
     await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
     await expect(access).not.toContainText("Community features are in early access");
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("no sign-up after the feature request fails and the block has re-rendered", async ({ page }) => {
@@ -827,7 +827,7 @@ test.describe("Settings Your access", () => {
     await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
     await expect(access).toContainText("Sign in to keep your Community coins on any device. You can still use the app without signing in.");
     await expect(access).not.toContainText("Community features are in early access");
-    await expect(access.getByRole("link", { name: "Sign up for early access" })).toHaveCount(0);
+    await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
 
   test("keyboard focus on Sign out survives the feature answer settling with the same markup", async ({ page }) => {
