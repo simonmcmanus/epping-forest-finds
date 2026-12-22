@@ -10385,7 +10385,7 @@ test("settings Your access offers email updates only to someone who is not invit
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Get updates by email, and an invite to the community features when they open up.");
+    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });

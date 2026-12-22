@@ -243,8 +243,8 @@ function buildIndexHtml(files) {
     ${body}
   </section>
   <aside class="note">
-    <p>The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.</p>
-    <a class="app-cta" href="${SITE_ORIGIN}/#signup">Keep me in the loop →</a>
+    <p>The map is free for everyone. Sign up to get the weekly Ledger by email.</p>
+    <a class="app-cta" href="${SITE_ORIGIN}/#signup">Get updates →</a>
   </aside>
 </main>
 <footer class="site-foot">

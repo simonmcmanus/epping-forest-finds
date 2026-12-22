@@ -138,18 +138,17 @@ On a request to any of the five screen paths or `/app.html`:
    redirect (302) to the same path **with `k` stripped**, so the secret does
    not sit in the address bar or get bookmarked.
 3. Access cookie matches a configured secret → pass through.
-4. Otherwise → redirect (302) to `/#signup`, the homepage waitlist form.
+4. Otherwise → redirect (302) to `/#signup`, the homepage sign-up form.
 
 A second way to receive the cookie is redeeming a beta code (§3.3): without it a
 tester who joined from an invite link would be turned away at the gate.
 
 A redirect, not a rewrite: the homepage and the app are separate URLs now, so
 sending an uninvited visitor to the homepage is honest about where they have landed and
-keeps the two pages' caches distinct. The target is the `#signup` anchor, not
-bare `/`, because the homepage's quiet "Already invited? Open the map" link points
-at `/nearby`: a visitor without the secret link or the `ef_alpha` cookie who taps
-it must land on the waitlist form, which says the map is invite-only, rather than
-on the top of the page as if nothing happened.
+keeps the two pages' caches distinct. The target is the `#signup` anchor, the
+homepage's sign-up form. The app is now open to everyone (no secrets configured,
+so step 1 applies): the homepage's “Open the map” button goes straight to `/nearby`
+and no public page mentions invitations or a waitlist (spec-marketing §8).
 
 ### 3.3 The cookie
 
