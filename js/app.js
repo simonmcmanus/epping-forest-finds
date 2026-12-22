@@ -4857,7 +4857,8 @@ function townLoadingKeep(current, pattern, fallback) {
 
 // Whether the Walks chip is one of the reader's chosen chips ("Everything" is not a choice of it).
 function walksListActive() {
-  return railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
+  // The /walks page lists walks whatever the filters read for a moment (Back from a walk can draw it before the Walks chip is back on).
+  return Boolean(state.walksPage) || railSelection().includes(WALKS_FILTER_KEY) || walksAnswerPending();
 }
 
 // A Walks address (a town's Walks tab or /walks) opened before the feature answer (/api/features) is in: the chip does not exist yet,

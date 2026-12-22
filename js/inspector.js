@@ -2609,6 +2609,8 @@ function applyScreenTransition(direction, onDone) {
   if (slideTarget) {
     ghost.querySelector(progress).style.visibility = "hidden";
     ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
+    // The outgoing copy's body wrapper has the panel fill: left on, it paints over the kept bars, which then vanish until the slide ends.
+    ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
   }
 
   // Lock height so the panel doesn't jump as content height changes
