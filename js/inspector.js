@@ -3206,11 +3206,11 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   // walk of The Foresters" -- so the number matches what the Nearby list shows once it is opened.
   const { within } = countNearbyEntries(everythingFilterKeys(), Number(lat), Number(lon));
   if (within === 0) return "";
-  // A view of every category: the reader's saved filters are not changed by it. With no location fix the
-  // view is not shown (focusNearbyWithinWalkMinutes asks for a location), so the copy says so instead.
+  // With a location the plain count is the whole line. With no location fix the view is not shown
+  // (focusNearbyWithinWalkMinutes asks for a location), so the copy says so.
   const where = `${formatCount(within)} locations within ${minutes} walk of ${name || "this spot"}`;
   const copy = state.userLocation
-    ? `${where}. A view of every category; your saved filters stay as they are`
+    ? where
     : `${where}. Use your location to list them`;
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
@@ -3263,7 +3263,16 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
 }
 
 // One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The noun is
-// the category's own label in lower case; a count of exactly one drops a trailing "s".
+// the category's own label in lower case; a count of exactly one drops a trailing "s", unless the label
+// does not make a singular that way.
+const NEARBY_COUNT_SINGULARS = {
+  "ponds & streams": "pond or stream", "pubs & bars": "pub or bar", "bus stops": "bus stop", "car parks": "car park",
+  underground: "Underground station", "national rail": "National Rail station", "historic sites": "historic site",
+  "wwii sites": "WWII site", churches: "church", education: "educational institution", "medical sites": "medical site",
+  leisure: "leisure attraction", literature: "literary location", "film & tv": "film or TV location", art: "art location",
+  nature: "nature spot", food: "food place", transport: "transport stop", history: "history site", locations: "location",
+  stories: "story",
+};
 function formatCount(count) {
   return count.toLocaleString("en-GB");
 }
@@ -3275,7 +3284,7 @@ function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
   if (within === 0) {
     sentence = beyond === 0 ? `No ${noun} nearby.` : `No ${noun} ${where}.`;
   } else {
-    const word = within === 1 ? noun.replace(/s$/, "") : noun;
+    const word = within === 1 ? NEARBY_COUNT_SINGULARS[noun] || noun.replace(/s$/, "") : noun;
     sentence = `${formatCount(within)} ${word} ${where}.`;
   }
   return sentence;

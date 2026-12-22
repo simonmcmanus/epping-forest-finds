@@ -3269,6 +3269,21 @@ test.describe("Your Finds tile layout", () => {
     expect(Math.max(...heights) - Math.min(...heights), `every tile is the same height: ${measured.map((tile) => `${tile.text}=${tile.height}`).join("; ")}`).toBeLessThanOrEqual(1);
   });
 
+  test("each Your Finds tile carries its icon at the top, beside the name", async ({ page }) => {
+    await openFinds(page);
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await waitForUiToSettle(page);
+    const measured = await tiles.evaluateAll((els) => els.map((el) => {
+      const icon = el.querySelector(".community-log-icon").getBoundingClientRect();
+      return { gap: icon.top - el.querySelector(".community-log-name").getBoundingClientRect().top, size: [icon.width, icon.height] };
+    }));
+    for (const tile of measured) {
+      expect(Math.abs(tile.gap), "the icon's top lines up with the name's").toBeLessThanOrEqual(2);
+      expect(tile.size).toEqual([32, 32]);
+    }
+  });
+
   test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {
     const release = await openFinds(page, { holdSignIn: true });
     await expect(page.locator(".community-skel-rows span").first()).toBeVisible();

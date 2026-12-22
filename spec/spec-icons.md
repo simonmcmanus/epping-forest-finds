@@ -597,13 +597,13 @@ own column at 320px without truncating any of them; `test/e2e/02-overview.spec.j
 widths" test checks each label stays inside its own button at 320/390/1280px.
 
 The Nearby list's own per-row icon (`.nearest-icon`/`.nearest-icon .app-icon`,
-`css/map-ui.css`) is enlarged instead, to `44px` (up from 20px) — that row has
-no such fixed-width neighbours to overrun. It sits in its own grid column
-(`.nearest-item`'s `grid-template-columns: auto 1fr`) spanning the full
-height of both the name row and the meta/distance row beside it
-(`.nearest-content`, holding `.nearest-header`/`.nearest-footer` stacked),
-rather than being sized to just the first line the way a flex-row icon would
-be. `test/forest-finds.test.js`'s "generated UI icon classes render at the
+`css/map-ui.css`) is one size, `--row-icon` (32px, `css/base.css`), shared with
+the Your Finds tiles and the loading placeholders. It sits in its own grid column
+(`.nearest-item`'s `grid-template-columns: auto 1fr`) at the top of the row,
+beside the title only, never centred against the meta lines under it
+(`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
+row. The Everything row's walking figure has wide empty margins, so its image is
+drawn at 220% of the box, out of flow and centred on it. `test/forest-finds.test.js`'s "generated UI icon classes render at the
 enlarged sizes" test locks all four sizes in place; its regexes deliberately
 bound each match inside `[^}]*` rather than `[\s\S]*` so a later, unrelated
 selector's own "width: 44px;" can't vacuously satisfy an assertion about a

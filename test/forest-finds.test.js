@@ -5930,6 +5930,15 @@ test("nearbyCountCopy reads as a plain count from the place, in the reader's own
   assert.equal(app.nearbyCountCopy("cows", { within: 0, beyond: 0 }, "The Foresters"), "No cows nearby.");
   assert.equal(app.nearbyCountCopy("cows", { within: 1, beyond: 0 }, "The Foresters"), "1 cow within 30 min walk of The Foresters.", "a single match drops the plural");
   assert.equal(app.nearbyCountCopy("trees", { within: 3032, beyond: 21864 }, "Bald Faced Stag"), "3,032 trees within 30 min walk of Bald Faced Stag.", "large counts get thousands separators");
+  const one = (noun) => app.nearbyCountCopy(noun, { within: 1 }, "The Foresters").replace(" within 30 min walk of The Foresters.", "");
+  const singulars = {
+    "pubs & bars": "1 pub or bar", "ponds & streams": "1 pond or stream", "bus stops": "1 bus stop", "national rail": "1 National Rail station",
+    underground: "1 Underground station", "car parks": "1 car park", "historic sites": "1 historic site", "wwii sites": "1 WWII site",
+    "medical sites": "1 medical site", "film & tv": "1 film or TV location", churches: "1 church", education: "1 educational institution",
+    leisure: "1 leisure attraction", literature: "1 literary location", art: "1 art location", nature: "1 nature spot", food: "1 food place",
+    transport: "1 transport stop", history: "1 history site", locations: "1 location", stories: "1 story", events: "1 event",
+  };
+  for (const [noun, expected] of Object.entries(singulars)) assert.equal(one(noun), expected, `a single ${noun} match reads as one thing`);
   app.state.walkingDistanceMinutes = 30.6;
   assert.equal(app.nearbyCountCopy("trees", { within: 2 }, "Bald Faced Stag"), "2 trees within 31 min walk of Bald Faced Stag.", "fractional radius values use the rounded display value");
   app.state.walkingDistanceMinutes = saved;
@@ -17228,6 +17237,14 @@ test("nearbyWithinWalkHtml renders a Nearby-list-styled card carrying the exact 
   assertHasElement(html, 'li > button.nearest-item[data-action="walk-radius"][data-lat="51.65"][data-lon="0.05"]');
   assertShowsText(html, `within ${app.state.walkingDistanceMinutes} min walk`, "copy names the reader's own walking radius, not a fixed 15");
   assertLacksElement(html, ".detail-map-link", "shares the Nearby list's own card styling, not the unrelated pill");
+  const savedLocation = app.state.userLocation;
+  app.state.userLocation = null;
+  assertShowsText(app.nearbyWithinWalkHtml(51.65, 0.05), "Use your location to list them", "without a fix the card says how to see them");
+  app.state.userLocation = { latitude: 51.65, longitude: 0.05 };
+  const located = app.nearbyWithinWalkHtml(51.65, 0.05, "Bald Faced Stag");
+  app.state.userLocation = savedLocation;
+  assertShowsText(located, "walk of Bald Faced Stag", "with a fix the card is the plain count from the place");
+  assert.doesNotMatch(located, /every category|saved filters|Use your location/, "and nothing more");
   assert.equal(app.nearbyWithinWalkHtml(null, null), "", "no card when there are no coordinates to browse from");
   const originalEntries = app.state.trees.splice(0);
   try {
