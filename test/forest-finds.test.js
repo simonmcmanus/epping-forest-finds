@@ -11388,15 +11388,24 @@ test("panning the map moves the existing pins instead of regrouping them every f
   });
 });
 
+// Empties the map and builds once, so the next pause has no pins to hold and ends in a reveal.
+function holdNoPins() {
+  const trees = app.state.trees.splice(0);
+  app.resetMarkerGroupMemory();
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "sanity: nothing on the map to hold");
+  app.state.trees.push(...trees);
+  app.resetMarkerGroupMemory();
+}
+
 test("selecting a place while the pins are fading back in still records the outgoing set, from the current opacity", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
+    holdNoPins();
     setFingers(100);
     app.startNearbyRadiusPinch();
     at(1000);
-    assert.equal(app.mapPinFadeOpacity(), 0);
     app.endNearbyRadiusPinch();
     at(1100);
     const midReveal = app.mapPinFadeOpacity();
@@ -11409,51 +11418,55 @@ test("selecting a place while the pins are fading back in still records the outg
   });
 });
 
-test("selecting a place while the pins are hidden, fading out or paused records no outgoing set", () => {
+test("selecting a place during a pause with no pins on screen records no outgoing set", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
+    holdNoPins();
     setFingers(100);
     app.startNearbyRadiusPinch();
     for (const ms of [30, 1000]) {
       at(ms);
       app.state.selectionTransition.outgoingIconLookup = null;
       app.startCameraOriginTransition();
-      assert.equal(app.state.selectionTransition.outgoingIconLookup, null, `no exit repaint at ${ms}ms into the hide`);
+      assert.equal(app.state.selectionTransition.outgoingIconLookup, null, `no exit repaint at ${ms}ms into a pause with nothing held`);
     }
     app.endNearbyRadiusPinch();
   });
 });
 
-test("pins leave in one quick fade, return in one ease-out reveal, and reverse from where they are", () => {
+test("selecting a place while pins are held through a pause records them as the outgoing set", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
-    assert.equal(app.mapPinFadeOpacity(), 1);
+    at(0);
+    assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
     setFingers(100);
     app.startNearbyRadiusPinch();
-    const out = [];
-    for (let t = 0; t <= 150; t += 10) { at(t); out.push(app.mapPinFadeOpacity()); }
-    assert.ok(out.every((value, i) => i === 0 || value <= out[i - 1]), "opacity only falls while hiding");
-    assert.equal(out[out.length - 1], 0, "fully hidden within the fade-out");
-    assert.ok(out[3] > 0 && out[3] < 1, "it is a fade, not a cut");
+    at(300);
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.startCameraOriginTransition();
+    assert.ok(app.state.selectionTransition.outgoingIconLookup, "the pins on screen exit in order");
+    assert.equal(app.state.selectionTransition.outgoingStartOpacity, 1);
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.endNearbyRadiusPinch();
+  });
+});
 
-    // Interrupt a reveal part-way and hide again: continues from the current opacity.
+test("pins with nothing held arrive in one ease-out reveal once the pause ends", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  withAppClock(({ at }) => {
+    at(0);
+    holdNoPins();
+    setFingers(100);
+    app.startNearbyRadiusPinch();
     at(1000);
     app.endNearbyRadiusPinch();
-    at(1100);
-    const midReveal = app.mapPinFadeOpacity();
-    assert.ok(midReveal > 0 && midReveal < 1, "mid-reveal");
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midReveal) < 1e-9, "no jump when a new gesture starts mid-reveal");
-    at(1400);
-    assert.equal(app.mapPinFadeOpacity(), 0);
-
-    app.endNearbyRadiusPinch();
     const back = [];
-    for (let t = 0; t <= 260; t += 10) { at(2000 + t); back.push(app.mapPinFadeOpacity()); }
+    for (let t = 0; t <= 260; t += 10) { at(1000 + t); back.push(app.mapPinFadeOpacity()); }
+    assert.equal(back[0], 0);
     assert.ok(back.every((value, i) => i === 0 || value >= back[i - 1]), "opacity only rises while revealing");
     assert.equal(back[back.length - 1], 1);
     // Ease-out: most of the way back early on (a linear reveal would be ~0.23 and ~0.45 here).
@@ -11462,7 +11475,7 @@ test("pins leave in one quick fade, return in one ease-out reveal, and reverse f
   });
 });
 
-test("while the pins fade out they are painted where the ground is but are never tappable, then nothing is painted", () => {
+test("while a zoom gesture runs the pins stay painted where the ground is, and are not tappable", () => {
   setUpWheelNearby(app);
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -11472,17 +11485,16 @@ test("while the pins fade out they are painted where the ground is but are never
     assert.ok(settled.length > 0, "sanity: a pin is on the map");
     setFingers(100);
     app.startNearbyRadiusPinch();
-    app.state.viewport = { scale: 1, tx: 40, ty: -10 }; // the camera moves under the fading pins
-    at(60);
+    app.state.viewport = { scale: 1, tx: 40, ty: -10 }; // the camera moves under the held pins
+    at(1000);
     const painted = app.mapMarkersToPaint(app.worldToScreen, false);
-    assert.equal(painted.length, settled.length, "the frozen set is still painted for the short fade");
+    assert.equal(painted.length, settled.length, "the frozen set stays painted");
     painted.forEach((marker, index) => {
       assert.equal(marker.screenPt.x, settled[index].screenPt.x + 40, "pins stay on their ground as the camera moves");
       assert.equal(marker.screenPt.y, settled[index].screenPt.y - 10);
     });
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable during the fade");
-    at(200);
-    assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "once faded, nothing is painted");
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable while it is held");
+    assert.equal(app.mapPinFadeOpacity(), 1, "at full strength however long the gesture runs");
     app.endNearbyRadiusPinch();
   });
 });
@@ -11567,7 +11579,8 @@ test("while a zooming camera move is in flight the pins stay frozen on their gro
         assert.equal(marker.screenPt.y, ground.y);
       });
       stepCamera(300);
-      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "once faded, nothing is painted mid-move");
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, painted.length, "and stay painted as the move goes on");
+      assert.equal(app.mapPinFadeOpacity(), 1, "at full strength");
       assert.equal(counts.buildMapMarkers, 0, "no grouping happens during the move");
       assert.equal(counts.buildNearbyIconLookup, 0, "no icon lookup is rebuilt during the move");
       stepCamera(600);
@@ -11616,18 +11629,15 @@ test("a snapped camera move hides nothing, and a user taking over a tween brings
   });
 });
 
-test("a second camera move starting mid-fade or mid-reveal continues from the current opacity", () => {
+test("a second camera move continues one pause, and one starting mid-reveal lets the reveal finish", () => {
   setUpCameraTransition();
   withCameraFrames(({ at, stepCamera }) => {
     at(0);
-    app.buildActiveMapMarkers(app.worldToScreen, false);
+    holdNoPins();
     app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
     stepCamera(0);
     at(60);
-    const midFade = app.mapPinFadeOpacity();
-    assert.ok(midFade > 0 && midFade < 1, "mid-fade");
     app.moveCamera({ scale: 3, tx: 0, ty: 0 }, 600); // replaces the first move
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midFade) < 1e-9, "no jump when the next move replaces it");
     assert.equal(app.markerGroupingPaused(), true, "still one continuous pause");
     stepCamera(60);
     stepCamera(1000);
@@ -11636,14 +11646,15 @@ test("a second camera move starting mid-fade or mid-reveal continues from the cu
     const midReveal = app.mapPinFadeOpacity();
     assert.ok(midReveal > 0 && midReveal < 1, "mid-reveal");
     app.moveCamera({ scale: 1.2, tx: 0, ty: 0 }, 600);
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midReveal) < 1e-9, "a move starting mid-reveal hides from where it is");
+    at(1110);
+    assert.ok(app.mapPinFadeOpacity() > midReveal, "a move starting mid-reveal does not hide the pins");
     app.stopViewportAnimation();
     at(3000);
     assert.equal(app.mapPinFadeOpacity(), 1);
   });
 });
 
-test("a camera move overlapping a zoom gesture is one hide and one reveal, whichever ends first", () => {
+test("a camera move overlapping a zoom gesture keeps the pins visible and one pause, whichever ends first", () => {
   for (const gestureEndsFirst of [false, true]) {
     setUpCameraTransition();
     withoutRefitTween(); // the release's own refit would be a second move; this test starts the only one
@@ -11654,26 +11665,26 @@ test("a camera move overlapping a zoom gesture is one hide and one reveal, which
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
       stepCamera(0);
       at(200);
-      assert.equal(app.mapPinFadeOpacity(), 0, "hidden by the move");
+      assert.equal(app.mapPinFadeOpacity(), 1, "held by the move");
       setFingers(100);
       app.startNearbyRadiusPinch(); // the user pinches while the move is in flight
-      assert.equal(app.mapPinFadeOpacity(), 0, "the gesture does not hide a second time");
+      assert.equal(app.mapPinFadeOpacity(), 1, "and by the gesture");
       if (gestureEndsFirst) {
         app.endNearbyRadiusPinch();
         at(300);
-        assert.equal(app.mapPinFadeOpacity(), 0, "the move still holds the pins hidden");
+        assert.equal(app.mapPinFadeOpacity(), 1, "the move still shows them");
         assert.equal(app.markerGroupingPaused(), true);
         stepCamera(600);
       } else {
         stepCamera(600);
         at(700);
-        assert.equal(app.mapPinFadeOpacity(), 0, "the gesture still holds the pins hidden");
+        assert.equal(app.mapPinFadeOpacity(), 1, "the gesture still shows them");
         assert.equal(app.markerGroupingPaused(), true);
         app.endNearbyRadiusPinch();
       }
       assert.equal(app.markerGroupingPaused(), false);
       at(2000);
-      assert.equal(app.mapPinFadeOpacity(), 1, "one reveal at the end");
+      assert.equal(app.mapPinFadeOpacity(), 1, "fully visible at the end");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });
     app.state.activePointers.clear();
@@ -11700,7 +11711,7 @@ test("a browse-origin slide pauses grouping until it lands, then the pins come b
   });
 });
 
-test("tapping a cluster fades the old set out once like every other move, and the fresh set reveals once after the last leg", () => {
+test("tapping a cluster holds the old set on screen, and the fresh set replaces it after the last leg", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
@@ -11720,8 +11731,8 @@ test("tapping a cluster fades the old set out once like every other move, and th
       assert.equal(app.markerGroupingPaused(), true, "the cluster tap's moves pause grouping");
       stepCamera(0);
       at(200);
-      assert.equal(app.mapPinFadeOpacity(), 0, "the old set has faded out: nothing is held at full opacity");
-      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "and nothing is painted for the flight");
+      assert.equal(app.mapPinFadeOpacity(), 1, "the old set is held at full opacity");
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, settled.length, "and painted for the flight");
       assert.equal(counts.buildMapMarkers, 0, "nothing is regrouped meanwhile");
     });
     app.stopViewportAnimation();
@@ -11814,7 +11825,7 @@ test("a pause hands the camera back after the slide lands: no extra frames are s
   });
 });
 
-test("a tap on a marker still painted while a move fades it out is swallowed, but open ground and live zoom gestures are not", () => {
+test("a tap on a marker held through a move is swallowed, but open ground and live zoom gestures are not", () => {
   setUpCameraTransition();
   withCameraFrames(({ at }) => {
     at(0);
@@ -11830,34 +11841,33 @@ test("a tap on a marker still painted while a move fades it out is swallowed, bu
     assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), true, "the painted marker is not open ground");
     assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x + 5000, y: painted.screenPt.y }), false, "empty ground is unchanged");
     at(400);
-    assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), false, "once faded out nothing is painted there");
+    assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), true, "the held marker is still not open ground later in the move");
     app.stopViewportAnimation();
   });
 });
 
 test("a pause that ends in a frame paints that frame with the new fade", () => {
   setUpCameraTransition();
-  const previous = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  const previous = app.swapGlobalFunction("prefersReducedMotion", () => false);
   try {
     withCameraFrames(({ at }) => {
       at(0);
-      app.buildActiveMapMarkers(app.worldToScreen, false);
+      holdNoPins();
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
-      assert.equal(app.mapPinFadeOpacity(), 0);
       // The tween is gone without going through endMarkerPause (the next draw has to notice).
       app.stopViewportAnimation({ keepMarkerPause: true });
       let fadeSeenByPaint = null;
       const realDraw = app.swapGlobalFunction("drawBase", () => { fadeSeenByPaint = app.framePinFade(); });
       try { app.draw(); } catch { /* the stub canvas may not paint further */ }
       app.swapGlobalFunction("drawBase", realDraw);
-      assert.equal(fadeSeenByPaint, 1, "the frame that ends the pause is painted at the revealed opacity");
+      assert.equal(fadeSeenByPaint, 0, "the frame that ends the pause is painted at the start of the reveal");
     });
   } finally {
     app.swapGlobalFunction("prefersReducedMotion", previous);
   }
 });
 
-test("with reduced motion a zooming camera move hides the pins at once and shows them after, without fades", () => {
+test("with reduced motion a zooming camera move keeps the pins shown, without fades", () => {
   setUpCameraTransition();
   const previous = app.swapGlobalFunction("prefersReducedMotion", () => true);
   try {
@@ -11865,10 +11875,10 @@ test("with reduced motion a zooming camera move hides the pins at once and shows
       at(0);
       app.buildActiveMapMarkers(app.worldToScreen, false);
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
-      assert.equal(app.mapPinFadeOpacity(), 0, "hidden straight away");
+      assert.equal(app.mapPinFadeOpacity(), 1, "not hidden");
       stepCamera(0);
       stepCamera(600);
-      assert.equal(app.mapPinFadeOpacity(), 1, "shown straight away on landing");
+      assert.equal(app.mapPinFadeOpacity(), 1, "still shown on landing");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });
   } finally {
@@ -11907,18 +11917,19 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
 
     setFingers(100);
     app.startNearbyRadiusPinch();
-    at(300);
-    assert.equal(app.mapPinFadeOpacity(), 0, "sanity: the zoom fade has fully hidden the pins");
+    const held = app.swapGlobalFunction("mapPinsHeld", () => false);
+    app.endNearbyRadiusPinch(); // a pause with nothing held ends in a reveal, at opacity 0 on this frame
+    app.swapGlobalFunction("mapPinsHeld", held);
+    assert.equal(app.mapPinFadeOpacity(), 0, "sanity: the reveal starts with the pins fully hidden");
     const faded = paintedAlphas();
     app.drawMapMarkers(faded.ctx, markers, app.worldToScreen, false);
     assert.equal(faded.alphas.filter((alpha) => alpha > 0).length, 0, "ordinary pins are hidden");
     const fadedExit = paintedAlphas();
     app.drawFilterTransitionPins(fadedExit.ctx, app.worldToScreen);
-    assert.equal(fadedExit.alphas.filter((alpha) => alpha > 0).length, 0, "exiting filter pins do not stay at full alpha mid-gesture");
+    assert.equal(fadedExit.alphas.filter((alpha) => alpha > 0).length, 0, "exiting filter pins follow the reveal");
     const selectionExit = paintedAlphas();
     app.drawMapMarkers(selectionExit.ctx, markers, app.worldToScreen, false, { allowSelectionExit: true });
-    assert.ok(selectionExit.alphas.some((alpha) => alpha > 0), "the outgoing selection set is not part of the radius hide");
-    app.endNearbyRadiusPinch();
+    assert.ok(selectionExit.alphas.some((alpha) => alpha > 0), "the outgoing selection set is not part of the reveal");
   });
 });
 

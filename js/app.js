@@ -8860,18 +8860,16 @@ function startCameraOriginTransition() {
   // Keep a render-only snapshot of the set that is leaving. Hit testing still switches to the
   // destination lookup immediately, but the old pins can now fade out in order instead of
   // disappearing as one opaque slab and leaving a blank map under the camera move.
-  // Not when the pins are hidden or leaving (grouping paused, or the fade heading below 1): the exit
-  // paint rebuilds the outgoing set live, which would bring a set the user watched leave (and, under
-  // a pause, a different grouping from the frozen one) back for a moment. Pins fading back IN still
-  // exit in order, starting from their current opacity.
+  // Not when no pins are on screen (a pause with nothing held, or a fade at 0): the exit paint
+  // would bring a set the user could not see into view for a moment. Pins held through a pause, or
+  // fading in, exit in order, starting from their current opacity.
   const currentOpacity = typeof mapPinFadeOpacity === "function" ? mapPinFadeOpacity() : 1;
-  const pinsHiddenOrLeaving = (typeof markerGroupingPaused === "function" && markerGroupingPaused())
-    || (typeof mapPinFadeTarget === "function" && mapPinFadeTarget() < 1)
+  const pinsHidden = (typeof markerGroupingPaused === "function" && markerGroupingPaused() && !mapPinsHeld())
     || currentOpacity < PIN_ALPHA_VISIBLE_MIN;
   // A pick from an expanded group leaves outgoingIconLookup null (the !state.selectionCluster guard below), so
   // there is no outgoing set to fade and nothing for the camera move to wait for. Read raw, not through selectionClusterGroup(): the
   // pick sets the record just before state.selected changes, so the validated reader cannot see it yet.
-  state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHiddenOrLeaving
+  state.selectionTransition.outgoingIconLookup = !hasRealSelection() && !pinsHidden
     && !state.selectionCluster
     && typeof activeIconLookup === "function"
     ? activeIconLookup()

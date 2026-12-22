@@ -750,7 +750,7 @@ moving the real GPS fix:
   `prepareCanvasForDraw` drops the slide object while a tween runs), so there is one hide at the start
   and one reveal after the last leg lands. A leg belongs to the transition when it started while the
   slide's time was running or chained from the landing of such a leg; an unrelated tween that starts
-  after the slide has run out (a GPS or compass refit, a heading-up align) does not extend the hide.
+  after the slide has run out (a GPS or compass refit, a heading-up align) does not extend the pause.
   A place selected while the pins are hidden or leaving (grouping paused, or the fade heading below 1;
   `startCameraOriginTransition`) records no outgoing set, so `drawSelectionExitMarkers` does not repaint
   pins the user already watched leave. Pins caught fading back in still exit in order, starting from the

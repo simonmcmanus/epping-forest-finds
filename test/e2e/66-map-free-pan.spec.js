@@ -170,7 +170,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
   });
 
-  test("no pins are built or painted while the map is moving, and the fresh set arrives once it stops", async ({ page }) => {
+  test("no pins are regrouped while the map is moving, and the fresh set arrives once it stops", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -300, 40, { release: false });
     await waitForFrames(page, 4);
@@ -179,7 +179,7 @@ test.describe("Free pan, pins and the Nearby view", () => {
       opacity: mapPinFadeOpacity(),
       markers: buildActiveMapMarkers(worldToScreen, false).length,
     }));
-    expect(moving).toEqual({ paused: true, opacity: 0, markers: 0 });
+    expect(moving).toEqual({ paused: true, opacity: 1, markers: 0 });
 
     await page.mouse.up();
     // Held for the settle after release, not revealed the instant the finger lifts.

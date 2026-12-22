@@ -3675,10 +3675,10 @@ function markerMemoryKey() {
 //
 // While marker grouping is paused (a zoom gesture, or a scale-changing camera tween or browse-origin
 // slide: markerGroupingPaused, js/nav.js) nothing is built at all: no in-radius scan, no grouping,
-// and nothing to tap. mapMarkersToPaint draws the frozen set for the short fade-out instead.
+// and nothing to tap. mapMarkersToPaint draws the frozen set instead.
 let _panMarkerCache = null;
 let _lastMarkerBuild = null;
-// The frozen set's reusable re-projection while a zoom gesture fades the pins out.
+// The frozen set's reusable re-projection while grouping is paused.
 let _frozenPaintView = null;
 
 // A copy of a marker array whose screenPt objects belong to the copy, so it can be rewritten in
@@ -3827,16 +3827,13 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
   return (_lastMarkerBuild = markers);
 }
 
-// --- Zoom-gesture and transition pin fade ---------------------------------------------------------------------
+// --- Zoom-gesture and transition pins ----------------------------------------------------------------------------
 //
-// While a zoom gesture is live (zoomGestureLive, js/nav.js) item pins and clusters are neither
-// calculated nor drawn. They leave together in one quick fade over the frozen set (re-projected
-// each frame so they stay on their ground), and the freshly calculated set arrives together in one
-// ease-out reveal once the gesture ends. A gesture that starts mid-reveal fades out from the
-// current opacity, and one that ends mid-fade reveals from it, so opacity never jumps.
+// While marker grouping is paused (markerGroupingPaused, js/nav.js) nothing is calculated, and the set that
+// was on screen stays painted, re-projected each frame so it stays on its ground. The fresh set replaces it
+// when the pause ends. Only a pause with no set to hold reveals the new one with a fade.
 // Below one 8-bit alpha step a pin cannot be seen: it is not painted at all.
 const PIN_ALPHA_VISIBLE_MIN = 1 / 255;
-const ZOOM_PIN_FADE_OUT_MS = 120;
 const ZOOM_PIN_REVEAL_MS = 220;
 const _mapPinFade = { value: 1, from: 1, to: 1, startedAt: 0, duration: 0 };
 
@@ -3848,7 +3845,7 @@ function mapPinFadeOpacity(now = performance.now()) {
   return fade.from + (fade.to - fade.from) * eased;
 }
 
-// Where the shared pin opacity is heading: below 1 while the pins are hidden or leaving.
+// Where the shared pin opacity is heading.
 function mapPinFadeTarget() {
   return _mapPinFade.to;
 }
@@ -3870,18 +3867,20 @@ function fadeMapPinsTo(to, fullDurationMs, now = performance.now()) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-function hideMapPinsForZoom() {
-  fadeMapPinsTo(0, ZOOM_PIN_FADE_OUT_MS);
+// True when the last build has pins in it: what a pause keeps on screen.
+function mapPinsHeld() {
+  return Boolean(_lastMarkerBuild && _lastMarkerBuild.length);
 }
 
 function revealMapPinsAfterZoom() {
   // Merges and splits caused by the zoom itself are not worth animating on top of the reveal.
   settleClusterJoinAnimations();
+  if (!mapPinsHeld()) fadeMapPinsTo(0, 0);
   fadeMapPinsTo(1, ZOOM_PIN_REVEAL_MS);
 }
 
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
-// frozen last build re-projected through the live camera while it fades out, then nothing.
+// frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
   if (state.townChoosing) return [];
@@ -3907,11 +3906,11 @@ function mapMarkersToPaint(toScreen, tilted) {
   return painted;
 }
 
-// True when a tap lands on a marker that is still visibly painted while a programmatic transition
-// fades the old set out. Nothing is tappable then (the set is about to be replaced), but the tap
+// True when a tap lands on a marker that is still painted while a programmatic transition
+// holds the old set. Nothing is tappable then (the set is about to be replaced), but the tap
 // must not be read as open ground either: handleMapClick swallows it, so an impatient double-tap on
-// a badge cannot move the Nearby anchor out from under the move already in flight. Once the fade
-// has finished nothing is painted, and a tap on that ground is an ordinary open-ground tap.
+// a badge cannot move the Nearby anchor out from under the move already in flight. A tap on
+// ground with no painted marker is an ordinary open-ground tap.
 function tapLandsOnFrozenPaintedMarker(screen) {
   // The press itself ends the pause (it stops the glide), so a tap whose press began under the pause counts too.
   if (!(programmaticMarkerPauseActive() || (tapStartedWhileMarkersPaused() && !markerGroupingPaused())) || !_frozenPaintView) return false;
@@ -3930,7 +3929,7 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   return false;
 }
 
-// A touch-sized box at the anchor, used only to tap a marker still painted during the zoom fade
+// A touch-sized box at the anchor, used only to tap a marker still painted during a pause
 // (tapLandsOnFrozenPaintedMarker). It plays no part in grouping: merging uses the painted rectangle
 // (markerShapeRect).
 function markerCollisionBox(dpr, scale = 1) {
