@@ -479,6 +479,7 @@
   status = 301
 
 # A place removed from the map because it is not there: its old /find/<slug>/ address goes to Nearby.
+# was manual/onest at 51.655204,0.065731
 [[redirects]]
   from = "/find/onest/"
   to = "/nearby/"
