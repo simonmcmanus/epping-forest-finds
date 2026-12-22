@@ -31,6 +31,7 @@ const path = require("node:path");
 
 const { readCounts, formatCount, FEATURE_FILES, TREE_INDEX } = require("./count-datasets.js");
 const { buildInventory, buildTownInventories } = require("./report/map-inventory.js");
+const placeGrid = require("./build-home-place-grid.js");
 
 const ROOT = path.join(__dirname, "..");
 const HOMEPAGE = path.join(ROOT, "index.html");
@@ -131,6 +132,8 @@ function sync({ check = false, root = ROOT } = {}) {
     stale.push(path.relative(root, file.path));
     if (!check) fs.writeFileSync(file.path, after);
   }
+  // The spatial grid the homepage map teaser counts from (assets/home/place-grid.json), kept in step the same way.
+  if (root === ROOT && placeGrid.sync({ check }).stale) stale.push(path.relative(root, placeGrid.OUTPUT));
   return { counts, stale };
 }
 

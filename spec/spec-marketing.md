@@ -156,7 +156,15 @@ Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
 rewrites the inventory total, group totals, subfilter rows and per-town counts (`#townCounts`, §6.4) in `index.html`,
 as well as the headline figures in §3.4 and §4 of this document, from the
 current data. `--check` reports drift without changing anything and exits
-non-zero.
+non-zero. It also regenerates, and `--check` verifies, `assets/home/place-grid.json`
+(`scripts/build-home-place-grid.js`): the inventory's places, water and trees baked into a 0.001-degree
+(about 111 m) grid, stored per sub-category as sparse `[cellIndexDelta, count, ...]` lists with a
+key-to-group map, about 24 KB raw. Summing a key over every cell equals its inventory figure; trees
+without coordinates sit under `unplaced` and count only when a view takes in the whole grid.
+`assets/home/place-grid-count.js` (`countInBounds(grid, {south, west, north, east})` returning
+`{total, byKey, byGroup}`; loads in Node or as a classic script setting `window.PlaceGridCount`) totals
+what is inside the map's visible bounds, exact for whole cells and approximate to within one cell
+for the cells a view only partly covers. `test/home-place-grid.test.js` guards all of it.
 
 The homepage shows counts only. Each group lists its categories as links to the
 matching `/nearby/<slug>/` page with the category's count beside it; empty
@@ -512,6 +520,8 @@ styles (copied from the app's Places list in `css/inspector.css` and `css/map-ui
 - **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
   border holds it, and takes trees from the town's stored `treeCount`.
+- **Counts that follow the map's view** come from `assets/home/place-grid.json` (§4), not from `#townCounts`, so
+  every sub-category and group total reflects exactly what is inside the visible bounds.
 - **Without JavaScript** there are no town rows, map or peek: the panel is the header, a plain "Places in <Town>"
   link list (44px targets) to the nine `/places/<slug>/` hubs (so the town pages keep an inbound link from the site's
   strongest page; script hides the list when it offers the rows), the whole-forest links and the inventory.
