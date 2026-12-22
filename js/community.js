@@ -411,7 +411,10 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
   const pending = { points: 0, verified: 0 };
   for (const [key, entry] of Object.entries(local || {})) {
     if (!entry || entry.counted || entry.far || entry.failed || entry.kind === "place" || entry.kind === "feedback") continue;
-    if (!(Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0) > generatedAt || waitingIds.has(entry.id))) continue;
+    // Once the server has accepted the report it gave its own time for it (`serverTs`): that, never the phone's clock,
+    // says whether a snapshot already includes it. Until then (unsent, or an older record) the phone's times are used.
+    const madeAt = Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0);
+    if (!(madeAt > generatedAt || waitingIds.has(entry.id))) continue;
     if (entry.status === "VERIFIED") {
       // Only the server knows whether an adventure check was an eligible report (+10) or a plain verify (+1),
       // so the provisional figure counts the verify point and never overstates.
@@ -1470,6 +1473,10 @@ function communityHighValueKind({ enabled, target, loaded, entry, reported, inRe
 // carry the points and not the glow.
 function communityPayoutKind(target) {
   if (!target || !(communityOverlay.generatedAt > 0)) return "";
+  // The server lists the trees where what a verify pays differs from what the entry alone suggests (a tree others
+  // have questioned still pays the confirmation or first-check coin), so the card promises what is paid.
+  const listed = communityOverlay.payouts;
+  if (listed && Object.prototype.hasOwnProperty.call(listed, target)) return listed[target] === "second" || listed[target] === "first" ? listed[target] : "";
   const entry = communityOverlay.entries && communityOverlay.entries[target];
   if (!entry) return "first"; // nobody has checked it: the verify point plus the first-check coin
   return entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
@@ -2386,10 +2393,23 @@ function communityWatchPointerRows() {
     row.dataset.pointerFit = "1";
     communityFitPointerRow(row);
     if (typeof MutationObserver === "function") {
-      new MutationObserver(() => requestAnimationFrame(() => { if (row.isConnected) communityFitPointerRow(row); }))
+      // Synchronously (a microtask, before the next paint): a frame painted between the row changing and the refit would show the
+      // walking chip wrapped under the controls for a beat, then snapping back.
+      new MutationObserver(() => { if (row.isConnected) communityFitPointerRow(row); })
         .observe(row, { childList: true, characterData: true, subtree: true });
     }
   });
+}
+
+// A place or tree page's top row is fitted the moment the page is drawn, not whenever the next GPS fix runs the presentation.
+if (typeof document !== "undefined" && typeof MutationObserver === "function") {
+  const communityObserveInspectorRows = () => {
+    const body = document.getElementById("inspectorBody");
+    if (!body) return false;
+    new MutationObserver(() => { if (communityEnabled()) communityWatchPointerRows(); }).observe(body, { childList: true, subtree: true });
+    return true;
+  };
+  if (!communityObserveInspectorRows()) document.addEventListener("DOMContentLoaded", communityObserveInspectorRows, { once: true });
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {
@@ -3073,7 +3093,7 @@ let communityOverlayRefreshBound = false;
 
 function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
-  communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries };
+  communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries, payouts: data.payouts && typeof data.payouts === "object" ? data.payouts : {} };
   communityMarksInvalidate(); // the Community screen's "Reported here" marks come from the overlay
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });
@@ -3454,6 +3474,10 @@ if (typeof window !== "undefined" && window.addEventListener) {
     if (detail.ok) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
       local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
+      // The server's time for the report: compared with the snapshot's (also server) time instead of the phone's.
+      // `storedAt` is taken after the report was stored; an older server (or a repeat) only gives `ts`.
+      const serverStamp = detail.response && (Number(detail.response.storedAt) > 0 ? Number(detail.response.storedAt) : Number(detail.response.ts));
+      if (serverStamp > 0) local[key].serverTs = serverStamp;
       delete local[key].failed;
       delete local[key].retry;
       communityWriteLocal(local);
@@ -4831,13 +4855,19 @@ function communityStoreOlderPaid(local, remote) {
   const held = new Set(Object.values(local).map((entry) => entry && entry.id));
   const older = [];
   for (const r of Array.isArray(remote) ? remote : []) {
-    if (!r || r.outcome !== "validated" || held.has(r.id) || !COMMUNITY_REMOTE_ID_RE.test(String(r.id || ""))) continue;
-    if (!COMMUNITY_REGISTER_STATUSES.includes(r.status) || r.kind === "place" || r.kind === "feedback") continue;
+    if (!r || held.has(r.id) || !COMMUNITY_REMOTE_ID_RE.test(String(r.id || ""))) continue;
+    if (r.kind === "place" || r.kind === "feedback") continue;
+    // A report the server paid a coin for (the first check, a confirmation or the adventure reward) keeps its row even
+    // when another device on the account has since made a newer report on the same tree, so the rows add up to the total.
+    const paidCoin = r.firstPaid === true || r.confirmPaid === true || r.adventurePaid === true;
+    if (!(paidCoin ? Object.prototype.hasOwnProperty.call(COMMUNITY_STATUS_TEXT, r.status) : r.outcome === "validated" && COMMUNITY_REGISTER_STATUSES.includes(r.status))) continue;
     const target = typeof r.target === "string" && /^tree:\S{1,74}$/.test(r.target) ? r.target : null;
+    const tag = typeof r.tagNumber === "string" || typeof r.tagNumber === "number" ? String(r.tagNumber).trim().slice(0, 20) : "";
+    const key = target || (!r.target && tag ? `new:${tag}` : null);
     const ts = Number(r.ts);
     // Only when a newer report holds the tree's record; otherwise the record itself is this report.
-    if (!target || !Number.isFinite(ts) || !local[target]) continue;
-    older.push({ key: target, id: r.id, status: r.status, ts, ...(Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) ? { lat: Number(r.lat), lon: Number(r.lon) } : {}) });
+    if (!key || !Number.isFinite(ts) || !local[key]) continue;
+    older.push({ key, id: r.id, status: r.status, ts, ...(Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) ? { lat: Number(r.lat), lon: Number(r.lon) } : {}) });
   }
   const key = communityScoped(COMMUNITY_OLDER_PAID_KEY);
   try {

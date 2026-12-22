@@ -23,11 +23,16 @@ const markerPrefix = (account) => `accountdevices/${account}/`;
 
 async function linkDevice(store, account, deviceId) {
   const owner = await store.get(`devicelink/${deviceId}`);
-  if (owner && owner.account !== account) return { ok: false, status: 409, error: "This device is already linked to another account." };
+  // An owner record that points at a merged-away account counts as the surviving account.
+  if (owner && (await canonicalAccount(store, owner.account)) !== (await canonicalAccount(store, account))) {
+    return { ok: false, status: 409, error: "This device is already linked to another account." };
+  }
   if (!owner) {
     await store.put(`devicelink/${deviceId}`, { account });
     const claimed = await store.get(`devicelink/${deviceId}`);
     if (!claimed || claimed.account !== account) return { ok: false, status: 409, error: "This device is already linked to another account." };
+  } else if (owner.account !== account) {
+    await store.put(`devicelink/${deviceId}`, { account });
   }
   await store.put(`${markerPrefix(account)}${deviceId}`, { at: Date.now() });
   return { ok: true };
@@ -76,28 +81,47 @@ async function moveBetaGrant(store, from, into) {
   await store.delete(`beta-user/${from}`);
 }
 
+// `accountmerged/<into>/<from>` records which logins were merged into an account, so a device that was linked
+// through the old key while the merge ran (its marker lands under the old key) can still be found and repaired.
+const MERGED_PREFIX = "accountmerged/";
+
+// Every device with a marker under `fromKey` whose owner record resolves to `into` gets its owner record and its
+// marker under `into` (re)written. Safe to repeat. Devices owned by anyone else are left alone.
+async function adoptMarkers(store, fromKey, into) {
+  const prefix = markerPrefix(fromKey);
+  const adopted = [];
+  for (const key of await store.list(prefix)) {
+    const device = key.slice(prefix.length);
+    const owner = await store.get(`devicelink/${device}`);
+    const resolved = owner && (await canonicalAccount(store, owner.account));
+    if (!owner || (resolved !== into && owner.account !== fromKey)) continue;
+    if (owner.account !== into) await store.put(`devicelink/${device}`, { account: into });
+    await store.put(`${markerPrefix(into)}${device}`, { at: Date.now() });
+    adopted.push(device);
+  }
+  return adopted;
+}
+
 async function mergeAccounts(store, fromKey, intoKey) {
   const from = await canonicalAccount(store, fromKey);
   const into = await canonicalAccount(store, intoKey);
   if (from === into) {
-    // A retry after the alias was written: the login now resolves to the survivor, but its beta grant may not have moved.
+    // A retry after the alias was written: the login now resolves to the survivor, but its beta grant may not have
+    // moved and a device may still be listed under the old key.
     await moveBetaGrant(store, fromKey, into);
+    if (fromKey !== into) {
+      await store.put(`${MERGED_PREFIX}${into}/${fromKey}`, { at: Date.now() });
+      for (const device of await adoptMarkers(store, fromKey, into)) await store.delete(`${markerPrefix(fromKey)}${device}`);
+    }
     return { ok: true, same: true, moved: 0 };
   }
-  const prefix = markerPrefix(from);
-  const devices = [];
-  for (const key of await store.list(prefix)) {
-    const device = key.slice(prefix.length);
-    const owner = await store.get(`devicelink/${device}`);
-    if (owner && owner.account === from) devices.push(device);
-  }
-  for (const device of devices) {
-    await store.put(`devicelink/${device}`, { account: into });
-    await store.put(`${markerPrefix(into)}${device}`, { at: Date.now() });
-  }
+  await store.put(`${MERGED_PREFIX}${into}/${from}`, { at: Date.now() });
+  // A device whose owner record already points at `into` (a merge that stopped between its two writes) is
+  // completed too: its marker under `into` was never written.
+  const devices = await adoptMarkers(store, from, into);
   await moveBetaGrant(store, from, into);
   await store.put(`${ALIAS_PREFIX}${from}`, { to: into, at: Date.now() });
-  for (const device of devices) await store.delete(`${prefix}${device}`);
+  for (const device of devices) await store.delete(`${markerPrefix(from)}${device}`);
   return { ok: true, same: false, moved: devices.length };
 }
 
@@ -106,12 +130,31 @@ async function mergeAccounts(store, fromKey, intoKey) {
 async function devicesOfAccount(store, session) {
   if (!session || !session.sub) return [];
   const account = await accountOf(store, session);
-  const prefix = markerPrefix(account);
   const owned = [];
-  for (const key of await store.list(prefix)) {
-    const device = key.slice(prefix.length);
-    const owner = await store.get(`devicelink/${device}`);
-    if (owner && owner.account === account) owned.push(device);
+  const seen = new Set();
+  const sources = [account];
+  for (let i = 0; i < sources.length && i < 20; i += 1) {
+    const source = sources[i];
+    const prefix = markerPrefix(source);
+    for (const key of await store.list(prefix)) {
+      const device = key.slice(prefix.length);
+      if (seen.has(device)) continue;
+      const owner = await store.get(`devicelink/${device}`);
+      if (!owner || (await canonicalAccount(store, owner.account)) !== account) continue;
+      seen.add(device);
+      owned.push(device);
+      // A marker found under a merged-away key is copied under the survivor, so the next read needs no repair.
+      if (source !== account) {
+        if (owner.account !== account) await store.put(`devicelink/${device}`, { account });
+        await store.put(`${markerPrefix(account)}${device}`, { at: Date.now() });
+        await store.delete(key);
+      }
+    }
+    const merged = `${MERGED_PREFIX}${source}/`;
+    for (const key of await store.list(merged)) {
+      const from = key.slice(merged.length);
+      if (!sources.includes(from)) sources.push(from);
+    }
   }
   return owned;
 }
@@ -129,7 +172,7 @@ async function devicesForRequest(store, deviceId, session) {
   const owned = await devicesOfAccount(store, session);
   if (owned.includes(deviceId)) return owned;
   const owner = await store.get(`devicelink/${deviceId}`);
-  if (owner && owner.account !== account) return owned;
+  if (owner && (await canonicalAccount(store, owner.account)) !== account) return owned;
   return [deviceId];
 }
 

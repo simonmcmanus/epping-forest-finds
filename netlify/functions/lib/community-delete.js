@@ -149,7 +149,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   summary.complete = kept.size === 0;
 
   // 9. Ownership records, last: until now a failed request could be sent again and still find every device.
-  // Logins merged into the account leave `accountalias/<from>` behind; those go with it.
+  // Logins merged into the account leave `accountalias/<from>` and `accountmerged/<into>/<from>` behind; those go with it.
   // The requesting device's own devicelink goes very last: a retry reaches the account only through it, so it must
   // outlive every other device's links and the account-wide cleanup. For other devices, devicelink goes before
   // its accountdevices entry, because that entry is how a retry still finds the device.
@@ -176,7 +176,11 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
         if (aliases[i] && merged.has(aliases[i].to) && !merged.has(from)) { merged.add(from); grew = true; }
       }
     }
-    if (!holdOwn) for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
+    if (!holdOwn) {
+      for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
+      // The records of which logins were merged into the account (or into any login merged into it) go with it.
+      for (const into of merged) for (const key of await listAll(store, `accountmerged/${into}/`)) await store.delete(key);
+    }
   }
   for (const { device, account: linked } of own) {
     if (linked) await store.delete(`accountdevices/${linked}/${device}`);

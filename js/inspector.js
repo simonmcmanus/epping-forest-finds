@@ -1584,6 +1584,8 @@ function fitTownCrumb() {
   const crumb = section && typeof section.querySelector === "function" ? section.querySelector(":scope > .town-crumb") : null;
   const title = document.getElementById("inspectorTitle");
   if (!crumb || !title) return;
+  // A walk's back pill always has its own row above the title (it never shares the title's row, so it cannot overlap it).
+  if (crumb.hasAttribute("data-crumb-stacked")) { section.dataset.crumb = "stacked"; return; }
   section.dataset.crumb = "inline";
   const chip = crumb.getBoundingClientRect();
   const range = document.createRange();
@@ -2633,7 +2635,14 @@ function applyScreenTransition(direction, onDone) {
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
-  if (slideTarget) ghost.querySelector(progress).style.visibility = "hidden";
+  // The header (title, kicker, icon, back) and the progress row stay as they are too: neither is drawn on the outgoing copy, so
+  // nothing of them ghosts or drifts while the body slides (the copy keeps their space so the body stays where it was).
+  if (slideTarget) {
+    ghost.querySelector(progress).style.visibility = "hidden";
+    ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
+    // The outgoing copy's body wrapper has the panel fill: left on, it paints over the kept bars, which then vanish until the slide ends.
+    ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
+  }
 
   // Lock height so the panel doesn't jump as content height changes
   scroll.style.height = scroll.offsetHeight + "px";
