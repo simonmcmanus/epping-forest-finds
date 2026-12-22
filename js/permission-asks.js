@@ -318,6 +318,19 @@ function explainRefusedLocationRequest({ denied }) {
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
 // The offer does not wait for a real location: a first visit on the High Beach fallback (location not
 // answered, declined or still pending) is offered 3D once the map is up and no other card holds the slot.
+// Says what happened after the 3D card's tap, so it never ends in silence: a refusal, or an allowed ask the
+// browser sends no motion data for, each get a notice. A working 3D view needs none.
+async function answerMotionRequest(request) {
+  const since = performance.now();
+  await request;
+  if (state.compassPermission === "granted") {
+    if (await motionDataArrives(since)) return;
+    showOkNotice({ title: "3D view isn't available", text: MOTION_NO_DATA_TEXT });
+  } else {
+    showOkNotice({ title: "3D view is off", text: MOTION_DENIED_TEXT });
+  }
+}
+
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
@@ -339,7 +352,7 @@ function showMotionPrompt() {
     tearDownConsentCard();
     hideNoticeCard(banner);
     // Called straight from the tap so the system prompt is allowed.
-    requestCompassPermissionIfNeeded({ fromGesture: true });
+    answerMotionRequest(requestCompassPermissionIfNeeded({ fromGesture: true }));
   }
   function onDecline() {
     tearDownConsentCard();

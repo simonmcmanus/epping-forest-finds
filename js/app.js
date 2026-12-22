@@ -465,6 +465,7 @@ const state = {
   compassArrowAngle: null,
   compassLastEventAt: null,
   orientationLastEventAt: null,
+  orientationReadingAt: 0, // when the sensor last gave a real pitch (a null-valued event does not count); motionDataArrives waits on it
   // Canvas resolution while the camera moves -- see syncCanvasMotionResolution().
   canvasMotion: { sig: null, lastMotionAt: -Infinity, capped: false, scale: 1, stillTimer: null },
   canvasLogicalWidth: 0,
@@ -7254,8 +7255,27 @@ async function startCompassNavigation({ fromGesture = Boolean(navigator.userActi
 // and there is nothing to ask the user.
 function compassPermissionCanBeRequested() {
   return Native.compassNeedsPrompt
+    && motionSensorsPlausible()
     && typeof DeviceOrientationEvent !== "undefined"
     && typeof DeviceOrientationEvent.requestPermission === "function";
+}
+
+// A device that can tilt has a touch screen. A desktop browser that exposes the iPhone-style motion ask
+// (requestPermission) has no sensor behind it, so 3D is never offered there: the tap could not do anything.
+function motionSensorsPlausible() {
+  return (navigator.maxTouchPoints || 0) > 0;
+}
+
+// Resolves true once the sensor delivers a pitch reading after `since`, false if none arrives in timeoutMs.
+// Permission "granted" alone does not prove 3D works: some browsers allow the ask yet never send data.
+function motionDataArrives(since, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const timer = setInterval(() => {
+      if (state.orientationReadingAt > since) { clearInterval(timer); resolve(true); }
+      else if (performance.now() - started >= timeoutMs) { clearInterval(timer); resolve(false); }
+    }, 100);
+  });
 }
 
 async function requestCompassPermissionIfNeeded({ fromGesture = false } = {}) {
@@ -7661,6 +7681,7 @@ function onDeviceOrientation(event) {
   state.orientationLastEventAt = performance.now();
   const rawBeta = event.beta;
   if (Number.isFinite(rawBeta)) {
+    state.orientationReadingAt = performance.now();
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
     if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
