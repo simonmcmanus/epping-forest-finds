@@ -30,7 +30,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { readCounts, formatCount, FEATURE_FILES, TREE_INDEX } = require("./count-datasets.js");
-const { buildInventory } = require("./report/map-inventory.js");
+const { buildInventory, buildTownInventories } = require("./report/map-inventory.js");
 
 const ROOT = path.join(__dirname, "..");
 const HOMEPAGE = path.join(ROOT, "index.html");
@@ -58,8 +58,12 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
-  let out = html;
+function updateHomepage(html, counts, inventory = buildInventory(ROOT), towns = buildTownInventories(ROOT)) {
+  // The per-town counts the homepage's town filter shows (assets/home/town-map.js).
+  let out = html.replace(
+    /(<script type="application\/json" id="townCounts">)[\s\S]*?(<\/script>)/,
+    (_, open, close) => `${open}${JSON.stringify(towns)}${close}`
+  );
   out = out.replace(
     /(class="inventory-total">(?:<img[^>]*>)?<strong>)[\d,]+(<\/strong>)/,
     `$1${formatCount(inventory.total)}$2`
@@ -112,8 +116,9 @@ function updateMarketingSpec(markdown, counts) {
 function sync({ check = false, root = ROOT } = {}) {
   const counts = readCounts(root);
   const inventory = buildInventory(root);
+  const towns = buildTownInventories(root);
   const files = [
-    { path: root === ROOT ? HOMEPAGE : path.join(root, "index.html"), update: (text) => updateHomepage(text, counts, inventory) },
+    { path: root === ROOT ? HOMEPAGE : path.join(root, "index.html"), update: (text) => updateHomepage(text, counts, inventory, towns) },
     { path: root === ROOT ? MARKETING_SPEC : path.join(root, "spec", "spec-marketing.md"), update: updateMarketingSpec },
   ];
 

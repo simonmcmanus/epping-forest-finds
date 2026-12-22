@@ -1,7 +1,9 @@
 /*
- * Marketing homepage only: a small map of the towns beside the "Browse places" list. It is a pointer
- * teaser, so it is hidden from assistive technology and the list stays the keyboard route. Without
- * JavaScript, or if anything here is unavailable or fails, the container stays hidden.
+ * Marketing homepage only: the interactive part of "What's on the map". It starts on the whole forest; choosing a
+ * town (a filter button, or the map) zooms the map, fills the header and panel with a sneak peek of that town and
+ * shows its counts (the generated #townCounts block). Anything more is a link into the app. The map is a pointer
+ * extra, hidden from assistive technology: the buttons are the keyboard route. Without JavaScript, or if anything
+ * here is unavailable or fails, the page stays as written: the town links and the whole-forest counts.
  */
 (function () {
   "use strict";
@@ -10,6 +12,7 @@
   var WIDTH = 1000;
   var MARGIN = 30;
   var TIMEOUT_MS = 10000;
+  var ZOOM_FILL = 0.84;
   // Each name sits inside its own town's outline: moved from the town's centre (map units), shrunk where
   // the town is too narrow for it, and Leytonstone, narrower than its name, hyphenated over two lines.
   var LABEL_NUDGE = {
@@ -54,11 +57,125 @@
     };
   }
 
-  if (typeof module === "object" && module.exports) module.exports = { layoutTowns: layoutTowns };
+  // The scale and shift that centre one town's outline in the frame, filling most of it.
+  function zoomFor(points, width, height) {
+    var xs = points.map(function (p) { return p[0]; });
+    var ys = points.map(function (p) { return p[1]; });
+    var west = Math.min.apply(null, xs), east = Math.max.apply(null, xs);
+    var north = Math.min.apply(null, ys), south = Math.max.apply(null, ys);
+    var k = Math.min(width / (east - west), height / (south - north)) * ZOOM_FILL;
+    return { k: k, x: width / 2 - k * (west + east) / 2, y: height / 2 - k * (north + south) / 2 };
+  }
+
+  // "A", "A and B", "A, B and C".
+  function joinNames(names) {
+    return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  }
+
+  if (typeof module === "object" && module.exports) module.exports = { layoutTowns: layoutTowns, zoomFor: zoomFor };
   if (typeof document === "undefined") return;
 
-  var container = document.querySelector("[data-town-map]");
-  if (!container || !window.fetch || !window.AbortController || !("IntersectionObserver" in window)) return;
+  var app = document.querySelector("[data-map-app]");
+  var countsBlock = document.getElementById("townCounts");
+  if (!app || !countsBlock || !window.fetch || !window.AbortController || !("IntersectionObserver" in window)) return;
+
+  var find = function (selector) { return app.querySelector(selector); };
+  var container = find("[data-town-map]");
+  var filter = find("[data-town-filter]");
+  var list = find("[data-town-list]");
+  var title = find("[data-map-title]");
+  var sub = find("[data-map-sub]");
+  var taste = find("[data-town-taste]");
+  var placesLink = find('[data-cta="places"]');
+  var nearbyLink = find('[data-cta="nearby"]');
+  var buttons = Array.prototype.slice.call(filter.querySelectorAll("button"));
+  var inventory = find(".map-inventory");
+  var townCounts = JSON.parse(countsBlock.textContent);
+  var towns = null, selected = "", map = null, layer = null;
+  var forest = { title: title.textContent, sub: sub.textContent, places: placesLink.textContent };
+
+  // Every figure in the category inventory, with the whole-forest text it started with.
+  var figures = [];
+  function figure(selector, read) {
+    var node = inventory.querySelector(selector);
+    if (node) figures.push({ node: node, forest: node.textContent, read: read });
+  }
+  figure(".inventory-total > strong", function (c) { return c.total; });
+  figure("[data-inventory-always] > strong", function (c) { return c.always; });
+  Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-group]"), function (group) {
+    var key = group.getAttribute("data-inventory-group");
+    figure('[data-inventory-group="' + key + '"] h3 strong', function (c) { return c.groups[key]; });
+  });
+  Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-key]"), function (row) {
+    var key = row.getAttribute("data-inventory-key");
+    figure('[data-inventory-key="' + key + '"] dd', function (c) { return c.keys[key]; });
+  });
+  var totalLabel = inventory.querySelector(".inventory-total > span");
+  var forestLabel = totalLabel.textContent;
+
+  function townBy(slug) {
+    return towns && towns.filter(function (town) { return town.slug === slug; })[0];
+  }
+
+  function paragraph(text) {
+    var node = document.createElement("p");
+    node.textContent = text;
+    return node;
+  }
+
+  function showTaste(town) {
+    if (!selected) {
+      taste.replaceChildren(paragraph("Choose a town for a sneak peek."));
+    } else if (town) {
+      var trees = town.treeCount
+        ? town.treeCount.toLocaleString("en-GB") + (town.treeCount === 1 ? " veteran tree" : " veteran trees") + " on the register."
+        : "No veteran trees on the register here.";
+      var next = town.neighbours.map(townBy).filter(Boolean).map(function (other) { return other.name; });
+      taste.replaceChildren(paragraph(trees), paragraph("Next to " + joinNames(next) + "."));
+    } else {
+      taste.replaceChildren();
+    }
+  }
+
+  function showMap() {
+    if (!layer) return;
+    var zoom = { k: 1, x: 0, y: 0 };
+    Array.prototype.forEach.call(layer.querySelectorAll("[data-town]"), function (node) {
+      node.classList.toggle("is-selected", node.getAttribute("data-town") === selected);
+    });
+    map.towns.forEach(function (town) {
+      if (town.slug === selected) zoom = zoomFor(town.points, map.width, map.height);
+    });
+    layer.style.transform = "translate(" + zoom.x + "px, " + zoom.y + "px) scale(" + zoom.k + ")";
+    layer.parentNode.style.setProperty("--zoom", zoom.k);
+    layer.parentNode.classList.toggle("is-filtered", !!selected);
+  }
+
+  function render() {
+    var button = buttons.filter(function (b) { return b.getAttribute("data-town") === selected; })[0];
+    var town = selected ? townBy(selected) : null;
+    var name = selected ? button.textContent : "";
+    buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
+    title.textContent = selected ? name : forest.title;
+    sub.textContent = selected ? (town ? town.tagline : "") : forest.sub;
+    placesLink.textContent = selected ? "Open " + name + " in the app" : forest.places;
+    placesLink.setAttribute("href", selected ? "/places/" + selected + "/" : "/places/");
+    nearbyLink.setAttribute("href", selected ? "/places/" + selected + "/nearby/" : "/nearby");
+    figures.forEach(function (entry) {
+      entry.node.textContent = selected ? entry.read(townCounts[selected]).toLocaleString("en-GB") : entry.forest;
+    });
+    totalLabel.textContent = selected ? forestLabel + " in " + name : forestLabel;
+    showTaste(town);
+    showMap();
+  }
+
+  // The buttons, map and peek need script; the link list is what the page offers without them.
+  function enhance(on) {
+    filter.hidden = !on;
+    container.hidden = !on;
+    taste.hidden = !on;
+    list.hidden = on;
+  }
 
   function svg(name, attributes) {
     var node = document.createElementNS("http://www.w3.org/2000/svg", name);
@@ -66,22 +183,23 @@
     return node;
   }
 
-  function draw(towns) {
-    var map = layoutTowns(towns);
+  function draw() {
+    map = layoutTowns(towns);
     var root = svg("svg", { viewBox: "0 0 " + map.width + " " + map.height, "aria-hidden": "true", focusable: "false" });
+    layer = svg("g", { "class": "town-map-layer" });
     var names = [];
     function link(town) {
-      return svg("a", { href: "/places/" + town.slug + "/", tabindex: "-1" });
+      return svg("a", { href: "/places/" + town.slug + "/", tabindex: "-1", "data-town": town.slug });
     }
     // Areas first, then every name, so no town's area covers another's name.
     map.towns.forEach(function (town) {
       var area = svg("path", { "class": "town-map-area", d: "M" + town.points.join("L") + "Z" });
       var areaLink = link(town);
       areaLink.appendChild(area);
-      root.appendChild(areaLink);
+      layer.appendChild(areaLink);
       var label = svg("text", { x: town.label[0], y: town.label[1] });
       // One word to a line, so a long name stays within its town.
-      if (LABEL_SIZE[town.slug]) label.style.fontSize = LABEL_SIZE[town.slug] + "px";
+      if (LABEL_SIZE[town.slug]) label.style.setProperty("--label-size", LABEL_SIZE[town.slug] + "px");
       var lines = LABEL_LINES[town.slug] || town.name.split(" ");
       lines.forEach(function (text, i) {
         var line = svg("tspan", { x: town.label[0], dy: i ? "1.1em" : (lines.length - 1) * -0.55 + "em" });
@@ -96,9 +214,26 @@
       labelLink.addEventListener("pointerleave", function () { area.classList.remove("is-hover"); });
       names.push(labelLink);
     });
-    names.forEach(function (name) { root.appendChild(name); });
+    names.forEach(function (name) { layer.appendChild(name); });
+    root.appendChild(layer);
+    // A first tap chooses the town; tapping the chosen town again, or with a modifier key, follows the link.
+    root.addEventListener("click", function (event) {
+      var target = event.target.closest("a[data-town]");
+      if (!target || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (target.getAttribute("data-town") === selected) return;
+      event.preventDefault();
+      selected = target.getAttribute("data-town");
+      render();
+    });
     container.appendChild(root);
   }
+
+  filter.addEventListener("click", function (event) {
+    var button = event.target.closest("button");
+    if (!button) return;
+    selected = button.getAttribute("data-town");
+    render();
+  });
 
   var observer = new IntersectionObserver(function (entries) {
     if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
@@ -110,12 +245,21 @@
         if (!response.ok) throw new Error("Town data unavailable");
         return response.json();
       })
-      .then(function (data) { draw(data.towns); })
-      .catch(function () { container.hidden = true; })
+      .then(function (data) {
+        towns = data.towns;
+        draw();
+        render();
+      })
+      .catch(function () {
+        selected = "";
+        render();
+        enhance(false);
+      })
       .then(function () { clearTimeout(timeout); });
   }, { rootMargin: "300px 0px" });
 
-  // Reserve the space now, while the block is still below the fold, so nothing jumps when it draws.
-  container.hidden = false;
+  // Reserve the space now, while the section is still below the fold, so nothing jumps when it draws.
+  enhance(true);
+  render();
   observer.observe(container);
 })();

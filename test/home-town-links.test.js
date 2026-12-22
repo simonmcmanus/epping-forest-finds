@@ -9,12 +9,11 @@ const ROOT = path.join(__dirname, "..");
 const HOME = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const TOWNS = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8")).towns;
 
-test("the homepage has a Browse places block linking to every town hub", () => {
-  const block = /<section class="town-links"[\s\S]*?<\/section>/.exec(HOME);
-  assert.ok(block, "Browse places section");
-  assert.match(block[0], /<h2[^>]*>Browse places<\/h2>/);
-  for (const town of TOWNS) assert.ok(block[0].includes(`<a href="/places/${town.slug}/">Places in ${town.name}</a>`), town.slug);
-  assert.equal((block[0].match(/<a /g) || []).length, TOWNS.length);
+test("the homepage's one map section links to every town hub with plain links", () => {
+  const block = /<section class="counts"[\s\S]*?<ul class="town-browse"[^>]*>([\s\S]*?)<\/ul>/.exec(HOME);
+  assert.ok(block, "town list inside the What's on the map section");
+  for (const town of TOWNS) assert.ok(block[1].includes(`<a href="/places/${town.slug}/">Places in ${town.name}</a>`), town.slug);
+  assert.equal((block[1].match(/<a /g) || []).length, TOWNS.length);
 });
 
 test("the homepage block uses no app CSS, script or icon", () => {
