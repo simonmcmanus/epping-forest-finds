@@ -392,9 +392,9 @@ function handleRequest(req, res) {
     "/api/admin/reports": "admin-reports",
     "/api/admin/logout": "admin-logout",
   };
-  // E2E only (set by playwright.config.js, never deployed): the real function now answers "off" for everyone
-  // while the tester list is empty, so specs that do not mock /api/features would lose Community. A spec that needs it off must mock the endpoint; a stored seed is overwritten by this answer.
-  if (process.env.E2E_COMMUNITY_OPEN === "1" && url.pathname === "/api/features" && req.method === "GET" && !url.searchParams.has("admin")) {
+  // E2E only (set by playwright.config.js, never deployed): the real function answers "off" to everyone but a signed-in
+  // beta member, so specs that do not mock /api/features would lose Community. A spec that needs it off must mock the endpoint; a stored seed is overwritten by this answer.
+  if (process.env.E2E_COMMUNITY_OPEN === "1" && url.pathname === "/api/features" && req.method === "GET") {
     send(res, 200, JSON.stringify({ community: true }), "application/json; charset=utf-8");
     return;
   }
