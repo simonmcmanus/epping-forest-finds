@@ -586,6 +586,7 @@ globalThis.__forestFindsTest = {
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
+  saveFilterState,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
   townCategoryScope,
