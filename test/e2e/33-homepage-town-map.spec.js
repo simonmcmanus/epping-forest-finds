@@ -214,6 +214,32 @@ test("the breakdown shows every group and category with icons, linking to the ap
   expect(inner.y + inner.height).toBeLessThanOrEqual(box.y + box.height);
 });
 
+test("on a wide screen the last row of the breakdown, reached by keyboard, is fully visible above the bottom fade", async ({ page }) => {
+  test.skip(isPhone(), "the breakdown scrolls inside the panel on a wide screen only");
+  await page.setViewportSize({ width: 1280, height: 900 }); // the panel keeps a few rows in view here
+  await openMap(page);
+  const region = panel(page).locator(".map-inventory");
+  const last = await region.evaluate((el) => {
+    const visible = [...el.querySelectorAll("a, summary")].filter((n) => n.getClientRects().length);
+    const node = visible[visible.length - 1];
+    node.setAttribute("data-last-row", "");
+    return visible.length;
+  });
+  expect(last).toBeGreaterThan(3);
+  const lastRow = region.locator("[data-last-row]");
+  for (let i = 0; i < 80 && !(await lastRow.evaluate((n) => n === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(lastRow).toBeFocused();
+  const fade = await region.evaluate((el) => Number.parseFloat(getComputedStyle(el).maskImage.match(/calc\(100% - ([\d.]+)px\)|([\d.]+)px/)?.[1] ?? "20"));
+  // Scrolling to the focused row may still be settling; it ends with the row above the fade.
+  await expect.poll(async () => {
+    const inner = await region.boundingBox();
+    const row = await lastRow.boundingBox();
+    // The focus ring is part of what the visitor must see, so it counts with the row.
+    const ring = await lastRow.evaluate((n) => { const s = getComputedStyle(n); return Number.parseFloat(s.outlineWidth) + Number.parseFloat(s.outlineOffset); });
+    return inner.y + inner.height - fade - (row.y + row.height + ring);
+  }).toBeGreaterThanOrEqual(-0.5);
+});
+
 test("zooming in changes the counts to what is in view, never above the forest's, and the label says so", async ({ page }) => {
   await openMap(page);
   const forest = await figures(page);
@@ -587,6 +613,27 @@ test("when the forest outline cannot be loaded the towns still draw, just withou
   await expect(areas(page)).toHaveCount(TOWNS.length);
   await expect(pills(page)).toHaveCount(TOWNS.length);
   await expect(page.locator("[data-town-map] svg path.map-forest")).toHaveCount(0);
+});
+
+test("a slow forest outline never holds the towns back: they draw first and the woodland appears when it arrives", async ({ page }) => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const asked = new Promise((resolve) => {
+    page.route("**/data/forest-outline.json", async (route) => { resolve(); await held; await route.continue(); });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await nearMap(page);
+  await asked;
+  await expect(areas(page)).toHaveCount(TOWNS.length);
+  await expect(pills(page)).toHaveCount(TOWNS.length);
+  await expect(host(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("[data-town-map] svg path.map-forest")).toHaveCount(0);
+  release();
+  const forest = page.locator("[data-town-map] svg path.map-forest");
+  await expect(forest).toHaveCount(1);
+  expect(await page.locator("[data-town-map] .map-layer > *").evaluateAll((nodes) => nodes[0].getAttribute("class"))).toBe("map-forest");
+  await expect(areas(page)).toHaveCount(TOWNS.length);
 });
 
 for (const [name, url] of [["town outlines", "**/data/towns.json"], ["place grid", "**/assets/home/place-grid.json"]]) {

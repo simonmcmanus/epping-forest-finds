@@ -526,7 +526,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); background: var(--stage); }
   .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
   .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: min(23rem, 46%); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
-  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: var(--space-4); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
+  /* The fade is --space-5 tall; the padding below the last row clears it and the focus ring, so a focused last row is never in the faded band. */
+  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
   .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
   .is-enhanced .map-app-links { flex: none; }
   .is-enhanced.is-drawn .town-browse { display: none; }

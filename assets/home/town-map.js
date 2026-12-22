@@ -667,20 +667,25 @@
   var zoomButtons = {};
   var dragging = false, swallow = false;
 
+  // The forest's land sits under the towns, in the same layer so it pans and zooms with them. Purely decorative.
+  // It arrives on its own, after the towns have drawn, and is projected exactly as the towns are.
+  function addForest(rings) {
+    if (!map || !layer || !rings) return;
+    var shapes = layoutTowns(towns, rings).forest;
+    if (!shapes.length) return;
+    var land = svg("path", { "class": "map-forest", "aria-hidden": "true", d: shapes.map(function (ring) {
+      return "M" + ring.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
+    }).join("") });
+    layer.insertBefore(land, layer.firstChild);
+  }
+
   function draw() {
-    map = layoutTowns(towns, forestRings);
+    map = layoutTowns(towns);
     host.querySelectorAll("[data-map-loading]").forEach(function (node) { node.remove(); });
     host.removeAttribute("aria-busy");
     svgRoot = svg("svg", { "class": "map-svg", focusable: "false" });
     layer = svg("g", { "class": "map-layer" });
     var pills = svg("g", { "class": "map-pills" });
-    // The forest's land sits under the towns, in the same layer so it pans and zooms with them. Purely decorative.
-    if (map.forest.length) {
-      var land = svg("path", { "class": "map-forest", "aria-hidden": "true", d: map.forest.map(function (ring) {
-        return "M" + ring.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
-      }).join("") });
-      layer.appendChild(land);
-    }
     tipBox = svg("g", { "class": "map-tip", "aria-hidden": "true" });
     tipBox.appendChild(svg("rect", { "class": "map-tip-bg", height: 28, rx: 9 }));
     tipText = svg("text", { "class": "map-tip-text", x: 10, y: 14 });
@@ -954,7 +959,7 @@
 
   /* ----- start-up ----- */
 
-  var towns = null, forestRings = null;
+  var towns = null;
 
   // On a phone the chip row scrolls sideways; its links are focusable, so the keyboard reaches (and scrolls to) every chip.
   function syncChipRow() {
@@ -1011,14 +1016,14 @@
         return response.json();
       });
     }
-    // The forest's land is only a backdrop: if it cannot be had, the towns still draw without it.
+    // The forest's land is only a backdrop: it never holds the towns back, and if it cannot be had the towns stay without it.
     var land = json("/data/forest-outline.json").then(function (data) { return data.polygons; }, function () { return null; });
-    Promise.all([json("/data/towns.json"), json("assets/home/place-grid.json"), land])
+    Promise.all([json("/data/towns.json"), json("assets/home/place-grid.json")])
       .then(function (data) {
         towns = data[0].towns;
         grid = data[1];
-        forestRings = data[2];
         draw();
+        return land.then(addForest).catch(function () {}); // a failed backdrop never costs the map
       })
       .catch(mapUnavailable)
       .then(function () { clearTimeout(timeout); });
