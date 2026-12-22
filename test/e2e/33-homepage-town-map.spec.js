@@ -424,8 +424,8 @@ test("the peek shows icon and count chips that follow the chosen town, leaving o
   await openMap(page);
   const chips = taste(page).locator(".town-chip");
   await expect(taste(page)).toContainText("Choose a town to peek inside.");
-  await expect(chips.first()).toContainText("24,906");
-  await expect(chips.first().locator("img")).toHaveAttribute("src", "assets/home/map-icons/tree.png");
+  await expect(chips.first()).toContainText(await row(page, "trees").locator("dd").textContent());
+  await expect(chips.first().locator("img")).toHaveAttribute("src", (await row(page, "trees").locator("img").getAttribute("src")));
   await expect(chips).toHaveCount(6);
   await expect(taste(page).locator("button, a")).toHaveCount(0);
   await chip(page, "Wanstead").click();
@@ -546,9 +546,52 @@ test("snapshot: homepage whats on the map, town picked on the map with chips", a
   await expect(taste(page).locator(".town-chip").first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await page.waitForTimeout(300);
+  await expect(chip(page, "High Beach")).toHaveAttribute("aria-pressed", "true");
+  // The map has finished zooming when its layer's transform stops changing.
+  const layerTransform = () => page.locator(".town-map-layer").getAttribute("style");
+  let last;
+  await expect.poll(async () => { const now = await layerTransform(); const settled = now === last; last = now; return settled; }).toBe(true);
   await page.mouse.move(0, 0);
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-picked-on-map.png");
+});
+
+test("the peek keeps its room and the links stay put on a 320px phone, for the whole forest and the busiest town", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await openMap(page);
+  const links = section(page).locator(".map-app-links");
+  const settle = () => page.waitForFunction(() => document.fonts.status === "loaded");
+  await settle();
+  const measure = async () => ({
+    top: (await links.boundingBox()).y + (await page.evaluate(() => scrollY)),
+    fits: await taste(page).evaluate((el) => el.scrollHeight <= el.clientHeight),
+  });
+  const forest = await measure();
+  expect(forest.fits, "whole forest peek fits").toBe(true);
+  let busiest = { name: "", chips: 0 };
+  for (const town of TOWNS) {
+    await chip(page, town.name).click();
+    await expect(headTitle(page)).toHaveText(town.name);
+    const chips = await taste(page).locator(".town-chip").count();
+    if (chips > busiest.chips) busiest = { name: town.name, chips };
+    const now = await measure();
+    expect(now.fits, `${town.name} peek fits`).toBe(true);
+    expect(Math.round(now.top), `${town.name} leaves the links where they were`).toBe(Math.round(forest.top));
+  }
+  expect(busiest.chips).toBeGreaterThan(0);
+});
+
+test("clicking a town row does not leave the town lit on the map, but keyboard focus does", async ({ page }) => {
+  await openMap(page);
+  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
+  await chip(page, "Epping").click();
+  await page.mouse.move(0, 0);
+  await expect(area).not.toHaveClass(/is-hover/);
+  await chip(page, "Loughton").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(chip(page, "Epping")).toBeFocused();
+  await expect(area).toHaveClass(/is-hover/);
 });
 
 test("snapshot: homepage town map", async ({ page }) => {

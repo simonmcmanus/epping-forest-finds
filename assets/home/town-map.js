@@ -264,11 +264,12 @@
       amount.className = "town-row-count";
       amount.textContent = (slug ? total.toLocaleString("en-GB") : total) + " places";
       button.insertBefore(amount, button.querySelector(".town-row-chevron"));
-      // Pointing at or focusing a row lights that town on the map, as pointing at the map does.
+      // Pointing at or keyboard-focusing a row lights that town on the map, as pointing at the map does.
       function light(on) { if (slug && lights[slug]) lights[slug](on); }
       button.addEventListener("pointerenter", function () { light(true); });
       button.addEventListener("pointerleave", function () { light(false); });
-      button.addEventListener("focus", function () { light(true); });
+      // Only keyboard focus lights the town, so a mouse click does not leave it gold.
+      button.addEventListener("focus", function () { if (button.matches(":focus-visible")) light(true); });
       button.addEventListener("blur", function () { light(false); });
     });
   }

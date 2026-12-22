@@ -471,8 +471,8 @@ styles (copied from the app's Places list in `css/inspector.css` and `css/map-ui
   moves when a town is chosen), links. Each town is a vertical card 8.5rem wide (tilted badge, name, total; the
   tagline stays in the accessible name only), snapping to the start with the next card peeking in, no scrollbar and a
   visible keyboard focus. A town chosen on the map scrolls its card into view inside the rail (the page does not
-  scroll). The row names, `aria-pressed` and 44px targets are the same on both layouts.
-- **Pointing at a row lights its town.** Hovering or focusing a town row highlights that town on the map with the
+  scroll). The row names (town, tagline and, once script has run, the place count), `aria-pressed` and 44px targets are the same on both layouts. The peek keeps a minimum height on both layouts (13.5rem on a phone, 12rem from 760px) so choosing a town moves nothing below it (under 360px wide the header's title and tagline also keep two lines, as the forest's wrap there).
+- **Pointing at a row lights its town.** Hovering or keyboard-focusing (not clicking) a town row highlights that town on the map with the
   same gold as pointing at the map.
 - **Total highlight.** When the town changes, the inventory's total briefly glows gold and fades over `--motion-slow`
   (none under reduced motion). There is no count-up.
