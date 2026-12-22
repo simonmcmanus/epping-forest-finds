@@ -463,7 +463,8 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
     await page.locator(".counts").scrollIntoViewIfNeeded();
-    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    // The town picture for the other screen width is not displayed, so the browser never fetches it.
+    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => getComputedStyle(i).display === "none" || (i.complete && i.naturalWidth > 0)))).toBe(true);
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
 
