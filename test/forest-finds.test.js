@@ -594,6 +594,7 @@ globalThis.__forestFindsTest = {
   townsRegistry,
   loadStepStatus,
   setLoadedTowns,
+  loadedTowns,
   nearbyLandingPathForFilters,
   filterKeysFromQuery,
   isLandingPageArrival,
@@ -29159,17 +29160,18 @@ const townTreeFixture = {
   "lat5156_lon1": { trees: [] },
 };
 
-async function withTownTreeData(fetched, run) {
+async function withTownTreeData(fetched, run, fixture = townTreeFixture) {
   app.resetTownTreeLoad();
   // Not booted: a file landing must not start the shared app drawing after the last test.
   const booted = app.state.dataLoaded;
+  const location = app.state.userLocation;
   app.state.dataLoaded = false;
   const original = app.swapGlobalFunction("fetchMapData", async (url) => {
     fetched.push(url);
-    const body = url.endsWith("index.json") ? townTreeFixture.index : townTreeFixture[/chunk-(.+)\.json/.exec(url)[1]];
+    const body = url.endsWith("index.json") ? fixture.index : fixture[/chunk-(.+)\.json/.exec(url)[1]];
     return { ok: true, status: 200, json: async () => body };
   });
-  try { return await run(); } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+  try { return await run(); } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.userLocation = location; app.state.dataLoaded = booted; }
 }
 const settleTownTrees = () => new Promise((resolve) => setTimeout(resolve, 30));
 
@@ -29261,6 +29263,123 @@ test("a species with its own picture uses it, and an unknown one uses the generi
   assert.equal(app.townTreeIconSlug("Rowan", "Sorbus aucuparia"), "tree-rowan");
   assert.equal(app.townTreeIconSlug("Ashleaf maple", "Acer negundo"), "tree-ashleaf-maple");
   assert.equal(app.townTreeIconSlug("", "Ginkgo biloba"), "tree");
+});
+
+test("a wide walking ring lists every town tree inside it, however many cells it covers", async () => {
+  const fixture = { index: { version: 1, sources: [], towns: {}, chunks: [] } };
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 4; j++) {
+      const key = `lat${5160 + i}_lon${j}`;
+      fixture.index.chunks.push({ key, count: 1, file: `chunk-${key}.json` });
+      fixture[key] = { trees: [{ id: `gla:${key}`, kind: "ordinary", lat: 51.605 + i / 100, lon: 0.005 + j / 100, species: { latin: "Acer campestre", common: "Field Maple" } }] };
+    }
+  }
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.63, 0.02, 5000);
+    await settleTownTrees();
+    assert.equal(app.townTreeEntriesWithin(51.63, 0.02, 5000).length, 24);
+  }, fixture);
+});
+
+test("a holm oak gets the oak picture and a holly gets the holly picture", () => {
+  assert.equal(app.townTreeIconSlug("Holm Oak", "Quercus ilex"), "tree-english-oak");
+  assert.equal(app.townTreeIconSlug("", "Quercus ilex"), "tree-english-oak");
+  assert.equal(app.townTreeIconSlug("Holly", "Ilex aquifolium"), "tree-holly");
+  assert.equal(app.townTreeIconSlug("", "Ilex aquifolium altaclerensis"), "tree-holly");
+});
+
+/** Stands the reader beside the fixture's trees with one veteran tree and the Trees chip on. */
+function standBesideTownTrees() {
+  resetData(app);
+  app.state.dataLoaded = false; // as withTownTreeData: nothing here may leave the shared app drawing
+  app.state.userLocation = makePoint(app, 51.632, 0.0095);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "veteran-1", recordNumber: 910, commonName: "Old Oak", ...makePoint(app, 51.6321, 0.0095) });
+}
+
+test("the Nearby heading counts veteran, public and protected trees apart", async () => {
+  await withTownTreeData([], async () => {
+    standBesideTownTrees();
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    assert.equal(app.overviewHeadingText(), "1 veteran tree, 1 public tree, 1 protected tree around you");
+  });
+});
+
+test("where a town has no protected tree data, the Nearby heading says so instead of counting none", async () => {
+  const fixture = {
+    index: { ...townTreeFixture.index, towns: { woodford: { ordinary: 1, protected: 0 } } },
+    lat5163_lon0: { trees: [townTreeFixture.lat5163_lon0.trees[0]] },
+  };
+  const before = app.loadedTowns();
+  app.setLoadedTowns({ towns: [{ slug: "woodford", name: "Woodford", bounds: [0, 51.62, 0.02, 51.64], border: [[0, 51.62], [0.02, 51.62], [0.02, 51.64], [0, 51.64]], centre: [0.01, 51.63] }] });
+  try {
+    await withTownTreeData([], async () => {
+      standBesideTownTrees();
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      assert.equal(app.overviewHeadingText(), "1 veteran tree, 1 public tree around you. No protected tree data yet for this town");
+    }, fixture);
+  } finally { app.setLoadedTowns(before ? { towns: before } : null); }
+});
+
+test("a Nearest card's tree count is the veteran count whether or not town trees have loaded", async () => {
+  await withTownTreeData([], async () => {
+    standBesideTownTrees();
+    const cards = () => visibleTextOf(app.nearbySectionsHtml({ latitude: 51.632, longitude: 0.0095, name: "here", subfilterKey: "trees" }));
+    const before = cards();
+    assert.match(before, /1 tree within 5 min walk of here/);
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    assert.equal(cards(), before);
+  });
+});
+
+test("with a filter other than Trees chosen, the Nearby list fetches no town tree file", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    standBesideTownTrees();
+    app.state.overviewFilters = ["pubs"];
+    app.state.landmarks.push({ name: "The Stag", category: "pub", ...makePoint(app, 51.6322, 0.0095) });
+    app.overviewNearestHtml();
+    await settleTownTrees();
+    assert.deepEqual(fetched, []);
+  });
+});
+
+test("after the town tree index fails, Retry fetches only the latest ring, not every ring asked for meanwhile", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", async () => { throw new Error("unused"); });
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing) throw new Error("offline");
+      return good(url);
+    });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    app.townTreeEntriesWithin(51.565, 0.015, 200);
+    failing = false;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.deepEqual(fetched, ["data/town-trees/index.json", "data/town-trees/chunk-lat5156_lon1.json"]);
+  });
+});
+
+test("a town with public trees but no protected data says so where the count would be, and keeps its other tiles", () => {
+  const town = { slug: "woodford", name: "Woodford", treeCount: 3 };
+  const stats = ["pubs", "cafes", "shops", "restaurants", "history"].map((key, i) => ({ key, href: "#", count: 9 - i, label: key, iconHtml: "" }));
+  const tiles = (townTrees) => visibleTextOf(app.townAboutMarkup(town, [], 1, app.escapeHtml, () => "", { stats, townTrees }));
+  const without = tiles(undefined);
+  const withTrees = tiles({ ordinary: 12, protected: 0 });
+  assert.match(withTrees, /No protected tree data yet for this town/);
+  assert.match(withTrees, /12\s+public trees/);
+  assert.doesNotMatch(withTrees, /0\s+protected|none/i);
+  for (const label of ["veteran trees", "pubs", "cafes", "shops", "restaurants", "history", "walk"]) {
+    if (without.includes(label)) assert.ok(withTrees.includes(label), `${label} tile kept`);
+  }
+  assert.doesNotMatch(without, /protected tree/);
 });
 
 runRegisteredTests().catch((error) => {

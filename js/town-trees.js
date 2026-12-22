@@ -9,9 +9,8 @@ const TOWN_TREE_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone"];
 // The box round the four towns' borders (data/towns.json), [west, south, east, north]. A ring that does not reach it fetches
 // nothing, so walking elsewhere in the Forest costs no request.
 const TOWN_TREE_REGION = [-0.024, 51.549, 0.064, 51.647];
-// A walking ring loads the cells touching it (plus this margin), nearest first, never more than the cap.
+// A walking ring loads every cell touching it (plus this margin), nearest first: the four towns' cells are the upper bound.
 const TOWN_TREE_SCAN_MARGIN_METRES = 100;
-const TOWN_TREE_MAX_SCAN_CHUNKS = 16;
 // A town's own Trees list covers the whole town.
 const TOWN_TREE_MAX_TOWN_CHUNKS = 60;
 const TOWN_TREE_CONCURRENCY = 4;
@@ -44,7 +43,6 @@ const TOWN_TREE_SPECIES_ICONS = [
   [/\bsugar maple\b|acer saccharum\b/, "tree-sugar-maple"],
   [/\bsycamore\b|acer pseudoplatanus/, "tree-sycamore"],
   [/\bhawthorn\b|crataegus/, "tree-hawthorn"],
-  [/\bholly\b|\bilex\b/, "tree-holly"],
   [/\bhoney locust\b|gleditsia/, "tree-honey-locust"],
   [/\bhorse chestnut\b|aesculus/, "tree-horse-chestnut"],
   [/\bhornbeam\b|carpinus/, "tree-hornbeam"],
@@ -53,6 +51,7 @@ const TOWN_TREE_SPECIES_ICONS = [
   [/\blime\b|\btilia\b/, "tree-lime"],
   [/\blondon plane\b|platanus/, "tree-london-plane"],
   [/\boak\b|quercus/, "tree-english-oak"],
+  [/\bholly\b|\bilex\b/, "tree-holly"], // after oak: Quercus ilex is the holm (holly) oak
   [/\bpear\b|pyrus/, "tree-pear"],
   [/\bpride of india\b|koelreuteria/, "tree-pride-of-india"],
   [/\bsweet ?gum\b|liquidambar/, "tree-sweet-gum"],
@@ -85,8 +84,8 @@ function townTreeChunkBounds(key) {
   return { south: lat / 100, west: lon / 100, north: (lat + 1) / 100, east: (lon + 1) / 100 };
 }
 
-// The index's cells within `metres` of a point, nearest first, at most `max`.
-function townTreeChunksAround(index, latitude, longitude, metres, max = TOWN_TREE_MAX_SCAN_CHUNKS) {
+// The index's cells within `metres` of a point, nearest first.
+function townTreeChunksAround(index, latitude, longitude, metres) {
   if (![latitude, longitude, metres].every(Number.isFinite)) return [];
   const reach = metres + TOWN_TREE_SCAN_MARGIN_METRES;
   const lonScale = 111320 * Math.cos((latitude * Math.PI) / 180);
@@ -102,7 +101,7 @@ function townTreeChunksAround(index, latitude, longitude, metres, max = TOWN_TRE
     const centre = Math.hypot(((box.south + box.north) / 2 - latitude) * 111320, ((box.west + box.east) / 2 - longitude) * lonScale);
     found.push({ chunk, away, centre });
   }
-  return found.sort((a, b) => a.away - b.away || a.centre - b.centre).slice(0, max).map((entry) => entry.chunk);
+  return found.sort((a, b) => a.away - b.away || a.centre - b.centre).map((entry) => entry.chunk);
 }
 
 // The index's cells that overlap a [west, south, east, north] box (a town's bounds).
@@ -140,8 +139,8 @@ function townTreeItem(record, chunkKey, project) {
     latinName: (record.species && record.species.latin) || "",
     tpo: record.tpo || null,
     attributes: record.attributes || {},
-    sourceIds: Array.isArray(record.sourceIds) ? record.sourceIds : [],
-    towns: Array.isArray(record.towns) ? record.towns : [],
+    // A record from one source leaves the list out: it is its own id.
+    sourceIds: Array.isArray(record.sourceIds) ? record.sourceIds : [String(record.id)],
   };
 }
 
@@ -176,7 +175,7 @@ const townTreeLoad = {
   indexState: "idle", // idle | loading | done | missing | error
   chunks: new Map(), // key -> { state: "loading" | "done" | "error", promise }
   ids: new Set(),
-  waiting: [], // chunk selections asked for before the index arrived
+  waiting: new Map(), // "scan" | "town" -> the latest cell selection asked for before the index arrived
   wantedScan: [], // cell keys of the latest walking-ring request
   wantedTown: [], // cell keys of the latest town request
   indexPromise: null,
@@ -186,7 +185,8 @@ const townTreeLoad = {
 
 // Forget everything fetched (the unit tests share one app, each starting from a fresh page).
 function resetTownTreeLoad() {
-  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, waiting: [], wantedScan: [], wantedTown: [], active: 0, queue: [] });
+  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, wantedScan: [], wantedTown: [], active: 0, queue: [] });
+  townTreeLoad.waiting.clear();
   townTreeLoad.chunks.clear();
   townTreeLoad.ids.clear();
   state.townTrees = [];
@@ -218,7 +218,8 @@ function ensureTownTreeIndex() {
     .then((index) => {
       townTreeLoad.index = index;
       townTreeLoad.indexState = index ? "done" : "missing";
-      const waiting = townTreeLoad.waiting.splice(0);
+      const waiting = [...townTreeLoad.waiting.values()];
+      townTreeLoad.waiting.clear();
       if (index) for (const select of waiting) select(index);
       townTreesChanged();
       return index;
@@ -273,13 +274,13 @@ function loadTownTreeChunk(chunk) {
   return entry.promise;
 }
 
-function wantTownTreeChunks(select) {
+function wantTownTreeChunks(purpose, select) {
   if (townTreeLoad.indexState === "missing") return;
   if (townTreeLoad.index) {
     select(townTreeLoad.index);
     return;
   }
-  townTreeLoad.waiting.push(select);
+  townTreeLoad.waiting.set(purpose, select);
   ensureTownTreeIndex();
 }
 
@@ -297,9 +298,10 @@ function requestTownTreesAround(latitude, longitude, metres) {
   if (!Number.isFinite(metres)) return;
   if (!townTreeRingReachesRegion(latitude, longitude, metres)) {
     townTreeLoad.wantedScan = [];
+    townTreeLoad.waiting.delete("scan");
     return;
   }
-  wantTownTreeChunks((index) => {
+  wantTownTreeChunks("scan", (index) => {
     const chunks = townTreeChunksAround(index, latitude, longitude, metres);
     townTreeLoad.wantedScan = chunks.map((chunk) => chunk.key);
     chunks.forEach(loadTownTreeChunk);
@@ -308,7 +310,7 @@ function requestTownTreesAround(latitude, longitude, metres) {
 
 function requestTownTreesForTown(town) {
   if (!town || !TOWN_TREE_SLUGS.includes(town.slug)) return;
-  wantTownTreeChunks((index) => {
+  wantTownTreeChunks("town", (index) => {
     const chunks = townTreeChunksInBounds(index, town.bounds);
     townTreeLoad.wantedTown = chunks.map((chunk) => chunk.key);
     chunks.forEach(loadTownTreeChunk);
@@ -377,6 +379,23 @@ function townTreesNoteHtml(status) {
   return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }
 
+// The Nearby heading's count when the list holds town trees: each kind apart, never one "trees" total. Null when it holds
+// none, so the veteran-only wording is unchanged. A town with no protected data says so rather than counting none.
+function townTreeCountsText(entries, origin) {
+  const count = (test) => entries.filter((entry) => !entry.outOfRadius && test(entry)).length;
+  const kinds = [
+    ["veteran", count((entry) => entry.type === "tree")],
+    ["public", count((entry) => entry.type === "town-tree" && entry.item.kind === "ordinary")],
+    ["protected", count((entry) => entry.type === "town-tree" && entry.item.kind === "protected")],
+  ];
+  if (!kinds[1][1] && !kinds[2][1]) return null;
+  const parts = kinds.filter(([, n]) => n).map(([kind, n]) => `${n.toLocaleString("en-GB")} ${kind} ${n === 1 ? "tree" : "trees"}`);
+  const towns = typeof loadedTowns === "function" && loadedTowns();
+  const town = towns && townForPoint(towns, origin.longitude, origin.latitude);
+  const counts = town && townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug];
+  return { text: parts.join(", "), note: !kinds[2][1] && counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "" };
+}
+
 // The record's own facts. The setting is the source's description of where the tree is, not a statement about access.
 function townTreeRows(tree) {
   const attributes = tree.attributes || {};
@@ -415,7 +434,6 @@ function showTownTreeDetails(tree, distance) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    TOWN_TREE_MAX_SCAN_CHUNKS,
     townTreeChunkKey,
     townTreeChunkBounds,
     townTreeChunksAround,

@@ -586,6 +586,17 @@ test("selectTownStatTiles leads with veteran trees, pubs, walks and history, fil
   }
 });
 
+test("a town with public trees and no protected ones loses none of the tiles it had", () => {
+  const { selectTownStatTiles } = require("../js/towns.js");
+  const tile = (key, count) => ({ key, count });
+  const keys = (tiles) => selectTownStatTiles(tiles).map((entry) => entry.key);
+  const had = [tile("trees", 5), tile("pubs", 9), tile("walks", 1), tile("history", 4), tile("cafes", 8), tile("shops", 7), tile("restaurants", 2)];
+  const now = keys([...had, tile("public-trees", 100), tile("protected-trees", 0)]);
+  for (const key of keys(had)) assert.ok(now.includes(key), `${key} is kept`);
+  assert.ok(now.includes("public-trees"));
+  assert.equal(now.length % 2, 0, "a further category fills the grid");
+});
+
 test("every town's treeCount in data/towns.json matches the veteran tree register", () => {
   const { treeCountsByTown, withTreeCounts } = require("../scripts/sync-town-tree-counts.js");
   const text = fs.readFileSync(path.join(ROOT, "data", "towns.json"), "utf8");

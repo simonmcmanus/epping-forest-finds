@@ -35,12 +35,12 @@ const CHUNK = {
 };
 
 /** Serves the fixture; `chunk` decides what happens to the cell file. Returns the URLs asked for. */
-async function serveTownTrees(page, { chunk = (route) => route.fulfill({ json: CHUNK }) } = {}) {
+async function serveTownTrees(page, { index = INDEX, chunk = (route) => route.fulfill({ json: CHUNK }) } = {}) {
   const asked = [];
   await page.route(/\/data\/town-trees\//, async (route) => {
     const url = route.request().url();
     asked.push(url.split("/data/town-trees/")[1]);
-    if (url.endsWith("index.json")) return route.fulfill({ json: INDEX });
+    if (url.endsWith("index.json")) return route.fulfill({ json: index });
     return chunk(route);
   });
   return asked;
@@ -122,6 +122,23 @@ test("snapshot: town About where there are no public or protected trees", async 
   await expect(page.locator(".town-stat", { hasText: "veteran tree" })).toBeVisible();
   await expect(page.locator(".town-stat", { hasText: "public tree" })).toHaveCount(0);
   await snapshot(page, "town-trees-about-none.png");
+});
+
+test("snapshot: town About where there is no protected tree data", async ({ page }) => {
+  await serveTownTrees(page, { index: { ...INDEX, towns: { ...INDEX.towns, woodford: { ordinary: 1, protected: 0 } } } });
+  await open(page, "/places/woodford/");
+  await expect(page.locator(".town-stat", { hasText: "No protected tree data yet for this town" })).toBeVisible();
+  await expect(page.locator(".town-stat", { hasText: "public tree" })).toContainText("1");
+  await snapshot(page, "town-trees-about-no-protected.png");
+});
+
+test("snapshot: Nearby heading counting each kind of tree", async ({ page }) => {
+  await serveTownTrees(page);
+  await open(page, "/nearby/");
+  await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
+  await expect(page.locator("#inspectorBody, #inspectorType").filter({ hasText: /1 public tree, 1 protected tree around you/ }).first()).toBeVisible();
+  await expect(row(page, "Field Maple")).toBeVisible();
+  await snapshot(page, "town-trees-nearby-counts.png");
 });
 
 test("snapshot: town Trees list with public and protected trees", async ({ page }) => {

@@ -26,8 +26,9 @@ const CATEGORIES = townCategories(RULES);
 const TOWN_TREE_INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "town-trees", "index.json"), "utf8"));
 function townTreeTiles(slug) {
   const counts = (TOWN_TREE_INDEX.towns || {})[slug] || {};
-  return [{ key: "public-trees", count: Number(counts.ordinary) || 0 }, { key: "protected-trees", count: Number(counts.protected) || 0 }]
-    .filter((tile) => tile.count > 0);
+  // A town with public trees and no protected data keeps the protected slot, to say so.
+  return [{ key: "public-trees", count: Number(counts.ordinary) || 0 }, { key: "protected-trees", count: Number(counts.protected) || 0, note: Number(counts.ordinary) > 0 && !counts.protected }]
+    .filter((tile) => tile.count > 0 || tile.note);
 }
 
 // One throwaway site: data (symlinked), the real app.html, then both town generators.

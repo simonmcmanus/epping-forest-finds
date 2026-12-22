@@ -3873,10 +3873,12 @@ function uniqueSortedOverviewEntries(entries) {
   return Array.from(unique.values()).sort((a, b) => a.metres - b.metres);
 }
 
-function nearestOverviewEntriesForFilter(filterKey, latitude, longitude, limit) {
+// `townTrees: false` leaves out the beta public and protected trees: every total is taken that way, so a "trees" count stays the
+// veteran one and never depends on which of their cells happen to be loaded.
+function nearestOverviewEntriesForFilter(filterKey, latitude, longitude, limit, { townTrees = true } = {}) {
   if (filterKey === "trees") {
     const veteran = nearestTreesTo(latitude, longitude, limit).map(({ tree, metres }) => ({ kind: "tree", type: "tree", item: tree, metres }));
-    if (!state.townTrees.length) return veteran;
+    if (!townTrees || !state.townTrees.length) return veteran;
     return veteran.concat(townTreeEntriesWithin(latitude, longitude, Infinity)).sort((a, b) => a.metres - b.metres).slice(0, limit);
   }
   if (filterKey === "cows") {
@@ -4070,7 +4072,7 @@ function overviewItemsForActiveFilter() {
 function everythingInRadiusCount(latitude, longitude, maxMetres, filterKeys = everythingFilterKeys()) {
   const keys = getActivePointFilterKeys(new Set(filterKeys));
   const entries = [];
-  for (const filterKey of keys) entries.push(...inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres));
+  for (const filterKey of keys) entries.push(...inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, { townTrees: false }));
   const unique = uniqueSortedOverviewEntries(entries);
   return (keys.includes("trees") ? withReportedHereEntries(unique, latitude, longitude, maxMetres) : unique).length;
 }
@@ -4087,7 +4089,7 @@ function overviewHiddenByFiltersCount() {
   const survey = categoryLandingSurvey();
   // The survey's shown count is a full in-radius scan, so it is taken only on a memo miss (it is a function of the key's inputs);
   // the non-survey count reads the list's own cached entries, which is cheap, and stays in the key.
-  const listShown = survey ? null : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length;
+  const listShown = survey ? null : overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius && entry.type !== "town-tree").length;
   const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
   const key = `${origin.latitude}|${origin.longitude}|${state.walkingDistanceMinutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}|${listShown}|${survey}`;
   if (_hiddenByFiltersCache && _hiddenByFiltersCache.key === key && overviewItemsDatasetsUnchanged(_hiddenByFiltersCache)) return _hiddenByFiltersCache.count;
@@ -4185,14 +4187,14 @@ function everythingEntriesAround(latitude, longitude, maxMetres) {
 
 // The in-radius matches of one point filter, nearest first. The one place a filter key turns into a scan, shared by the list's
 // own scan and the excluded line's total.
-function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres) {
+function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, { townTrees = true } = {}) {
   if (filterKey === "trees") {
     return nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
       kind: "tree",
       type: "tree",
       item: tree,
       metres,
-    })).concat(townTreeEntriesWithin(latitude, longitude, maxMetres)).sort((a, b) => a.metres - b.metres);
+    })).concat(townTrees ? townTreeEntriesWithin(latitude, longitude, maxMetres) : []).sort((a, b) => a.metres - b.metres);
   } else if (filterKey === "cows") {
     return nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
       kind: "cow",
@@ -4350,9 +4352,11 @@ function overviewHeadingText() {
   // A single category (the common case on a /nearby/<slug> page) gets its count named too, which
   // says at a glance how many the radius holds. With the radius off there is no radius to count in.
   if (singleFilterTitle) {
-    return walkingRadiusOff()
-      ? `Nearest ${singleFilterTitle} ${aroundOrigin}`
-      : `${overviewItemsForActiveFilter().filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
+    if (walkingRadiusOff()) return `Nearest ${singleFilterTitle} ${aroundOrigin}`;
+    const listed = overviewItemsForActiveFilter();
+    const kinds = activePointFilters[0] === "trees" ? townTreeCountsText(listed, origin) : null;
+    if (kinds) return `${kinds.text} ${aroundOrigin}${kinds.note ? `. ${kinds.note}` : ""}`;
+    return `${listed.filter(entry => !entry.outOfRadius).length} ${singleFilterTitle} ${aroundOrigin}`;
   }
   return state.overviewFilters.length > 0
     ? `Nearest selected filters ${aroundOrigin}`

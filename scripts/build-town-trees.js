@@ -160,7 +160,7 @@ function buildTownTrees({ glaRows, tpoRecords, orders, towns, veterans }) {
     const order = row["tree-preservation-order"];
     const tree = {
       id, kind: "protected", sourceIds: [id], lat, lon, towns: slugs, species: null,
-      tpo: { reference: row.reference, order, orderStatus: orderRefs.has(order) ? "matched" : "order-not-in-snapshot", quality: row.quality },
+      tpo: { reference: row.reference, order, orderStatus: orderRefs.has(order) ? "matched" : "order-not-in-snapshot" },
       attributes: {},
     };
     if (overlapsVeteran(tree)) { stats.veteranOverlap.protected += 1; continue; }
@@ -180,7 +180,8 @@ function buildTownTrees({ glaRows, tpoRecords, orders, towns, veterans }) {
   const merged = new Set();
   for (const { tree, point } of pairs) {
     if (tree.kind === "protected" || merged.has(point)) continue;
-    Object.assign(tree, { kind: "protected", tpo: point.tree.tpo, sourceIds: [...tree.sourceIds, point.tree.id] });
+    // A protected tree shows no species, so the public row's name is not carried over.
+    Object.assign(tree, { kind: "protected", species: null, tpo: point.tree.tpo, sourceIds: [...tree.sourceIds, point.tree.id] });
     merged.add(point);
     stats.mergedWithTpo += 1;
   }
@@ -206,6 +207,11 @@ function residualNearDuplicates(records) {
     if (near(tree, 2).some((o) => o.species && o.species.latin === tree.species.latin && byId(o.id, tree.id) > 0)) counts.sameSpeciesWithin2m += 1;
   }
   return counts;
+}
+
+/** A record as it is written: only what the app reads. A lone source id is the record's own id; empty fields are left out. */
+function publishedRecord({ towns, sourceIds, species, tpo, ...record }) {
+  return { ...record, ...(sourceIds.length > 1 && { sourceIds }), ...(species && { species }), ...(tpo && { tpo }) };
 }
 
 function parseCsv(text) {
@@ -262,7 +268,7 @@ function main() {
     const lons = trees.map((t) => t.lon);
     const bounds = { minLat: Math.min(...lats), maxLat: Math.max(...lats), minLon: Math.min(...lons), maxLon: Math.max(...lons) };
     const file = `chunk-${key}.json`;
-    fs.writeFileSync(path.join(OUT_DIR, file), `${JSON.stringify({ chunkKey: key, count: trees.length, bounds, trees })}\n`);
+    fs.writeFileSync(path.join(OUT_DIR, file), `${JSON.stringify({ chunkKey: key, count: trees.length, bounds, trees: trees.map(publishedRecord) })}\n`);
     return { key, count: trees.length, file };
   });
   const index = { version: 1, generated: SNAPSHOT_DATE, sources: SOURCES, towns: counts, chunks };
@@ -272,6 +278,6 @@ function main() {
   console.log(JSON.stringify({ trees: records.length, towns: counts, dropped: stats, residual: residualNearDuplicates(records), chunks: chunks.length, bytes }, null, 2));
 }
 
-module.exports = { buildTownTrees, metresBetween, chunkKey };
+module.exports = { publishedRecord, buildTownTrees, metresBetween, chunkKey };
 
 if (require.main === module) main();

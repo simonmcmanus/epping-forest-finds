@@ -3272,7 +3272,7 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
   const seen = new Set();
   let within = 0;
   for (const key of filterKeys) {
-    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) {
+    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity, { townTrees: false })) {
       if (seen.has(entry.item)) continue;
       seen.add(entry.item);
       if (entry.metres <= limit) within += 1;

@@ -14,6 +14,9 @@ const index = readJson("data/town-trees/index.json");
 const chunks = index.chunks.map((entry) => ({ entry, chunk: readJson(`data/town-trees/${entry.file}`) }));
 const records = chunks.flatMap(({ chunk }) => chunk.trees);
 const towns = readJson("data/towns.json").towns;
+const sourceIdsOf = (tree) => tree.sourceIds || [tree.id];
+// The towns a tree counts in, by the same borders the build uses.
+const townsOf = (tree) => towns.filter((t) => Object.hasOwn(index.towns, t.slug) && pointInTown(t, tree.lon, tree.lat)).map((t) => t.slug);
 const veterans = readJson("data/trees/index.json").chunks.flatMap((c) => readJson(c.url).trees)
   .map((t) => ({ lat: t.location.wgs84.latitude, lon: t.location.wgs84.longitude }));
 
@@ -28,11 +31,10 @@ test("every tree has an id and keeps its source ids, and no id is used twice", (
   const sourceIds = new Set();
   for (const tree of records) {
     assert.ok(tree.id);
-    assert.ok(tree.sourceIds.length >= 1, tree.id);
-    assert.ok(tree.sourceIds.includes(tree.id), tree.id);
+    assert.ok(sourceIdsOf(tree).includes(tree.id), tree.id);
     assert.ok(!ids.has(tree.id), `duplicate id ${tree.id}`);
     ids.add(tree.id);
-    for (const source of tree.sourceIds) {
+    for (const source of sourceIdsOf(tree)) {
       assert.ok(!sourceIds.has(source), `source id ${source} appears twice`);
       sourceIds.add(source);
     }
@@ -42,27 +44,22 @@ test("every tree has an id and keeps its source ids, and no id is used twice", (
 test("an ordinary tree always shows a species, never just a genus", () => {
   for (const tree of records.filter((t) => t.kind === "ordinary")) {
     assert.match(tree.species.latin, /^[A-Z][a-z]+ [a-z×]/, tree.id);
-    assert.equal(tree.tpo, null, tree.id);
+    assert.equal(tree.tpo, undefined, tree.id);
   }
 });
 
 test("a protected tree always names its preservation order", () => {
   for (const tree of records.filter((t) => t.kind !== "ordinary")) {
     assert.equal(tree.kind, "protected", tree.id);
+    assert.equal(tree.species, undefined, `${tree.id} shows a species`);
     assert.ok(tree.tpo.reference, tree.id);
     assert.ok(tree.tpo.order, tree.id);
     assert.ok(["matched", "order-not-in-snapshot"].includes(tree.tpo.orderStatus), tree.id);
   }
 });
 
-test("a tree listed in a town lies inside that town's border", () => {
-  const bySlug = new Map(towns.map((t) => [t.slug, t]));
-  for (const tree of records) {
-    assert.ok(tree.towns.length >= 1, tree.id);
-    for (const slug of tree.towns) {
-      assert.ok(pointInTown(bySlug.get(slug), tree.lon, tree.lat), `${tree.id} is outside ${slug}`);
-    }
-  }
+test("every tree lies inside one of the four towns' borders", () => {
+  for (const tree of records) assert.ok(townsOf(tree).length >= 1, tree.id);
 });
 
 test("no tree sits within 10 m of a veteran register tree", () => {
@@ -85,7 +82,7 @@ test("no tree sits within 10 m of a veteran register tree", () => {
 test("town counts and chunk counts match the trees in the chunks", () => {
   const counts = {};
   for (const slug of Object.keys(index.towns)) counts[slug] = { ordinary: 0, protected: 0 };
-  for (const tree of records) for (const slug of tree.towns) counts[slug][tree.kind] += 1;
+  for (const tree of records) for (const slug of townsOf(tree)) counts[slug][tree.kind] += 1;
   assert.deepEqual(Object.keys(index.towns).sort(), ["chingford", "leytonstone", "wanstead", "woodford"]);
   assert.deepEqual(index.towns, counts);
   for (const { entry, chunk } of chunks) {
@@ -122,7 +119,7 @@ test("a public tree within 8 m of a protected point of the same genus is shown o
   assert.equal(out[0].kind, "protected");
   assert.equal(out[0].id, "gla:1");
   assert.deepEqual(out[0].sourceIds, ["gla:1", "tpo:9"]);
-  assert.equal(out[0].species.latin, "Quercus robur");
+  assert.equal(out[0].species, null, "a protected tree shows no species");
   assert.equal(out[0].tpo.reference, "TPO_point_ref_9");
   assert.deepEqual(out[0].attributes, { location: "Parks", maintainer: "LB Waltham Forest", ageCategory: "Young (0-15)", heightM: "4 m" });
 });
@@ -141,6 +138,13 @@ test("a tree within 10 m of a veteran tree is dropped, one further away is kept"
   assert.deepEqual(out.map((t) => t.id), ["gla:2"]);
   assert.equal(stats.veteranOverlap.ordinary, 1);
   assert.equal(stats.veteranOverlap.protected, 1);
+});
+
+test("ivy, bramble and Japanese knotweed are not trees and are left out", () => {
+  const { records: out } = build({
+    glaRows: ["Hedera helix", "Rubus fruticosus agg.", "Fallopia japonica"].map((latin, i) => gla(String(i + 1), i * 40, { taxon_species: latin })),
+  });
+  assert.deepEqual(out, []);
 });
 
 test("genus-only trees, ended orders and pointless records are left out; identical rows collapse", () => {
