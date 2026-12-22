@@ -536,8 +536,8 @@ test.describe("the marketing homepage", () => {
 
   test("says the map can be browsed by town, without a picture of the town map", async ({ page }) => {
     await page.goto("/");
-    const line = page.locator(".counts p", { hasText: "Browse the map by town" });
-    await expect(line).toHaveText("Browse the map by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. See all the towns →");
+    const line = page.locator(".counts p", { hasText: "Browse by town" });
+    await expect(line).toHaveText("Browse by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. See all the towns →");
     const link = line.getByRole("link", { name: "See all the towns" });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/places/");
