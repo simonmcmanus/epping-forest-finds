@@ -706,6 +706,8 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
   const screenOfWorld = (page, world) => page.evaluate((w) => worldToScreen(w), world);
 
   // Two touch pointers on the canvas, at client positions relative to the canvas centre.
+  // A lift or a gestureend ends the pinch inside its own event, so read state.freePanPinch once. A short poll also
+  // timed the page's answer, which the pan settle running just afterwards can delay past it on a loaded runner.
   const touch = (page, steps) => page.evaluate((list) => {
     const canvas = els.canvas;
     canvas.setPointerCapture = () => {};
@@ -1121,7 +1123,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
       expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       expect(pinchLive, "the pinch is still live with the fingers down").toBe("pointers");
-      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
+      expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
       await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
     });
   }
@@ -1146,7 +1148,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await fire("gesturechange", 2.5);
     await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(mid * 1.3);
     await fire("gestureend", 2.5);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
     expect(mid).toBeGreaterThan(start * 1.3);
   });
 
@@ -1185,7 +1187,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming on past the cancel").toBeGreaterThan(atCancel * 1.2);
       expect(late, "and past the watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       await fire("gestureend", 3.45);
-      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
+      expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
       await expect.poll(() => page.evaluate(() => !markerGroupingPaused())).toBe(true);
     });
   }
@@ -1206,7 +1208,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await fire("gesturechange", 1.3);
     await fire("gestureend", 1.3);
     await touch(page, [["pointerup", 6801, -60, 0], ["pointerup", 6802, 60, 0]]);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused()), { timeout: 3000 }).toBe(true);
     // Pressing again pinches straight away.
     const before = await scaleNow();
@@ -1214,7 +1216,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(await page.evaluate(() => state.freePanPinch && state.freePanPinch.kind)).toBe("pointers");
     await expect.poll(scaleNow, { timeout: 1000 }).toBeGreaterThan(before * 1.5);
     await touch(page, [["pointerup", 6803, -80, 0], ["pointerup", 6804, 80, 0]]);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
   });
 
   test("a second gesturestart inside one pointer pinch re-bases the hand-over, so a later pointercancel does not jump the camera", async ({ page }) => {
@@ -1244,7 +1246,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     expect(after, "no jump back to the first gesture's base").toBeGreaterThan(beforeCancel * 0.9);
     expect(after).toBeLessThan(beforeCancel * 1.5);
     await fire("gestureend", 1.25);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
   });
 
   const gestureFirer = async (page) => {
@@ -1274,7 +1276,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await touch(page, [["pointermove", 6902, 80, 0]]);
     const zoomed = await viewportNow(page);
     await fire("gestureend", 1.6);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
     expect(await viewportNow(page), "gestureend itself moves nothing").toEqual(zoomed);
     // Moving on, the finger pans promptly and from where the map now is (no jump back to the pre-zoom drag start).
     await touch(page, [["pointermove", 6902, 110, 0], ["pointermove", 6902, 160, 0], ["pointermove", 6902, 200, 0]]);
@@ -1302,7 +1304,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await touch(page, [["pointermove", 6913, -100, 0], ["pointermove", 6912, 100, 0]]);
     expect(await page.evaluate(() => state.viewport.scale)).toBeGreaterThan(before * 1.5);
     await touch(page, [["pointerup", 6913, -100, 0], ["pointerup", 6912, 100, 0]]);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 1000 }).toBeNull();
+    expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
   });
 
   test.describe("Community far from the forest (no free pan)", () => {
@@ -1318,7 +1320,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
       expect(halfway, "zooming in").toBeGreaterThan(start * 1.1);
       expect(late, "still zooming after the gesture watchdog's 1.5s").toBeGreaterThan(halfway * 1.02);
       expect(pinchLive).toBe("pointers");
-      await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 400 }).toBeNull();
+      expect(await page.evaluate(() => state.freePanPinch)).toBeNull();
       expect(await page.evaluate(() => state.activePointers.size)).toBe(0);
     });
   });

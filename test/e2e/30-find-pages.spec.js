@@ -490,6 +490,21 @@ test.describe("generated find/nearby pages", () => {
       await expect(page.locator("#inspectorBody > .place-detail")).toHaveClass(/place-detail--landmark/);
     });
 
+    // A host that serves /find/<slug> without redirecting to the slash form. A place sharing its name with another
+    // has a served title only the build can write (it says where it is), so losing it shows.
+    test("/find/<slug> without a trailing slash keeps the page's served title once the place is selected", async ({ page }) => {
+      const titleOf = (slug) => /<title>([^<]*)<\/title>/.exec(fs.readFileSync(path.join(REPO_ROOT, "find", slug, "index.html"), "utf8"))[1]
+        .replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+      const namesake = businessIndex.entries.find((e) => e.lat != null && titleOf(e.slug).startsWith(`${e.name}, `));
+      const servedTitle = titleOf(namesake.slug);
+      await skipOnboarding(page);
+      await gotoAndWaitForMap(page, `/find/${namesake.slug}`);
+
+      await expect.poll(() => page.evaluate(() => state.selected && state.selected.item && state.selected.item.findSlug)).toBe(namesake.slug);
+      await expect(page.locator("#inspectorTitle")).toHaveText(namesake.name);
+      await expect(page).toHaveTitle(servedTitle);
+    });
+
     test("the live inspector shows the same opening hours and phone tel: link as the static page", async ({ page }) => {
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, `/find/${EXAMPLE_WITH_HOURS.slug}/`);
