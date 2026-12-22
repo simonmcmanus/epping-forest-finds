@@ -1,5 +1,5 @@
-// Walk checkpoints: points along a trail walk's route line that tick off by themselves when the walker comes within
-// tickRadiusM of them. No check-in button, no extra stops, no coins. Reached checkpoints are kept on the device under
+// Walk checkpoints: points along a walk's route line that tick off by themselves when the walker comes within
+// tickRadiusM of them. No check-in button and no extra stops; a veteran-tree checkpoint pays one coin. Reached checkpoints are kept on the device under
 // ff-walk-checkpoints-v1, the same way as js/walk-progress.js. A classic script, `require`d by the unit tests.
 // Data: data/walk-checkpoints.json (see that file's note).
 

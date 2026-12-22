@@ -1637,6 +1637,61 @@ function walkStopAtScreenPoint(screen) {
   return best;
 }
 
+/** The numbered pin of the open curated walk's merged journey under a screen point (a stop or a tree), as its journey item, or null. */
+function walkJourneyPinAtScreenPoint(screen) {
+  const sel = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = sel && typeof loadedWalkById === "function" ? loadedWalkById(sel.walkId) : null;
+  const journey = walk ? curatedWalkJourneyPins(walk) : null;
+  if (!journey) return null;
+  const dpr = pixelRatio();
+  let best = null;
+  let bestDistance = 24 * dpr;
+  journey.items.forEach((item, index) => {
+    const point = worldToScreen(journey.points[index]);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const d = Math.min(Math.hypot(screen.x - point.x, screen.y - point.y), Math.hypot(screen.x - point.x, screen.y - (point.y - 18 * dpr)));
+    if (d < bestDistance) { bestDistance = d; best = item; }
+  });
+  return best;
+}
+
+// One pin whose tip sits on `point`: gold while to do, green once done, with an optional label in its head.
+function drawWalkPin(ctx, point, radius, done, dpr, fontPx, label) {
+  const cy = point.y - radius * 1.55;
+  ctx.beginPath();
+  ctx.moveTo(point.x, point.y);
+  ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
+  ctx.arc(point.x, cy, radius, Math.PI, 0);
+  ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
+  ctx.closePath();
+  ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
+  ctx.fill();
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = MP.walkStopRim;
+  ctx.stroke();
+  if (!label) return;
+  ctx.font = `800 ${fontPx}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = MP.walkStopInk;
+  ctx.fillText(label, point.x, cy + 0.5 * dpr);
+}
+
+// A curated walk's journey (its stops and tree checkpoints as one numbered list: walkJourneyItems) with each item's projected point, kept
+// until the walk or the loaded data changes (drawn every frame). Null until the walk has checkpoint data to merge.
+let curatedJourneyMemo = { walkId: null, data: null, items: null, points: null };
+function curatedWalkJourneyPins(walk) {
+  if (walk.routeKind || typeof walkCheckpointsData === "undefined" || !walkCheckpointsData) return null;
+  if (curatedJourneyMemo.walkId !== walk.id || curatedJourneyMemo.data !== walkCheckpointsData) {
+    const items = walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData)) || [];
+    curatedJourneyMemo = {
+      walkId: walk.id, data: walkCheckpointsData, items,
+      points: items.map((item) => (item.kind === "stop" ? projectLonLat(walk.stops[item.stopIndex].lon, walk.stops[item.stopIndex].lat) : projectLonLat(item.cp.lon, item.cp.lat))),
+    };
+  }
+  return curatedJourneyMemo.items.length ? curatedJourneyMemo : null;
+}
+
 function drawWalkRoute(ctx, toScreen) {
   const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
@@ -1646,11 +1701,21 @@ function drawWalkRoute(ctx, toScreen) {
   // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
-  const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
-  const storeReached = trailCheckpoints ? readWalkCheckpoints()[walk.id] || [] : [];
-  const reached = trailCheckpoints
-    ? trailCheckpoints.map((cp, index) => storeReached.includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
-    : progressFor(walk.id, walk.stops.length).reached;
+  // A curated walk with tree checkpoints draws one numbered pin per item of its journey (stops and trees alike, same style); until that data
+  // loads, or without checkpoints, its own stops.
+  const journey = curatedWalkJourneyPins(walk);
+  const storeReached = trailCheckpoints || journey ? readWalkCheckpoints()[walk.id] || [] : [];
+  const stopsReached = trailCheckpoints ? [] : progressFor(walk.id, walk.stops.length).reached;
+  let pins;
+  if (trailCheckpoints) {
+    pins = trailCheckpoints.map((cp, index) => ({ world: projectLonLat(cp.lon, cp.lat), done: storeReached.includes(checkpointId(cp)), chosen: index + 1 === walkHighlightedCheckpoint, number: index + 1 }));
+  } else if (journey) {
+    pins = journey.items.map((item, index) => (item.kind === "stop"
+      ? { world: journey.points[index], done: stopsReached.includes(item.stopIndex), chosen: item.stopIndex === screen.stopIndex, number: item.number }
+      : { world: journey.points[index], done: storeReached.includes(checkpointId(item.cp)), chosen: !Number.isInteger(screen.stopIndex) && item.cp.order === walkHighlightedCheckpoint, number: item.number }));
+  } else {
+    pins = stops.map((world, index) => ({ world, done: stopsReached.includes(index), chosen: index === screen.stopIndex, number: index + 1 }));
+  }
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -1663,13 +1728,11 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.strokeStyle = walkLineColour(walk);
   ctx.lineWidth = 2.5 * dpr;
   ctx.stroke();
-  // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
+  // A virtual marker per stop: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
   // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
-  markers.forEach((world, index) => {
+  pins.forEach(({ world, done, chosen, number }) => {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    const done = reached.includes(index);
-    const chosen = trailCheckpoints ? index + 1 === walkHighlightedCheckpoint : index === screen.stopIndex;
     // The chosen stop is bigger and pulses (a steady, larger pin with reduced motion).
     const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
     const radius = (chosen ? 17 + 2 * pulse : 11) * dpr;
@@ -1682,23 +1745,7 @@ function drawWalkRoute(ctx, toScreen) {
       ctx.globalAlpha = 1;
       if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
     }
-    const cy = point.y - radius * 1.55;
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
-    ctx.arc(point.x, cy, radius, Math.PI, 0);
-    ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
-    ctx.closePath();
-    ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
-    ctx.fill();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = MP.walkStopRim;
-    ctx.stroke();
-    ctx.font = `800 ${(chosen ? 16 : 12) * dpr}px system-ui`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = MP.walkStopInk;
-    ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
+    drawWalkPin(ctx, point, radius, done, dpr, (chosen ? 16 : 12) * dpr, done ? "✓" : String(number));
   });
   ctx.restore();
   walkPulseTick();

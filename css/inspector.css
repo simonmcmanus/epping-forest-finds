@@ -5382,22 +5382,29 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-detail > .filter-rail { max-width: none; }
 .walk-detail-summary { margin: 0; color: var(--muted); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
-.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 8px; width: 100%; container-type: inline-size; }
+.walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--space-2); width: 100%; container-type: inline-size; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
 .walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
+.walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { min-width: 0; white-space: nowrap; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
 .walk-stat-text { min-width: 0; text-align: left; line-height: 1.2; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
 /* On a phone (up to 430px) the three stat boxes shrink their icon, gap and padding so "3 stops" fits its tile on one line. */
 @media (max-width: 430px) {
-  .walk-detail .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
-  .walk-stat-icon { width: 20px; height: 20px; }
+  .walk-detail .walk-chip.walk-stat, .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { gap: var(--space-1); padding-inline: var(--space-1); }
+  .walk-stat-icon { width: 18px; height: 18px; }
+  .walk-stats { gap: var(--space-1); }
 }
 /* The desktop panel is about 356px wide: when the row itself is that narrow the tiles use the same compact values, so "1 hr 28 min" stays inside it. */
 @container (max-width: 380px) {
-  .walk-chip.walk-stat { gap: var(--space-1); padding-inline: var(--space-1); }
-  .walk-stat-icon { width: 20px; height: 20px; }
+  .walk-chip.walk-stat, .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { gap: var(--space-1); padding-inline: var(--space-1); }
+  .walk-stat-icon { width: 18px; height: 18px; }
 }
+/* Four chips (stops/distance/time/coins, or distance/time/difficulty/coins) stay on one row down to a 360px phone by closing the gaps and trimming the icons; if a long figure ("1 hr 28 min") or a narrower phone cannot fit them, the row wraps cleanly onto a second line instead of clipping. */
+/* A trail's row (distance, time, difficulty, coins) is wider than a walk's: when the row is narrow it drops the decorative chip icons so all four stay on one line. */
+@container (max-width: 400px) { .walk-stats--tight .walk-stat-icon, .walk-stats--tight .walk-difficulty-icon { display: none; } }
+.walk-stats > .walk-difficulty-chip { min-height: var(--stat-chip-h); }
+@media (max-width: 400px) { .walk-stats { display: flex; flex-wrap: wrap; } .walk-stats > li { flex: 1 1 auto; } }
 /* The coin and difficulty chips are the place page's .walk-chip; only their inner spacing is set here. */
 .walk-detail-chips { margin-bottom: 0; }
 .walk-difficulty-chip { gap: var(--space-2); }
@@ -6011,6 +6018,8 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 .walk-coin-chip .walk-chip-values { display: inline-flex; align-items: center; gap: var(--space-1); }
 /* The chip is only as wide as its coin and +N: a stage or card row never stretches it (flex or grid stretch, a block width). */
 .walk-chip.walk-coin-chip { display: inline-flex; width: fit-content; max-width: 100%; flex: 0 0 auto; align-self: flex-start; justify-self: start; justify-content: center; }
+/* In the figures row the coin tile is a sibling of the other tiles: it sizes exactly like them (equal height, no ragged edge when the row wraps). */
+.walk-stats > .walk-chip.walk-coin-chip { width: auto; max-width: none; flex: 1 1 auto; align-self: stretch; justify-self: stretch; }
 .walk-coin-total-text { line-height: 1; }
 /* In the checkpoint list the coin and its +1 sit bare on the row: no chip fill, border or padding behind them. */
 .walk-checkpoints .walk-chip.walk-coin-chip { background: none; border: 0; padding: 0; }
