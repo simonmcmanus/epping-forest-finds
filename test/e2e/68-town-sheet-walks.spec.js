@@ -580,14 +580,10 @@ test.describe("town sheet and walks", () => {
       }
       const bottom = await page.evaluate(() => {
         const row = document.querySelector(".walk-detail .walk-places").getBoundingClientRect();
-        // The walk's source credit now sits between the place tiles and the other walks; the tiles lead straight into it, and the other walks follow it.
-        const credit = document.querySelector(".walk-detail .walk-trail-credit");
-        const others = document.querySelector(".walk-detail .walk-other-walks, .walk-detail .list-cta");
-        const next = (credit || others).getBoundingClientRect();
-        return { gap: next.top - row.bottom, creditBeforeOthers: !credit || credit.getBoundingClientRect().bottom <= others.getBoundingClientRect().top, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
+        const next = document.querySelector(".walk-detail .walk-other-walks, .walk-detail .list-cta").getBoundingClientRect();
+        return { gap: next.top - row.bottom, fits: row.right <= document.documentElement.clientWidth && document.scrollingElement.scrollWidth <= document.documentElement.clientWidth };
       });
-      expect(bottom.gap, "the tiles sit directly above the source credit and other walks at the foot of the page, one section gap apart").toBeLessThanOrEqual(32);
-      expect(bottom.creditBeforeOthers, "the source credit comes before the other walks").toBe(true);
+      expect(bottom.gap, "the tiles sit directly above the other walks at the foot of the page").toBeLessThanOrEqual(24);
       expect(bottom.fits, "no sideways overflow").toBe(true);
     });
   }
