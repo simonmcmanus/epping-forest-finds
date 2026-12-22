@@ -11,7 +11,7 @@
   right: 0;
   z-index: 50;
   pointer-events: none;
-  transition: opacity 0.32s ease;
+  transition: opacity var(--motion-slow) ease;
 }
 
 .loading-overlay[hidden] {
@@ -54,7 +54,7 @@
   justify-content: center;
   background: var(--paper);
   padding: 24px;
-  transition: opacity 0.32s ease;
+  transition: opacity var(--motion-slow) ease;
 }
 
 .location-gate[hidden] {
@@ -125,7 +125,7 @@
   color: var(--ink);
   box-shadow: 0 18px 42px rgba(19, 31, 25, 0.24), 0 2px 8px rgba(19, 31, 25, 0.12);
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif, system-ui, sans-serif;
-  transition: opacity 0.32s ease;
+  transition: opacity var(--motion-slow) ease;
 }
 
 /* Desktop: the inspector is a 390px column on the right, so the prompt sits in the map space to its
@@ -278,7 +278,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   width: 0%;
   background: linear-gradient(90deg, var(--forest), var(--tree));
   border-radius: 999px;
-  transition: width 0.35s ease;
+  transition: width var(--motion-screen) ease;
 }
 
 .loading-steps {
@@ -297,7 +297,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--muted);
-  transition: color 0.2s;
+  transition: color var(--motion-base);
 }
 
 .step-label {
@@ -328,7 +328,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   place-items: center;
   font-size: 0.75rem;
   font-style: normal;
-  transition: background 0.2s, border-color 0.2s;
+  transition: background var(--motion-base), border-color var(--motion-base);
 }
 
 .loading-step.pending .step-icon::after   { content: "" }
@@ -341,7 +341,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   position: absolute;
   inset: -2px;
   background: url('../data/icons/loading.png') center / contain no-repeat;
-  animation: step-spin 1.1s linear infinite;
+  animation: step-spin var(--motion-spin) linear infinite;
 }
 .loading-step.done    .step-icon::after   { content: ""; position: absolute; inset: -2px; background: url('../data/icons/tick.png') center / contain no-repeat; }
 .loading-step.done    .step-icon          { background: transparent; border-color: transparent; }

@@ -86,7 +86,7 @@
   flex-direction: column;
   gap: 0;
   overflow: hidden;
-  transition: height 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+  transition: height var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -107,7 +107,7 @@
   color: var(--muted);
   font: 400 1.65rem/1 inherit;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 
 .onboarding-close:hover {
@@ -135,7 +135,7 @@
   height: 6px;
   border-radius: 999px;
   background: var(--line);
-  transition: background 0.28s ease, width 0.28s ease;
+  transition: background var(--motion-slow) ease, width var(--motion-slow) ease;
   flex-shrink: 0;
 }
 
@@ -305,7 +305,7 @@
   font: inherit;
   cursor: pointer;
   text-align: center;
-  transition: opacity 180ms ease, transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+  transition: opacity var(--motion-base) ease, transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
 }
 
 .onboarding-selection-item:hover {
@@ -430,7 +430,7 @@
   font-size: 0.85rem;
   font-weight: 800;
   cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 120ms ease;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-fast) ease;
   user-select: none;
   font-family: inherit;
 }
@@ -453,7 +453,7 @@
   font-weight: 900;
   line-height: 1;
   opacity: 1;
-  transition: opacity 0.14s;
+  transition: opacity var(--motion-fast);
 }
 
 .onboarding-chip.off .chip-tick {
@@ -555,11 +555,11 @@
 }
 
 .onboarding-content.entering-forward {
-  animation: ob-content-in-forward 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ob-content-in-forward var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .onboarding-content.entering-backward {
-  animation: ob-content-in-backward 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ob-content-in-backward var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Tiles and chips settle in one after another once the step has slid into place. */
@@ -567,7 +567,7 @@
 .onboarding-content.entering-backward .onboarding-selection-item,
 .onboarding-content.entering-forward .onboarding-chip,
 .onboarding-content.entering-backward .onboarding-chip {
-  animation: ob-item-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ob-item-in var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .onboarding-content .onboarding-selection-item:nth-child(2),
@@ -749,7 +749,7 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shadow);
-  animation: beta-notice-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: beta-notice-in var(--motion-base) cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes beta-notice-in {
   from { opacity: 0; transform: translateY(-10px); }
