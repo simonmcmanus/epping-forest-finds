@@ -297,3 +297,23 @@ test("visit history: a fix only looks at trees near it, so 6,500 trees stay chea
   }
   assert.ok(worst >= 1 && worst <= 20, `each fix examined ${worst} trees, not the 6,500 in the list`);
 });
+
+test("visit history: alternating landmark and tree lists builds each lookup grid once, not on every fix", () => {
+  const places = [];
+  const trees = [];
+  for (let i = 0; i < 500; i += 1) {
+    places.push({ id: `p${i}`, latitude: 51.5 + (i % 25) * 0.002, longitude: -0.1 + Math.floor(i / 25) * 0.002 });
+    trees.push({ recordNumber: i, latitude: 51.6 + (i % 25) * 0.002, longitude: 0.0 + Math.floor(i / 25) * 0.002 });
+  }
+  const tracker = visits.createVisitTracker(fakeStorage());
+  let worst = 0;
+  for (let i = 0; i < 50; i += 1) {
+    const fix = { latitude: 51.55 + i * 1e-6, longitude: 0.05, accuracy: 4 };
+    tracker.onFix(fix, places, { key, now: T0 + i });
+    const first = tracker.lastExamined;
+    tracker.onFix(fix, trees, { key: treeKey, now: T0 + i });
+    worst = Math.max(worst, first + tracker.lastExamined);
+  }
+  assert.equal(tracker.gridBuilds, 2);
+  assert.ok(worst <= 40, `one fix examined ${worst} places and trees together`);
+});

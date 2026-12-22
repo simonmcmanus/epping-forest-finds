@@ -5,7 +5,10 @@
 // write the browser refuses (private mode, quota) is dropped.
 //
 // Shape of the stored value ("ff-visit-log-v1"):
-//   { "<place key>": { count, firstAt, lastAt } }   (the key is the app's placeHashKey, e.g. "id:123")
+//   { "<key>": { count, firstAt, lastAt } }
+// A key is the app's placeHashKey for a place (e.g. "id:123") or "tree:<record number>" for a veteran tree (the "tree:" namespace
+// keeps a tree from ever colliding with a place). The tracker is list-agnostic: the app feeds it landmarks and trees as separate
+// lists, each with its own key function.
 // The on/off switch lives apart, in "ff-visit-log-enabled-v1" ("0" = off; anything else, including nothing stored, = on).
 
 const VISIT_LOG_KEY = "ff-visit-log-v1";
@@ -200,6 +203,9 @@ function visitCell(lat, lon) {
  *
  *   tracker.onFix({ latitude, longitude, accuracy }, places, { key, now }) -> the keys whose count went up
  *
+ * tracker.lastExamined is how many places the most recent onFix call looked at (per call, 0 when it returned early), and
+ * tracker.gridBuilds counts lookup-grid builds (one per list, again only if a list's length changes).
+ *
  * `places` is an array of { latitude, longitude } objects; `options.key(place)` gives a place its stable key (the app passes
  * placeHashKey). Storage, tracking on/off and the accuracy gate are checked here, so the caller only needs to know the fix
  * is a real one.
@@ -212,11 +218,14 @@ function visitCell(lat, lon) {
 function createVisitTracker(storage) {
   const seen = new Map(); // key -> { latitude, longitude, inside, left, held }
   let lastExamined = 0;
-  let gridPlaces = null;
-  let grid = null;
+  let gridBuilds = 0;
+  // One grid per places array (the app alternates landmarks and trees every fix), rebuilt only when that array's length changes.
+  const grids = new WeakMap(); // places array -> { cells, length }
 
   function gridFor(places) {
-    if (grid && gridPlaces === places && grid.length === places.length) return grid.cells;
+    const cached = grids.get(places);
+    if (cached && cached.length === places.length) return cached.cells;
+    gridBuilds += 1;
     const cells = new Map();
     for (const place of places) {
       if (!Number.isFinite(place.latitude) || !Number.isFinite(place.longitude)) continue;
@@ -225,8 +234,7 @@ function createVisitTracker(storage) {
       if (list) list.push(place);
       else cells.set(cell, [place]);
     }
-    gridPlaces = places;
-    grid = { cells, length: places.length };
+    grids.set(places, { cells, length: places.length });
     return cells;
   }
 
@@ -244,6 +252,7 @@ function createVisitTracker(storage) {
 
   function onFix(fix, places, options = {}) {
     const recorded = [];
+    lastExamined = 0;
     if (!fix || !Array.isArray(places) || !places.length) return recorded;
     const { latitude, longitude, accuracy } = fix;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return recorded;
@@ -302,7 +311,7 @@ function createVisitTracker(storage) {
     return cleared;
   }
 
-  return { onFix, clear, get lastExamined() { return lastExamined; } };
+  return { onFix, clear, get lastExamined() { return lastExamined; }, get gridBuilds() { return gridBuilds; } };
 }
 
 if (typeof module !== "undefined" && module.exports) {
