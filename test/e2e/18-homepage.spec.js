@@ -436,7 +436,7 @@ test.describe("the marketing homepage", () => {
     test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      await page.getByRole("button", { name: "Email me updates" }).click(); // the error message is text too
+      await page.getByRole("button", { name: "Sign up for updates" }).click(); // the error message is text too
       await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
       await page.locator("#email").blur();
       const seen = await readContrast(page);
