@@ -4127,6 +4127,17 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
+test("species cards do not show pollard, ash dieback or chequers claims that the Heritage Trust pages do not support", () => {
+  const cardText = (key) => {
+    const guide = app.TREE_GUIDES.find((g) => g.key === key);
+    return htmlNodeText(queryHtmlAll(app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin }), "details.tree-guide")[0]);
+  };
+  assert.doesNotMatch(cardText("oak"), /pollard/i);
+  assert.doesNotMatch(cardText("hornbeam"), /pollard/i);
+  assert.doesNotMatch(cardText("ash"), /dieback/i);
+  assert.doesNotMatch(cardText("wild-service"), /chequers|overripe/i);
+});
+
 test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
