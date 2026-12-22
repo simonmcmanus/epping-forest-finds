@@ -925,6 +925,7 @@
     host.removeAttribute("aria-roledescription");
     host.removeAttribute("tabindex");
     host.classList.add("is-unavailable");
+    app.classList.add("is-unavailable");
     list.hidden = false;
   }
 

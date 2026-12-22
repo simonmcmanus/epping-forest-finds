@@ -118,6 +118,7 @@ test("the map is not downloaded until the visitor nears it", async ({ page }) =>
     const path = new URL(request.url()).pathname;
     if (path.startsWith("/data/") || path.endsWith("place-grid.json")) data.push(path);
   });
+  await page.setViewportSize({ width: 390, height: 500 }); // the map starts well below the first screen
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   expect(data).toEqual([]);
@@ -177,6 +178,7 @@ test("zooming in changes the counts to what is in view, never above the forest's
   const forest = await figures(page);
   await zoomIn(page).click();
   await zoomIn(page).click();
+  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await expect(title(page)).toHaveText("Part of the forest");
   await expect(sub(page)).toContainText("Towns in view:");
@@ -204,6 +206,7 @@ test("panning to another part of the view changes what is counted", async ({ pag
   await openMap(page);
   await zoomIn(page).click();
   await zoomIn(page).click();
+  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await settled(page);
   const here = await figures(page);
@@ -350,7 +353,7 @@ test("the map's buttons are 44px, named, and the whole forest cannot be lost", a
   }
   await expect(zoomOut(page)).toHaveAttribute("aria-disabled", "true");
   const home = await scaleOf(page);
-  await zoomOut(page).click();
+  await zoomOut(page).click({ force: true }); // disabled at the whole forest: nothing happens
   expect(await scaleOf(page)).toBeCloseTo(home, 3);
   await zoomIn(page).click();
   await zoomIn(page).click();
@@ -369,6 +372,7 @@ test("the panel is the same size and place whether the view is the forest, part 
   const forest = await box();
   await zoomIn(page).click();
   await zoomIn(page).click();
+  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   const inView = await box();
   await pill(page, "wanstead").click().catch(async () => { await reset(page).click(); await pill(page, "wanstead").click(); });
@@ -492,6 +496,7 @@ test("dragging the map with the mouse pans it once zoomed in, and the drag does 
   await openMap(page);
   await zoomIn(page).click();
   await zoomIn(page).click();
+  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await settled(page);
   const before = await shiftOf(page);
   const box = await host(page).boundingBox();
@@ -536,6 +541,7 @@ async function phoneMap(page) {
   // Zoomed in (the buttons work without switching gestures on), so there is somewhere for a drag to go.
   await zoomIn(page).click();
   await zoomIn(page).click();
+  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return host(page).boundingBox();

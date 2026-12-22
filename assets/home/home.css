@@ -522,7 +522,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
   .is-enhanced .map-app-links { flex: none; }
-  .is-enhanced .town-browse { display: none; }
+  .is-enhanced:not(.is-unavailable) .town-browse { display: none; }
 }
 
 /* Script adds a chevron to each group's disclosure, so a group is one row: icon, name, total, chevron. */
