@@ -1296,7 +1296,7 @@ function prepareNavScreensWhenIdle() {
   _navScreensPrepareQueued = true;
   const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
   const steps = [
-    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) { ensureSearchIndex(); document.documentElement.dataset.searchIndexReady = "true"; } },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
     () => (state.dataLoaded ? warmWalksPage() : undefined),
   ];
@@ -3068,6 +3068,8 @@ function clipFeaturesToMapReach(list) {
 function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
   const shape = mapReachShape();
   if (!shape) return false;
+  // Search indexes these arrays; replacing one makes the built index stale until it is rebuilt off the tap.
+  const searchSourcesBefore = [state.trees, state.landmarks, state.paths, state.roads, state.waterFeatures, state.environmentFeatures];
   let changed = false;
   const keep = (list, keepOne) => {
     if (!Array.isArray(list)) return list;
@@ -3095,6 +3097,11 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
     state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
   }
   if (changed) leaveSelectionBeyondMapReach();
+  const searchSourcesAfter = [state.trees, state.landmarks, state.paths, state.roads, state.waterFeatures, state.environmentFeatures];
+  if (searchSourcesAfter.some((array, index) => array !== searchSourcesBefore[index])) {
+    delete document.documentElement.dataset.searchIndexReady;
+    prepareNavScreensWhenIdle();
+  }
   return changed;
 }
 
