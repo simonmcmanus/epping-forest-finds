@@ -386,7 +386,7 @@ const GROUP_TITLES = {
   food: "places to eat, drink and shop",
   transport: "bus stops, stations and car parks",
   history: "historic sites, plaques and memorials",
-  locations: "churches, schools, clinics and campsites",
+  locations: "churches, schools, clinics, campsites, courts, gyms and leisure",
   stories: "local legends, literature, film and art",
 };
 

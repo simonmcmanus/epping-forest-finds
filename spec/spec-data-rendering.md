@@ -348,6 +348,9 @@ Category-specific rendering:
 | Education | `education` | Standard |
 | Medicine | `medicine` | Standard |
 | Campsites | `landmark-campsite` | Standard |
+| Courts | `landmark-museum` | Standard |
+| Gyms | `walking-large` | Standard |
+| Leisure | `landmark-picnic` | Standard |
 | Legends | `legends` | Standard |
 | Literature | `literature` | Standard |
 | Film/TV | `film` | Standard |
@@ -1370,8 +1373,10 @@ Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single sour
 | 🍽️ Food | Pubs & bars, Restaurants, Cafés, Shops |
 | 🚌 Transport | Bus stops, Underground, National Rail, Car parks |
 | 📜 History | Historic sites, Plaques, Monuments, WWII sites |
-| 📍 Locations | Churches, Education, Medical sites, Campsites |
+| 📍 Locations | Churches, Education, Medical sites, Campsites, Courts, Gyms, Leisure |
 | ✨ Stories | Legends, Literature, Film & TV, Art |
+
+Courts, Gyms and Leisure match the place's `category` (`court`, `gym`, `leisure`) and have their own `/find/` and `/nearby/` pages. A set saved before these three chips existed that held every other category still reads as Everything; sets saved since carry a version and are kept as chosen (`js/filter-state.js`).
 
 The History chip also lists any place whose `historic` or `heritage` property is set and not `no`, and any place flagged `historyChip: true` (`isHistoryCategory`, `js/categories.js`).
 
@@ -1383,7 +1388,7 @@ places using the app's own rules rather than a second copy of them that could dr
 
 Every blue plaque belongs to the History > Plaques chip alone. `matchesPlaceFilter` returns
 true for `plaques` (and the pin-priority key `blue_plaques`) and false for every topic chip
-(Historic sites, Monuments, WWII, Churches, Education, Medical sites, Campsites, Legends,
+(Historic sites, Monuments, WWII, Churches, Education, Medical sites, Campsites, Courts, Gyms, Leisure, Legends,
 Literature, Film & TV, Art and the chipless topic keys), whatever subject tags the plaque
 also carries. A plaque tagged `medicine` is therefore not listed under, counted in, or
 labelled "Medical sites"; it reads "Plaques" and keeps the blue roundel. Amenity, transport

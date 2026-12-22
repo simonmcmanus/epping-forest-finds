@@ -77,6 +77,9 @@ const SCHEMA_TYPE = {
   education: "School",
   medicine: "MedicalClinic",
   campsites: "Campground",
+  courts: "Courthouse",
+  gyms: "ExerciseGym",
+  leisure: "TouristAttraction",
   plaques: "LandmarksOrHistoricalBuildings",
 };
 

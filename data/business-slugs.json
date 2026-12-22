@@ -5311,8 +5311,8 @@
     },
     {
       "slug": "e4-health-and-fitness-club",
-      "key": "restaurants",
-      "groupKey": "food",
+      "key": "gyms",
+      "groupKey": "locations",
       "name": "E4 Health & Fitness Club",
       "address": "14A Hickman Avenue, Chingford, London, E4 9JG",
       "phone": null,
@@ -10338,8 +10338,8 @@
     },
     {
       "slug": "lee-valley-farm-park",
-      "key": "restaurants",
-      "groupKey": "food",
+      "key": "leisure",
+      "groupKey": "locations",
       "name": "Lee Valley Farm Park",
       "address": "Lee Valley Farm, Stubbins Hall Lane, Waltham Abbey, Essex, EN9 2EF",
       "phone": null,
@@ -13170,8 +13170,8 @@
     },
     {
       "slug": "nuffield-health-chingford",
-      "key": "restaurants",
-      "groupKey": "food",
+      "key": "gyms",
+      "groupKey": "locations",
       "name": "Nuffield Health Chingford",
       "address": "Greens Health And Fitness 3 Larkswood Leisure Park 175 New Road, Chingford, London, E4 9EY",
       "phone": null,
@@ -16686,8 +16686,8 @@
     },
     {
       "slug": "snaresbrook-crown-court",
-      "key": "restaurants",
-      "groupKey": "food",
+      "key": "courts",
+      "groupKey": "locations",
       "name": "Snaresbrook Crown Court",
       "address": "Snaresbrook Crown Court, Hollybush Hill, Wanstead, E11 1QW",
       "phone": null,
