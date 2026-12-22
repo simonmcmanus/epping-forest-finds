@@ -1,6 +1,11 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
+const { installPhoneMotion, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, waitForStableBoundingBox } = require("./helpers");
+
+// The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
+test.beforeEach(async ({ page }) => {
+  await installPhoneMotion(page);
+});
 
 // A GPS fix inside Epping Forest
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };

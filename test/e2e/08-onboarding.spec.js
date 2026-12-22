@@ -1,6 +1,11 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { mockCowApi, gotoAndWaitForMap, openMapSetup } = require("./helpers");
+const { installPhoneMotion, mockCowApi, gotoAndWaitForMap, openMapSetup } = require("./helpers");
+
+// The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
+test.beforeEach(async ({ page }) => {
+  await installPhoneMotion(page);
+});
 
 test.describe("Onboarding", () => {
   test.describe("first visit", () => {

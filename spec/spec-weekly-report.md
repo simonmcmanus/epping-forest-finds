@@ -549,12 +549,12 @@ Both are added by the generator; neither is ever written by hand into
 - **The advert** (`render_app_promo`) sits after the week's news, not in the
   masthead — a reader who has just read what is going on in the forest has a
   reason to want the map; someone who has only read the headline does not. It
-  explains what the app is and what it does. Its primary link invites early
-  access updates through the homepage signup; existing testers can use
+  explains what the app is and what it does, says the map is free to use with
+  no account needed, and links "Open the map" to `/nearby` on the same origin as
   `app_link`. It describes saved cattle locations honestly when offline.
 - **The mailing-list invitation** comes after the news and map, before the app
   advert. It offers standalone forest updates and uses the existing homepage
-  signup, explicitly saying weekly email updates start once the site launches.
+  signup.
 - **The AI note** (`render_ai_note`) is the last thing on the page: the report
   is researched and written by AI, it can be wrong, and here is how to say so.
   Its link is a deep link into the app's own report-a-problem screen

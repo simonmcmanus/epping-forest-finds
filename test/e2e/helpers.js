@@ -557,7 +557,32 @@ async function cameraMoves(page) {
   return page.evaluate(() => window.__cameraTrace.map(({ t, ...rest }) => rest));
 }
 
+// Makes the browser look like a phone to the 3D offer: a touch screen, and (as on iOS) a motion sensor that sends
+// pitch readings only once the stubbed DeviceOrientationEvent.requestPermission has answered "granted". Set
+// window.__noTouch or window.__noMotionData from a later init script to stand in for a desktop or a silent sensor.
+async function installPhoneMotion(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "maxTouchPoints", { get: () => (window.__noTouch ? 0 : 5), configurable: true });
+    // Like iOS, no motion events arrive until the ask has been granted.
+    if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+    let ask;
+    Object.defineProperty(window.DeviceOrientationEvent, "requestPermission", {
+      configurable: true,
+      get: () => ask && (async () => {
+        const answer = await ask();
+        // One reading, like a sensor starting up; specs that aim the compass dispatch their own.
+        if (answer === "granted" && !window.__noMotionData) {
+          setTimeout(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 10, beta: 40, gamma: 0 })), 100);
+        }
+        return answer;
+      }),
+      set: (fn) => { ask = fn; },
+    });
+  });
+}
+
 module.exports = {
+  installPhoneMotion,
   useSourcePlaces,
   waitForNearbyListStable,
   startCameraTrace,

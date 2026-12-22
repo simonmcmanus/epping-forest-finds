@@ -100,6 +100,7 @@ function setupNativeDataRow() {
 }
 
 const MOTION_GRANTED_TEXT = "3D view is on. Tilt your phone up to see it.";
+const MOTION_NO_DATA_TEXT = "This browser allowed motion access but isn't sending any motion data, so 3D view can't work here. Try another browser.";
 const MOTION_DENIED_TEXT = "Motion access was turned down. Close and reopen your browser, then tap Turn on 3D view to be asked again.";
 
 function setupSettingsMotionRow() {
@@ -118,14 +119,16 @@ function setupSettingsMotionRow() {
       try { localStorage.removeItem(COMPASS_PERMISSION_KEY); } catch {}
     }
     // Straight from the tap, so iOS allows its system prompt.
+    const since = performance.now();
     await requestCompassPermissionIfNeeded({ fromGesture: true });
+    const asked = state.compassPermission === "granted";
+    const granted = asked && await motionDataArrives(since);
     pending = false;
-    const granted = state.compassPermission === "granted";
     const status = document.getElementById("settingsMotionStatus");
     const text = document.getElementById("settingsMotionText");
     if (!status) return;
     // The row is updated in place, never re-rendered, so focus has somewhere to stay.
-    status.textContent = granted ? MOTION_GRANTED_TEXT : MOTION_DENIED_TEXT;
+    status.textContent = granted ? MOTION_GRANTED_TEXT : asked ? MOTION_NO_DATA_TEXT : MOTION_DENIED_TEXT;
     status.hidden = false;
     if (text) text.hidden = true;
     button.removeAttribute("aria-disabled");
@@ -351,8 +354,8 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Get updates by email, and an invite to the community features when they open up.</p>
-    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Get updates</a>
+  return `<p class="settings-description">Sign up to get news and weekly Ledger updates by email.</p>
+    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }
 

@@ -64,20 +64,19 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
-  test("on first visit the banner leaves the hero's sign-up button visible and says the map asks separately", async ({ page }) => {
+  test("on first visit the banner leaves the hero's Open the map button visible and says the map asks separately", async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
     await expect(banner).toBeVisible();
     await expect(banner).toContainText("If you accept, the map will still ask you separately.");
-    const cta = page.locator(".hero").getByRole("link", { name: "Keep me in the loop" });
+    const cta = page.locator(".hero").getByRole("link", { name: "Open the map" });
     for (const size of [null, { width: 390, height: 664 }]) {
       if (size) await page.setViewportSize(size);
       await expect(banner).toBeVisible();
       const [ctaBox, bannerBox] = await Promise.all([cta.boundingBox(), banner.boundingBox()]);
       expect(ctaBox.y).toBeGreaterThanOrEqual(0);
       expect(ctaBox.y + ctaBox.height).toBeLessThanOrEqual(bannerBox.y);
-      // The "Already invited?" line below it may sit under the banner: the shared section tabs above
-      // the hero push it down, and it scrolls into view. Only the sign-up button must stay clear.
+      // The note below it may sit under the banner and scrolls into view. Only the button must stay clear.
     }
   });
 
