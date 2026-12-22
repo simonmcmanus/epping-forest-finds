@@ -17,10 +17,14 @@ function everythingFilterKeys() {
   return FILTER_SUBFILTERS.map((subfilter) => subfilter.key).filter((key) => !WALK_FILTER_KEYS.has(key));
 }
 
-// Chips added after readers had already saved a set: an unmarked (older) saved set holding every other category was
-// "Everything". Sets saved since carry FILTER_SET_VERSION, so switching just these chips off is kept.
-const FILTER_SET_VERSION = 2;
-const LATER_FILTER_KEYS = ["courts", "gyms", "leisure"];
+// Chips added after readers had already saved a set: a saved set holding every category that existed at its version was
+// "Everything". Sets carry FILTER_SET_VERSION (none means version 1); list here the chips added after each older version,
+// so switching off a chip the reader could see is kept.
+const FILTER_SET_VERSION = 3;
+const KEYS_ADDED_AFTER_VERSION = {
+  1: ["courts", "gyms", "leisure", "dog_walks"],
+  2: ["dog_walks"],
+};
 
 function sanitizeExpandedGroups(groups) {
   return Array.from(new Set((Array.isArray(groups) ? groups : []).filter((key) => FILTER_GROUPS_BY_KEY.has(key))));
@@ -86,7 +90,8 @@ function loadStoredOverviewFilters() {
       if (filters.length === 1 && filters[0] === WALKS_FILTER_KEY) return DEFAULT_OVERVIEW_FILTER_KEYS.slice();
       // An empty set is never a saved choice: un-pressing the last pill selects Everything, so an
       // empty stored set reads as every category.
-      const wasEverything = d.version !== FILTER_SET_VERSION && everythingFilterKeys().every((key) => LATER_FILTER_KEYS.includes(key) || filters.includes(key));
+      const addedSince = KEYS_ADDED_AFTER_VERSION[d.version || 1];
+      const wasEverything = Boolean(addedSince) && everythingFilterKeys().every((key) => addedSince.includes(key) || filters.includes(key));
       return filters.length > 0 && !wasEverything ? filters : everythingFilterKeys();
     }
   } catch {}

@@ -6332,6 +6332,22 @@ test("Everything saved before Courts, Gyms and Leisure existed still reads as Ev
   assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
 });
 
+test("an unmarked Everything saved before Dog walks existed still reads as Everything", () => {
+  const added = ["courts", "gyms", "leisure", "dog_walks"];
+  const older = loadAppForTests().everythingFilterKeys().filter((key) => !added.includes(key));
+  const upgraded = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: older }) } });
+  assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(upgraded.everythingFilterKeys()));
+});
+
+test("a version 2 Everything gains Dog walks, and a version 2 set that dropped Courts stays as chosen", () => {
+  const before = loadAppForTests().everythingFilterKeys().filter((key) => key !== "dog_walks");
+  const load = (filters) => loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters, version: 2 }) } });
+  const upgraded = load(before);
+  assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(upgraded.everythingFilterKeys()));
+  const chosen = before.filter((key) => key !== "courts");
+  assert.deepEqual(Array.from(load(chosen).loadStoredOverviewFilters()), Array.from(chosen));
+});
+
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
   const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: ["trees", "cows", "events", "pubs", "churches", "campsites"] }) } });
   assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), ["trees", "cows", "events", "pubs", "churches", "campsites"]);

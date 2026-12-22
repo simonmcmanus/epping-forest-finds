@@ -45,6 +45,15 @@ test("renderBusinessPage ends with one Sources section of labelled safe links, a
     assert.match(html, new RegExp(`<a class="sources-row" href="${url}" target="_blank" rel="noopener noreferrer">[\\s\\S]*?${label}`));
   }
 });
+test("a dog walk's static page lists its source links without JavaScript", () => {
+  const rules = loadAppRules();
+  const index = require("../scripts/regenerate-business-slugs.js").buildIndex().entries;
+  const walk = index.find((entry) => entry.key === "dog_walks");
+  const html = renderBusinessPage(walk, APP_HTML, rules, index);
+  assert.equal((html.match(/sources-heading/g) || []).length, 1, "one Sources heading");
+  assert.match(html, /<a class="sources-row" href="https:\/\/www\.cityoflondon\.gov\.uk\/[^"]*dog-walking-in-epping-forest" target="_blank" rel="noopener noreferrer">/);
+});
+
 test("renderBusinessPage renders a pub history fact with no monarch using the generic history icon", () => {
   const rules = loadAppRules();
   const entry = { ...FAKE_INDEX[0], royal: { fact: "The pub dates from the late 17th century.", figure: "late 17th century", icon: "history" } };

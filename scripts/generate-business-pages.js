@@ -434,7 +434,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     nearbyHtml +
     nearestHtml +
     relatedHtml +
-    (plaqueCopy ? plaqueSourcesHtml : royalSourcesMarkup(entry));
+    (plaqueCopy ? plaqueSourcesHtml : entry.sources ? sourcesSectionHtml(entry.sources, { heading: "Sources" }) : royalSourcesMarkup(entry));
   const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
 
   let html = withoutShellNoscript(appHtml);

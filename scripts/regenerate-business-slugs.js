@@ -218,6 +218,8 @@ function buildIndex(root = APP_ROOT) {
           // fields every other page already shows.
           summary: place.folkloreSummary || null,
           ...(place.royal ? { royal: place.royal } : {}),
+          // A dog walk's page states rules, so it lists where they come from (no other place page prints these).
+          ...(key === "dog_walks" ? { sources: Array.from(place.sourceLinks || [], ({ url, title }) => ({ url, title: title || null })) } : {}),
           verifiedAt: (place.id && verifiedDates.get(place.id)) || null,
         });
         break; // same first-match-wins rule as the app's own classification priority
@@ -226,7 +228,7 @@ function buildIndex(root = APP_ROOT) {
   }
 
   const withSlugs = dedupeSlugs(classified)
-    .map(({ key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, royal, verifiedAt, id }) => ({
+    .map(({ key, groupKey, slug, name, address, phone, website, lat, lon, distanceToForestBoundaryMetres, openingHours, summary, royal, sources, verifiedAt, id }) => ({
       slug,
       key,
       groupKey,
@@ -240,6 +242,7 @@ function buildIndex(root = APP_ROOT) {
       openingHours,
       summary,
       ...(royal ? { royal } : {}),
+      ...(sources ? { sources } : {}),
       verifiedAt,
       id,
     }))

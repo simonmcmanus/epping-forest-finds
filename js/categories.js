@@ -1142,7 +1142,7 @@ function isCampsiteCategory(place) {
   );
 }
 
-// A curated dog walking spot (classifyFolkloreCategory, js/normalize.js). It is a place to go, not a story or a
+// A curated dog walking spot (classifyFolkloreCategory, above). It is a place to go, not a story or a
 // piece of history, so no other filter picks it up.
 function isDogWalkCategory(place) {
   return Boolean(place) && place.category === "dog_walk";

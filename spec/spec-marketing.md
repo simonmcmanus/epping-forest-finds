@@ -789,10 +789,10 @@ branches.
   cannot be mistaken for the first results.
 - **`trees` and `ponds_streams` get a real nearest-item list exactly like a
   business does — including on the `nature` group page, where it's the
-  *same* list, not two separate ones** (`natureNearestListHtml`,
+  *same* list (dog walks merged in by distance), not separate ones** (`natureNearestListHtml`,
   `scripts/generate-find-pages.js`). This replicates
   `overviewItemsForActiveFilter()`'s own per-filter computation (`js/app.js`):
-  each active filter key (trees, water, or both on the nature group page) is
+  each active filter key (trees, water, or both, plus dog walks, on the nature group page) is
   scanned independently for matches within the walking radius, falling back
   to its own nearest 3 if it has none — the same `nearestWithinWalkingRadius`
   every business-scope list above already uses, called once per filter — and
@@ -842,6 +842,8 @@ their own (an order of magnitude bigger than this whole feature, and far
 thinner — a tag number and a species, nothing else), and a bus stop or a
 war memorial has no comparable "find this exact one" search intent the way
 a named pub does.
+
+A dog walk's page ends with a "Sources" list of its source links (the shared `sources-block`), so the rules it states can be checked without JavaScript; `data/business-slugs.json` carries `sources` for dog walk entries only.
 
 **Plaque pages (`/plaques/<slug>/`).** Every plaque on the map (the blue
 plaques in the folklore data, and any other plaque that classifies into the

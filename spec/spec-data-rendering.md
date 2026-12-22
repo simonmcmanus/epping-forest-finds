@@ -1390,7 +1390,7 @@ Filter groups (defined by `FILTER_GROUPS` in `js/categories.js`, the single sour
 
 Dog walks matches the place's `category` (`dog_walk`, set for a folklore-file record whose own category is `dog walk`). Such a record takes no folklore topics, so no other chip picks it up.
 
-Courts, Gyms and Leisure match the place's `category` (`court`, `gym`, `leisure`) and have their own `/find/` and `/nearby/` pages. A set saved before these three chips existed that held every other category still reads as Everything; sets saved since carry a version and are kept as chosen (`js/filter-state.js`).
+Courts, Gyms and Leisure match the place's `category` (`court`, `gym`, `leisure`) and have their own `/find/` and `/nearby/` pages. A saved set that held every category existing when it was saved still reads as Everything: an unversioned set may lack Courts, Gyms, Leisure and Dog walks, and a version 2 set may lack Dog walks. Any other set is kept as chosen, and sets saved now carry version 3 (`js/filter-state.js`).
 
 The History chip also lists any place whose `historic` or `heritage` property is set and not `no`, and any place flagged `historyChip: true` (`isHistoryCategory`, `js/categories.js`).
 

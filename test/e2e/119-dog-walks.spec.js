@@ -32,3 +32,13 @@ test("snapshot: nearby list with the Dog walks category chosen", async ({ page }
   await settleMapIconsAndDraw(page);
   await expect(page).toHaveScreenshot("nearby-dog-walks.png", { fullPage: false });
 });
+
+test("snapshot: dog walk place screen", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await setup(page, "/nearby/dog-walks");
+  await page.locator("#inspectorBody .nearest-item", { hasText: "High Beach dog walk" }).click();
+  await expect(page.locator("#inspectorType")).toHaveText("Dog walk");
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("dog-walk-detail.png", { fullPage: false });
+});

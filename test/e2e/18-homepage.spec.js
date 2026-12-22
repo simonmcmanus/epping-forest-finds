@@ -551,6 +551,18 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
 
+  test("snapshot: homepage what's on the map with the Nature categories open", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    const nature = page.locator('.inventory-group[data-inventory-group="nature"]');
+    // Phones fold the categories behind this line; wider screens always show them.
+    const summary = nature.getByText("Show nature categories");
+    if (await summary.isVisible()) await summary.click();
+    await expect(nature.getByRole("link", { name: "Dog walks" })).toBeVisible();
+    await expect.poll(() => nature.locator("img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    await expect(nature).toHaveScreenshot("homepage-map-nature-categories.png");
+  });
+
   test("says the map can be browsed by town, without a picture of the town map", async ({ page }) => {
     await page.goto("/");
     const line = page.locator(".counts p", { hasText: "Browse by town" });
