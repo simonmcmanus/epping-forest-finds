@@ -446,6 +446,7 @@ globalThis.__forestFindsTest = {
   // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
   // seeds the account in storage forgets the last test's answer first.
   forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
+  setLoadedWalkCheckpointsForTests(data) { walkCheckpointsData = data; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
@@ -582,6 +583,8 @@ globalThis.__forestFindsTest = {
   findTreeByHashKey,
   treeDisplayName,
   walkCheckpointTreeHtml,
+  walkCheckpointsScreenHtml,
+  walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
@@ -1269,7 +1272,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -28745,6 +28748,50 @@ test("an open walk's route line is drawn in that walk's own colour, the one its 
   }
 });
 
+test("a curated walk draws one numbered pin per stop and tree in its merged list, ticked once reached; a trail walk draws only its checkpoints", () => {
+  const app = loadAppForTests();
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
+  const checkpoints = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walk-checkpoints.json"), "utf8"));
+  const curatedWalk = doc.walks.find((w) => w.id === "save-the-forest");
+  const own = checkpoints.checkpoints.filter((cp) => cp.walk === curatedWalk.id).sort((a, b) => a.order - b.order);
+  assert.ok(own.length >= 2, "fixture: the curated walk has checkpoints");
+  const trailWalk = { ...curatedWalk, id: "trail-fixture", routeKind: "official", stops: [curatedWalk.stops[0]] };
+  const trailCheckpoints = own.slice(0, 2).map((cp) => ({ ...cp, walk: trailWalk.id }));
+  app.setLoadedWalks({ walks: [...doc.walks, trailWalk] });
+  app.setLoadedWalkCheckpointsForTests({ ...checkpoints, checkpoints: [...checkpoints.checkpoints, ...trailCheckpoints] });
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  const draw = (walkId) => {
+    app.state.selected = { type: "walk", walkId };
+    const pins = { fills: 0, labels: [] };
+    const ctx = new Proxy({}, {
+      get: (t, k) => (k === "fill" ? () => { pins.fills += 1; } : k === "fillText" ? (label) => pins.labels.push(label) : k in t ? t[k] : () => {}),
+      set: (t, k, v) => { t[k] = v; return true; },
+    });
+    app.drawWalkRoute(ctx, (p) => ({ x: p.x * 1e3, y: p.y * 1e3, scale: 1 }));
+    return pins;
+  };
+  try {
+    app.localStorage.clear();
+    const todo = draw(curatedWalk.id);
+    // Stops and trees are one list in order along the route (stop, stop, tree, tree, stop), every pin carrying its merged number.
+    const numbered = Array.from({ length: curatedWalk.stops.length + own.length }, (_, i) => String(i + 1));
+    assert.deepEqual(todo.labels, numbered, "every stop and tree pin is numbered in the one list");
+    assert.equal(todo.fills, numbered.length, "one pin per item of the list, none smaller or unnumbered");
+    app.localStorage.setItem("ff-walk-checkpoints-v1", JSON.stringify({ [curatedWalk.id]: [`${curatedWalk.id}#${own[0].order}`] }));
+    const ticked = draw(curatedWalk.id);
+    assert.equal(ticked.fills, todo.fills, "a reached tree is still one pin");
+    assert.deepEqual(ticked.labels, numbered.map((n) => (n === "3" ? "✓" : n)), "the reached tree's pin shows a tick in its own place");
+    app.localStorage.clear();
+    const trail = draw(trailWalk.id);
+    assert.equal(trail.fills, trailCheckpoints.length, "a trail walk draws only its checkpoints, with no extra pins");
+    assert.deepEqual(trail.labels, ["1", "2"]);
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.state.selected = null;
+    app.setLoadedWalkCheckpointsForTests(null);
+  }
+});
+
 function farVisitorOnNearby(app, { towns = true, pathname = "/nearby" } = {}) {
   resetData(app);
   useSmallForest(app);
@@ -29084,13 +29131,50 @@ test("a checkpoint's Verify card comes before the tree facts and a tree with no 
   }
 });
 
+test("a curated walk shows its Checkpoints with coins on its page and its list card once the checkpoints load", async () => {
+  const phone = loadAppForTests();
+  const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
+  const data = require("../data/walk-checkpoints.json");
+  const previous = phone.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => data }));
+  try {
+    assert.equal(phone.walkCheckpointsScreenHtml(walk), "", "nothing until the checkpoints arrive");
+    let html = "";
+    for (let tries = 0; tries < 200 && !html; tries += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      html = phone.walkCheckpointsScreenHtml(walk);
+    }
+    assert.match(html, /id="walk-checkpoints-heading">Checkpoints</);
+    assert.equal((html.match(/data-walk-checkpoint="/g) || []).length, 2, "both tree checkpoints are listed");
+    assert.match(html, /walk-checkpoint-reward/, "each tree shows its coin chip");
+    assert.equal(phone.walkCheckpointCoinTotalFor(walk), 2, "the card and page coin total");
+  } finally {
+    phone.swapGlobalFunction("fetch", previous);
+  }
+});
+
+test("walking up to a coin checkpoint on a curated walk ticks it and earns its coin", () => {
+  const { tickWalkCheckpoints, checkpointId, checkpointsFor } = require("../js/walk-checkpoints.js");
+  const { checkpointCoinsEarned } = require("../js/walks.js");
+  const data = require("../data/walk-checkpoints.json");
+  const list = checkpointsFor("save-the-forest", data);
+  assert.ok(list.length >= 1, "the curated walk has coin checkpoints");
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const cp = list[0];
+  assert.deepEqual(tickWalkCheckpoints("save-the-forest", { lat: cp.lat + 0.01, lon: cp.lon }, data, storage), [], "far away: nothing ticks");
+  const fresh = tickWalkCheckpoints("save-the-forest", { lat: cp.lat, lon: cp.lon }, data, storage);
+  assert.ok(fresh.includes(checkpointId(cp)), "the checkpoint ticks at its position");
+  const reached = JSON.parse(store.get(require("../js/walk-checkpoints.js").WALK_CHECKPOINTS_KEY))["save-the-forest"];
+  assert.equal(checkpointCoinsEarned(list, reached, "save-the-forest"), 1, "one coin counted");
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const checkpoints = require("../data/walk-checkpoints.json");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = checkpoints.checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const panel = () => walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp) });
@@ -29152,7 +29236,7 @@ test("a checkpoint of a register tree offers Verify this tree when the reader is
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
@@ -29171,7 +29255,7 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const render = (locate) => {
