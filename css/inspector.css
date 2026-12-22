@@ -6004,4 +6004,6 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 /* The chip is only as wide as its coin and +N: a stage or card row never stretches it (flex or grid stretch, a block width). */
 .walk-chip.walk-coin-chip { display: inline-flex; width: fit-content; max-width: 100%; flex: 0 0 auto; align-self: flex-start; justify-self: start; justify-content: center; }
 .walk-coin-total-text { line-height: 1; }
+/* In the checkpoint list the coin and its +1 sit bare on the row: no chip fill, border or padding behind them. */
+.walk-checkpoints .walk-chip.walk-coin-chip { background: none; border: 0; padding: 0; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }
