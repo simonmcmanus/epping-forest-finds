@@ -493,3 +493,8 @@ html.native-android :is(.inspector, .inspector-actions, .update-banner,
     linear-gradient(135deg, rgba(23, 29, 26, 0.7), rgba(16, 20, 17, 0.7)),
     rgba(19, 24, 21, 0.7);
 }
+
+/* The kind of a tree that is not on the veteran register (js/town-trees.js): a ring for a public-realm tree, a diamond for a
+   protected (TPO) one, always beside the words naming it, so colour is never the only cue. Veteran trees carry no mark. */
+.tree-kind-mark { display: inline-block; width: var(--space-2); height: var(--space-2); margin-right: var(--space-1); border: 2px solid var(--forest); border-radius: 50%; }
+.tree-kind-mark--protected { border-color: var(--nav); border-radius: 0; background: var(--nav); transform: rotate(45deg); }

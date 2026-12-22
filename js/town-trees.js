@@ -1,0 +1,430 @@
+// Public-realm and protected (TPO) trees for Chingford, Woodford, Wanstead and Leytonstone (beta). data/town-trees/ holds an
+// index and one file per ~1 km cell; only the cells near what the reader is looking at are fetched, and the service worker keeps
+// what was fetched for offline use. These trees are their own map type ("town-tree"), never part of state.trees, so nothing that
+// pays coins, verifies or counts veteran trees can see them. See spec/spec-data-fetching.md "Town trees".
+
+const TOWN_TREE_INDEX_URL = "data/town-trees/index.json";
+const TOWN_TREE_DIR = "data/town-trees/";
+const TOWN_TREE_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone"];
+// The box round the four towns' borders (data/towns.json), [west, south, east, north]. A ring that does not reach it fetches
+// nothing, so walking elsewhere in the Forest costs no request.
+const TOWN_TREE_REGION = [-0.024, 51.549, 0.064, 51.647];
+// A walking ring loads the cells touching it (plus this margin), nearest first, never more than the cap.
+const TOWN_TREE_SCAN_MARGIN_METRES = 100;
+const TOWN_TREE_MAX_SCAN_CHUNKS = 16;
+// A town's own Trees list covers the whole town.
+const TOWN_TREE_MAX_TOWN_CHUNKS = 60;
+const TOWN_TREE_CONCURRENCY = 4;
+const TOWN_TREE_TIMEOUT_MS = 20000;
+
+const TOWN_TREE_KIND_LABELS = { ordinary: "Public-realm tree", protected: "Protected tree (TPO)" };
+
+// Species pictures for these trees only: the veteran register keeps its own shorter list (js/categories.js), so no
+// veteran pin changes. Order matters: the more specific name first.
+const TOWN_TREE_SPECIES_ICONS = [
+  [/\bashleaf maple\b|acer negundo/, "tree-ashleaf-maple"],
+  [/\browan\b|\bmountain ash\b|sorbus aucuparia/, "tree-rowan"],
+  [/\bash\b|fraxinus/, "tree-ash"],
+  [/\bitalian alder\b|alnus cordata/, "tree-italian-alder"],
+  [/\balder\b|\balnus\b/, "tree-alder"],
+  [/\bbeech\b|\bfagus\b/, "tree-common-beech"],
+  [/\bbird cherry\b|prunus padus/, "tree-bird-cherry"],
+  [/\bblackthorn\b|prunus spinosa/, "tree-blackthorn"],
+  [/\bswedish whitebeam\b|sorbus intermedia/, "tree-swedish-whitebeam"],
+  [/\bwhitebeam\b|sorbus aria/, "tree-common-whitebeam"],
+  [/\bcrab apple\b|malus sylvestris/, "tree-crab-apple"],
+  [/\bdowny birch\b|betula pubescens/, "tree-downy-birch"],
+  [/\bhimalayan birch\b|betula utilis/, "tree-himalayan-birch"],
+  [/\bpaper(bark)? birch\b|betula papyrifera/, "tree-paper-birch"],
+  [/\bsilver birch\b|betula pendula/, "tree-silver-birch"],
+  [/\bfalse acacia\b|robinia/, "tree-false-acacia"],
+  [/\bfield maple\b|acer campestre/, "tree-field-maple"],
+  [/\bnorway maple\b|acer platanoides/, "tree-norway-maple"],
+  [/\bsilver maple\b|acer saccharinum/, "tree-silver-maple"],
+  [/\bsugar maple\b|acer saccharum\b/, "tree-sugar-maple"],
+  [/\bsycamore\b|acer pseudoplatanus/, "tree-sycamore"],
+  [/\bhawthorn\b|crataegus/, "tree-hawthorn"],
+  [/\bholly\b|\bilex\b/, "tree-holly"],
+  [/\bhoney locust\b|gleditsia/, "tree-honey-locust"],
+  [/\bhorse chestnut\b|aesculus/, "tree-horse-chestnut"],
+  [/\bhornbeam\b|carpinus/, "tree-hornbeam"],
+  [/\bjuneberry\b|amelanchier/, "tree-juneberry"],
+  [/\bsmall[- ]leaved lime\b|tilia cordata/, "tree-small-leaved-lime"],
+  [/\blime\b|\btilia\b/, "tree-lime"],
+  [/\blondon plane\b|platanus/, "tree-london-plane"],
+  [/\boak\b|quercus/, "tree-english-oak"],
+  [/\bpear\b|pyrus/, "tree-pear"],
+  [/\bpride of india\b|koelreuteria/, "tree-pride-of-india"],
+  [/\bsweet ?gum\b|liquidambar/, "tree-sweet-gum"],
+  [/\btree of heaven\b|ailanthus/, "tree-tree-of-heaven"],
+  [/\bprivet\b|ligustrum/, "tree-tree-privet"],
+  [/\bturkish hazel\b|corylus colurna/, "tree-turkish-hazel"],
+  [/prunus avium.*plena|double gean/, "tree-wild-cherry-double-gean"],
+  [/\bwild cherry\b|prunus avium/, "tree-wild-cherry"],
+  [/\bwild service\b|sorbus torminalis/, "tree-wild-service"],
+];
+
+function townTreeIconSlug(commonName, latinName) {
+  const text = `${commonName || ""} ${latinName || ""}`.toLowerCase();
+  const match = TOWN_TREE_SPECIES_ICONS.find(([pattern]) => pattern.test(text));
+  return match ? match[1] : "tree";
+}
+
+// --- Cells ---
+
+// The key of the cell holding a point, the scheme the veteran chunks use.
+function townTreeChunkKey(latitude, longitude) {
+  return `lat${Math.floor(latitude * 100)}_lon${Math.floor(longitude * 100)}`;
+}
+
+function townTreeChunkBounds(key) {
+  const match = /^lat(-?\d+)_lon(-?\d+)$/.exec(String(key));
+  if (!match) return null;
+  const lat = Number(match[1]);
+  const lon = Number(match[2]);
+  return { south: lat / 100, west: lon / 100, north: (lat + 1) / 100, east: (lon + 1) / 100 };
+}
+
+// The index's cells within `metres` of a point, nearest first, at most `max`.
+function townTreeChunksAround(index, latitude, longitude, metres, max = TOWN_TREE_MAX_SCAN_CHUNKS) {
+  if (![latitude, longitude, metres].every(Number.isFinite)) return [];
+  const reach = metres + TOWN_TREE_SCAN_MARGIN_METRES;
+  const lonScale = 111320 * Math.cos((latitude * Math.PI) / 180);
+  const found = [];
+  for (const chunk of (index && index.chunks) || []) {
+    const box = townTreeChunkBounds(chunk.key);
+    if (!box) continue;
+    const away = Math.hypot(
+      Math.max(box.south - latitude, 0, latitude - box.north) * 111320,
+      Math.max(box.west - longitude, 0, longitude - box.east) * lonScale,
+    );
+    if (away > reach) continue;
+    const centre = Math.hypot(((box.south + box.north) / 2 - latitude) * 111320, ((box.west + box.east) / 2 - longitude) * lonScale);
+    found.push({ chunk, away, centre });
+  }
+  return found.sort((a, b) => a.away - b.away || a.centre - b.centre).slice(0, max).map((entry) => entry.chunk);
+}
+
+// The index's cells that overlap a [west, south, east, north] box (a town's bounds).
+function townTreeChunksInBounds(index, bounds, max = TOWN_TREE_MAX_TOWN_CHUNKS) {
+  if (!Array.isArray(bounds) || bounds.length !== 4) return [];
+  const [west, south, east, north] = bounds;
+  return ((index && index.chunks) || []).filter((chunk) => {
+    const box = townTreeChunkBounds(chunk.key);
+    return box && box.west <= east && box.east >= west && box.south <= north && box.north >= south;
+  }).slice(0, max);
+}
+
+function townTreeChunkUrl(chunk) {
+  const file = String(chunk.file || `chunk-${chunk.key}.json`);
+  return file.includes("/") ? file.replace(/^\.?\//, "") : `${TOWN_TREE_DIR}${file}`;
+}
+
+// --- One tree ---
+
+// A record as the app holds it. `commonName` and `latinName` match the veteran records so name and species pictures work.
+function townTreeItem(record, chunkKey, project) {
+  if (!record || !record.id || (record.kind !== "ordinary" && record.kind !== "protected")) return null;
+  const latitude = Number(record.lat);
+  const longitude = Number(record.lon);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  return {
+    townTree: true,
+    id: String(record.id),
+    chunkKey,
+    kind: record.kind,
+    latitude,
+    longitude,
+    point: project(longitude, latitude),
+    commonName: (record.species && record.species.common) || "",
+    latinName: (record.species && record.species.latin) || "",
+    tpo: record.tpo || null,
+    attributes: record.attributes || {},
+    sourceIds: Array.isArray(record.sourceIds) ? record.sourceIds : [],
+    towns: Array.isArray(record.towns) ? record.towns : [],
+  };
+}
+
+function townTreeName(tree) {
+  return tree.commonName || tree.latinName || (tree.kind === "protected" ? "Protected tree" : "Tree");
+}
+
+function townTreeKindLabel(kind) {
+  return TOWN_TREE_KIND_LABELS[kind] || "Tree";
+}
+
+// The shared kind mark (css/base.css .tree-kind-mark): a ring for public-realm trees, a diamond for protected ones.
+function townTreeKindMarkHtml(kind) {
+  return `<span class="tree-kind-mark tree-kind-mark--${kind === "protected" ? "protected" : "ordinary"}" aria-hidden="true"></span>`;
+}
+
+function townTreeHashKey(tree) {
+  return tree ? `${tree.chunkKey}~${tree.id}` : "";
+}
+
+// The sources a record came from: a source id such as "waltham-forest-tpo" answers the "tpo:" ids.
+function townTreeSources(tree, sources) {
+  const prefixes = (tree.sourceIds || []).map((id) => String(id).split(":")[0]);
+  const matched = (sources || []).filter((source) => prefixes.some((prefix) => String(source.id).split("-").includes(prefix)));
+  return matched.length ? matched : (sources || []);
+}
+
+// --- Loading ---
+
+const townTreeLoad = {
+  index: null,
+  indexState: "idle", // idle | loading | done | missing | error
+  chunks: new Map(), // key -> { state: "loading" | "done" | "error", promise }
+  ids: new Set(),
+  waiting: [], // chunk selections asked for before the index arrived
+  wantedScan: [], // cell keys of the latest walking-ring request
+  wantedTown: [], // cell keys of the latest town request
+  indexPromise: null,
+  active: 0,
+  queue: [],
+};
+
+// Forget everything fetched (the unit tests share one app, each starting from a fresh page).
+function resetTownTreeLoad() {
+  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, waiting: [], wantedScan: [], wantedTown: [], active: 0, queue: [] });
+  townTreeLoad.chunks.clear();
+  townTreeLoad.ids.clear();
+  state.townTrees = [];
+}
+
+function townTreesChanged() {
+  if (typeof scheduleInteractiveDataChange === "function") scheduleInteractiveDataChange();
+}
+
+function townTreeIndex() {
+  return townTreeLoad.index;
+}
+
+// A failed fetch is kept: asking again on every redraw would loop (the failure itself redraws). Only Retry and the
+// browser coming back online (retryTownTrees) forget it.
+function ensureTownTreeIndex() {
+  if (townTreeLoad.indexPromise) return townTreeLoad.indexPromise;
+  townTreeLoad.indexState = "loading";
+  townTreeLoad.indexPromise = Promise.resolve()
+    .then(() => fetchMapData(TOWN_TREE_INDEX_URL, undefined, TOWN_TREE_TIMEOUT_MS))
+    .then(async (response) => {
+      // No index published: there are no town trees to show, which is not an error.
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`Town tree index HTTP ${response.status}`);
+      const index = await response.json();
+      if (!index || !Array.isArray(index.chunks)) throw new Error("Town tree index invalid");
+      return index;
+    })
+    .then((index) => {
+      townTreeLoad.index = index;
+      townTreeLoad.indexState = index ? "done" : "missing";
+      const waiting = townTreeLoad.waiting.splice(0);
+      if (index) for (const select of waiting) select(index);
+      townTreesChanged();
+      return index;
+    })
+    .catch(() => {
+      townTreeLoad.indexState = "error";
+      townTreesChanged();
+      return null;
+    });
+  return townTreeLoad.indexPromise;
+}
+
+function pumpTownTreeQueue() {
+  while (townTreeLoad.active < TOWN_TREE_CONCURRENCY && townTreeLoad.queue.length) {
+    townTreeLoad.active += 1;
+    townTreeLoad.queue.shift()();
+  }
+}
+
+function loadTownTreeChunk(chunk) {
+  const known = townTreeLoad.chunks.get(chunk.key);
+  if (known) return known.promise;
+  const entry = { state: "loading", promise: null };
+  townTreeLoad.chunks.set(chunk.key, entry);
+  entry.promise = new Promise((resolve) => {
+    townTreeLoad.queue.push(() => {
+      Promise.resolve()
+        .then(() => loadJsonWithin(townTreeChunkUrl(chunk), TOWN_TREE_TIMEOUT_MS))
+        .then((data) => {
+          if (!data || !Array.isArray(data.trees)) throw new Error("Town tree chunk invalid");
+          const items = [];
+          for (const record of data.trees) {
+            const item = townTreeItem(record, chunk.key, projectLonLat);
+            if (!item || townTreeLoad.ids.has(item.id)) continue;
+            townTreeLoad.ids.add(item.id);
+            items.push(item);
+          }
+          // A new array, so the list and pin caches see the change.
+          state.townTrees = state.townTrees.concat(items);
+          entry.state = "done";
+        })
+        .catch(() => { entry.state = "error"; })
+        .then(() => {
+          townTreeLoad.active -= 1;
+          pumpTownTreeQueue();
+          townTreesChanged();
+          resolve();
+        });
+    });
+    pumpTownTreeQueue();
+  });
+  return entry.promise;
+}
+
+function wantTownTreeChunks(select) {
+  if (townTreeLoad.indexState === "missing") return;
+  if (townTreeLoad.index) {
+    select(townTreeLoad.index);
+    return;
+  }
+  townTreeLoad.waiting.push(select);
+  ensureTownTreeIndex();
+}
+
+function townTreeRingReachesRegion(latitude, longitude, metres) {
+  const [west, south, east, north] = TOWN_TREE_REGION;
+  const reach = metres + TOWN_TREE_SCAN_MARGIN_METRES;
+  return Math.hypot(
+    Math.max(south - latitude, 0, latitude - north) * 111320,
+    Math.max(west - longitude, 0, longitude - east) * 111320 * Math.cos((latitude * Math.PI) / 180),
+  ) <= reach;
+}
+
+// Fetch what a walking ring round a point needs. A ring with no size (a whole-forest survey) fetches nothing.
+function requestTownTreesAround(latitude, longitude, metres) {
+  if (!Number.isFinite(metres)) return;
+  if (!townTreeRingReachesRegion(latitude, longitude, metres)) {
+    townTreeLoad.wantedScan = [];
+    return;
+  }
+  wantTownTreeChunks((index) => {
+    const chunks = townTreeChunksAround(index, latitude, longitude, metres);
+    townTreeLoad.wantedScan = chunks.map((chunk) => chunk.key);
+    chunks.forEach(loadTownTreeChunk);
+  });
+}
+
+function requestTownTreesForTown(town) {
+  if (!town || !TOWN_TREE_SLUGS.includes(town.slug)) return;
+  wantTownTreeChunks((index) => {
+    const chunks = townTreeChunksInBounds(index, town.bounds);
+    townTreeLoad.wantedTown = chunks.map((chunk) => chunk.key);
+    chunks.forEach(loadTownTreeChunk);
+  });
+}
+
+// The town trees inside a walking ring, nearest first, asking for any cell of it not yet held.
+function townTreeEntriesWithin(latitude, longitude, maxMetres) {
+  requestTownTreesAround(latitude, longitude, maxMetres);
+  return nearbyItemsByPointWithinDistance(state.townTrees, "tree", latitude, longitude, maxMetres)
+    .map(({ tree, metres }) => ({ kind: "tree", type: "town-tree", item: tree, metres }));
+}
+
+// "loading", "error" or "" for the cells a list is waiting on: the ring's, or the town's on a town list.
+function townTreesStatus({ town = null, latitude = null, longitude = null } = {}) {
+  const wanted = town ? townTreeLoad.wantedTown : townTreeLoad.wantedScan;
+  if (town && !TOWN_TREE_SLUGS.includes(town.slug)) return "";
+  if (townTreeLoad.indexState === "error") {
+    const inTown = town || (Number.isFinite(latitude) && typeof townForPoint === "function" && loadedTowns()
+      && townForPoint(loadedTowns(), longitude, latitude));
+    return inTown && TOWN_TREE_SLUGS.includes(inTown.slug) ? "error" : "";
+  }
+  const states = wanted.map((key) => townTreeLoad.chunks.get(key)?.state);
+  if (states.includes("loading")) return "loading";
+  return states.includes("error") ? "error" : "";
+}
+
+function retryTownTrees() {
+  const wanted = new Set([...townTreeLoad.wantedScan, ...townTreeLoad.wantedTown]);
+  if (townTreeLoad.index) {
+    for (const chunk of townTreeLoad.index.chunks) {
+      if (!wanted.has(chunk.key) || townTreeLoad.chunks.get(chunk.key)?.state !== "error") continue;
+      townTreeLoad.chunks.delete(chunk.key);
+      loadTownTreeChunk(chunk);
+    }
+  } else if (townTreeLoad.indexState === "error") {
+    townTreeLoad.indexPromise = null;
+    ensureTownTreeIndex();
+  }
+  townTreesChanged();
+}
+
+function findTownTree(key) {
+  const id = String(key).split("~")[1];
+  return (id && state.townTrees.find((tree) => tree.id === id)) || null;
+}
+
+// A shared #towntree= link names its cell, so it can be fetched before the link is applied.
+function loadTownTreeForKey(key) {
+  const chunkKey = String(key).split("~")[0];
+  return ensureTownTreeIndex().then((index) => {
+    const chunk = index && index.chunks.find((candidate) => candidate.key === chunkKey);
+    return chunk ? loadTownTreeChunk(chunk) : null;
+  });
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => { if (typeof state !== "undefined") retryTownTrees(); });
+}
+
+// --- Screens ---
+
+function townTreesNoteHtml(status) {
+  if (status === "loading") return `<p class="source-note town-trees-note" role="status">Loading public and protected trees…</p>`;
+  if (status !== "error") return "";
+  return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
+}
+
+// The record's own facts. The setting is the source's description of where the tree is, not a statement about access.
+function townTreeRows(tree) {
+  const attributes = tree.attributes || {};
+  const orderStatus = !tree.tpo ? null
+    : tree.tpo.orderStatus === "matched" ? "Order found in the council's order list"
+      : "Order not in the downloaded order list";
+  return [
+    ["Latin name", tree.latinName],
+    ["TPO reference", tree.tpo && tree.tpo.reference],
+    ["TPO order", tree.tpo && tree.tpo.order],
+    ["Order status", orderStatus],
+    ["Recorded setting", attributes.location],
+    ["Maintained by", attributes.maintainer],
+    ["Age group", attributes.ageCategory],
+    ["Recorded trunk size", attributes.trunkSize],
+    ["Height", attributes.heightM],
+  ];
+}
+
+function showTownTreeDetails(tree, distance) {
+  const icon = appIconHtml(townTreeIconSlug(tree.commonName, tree.latinName), "app-icon title-icon");
+  setInspectorSelectionChrome({ emoji: icon, showBack: true });
+  els.inspectorTools.hidden = true;
+  els.inspectorTitle.textContent = townTreeName(tree);
+  els.inspectorType.innerHTML = `${townTreeKindMarkHtml(tree.kind)}${escapeHtml(townTreeKindLabel(tree.kind))}`;
+  const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
+  const topRow = `<div class="detail-top-row">${distancePill}${openInMapsHtml(tree.latitude, tree.longitude, townTreeName(tree))}</div>`;
+  const sources = townTreeSources(tree, townTreeIndex() && townTreeIndex().sources);
+  const credit = sources.map((source) => `<p class="source-note">${escapeHtml(source.attribution)} ${escapeHtml(source.licence)}.</p>`).join("");
+  const nearby = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: townTreeName(tree), subfilterKey: "trees" });
+  transitionInspectorBody(
+    `<article class="tree-detail">${topRow}<section class="tree-facts" aria-label="Tree facts">${detailsHtml(townTreeRows(tree))}</section><p class="source-note">Beta record. Its position does not mean the tree is publicly accessible.</p>${sourcesSectionHtml(sources.map((source) => ({ url: source.url, title: source.name })), { heading: "Source" })}${credit}<div data-live-nearby>${nearby}</div></article>`,
+    routeScreenDirection(),
+  );
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    TOWN_TREE_MAX_SCAN_CHUNKS,
+    townTreeChunkKey,
+    townTreeChunkBounds,
+    townTreeChunksAround,
+    townTreeChunksInBounds,
+    townTreeChunkUrl,
+    townTreeIconSlug,
+    townTreeItem,
+    townTreeName,
+    townTreeHashKey,
+    townTreeSources,
+  };
+}

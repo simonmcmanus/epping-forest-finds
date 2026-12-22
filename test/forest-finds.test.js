@@ -603,6 +603,16 @@ globalThis.__forestFindsTest = {
   renderNearestItemsHtml,
   nearestTileHtml,
   nearestEntryTileHtml,
+  townTreeChunksAround,
+  townTreeChunkKey,
+  townTreeEntriesWithin,
+  townTreeIconSlug,
+  showTownTreeDetails,
+  retryTownTrees,
+  resetTownTreeLoad,
+  townTreesStatus,
+  findTownTree,
+  townAboutMarkup,
   nearbyPlacesSectionHtml,
   fitMapToSingleFilterIfNoLocation,
   urlPartsForRouteValue,
@@ -1264,7 +1274,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/town-trees.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -29125,6 +29135,132 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const none = render(() => null);
   assert.equal((none.match(/data-community-target="tree:/g) || []).length, 1);
   assert.match(text(none), /Walk within 10m|Turn on location/);
+});
+
+// --- Public-realm and protected town trees (js/town-trees.js) ---
+
+const townTreeFixture = {
+  index: {
+    version: 1,
+    sources: [
+      { id: "gla-public-realm-2025-11", name: "London public realm trees", licence: "Open Government Licence v3.0", attribution: "Greater London Authority / GiGL", url: "https://example.org/gla" },
+      { id: "waltham-forest-tpo", name: "Waltham Forest tree preservation orders", licence: "Open Government Licence v3.0", attribution: "London Borough of Waltham Forest via Planning Data", url: "https://example.org/tpo" },
+    ],
+    towns: { chingford: { ordinary: 1, protected: 1 } },
+    chunks: [
+      { key: "lat5163_lon0", count: 2, file: "chunk-lat5163_lon0.json" },
+      { key: "lat5156_lon1", count: 1, file: "chunk-lat5156_lon1.json" },
+    ],
+  },
+  "lat5163_lon0": { trees: [
+    { id: "gla:1", kind: "ordinary", sourceIds: ["gla:1"], lat: 51.6321, lon: 0.0096, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, tpo: null, attributes: { location: "Highways" } },
+    { id: "tpo:9", kind: "protected", sourceIds: ["tpo:9"], lat: 51.6322, lon: 0.0097, towns: ["chingford"], species: null, tpo: { reference: "TPO_point_ref_9", order: "11/02", orderStatus: "matched" }, attributes: {} },
+  ] },
+  "lat5156_lon1": { trees: [] },
+};
+
+async function withTownTreeData(fetched, run) {
+  app.resetTownTreeLoad();
+  // Not booted: a file landing must not start the shared app drawing after the last test.
+  const booted = app.state.dataLoaded;
+  app.state.dataLoaded = false;
+  const original = app.swapGlobalFunction("fetchMapData", async (url) => {
+    fetched.push(url);
+    const body = url.endsWith("index.json") ? townTreeFixture.index : townTreeFixture[/chunk-(.+)\.json/.exec(url)[1]];
+    return { ok: true, status: 200, json: async () => body };
+  });
+  try { return await run(); } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+}
+const settleTownTrees = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+test("walking near town trees fetches only the cells the ring touches, never the whole dataset", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    assert.deepEqual(fetched, ["data/town-trees/index.json", "data/town-trees/chunk-lat5163_lon0.json"]);
+    assert.equal(app.townTreeEntriesWithin(51.632, 0.0095, 200).map((entry) => entry.item.id).join(), "gla:1,tpo:9");
+  });
+});
+
+test("a ring well away from the four towns asks for no town tree file", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    app.townTreeEntriesWithin(51.70, 0.05, 400);
+    await settleTownTrees();
+    assert.deepEqual(fetched, []);
+  });
+});
+
+test("a public-realm row and a protected row each say which kind they are, and are not listed as veteran trees", async () => {
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const rows = app.townTreeEntriesWithin(51.632, 0.0095, 200).map((entry) => visibleTextOf(app.nearestEntryTileHtml(entry, { cues: false })));
+    assert.match(rows[0], /Field Maple[\s\S]*Public-realm tree/);
+    assert.match(rows[1], /Protected tree[\s\S]*Protected tree \(TPO\)/);
+    for (const row of rows) assert.doesNotMatch(row, /veteran|coin/i);
+  });
+});
+
+test("a protected tree's page shows its TPO record and source, with no verification, coins or veteran wording", async () => {
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200).find((entry) => entry.item.kind === "protected").item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5); // five metres away: a veteran tree would offer Verify here
+    const page = visibleTextOf(app.els.inspectorBody.innerHTML);
+    assert.match(page, /TPO_point_ref_9/);
+    assert.match(page, /11\/02/);
+    assert.match(page, /London Borough of Waltham Forest via Planning Data/);
+    assert.match(page, /does not mean the tree is publicly accessible/);
+    assert.doesNotMatch(page, /verify|coin|veteran/i);
+    app.state.selected = null;
+  });
+});
+
+test("a town's About tiles count public and protected trees apart from veteran trees, without dropping other tiles", () => {
+  const town = { slug: "chingford", name: "Chingford", treeCount: 3 };
+  const stats = ["pubs", "cafes", "shops", "restaurants", "history"].map((key, i) => ({ key, href: "#", count: 9 - i, label: key, iconHtml: "" }));
+  const tiles = (townTrees) => visibleTextOf(app.townAboutMarkup(town, [], 1, app.escapeHtml, () => "", { stats, townTrees }));
+  const withTrees = tiles({ ordinary: 1200, protected: 40 });
+  assert.match(withTrees, /3\s+veteran trees/);
+  assert.match(withTrees, /1,200\s+public trees/);
+  assert.match(withTrees, /40\s+protected trees/);
+  assert.match(withTrees, /cafes/);
+  const without = tiles({ ordinary: 0, protected: 0 });
+  assert.doesNotMatch(without, /public tree|protected tree/);
+});
+
+test("a town tree file that fails is not asked for again until Retry, and then its trees appear", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", async () => { throw new Error("unused"); });
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing && url.includes("chunk-")) { fetched.push(url); throw new Error("offline"); }
+      return good(url);
+    });
+    for (let i = 0; i < 3; i++) {
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+    }
+    assert.equal(fetched.filter((url) => url.includes("chunk-")).length, 1);
+    assert.equal(app.townTreesStatus(), "error");
+    failing = false;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.equal(app.townTreesStatus(), "");
+    assert.equal(app.townTreeEntriesWithin(51.632, 0.0095, 200).length, 2);
+  });
+});
+
+test("a species with its own picture uses it, and an unknown one uses the generic tree", () => {
+  assert.equal(app.townTreeIconSlug("Field Maple", "Acer campestre"), "tree-field-maple");
+  assert.equal(app.townTreeIconSlug("Rowan", "Sorbus aucuparia"), "tree-rowan");
+  assert.equal(app.townTreeIconSlug("Ashleaf maple", "Acer negundo"), "tree-ashleaf-maple");
+  assert.equal(app.townTreeIconSlug("", "Ginkgo biloba"), "tree");
 });
 
 runRegisteredTests().catch((error) => {

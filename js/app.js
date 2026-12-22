@@ -258,6 +258,7 @@ let locationRequestPending = false;
 const state = {
   arrival: null, // the selected tree or place's arrival step (js/arrival.js, kept by syncArrival)
   trees: [],
+  townTrees: [],
   landmarks: [],
   paths: [],
   roads: [],
@@ -611,6 +612,13 @@ const SELECTION_ROUTES = [
     toKey: (item) => treeHashKey(item),
     find: (key) => findTreeByHashKey(key),
     show: (item) => showTreeDetails(item, distanceFromUser(item), "Tree link"),
+  },
+  {
+    type: "town-tree",
+    param: "towntree",
+    toKey: (item) => townTreeHashKey(item),
+    find: (key) => findTownTree(key),
+    show: (item) => showTownTreeDetails(item, distanceFromUser(item)),
   },
   {
     type: "landmark",
@@ -1005,6 +1013,8 @@ async function boot() {
     if (new URLSearchParams(window.location.hash.replace(/^#/, "")).has("tree")) {
       await mapData.treePromise;
     }
+    const townTreeLink = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("towntree");
+    if (townTreeLink) await loadTownTreeForKey(townTreeLink);
     // Water features arrive with the environment layer. A water deep link is the one filtered
     // landing that cannot be applied against the initial interactive map state, so wait for just
     // that dataset while leaving ordinary category pages map-first and non-blocking.
@@ -3103,7 +3113,7 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
 function leaveSelectionBeyondMapReach() {
   const selected = state.selected;
   if (!selected || !selected.item || !selected.item.point) return;
-  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "cow" && selected.type !== "water") return;
+  if (selected.type !== "landmark" && selected.type !== "tree" && selected.type !== "town-tree" && selected.type !== "cow" && selected.type !== "water") return;
   if (withinMapReach(selected.item.point)) return;
   if (typeof applyRoute !== "function") return;
   if (mapSetupModalActive()) {
@@ -3845,6 +3855,7 @@ function resolvePlaceKind(place) {
 function overviewEntryKey(entry) {
   if (!entry || !entry.item) return "";
   if (entry.type === "tree") return `tree:${treeHashKey(entry.item)}`;
+  if (entry.type === "town-tree") return `towntree:${entry.item.id}`;
   if (entry.type === "cow") return `cow:${cowKey(entry.item)}`;
   if (entry.type === "path") return `path:${pathHashKey(entry.item)}`;
   if (entry.type === "water") return `water:${waterHashKey(entry.item)}`;
@@ -3864,7 +3875,9 @@ function uniqueSortedOverviewEntries(entries) {
 
 function nearestOverviewEntriesForFilter(filterKey, latitude, longitude, limit) {
   if (filterKey === "trees") {
-    return nearestTreesTo(latitude, longitude, limit).map(({ tree, metres }) => ({ kind: "tree", type: "tree", item: tree, metres }));
+    const veteran = nearestTreesTo(latitude, longitude, limit).map(({ tree, metres }) => ({ kind: "tree", type: "tree", item: tree, metres }));
+    if (!state.townTrees.length) return veteran;
+    return veteran.concat(townTreeEntriesWithin(latitude, longitude, Infinity)).sort((a, b) => a.metres - b.metres).slice(0, limit);
   }
   if (filterKey === "cows") {
     return nearestCowsTo(latitude, longitude, limit).map(({ cow, metres }) => ({ kind: "cow", type: "cow", item: cow, metres }));
@@ -3952,6 +3965,7 @@ let _overviewItemsCache = null;
 // see; comparing array references catches that too, at effectively no cost.
 function overviewItemsDatasetsUnchanged(cache) {
   return cache.trees === state.trees
+    && cache.townTrees === state.townTrees
     && cache.cows === state.cows
     && cache.landmarks === state.landmarks
     && cache.paths === state.paths
@@ -3964,6 +3978,7 @@ function storeOverviewItemsCache(cacheKey, result) {
     result,
     outsideRadiusFallback: state.overviewOutsideRadiusFallback,
     trees: state.trees,
+    townTrees: state.townTrees,
     cows: state.cows,
     landmarks: state.landmarks,
     paths: state.paths,
@@ -3987,6 +4002,7 @@ function expandedClusterOverviewEntries(group, latitude, longitude) {
     }
     const metres = distanceMetres(latitude, longitude, item.latitude, item.longitude);
     if (itemType === "tree") entries.push({ kind: "tree", type: "tree", item, metres });
+    else if (itemType === "town-tree") entries.push({ kind: "tree", type: "town-tree", item, metres });
     else if (itemType === "cow") entries.push({ kind: "cow", type: "cow", item, metres });
     else if (itemType === "water") entries.push({ kind: "ponds_streams", type: "water", item, metres });
     else entries.push({ kind: resolvePlaceKind(item), type: "landmark", item, metres });
@@ -4081,6 +4097,7 @@ function overviewHiddenByFiltersCount() {
     key,
     count: Math.max(0, total - shown),
     trees: state.trees,
+    townTrees: state.townTrees,
     cows: state.cows,
     landmarks: state.landmarks,
     paths: state.paths,
@@ -4110,6 +4127,7 @@ function panReachScanEntries(reach) {
     key,
     entries,
     trees: state.trees,
+    townTrees: state.townTrees,
     cows: state.cows,
     landmarks: state.landmarks,
     paths: state.paths,
@@ -4122,6 +4140,7 @@ function panReachScanEntries(reach) {
 function everythingEntriesAround(latitude, longitude, maxMetres) {
   const entries = [];
   entries.push(
+    ...townTreeEntriesWithin(latitude, longitude, maxMetres),
     ...nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
       kind: "tree",
       type: "tree",
@@ -4173,7 +4192,7 @@ function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres) 
       type: "tree",
       item: tree,
       metres,
-    }));
+    })).concat(townTreeEntriesWithin(latitude, longitude, maxMetres)).sort((a, b) => a.metres - b.metres);
   } else if (filterKey === "cows") {
     return nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
       kind: "cow",
@@ -4391,7 +4410,9 @@ function updateDocumentTitle() {
       const walk = loadedWalkById(selected.walkId);
       title = walk ? `${walk.title} walk in Epping Forest` : "Walk";
     } else {
-      const name = selected.type === "tree"
+      const name = selected.type === "town-tree"
+        ? townTreeName(item)
+        : selected.type === "tree"
         ? treeDisplayName(item)
         : selected.type === "cow"
           ? `Cow ${displayValue(item.serialNo)}`
@@ -4616,7 +4637,10 @@ function townScopeEntries(context, latitude, longitude) {
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity))
       .filter((entry) => entryInTown(entry, context.town))
     : [];
-  return places.concat(others).sort((a, b) => a.metres - b.metres || placeTitle(a.item).localeCompare(placeTitle(b.item)));
+  // The town's public and protected trees come with its Trees chip, fetched for the whole town.
+  if (others.some((entry) => entry.type === "tree") || (context.def === TOWN_PLACES_DEF && !everything && context.filterKeys.includes("trees"))) requestTownTreesForTown(context.town);
+  const title = (entry) => (entry.type === "town-tree" ? townTreeName(entry.item) : placeTitle(entry.item));
+  return places.concat(others).sort((a, b) => a.metres - b.metres || title(a).localeCompare(title(b)));
 }
 
 // Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
@@ -4753,7 +4777,10 @@ function townAboutHtml() {
   const walks = loadedWalks() ? walksStartingInTown(loadedWalks(), town.slug).length : 0;
   const neighbours = townNeighbours(town, loadedTowns()).map((other) => ({ slug: other.slug, name: other.name, signpost: townButtonIconName(other.signpost), tagline: townTagline(other) }));
   const stats = townStatEntries(town, townCategoryChipEntries(context));
-  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats });
+  // The town's public and protected tree counts come from the small index, not from any tree file.
+  if (TOWN_TREE_SLUGS.includes(town.slug) && !townTreeIndex()) ensureTownTreeIndex();
+  const townTrees = (townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug]) || null;
+  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees });
   const enter = townEntranceAttrs("about", town.slug);
   armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
@@ -6047,6 +6074,7 @@ function closeTownPicker({ viaHistory = false } = {}) {
 document.addEventListener("click", (event) => {
   if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
   if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
+  if (event.target.closest && event.target.closest("[data-town-trees-retry]")) { retryTownTrees(); return; }
   // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
   const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
   if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -6262,7 +6290,8 @@ function updateTownUserArrow() {
 // Nearby list always has an origin and goes through overviewItemsForActiveFilter() instead.
 function allEntriesForFilterKey(filterKey) {
   if (filterKey === "trees") {
-    return state.trees.map((tree) => ({ kind: "tree", type: "tree", item: tree }));
+    return state.trees.map((tree) => ({ kind: "tree", type: "tree", item: tree }))
+      .concat(state.townTrees.map((tree) => ({ kind: "tree", type: "town-tree", item: tree })));
   }
   if (filterKey === "ponds_streams") {
     return state.waterFeatures.map((water) => ({ kind: "ponds_streams", type: "water", item: water }));
@@ -6483,7 +6512,10 @@ function renderNearestItemsHtml(entries) {
 // place's "Places close by" both draw through here, so a place reads the same wherever it is listed. `href` makes it a link (the
 // place panel's neighbours open in place with no location needed); `cues: false` leaves out the Nearby-only first-row cue.
 function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
-  const name = entry.type === "tree"
+  const townTree = entry.type === "town-tree" ? entry.item : null;
+  const name = townTree
+    ? townTreeName(townTree)
+    : entry.type === "tree"
     ? treeDisplayName(entry.item)
     : entry.type === "cow"
       ? "Cow"
@@ -6495,12 +6527,14 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
   // A place takes its icon from landmarkEmoji (placeIconSlug), the same
   // resolver the map pin uses, so the two always agree. Only the types with
   // no per-place artwork -- cows, trails, water -- are drawn from the kind.
-  const emoji = entry.type === "tree"
+  const emoji = townTree
+    ? appIconHtml(townTreeIconSlug(townTree.commonName, townTree.latinName), "app-icon tree-species-icon")
+    : entry.type === "tree"
     ? (treeSpeciesIconHtml(entry.item.commonName, entry.item.latinName) || filterKindEmoji(entry.kind))
     : entry.type === "landmark"
       ? landmarkEmoji(entry.item)
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : placeHashKey(entry.item);
+  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : townTree ? townTreeHashKey(townTree) : placeHashKey(entry.item);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
   const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
   const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
@@ -6517,7 +6551,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
     iconHtml: emoji,
     name,
     nameExtraHtml: typeof communityNearestClueSlotHtml === "function" ? communityNearestClueSlotHtml(entry.type, entry.item, Boolean(entry.reportedHere)) : "",
-    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
+    metaParts: [walkInfo, entry.reportedHere ? `<strong class="nearest-reported-here">${escapeHtml(communityReportedLabel(entry))}</strong>` : "", townTree ? `${townTreeKindMarkHtml(townTree.kind)}${escapeHtml(townTreeKindLabel(townTree.kind))}` : hideTypeLabel ? "" : `${escapeHtml(typeLabel)}${treeTagChip}`],
     arrow: { lat: located.latitude, lon: located.longitude, hidden: isFarFromForest() },
     tailHtml: cue ? cue.html : "",
   });
@@ -6959,8 +6993,14 @@ function overviewNearestHtml() {
 // The rail markup of the list built last (see _overviewKeyRailHtml in js/inspector.js).
 let lastOverviewRailHtml = "";
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
+function nearbyTownTreesStatus() {
+  if (!getActivePointFilterKeys().includes("trees")) return "";
+  const scope = townCategoryScope();
+  const origin = stableNearbyOrigin();
+  return townTreesStatus(scope ? { town: scope.town } : { latitude: origin?.latitude, longitude: origin?.longitude });
+}
 function overviewNearestListHtml() {
-  const html = overviewPlacesListHtml();
+  const html = overviewPlacesListHtml() + townTreesNoteHtml(nearbyTownTreesStatus());
   // Walks only show on the Walks pages (a town's Walks tab, /walks), never under the Nearby places list.
   return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }
@@ -7153,12 +7193,15 @@ function overviewPlacesListHtml() {
     const scopeKeys = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
     const scopeMeta = townScope.def.synthetic && scopeKeys.length === 1 ? filterMeta(scopeKeys[0]) : null;
     const emptyNoun = scopeMeta && scopeMeta.title ? scopeMeta.title : townScope.def.noun;
+    // "None found" would be untrue while the town's trees are still on their way: the note under the list says so.
+    if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
   if (!allEntries.length) {
     // "None found" would be untrue while the trees are still on their way.
     const treesNote = nearbyTreesLoadingHtml();
     if (treesNote) return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
+    if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
       return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
@@ -8218,7 +8261,7 @@ function ensureLocationWatch() {
 
 function selectedCompassTarget() {
   if (!state.selected) return null;
-  if (state.selected.type === "tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
+  if (state.selected.type === "tree" || state.selected.type === "town-tree" || state.selected.type === "landmark" || state.selected.type === "cow" || state.selected.type === "path" || state.selected.type === "water" || state.selected.type === "environment") return state.selected.item;
   // A walk stop the reader chose to be navigated to (opened on a stop): the in-app walking route from
   // their position to it, drawn and framed like a place's. Cached on the selection, so the route memo keys on one object.
   if (state.selected.type === "walk") {
@@ -11483,7 +11526,9 @@ function updateCompassOverlay() {
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
-  const title = state.selected.type === "tree"
+  const title = state.selected.type === "town-tree"
+    ? townTreeName(target)
+    : state.selected.type === "tree"
     ? treeDisplayName(target)
     : state.selected.type === "environment"
       ? (target.properties?.name || "Map feature")
@@ -11623,7 +11668,7 @@ function normalizeCowApiData(payload) {
 // open detail when trees or cow positions load so it gains the newly available cards.
 function refreshSelectedDetailForNearbyData() {
   const selected = state.selected;
-  if (!selected || !selected.item || (selected.type !== "tree" && selected.type !== "landmark")) return;
+  if (!selected || !selected.item || (selected.type !== "tree" && selected.type !== "town-tree" && selected.type !== "landmark")) return;
   // The slot belongs to the current detail, including when all nearby sections are empty.
   // Patch only that slot so the surrounding detail, forms and view tracking stay intact.
   const slot = els.inspectorBody && els.inspectorBody.querySelector("[data-live-nearby]");
@@ -11632,8 +11677,8 @@ function refreshSelectedDetailForNearbyData() {
   const html = nearbySectionsHtml({
     latitude: item.latitude,
     longitude: item.longitude,
-    name: selected.type === "tree" ? item.commonName || null : item.name,
-    subfilterKey: selected.type === "tree" ? "trees" : placeLabelFilterKey(item),
+    name: selected.type === "town-tree" ? townTreeName(item) : selected.type === "tree" ? item.commonName || null : item.name,
+    subfilterKey: selected.type === "tree" || selected.type === "town-tree" ? "trees" : placeLabelFilterKey(item),
     pagePath: selected.type === "landmark" ? placePagePath(item) : null,
   });
   if (slot.innerHTML === html) return;

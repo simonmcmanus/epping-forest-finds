@@ -101,7 +101,7 @@ function handleMapClick(event) {
 
   const world = screenToWorld(screen.x, screen.y);
   const geometryHit = findHit(screen, world);
-  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  const foregroundPinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark"];
   // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
   // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
   if (!foregroundPinTypes.includes(geometryHit.type)) {
@@ -146,7 +146,7 @@ function handleMapClick(event) {
   // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
   // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
   // ring does not decide what is worth opening: every location on screen is selectable there.
-  const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
@@ -182,6 +182,12 @@ function handleMapClick(event) {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
     showAddedTreeDetails(hit.item);
+    startCompassNavigation();
+    zoomToSelection();
+  } else if (hit.type === "town-tree") {
+    state.selected = { type: "town-tree", item: hit.item };
+    syncHashFromSelection();
+    showTownTreeDetails(hit.item, distanceFromUser(hit.item));
     startCompassNavigation();
     zoomToSelection();
   } else if (hit.type === "cow") {
@@ -348,6 +354,15 @@ function findHit(screen, world) {
     const distance = pinDistance(point, tree);
     if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
       bestTree = { type: "tree", item: tree, distance };
+    }
+  }
+  for (const tree of state.townTrees) {
+    if (!isTappablePin("town-tree", tree)) continue;
+    const point = toScreen(tree.point);
+    if (!isNearCanvas(point, 20 * dpr)) continue;
+    const distance = pinDistance(point, tree);
+    if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
+      bestTree = { type: "town-tree", item: tree, distance };
     }
   }
   if (bestTree) return bestTree;
@@ -2871,12 +2886,12 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
 }
 
 function markerOpacityFor(kind, item) {
-  if (kind === "tree") return 1;
+  if (kind === "tree" || kind === "town-tree") return 1;
   // Search results are their own set (buildSearchIconLookup, js/renderer.js), shown full
   // strength regardless of which category filters happen to be active -- a search should never
   // come back dimmed just because Map setup was last left on a different category.
   if (state.searchScreenOpen) return 1;
-  const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
+  const locationSelected = state.selected && ["tree", "town-tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
     // The other members of the group the place was picked from are not drawn at all.
@@ -2936,6 +2951,19 @@ function focusOverviewItem(type, key) {
     startCompassNavigation();
     zoomToSelection();
     trackSelectionClick("tree", tree, "overview");
+    requestDraw();
+    return;
+  }
+
+  if (type === "town-tree") {
+    const tree = findTownTree(key);
+    if (!tree) return;
+    springInspectorBack({ reframe: false });
+    state.selected = { type: "town-tree", item: tree };
+    syncHashFromSelection();
+    showTownTreeDetails(tree, distanceFromUser(tree));
+    startCompassNavigation();
+    zoomToSelection();
     requestDraw();
     return;
   }
