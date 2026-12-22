@@ -441,6 +441,7 @@ globalThis.__forestFindsTest = {
   // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
   // seeds the account in storage forgets the last test's answer first.
   forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
+  setLoadedWalkCheckpointsForTests(data) { walkCheckpointsData = data; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
@@ -28715,6 +28716,49 @@ test("an open walk's route line is drawn in that walk's own colour, the one its 
   } finally {
     app.swapGlobalFunction("walksEnabled", realEnabled);
     app.state.selected = null;
+  }
+});
+
+test("a curated walk draws a smaller pin per checkpoint beside its numbered stops, ticked once reached; a trail walk draws only its checkpoints", () => {
+  const app = loadAppForTests();
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
+  const checkpoints = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walk-checkpoints.json"), "utf8"));
+  const curatedWalk = doc.walks.find((w) => w.id === "save-the-forest");
+  const own = checkpoints.checkpoints.filter((cp) => cp.walk === curatedWalk.id).sort((a, b) => a.order - b.order);
+  assert.ok(own.length >= 2, "fixture: the curated walk has checkpoints");
+  const trailWalk = { ...curatedWalk, id: "trail-fixture", routeKind: "official", stops: [curatedWalk.stops[0]] };
+  const trailCheckpoints = own.slice(0, 2).map((cp) => ({ ...cp, walk: trailWalk.id }));
+  app.setLoadedWalks({ walks: [...doc.walks, trailWalk] });
+  app.setLoadedWalkCheckpointsForTests({ ...checkpoints, checkpoints: [...checkpoints.checkpoints, ...trailCheckpoints] });
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  const draw = (walkId) => {
+    app.state.selected = { type: "walk", walkId };
+    const pins = { fills: 0, labels: [] };
+    const ctx = new Proxy({}, {
+      get: (t, k) => (k === "fill" ? () => { pins.fills += 1; } : k === "fillText" ? (label) => pins.labels.push(label) : k in t ? t[k] : () => {}),
+      set: (t, k, v) => { t[k] = v; return true; },
+    });
+    app.drawWalkRoute(ctx, (p) => ({ x: p.x * 1e3, y: p.y * 1e3, scale: 1 }));
+    return pins;
+  };
+  try {
+    app.localStorage.clear();
+    const todo = draw(curatedWalk.id);
+    const numbered = curatedWalk.stops.map((_, i) => String(i + 1));
+    assert.deepEqual(todo.labels, numbered, "the numbered stop pins are kept, and the checkpoint pins carry no number");
+    assert.equal(todo.fills, numbered.length + own.length, "one extra pin per checkpoint beyond the numbered stops");
+    app.localStorage.setItem("ff-walk-checkpoints-v1", JSON.stringify({ [curatedWalk.id]: [`${curatedWalk.id}#${own[0].order}`] }));
+    const ticked = draw(curatedWalk.id);
+    assert.equal(ticked.fills, todo.fills, "a reached checkpoint is still one pin");
+    assert.deepEqual(ticked.labels, [...numbered, "✓"], "the reached checkpoint's pin shows a tick");
+    app.localStorage.clear();
+    const trail = draw(trailWalk.id);
+    assert.equal(trail.fills, trailCheckpoints.length, "a trail walk draws only its checkpoints, with no extra pins");
+    assert.deepEqual(trail.labels, ["1", "2"]);
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.state.selected = null;
+    app.setLoadedWalkCheckpointsForTests(null);
   }
 });
 
