@@ -3210,7 +3210,7 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   if (within === 0) return "";
   // With a location the plain count is the whole line. With no location fix the view is not shown
   // (focusNearbyWithinWalkMinutes asks for a location), so the copy says so.
-  const where = `${formatCount(within)} locations within ${minutes} walk of ${name || "this spot"}`;
+  const where = `${formatCount(within)} ${within === 1 ? "location" : "locations"} within ${minutes} walk of ${name || "this spot"}`;
   const copy = state.userLocation
     ? where
     : `${where}. Use your location to list them`;
@@ -3264,30 +3264,21 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
   return { within };
 }
 
-// One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The noun is
-// the category's own label in lower case; a count of exactly one drops a trailing "s", unless the label
-// does not make a singular that way.
-const NEARBY_COUNT_SINGULARS = {
-  "ponds & streams": "pond or stream", "pubs & bars": "pub or bar", "bus stops": "bus stop", "car parks": "car park",
-  underground: "Underground station", "national rail": "National Rail station", "historic sites": "historic site",
-  "wwii sites": "WWII site", churches: "church", education: "educational institution", "medical sites": "medical site",
-  leisure: "leisure attraction", literature: "literary location", "film & tv": "film or TV location", art: "art location",
-  nature: "nature spot", food: "food place", transport: "transport stop", history: "history site", locations: "location",
-  stories: "story",
-};
+// One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The words are
+// the category's own `nouns` (js/categories.js).
 function formatCount(count) {
   return count.toLocaleString("en-GB");
 }
 
-function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
+function nearbyCountCopy(category, { within, beyond = 0 }, placeName) {
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const where = `within ${radius} walk of ${placeName}`;
+  const [one, many] = category.nouns;
   let sentence;
   if (within === 0) {
-    sentence = beyond === 0 ? `No ${noun} nearby.` : `No ${noun} ${where}.`;
+    sentence = beyond === 0 ? `No ${many} nearby.` : `No ${many} ${where}.`;
   } else {
-    const word = within === 1 ? NEARBY_COUNT_SINGULARS[noun] || noun.replace(/s$/, "") : noun;
-    sentence = `${formatCount(within)} ${word} ${where}.`;
+    sentence = `${formatCount(within)} ${within === 1 ? one : many} ${where}.`;
   }
   return sentence;
 }
@@ -3356,7 +3347,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
       if (!sub || (key === "cows" && !state.cows.length)) return "";
       const counts = countNearbyEntries([key], latitude, longitude);
       if (counts.within === 0) return "";
-      return cardHtml(`/nearby/${key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`, sub.icon, sub.label, nearbyCountCopy(sub.label.toLowerCase(), counts, placeName));
+      return cardHtml(`/nearby/${key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`, sub.icon, sub.label, nearbyCountCopy(sub, counts, placeName));
     })
     .join("");
   // The "Everything" card (nearbyWithinWalkHtml) joins the same list when at least one location
@@ -3377,7 +3368,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
         `/nearby/${subfilter.key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`,
         subfilter.icon,
         subfilter.label,
-        nearbyCountCopy(subfilter.label.toLowerCase(), subfilterCounts, placeName)
+        nearbyCountCopy(subfilter, subfilterCounts, placeName)
       ));
     }
     const groupCounts = countNearbyEntries(group.subfilters.map((s) => s.key), latitude, longitude);
@@ -3386,7 +3377,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
         `/nearby/${subfilter.groupKey.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`,
         group.icon,
         group.label,
-        nearbyCountCopy(group.label.toLowerCase(), groupCounts, placeName)
+        nearbyCountCopy(group, groupCounts, placeName)
       ));
     }
   }

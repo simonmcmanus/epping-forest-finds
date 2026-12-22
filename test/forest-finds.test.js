@@ -883,6 +883,7 @@ globalThis.__forestFindsTest = {
   nearbyAnchorRouteValue,
   nearbyCardFilterKeys,
   nearbyCountCopy,
+  outsideSearchAreaHtml,
   openInMapsHtml,
   shareLocationHtml,
 
@@ -5928,23 +5929,49 @@ test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category 
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {
   const saved = app.state.walkingDistanceMinutes;
   app.state.walkingDistanceMinutes = 30;
-  assert.equal(app.nearbyCountCopy("trees", { within: 43, beyond: 20 }, "The Foresters"), "43 trees within 30 min walk of The Foresters.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 0, beyond: 11 }, "The Foresters"), "No cows within 30 min walk of The Foresters.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 0, beyond: 0 }, "The Foresters"), "No cows nearby.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 1, beyond: 0 }, "The Foresters"), "1 cow within 30 min walk of The Foresters.", "a single match drops the plural");
-  assert.equal(app.nearbyCountCopy("trees", { within: 3032, beyond: 21864 }, "Bald Faced Stag"), "3,032 trees within 30 min walk of Bald Faced Stag.", "large counts get thousands separators");
-  const one = (noun) => app.nearbyCountCopy(noun, { within: 1 }, "The Foresters").replace(" within 30 min walk of The Foresters.", "");
-  const singulars = {
-    "pubs & bars": "1 pub or bar", "ponds & streams": "1 pond or stream", "bus stops": "1 bus stop", "national rail": "1 National Rail station",
-    underground: "1 Underground station", "car parks": "1 car park", "historic sites": "1 historic site", "wwii sites": "1 WWII site",
-    "medical sites": "1 medical site", "film & tv": "1 film or TV location", churches: "1 church", education: "1 educational institution",
-    leisure: "1 leisure attraction", literature: "1 literary location", art: "1 art location", nature: "1 nature spot", food: "1 food place",
-    transport: "1 transport stop", history: "1 history site", locations: "1 location", stories: "1 story", events: "1 event",
-  };
-  for (const [noun, expected] of Object.entries(singulars)) assert.equal(one(noun), expected, `a single ${noun} match reads as one thing`);
+  const copy = (key, counts, place = "The Foresters") => app.nearbyCountCopy(app.FILTER_SUBFILTERS_BY_KEY.get(key), counts, place);
+  assert.equal(copy("trees", { within: 43, beyond: 20 }), "43 trees within 30 min walk of The Foresters.");
+  assert.equal(copy("cows", { within: 0, beyond: 11 }), "No cows within 30 min walk of The Foresters.");
+  assert.equal(copy("cows", { within: 0, beyond: 0 }), "No cows nearby.");
+  assert.equal(copy("cows", { within: 1 }), "1 cow within 30 min walk of The Foresters.", "a single match drops the plural");
+  assert.equal(copy("trees", { within: 3032 }, "Bald Faced Stag"), "3,032 trees within 30 min walk of Bald Faced Stag.", "large counts get thousands separators");
   app.state.walkingDistanceMinutes = 30.6;
-  assert.equal(app.nearbyCountCopy("trees", { within: 2 }, "Bald Faced Stag"), "2 trees within 31 min walk of Bald Faced Stag.", "fractional radius values use the rounded display value");
+  assert.equal(copy("trees", { within: 2 }, "Bald Faced Stag"), "2 trees within 31 min walk of Bald Faced Stag.", "fractional radius values use the rounded display value");
   app.state.walkingDistanceMinutes = saved;
+});
+
+test("every category's count reads as natural English for none, one and several", () => {
+  const saved = app.state.walkingDistanceMinutes;
+  app.state.walkingDistanceMinutes = 30;
+  // [none, one, several], by category or group key.
+  const expected = {
+    nature: ["nature spots", "nature spot"], trees: ["trees", "tree"], cows: ["cows", "cow"], ponds_streams: ["ponds & streams", "pond or stream"],
+    food: ["food places", "food place"], pubs: ["pubs & bars", "pub or bar"], restaurants: ["restaurants", "restaurant"], cafes: ["cafés", "café"], shops: ["shops", "shop"],
+    transport: ["transport stops", "transport stop"], bus: ["bus stops", "bus stop"], underground: ["Underground stations", "Underground station"],
+    national_rail: ["National Rail stations", "National Rail station"], parking: ["car parks", "car park"],
+    history: ["history sites", "history site"], historic: ["historic sites", "historic site"], plaques: ["plaques", "plaque"], monuments: ["monuments", "monument"], ww2: ["WWII sites", "WWII site"],
+    locations: ["locations", "location"], churches: ["churches", "church"], education: ["educational institutions", "educational institution"],
+    medicine: ["medical sites", "medical site"], campsites: ["campsites", "campsite"], courts: ["courts", "court"], gyms: ["gyms", "gym"], leisure: ["leisure attractions", "leisure attraction"],
+    stories: ["stories", "story"], legends: ["legends", "legend"], literature: ["literary locations", "literary location"],
+    film_tv: ["film or TV locations", "film or TV location"], art: ["art locations", "art location"], events: ["events", "event"],
+  };
+  const categories = new Map(app.FILTER_GROUPS.flatMap((group) => [group, ...group.subfilters]).map((c) => [c.key, c]));
+  assert.deepEqual([...categories.keys()].filter((key) => key !== "walks").sort(), Object.keys(expected).sort(), "every category is covered");
+  for (const [key, [many, one]] of Object.entries(expected)) {
+    const copy = (within, beyond) => app.nearbyCountCopy(categories.get(key), { within, beyond }, "The Foresters");
+    assert.equal(copy(0, 0), `No ${many} nearby.`);
+    assert.equal(copy(0, 3), `No ${many} within 30 min walk of The Foresters.`);
+    assert.equal(copy(1), `1 ${one} within 30 min walk of The Foresters.`);
+    assert.equal(copy(4), `4 ${many} within 30 min walk of The Foresters.`);
+  }
+  app.state.walkingDistanceMinutes = saved;
+});
+
+test("the outside-your-search-area line keeps a category's capital letters", () => {
+  const saved = app.state.overviewFilters;
+  app.state.overviewFilters = ["ww2"];
+  assert.match(app.outsideSearchAreaHtml([{ metres: 5000 }]), /No WWII sites found nearby\./);
+  app.state.overviewFilters = saved;
 });
 
 test("nearbyCardFilterKeys follows the reader's filters, falling back to trees and cows when none are set", () => {

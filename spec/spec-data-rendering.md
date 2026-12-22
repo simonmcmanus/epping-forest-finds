@@ -1270,8 +1270,11 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
   set, capped at six). Each card's line is a plain count from this place within the reader's walking
   radius: "43 trees within 30 min walk of The Foresters." or, with none close enough,
   "No cows within 30 min walk of The Foresters." (`nearbyCountCopy`, `countNearbyEntries`,
-  js/inspector.js). A count of one reads as one thing ("1 pub or bar", "1 church", "1 story";
-  `NEARBY_COUNT_SINGULARS`, otherwise the label without its final "s"). Counts include only locations inside the selected walking radius; zero-result
+  js/inspector.js). The counted words come from each category's `nouns`
+  (`js/categories.js`, [one, many]), so none, one and several all read as English ("1 church",
+  "4 food places", "2 Underground stations", "No WWII sites nearby."); headings keep the category label.
+  The generated `/nearby/<slug>/` pages use the same words where the label cannot be counted
+  ("13 Underground stations near Epping Forest"). Counts include only locations inside the selected walking radius; zero-result
   category cards and out-of-radius results are omitted rather than shown as a zero or a "further
   away" total. Counts take thousands separators, and the line wraps inside the card rather than
   truncating. A cows card is held back until cow positions are loaded,
