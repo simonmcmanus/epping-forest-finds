@@ -80,14 +80,22 @@ const shiftOf = (page) => page.locator(".map-layer").evaluate((el) => /translate
 // A mouse drag on the map: it starts on a town outline clear of pills, controls and the panel, and pulls toward the middle of the map,
 // where there is always room to pan (a drag away from the middle can be clamped at the edge of the forest).
 async function dragMapWithMouse(page) {
-  const plan = await page.evaluate(() => {
+  // Ready first: the host centred in the viewport (the scan reads on-screen points), the figures at rest, and the layer's transform unchanged
+  // across animation frames. A scan taken mid-zoom or off-screen finds no free outline, so wait for readiness rather than retrying blindly.
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await settled(page);
+  await expect.poll(() => page.locator(".map-layer").evaluate((el) => new Promise((resolve) => {
+    const t0 = el.style.transform;
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.style.transform === t0 && el.getAnimations().length === 0)));
+  })), { message: "the map layer has stopped moving" }).toBe(true);
+  const scan = () => page.evaluate(() => {
     const host = document.querySelector("[data-town-map]");
     const r = host.getBoundingClientRect();
     const panel = document.querySelector("[data-map-panel]").getBoundingClientRect();
     const right = Math.min(r.right, panel.left) - 100;
     const cx = (r.left + right) / 2, cy = (r.top + r.bottom) / 2;
     let best = null;
-    for (let y = r.top + 60; y < r.bottom - 60; y += 12) {
+    for (let y = Math.max(r.top, 0) + 60; y < Math.min(r.bottom, innerHeight) - 60; y += 12) {
       for (let x = r.left + 60; x < right; x += 12) {
         const el = document.elementFromPoint(x, y);
         if (!el || !el.matches("path.town-map-area") || el.closest(".map-pill, button, [data-map-panel]")) continue;
@@ -99,7 +107,9 @@ async function dragMapWithMouse(page) {
     const dx = Math.sign(cx - best.x) * 60, dy = Math.sign(cy - best.y) * 40;
     return { x: best.x, y: best.y, dx, dy };
   });
-  expect(plan).not.toBeNull();
+  let plan = null;
+  await expect.poll(async () => (plan = await scan()) !== null,
+    { message: "a free town-area point (outline not under a pill, control or the panel, inside the visible map) to start the drag from" }).toBe(true);
   const { x, y, dx, dy } = plan;
   await page.mouse.move(x, y);
   await page.mouse.down();
