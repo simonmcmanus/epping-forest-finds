@@ -21,7 +21,7 @@ test("cleanTitle decodes entities, collapses whitespace and title-cases shouting
 });
 
 test("cleanTitle rejects empty and bot or error page titles", () => {
-  for (const bad of ["", "   ", "Just a moment...", "Access Denied", "404 Not Found", "Page not found", "Error", null, 5]) {
+  for (const bad of ["", "   ", "Just a moment...", "Access Denied", "404 Not Found", "Page not found", "Error", "Verifying Device", null, 5]) {
     assert.equal(cleanTitle(bad), null, String(bad));
   }
 });

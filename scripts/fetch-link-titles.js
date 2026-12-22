@@ -14,7 +14,7 @@ const DATA_FILE = path.join(__dirname, "..", "data", "epping_forest_folklore_loc
 const USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const TIMEOUT_MS = 15000;
 const CONCURRENCY = 4;
-const BAD_TITLE = /^(just a moment|access denied|attention required|403|404|page not found|not found|error)/i;
+const BAD_TITLE = /^(just a moment|verifying device|access denied|attention required|403|404|page not found|not found|error)/i;
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", hellip: "…", pound: "£", copy: "©", eacute: "é", egrave: "è", uuml: "ü", ouml: "ö", auml: "ä", middot: "·", bull: "•" };
 
 function decodeEntities(text) {
