@@ -341,7 +341,11 @@ test.describe("Collection snapshots", () => {
         const card = page.locator("#communityContributions:not(.is-loading)");
         await expect(card.getByText("You've walked 1 week in the Forest")).toBeVisible();
         // Earned collections still show as chips; their picture is the last thing to arrive.
-        if (fill === "complete") await expect(card.getByRole("button", { name: /Loughton plaque hunter/ })).toBeVisible();
+        if (fill === "complete") {
+          await expect(card.getByRole("button", { name: /Loughton plaque hunter/ })).toBeVisible();
+          await expect(card.getByRole("button", { name: /Epping plaque hunter/ })).toBeVisible();
+        }
+        await expect.poll(() => page.locator("#communityContributions img").evaluateAll((imgs) => imgs.every((el) => /** @type {HTMLImageElement} */ (el).complete && /** @type {HTMLImageElement} */ (el).naturalWidth > 0))).toBe(true);
         if (theme === "dark") await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
         await waitForUiToSettle(page);
         await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-plaque-progress-${fill}${theme === "dark" ? "-dark" : ""}.png`);
