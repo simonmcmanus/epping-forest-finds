@@ -165,4 +165,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember };
+module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, revokedAtOf };

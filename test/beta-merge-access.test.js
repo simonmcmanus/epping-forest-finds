@@ -1,0 +1,105 @@
+/**
+ * Merging two sign-ins must not take beta access away (lib/community-account.js mergeAccounts, lib/beta-access.js).
+ */
+
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const beta = require("../netlify/functions/lib/beta-access.js");
+const account = require("../netlify/functions/lib/community-account.js");
+
+function memoryStore() {
+  const data = new Map();
+  return {
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async getStrict(key) { return this.get(key); },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async delete(key) { data.delete(key); },
+    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+  };
+}
+
+const FIRST = { sub: "auth0|first" };   // the signed-in account the merge starts from (survivor)
+const SECOND = { sub: "google|second" }; // the login merged in
+const keyOf = (s) => account.accountKey(s.sub);
+const merge = (store) => account.mergeAccounts(store, keyOf(SECOND), keyOf(FIRST));
+const statusOf = async (store, code) => (await beta.listCodes(store)).find((c) => c.code === code).status;
+
+async function redeemed(store, session) {
+  const { code } = await beta.createCode(store, "Sam");
+  assert.deepEqual(await beta.redeem(store, session, code), { ok: true });
+  return code;
+}
+
+test("a merged-in login that redeemed the beta code still gives the survivor beta access", async () => {
+  const store = memoryStore();
+  const code = await redeemed(store, SECOND);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  assert.equal(await beta.betaMember(store, SECOND), true);
+  assert.equal(await statusOf(store, code), "claimed");
+});
+
+test("revoking the code after a merge removes the access it granted", async () => {
+  const store = memoryStore();
+  const code = await redeemed(store, SECOND);
+  await merge(store);
+  await beta.revokeCode(store, code);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+  assert.equal(await statusOf(store, code), "revoked");
+});
+
+test("a survivor that already has beta keeps it, and revoking either code removes only its own access", async () => {
+  const store = memoryStore();
+  const mine = await redeemed(store, FIRST);
+  const theirs = await redeemed(store, SECOND);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  await beta.revokeCode(store, theirs);
+  assert.equal(await beta.betaMember(store, FIRST), true, "the dropped code's revoke leaves the survivor's own grant");
+  await beta.revokeCode(store, mine);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+});
+
+test("a revoked code's access is not carried over by a merge", async () => {
+  const store = memoryStore();
+  const code = await redeemed(store, SECOND);
+  await beta.revokeCode(store, code);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+  assert.equal(await statusOf(store, code), "revoked");
+});
+
+test("a merge retried after the alias was written still moves the beta access", async () => {
+  const store = memoryStore();
+  await redeemed(store, SECOND);
+  // The first attempt got as far as the alias, then failed before the grant moved.
+  await store.put(`accountalias/${keyOf(SECOND)}`, { to: keyOf(FIRST), at: 1 });
+  assert.equal(await beta.betaMember(store, FIRST), false);
+  const result = await merge(store);
+  assert.equal(result.ok, true);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+});
+
+test("a merge retried after the grant was copied but before the old record went completes the move", async () => {
+  const store = memoryStore();
+  const code = await redeemed(store, SECOND);
+  const old = await store.get(`beta-user/${keyOf(SECOND)}`);
+  await store.put(`beta-user/${keyOf(FIRST)}`, old);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  await beta.revokeCode(store, code);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+});
+
+test("merging twice changes nothing the second time", async () => {
+  const store = memoryStore();
+  await redeemed(store, SECOND);
+  await merge(store);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+});
