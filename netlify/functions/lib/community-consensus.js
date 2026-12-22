@@ -421,6 +421,11 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     if (!prev || (r.ts || 0) < (prev.ts || 0) || ((r.ts || 0) === (prev.ts || 0) && String(r.id).localeCompare(String(prev.id)) < 0)) firstVerifies.set(key, r);
   }
   const ensure = (id) => (scores[id] ||= { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 });
+  // Every coin is also listed as a paid item (the device credited, a key naming what it was paid for, its points).
+  // The rebuild keeps those in an add-only ledger (community-computed.js), so a coin earned stays earned even when
+  // later reports or a new register would no longer pay it on a recount.
+  const paidItems = [];
+  const pay = (deviceId, key, points) => { ensure(deviceId).points += points; paidItems.push({ deviceId, key, points }); };
   for (const [target, list] of byTarget) {
     const near = list.filter(counts);
     // The first counted verify of a tree earns POINTS.firstCheck on top, once per tree, to whoever made the earliest
@@ -430,7 +435,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     const firstVerify = firstVerifies.get(target);
     if (firstVerify && !list.some((r) => r.id === firstVerify.id)) {
       // Their newest report differs (a repeat or a flip), so the loop below would not meet the first one: pay here.
-      ensure(firstVerify.deviceId).points += POINTS.firstCheck;
+      pay(firstVerify.deviceId, `firstCheck|${target}`, POINTS.firstCheck);
       // The coin shows on that device's newest report for the tree, the row it has there.
       const theirs = valid.filter((o) => o.deviceId === firstVerify.deviceId && !isMovedConfirm(o) && targetOf(o) === target);
       theirs.sort((a, b) => (b.ts || 0) - (a.ts || 0) || String(b.id).localeCompare(String(a.id)));
@@ -446,25 +451,25 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       const cls = statusClass(r.kind, r.status);
       if (cls === "confirm") {
         score.verified += 1;
-        score.points += adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify;
-        if (firstVerify && firstVerify.id === r.id) { score.points += POINTS.firstCheck; firstCheckPaid.add(r.id); }
+        pay(r.deviceId, `verify|${target}`, adventureReports.has(r.id) ? POINTS.adventure : POINTS.verify);
+        if (firstVerify && firstVerify.id === r.id) { pay(r.deviceId, `firstCheck|${target}`, POINTS.firstCheck); firstCheckPaid.add(r.id); }
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId) && statusClass(o.kind, o.status) === "confirm")) {
           score.confirmed += 1;
-          score.points += POINTS.verifyConfirmed;
+          pay(r.deviceId, `confirmed|${target}`, POINTS.verifyConfirmed);
           confirmationPaid.add(r.id);
         }
       } else if (cls === "new") {
-        score.points += POINTS.newTree;
+        pay(r.deviceId, `newTree|${target}`, POINTS.newTree);
         if (near.some((o) => voterOf(o.deviceId) !== voterOf(r.deviceId))) {
           score.confirmed += 1;
-          score.points += POINTS.newTreeSecondFinder;
+          pay(r.deviceId, `newSecond|${target}`, POINTS.newTreeSecondFinder);
           confirmationPaid.add(r.id);
         }
       } else if (cls === "question") {
         const res = resolved.get(target);
         if (res && res.s === "questioned" && res.st === r.status && (r.status !== "MOVED" || movedAgreed.has(r.id))) {
           score.confirmed += 1;
-          score.points += POINTS.correction;
+          pay(r.deviceId, `correction|${target}`, POINTS.correction);
         }
       }
     }
@@ -475,29 +480,40 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     const score = ensure(r.deviceId);
     score.reports += 1;
     if (movedConfirmed.has(r.id)) score.confirmed += 1;
-    if (movedConfirmPaid.has(r.id)) score.points += POINTS.movedConfirm;
+    if (movedConfirmPaid.has(r.id)) pay(r.deviceId, `movedConfirm|${r.target}`, POINTS.movedConfirm);
   }
   const rewards = { register: 0, fix: 0, placeConfirmed: 0 };
+  const rewarded = new Set(); // one reward per person per reason: linked devices of one account share it
   for (const item of validations) {
     const points = REWARD_POINTS[item.kind];
     if (!points || !item.deviceId) continue;
-    const score = ensure(item.deviceId);
-    score.points += points;
-    rewards[item.kind] += 1;
+    const target = item.kind === "register" ? registerTargetOf(item) : null;
     if (item.kind === "register") {
-      score.validated += 1;
-      const entry = overlay[item.target];
-      if (entry && (entry.s === "new" || entry.s === "new-confirmed" || entry.st === item.status)) delete overlay[item.target];
-    } else {
-      score.fixed += 1;
+      const entry = overlay[target];
+      if (entry && (entry.s === "new" || entry.s === "new-confirmed" || entry.st === item.status)) delete overlay[target];
     }
+    const key = item.kind === "register" ? `register|${target}|${item.status}` : `${item.kind}|${item.issue}`;
+    const who = `${voterOf(item.deviceId)}|${key}`;
+    if (rewarded.has(who)) continue;
+    rewarded.add(who);
+    const score = ensure(item.deviceId);
+    pay(item.deviceId, key, points);
+    rewards[item.kind] += 1;
+    if (item.kind === "register") score.validated += 1; else score.fixed += 1;
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved };
+  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved, paidItems };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.
 // The key a report is filed under in the overlay, the conflict list and the register validations. A new
 // tree has no `target` of its own (it is stored with target undefined), so it is keyed by its tag.
+// The key a register reward is filed under. A new tree is one thing whatever `target` the report carried, so a
+// reward for it is keyed by its tag alone (older stored rewards without a tag keep the target they were saved with).
+function registerTargetOf(item) {
+  const tag = item.status === "NEW_TREE" ? normalizeTag(item.tag) : "";
+  return tag ? `new:tree:tag:${tag}` : item.target;
+}
+
 function canonicalTarget(report) {
   if (statusClass(report.kind, report.status) === "new" && Number.isFinite(report.lat) && Number.isFinite(report.lon)) return newKey(report);
   return report.target;
@@ -569,4 +585,4 @@ function communityAdminStats(reports, state, now = Date.now()) {
   };
 }
 
-module.exports = { isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
+module.exports = { registerTargetOf, isPlaceTarget, canonicalTarget, isNear, isAdventureEligibleReport, REWARD_POINTS, normalizeTag, reportOutcome, communityAdminStats, STATUSES, NEAR_METRES, statusClass, validateReport, computeCommunityState, distanceMetres };
