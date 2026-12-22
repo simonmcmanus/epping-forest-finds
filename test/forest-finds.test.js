@@ -28834,6 +28834,20 @@ test("the Walks tab's panel lists walks only: the category filters draw on the m
   assert.ok(app.getActivePointFilterKeys().includes("trees"), "the tree filter still applies to the map");
 });
 
+test("the Walks page never shows 'No nearby places found' while its walks filter is out of step with the page", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.6, 0.05);
+  app.state.walksPage = true;
+  // Back from a walk can draw the page while the filters still read Everything (the Walks chip not yet back on).
+  app.setOverviewFilters(app.everythingFilterKeys(), { persist: false, render: false });
+  const html = app.overviewNearestListHtml();
+  assert.doesNotMatch(html, /No nearby/, "the Walks page does not show the empty places state");
+  assert.ok(html.includes("nearby-walks"), "the Walks page lists the walks");
+});
+
 test("a walk's page shows no 'No location selected' line when no filter is picked", () => {
   const app = loadAppForTests();
   resetData(app);
