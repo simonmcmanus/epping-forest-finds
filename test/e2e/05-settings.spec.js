@@ -1029,7 +1029,9 @@ test.describe("?nuke URL parameter", () => {
     await page.goto("/nearby?nuke=all");
     const notice = page.locator("#refreshNotice");
     await expect(notice).toBeVisible();
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+    // A second ahead, so the round trip to pauseAt cannot leave the target in the past.
+    const pauseTime = await page.evaluate(() => Date.now() + 1000);
+    await page.clock.pauseAt(pauseTime);
     await expect(notice).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(notice).toBeHidden();
@@ -1044,8 +1046,9 @@ test.describe("?nuke URL parameter", () => {
     await expect(notice).toBeVisible();
     await waitForUiToSettle(page);
     // Freeze the clock so the few-second auto dismiss cannot fire mid-capture.
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 50);
+    // A second ahead, so the round trip to pauseAt cannot leave the target in the past.
+    const pauseTime = await page.evaluate(() => Date.now() + 1000);
+    await page.clock.pauseAt(pauseTime);
     await expect(notice).toBeVisible();
     await expect(page).toHaveScreenshot("app-not-updated-notice.png", { fullPage: false });
   });

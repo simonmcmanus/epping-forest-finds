@@ -1945,7 +1945,8 @@
         "js/categories.js",
         "js/inspector.js",
         "js/map-search.js",
-        "js/renderer.js"
+        "js/renderer.js",
+        "js/walks.js"
       ]
     },
     {
@@ -1961,7 +1962,8 @@
       "height": 256,
       "usedIn": [
         "index.html",
-        "js/categories.js"
+        "js/categories.js",
+        "js/router.js"
       ]
     },
     {
@@ -5147,7 +5149,10 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/inspector.js"
+        "js/categories.js",
+        "js/inspector.js",
+        "js/nav.js",
+        "js/walks.js"
       ]
     },
     {
@@ -5161,9 +5166,7 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": [
-        "js/inspector.js"
-      ]
+      "usedIn": []
     },
     {
       "id": "data/icons/walking.png",
@@ -5177,7 +5180,6 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/app.js",
         "js/inspector.js"
       ]
     },
@@ -5192,9 +5194,7 @@
       ],
       "width": 256,
       "height": 256,
-      "usedIn": [
-        "js/towns.js"
-      ]
+      "usedIn": []
     },
     {
       "id": "data/icons/walks-waymarked.png",
@@ -5209,7 +5209,8 @@
       "height": 256,
       "usedIn": [
         "js/app.js",
-        "js/categories.js"
+        "js/categories.js",
+        "js/towns.js"
       ]
     },
     {
