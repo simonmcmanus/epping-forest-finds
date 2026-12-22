@@ -465,6 +465,7 @@ const state = {
   compassArrowAngle: null,
   compassLastEventAt: null,
   orientationLastEventAt: null,
+  orientationReadingAt: 0, // when the sensor last gave a real pitch (a null-valued event does not count); motionDataArrives waits on it
   // Canvas resolution while the camera moves -- see syncCanvasMotionResolution().
   canvasMotion: { sig: null, lastMotionAt: -Infinity, capped: false, scale: 1, stillTimer: null },
   canvasLogicalWidth: 0,
@@ -830,6 +831,9 @@ function nukeIfRequested() {
 
 async function boot() {
   if (nukeIfRequested()) return;
+  // app.html ships its placeholder hidden: without this script nothing on the map is shown, so it must not say so.
+  const shellPlaceholder = document.querySelector("#inspectorBody > p.empty[hidden]");
+  if (shellPlaceholder) shellPlaceholder.hidden = false;
   state.tiltTuning = tiltTuningFromSearch(window.location.search);
   floatConsentPrompts();
 
@@ -4375,28 +4379,53 @@ function landingPageCategoryLabel() {
   return group ? group.label : null;
 }
 
-const DOCUMENT_TITLE_SITE_NAME = "Epping Forest Finds";
+// The title app.html itself carries. Any other title at load belongs to a generated page, which names that page's screen
+// better than the app can (namesakes are told apart at build time).
+const APP_SHELL_TITLE = "Nearby | Epping Forest Finds";
+const SERVED_PAGE = { path: window.location.pathname, title: typeof document !== "undefined" ? document.title : "" };
 
-// The static SEO pages have their own richer titles in the generated HTML. Once the shared app
-// shell boots, the browser title follows the screen the reader is actually looking at, including
-// SPA transitions where no document navigation occurs. Keep this in app.js rather than deriving
-// it from the visible heading: the heading is deliberately shorter for selected locations and
-// category landings have a meaningful URL label even while their list is still server-rendered.
+// The served title, while the screen is still the one the page was served for: the place whose own page this is, or a
+// landing page with nothing opened over it. Null otherwise.
+function servedPageTitle() {
+  const { path, title } = SERVED_PAGE;
+  if (!title || title === APP_SHELL_TITLE || window.location.pathname !== path) return null;
+  const selected = state.selected;
+  if (selected) return selected.type === "landmark" && placePagePath(selected.item) === path ? title : null;
+  return state.searchScreenOpen || state.filterScreenOpen ? null : title;
+}
+
+// A place or map item opened inside the app, by the generators' title rule (pageTitle, js/shared.js).
+function selectedPlaceTitle(type, item, name) {
+  if (type === "landmark" && item.plaqueSlug) {
+    const subject = String(name).replace(/^blue plaque:\s*/i, "");
+    return pageTitle(`${subject} ${subject === name ? "plaque" : "blue plaque"}`, subject);
+  }
+  const singular = type === "landmark" && item.findSlug ? PLACE_SINGULAR_LABELS[placeLabelFilterKey(item)] : null;
+  return singular ? pageTitle(`${name} – ${singular}`, name) : pageTitle(name);
+}
+
+// The static SEO pages have their own richer titles in the generated HTML, kept while their screen is shown. Otherwise
+// the browser title follows the screen the reader is actually looking at, including SPA transitions where no document
+// navigation occurs. Keep this in app.js rather than deriving it from the visible heading: the heading is deliberately
+// shorter for selected locations and category landings have a meaningful URL label.
 function updateDocumentTitle() {
   let title;
   const selected = state.selected;
+  const served = servedPageTitle();
 
-  if (selected) {
+  if (served) {
+    title = served;
+  } else if (selected) {
     const item = selected.item || {};
     if (selected.type === "settings") {
-      title = "Settings";
+      title = pageTitle("Settings");
     } else if (selected.type === "community") {
-      title = "Community";
+      title = pageTitle("Community");
     } else if (selected.type === "report") {
-      title = "Feedback";
+      title = pageTitle("Feedback");
     } else if (selected.type === "walk") {
       const walk = loadedWalkById(selected.walkId);
-      title = walk ? `${walk.title} walk in Epping Forest` : "Walk";
+      title = pageTitle(walk ? `${walk.title} walk` : "Walk");
     } else {
       const name = selected.type === "tree"
         ? treeDisplayName(item)
@@ -4407,24 +4436,23 @@ function updateDocumentTitle() {
             : selected.type === "environment"
               ? (item.properties?.name || "Map feature")
             : (item.name || item.ref || item.commonName || "Map location");
-      title = `${name} in Epping Forest`;
+      title = selectedPlaceTitle(selected.type, item, name);
     }
   } else if (state.filterScreenOpen && !mapSetupModalActive()) {
-    title = "Filters for Epping Forest Finds";
+    title = pageTitle("Filters for Epping Forest Finds");
   } else if (state.searchScreenOpen) {
-    title = "Search Epping Forest Finds";
+    title = pageTitle("Search Epping Forest Finds");
   } else if (townCategoryPending()) {
     // The town is not known yet: keep the title the page was served with rather than flash "Nearby Pubs in ...".
     return document.title;
   } else {
     const townScope = townCategoryScope();
     const categoryLabel = nearbyCategoryLabel();
-    title = townScope ? townCategoryTitleText(townScope) : categoryLabel ? `Nearby ${categoryLabel} in Epping Forest` : "Nearby";
+    title = pageTitle(townScope ? townCategoryTitleText(townScope) : categoryLabel ? `${categoryLabel} near Epping Forest` : "Nearby");
   }
 
-  const nextTitle = `${title} | ${DOCUMENT_TITLE_SITE_NAME}`;
-  if (typeof document !== "undefined" && document.title !== nextTitle) document.title = nextTitle;
-  return nextTitle;
+  if (typeof document !== "undefined" && document.title !== title) document.title = title;
+  return title;
 }
 
 // True when the active filter set should be listed in full even without a location fix. Only a view
@@ -7292,8 +7320,27 @@ async function startCompassNavigation({ fromGesture = Boolean(navigator.userActi
 // and there is nothing to ask the user.
 function compassPermissionCanBeRequested() {
   return Native.compassNeedsPrompt
+    && motionSensorsPlausible()
     && typeof DeviceOrientationEvent !== "undefined"
     && typeof DeviceOrientationEvent.requestPermission === "function";
+}
+
+// A device that can tilt has a touch screen. A desktop browser that exposes the iPhone-style motion ask
+// (requestPermission) has no sensor behind it, so 3D is never offered there: the tap could not do anything.
+function motionSensorsPlausible() {
+  return (navigator.maxTouchPoints || 0) > 0;
+}
+
+// Resolves true once the sensor delivers a pitch reading after `since`, false if none arrives in timeoutMs.
+// Permission "granted" alone does not prove 3D works: some browsers allow the ask yet never send data.
+function motionDataArrives(since, timeoutMs = 3000) {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const timer = setInterval(() => {
+      if (state.orientationReadingAt > since) { clearInterval(timer); resolve(true); }
+      else if (performance.now() - started >= timeoutMs) { clearInterval(timer); resolve(false); }
+    }, 100);
+  });
 }
 
 async function requestCompassPermissionIfNeeded({ fromGesture = false } = {}) {
@@ -7699,6 +7746,7 @@ function onDeviceOrientation(event) {
   state.orientationLastEventAt = performance.now();
   const rawBeta = event.beta;
   if (Number.isFinite(rawBeta)) {
+    state.orientationReadingAt = performance.now();
     const nextBeta = clamp(Math.abs(rawBeta), 0, 90);
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
     if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
