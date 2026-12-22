@@ -468,16 +468,24 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 
 - **Layout.** From 760px wide the map fills a stage and a fixed-size summary panel floats on it, top right (a quarter
   or so of the width, `min(23rem, 46%)`), as tall as the stage; its breakdown scrolls inside the panel. Narrower than
-  760px the page flows: the map, then the summary as a compact sheet under it (header, headline figure, a row of
+  760px the page flows: the map, then the summary as a compact sheet under it (headline figure, a row of
   highlight chips and an "All categories" disclosure). The panel never changes size between the forest, part of
   the forest and a town.
 - **Three states from one rule** (`decide` in `assets/home/town-map.js`, unit-tested in `test/home-town-map.test.js`).
-  *Whole forest* (most of the forest in view): the forest's own sign, "Epping Forest Finds", "Across the forest" and
-  the exact inventory figures. *A town* (the visitor chose it, or one town fills and leads the view): its badge, name
-  and tagline, "In <Town>" and that town's exact `#townCounts` figures; a Back button (×) shows. *Part of the forest*
-  (anything between): the forest sign, "Part of the forest", "Towns in view: ...", "In view · about" and the counts
+  *Whole forest* (most of the forest in view): the forest's mark beside the total, "Across the forest" and
+  the exact inventory figures. *A town* (the visitor chose it, or one town fills and leads the view): its badge in place
+  of the mark, "In <Town>" and that town's exact `#townCounts` figures; a Back button (×) shows. *Part of the forest*
+  (anything between): the forest's mark, "In view · about" and the counts
   of the places inside the visible bounds from the place grid (the headline is rounded; every sub-category and group
   figure is the grid's own count, so sub-categories always add up to their group). Counts never exceed the forest's.
+- **No panel header.** The panel starts straight at the count card (no sign, title or tagline). It is a `role="region"`
+  whose `aria-label` names the state ("Places across the forest", "Places in view on the map", "<Town>: places on the
+  map"); the towns in view are announced in the polite live region, not shown.
+- **Type and steadiness.** The panel uses the app's type: its system sans stack for text and figures, Roboto Slab for
+  the headline, chip counts and pills, and the app's font smoothing. The stage is a flat colour (no dotted grid). Every
+  figure is `tabular-nums` with a reserved width (`ch`) and `nowrap`, and the highlight chips put the icon to the
+  left of the count and name (two columns from 760px, a scrolling pill row on phones), so tweening or changing counts
+  never moves a row, wraps a line or resizes the panel.
 - **The breakdown shows everything.** Every group (Nature, Food, Transport, History, Locations, Stories) with its icon,
   total and a disclosure listing every sub-category with its icon and count, plus the always-shown facilities row. On a
   wide screen the first group starts open; on a phone "All categories" (its name never changes; `aria-expanded` carries open or shut)
@@ -503,8 +511,8 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> places in the app"
   button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
-- **Controls.** Zoom in, zoom out and "Show the whole forest" buttons (44px, named; zoom out is disabled at the whole
-  forest, which cannot be lost). Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
+- **Controls.** One "Show the whole forest" button (44px, named; disabled at the whole forest, which cannot be lost);
+  there are no zoom buttons. Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
   Drag pans. On a wide screen a plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
 - **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
   stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves

@@ -16,16 +16,16 @@ const panel = (page) => page.locator("[data-map-panel]");
 const pill = (page, slug) => page.locator(`.map-pill[data-town="${slug}"]`);
 const pills = (page) => page.locator(".map-pill");
 const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
-const title = (page) => page.locator("[data-map-title]");
-const sub = (page) => page.locator("[data-map-sub]");
 const label = (page) => page.locator("[data-total-label]");
 const total = (page) => panel(page).locator(".inventory-total > strong");
 const chips = (page) => panel(page).locator(".map-chip");
 const cta = (page, key) => panel(page).locator(`a[data-cta="${key}"]`);
-const sign = (page) => panel(page).locator(".map-app-head img");
+const sign = (page) => panel(page).locator(".inventory-total > img");
 const list = (page) => section(page).locator("ul.town-browse");
-const zoomIn = (page) => page.getByRole("button", { name: "Zoom in" });
-const zoomOut = (page) => page.getByRole("button", { name: "Zoom out" });
+// There are no zoom buttons: the keyboard (+ and -) zooms the focused map.
+const zoomKey = async (page, key, times) => { await host(page).focus(); for (let i = 0; i < times; i++) await page.keyboard.press(key); await page.waitForTimeout(350); };
+const zoomIn = (page, times = 1) => zoomKey(page, "+", times);
+const zoomOut = (page, times = 1) => zoomKey(page, "-", times);
 const reset = (page) => page.getByRole("button", { name: "Show the whole forest" });
 const back = (page) => panel(page).locator("[data-map-back]");
 const bySlug = (slug) => TOWNS.find((town) => town.slug === slug);
@@ -139,17 +139,16 @@ async function pointInTown(page, slug) {
 
 async function expectTown(page, slug) {
   const town = bySlug(slug);
-  await expect(title(page)).toHaveText(town.name);
+  await expect(panel(page)).toHaveAttribute("aria-label", `${town.name}: places on the map`);
   await expect(label(page)).toHaveText(`In ${town.name}`);
-  await expect(sub(page)).toHaveText(town.tagline);
   await expect(sign(page)).toHaveAttribute("src", `assets/home/town-badges/${slug}-96.png`);
   await expect(pill(page, slug)).toHaveAttribute("aria-pressed", "true");
 }
 
 async function expectForest(page) {
-  await expect(title(page)).toHaveText("Epping Forest Finds");
+  await expect(panel(page)).toHaveAttribute("aria-label", "Places across the forest");
   await expect(label(page)).toHaveText("Across the forest");
-  await expect(sign(page)).toHaveAttribute("src", "assets/home/epping-forest-sign.png");
+  await expect(sign(page)).toHaveAttribute("src", "assets/home/map-icons/all-finds.png");
   await expect(back(page)).toBeHidden();
 }
 
@@ -171,7 +170,8 @@ test("the map is not downloaded until the visitor nears it", async ({ page }) =>
 test("the view starts on the whole forest: its sign, the forest's own figures exactly, six highlights, and no list of towns", async ({ page }) => {
   await openMap(page);
   await expectForest(page);
-  await expect(sub(page)).toHaveText("The whole forest and its nine towns");
+  await expect(panel(page).locator(".map-app-head")).toHaveCount(0);
+  await expect(section(page).locator("[data-map-panel] [data-map-title], [data-map-panel] [data-map-sub]")).toHaveCount(0);
   const inventory = buildInventory();
   await expect(total(page)).toHaveText(count(inventory.total));
   const f = await settled(page).then(() => expectConsistent(page, "forest"));
@@ -243,12 +243,9 @@ test("on a wide screen the last row of the breakdown, reached by keyboard, is fu
 test("zooming in changes the counts to what is in view, never above the forest's, and the label says so", async ({ page }) => {
   await openMap(page);
   const forest = await figures(page);
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
+  await zoomIn(page, 4); // four steps leave any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
-  await expect(title(page)).toHaveText("Part of the forest");
-  await expect(sub(page)).toContainText("Towns in view:");
+  await expect(panel(page)).toHaveAttribute("aria-label", "Places in view on the map");
   let previous = forest;
   const f = await expectConsistent(page, "in view");
   expect(f.total).toBeLessThan(forest.total);
@@ -257,8 +254,7 @@ test("zooming in changes the counts to what is in view, never above the forest's
   // Zooming further only ever shrinks the count.
   let last = f.total;
   for (let i = 0; i < 3; i++) {
-    if ((await zoomIn(page).getAttribute("aria-disabled")) === "true") break;
-    await zoomIn(page).click();
+    await zoomIn(page);
     await expect.poll(async () => (await figures(page)).total).toBeLessThanOrEqual(last);
     last = (await figures(page)).total;
     await expectConsistent(page, `zoom ${i}`);
@@ -271,9 +267,7 @@ test("zooming in changes the counts to what is in view, never above the forest's
 
 test("panning to another part of the view changes what is counted", async ({ page }) => {
   await openMap(page);
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
+  await zoomIn(page, 4); // four steps leave any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await settled(page);
   const here = await figures(page);
@@ -378,9 +372,7 @@ async function expectEveryCategoryLinks(page, slug) {
 test("every group, category, highlight and the facilities row is a link into the app, whole forest or one town", async ({ page }) => {
   await openMap(page);
   await expectEveryCategoryLinks(page, "");
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click();
+  await zoomIn(page, 4);
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await expectEveryCategoryLinks(page, "");
   await reset(page).click();
@@ -500,17 +492,16 @@ test("the keyboard operates the map: tab to a town and press Enter, arrows pan, 
 
 test("the map's buttons are 44px, named, and the whole forest cannot be lost", async ({ page }) => {
   await openMap(page);
-  for (const button of [zoomIn(page), zoomOut(page), reset(page)]) {
-    const box = await button.boundingBox();
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-  }
-  await expect(zoomOut(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("button", { name: /^Zoom (in|out)$/ })).toHaveCount(0);
+  const box = await reset(page).boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  await expect(reset(page)).toHaveAttribute("aria-disabled", "true");
   const home = await scaleOf(page);
-  await zoomOut(page).click({ force: true }); // disabled at the whole forest: nothing happens
+  await zoomOut(page); // already the whole forest: nothing happens
   expect(await scaleOf(page)).toBeCloseTo(home, 3);
-  await zoomIn(page).click();
-  await zoomIn(page).click();
+  await zoomIn(page);
+  await zoomIn(page);
   await host(page).focus();
   for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
   // Some town is still in view however far the visitor pans.
@@ -524,9 +515,7 @@ test("the panel is the same size and place whether the view is the forest, part 
   await openMap(page);
   const box = async () => panel(page).boundingBox();
   const forest = await box();
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
+  await zoomIn(page, 4); // four steps leave any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   const inView = await box();
   await reset(page).click();
@@ -548,9 +537,43 @@ test("nothing is announced until the visitor changes the view, then one polite s
   await expect(page.locator("[data-map-live]")).toHaveAttribute("aria-live", "polite");
   await pill(page, "loughton").click();
   await expect(page.locator("[data-map-live]")).toHaveText(/^Loughton selected\. 12,956 places\.$/);
-  await zoomOut(page).click().catch(() => {});
+  await zoomOut(page);
   await reset(page).click();
   await expect(page.locator("[data-map-live]")).toHaveText(/^Showing the whole forest, [\d,]+ places\.$/);
+});
+
+test("changing the view never changes the panel's height or wraps a line: figures keep their rows", async ({ page }) => {
+  await openMap(page);
+  if (isPhone()) await panel(page).locator("[data-map-more]").click();
+  await panel(page).locator("details.inventory-details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+  // Every row that carries a figure, with its height and the number of text lines it is laid out on.
+  const rows = () => panel(page).evaluate((root) => {
+    const lines = (node) => { const lh = parseFloat(getComputedStyle(node).lineHeight) || parseFloat(getComputedStyle(node).fontSize) * 1.2; return Math.round(node.getBoundingClientRect().height / lh); };
+    const sel = [".map-count", ".inventory-total", ".inventory-total strong", ".map-count-label", ".map-chip", ".map-chip strong", ".inventory-group h3 > a", ".inventory-group h3 > a > strong", ".inventory-group dl > div", ".inventory-group dd", ".inventory-always"];
+    const out = { panel: Math.round(root.getBoundingClientRect().height) };
+    for (const s of sel) out[s] = [...root.querySelectorAll(s)].filter((n) => n.getClientRects().length).map((n) => [Math.round(n.getBoundingClientRect().height), lines(n)].join("/"));
+    return out;
+  });
+  const forest = await rows();
+  for (const [selector, line] of Object.entries(forest)) if (selector.endsWith("strong") || selector.endsWith("dd")) for (const entry of line) expect(entry.split("/")[1], `${selector} is one line`).toBe("1");
+  await zoomIn(page, 4);
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  await settled(page);
+  const inView = await rows();
+  expect(inView.panel).toBe(forest.panel);
+  for (const selector of Object.keys(forest)) {
+    if (selector === "panel" || selector === ".map-chip" || selector === ".map-chip strong") continue;
+    expect(inView[selector], `${selector} keeps its height and line count in view`).toEqual(forest[selector]);
+  }
+  await reset(page).click();
+  await pill(page, "high-beach").click();
+  await expectTown(page, "high-beach");
+  await settled(page);
+  const town = await rows();
+  if (!isPhone()) expect(town.panel).toBe(forest.panel); // the phone sheet flows, and a town hides its empty categories
+  for (const selector of [".inventory-total", ".inventory-total strong", ".inventory-always", ".inventory-group h3 > a"]) expect(town[selector], selector).toEqual(forest[selector]);
+  // A chip is one row of the same height whichever categories fill it.
+  for (const state of [forest, inView, town]) expect(new Set(state[".map-chip"].map((h) => h.split("/")[0])).size).toBe(1);
 });
 
 test("the figures settle at the view's own counts, tweened briefly and instantly under reduced motion", async ({ page }) => {
@@ -602,7 +625,7 @@ test("the forest's woodland is drawn behind the towns, decorative and out of the
   expect(order[0]).toBe("map-forest");
   expect(await forest.evaluate((n) => getComputedStyle(n).pointerEvents)).toBe("none");
   const layerBefore = await page.locator(".map-layer").evaluate((n) => n.style.transform);
-  await zoomIn(page).click();
+  await zoomIn(page);
   await expect.poll(() => page.locator(".map-layer").evaluate((n) => n.style.transform)).not.toBe(layerBefore);
   await expect(areas(page)).toHaveCount(TOWNS.length);
 });
@@ -663,7 +686,7 @@ test("town data that never arrives gives up on the map after ten seconds, keepin
   await page.clock.runFor(10_000);
   await expect(host(page)).toHaveText(MAP_FAILED);
   await expect(list(page)).toBeVisible();
-  await expect(title(page)).toHaveText("Epping Forest Finds");
+  await expect(panel(page)).toHaveAttribute("aria-label", "Places across the forest");
 });
 
 test("on a wide screen the wheel scrolls the page and only Ctrl + wheel zooms the map, with a hint", async ({ page }) => {
@@ -695,9 +718,7 @@ test("on a wide screen the wheel scrolls the page and only Ctrl + wheel zooms th
 test("dragging the map with the mouse pans it once zoomed in, and the drag does not choose a town", async ({ page }) => {
   test.skip(isPhone(), "pointer");
   await openMap(page);
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
+  await zoomIn(page, 4); // four steps leave any one town behind, so the view is just part of the forest
   await settled(page);
   const before = await shiftOf(page);
   // The drag starts on a town's outline, so a drag that ends over the town would choose it if it were not swallowed.
@@ -739,9 +760,7 @@ async function phoneMap(page) {
   await openMap(page);
   await host(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
   // Zoomed in (the buttons work without switching gestures on), so there is somewhere for a drag to go.
-  await zoomIn(page).click();
-  await zoomIn(page).click();
-  await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
+  await zoomIn(page, 4); // four steps leave any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   return host(page).boundingBox();
@@ -901,8 +920,8 @@ for (const scheme of ["light", "dark"]) {
   test(`snapshot: homepage whats on the map, partly zoomed in view, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await openMap(page);
-    await zoomIn(page).click();
-    await zoomIn(page).click();
+    await zoomIn(page);
+    await zoomIn(page);
     await expect(label(page)).toHaveText("In view \u00b7 about");
     await settleMap(page);
     await readyToShoot(page);
@@ -1080,9 +1099,7 @@ test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () =>
 
     // A mouse on this same hybrid still drags the map without Explore.
     await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await zoomIn(page).click();
-    await zoomIn(page).click();
-    await zoomIn(page).click();
+    await zoomIn(page, 4);
     await settled(page);
     const before = await shiftOf(page);
     await dragMapWithMouse(page);

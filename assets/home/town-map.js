@@ -243,9 +243,6 @@
   var host = find("[data-town-map]");
   var panel = find("[data-map-panel]");
   var list = find("[data-town-list]");
-  var title = find("[data-map-title]");
-  var sub = find("[data-map-sub]");
-  var sign = find(".map-app-head img");
   var label = find("[data-total-label]");
   var chipList = find("[data-map-chips]");
   var more = find("[data-map-more]");
@@ -256,9 +253,11 @@
   var inventory = find(".map-inventory");
   var totalNode = find(".inventory-total > strong");
   var totalUnit = find(".inventory-total > span");
+  // The icon beside the total is the forest's own mark; in a town it becomes that town's badge.
+  var sign = find(".inventory-total > img");
   var townCounts = JSON.parse(countsBlock.textContent);
   var intoApp = { text: nearbyLink.textContent, href: nearbyLink.getAttribute("href") };
-  var forest = { title: title.textContent, sub: sub.textContent, sign: sign.getAttribute("src"), places: placesLink.textContent,
+  var forest = { sign: sign.getAttribute("src"), places: placesLink.textContent,
     label: label.textContent, unit: totalUnit.textContent };
   var quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   var phone = window.matchMedia("(max-width: 759px)");
@@ -413,7 +412,7 @@
     var town = info.mode === "town";
     var name = town ? map.towns.filter(function (t) { return t.slug === info.slug; })[0].name : "";
     var data = info.counts;
-    // Header: the sign, a town's badge, or "part of the forest".
+    // The icon beside the total: the forest's mark, or a town's badge.
     if (town) {
       var badge = items[info.slug].badge;
       if (sign.getAttribute("src") !== badge.src) { sign.setAttribute("srcset", badge.srcset); sign.setAttribute("src", badge.src); }
@@ -424,8 +423,7 @@
     panel.setAttribute("data-state", info.mode);
     var names = info.towns.map(function (t) { return t.name; });
     var inView = names.length ? "Towns in view: " + names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") : "No towns in view";
-    text(title, town ? name : info.mode === "view" ? "Part of the forest" : forest.title);
-    text(sub, town ? townCounts[info.slug].tagline : info.mode === "view" ? inView : forest.sub);
+    panel.setAttribute("aria-label", town ? name + ": places on the map" : info.mode === "view" ? "Places in view on the map" : "Places across the forest");
     text(label, town ? "In " + name : info.mode === "view" ? "In view \u00b7 about" : forest.label);
     back.hidden = !town;
     // Figures.
@@ -546,8 +544,6 @@
     });
     hideTip();
     var atMin = next.k <= limits.kmin * 1.002;
-    zoomButtons.in.setAttribute("aria-disabled", String(next.k >= limits.kmax * 0.998));
-    zoomButtons.out.setAttribute("aria-disabled", String(atMin));
     zoomButtons.home.setAttribute("aria-disabled", String(atMin && !pinned && mode === "forest"));
     queueEmit();
   }
@@ -749,7 +745,7 @@
     else apply(clamp(view));
   }
 
-  /* ----- controls: zoom buttons, and on phones Explore / Done ----- */
+  /* ----- controls: the recentre button, and on phones Explore / Done ----- */
 
   function button(className, labelText, html, onClick) {
     var b = document.createElement("button");
@@ -766,12 +762,10 @@
     var group = document.createElement("div");
     group.className = "map-ctl";
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Map zoom");
+    group.setAttribute("aria-label", "Map view");
     var icon = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
-    zoomButtons.in = button("map-ctl-btn", "Zoom in", icon("M12 5v14M5 12h14"), function () { zoomBy(1.7); });
-    zoomButtons.out = button("map-ctl-btn", "Zoom out", icon("M5 12h14"), function () { zoomBy(1 / 1.7); });
     zoomButtons.home = button("map-ctl-btn", "Show the whole forest", icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"), function () { goHome(); });
-    group.append(zoomButtons.in, zoomButtons.out, zoomButtons.home);
+    group.append(zoomButtons.home);
     host.appendChild(group);
 
     var explore = document.createElement("button");
