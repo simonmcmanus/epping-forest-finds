@@ -5744,6 +5744,26 @@ test("a town category measures from the town centre until the reader has a real 
   });
 });
 
+test("a town's map with no location fix pins only that town's places, and does not reuse another town's pins", () => {
+  withTownCategory(app, () => {
+    const savedEphemeral = app.state.overviewFiltersEphemeral;
+    try {
+      app.state.userLocation = null;
+      app.state.overviewFiltersEphemeral = true;
+      app.refreshAddress();
+      const names = () => Array.from(app.buildFullNearbyIconLookup().landmark).map((place) => place.name).sort();
+      assert.deepEqual(names(), ["Far Pub", "Near Pub"], "Loughton's pubs only, none from Epping or elsewhere");
+      app.windowStub.location.pathname = "/places/epping/pubs/";
+      app.refreshAddress();
+      assert.deepEqual(names(), ["Epping Pub"], "another town does not reuse Loughton's pins");
+    } finally {
+      app.state.overviewFiltersEphemeral = savedEphemeral;
+      app.windowStub.location.pathname = "/";
+      app.refreshAddress(); // the address is cached, so leave it unscoped for the next test
+    }
+  });
+});
+
 test("walkingRadiusOff keeps the radius on an ordinary Nearby path off a town path", () => {
   withTownCategory(app, () => {
     app.windowStub.location.pathname = "/nearby/pubs/";
@@ -11833,14 +11853,17 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
   });
 });
 
+test("a wheel with no location fix still resizes the Nearby ring", () => {
+  setUpWheelNearby(app);
+  app.state.userLocation = null;
+  assert.equal(app.zoomInputResizesNearbyRadius(), true, "the ring sits on the Nearby centre, so the radius still resizes");
+});
+
 test("a wheel over a real selection is left to zoom the map", () => {
   setUpWheelNearby(app);
   app.state.selected = { type: "tree", item: app.state.trees[0] };
   assert.equal(app.zoomInputResizesNearbyRadius(), false, "a selection replaces the ring view entirely");
   app.state.selected = null;
-
-  app.state.userLocation = null;
-  assert.equal(app.zoomInputResizesNearbyRadius(), false, "and with no location there is no ring to resize");
 });
 
 test("Safari's own trackpad pinch events resize the radius too", () => {
@@ -13839,6 +13862,21 @@ test("a connector through a building is blocked, one beside it is not, and a pin
       "a thin building cannot be crossed because both ends are near its walls");
     assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - shedLon), routingWorldPoint(51.6500, 0.0000)), false,
       "walking away from the shed is still free");
+  } finally {
+    app.state.buildingFeatures = [];
+  }
+});
+
+test("a walker 1.5m outside a long house is not routed through it to the far side", () => {
+  app.state.buildingFeatures = [buildingFeatureAround(51.6500, 0.0010, 10)];
+  try {
+    const dLon = 10 / 111320 / Math.cos(51.65 * Math.PI / 180);
+    const walker = routingWorldPoint(51.6500, 0.0010 - dLon - 1.5 / 69000); // 1.5m west of the west wall
+    assert.equal(app.routeConnectorBlocked(walker, routingWorldPoint(51.6500, 0.0030)), true,
+      "a connector to the far side of the house is a walk through it, even from just outside a wall");
+    assert.equal(app.routeConnectorBlocked(routingWorldPoint(51.6500, 0.0010 - dLon - 0.1 / 69000), routingWorldPoint(51.6500, 0.0030)), false,
+      "a pin 0.1m outside its own wall still reaches a path on the far side");
+    assert.equal(app.routeConnectorBlocked(walker, routingWorldPoint(51.6500, 0.0000)), false, "walking away from the house is free");
   } finally {
     app.state.buildingFeatures = [];
   }

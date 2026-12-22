@@ -3099,6 +3099,8 @@ function drawWalkingRadius(ctx) {
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
   const { center, radiusPx, tilted, dpr } = geometry;
+  // The live radius label follows the ring from the same geometry, in the same frame (js/nav.js placeRadiusGestureLabel).
+  if (typeof placeRadiusGestureLabel === "function") placeRadiusGestureLabel(center, radiusPx);
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
@@ -3167,12 +3169,10 @@ const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 
 // True when the straight walk from world point `a` to world point `b` would pass through a building.
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
-// a connector through a house is not a walk anyone can take. A building that holds one of the ends
-// is never held against the connector: a plaque pin sits on (or in) its own house and has to leave it
-// somewhere. An end within ROUTE_OWN_BUILDING_METRES (2m) of a wall counts the same, because a pin on an
-// outline can land just outside its own house, but only when just one end is that close: with both ends
-// within 2m of the same building's walls (a 1m shed with an end 2m outside each wall) the connector is a
-// walk through it, so it stays blocked. Buildings that have not loaded yet block nothing.
+// a connector through a house is not a walk anyone can take. The rule (own-building exemption for a pin on or
+// within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
+// in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
+// loaded yet block nothing.
 function routeConnectorBlocked(a, b) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
@@ -3181,68 +3181,13 @@ function routeConnectorBlocked(a, b) {
     minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y),
   };
   // World x is degrees of longitude, so a metre is 1 / (111320 * cos(latitude)) of it.
-  const tolerance = ROUTE_OWN_BUILDING_METRES / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
-  const inner = {
-    a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
-    b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
-  };
+  const metresToWorld = 1 / (111320 * Math.cos(unprojectPoint(a).latitude * Math.PI / 180));
+  const rings = [];
   for (const feature of environmentFeaturesInView(buildings, view)) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
-    for (const polygon of geometry.polygons) {
-      const ring = polygon[0];
-      if (!ring || ring.length < 6) continue;
-      if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
-      // A pin is often a building's centroid or a point on its outline, so it can sit a few centimetres
-      // outside its own house; every way out then starts by crossing that house. An end this close to a wall
-      // belongs to the building, the same as one inside it, unless both ends are, which is a walk across it.
-      if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
-      // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not
-      // read as touching that wall.
-      if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
-    }
+    for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
-  return false;
-}
-
-const ROUTE_OWN_BUILDING_METRES = 2;
-
-function routePointNearRing(ring, p, tolerance) {
-  const limitSq = tolerance * tolerance;
-  const n = ring.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
-    const ax = ring[j * 2], ay = ring[j * 2 + 1], dx = ring[i * 2] - ax, dy = ring[i * 2 + 1] - ay;
-    const lenSq = dx * dx + dy * dy;
-    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
-    const ex = p.x - ax - dx * t, ey = p.y - ay - dy * t;
-    if (ex * ex + ey * ey <= limitSq) return true;
-  }
-  return false;
-}
-
-function routePointInRing(ring, p) {
-  let inside = false;
-  const n = ring.length / 2;
-  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
-    const xi = ring[i * 2], yi = ring[i * 2 + 1], xj = ring[j * 2], yj = ring[j * 2 + 1];
-    if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-function routeSegmentCrossesRing(ring, a, b) {
-  const n = ring.length / 2;
-  const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
-  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
-    const cx = ring[j * 2], cy = ring[j * 2 + 1], dx = ring[i * 2], dy = ring[i * 2 + 1];
-    const o1 = orient(a.x, a.y, b.x, b.y, cx, cy);
-    const o2 = orient(a.x, a.y, b.x, b.y, dx, dy);
-    const o3 = orient(cx, cy, dx, dy, a.x, a.y);
-    const o4 = orient(cx, cy, dx, dy, b.x, b.y);
-    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) {
-      return true;
-    }
-  }
-  return false;
+  return connectorBlockedByRings(rings, a, b, metresToWorld);
 }
 
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
@@ -6783,6 +6728,12 @@ function nearbyScanOrigin() {
   return typeof stableNearbyOrigin === "function" && !panReachActive() ? stableNearbyOrigin() : nearbyOrigin();
 }
 
+// The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
+function townKeyForLookup() {
+  const scope = typeof townCategoryScope === "function" ? townCategoryScope() : null;
+  return scope ? scope.town.slug : "";
+}
+
 function nearbyIconLookupCacheKey(reachesPastRing) {
   // The scan itself runs from the stable origin (a few metres of GPS wobble or glide changes nothing in it), so that is
   // what keys it: a glide frame then reuses the lookup, and the grouping built on it, instead of rebuilding both. A
@@ -6794,10 +6745,9 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
     // buildFullNearbyIconLookup's fallback below still shows every match for the active
     // filter(s), so the key must still tell different filter sets apart rather than every
     // no-location state colliding on one constant "none".
-    return `none|${state.overviewFilters.join(",")}`;
+    return `none|${state.overviewFilters.join(",")}|${townKeyForLookup()}`;
   }
-  // The town being framed decides the scoped source, so two town views with the same filters must not share a lookup.
-  const townKey = typeof townCategoryScope === "function" && townCategoryScope() ? townCategoryScope().town.slug : "";
+  const townKey = townKeyForLookup();
   // The radius is part of the key on every screen now, Filters/Settings/Report included: their
   // highlighted set is the in-radius one, so a ring resized from any of them has to invalidate
   // this. The old filter-screen key named neither the radius nor the active filters, which is
@@ -7035,8 +6985,10 @@ function buildFullNearbyIconLookup() {
   // showed none of them. Gated the same way that fallback is -- see
   // activeFiltersShowFullListWithoutLocation's comment (js/app.js).
   const reach = panReachActive() ? state.panReach : null;
+  // On a town's map the full list is that town's places, as on the with-location path (townScopeEntries).
+  const noLocationTown = !state.userLocation && activeFiltersShowFullListWithoutLocation() ? townCategoryScope() : null;
   const sourceEntries = (!state.userLocation && activeFiltersShowFullListWithoutLocation())
-    ? allEntriesForActiveFilters()
+    ? (noLocationTown ? townScopeEntries(noLocationTown, noLocationTown.town.centre.lat, noLocationTown.town.centre.lon) : allEntriesForActiveFilters())
     : reach
       ? panReachScanEntries(reach)
       : overviewItemsForActiveFilter();

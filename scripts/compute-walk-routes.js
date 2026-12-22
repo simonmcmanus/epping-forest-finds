@@ -68,9 +68,9 @@ function segmentCrossesRing(ring, a, b) {
 const BUILDING_CELL = 5e-5;
 
 /**
- * connectorBlocked(a, b) for js/routing.js findRoutePoints, the same rule as js/renderer.js routeConnectorBlocked:
- * the straight connector a-b is blocked when it crosses a building, except a building that holds one of its ends
- * (a stop inside its own house has to leave it). `geojson` is the buildings FeatureCollection; the buildings are
+ * connectorBlocked(a, b) for js/routing.js findRoutePoints. It is the app's own rule: js/renderer.js routeConnectorBlocked
+ * calls the same connectorBlockedByRings (js/routing.js), so a stop on or just outside its own house (within
+ * ROUTE_OWN_BUILDING_METRES of a wall) leaves it exactly as in the app, and stored routes cannot drift from it. `geojson` is the buildings FeatureCollection; the buildings are
  * bbox-indexed on a grid so a lookup touches only the buildings near the connector.
  */
 function makeConnectorBlocked(geojson) {
@@ -81,12 +81,12 @@ function makeConnectorBlocked(geojson) {
     if (!geometry) continue;
     const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
     for (const polygon of polygons) {
-      const ring = polygon[0] && polygon[0].map((pair) => toWorld(pair));
-      if (!ring || ring.length < 3) continue;
+      const points = polygon[0] && polygon[0].map((pair) => toWorld(pair));
+      if (!points || points.length < 3) continue;
       const id = rings.length;
-      rings.push(ring);
-      const xs = ring.map((p) => p.x);
-      const ys = ring.map((p) => p.y);
+      rings.push(points.flatMap((p) => [p.x, p.y])); // the flat form connectorBlockedByRings (js/routing.js) takes
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
       for (let cx = Math.floor(Math.min(...xs) / BUILDING_CELL); cx <= Math.floor(Math.max(...xs) / BUILDING_CELL); cx += 1) {
         for (let cy = Math.floor(Math.min(...ys) / BUILDING_CELL); cy <= Math.floor(Math.max(...ys) / BUILDING_CELL); cy += 1) {
           const key = `${cx},${cy}`;
@@ -97,23 +97,20 @@ function makeConnectorBlocked(geojson) {
     }
   }
   return function connectorBlocked(a, b) {
-    const inner = {
-      a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
-      b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
-    };
+    const nearby = [];
     const seen = new Set();
     for (let cx = Math.floor(Math.min(a.x, b.x) / BUILDING_CELL); cx <= Math.floor(Math.max(a.x, b.x) / BUILDING_CELL); cx += 1) {
       for (let cy = Math.floor(Math.min(a.y, b.y) / BUILDING_CELL); cy <= Math.floor(Math.max(a.y, b.y) / BUILDING_CELL); cy += 1) {
         for (const id of grid.get(`${cx},${cy}`) || []) {
           if (seen.has(id)) continue;
           seen.add(id);
-          const ring = rings[id];
-          if (pointInRing(ring, a) || pointInRing(ring, b)) continue;
-          if (segmentCrossesRing(ring, inner.a, inner.b)) return true;
+          nearby.push(rings[id]);
         }
       }
     }
-    return false;
+    // World x is radians of longitude, so a metre is (pi / 180) / (111320 * cos(latitude)) of it.
+    const metresToWorld = (Math.PI / 180) / (111320 * Math.cos(fromWorld(a).latitude * Math.PI / 180));
+    return loadRouting().connectorBlockedByRings(nearby, a, b, metresToWorld);
   };
 }
 
@@ -123,7 +120,7 @@ function loadRouting() {
   if (!routing) {
     const context = vm.createContext({ console });
     vm.runInContext(fs.readFileSync(path.join(APP_ROOT, "js/routing.js"), "utf8"), context, { filename: "js/routing.js" });
-    routing = vm.runInContext("({ buildRoutingGraph, findRoutePoints })", context);
+    routing = vm.runInContext("({ buildRoutingGraph, findRoutePoints, connectorBlockedByRings })", context);
   }
   return routing;
 }

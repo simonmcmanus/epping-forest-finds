@@ -690,3 +690,84 @@ a.nearest-item {
 }
 .town-user-arrow[hidden] { display: none; }
 
+
+/* The live minutes beside the walking ring while a pinch, trackpad pinch or wheel resizes it, with a one-time hint on
+   the first resize (js/nav.js showRadiusGestureLabel). Over the map, never takes a touch. */
+.radius-gesture-label {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  white-space: nowrap;
+  text-align: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--tile-radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-weight: 700;
+  pointer-events: none;
+  transform: translateX(-50%);
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--ease-out);
+}
+
+.radius-gesture-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-1) * -1);
+  width: var(--space-2);
+  height: var(--space-2);
+  background: var(--panel);
+  border-right: 1px solid var(--edge-hairline);
+  border-bottom: 1px solid var(--edge-hairline);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.radius-gesture-label[hidden] {
+  display: none;
+}
+
+.radius-gesture-label.is-leaving {
+  opacity: 0;
+}
+
+.radius-gesture-value {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 4.5em;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--tree);
+}
+
+.radius-gesture-hint {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.radius-gesture-hint[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radius-gesture-label {
+    transition: none;
+  }
+}
+
+.radius-gesture-figure {
+  display: inline-flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.radius-gesture-walk-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+}
