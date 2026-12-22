@@ -303,6 +303,8 @@ test.describe("Map setup", () => {
 });
 
 test.describe("Car parks by default", () => {
+  // Standing in a car park: the list shows only the nearest few, so this one ranks first.
+  test.use({ geolocation: { latitude: 51.656769, longitude: 0.037018 }, permissions: ["geolocation"] });
   const carParkRows = (page) => page.locator("#inspectorBody .nearest-item").filter({ hasText: /car park|parking/i });
   async function openNearby(page, savedFilters) {
     await skipOnboarding(page);
