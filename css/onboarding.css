@@ -59,13 +59,13 @@
 }
 
 .onboarding-overlay.filter-setup .onboarding-content {
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .onboarding-overlay.filter-setup .onboarding-actions {
-  gap: 6px;
+  gap: var(--space-2);
   margin-top: 12px;
-  padding-top: 10px;
+  padding-top: var(--space-2);
 }
 
 .onboarding-card {
@@ -125,7 +125,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   flex-shrink: 0;
   margin-bottom: 16px;
 }
@@ -154,7 +154,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 9px;
+  gap: var(--space-2);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -175,7 +175,7 @@
 .onboarding-permission-option {
   border: 1px solid var(--line);
   border-radius: 14px;
-  padding: 12px 14px;
+  padding: 12px var(--space-3);
   background: rgba(244, 248, 242, 0.72);
 }
 
@@ -202,7 +202,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: var(--space-2);
 }
 
 .onboarding-permission-actions .button {
@@ -211,7 +211,7 @@
 
 .onboarding-choice-status {
   min-height: 1.1em;
-  margin-top: 7px !important;
+  margin-top: var(--space-2) !important;
   color: var(--tree) !important;
   font-size: 0.72rem !important;
   font-weight: 700;
@@ -296,7 +296,7 @@
   flex-direction: column;
   justify-content: center;
   gap: 2px;
-  padding: 6px 6px 7px;
+  padding: var(--space-1) var(--space-2) var(--space-2);
   border: 1.5px solid rgba(61, 122, 87, 0.28);
   border-radius: 8px;
   background: var(--surface);
@@ -332,7 +332,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .onboarding-selection-icon {
@@ -357,7 +357,7 @@
   min-width: 0;
   max-width: 100%;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
   align-items: center;
 }
 
@@ -412,16 +412,16 @@
   gap: 8px;
   justify-content: center;
   width: 100%;
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .onboarding-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: 40px;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border-radius: 20px;
   /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
   border: 1px solid var(--verified-green);
@@ -478,10 +478,10 @@
 .onboarding-actions {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--space-2);
   flex-shrink: 0;
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -520,14 +520,14 @@
   font-weight: 600;
   text-align: center;
   cursor: pointer;
-  padding: 5px 8px;
+  padding: var(--space-1) 8px;
   font-family: inherit;
   border-radius: 4px;
 }
 
 #locationInviteBanner .onboarding-skip-btn {
   min-height: 44px;
-  padding: 5px 14px;
+  padding: var(--space-1) var(--space-3);
 }
 
 .onboarding-skip-btn:hover {
@@ -664,7 +664,7 @@
   .onboarding-selection-item {
     gap: 1px;
     min-height: 0;
-    padding: 5px 4px 6px;
+    padding: var(--space-1) 4px var(--space-1);
   }
 
   .onboarding-selection-icon {
@@ -689,7 +689,7 @@
 
 @media (max-width: 760px) {
   .onboarding-overlay {
-    padding: 14px;
+    padding: var(--space-3);
   }
 }
 
@@ -714,10 +714,10 @@
 }
 
 /* Beta hand-off notices (js/beta-notices.js): the one-time welcome reuses the onboarding overlay and card. */
-.beta-welcome-card { gap: 10px; text-align: left; }
+.beta-welcome-card { gap: var(--space-2); text-align: left; }
 .beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
 .beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
-.beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: var(--space-2); }
 .beta-welcome-actions .button { width: 100%; }
 /* Touch targets of at least 44px, scoped so onboarding's own controls keep their size. */
 .beta-welcome-actions button,
@@ -743,7 +743,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
+  padding: var(--space-2) 12px;
   background: var(--surface-warning);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -794,7 +794,7 @@
 .badge-moment-scroll:focus-visible { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: 12px; }
 .badge-moment-actions { flex: none; }
 .badge-moment-eyebrow { margin: 4px 0 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-reward-ink); }
-.badge-moment-visual { display: grid; place-items: center; margin: 6px 0 2px; }
+.badge-moment-visual { display: grid; place-items: center; margin: var(--space-2) 0 2px; }
 .badge-moment-badge {
   display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
   background: var(--c-reward-tint); color: var(--c-reward-ink); box-shadow: inset 0 0 0 3px var(--c-reward-ring), var(--c-lift);
@@ -838,7 +838,7 @@
 @keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1.05); } }
 /* The rank-up card's level coin (the 256px file shown at 160px). Its sheen is the coin's own picture, brightened, shown
    through a moving diagonal band (a gradient mask), so it can only ever glint on the coin itself. Reduced motion: no sheen. */
-.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: 6px 0; }
+.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: var(--space-2) 0; }
 .badge-moment-coin img { display: block; width: 160px; height: 160px; }
 .badge-moment-coin .badge-moment-coin-sheen { position: absolute; inset: 0; pointer-events: none; display: none; }
 @media (prefers-reduced-motion: no-preference) {

@@ -76,7 +76,7 @@
   padding: 28px 24px 24px;
   text-align: center;
   display: grid;
-  gap: 14px;
+  gap: var(--space-3);
 }
 
 .location-gate-icon {
@@ -116,8 +116,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 16px;
-  padding: 13px 14px;
+  gap: var(--space-2) 16px;
+  padding: var(--space-3) var(--space-3);
   border: 1px solid var(--border-accent);
   border-left: 5px solid var(--accent);
   border-radius: 14px;
@@ -170,7 +170,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 
 .consent-banner-copy strong {
   display: block;
-  margin: 0 0 3px;
+  margin: 0 0 var(--space-1);
   font-size: 0.88rem;
   font-weight: 800;
   color: var(--ink);
@@ -218,7 +218,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 #consentBanner .consent-banner-actions .button,
 #locationInviteBanner .consent-banner-actions .button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 var(--space-3);
   font-size: 0.95rem;
 }
 
@@ -234,7 +234,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 #locationInviteBanner .consent-banner-actions .button {
   flex: 0 1 auto;
   min-width: 0;
-  padding-block: 6px;
+  padding-block: var(--space-1);
   white-space: normal;
   text-align: center;
   line-height: 1.2;
@@ -244,7 +244,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   font-size: 1.35rem;
   font-weight: 900;
   color: var(--ink);
-  margin-bottom: 10px;
+  margin-bottom: var(--space-2);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -259,7 +259,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
 }
 
 .loading-intro {
-  margin: 0 0 14px;
+  margin: 0 0 var(--space-3);
   color: var(--muted);
   font-size: 0.9rem;
   line-height: 1.5;
@@ -270,7 +270,7 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   background: rgba(47, 121, 83, 0.13);
   border-radius: 999px;
   overflow: hidden;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-4);
 }
 
 .loading-progress-bar {
@@ -286,14 +286,14 @@ body:has(.onboarding-overlay:not([hidden])) .consent-banner {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .loading-step {
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--muted);
