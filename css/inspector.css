@@ -2538,7 +2538,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-clue-problem { color: var(--c-reward-ink); }
 .nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 var(--space-1) 0 var(--space-1); border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
 .nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
-.nearest-community-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
    content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
    tiles' hover border) and amber for a problem report (--reported-amber, the map marker's amber), the two a pair
@@ -4737,7 +4736,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .community-instant .community-check, .community-instant .community-fold, .community-instant .community-fold-inner, .community-instant .community-body, .community-instant .community-pointer-slot,
 .community-instant .community-placeholder, .community-instant .community-here-cue { transition: none !important; }
 
-.community-announce { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   /* !important: the far row's own rule is more specific than any plain selector here, and none may animate. */
@@ -5238,12 +5236,11 @@ a.list-cta-link, a.list-cta-link:link, a.list-cta-link:visited { color: var(--in
 @media (prefers-reduced-motion: reduce) { .list-cta-link, .list-cta-arrow { transition: none; } .list-cta-link:hover .list-cta-arrow { transform: none; } }
 .town-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 800; }
 .town-link-icon .app-icon { width: 28px; height: 28px; }
-.towns-index-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
+.towns-index-list, .walk-list, .walk-row-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
 .nearby-walks h3 { margin: var(--space-3) 0 var(--space-2); }
 /* Every walk surface takes the Nearby tile's corner radius (--tile-radius) and border (--tile-border), with a soft shadow like the place rows. */
 :root { --walk-card-shadow: 0 1px 2px rgba(20, 40, 30, 0.06), 0 6px 16px -10px rgba(20, 40, 30, 0.25); }
 /* The card is its own stacking context: its badge (z-index 2) scrolls under the filter bar instead of over it. */
-.walk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
 .walk-card { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; padding: 0; overflow: hidden; text-align: left;
   border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); color: inherit; font: inherit; cursor: pointer;
   box-shadow: var(--walk-card-shadow); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-base) var(--ease-out); }
@@ -5897,7 +5894,6 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: var(--space-2) var(--space-3); }
 /* Start-point-only walks as compact rows. */
-.walk-row-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
 .walk-row-item { display: grid; gap: 0 8px; padding: 8px 12px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); box-shadow: var(--walk-card-shadow); }
 .walk-row { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .walk-row-chev { flex: none; margin-left: auto; font-size: 1.4rem; color: var(--muted); }

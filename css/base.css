@@ -498,7 +498,9 @@ html.native-android :is(.inspector, .inspector-actions, .update-banner,
 }
 
 /* Text for screen readers only (live status messages, per-step loading state). */
-.sr-only {
+.sr-only,
+.community-announce,
+.nearest-community-text {
   position: absolute;
   width: 1px;
   height: 1px;
