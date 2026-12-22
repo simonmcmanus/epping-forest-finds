@@ -52,7 +52,11 @@ function scheduleOverviewRefreshAfterData() {
     if (state.selected || state.clusterExpanded || (state.filterScreenOpen && !mapSetupModalActive()) || state.searchScreenOpen) return;
     // A /find/ landing's place is resolvable once the data is in: select it rather than replacing the
     // server-rendered panel with the Nearby list.
-    if (launchRouteStillToApply()) applySelectionFromHash(false);
+    // A browse point already on screen needs no re-applying: the address is the app's own rounded copy of it, and
+    // applying that would nudge the anchor the reader tapped.
+    const route = routeValueFromLocation();
+    const anchorShown = new URLSearchParams(route).has(NEARBY_ANCHOR_PARAM) && urlMatchesCurrentScreen(route);
+    if (launchRouteStillToApply() && !anchorShown) applySelectionFromHash(false);
     else selectOverview();
   }, wait);
 }
