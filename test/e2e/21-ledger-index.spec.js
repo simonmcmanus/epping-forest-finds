@@ -67,7 +67,9 @@ test("published editions lead with a summary and map and offer updates without n
   await expect(page.locator("#newsletter a")).toHaveAttribute("href", "https://www.eppingforestfinds.uk/#signup");
   await expect(page.locator("#newsletter")).toContainText("Sign up for news and weekly Ledger updates.");
   await expect(page.locator("#newsletter").getByRole("link", { name: "Get updates →" })).toBeVisible();
-  await expect(page.locator("#app")).toContainText("early access");
+  await expect(page.locator("#app")).toContainText("The map is free to use, with no account needed.");
+  await expect(page.locator("#app").getByRole("link", { name: "Open the map →" })).toHaveAttribute("href", "https://www.eppingforestfinds.uk/nearby");
+  await expect(page.locator("#app")).not.toContainText(/early (access|testing)|launch|beta|waitlist/i);
   await expect(page.locator("#inventory")).toHaveCount(0);
   await expect(page.locator(".masthead .stat-strip .stat")).toHaveCount(6);
   await expect(page.locator(".masthead .coverage")).toHaveCount(0);

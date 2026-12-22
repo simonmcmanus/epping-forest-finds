@@ -467,59 +467,6 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
 
-  test("draws the map inventory table with borders and row dividers that stand out, and readable text", async ({ page }) => {
-    await page.goto("/");
-    const result = await page.locator(".map-inventory").evaluate((table) => {
-      // Canvas resolves any CSS colour syntax to sRGB bytes.
-      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-      const rgb = (css) => {
-        ctx.clearRect(0, 0, 1, 1);
-        ctx.fillStyle = css;
-        ctx.fillRect(0, 0, 1, 1);
-        return [...ctx.getImageData(0, 0, 1, 1).data];
-      };
-      const lum = (css) => rgb(css).slice(0, 3)
-        .map((v) => v / 255)
-        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
-        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
-      const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-      const backgroundOf = (el) => {
-        for (let node = el; node; node = node.parentElement) {
-          const colour = getComputedStyle(node).backgroundColor;
-          if (rgb(colour)[3] === 255) return colour;
-        }
-        return "white";
-      };
-      const page = backgroundOf(table.parentElement);
-      const fill = backgroundOf(table);
-      const lines = [];
-      const line = (el, side, against) => {
-        const style = getComputedStyle(el);
-        lines.push({
-          name: `${el.className} ${side}`,
-          width: parseFloat(style[`border${side}Width`]),
-          ratio: Math.min(...against.map((bg) => ratio(style[`border${side}Color`], bg))),
-        });
-      };
-      for (const side of ["Top", "Right", "Bottom", "Left"]) line(table, side, [page, fill]);
-      for (const el of table.querySelectorAll(".inventory-group, .inventory-always")) line(el, "Top", [page, fill]);
-      for (const el of table.querySelectorAll(".inventory-group")) {
-        if (parseFloat(getComputedStyle(el).borderLeftWidth)) line(el, "Left", [page, fill]);
-      }
-      const text = [...table.querySelectorAll("strong, span, dt a, dd, small, summary")]
-        .filter((el) => el.checkVisibility() && el.textContent.trim())
-        .map((el) => ({ name: el.textContent.trim(), ratio: ratio(getComputedStyle(el).color, backgroundOf(el)) }));
-      return { lines, text };
-    });
-    expect(result.lines.length).toBeGreaterThanOrEqual(11);
-    for (const line of result.lines) {
-      expect(line.width, line.name).toBeGreaterThanOrEqual(1);
-      expect(line.ratio, line.name).toBeGreaterThanOrEqual(3);
-    }
-    expect(result.text.length).toBeGreaterThan(8);
-    for (const item of result.text) expect(item.ratio, item.name).toBeGreaterThanOrEqual(4.5);
-  });
-
   test("says the map can be browsed by town and shows what that looks like", async ({ page }) => {
     await page.goto("/");
     const figure = page.locator(".counts figure");

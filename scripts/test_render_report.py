@@ -406,8 +406,9 @@ class AppPromoTests(unittest.TestCase):
         html = rr.render_app_promo("https://www.eppingforestfinds.uk/app", {"total": 1130})
         self.assertIn("Works with no signal", html)
         self.assertNotIn("early access", html.lower())
-        self.assertIn("Get launch news", html)
-        self.assertIn('href="https://www.eppingforestfinds.uk/app"', html)
+        self.assertIn("Open the map →", html)
+        self.assertIn("free to use, with no account needed", html)
+        self.assertIn('href="https://www.eppingforestfinds.uk/nearby"', html)
 
     def test_promo_copes_without_an_inventory_total(self):
         html = rr.render_app_promo("https://www.eppingforestfinds.uk/app", None)
@@ -417,7 +418,7 @@ class AppPromoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo_root(Path(tmp), ["Pub"])
             html = rr.render_report(BASE_REPORT_DATA, root)
-            self.assertIn('href="https://www.eppingforestfinds.uk/app"', html)
+            self.assertIn('href="https://www.eppingforestfinds.uk/nearby"', html)
 
     def test_promo_sits_after_the_weeks_news_not_in_the_masthead(self):
         with tempfile.TemporaryDirectory() as tmp:

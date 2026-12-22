@@ -630,6 +630,14 @@ def render_newsletter_signup():
   </section>'''
 
 
+def site_page(app_link, path):
+    """A page on the same origin as app_link, so a custom one (a staging site, say) is respected."""
+    base = app_link.rstrip('/')
+    if base.endswith('/app'):
+        base = base[: -len('/app')]
+    return base + path
+
+
 def render_app_promo(app_link, inventory):
     return f'''<section id="app" class="app-promo">
     <h2 class="section-title">Take the forest with you</h2>
@@ -637,9 +645,8 @@ def render_app_promo(app_link, inventory):
     ancient trees, paths and places to pause.</p>
     <p><strong>Works with no signal.</strong> Load the map before you leave.
     Cattle positions update when you are online; offline you see the last saved locations.</p>
-    <p class="promo-cta"><a class="app-link" href="{SITE_BASE}/#signup">Get launch news →</a></p>
-    <p class="promo-foot">The app is in early testing. Already have access?
-    <a href="{escape(app_link)}">Open the map</a> and add it to your phone’s home screen.</p>
+    <p class="promo-cta"><a class="app-link" href="{escape(site_page(app_link, '/nearby'))}">Open the map →</a></p>
+    <p class="promo-foot">The map is free to use, with no account needed. Add it to your phone’s home screen.</p>
   </section>'''
 
 
@@ -651,10 +658,7 @@ def render_ai_note(app_link, date_display):
     # The Report screen has its own real path now (/report), not a #report= hash on /app --
     # /app itself is a bare redirect with nothing to carry a hash through to. Same origin as
     # app_link, so a custom one (a staging site, say) is still respected.
-    report_base = app_link.rstrip('/')
-    if report_base.endswith('/app'):
-        report_base = report_base[: -len('/app')]
-    deep_link = f"{report_base}/feedback#report={quote(subject, safe='')}"
+    deep_link = f"{site_page(app_link, '/feedback')}#report={quote(subject, safe='')}"
     return (
         '<aside class="ai-note">'
         '<h4>Written by AI — please tell us if it is wrong</h4>'
