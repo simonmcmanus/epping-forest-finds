@@ -437,8 +437,10 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .town-map a { cursor: pointer; }
 .town-map-layer { transform-origin: 0 0; transition: transform var(--motion-slow) var(--ease-out); }
 .town-map-area { fill: var(--surface-alt); stroke: var(--tree); stroke-width: calc(4px / var(--zoom, 1)); stroke-linejoin: round; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
-.town-map a:hover .town-map-area, .town-map-area.is-hover, .town-map a.is-selected .town-map-area { fill: var(--gold); }
+.town-map-area.is-hover, .town-map a.is-selected .town-map-area { fill: var(--gold); }
 .town-map text { fill: var(--ink); stroke: var(--paper); stroke-width: calc(10px / var(--zoom, 1)); stroke-linejoin: round; paint-order: stroke; font-size: calc(var(--label-size, 40px) / var(--zoom, 1)); font-weight: 700; text-anchor: middle; dominant-baseline: middle; transition: font-size var(--motion-slow) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
+/* On gold the name is the panel green, which is dark in any palette. */
+.town-map text.is-hover, .town-map a.is-selected text { fill: var(--panel, var(--ink)); stroke: var(--gold); }
 /* One town chosen: the others stay as quiet context, and only its name is written. */
 .town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
 .town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }

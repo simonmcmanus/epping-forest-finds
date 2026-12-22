@@ -477,7 +477,7 @@ intro reads "Choose a town, or explore the categories." It uses
 - **The map** is inline SVG drawn by `assets/home/town-map.js` from `data/towns.json`, the one data file the homepage
   reads, fetched only as the map nears the screen; it supplies the outlines only. Tapping a town's area or name
   chooses it, and the panel then says "Tap the town again to open it." (not after a button choice); tapping the chosen
-  town again, or a modified click, opens `/places/<slug>/`. Pointing at either highlights the town. Names of two words sit
+  town again, or a modified click, opens `/places/<slug>/`. Pointing at either highlights the town; a highlighted or chosen town's name is dark on gold in any palette. Names of two words sit
   on two lines. Every name sits inside its own town's outline and clear of the others, down to 320px: a narrow town's
   name is moved or set smaller, and one narrower than its name is hyphenated over two lines on the map only. The map
   is hidden from assistive technology and has no tab stops: the buttons are the keyboard route. Its space is

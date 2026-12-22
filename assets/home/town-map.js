@@ -234,9 +234,12 @@
       });
       var labelLink = link(town);
       labelLink.appendChild(label);
-      // Pointing at a name lights its town, as pointing at the area does.
-      labelLink.addEventListener("pointerenter", function () { area.classList.add("is-hover"); });
-      labelLink.addEventListener("pointerleave", function () { area.classList.remove("is-hover"); });
+      // Pointing at a town or its name lights both.
+      [areaLink, labelLink].forEach(function (pointed) {
+        function light(on) { area.classList.toggle("is-hover", on); label.classList.toggle("is-hover", on); }
+        pointed.addEventListener("pointerenter", function () { light(true); });
+        pointed.addEventListener("pointerleave", function () { light(false); });
+      });
       names.push(labelLink);
     });
     names.forEach(function (name) { layer.appendChild(name); });
