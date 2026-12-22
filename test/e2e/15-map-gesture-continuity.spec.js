@@ -722,14 +722,14 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
 test.describe("The map-scale wheel zoom hides the pins the same way", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
-  test("with no radius to resize (a selection or search is open) a run of wheel notches is one hide and one reveal", async ({ page }) => {
-    await setup(page);
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  test("with no radius to resize (a category landing) a run of wheel notches is one hide and one reveal", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby/plaques/");
     await waitForUiToSettle(page);
     await recordPaintedPins(page);
     await trackPinFade(page);
-    // Without a location fix the wheel zooms the map scale (zoomAt) instead of resizing the radius.
-    await page.evaluate(() => { state.userLocation = null; requestDraw(); });
+    // A category landing draws no walking ring, so the wheel zooms the map scale (zoomAt).
     await waitForFrames(page, 3);
     expect(await page.evaluate(() => zoomInputResizesNearbyRadius()), "sanity: this is the map-scale wheel").toBe(false);
     await page.evaluate(() => { window.__pins.length = 0; });

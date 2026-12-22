@@ -1296,7 +1296,7 @@ function prepareNavScreensWhenIdle() {
   _navScreensPrepareQueued = true;
   const idle = typeof requestIdleCallback === "function" ? (fn) => requestIdleCallback(fn, { timeout: 2000 }) : (fn) => setTimeout(fn, 200);
   const steps = [
-    () => { if (state.dataLoaded) ensureSearchIndex(); },
+    () => { if (state.dataLoaded) { ensureSearchIndex(); document.documentElement.dataset.searchIndexReady = "true"; } },
     () => { if (state.dataLoaded) settingsFloorMinutes(); },
     () => (state.dataLoaded ? warmWalksPage() : undefined),
   ];
@@ -3068,6 +3068,8 @@ function clipFeaturesToMapReach(list) {
 function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, lines = false } = {}) {
   const shape = mapReachShape();
   if (!shape) return false;
+  // Search indexes these arrays; replacing one makes the built index stale until it is rebuilt off the tap.
+  const searchSourcesBefore = [state.trees, state.landmarks, state.paths, state.roads, state.waterFeatures, state.environmentFeatures];
   let changed = false;
   const keep = (list, keepOne) => {
     if (!Array.isArray(list)) return list;
@@ -3095,6 +3097,11 @@ function pruneBeyondMapReach({ trees = true, landmarks = true, cows = true, line
     state.buildingFeatures = clipFeaturesToMapReach(state.buildingFeatures);
   }
   if (changed) leaveSelectionBeyondMapReach();
+  const searchSourcesAfter = [state.trees, state.landmarks, state.paths, state.roads, state.waterFeatures, state.environmentFeatures];
+  if (searchSourcesAfter.some((array, index) => array !== searchSourcesBefore[index])) {
+    delete document.documentElement.dataset.searchIndexReady;
+    prepareNavScreensWhenIdle();
+  }
   return changed;
 }
 
@@ -5291,6 +5298,19 @@ let walkAnnouncedZone = null;
 let walkTrustTimer = null;
 const WALK_TRUST_RECHECK_MS = 10_000;
 
+// The distance chip under "Stop N of M" follows each fix too: added, replaced or removed, and none once the stop is reached.
+function refreshWalkStopTravel(walk, stopIndex, metres) {
+  const heading = els.inspectorBody && els.inspectorBody.querySelector(".walk-stop-heading");
+  if (!heading) return;
+  const template = document.createElement("template");
+  template.innerHTML = walkProgressOf(walk).reached.includes(stopIndex) ? "" : walkStopTravelMarkup(metres, escapeHtml);
+  const fresh = template.content.firstElementChild;
+  const chip = heading.querySelector(".walk-travel");
+  if (!fresh) chip?.remove();
+  else if (!chip) heading.append(fresh);
+  else if (chip.textContent !== fresh.textContent) chip.replaceWith(fresh);
+}
+
 // A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
 // not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
 function refreshWalkReachZone() {
@@ -5298,9 +5318,11 @@ function refreshWalkReachZone() {
   if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
-  if (!walk || !zone) return;
-  const stop = walk.stops[screen.stopIndex];
+  if (!walk) return;
   const metres = walkStopDistance(walk, screen.stopIndex);
+  refreshWalkStopTravel(walk, screen.stopIndex, metres);
+  if (!zone) return;
+  const stop = walk.stops[screen.stopIndex];
   const trusted = walkFixCurrentlyTrusted();
   const key = `${screen.walkId}:${screen.stopIndex}`;
   const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
@@ -5420,11 +5442,19 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
-  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
-  const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
-  if (!target) return;
-  if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
+  const place = () => {
+    // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
+    const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
+    if (!target) return;
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  };
+  place();
+  // A fix or a list refresh can rebuild the screen in the same frame, dropping focus onto the page. If that happened, put it back.
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.isConnected) place();
+  });
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
