@@ -186,6 +186,135 @@ test.describe("Radius gesture with a location fix", () => {
     }
   });
 
+  test("a two-finger pinch does not make the browser lay the page out again several times a frame", async ({ page }) => {
+    // Each frame of a pinch used to re-measure the Nearby panel (a forced layout) on top of the frame's own: on a phone
+    // that stacked up as judder. One layout a frame, for the frame's own changes, is what a smooth pinch costs.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value;
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    // Let the gesture's first frame (which measures once, by design) pass.
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const before = await layouts();
+    const frames = 40;
+    await page.evaluate(({ frames }) => new Promise((resolve) => {
+      const canvas = els.canvas;
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + 120;
+      const fire = (id, x) => canvas.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      let frame = 0;
+      const tick = () => {
+        const gap = 40 + frame * 3;
+        fire(1001, cx - gap);
+        fire(1002, cx + gap);
+        frame += 1;
+        if (frame < frames) requestAnimationFrame(tick); else requestAnimationFrame(() => resolve());
+      };
+      requestAnimationFrame(tick);
+    }), { frames });
+    const perFrame = ((await layouts()) - before) / frames;
+    await touchCanvas(page, "up", { endHalfGap: 160 });
+    expect(perFrame, "layouts per pinch frame").toBeLessThan(1.6);
+  });
+
+  async function tiltMap(page) {
+    await page.evaluate(() => {
+      state.tiltBetaTarget = 55;
+      state.tiltBetaSmoothed = 55;
+      alignHeadingUpNavigationViewport({ force: true });
+    });
+    await waitForUiToSettle(page);
+  }
+
+  // Where the label is drawn, in the stage, with the ring's projected top edge to compare it against.
+  async function labelOnScreen(page) {
+    return page.evaluate(() => {
+      const label = els.radiusGestureLabel;
+      const stage = els.mapStage.getBoundingClientRect();
+      const box = label.getBoundingClientRect();
+      // The box's top and bottom edges as drawn (through the whole transform, perspective included).
+      const matrix = new DOMMatrix(getComputedStyle(label).transform);
+      const corner = (x, y) => {
+        const p = matrix.transformPoint(new DOMPoint(x, y));
+        return { x: p.x / p.w, y: p.y / p.w };
+      };
+      const topEdge = Math.abs(corner(label.offsetWidth, 0).x - corner(0, 0).x);
+      const bottomEdge = Math.abs(corner(label.offsetWidth, label.offsetHeight).x - corner(0, label.offsetHeight).x);
+      return {
+        topEdge,
+        bottomEdge,
+        text: label.textContent.trim(),
+        box: { left: box.left - stage.left, right: box.right - stage.left, top: box.top - stage.top, bottom: box.bottom - stage.top },
+        layoutHeight: label.offsetHeight,
+        stage: { width: stage.width, height: stage.height },
+        ringTop: (() => {
+          const g = walkingRadiusScreenGeometry();
+          const p = tiltProjectScreenPoint({ x: g.center.x, y: g.center.y - g.radiusPx });
+          const canvas = els.canvas.getBoundingClientRect();
+          return canvas.top - stage.top + p.y * (canvas.width / state.canvasLogicalWidth);
+        })(),
+      };
+    });
+  }
+
+  test("in 3D the radius label lies on the ground above the ring, on one line, on screen and clear of the panel", async ({ page }) => {
+    await markHintSeen(page);
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded === true);
+    await tiltMap(page);
+    expect(await page.evaluate(() => tiltActive())).toBe(true);
+    await trackpadPinch(page);
+    await expect(radiusLabel(page)).toBeVisible();
+    await holdRadiusLabel(page);
+    await page.evaluate(() => showRadiusGestureLabel(100));
+    const seen = await labelOnScreen(page);
+    // Lying down: its far edge is drawn narrower than its near edge, as the ground behind the ring is.
+    expect(seen.topEdge).toBeLessThan(seen.bottomEdge);
+    // Readable: lengthened on the ground so it is drawn about as tall as the upright label, not squashed flat.
+    expect(seen.box.bottom - seen.box.top).toBeGreaterThan(seen.layoutHeight * 0.7);
+    // Above the ring, attached to it (a ring whose far edge is off the screen keeps its label on the screen edge).
+    if (seen.ringTop > 120) {
+      expect(seen.box.bottom).toBeLessThanOrEqual(seen.ringTop + 1);
+      expect(seen.ringTop - seen.box.bottom).toBeLessThan(40);
+    }
+    expect(seen.box.left).toBeGreaterThanOrEqual(0);
+    expect(seen.box.right).toBeLessThanOrEqual(seen.stage.width);
+    expect(seen.box.top).toBeGreaterThanOrEqual(0);
+    const panel = await page.locator("#inspector").boundingBox();
+    const label = await radiusLabel(page).boundingBox();
+    const overlaps = label.x < panel.x + panel.width && label.x + label.width > panel.x
+      && label.y < panel.y + panel.height && label.y + label.height > panel.y;
+    expect(overlaps, "the label should not sit under the Nearby panel").toBe(false);
+    // Still one line with the walking picture beside the minutes at three digits.
+    expect(await page.locator("#radiusGestureIcon img").count()).toBe(1);
+    expect(await page.evaluate(() => els.radiusGestureLabel.classList.contains("is-on-ground"))).toBe(true);
+  });
+
+  test("snapshot: radius label lying on the ground in 3D", async ({ page }) => {
+    await markHintSeen(page);
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded === true);
+    await tiltMap(page);
+    // The 3D ask is not what this shows.
+    const notNow = page.getByRole("button", { name: "Not now" });
+    if (await notNow.isVisible()) await notNow.click();
+    await trackpadPinch(page);
+    await expect(radiusLabel(page)).toBeVisible();
+    // The glide has landed, so the ring (and the places inside it) is the same every run.
+    await expect.poll(() => page.evaluate(() => !zoomGestureLive())).toBe(true);
+    await expect(radiusLabel(page)).toBeVisible();
+    await holdRadiusLabel(page);
+    await page.evaluate(() => { applyWalkingRadiusGesture(10); refreshNearbyRadiusView(); });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await holdRadiusLabel(page);
+    await expect(radiusLabel(page)).toBeVisible();
+    await expect(page).toHaveScreenshot("radius-label-3d.png", { fullPage: false });
+  });
+
   test("snapshot: radius label while pinching", async ({ page }) => {
     await markHintSeen(page);
     await page.reload();

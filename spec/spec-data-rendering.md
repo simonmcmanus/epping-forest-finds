@@ -662,7 +662,13 @@ moving the real GPS fix:
   works. Everywhere else (a walk, a town map, Community, a selected place) the same input zooms the map.
   There are no zoom buttons. While a pinch, trackpad pinch or wheel resizes the ring, `#radiusGestureLabel`
   shows the live `formatWalkingRadius` figure just above the ring (clamped onto the map), fading out ~0.9 s
-  after the gesture ends. The first time a reader ever does it, the label also carries one line,
+  after the gesture ends. On a flat map it is a screen-space label on top of the ring. In 3D (`tiltActive()`) it lies
+  on the ground plane instead, attached to the ring's far edge: `placeRadiusGestureLabelOnGround` (`js/nav.js`)
+  projects the label's four ground corners through `tiltProjectScreenPoint`, the projection the ring is drawn with, and
+  warps the same HTML box onto them with one `matrix3d` (class `is-on-ground`), so it foreshortens and shrinks with
+  distance like the ring. Its ground is lengthened (up to 3x) until it is drawn about as tall as the upright label, as
+  road lettering is, so it stays readable at a steep tilt; it stays one line, is shifted whole to stay on the map and
+  clear of the Nearby panel, and only a transform is written per frame (no layout reads). The first time a reader ever does it, the label also carries one line,
   "Pinch to change how far you're searching" (`#radiusGestureHint`; seen flag
   `localStorage["ff-radius-pinch-hint-seen-v1"]`), kept ~2.6 s. The slider shows no label (it is its own
   readout).
@@ -675,6 +681,11 @@ moving the real GPS fix:
   whenever `zoomAt` runs, i.e. whenever `zoomInputResizesNearbyRadius()` is false (no location fix, a
   selection, search, other screens). `zoomAt` re-aiming its own glide keeps the gesture live (no
   reveal-then-hide per notch). Overlapping inputs keep it live until the last has ended.
+  **No layout reads per frame.** A radius gesture refits the camera every frame, which used to measure the Nearby
+  panel's settled footprint (a clone-insert-measure-remove, a forced layout, about two per frame) each time. While a
+  zoom gesture is live the footprint is read once as it begins and held until it ends
+  (`_gestureSettledOverlapRect`, `dropFrameOverlapRect` in `js/app.js`; `beginZoomGesture` / `endZoomGesture` in
+  `js/nav.js`), so a pinch frame costs one layout, the frame's own.
   **Coalescing and the URL.** Pinch and Safari `gesturechange` only record the requested radius; it is
   applied once per animation frame and flushed synchronously (frame cancelled) when the gesture ends,
   so the final radius is exact. The `?radius=` URL is written once, at gesture end

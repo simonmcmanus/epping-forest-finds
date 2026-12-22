@@ -301,6 +301,8 @@ const state = {
   surveyCameraMovedFor: null,
   // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
   townCameraMovedFor: null,
+  // The selection (Community, or a place with no fix) whose map the reader has moved off its home framing; see markMapMovedAway.
+  homeMovedFor: null,
   userInMapArea: false,
   // Whether directions were on at the last updateFarFromForest, so a change either way recentres once. Null until the
   // first real fix has been judged: that fix is the starting point, not a change, and frames the camera itself.
@@ -578,6 +580,9 @@ const state = {
 // null = cached "no overlap". Cleared at start of each draw() and compass tick.
 let _overlapRectCache = undefined;
 let _panVisibleRectMemo = null;
+// The sheet's settled footprint, held while a zoom gesture is live (inspectorCanvasOverlapRect); beginZoomGesture, endZoomGesture
+// and resizeCanvas drop it.
+let _gestureSettledOverlapRect = undefined;
 // Per-frame snapshot of the tilt camera (see tiltProjection). Shares its invalidation
 // points with _overlapRectCache — the camera distance is derived from the same visible
 // rect, so anything that invalidates one invalidates the other.
@@ -1877,8 +1882,18 @@ function cameraPoseMoved(a, b) {
     || Math.abs(a.tilt - b.tilt) > 0.1 || Math.abs(a.rotation - b.rotation) > 0.1;
 }
 
+// The per-frame start of the inspector footprint cache. A live zoom or radius gesture (zoomGestureLive, js/nav.js) keeps it
+// across frames: the sheet and the nav bar cannot move under the reader's fingers, and re-reading their boxes each frame
+// came straight after the frame's own style writes, so every pinch frame paid a forced layout (about two per frame).
+// beginZoomGesture drops it once, as the gesture starts, so the held footprint is one read at that moment.
+function dropFrameOverlapRect() {
+  if (typeof zoomGestureLive === "function" && zoomGestureLive()) return;
+  _overlapRectCache = undefined;
+}
+
 function resizeCanvas() {
   _overlapRectCache = undefined;
+  _gestureSettledOverlapRect = undefined;
   _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
@@ -2618,6 +2633,13 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
   const navVisible = Boolean(els.inspectorActions) && !els.inspectorActions.hidden;
   if (!inspectorVisible && !navVisible) return null;
   if (!assumeInspectorOpen && _overlapRectCache !== undefined) return _overlapRectCache;
+  // The settled footprint is a clone-insert-measure-remove (settledExpandedInspectorRect): a full layout flush. A zoom
+  // gesture refits the camera every frame, so it reads that footprint once and holds it until the gesture ends.
+  // The held rect cannot go stale mid-gesture: the sheet's height is explicit (default or the reader's dragged height,
+  // see settledExpandedInspectorRect), never content-driven, so a Nearby list change during a radius pinch leaves
+  // its settled footprint as it was. A resize clears it (resizeCanvas).
+  const holdingForGesture = assumeInspectorOpen && typeof zoomGestureLive === "function" && zoomGestureLive();
+  if (holdingForGesture && _gestureSettledOverlapRect !== undefined) return _gestureSettledOverlapRect;
 
   // assumeInspectorOpen asks for the footprint the sheet is about to settle at, not the one it has
   // right now: a sheet that is expanding (or springing back from a dragged height) is mid-transition
@@ -2650,6 +2672,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
 
   if (overlapRight <= overlapLeft || overlapBottom <= overlapTop) {
     if (!assumeInspectorOpen) _overlapRectCache = null;
+    if (holdingForGesture) _gestureSettledOverlapRect = null;
     return null;
   }
 
@@ -2661,6 +2684,7 @@ function inspectorCanvasOverlapRect({ assumeInspectorOpen = false } = {}) {
     height: (overlapBottom - overlapTop) * dpr,
   };
   if (!assumeInspectorOpen) _overlapRectCache = result;
+  if (holdingForGesture) _gestureSettledOverlapRect = result;
   return result;
 }
 
@@ -3707,14 +3731,19 @@ function openCommunity() {
 // Frames every mark the user has made (or the whole forest when there are none), not where they stand.
 function fitCommunityOwnMarks(options = {}) {
   const points = communityMapMarks({ ownOnly: true }).map((mark) => projectLonLat(mark.lon, mark.lat));
-  fitToPoints(points, false, {
+  const fit = {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
     animate: Boolean(options.animate),
+    deliberate: Boolean(options.deliberate),
     durationMs: options.durationMs || OVERVIEW_TARGETS_DEFAULT_ANIMATION_MS,
     minScale: state.baseFitScale > 0 ? state.baseFitScale : undefined,
     padding: OVERVIEW_FIT_PADDING_PX,
-  });
+  };
+  // No marks of the reader's own: the forest as a whole is the home, framed in what the sheet leaves free of the map
+  // (the whole-canvas fit put High Beach behind the Community sheet on a phone).
+  if (!points.length) { fitToBounds(false, { ...fit, minScale: undefined }); return; }
+  fitToPoints(points, false, fit);
 }
 
 // A tap on a group of marks on the Community screen zooms the camera in on it, to at least the scale where
@@ -5509,21 +5538,46 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
+// The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
+// Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so
+// another screen starts fresh). Called by every gesture that moves the map (markMapMovedAway).
+function markMapMovedAway() {
+  markWalkMapExplored();
+  markSurveyCameraMoved();
+  const policy = mapGesturePolicyNow();
+  if ((policy.screen === "community" || policy.screen === "place") && !freePanEligible()) state.homeMovedFor = state.selected;
+  // The walk and town marks are made above, before homeMovedFor: show the pill for whichever applies now, not on the next frame.
+  syncWalkBackButton();
+}
+
+// Where the single "back" pill (#walkBackButton) leads for the screen on show, or null while the map is at home:
+// a walk, a town, Community far from the forest and a selected place with no fix. The anchored screens (Nearby, a
+// selected place with a fix, Community near the forest) have the round Recentre control (#recentreMapButton) instead.
+function mapHomePill() {
+  const town = townMapShowing() ? townFrameScope() : null;
+  if (town && state.townCameraMovedFor === town.town.slug) return { name: `Back to ${town.town.name}`, go: backToTown };
+  if (walkMapExplored()) return { name: "Back to the walk", go: walkBackToRoute };
+  if (state.homeMovedFor && state.homeMovedFor === state.selected && !state.freePan) {
+    return communityScreenOpen()
+      ? { name: "Back to High Beach", go: recentreCommunityHome }
+      : { name: "Back to the place", go: recentreSelectedPlaceHome };
+  }
+  return null;
+}
+
 // Called as the map is explored, as the walk is framed and every frame (reconcileFreePan), so it also goes when the walk is left.
 function syncWalkBackButton() {
   const button = els.walkBackButton;
   if (!button) return;
-  // The same pill is the way back to the town on a town's map the reader has moved.
-  const town = townMapShowing() ? townFrameScope() : null;
-  const townMoved = Boolean(town && state.townCameraMovedFor === town.town.slug);
-  const name = townMoved ? `Back to ${town.town.name}` : "Back to the walk";
+  const pill = mapHomePill();
+  const name = pill ? pill.name : button.title;
   if (button.title !== name) {
     button.title = name;
     button.setAttribute("aria-label", name);
     const label = button.querySelector(".walk-back-label");
     if (label) label.textContent = name;
   }
-  const show = walkMapExplored() || townMoved;
+  const show = Boolean(pill);
   if (button.hidden === !show) return;
   const hadFocus = !show && document.activeElement === button;
   button.hidden = !show;
@@ -5539,8 +5593,23 @@ function backToTown() {
   syncWalkBackButton();
 }
 
+function recentreCommunityHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureOverviewTargetsVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
+function recentreSelectedPlaceHome() {
+  state.homeMovedFor = null;
+  stopViewportAnimation();
+  ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), force: true, deliberate: true });
+  syncWalkBackButton();
+}
+
 function walkBackToRoute() {
-  if (townMapShowing()) return backToTown();
+  const pill = mapHomePill();
+  if (pill && pill.go !== walkBackToRoute) return pill.go();
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
@@ -7217,10 +7286,23 @@ function overviewPlacesListHtml() {
     : "";
   const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
 
-  const fallbackNotice = state.overviewOutsideRadiusFallback
-    ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`
-    : "";
+  const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
+}
+
+// What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
+// are those out-of-radius matches): it names how far the closest is and offers the smallest radius that reaches it.
+function outsideSearchAreaHtml(entries) {
+  const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
+  if (!nearest) return "";
+  const keys = getActivePointFilterKeys();
+  const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
+  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
+  const button = reach > state.walkingDistanceMinutes
+    ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
+    : "";
+  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. The closest is ${formatDistance(nearest.metres)} away, outside your search area.</p>${button}</div>`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -7956,7 +8038,7 @@ function startCompassSmoothing() {
   const tick = (timestamp) => {
     // Keep the watchdog timestamp until this frame completes or queues its successor.
     // A render error must leave evidence of the stranded handle so recovery can restart it.
-    _overlapRectCache = undefined;
+    dropFrameOverlapRect();
     _tiltProjectionCache = undefined;
     _nearbyRenderOriginCache = undefined;
     const hasHeading = Number.isFinite(state.compassHeadingTarget) && Number.isFinite(state.compassHeading);
@@ -10633,7 +10715,7 @@ function prepareCanvasForDraw() {
   // set up by the last GPS fix (ingestLocationFix), so the camera, the fit, the route head
   // and the You marker all move together rather than stepping once a second.
   if (advanceLocationGlide()) requestDraw();
-  _overlapRectCache = undefined;
+  dropFrameOverlapRect();
   _tiltProjectionCache = undefined;
   // A pivot release left from a pan is only ever drawn through a tilt: with 3D off it is dropped.
   if (state.freePanPivotRelease && !tiltActive()) state.freePanPivotRelease = null;
