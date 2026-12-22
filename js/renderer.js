@@ -1351,7 +1351,7 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
 // nearbyOrigin/focusNearbyOnMapPoint) distinctly from the real "You" dot drawn just above, so
 // it's clear the radius/list have pivoted away from the user's actual GPS position without
 // moving it.
-// The open walk's route and numbered stops (js/app.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
+// The open walk's route and numbered stops (js/walk-screen.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
 // once reached, the stop being looked at drawn larger. The world points are worked out once per walk.
 const _walkWorldPoints = new WeakMap();
 function walkWorldPoints(walk) {

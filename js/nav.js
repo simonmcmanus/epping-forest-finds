@@ -1959,7 +1959,7 @@ function setupSearchAndNavHandlers() {
     // the link in a new tab.
     // The town picker's openers are handled by the document listener in js/app.js (the header's sit outside this body).
     if (event.target.closest("[data-town-picker-open]")) return;
-    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/app.js).
+    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/walk-screen.js).
     if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
     // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
     const walkRow = event.target.closest("[data-walk-open]");

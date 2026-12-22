@@ -414,7 +414,7 @@ canvas {
   opacity: 0;
 }
 
-/* The first /places/ open (js/app.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
+/* The first /places/ open (js/town-sheet.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
 .map-stage.towns-load-in canvas {
   animation: towns-load-fade-in calc(var(--motion-slow) * 2) var(--ease-out) both;
 }

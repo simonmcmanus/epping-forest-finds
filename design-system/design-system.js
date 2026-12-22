@@ -270,7 +270,7 @@
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
       classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".title-icon-sm", ".inspector-title-copy", ".type", ".community-signout"],
-      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
+      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/town-sheet.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
     });
@@ -539,7 +539,7 @@
       html: `<div class="ds-modal">${card}</div>`,
       classes: [".onboarding-overlay", ".onboarding-card", ".onboarding-close", ".badge-moment-card", ".badge-moment-title", ".badge-moment-actions"],
       source: "js/badge-moment.js (builds the card; the page holds the real overlay in a frame instead of covering the screen)",
-      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/app.js openTownPicker) and permission asks (js/permission-asks.js).",
+      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/town-sheet.js openTownPicker) and permission asks (js/permission-asks.js).",
       bare: true,
     });
   }
