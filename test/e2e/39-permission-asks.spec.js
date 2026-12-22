@@ -1227,6 +1227,7 @@ test.describe("3D view is only offered where it can work", () => {
     await returningVisitor(page, { requestPermission: "granted" });
     await page.addInitScript(() => { window.__noTouch = true; window.__noMotionData = true; });
     await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
     await expect(page.locator("#consentBanner")).toBeHidden();
     await page.locator("#settingsToggle").click();
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
