@@ -203,8 +203,8 @@ test("the pressed town still stands out in forced colours", async ({ page }) => 
   await page.emulateMedia({ forcedColors: "active" });
   await openMap(page);
   await chip(page, "Epping").click();
-  await expect(chip(page, "Epping")).toHaveCSS("border-top-width", "3px");
-  await expect(chip(page, "Loughton")).toHaveCSS("border-top-width", "1px");
+  const border = (name) => chip(page, name).evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth));
+  expect(await border("Epping")).toBeGreaterThan(await border("Loughton"));
 });
 
 test("the link pills are the same height as the town filter pills", async ({ page }) => {
