@@ -206,12 +206,12 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - "Green" CI, waiting-state ownership, the no-CI rule, description/visual reconciliation and base
   staleness are defined once in `.claude/skills/team/SKILL.md` section 5.
 - A periodic open-PR sweep follows up PRs whose lead session ended; it only reads, edits the sticky
-  `<!-- ready-gate -->` comment in place, files deduplicated follow-up issues and marks ready, never pushes, approves or merges. See `.claude/skills/team/SKILL.md` section 7.
-- A PR's in-scope work is finished without prompting; follow-up work not specific to the request is
-  filed as a deduplicated GitHub issue and linked from the PR. See `.claude/skills/team/SKILL.md`
+  `<!-- ready-gate -->` comment in place, resumes follow-up work through the lead and marks ready, never pushes, approves or merges. See `.claude/skills/team/SKILL.md` section 7.
+- A PR's in-scope work is finished without prompting; follow-up work found along the way is
+  done straight away in the same PR, with an issue only for an owner decision. See `.claude/skills/team/SKILL.md`
   section 5a.
-- After a PR merges, its lead session works the linked follow-up issues as new batch PRs and archives
-  itself once they have all merged. See `.claude/skills/team/SKILL.md` section 8.
+- After a PR merges, its lead session does any remaining follow-up as one immediate PR from `main` and archives
+  itself once it has merged. See `.claude/skills/team/SKILL.md` section 8.
 - A check run on a head records the workflow version that ran on that head, so a failure on an old
   head may come from an earlier workflow. Re-run after the fix reaches main, and never treat it as a
   current defect without reading its log. `.github/workflows/ready-gate.yml` runs when CI completes on a ready PR

@@ -108,6 +108,35 @@ jobs:
           echo "Could not push the cache bump after 5 attempts." >&2
           exit 1
 
+      # The pages ship this marker in every script and stylesheet URL (scripts/release-version.js), so a merge
+      # that changes app files without moving the marker would leave browsers running old files beside the new
+      # page. Fail loudly instead of leaving that silent.
+      - name: Verify the new version marker is on main
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "No previous tip to compare with; nothing to verify."
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BEFORE" origin/main -- app.html manifest.webmanifest tree-icon.svg css js sw.js \
+            ':(exclude)js/app-cache-version.js' ':(exclude)js/data-cache-version.js')
+          if [ -z "$changed" ]; then
+            echo "No app files changed; the marker need not move."
+            exit 0
+          fi
+          before_marker=$(git show "$BEFORE:js/app-cache-version.js" | grep -Eo 'v[0-9]+' | head -n1)
+          main_marker=$(git show origin/main:js/app-cache-version.js | grep -Eo 'v[0-9]+' | head -n1)
+          echo "App files changed; marker was $before_marker, main now has $main_marker."
+          if [ -z "$main_marker" ] || [ "$main_marker" = "$before_marker" ]; then
+            echo "::error::App files changed but js/app-cache-version.js is still $main_marker on main. Run this workflow manually (workflow_dispatch) to bump it."
+            printf '%s\n' "$changed"
+            exit 1
+          fi
+
       - name: Trigger the release deploy after the cache bump
         if: steps.commit.outputs.bumped == 'true'
         env:

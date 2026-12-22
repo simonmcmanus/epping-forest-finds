@@ -33,7 +33,7 @@ Use this template for writing the PR body. It adds to `.github/pull_request_temp
 
 ## Follow-ups
 
-<GitHub issue links for out-of-scope work (team skill section 5a), or "none">
+<Follow-ups done in this PR, or an issue link only for an owner decision (team skill section 5a), or "none">
 
 ## Specialist review
 

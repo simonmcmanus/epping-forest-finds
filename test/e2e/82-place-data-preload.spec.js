@@ -160,7 +160,7 @@ test.describe("preloads without a service worker", () => {
       started.get(path).push(Date.now());
     });
     // A slow connection: the last script (js/app.js, which starts the loader) arrives late.
-    await page.route("**/js/app.js", async (route) => {
+    await page.route("**/js/app.js?v=*", async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       appScriptServedAt = Date.now();
       await route.continue();

@@ -132,12 +132,13 @@ function injectLocalServiceWorkerOptIn(source) {
 // app's own pages with the helper the build shares (scripts/strip-dev-tools.js, which does the same on deploy
 // previews and deletes the file on production). No committed page carries either tag.
 const { injectDevTools } = require("./scripts/strip-dev-tools");
+const { readReleaseVersion, stampAssetUrls } = require("./scripts/release-version");
 
 // Serves one of the app's HTML shells (app.html, or the generated Nearby index) with the dev tools injected.
 function sendAppHtml(res, file) {
   fs.readFile(file, "utf8", (err, html) => {
     if (err) { send(res, 404, "App not found"); return; }
-    send(res, 200, injectDevTools(html), MIME[".html"]);
+    send(res, 200, stampAssetUrls(injectDevTools(html), readReleaseVersion(ROOT)), MIME[".html"]);
   });
 }
 

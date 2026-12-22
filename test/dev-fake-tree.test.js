@@ -140,8 +140,8 @@ test("the local dev server injects the fake tree into app pages and serves the s
       const page = await request(port, route);
       assert.equal(page.status, 200, route);
       const flag = page.body.indexOf("__FF_DEV_TOOLS_ALLOWED__=true");
-      const script = page.body.indexOf('src="/dev/fake-tree.js"');
-      const native = page.body.indexOf('src="js/native.js"');
+      const script = page.body.indexOf('src="/dev/fake-tree.js');
+      const native = page.body.indexOf('src="js/native.js?v=');
       assert.ok(flag >= 0 && flag < script && script < native, `${route}: flag, then dev script, then native.js`);
     }
     const script = await request(port, "/dev/fake-tree.js");

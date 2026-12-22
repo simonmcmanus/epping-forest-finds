@@ -143,7 +143,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // plus (for a snapshot without them) the reports that sit in a MOVED overlay entry it published.
   const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
-  const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
+  const { payouts, overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
   // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
   // before the scores so a failed write leaves the old scores in place.
   const voterOf = (deviceId) => owners[deviceId] || deviceId;
@@ -170,7 +170,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   await store.put(ADMIN_STATS_KEY, { generatedAt, ...communityAdminStats(reports, state, generatedAt) });
   await store.put(ADMIN_REPORTS_KEY, adminReportsBlob(adminPlaces, generatedAt, adminMoved));
   await store.put(LEADERBOARD_KEY, await buildLeaderboard(store, scores, owners, { generatedAt }));
-  const computed = { generatedAt, overlay, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, reportCount: reports.length };
+  const computed = { generatedAt, overlay, payouts, conflicts, conflictDetails, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, reportCount: reports.length };
   await store.put("computed", computed);
   return computed;
 }

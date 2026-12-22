@@ -1273,7 +1273,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -7128,7 +7128,7 @@ test("the nearby list only re-sorts once you have actually turned", () => {
   assert.equal(app.nearbyListHeading(), 40 + app.HEADS_UP_REORDER_DEGREES + 1);
 });
 
-test("fallback notice names the selected walking distance", () => {
+test("the outside-your-search-area state names the closest match and offers the radius that reaches it", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.overviewFilters = ["trees"];
@@ -7137,8 +7137,9 @@ test("fallback notice names the selected walking distance", () => {
 
   const html = app.overviewNearestHtml();
 
-  assertShowsText(html, "Nothing found within 10 min walking distance");
-  assertShowsText(html, "Showing the closest match for each selected type instead");
+  assertShowsText(html, "No trees found nearby.");
+  assertShowsText(html, "outside your search area");
+  assert.match(html, /data-nearby-widen-radius="\d+"/, "a button widens the radius");
 });
 
 test("out-of-radius rows in a mixed list sit below a label that names the walking radius", () => {
@@ -7155,7 +7156,7 @@ test("out-of-radius rows in a mixed list sit below a label that names the walkin
   assert.ok(labelAt > -1, "a label names the walking radius above the greyed rows");
   assert.ok(html.indexOf("Near tree") < labelAt, "the tree inside the radius is listed above the label");
   assert.ok(html.indexOf("out-of-radius") > labelAt, "the cow outside the radius is listed below the label");
-  assertLacksText(html, "Nothing found within", "a list with an in-radius match is not the all-fallback notice case");
+  assertLacksText(html, "outside your search area", "a list with an in-radius match is not the all-fallback notice case");
 });
 
 test("no out-of-radius label when every nearby row is inside the walking radius", () => {
@@ -9533,7 +9534,7 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
   })));
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
-  assertShowsText(app.overviewNearestHtml(), "Nothing found within 30 min walking distance");
+  assertShowsText(app.overviewNearestHtml(), "No cows found nearby.");
   assert.equal(app.overviewHeadingText(), "0 Cows around you");
 
   app.state.walkingDistanceMinutes = 75;
@@ -22554,6 +22555,16 @@ test("an account deletion that fails part-way can be sent again and still reache
   assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
 });
 
+test("an account deletion removes the records of which logins were merged into it, and leaves another account's", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountmerged/acct-a/google-old", { at: 1 });
+  await store.put("accountmerged/google-old/google-older", { at: 1 });
+  await store.put("accountmerged/acct-z/google-other", { at: 1 });
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.deepEqual(keysWith(store, "accountmerged/"), ["accountmerged/acct-z/google-other"], "the account's merge records go, another account's stay");
+});
+
 test("an account deletion whose accountdevices delete fails can be sent again from the same device and clears the rest", async () => {
   const store = await deletionFixture();
   await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
@@ -29048,6 +29059,30 @@ test("on a town page the reader's radar cone is drawn larger than the 80 m cone,
   app.state.viewport.scale = shown;
   const elsewhere = coneRadius();
   assert.ok(elsewhere < onTown / 2, `off a town the cone stays the plain 80 m (${elsewhere} vs ${onTown})`);
+});
+
+test("every veteran-tree checkpoint on every walk shows its own tagged tree on the verify card and tree facts", () => {
+  const fs = require("node:fs");
+  const dir = require("node:path").join(__dirname, "..", "data", "trees");
+  const register = new Map();
+  for (const f of fs.readdirSync(dir).filter((n) => /^chunk-/.test(n))) {
+    for (const t of JSON.parse(fs.readFileSync(require("node:path").join(dir, f), "utf8")).trees) {
+      if (t.location && t.location.wgs84) register.set(String(t.recordNumber), { ...t, latitude: t.location.wgs84.latitude, longitude: t.location.wgs84.longitude });
+    }
+  }
+  const phone = loadAppForTests();
+  phone.communityEnabled = () => true;
+  phone.state.trees = [...register.values()];
+  const plain = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  const trees = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.feature.type === "veteran-tree");
+  assert.ok(trees.length > 20);
+  for (const cp of trees) {
+    const where = `${cp.walk} checkpoint ${cp.order}`;
+    const record = register.get(String(cp.feature.recordNumber));
+    assert.ok(record, `${where} has a register tree`);
+    assert.doesNotMatch(plain(phone.walkCheckpointTreeHtml(cp)), /No tag recorded/, `${where} shows a tag number`);
+    assert.match(phone.walkCheckpointVerifyHtml(cp), new RegExp(`data-community-target="tree:${record.recordNumber}"`), `${where} verifies its own tree`);
+  }
 });
 
 test("an untagged tree checkpoint on a walk page shows no Verify card, a tagged one does", () => {

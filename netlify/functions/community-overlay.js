@@ -113,6 +113,6 @@ exports.handler = async (event) => {
       "Netlify-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
       ETag: `"c${computed.generatedAt}"`,
     },
-    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: publicEntries(computed.overlay) }),
+    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: publicEntries(computed.overlay), ...(computed.payouts ? { payouts: computed.payouts } : {}) }),
   };
 };
