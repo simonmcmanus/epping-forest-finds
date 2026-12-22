@@ -1,5 +1,5 @@
 // First-visit onboarding: a short guided filter setup.
-// The same guided filter steps can also be opened later from Nearby in `filters` mode.
+// The same dialog, in `filters` mode (Settings "Map setup", /nearby/filter), is one list of every category with Done.
 // Runs while map data loads in the background.
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
@@ -52,36 +52,19 @@ function mapSetupIconMarkup() {
   return `<span class="onboarding-step-icon onboarding-map-setup-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg></span>`;
 }
 
-function mapSetupSelectionPreviewMarkup(selected) {
+// Every category at once, under its group's heading, as the rail's own chips.
+function mapSetupCategoryListMarkup(selected) {
   const groups = ONBOARDING_FILTER_GROUPS.map((group) => {
-    const shown = group.subfilters.filter((subfilter) => selected.has(subfilter.key)).length;
-    return { ...group, shown, total: group.subfilters.length };
-  });
-  return `
-    <div class="onboarding-selection-card">
-      <div class="onboarding-selection-preview" aria-label="Currently shown category groups">
-      ${groups.map((group) => `
-        <button class="onboarding-selection-item${group.shown ? "" : " is-empty"}"
-          type="button"
-          data-group-key="${group.key}"
-          aria-label="${group.label}: ${group.shown} of ${group.total} categories shown. Open category settings."
-          title="${group.label}: ${group.shown} of ${group.total} shown">
-          <span class="onboarding-selection-item-top">
-            <span class="onboarding-selection-icon"><img src="data/icons/${group.icon}.png" alt=""></span>
-          </span>
-          <span class="onboarding-selection-item-label">${group.label}</span>
-          <span class="onboarding-selection-item-group">${group.shown} of ${group.total} shown</span>
-        </button>
-      `).join("")}
-      </div>
-    </div>
-  `;
-}
-
-function mapSetupShownCategoryCopy(selected) {
-  const total = ONBOARDING_FILTER_GROUPS.reduce((count, group) => count + group.subfilters.length, 0);
-  const shown = Math.min(total, selected.size);
-  return `Showing ${shown} of ${total}. Tap a group to change it.`;
+    const chips = group.subfilters.map((sf) => {
+      const on = selected.has(sf.key);
+      return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-key="${sf.key}" aria-pressed="${on}">${appIconHtml(sf.icon)}<span>${escapeHtml(sf.label)}</span>${RAIL_CHIP_CHECK}</button>`;
+    }).join("");
+    return `<div class="category-list-group" role="group" aria-labelledby="categoryList-${group.key}">
+      <h3 class="detail-section-heading" id="categoryList-${group.key}">${escapeHtml(group.label)}</h3>
+      <div class="category-list-chips">${chips}</div>
+    </div>`;
+  }).join("");
+  return `<div class="category-list">${groups}</div>`;
 }
 
 function onboardingReducedMotion() {
@@ -122,11 +105,9 @@ function showOnboarding({ mode = "first-run" } = {}) {
       closeButton.removeEventListener("click", overlay._onboardingCloseHandler);
       overlay._onboardingCloseHandler = null;
     }
-    overlay.classList.remove("fading-out", "opening", "filter-intro");
+    overlay.classList.remove("fading-out", "opening");
 
-    const steps = filterSetupMode
-      ? [{ type: "filter-intro" }, ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g }))]
-      : ONBOARDING_STEPS;
+    const steps = filterSetupMode ? [{ type: "category-list" }] : ONBOARDING_STEPS;
     let stepIndex = 0;
     const total = steps.length;
     let hasRenderedStep = false;
@@ -136,7 +117,6 @@ function showOnboarding({ mode = "first-run" } = {}) {
     const startingFilters = filterSetupMode ? loadStoredOverviewFilters() : DEFAULT_OVERVIEW_FILTER_KEYS;
     const selected = new Set(sanitizeOverviewFilters(startingFilters));
     let finished = false;
-    let returnToIntroOnBack = false;
 
     function clearCardResize() {
       if (!cardEl) return;
@@ -197,7 +177,8 @@ function showOnboarding({ mode = "first-run" } = {}) {
       : null;
 
     function renderProgress() {
-      progressEl.innerHTML = steps.map((_, i) => {
+      // The category list is one screen: no steps to count.
+      progressEl.innerHTML = filterSetupMode ? "" : steps.map((_, i) => {
         const cls = i === stepIndex ? "active" : i < stepIndex ? "done" : "";
         return `<span class="onboarding-dot ${cls}"></span>`;
       }).join("");
@@ -218,24 +199,23 @@ function showOnboarding({ mode = "first-run" } = {}) {
     function renderStep(direction) {
       const step = steps[stepIndex];
       const previousCardHeight = hasRenderedStep && cardEl ? cardEl.getBoundingClientRect().height : null;
-      overlay.classList.toggle("filter-intro", filterSetupMode && step.type === "filter-intro");
       preloadStepImages(stepIndex + 1);
 
       contentEl.classList.remove("entering-forward", "entering-backward");
       void contentEl.offsetWidth;
       contentEl.classList.add(direction === "back" ? "entering-backward" : "entering-forward");
 
-      if (step.type === "filter-intro") {
+      if (step.type === "category-list") {
         contentEl.innerHTML = `
           <div class="onboarding-step-heading">
             ${mapSetupIconMarkup()}
             <h2 class="onboarding-step-title">What would you like to see?</h2>
           </div>
-          <p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list. ${mapSetupShownCategoryCopy(selected)}</p>
-          ${mapSetupSelectionPreviewMarkup(selected)}
+          <p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p>
+          ${mapSetupCategoryListMarkup(selected)}
         `;
         actionsEl.innerHTML = `
-          <button class="button ob-primary" type="button">Review each category</button>
+          <button class="button ob-primary" type="button">Done</button>
         `;
       } else if (step.type === "welcome") {
         contentEl.innerHTML = `
@@ -258,7 +238,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
           </button>`;
         }).join("");
         const isLast = stepIndex === total - 1;
-        const secondaryAction = !filterSetupMode && !isLast
+        const secondaryAction = !isLast
           ? `<button class="onboarding-skip-btn ob-skip" type="button">Skip the rest</button>`
           : "";
         contentEl.innerHTML = `
@@ -278,36 +258,20 @@ function showOnboarding({ mode = "first-run" } = {}) {
         `;
       }
 
-      contentEl.querySelectorAll(".onboarding-selection-item").forEach((item) => {
-        item.addEventListener("click", () => {
-          const nextIndex = steps.findIndex((candidate) =>
-            candidate.type === "group" && candidate.group.key === item.dataset.groupKey
-          );
-          if (nextIndex < 0) return;
-          const direction = nextIndex >= stepIndex ? "forward" : "back";
-          returnToIntroOnBack = true;
-          stepIndex = nextIndex;
-          renderProgress();
-          renderStep(direction);
-        });
-      });
-
-      // Chip toggles
-      contentEl.querySelectorAll(".onboarding-chip").forEach((chip) => {
+      // Chip toggles: the first-run steps mark a chip that is off, the category list's rail chips one that is on.
+      contentEl.querySelectorAll(".onboarding-chip, .rail-chip").forEach((chip) => {
         chip.addEventListener("click", () => {
           const key = chip.dataset.key;
-          if (selected.has(key)) {
-            selected.delete(key);
-            chip.classList.add("off");
-            chip.setAttribute("aria-pressed", "false");
-          } else {
-            selected.add(key);
-            chip.classList.remove("off");
-            chip.setAttribute("aria-pressed", "true");
-          }
+          const on = !selected.has(key);
+          if (on) selected.add(key);
+          else selected.delete(key);
+          if (chip.classList.contains("rail-chip")) chip.classList.toggle("is-on", on);
+          else chip.classList.toggle("off", !on);
+          chip.setAttribute("aria-pressed", String(on));
         });
       });
 
+      // Done on the one-screen list, "Choose what I see" on the first-run welcome: goNext finishes on a last step.
       actionsEl.querySelector(".ob-primary")?.addEventListener("click", goNext);
       actionsEl.querySelector(".ob-next")?.addEventListener("click", () => {
         if (stepIndex >= total - 1) finish();
@@ -335,7 +299,6 @@ function showOnboarding({ mode = "first-run" } = {}) {
         finish();
         return;
       }
-      returnToIntroOnBack = false;
       stepIndex++;
       renderProgress();
       renderStep("forward");
@@ -343,12 +306,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
 
     function goBack() {
       if (stepIndex <= 0) return;
-      if (returnToIntroOnBack) {
-        returnToIntroOnBack = false;
-        stepIndex = 0;
-      } else {
-        stepIndex--;
-      }
+      stepIndex--;
       renderProgress();
       renderStep("back");
     }
@@ -406,7 +364,6 @@ function showOnboarding({ mode = "first-run" } = {}) {
         overlay._onboardingHideAnimationHandler = null;
         overlay._onboardingHideTimer = null;
         overlay.classList.remove("filter-setup");
-        overlay.classList.remove("filter-intro");
         overlay.classList.remove("opening");
         overlay.classList.remove("fading-out");
         // A beta welcome held back while first-run onboarding ran shows now, once the card is gone.

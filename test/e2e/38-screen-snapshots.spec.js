@@ -204,7 +204,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await expect(page).toHaveScreenshot("onboarding-analytics.png", { fullPage: false });
 });
 
-test("snapshot: map setup modal over Nearby", async ({ page }) => {
+test("snapshot: map setup category list over Nearby", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
   await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
@@ -212,7 +212,7 @@ test("snapshot: map setup modal over Nearby", async ({ page }) => {
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
 
-test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => {
+test("snapshot: map setup category list over Nearby after Not now", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.removeItem("ff-cookie-consent");
@@ -239,53 +239,36 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
   await expect(page).toHaveScreenshot("map-setup-after-not-now.png", { fullPage: false });
 });
 
-test("snapshot: map setup category step", async ({ page }) => {
+test("snapshot: map setup category list scrolled to the end", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
+  const last = page.locator('.rail-chip[data-key="events"]');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-list-end.png", { fullPage: false });
 });
 
-test("snapshot: map setup dense category step", async ({ page }) => {
+test("snapshot: map setup category list with chips turned on and off", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
+  const trees = page.locator('.rail-chip[data-key="trees"]');
+  await trees.click();
+  await expect(trees).toHaveAttribute("aria-pressed", "false");
+  const bus = page.locator('.rail-chip[data-key="bus"]');
+  await bus.click();
+  await expect(bus).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => document.querySelector(".category-list").scrollTo(0, 0));
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-dense.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-list-chips.png", { fullPage: false });
 });
 
-async function openCategoryStep(page, nextClicks, heading) {
-  await setup(page);
-  await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-}
-
-test("snapshot: map setup history category step", async ({ page }) => {
-  await openCategoryStep(page, 3, "History");
-  await expect(page.locator('.onboarding-chip[data-key="plaques"]')).toBeVisible();
-  await expect(page.locator('.onboarding-chip[data-key="ww2"]')).toBeVisible();
+test("snapshot: map setup category list opened from Settings", async ({ page }) => {
+  await setup(page, "/settings");
+  await page.getByRole("button", { name: "Map setup" }).click();
+  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-history.png", { fullPage: false });
-});
-
-test("snapshot: map setup locations category step", async ({ page }) => {
-  await openCategoryStep(page, 4, "Locations");
-  await expect(page.locator('.onboarding-chip[data-key="churches"]')).toBeVisible();
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-locations.png", { fullPage: false });
-});
-
-test("snapshot: map setup stories category step", async ({ page }) => {
-  await openCategoryStep(page, 5, "Stories");
-  await expect(page.locator('.onboarding-chip[data-key="legends"]')).toBeVisible();
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-stories.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-from-settings.png", { fullPage: false });
 });
 
 test("snapshot: usage analytics card on the map", async ({ page }) => {
@@ -602,18 +585,6 @@ test.describe("Free-panned map snapshot", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
-});
-
-test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
-  await setup(page);
-  await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
-  const chip = page.locator('.onboarding-chip[data-key="trees"]');
-  await chip.click();
-  await expect(chip).toHaveAttribute("aria-pressed", "false");
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
 });
 
 // Feedback screen after a submit: what the reader is told for each way a report can end. The tone and copy

@@ -55,17 +55,12 @@
 }
 
 .onboarding-overlay.filter-setup .onboarding-progress {
-  margin-bottom: 12px;
-}
-
-.onboarding-overlay.filter-setup .onboarding-content {
-  gap: 6px;
+  display: none;
 }
 
 .onboarding-overlay.filter-setup .onboarding-actions {
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
 }
 
 .onboarding-card {
@@ -268,128 +263,6 @@
   text-align: left;
 }
 
-.onboarding-selection-label {
-  color: var(--ink);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.onboarding-selection-card {
-  width: 100%;
-  max-width: none;
-  margin-top: 8px;
-}
-
-.onboarding-selection-preview {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.onboarding-selection-item {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: 6px 6px 7px;
-  border: 1.5px solid rgba(61, 122, 87, 0.28);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 2px 0 rgba(61, 122, 87, 0.16);
-  color: var(--tree);
-  font: inherit;
-  cursor: pointer;
-  text-align: center;
-  transition: opacity 180ms ease, transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
-}
-
-.onboarding-selection-item:hover {
-  background: rgba(61, 122, 87, 0.06);
-}
-
-.onboarding-selection-item:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-.onboarding-selection-item:focus-visible {
-  outline: 2px solid var(--tree);
-  outline-offset: 2px;
-}
-
-.onboarding-selection-item.is-empty {
-  opacity: 0.55;
-  background: rgba(0, 0, 0, 0.025);
-  box-shadow: none;
-}
-
-.onboarding-selection-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-}
-
-.onboarding-selection-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-}
-
-.onboarding-selection-item img {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-}
-
-.onboarding-selection-item-copy {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-direction: column;
-  gap: 3px;
-  align-items: center;
-}
-
-.onboarding-selection-item-label,
-.onboarding-selection-item-group {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.onboarding-selection-item-label {
-  color: var(--tree);
-  font-size: 1rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.onboarding-selection-item-group {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.onboarding-selection-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-style: italic;
-}
 .onboarding-step-title {
   margin: 0;
   font-size: 1.32rem;
@@ -562,129 +435,70 @@
   animation: ob-content-in-backward 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Tiles and chips settle in one after another once the step has slid into place. */
-.onboarding-content.entering-forward .onboarding-selection-item,
-.onboarding-content.entering-backward .onboarding-selection-item,
+/* Chips settle in one after another once the step has slid into place. */
 .onboarding-content.entering-forward .onboarding-chip,
 .onboarding-content.entering-backward .onboarding-chip {
   animation: ob-item-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.onboarding-content .onboarding-selection-item:nth-child(2),
 .onboarding-content .onboarding-chip:nth-child(2) { animation-delay: 50ms; }
-.onboarding-content .onboarding-selection-item:nth-child(3),
 .onboarding-content .onboarding-chip:nth-child(3) { animation-delay: 100ms; }
-.onboarding-content .onboarding-selection-item:nth-child(4),
 .onboarding-content .onboarding-chip:nth-child(4) { animation-delay: 150ms; }
-.onboarding-content .onboarding-selection-item:nth-child(n+5),
 .onboarding-content .onboarding-chip:nth-child(n+5) { animation-delay: 200ms; }
 
+/* Map setup: one list of every category. The card is as tall as the screen allows, the heading and Done stay
+   put, and only the list between them scrolls. */
 .onboarding-overlay.filter-setup .onboarding-card {
   cursor: default;
-  height: min(360px, calc(100vh - 32px));
-  height: min(360px, calc(100dvh - 32px));
-  min-height: 0;
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
-  padding: 20px;
+  max-height: calc(100vh - var(--space-4) * 2 - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(100dvh - var(--space-4) * 2 - var(--safe-top) - var(--safe-bottom));
 }
 
 .onboarding-overlay.filter-setup .onboarding-content {
+  flex: 0 1 auto;
+  min-height: 0;
   align-items: stretch;
+  gap: var(--space-2);
+  overflow: hidden;
   text-align: left;
-  gap: 8px;
 }
 
 .onboarding-overlay.filter-setup .onboarding-step-heading {
-  flex-direction: column;
   justify-content: flex-start;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
+  flex-shrink: 0;
+  /* Clear of the close button in the card's corner. */
+  padding-right: var(--tap-target);
 }
 
 .onboarding-overlay.filter-setup .onboarding-step-subtitle {
+  flex-shrink: 0;
   max-width: none;
-  text-align: center;
 }
 
-.onboarding-overlay.filter-setup .onboarding-step-heading .onboarding-step-title {
-  flex: 0 0 auto;
-  text-align: center;
-}
-
-.onboarding-overlay.filter-setup.filter-intro .onboarding-card {
-  height: auto;
+.category-list {
+  flex: 0 1 auto;
   min-height: 0;
+  /* Room for a chip's focus ring inside the scroller. */
+  padding: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading {
-  flex-direction: row;
-  justify-content: center;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
+.category-list-group:first-child .detail-section-heading {
+  margin-top: 0;
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading .onboarding-step-title {
-  /* Shrinkable (flex-basis auto, min-width 0) so the question wraps beside the icon instead of
-     overflowing the card on a 390px phone. */
-  flex: 0 1 auto;
-  min-width: 0;
-  text-align: left;
+/* The rail chips, wrapping. The row gap holds each chip's taller tap area (.rail-chip::before) without overlap. */
+.category-list-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-2);
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-content {
-  flex: 0 1 auto;
-  overflow-y: visible;
-}
-
-.onboarding-overlay.filter-setup .onboarding-chips {
-  justify-content: center;
-}
-
-.onboarding-overlay.filter-setup .onboarding-map-setup-icon {
-  flex: 0 0 50px;
-  width: 50px;
-  height: 50px;
-}
-
-.onboarding-overlay.filter-setup .onboarding-map-setup-icon svg {
-  width: 50px;
-  height: 50px;
-}
-
-@media (max-width: 380px) {
-  .onboarding-selection-preview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 430px) {
-  .onboarding-selection-item {
-    gap: 1px;
-    min-height: 0;
-    padding: 5px 4px 6px;
-  }
-
-  .onboarding-selection-icon {
-    flex-basis: 28px;
-    width: 28px;
-    height: 28px;
-  }
-
-  .onboarding-selection-item img {
-    width: 24px;
-    height: 24px;
-  }
-
-  .onboarding-selection-item-label {
-    font-size: 0.82rem;
-  }
-
-  .onboarding-selection-item-group {
-    font-size: 0.65rem;
-  }
+.category-list .rail-chip:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
 }
 
 @media (max-width: 760px) {
@@ -707,7 +521,6 @@
 
   .onboarding-content.entering-forward,
   .onboarding-content.entering-backward,
-  .onboarding-content .onboarding-selection-item,
   .onboarding-content .onboarding-chip {
     animation: none;
   }
@@ -782,9 +595,6 @@
 :root[data-theme="dark"] .onboarding-card { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.4); }
 :root[data-theme="dark"] .onboarding-dot.done { background: rgba(96, 184, 129, 0.5); }
 :root[data-theme="dark"] .onboarding-permission-option { background: rgba(255, 255, 255, 0.04); }
-:root[data-theme="dark"] .onboarding-selection-item { border-color: rgba(96, 184, 129, 0.4); box-shadow: 0 2px 0 rgba(96, 184, 129, 0.2); }
-:root[data-theme="dark"] .onboarding-selection-item:hover { background: rgba(96, 184, 129, 0.12); }
-:root[data-theme="dark"] .onboarding-selection-item.is-empty { background: rgba(255, 255, 255, 0.03); }
 :root[data-theme="dark"] .onboarding-chip { border-color: #2f7953; background: #2f7953; }
 :root[data-theme="dark"] .onboarding-chip.off { --chip-off-border: #8a96a2; background: var(--surface); border-color: var(--chip-off-border); }
 

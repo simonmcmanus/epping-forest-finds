@@ -173,8 +173,7 @@ test.describe("Overview / Nearby screen", () => {
     await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
-    await page.getByRole("button", { name: "Review each category" }).click();
-    await page.locator('.onboarding-chip[data-key="trees"]').click();
+    await page.locator('#onboardingOverlay .rail-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");

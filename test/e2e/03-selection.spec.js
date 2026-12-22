@@ -276,8 +276,8 @@ test.describe("Selection and Inspector", () => {
       await openMapSetup(page);
       await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
-      const setupHeight = await setupCard.evaluate((card) => card.getBoundingClientRect().height);
-      expect(setupHeight).toBeLessThan((await page.evaluate(() => window.innerHeight)) * 0.75);
+      // The dialog is its own card: it fits the screen whatever height the panel underneath holds.
+      await expect(setupCard).toBeInViewport({ ratio: 1 });
     });
   });
 

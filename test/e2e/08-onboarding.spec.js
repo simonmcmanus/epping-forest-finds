@@ -124,121 +124,32 @@ test.describe("Onboarding", () => {
       await expect(page.locator("#consentBannerTitle")).not.toHaveText("Choose what you see");
     });
 
-    test("the guided flow toggles a chip and can go back to its welcome step", async ({ page }) => {
-      await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
-      await openMapSetup(page);
-      await page.getByRole("button", { name: "Review each category" }).click();
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
-      await expect(dialog).toContainText("Nature");
-      const trees = dialog.locator('.onboarding-chip[data-key="trees"]');
-      await expect(trees).toHaveAttribute("aria-pressed", "true");
-      await trees.click();
-      await expect(trees).toHaveAttribute("aria-pressed", "false");
-      await dialog.locator(".ob-back").click();
-      await expect(dialog.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
-    });
-
-    test("the first Map setup step shows its whole question and per-group counts in words", async ({ page }) => {
+    test("Map setup keeps its whole question on screen", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
       const title = dialog.getByRole("heading", { name: "What would you like to see?" });
       await expect(title).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Review each category" })).toBeVisible();
-      // The question wraps rather than clipping: it sits fully inside the clipping content box and no line is cut off.
+      // The question wraps rather than clipping, and stops short of the close button.
       const fit = await title.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const card = el.closest(".onboarding-content").getBoundingClientRect();
-        return { insideContent: box.left >= card.left && box.right <= card.right, noOverflow: el.scrollWidth <= el.clientWidth + 1 };
+        const close = document.querySelector(".onboarding-close").getBoundingClientRect();
+        return { insideContent: box.left >= card.left && box.right <= card.right, clearOfClose: box.right <= close.left || box.top >= close.bottom, noOverflow: el.scrollWidth <= el.clientWidth + 1 };
       });
-      expect(fit).toEqual({ insideContent: true, noOverflow: true });
-      const nature = dialog.locator('.onboarding-selection-item[data-group-key="nature"]');
-      await expect(nature).toContainText(/^\s*Nature\s+\d+ of \d+ shown\s*$/);
-      await expect(nature).not.toContainText(/\d+\/\d+/);
+      expect(fit).toEqual({ insideContent: true, clearOfClose: true, noOverflow: true });
     });
 
-    test("Map setup lists place categories only: no Walks tile and the 'Showing N of total' count leaves Walks out", async ({ page }) => {
+    test("Map setup lists place categories only, with no Walks chip", async ({ page }) => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
-      await expect(dialog.locator('.onboarding-selection-item[data-group-key="nature"]')).toBeVisible();
-      await expect(dialog.locator('.onboarding-selection-item[data-group-key="walks"]')).toHaveCount(0);
+      await expect(dialog.locator('.rail-chip[data-key="trees"]')).toBeVisible();
+      await expect(dialog.locator('.rail-chip[data-key="walks"]')).toHaveCount(0);
       await expect(dialog.getByText(/^Walks\b/)).toHaveCount(0);
-      const placeCategories = await page.evaluate(() => FILTER_GROUPS.reduce((n, group) => n + group.subfilters.filter((s) => !WALK_FILTER_KEYS.has(s.key)).length, 0));
-      await expect(dialog.getByText(new RegExp(`Showing \\d+ of ${placeCategories}\\.`))).toBeVisible();
-    });
-
-    test("selected chips are filled with a visible check and unselected chips are plain", async ({ page }) => {
-      await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
-      await openMapSetup(page);
-      await page.getByRole("button", { name: "Review each category" }).click();
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
-      const chip = dialog.locator('.onboarding-chip[data-key="trees"]');
-      await expect(chip).toHaveAttribute("aria-pressed", "true");
-      const look = (c) => c.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        const lum = (rgb) => {
-          const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => {
-            v /= 255;
-            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const a = lum(cs.backgroundColor);
-        const b = lum(cs.color);
-        const edge = lum(cs.borderTopColor);
-        return {
-          bg: cs.backgroundColor,
-          edgeOnWhite: 1.05 / (edge + 0.05),
-          fillLuminance: a,
-          whiteOnFill: 1.05 / (a + 0.05),
-          contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
-          tick: getComputedStyle(el.querySelector(".chip-tick")).opacity,
-        };
-      });
-      const on = await look(chip);
-      expect(on.tick).toBe("1");
-      expect(on.contrast).toBeGreaterThanOrEqual(4.5);
-      await chip.click();
-      await expect(chip).toHaveAttribute("aria-pressed", "false");
-      await expect(chip.locator(".chip-tick")).toHaveCSS("opacity", "0");
-      const off = await look(chip);
-      // Unselected is the plain one: it is lighter than the filled chip and its text is muted but readable.
-      expect(off.fillLuminance).toBeGreaterThan(0.9);
-      expect(off.contrast).toBeGreaterThanOrEqual(4.5);
-      expect(on.bg).not.toBe(off.bg);
-      // The unselected chip's border is a visible boundary against the white panel (WCAG 1.4.11, 3:1).
-      expect(off.edgeOnWhite).toBeGreaterThanOrEqual(3);
-      // Selected is the strongly filled one: a dark fill that white text clears AA on.
-      expect(on.whiteOnFill).toBeGreaterThanOrEqual(4.5);
-    });
-
-    test("Map setup group tiles show the whole label and count on a narrow phone", async ({ page }) => {
-      await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
-      await openMapSetup(page);
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
-      const tiles = dialog.locator(".onboarding-selection-item");
-      await expect(tiles.first()).toBeVisible();
-      const results = await tiles.evaluateAll((els) => els.map((el) => {
-        const read = (sel) => {
-          const n = el.querySelector(sel);
-          return { text: n.textContent.trim(), clipped: n.scrollWidth > n.clientWidth + 1, size: parseFloat(getComputedStyle(n).fontSize) };
-        };
-        return { label: read(".onboarding-selection-item-label"), count: read(".onboarding-selection-item-group") };
-      }));
-      expect(results.length).toBeGreaterThanOrEqual(4);
-      for (const r of results) {
-        expect(r.label.clipped).toBe(false);
-        expect(r.count.clipped).toBe(false);
-        expect(r.count.text).toMatch(/^\d+ of \d+ shown$/);
-        expect(r.count.size).toBeGreaterThanOrEqual(10);
-      }
     });
 
     test("the Location is off notice steps aside while Map setup is open", async ({ page }) => {
@@ -251,18 +162,6 @@ test.describe("Onboarding", () => {
       await expect(page.locator("#consentBanner")).toBeHidden();
       await dialog.getByRole("button", { name: "Close map setup" }).click();
       await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    });
-
-    test("the final first-run step has no empty secondary action", async ({ page }) => {
-      await page.goto("/nearby");
-      await page.locator("#consentBannerDecline").click();
-      await openMapSetup(page);
-      await page.getByRole("button", { name: "Review each category" }).click();
-      for (let i = 0; i < 6; i += 1) await page.getByRole("button", { name: "Next" }).click();
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
-      await expect(dialog.getByRole("heading", { name: "Events" })).toBeVisible();
-      await expect(dialog.locator(".onboarding-skip-btn")).toHaveCount(0);
-      await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible();
     });
 
     test("the close button dismisses the setup invitation across visits", async ({ page }) => {
@@ -353,7 +252,7 @@ test.describe("Onboarding", () => {
 test.describe("Onboarding on a touch laptop-sized screen", () => {
   test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 }, hasTouch: true, isMobile: true });
 
-  test("opening Map setup and moving between its steps does not scroll the app shell", async ({ page }) => {
+  test("opening Map setup and toggling a category does not scroll the app shell", async ({ page }) => {
     await mockCowApi(page);
     await page.goto("/nearby");
     await page.locator("#consentBannerDecline").click();
@@ -366,8 +265,8 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     await openMapSetup(page);
     const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Review each category" }).click();
-    await expect(dialog.locator(".onboarding-chip").first()).toBeVisible();
+    await dialog.locator('.rail-chip[data-key="legends"]').click();
+    await expect(dialog.locator('.rail-chip[data-key="legends"]')).toBeVisible();
     // Nothing outside the dialog's own scroller (the page, body, app shell, map stage, sheet) has moved.
     const scrolled = await page.evaluate(() => [...document.querySelectorAll("html, body, body *")]
       .filter((el) => !el.closest("#onboardingOverlay") && (el.scrollTop > 0 || el.scrollLeft > 0))

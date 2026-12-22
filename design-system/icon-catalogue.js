@@ -186,7 +186,7 @@
       where: "The X that closes the Saved for offline banner sooner (nav.js).",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' },
     { id: "map-setup-layers", name: "Map setup (layers)", group: glyph, size: "24 x 24", source: "js/onboarding.js", marker: 'class="onboarding-step-icon onboarding-map-setup-icon"',
-      where: "The stacked layers on the first card of the map-setup onboarding, which asks what to show on the map.",
+      where: "The stacked layers beside the Map setup heading, which asks what to show on the map.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>' },
     { id: "show-everything-layers", name: "Show everything (layers)", group: glyph, size: "24 x 24 (18px)", source: "js/app.js", marker: 'class="nearest-more-icon"',
       where: "The stacked layers inside the Show everything button at the foot of a filtered Nearby list (nearbyExcludedRowHtml); the same drawing as the map-setup layers.",

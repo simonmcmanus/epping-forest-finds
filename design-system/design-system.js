@@ -494,6 +494,20 @@
     });
   }
 
+  function categoryList() {
+    const chip = (label, ico, on) => `<button class="rail-chip${on ? " is-on" : ""}" type="button" aria-pressed="${on}">${icon(ico)}<span>${esc(label)}</span>${typeof RAIL_CHIP_CHECK === "string" ? RAIL_CHIP_CHECK : ""}</button>`;
+    const group = (label, chips) => `<div class="category-list-group" role="group" aria-label="${esc(label)}"><h3 class="detail-section-heading">${esc(label)}</h3><div class="category-list-chips">${chips}</div></div>`;
+    const list = group("Nature", chip("Trees", "tree", true) + chip("Cows", "cow", true) + chip("Ponds & streams", "ponds", false)) +
+      group("Food", chip("Pubs & bars", "beer", true) + chip("Restaurants", "restaurant", false) + chip("Cafés", "cafe", false) + chip("Shops", "shop", false));
+    demo("filters", {
+      title: "Category list (every category, grouped)",
+      html: frame(`<div class="category-list">${list}</div>`),
+      classes: [".category-list", ".category-list-group", ".category-list-chips", ".detail-section-heading", ".rail-chip"],
+      source: "js/onboarding.js mapSetupCategoryListMarkup(); css/onboarding.css",
+      note: "The Map setup dialog: the rail's chips wrapping under section headings, inside the onboarding card with one Done button. Only the list scrolls.",
+    });
+  }
+
   function listCta() {
     const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
@@ -776,7 +790,7 @@
       html: `<div class="ds-modal">${card}</div>`,
       classes: [".onboarding-card", ".onboarding-progress", ".onboarding-dot", ".onboarding-content", ".onboarding-actions", ".ob-back", ".ob-next", ".onboarding-chip", ".onboarding-permission-option"],
       source: "js/onboarding.js (steps), css/onboarding.css",
-      note: "One step shown with the real shell. The map-setup steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here.",
+      note: "One step shown with the real shell. The first-run steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here; Map setup is the category list under Filter chips.",
       bare: true,
     });
   }
@@ -961,6 +975,7 @@
     stats(towns, walks);
     detailFields();
     filters();
+    categoryList();
     buttons();
     listCta();
     sheetsModals(towns);
