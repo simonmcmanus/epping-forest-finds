@@ -695,6 +695,9 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
 
   test("squeezing the ring to its floor shows the limit notice without re-rendering the list", async ({ page }) => {
     await openNearby(page);
+    // A late dataset must not rebuild the list once counting has started.
+    await page.waitForLoadState("networkidle");
+    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
     await trackListReplacements(page);
     await spreadFingersAcrossFrames(page, { startHalfGap: 20, endHalfGap: 900, steps: 30 });
     await expect(page.locator(".walk-radius-floor-notice")).toBeVisible();
