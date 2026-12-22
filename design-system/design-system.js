@@ -376,7 +376,7 @@
       html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
       classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
       source: "js/walks.js walkStopRowMarkup()",
-      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed badge, never a badge inside a second box.",
     });
   }
 
