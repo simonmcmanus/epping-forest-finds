@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -300,4 +300,31 @@ test.describe("Map setup", () => {
   });
 
 
+});
+
+test.describe("Car parks by default", () => {
+  const carParkRows = (page) => page.locator("#inspectorBody .nearest-item").filter({ hasText: /car park|parking/i });
+  async function openNearby(page, savedFilters) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (savedFilters) {
+      await page.addInitScript((filters) => localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters, version: 2 })), savedFilters);
+    }
+    await gotoAndWaitForMap(page, "/nearby?radius=30");
+    await page.waitForFunction(() => state.dataLoaded && !_nearbySkeletonHold);
+  }
+  const carParkPins = (page) => page.evaluate(() => [...buildNearbyIconLookup().landmark].filter((item) => item.category === "parking").length);
+
+  test("a visitor who never chose filters sees car parks in Nearby and on the map", async ({ page }) => {
+    await openNearby(page);
+    await expect(carParkRows(page).first()).toBeVisible();
+    expect(await carParkPins(page)).toBeGreaterThan(0);
+  });
+
+  test("a saved choice without car parks is left alone", async ({ page }) => {
+    await openNearby(page, ["trees", "pubs"]);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(carParkRows(page)).toHaveCount(0);
+    expect(await carParkPins(page)).toBe(0);
+  });
 });

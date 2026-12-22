@@ -4262,7 +4262,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
   assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -6327,6 +6327,26 @@ test("Everything saved before Courts, Gyms and Leisure existed still reads as Ev
   upgraded.state.overviewFilters = older;
   upgraded.saveFilterState();
   assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
+});
+
+test("a first visit with no stored filters shows car parks in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  freshApp.state.landmarks.push({ id: "car-park-1", name: "Hillside Car Park", category: "parking", tags: ["parking"], ...makePoint(freshApp, 0.001, 0) });
+  assertShowsText(freshApp.overviewNearestHtml(), "Hillside Car Park", "the nearby car park is listed with no filter ever chosen");
+});
+
+test("stored filter choices without car parks are kept, never topped up with the new default", () => {
+  const saved = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
+  for (const version of [undefined, 2]) {
+    const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: saved, version }) } });
+    assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), saved);
+    assert.ok(!storedApp.state.overviewFilters.includes("parking"));
+  }
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
