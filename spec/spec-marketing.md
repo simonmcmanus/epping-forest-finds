@@ -490,7 +490,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   The links under the panel are "Open all places in the app" (`/places/`) and "Already invited? Open the full app"
   (`/nearby`); in a town "Open <Town> places in the app" and Nearby. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
-  it; tapping the chosen town's pill again returns to the whole forest. The panel's "Open <Town> places in the app"
+  it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> places in the app"
   button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
 - **Controls.** Zoom in, zoom out and "Show the whole forest" buttons (44px, named; zoom out is disabled at the whole
@@ -499,7 +499,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 - **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
   stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves
   focus to the pill of the town just left (the map itself if that pill is not on screen). On a phone the row of
-  highlight chips scrolls sideways, so it is a focusable "Top categories" group.
+  highlight chips scrolls sideways, so the list is focusable and named "Top categories" (it stays a list, not a group, so its items keep their list parent).
 - **Phones and touchscreens: tap to activate.** Any device with a touch pointer (`(any-pointer: coarse)`, so a
   touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls normally: while inactive the map is `touch-action: pan-y`, so a
   vertical swipe on it scrolls the page and the map does not move; pill taps and the +/-/reset buttons still work.

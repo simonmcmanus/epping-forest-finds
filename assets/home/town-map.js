@@ -640,8 +640,6 @@
     map = layoutTowns(towns);
     host.querySelectorAll("[data-map-loading]").forEach(function (node) { node.remove(); });
     host.removeAttribute("aria-busy");
-    list.hidden = true;
-    app.classList.add("is-drawn");
     svgRoot = svg("svg", { "class": "map-svg", focusable: "false" });
     layer = svg("g", { "class": "map-layer" });
     var pills = svg("g", { "class": "map-pills" });
@@ -690,6 +688,9 @@
     relayout(true);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { buildPills(); relayout(false); });
     if (window.ResizeObserver) new ResizeObserver(function () { if (host.clientWidth) { buildPills(); relayout(false); } }).observe(host);
+    // Only now has the map drawn, so only now do the plain town links give way.
+    list.hidden = true;
+    app.classList.add("is-drawn");
   }
 
   function isMouse(e) { return e.pointerType === "mouse" || e.pointerType === "pen"; }
@@ -920,11 +921,9 @@
   // On a phone the chip row scrolls sideways, so the keyboard needs to be able to reach it.
   function syncChipRow() {
     if (phone.matches) {
-      chipList.setAttribute("role", "group");
       chipList.setAttribute("aria-label", "Top categories");
       chipList.setAttribute("tabindex", "0");
     } else {
-      chipList.removeAttribute("role");
       chipList.setAttribute("aria-label", "Highlights");
       chipList.removeAttribute("tabindex");
     }
@@ -964,6 +963,7 @@
     host.removeAttribute("aria-roledescription");
     host.removeAttribute("tabindex");
     host.classList.add("is-unavailable");
+    app.classList.remove("is-drawn");
     app.classList.add("is-unavailable");
     list.hidden = false;
   }

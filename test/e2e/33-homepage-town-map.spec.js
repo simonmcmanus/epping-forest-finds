@@ -822,22 +822,40 @@ test("keyboard Back from a town leaves focus in the map, not lost", async ({ pag
 });
 
 test("the map says it is loading, and the plain town links stay until it has drawn", async ({ page }) => {
-  await page.route("**/data/towns.json", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route("**/data/towns.json", async (route) => { await held; await route.continue(); });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await host(page).evaluate((el) => el.scrollIntoView());
   await expect(host(page)).toHaveAttribute("aria-busy", "true");
   await expect(host(page).getByText("Loading the map\u2026")).toBeVisible();
   await expect(list(page)).toBeVisible();
+  release();
   await expect(areas(page)).toHaveCount(TOWNS.length);
   await expect(host(page)).not.toHaveAttribute("aria-busy", "true");
   await expect(list(page)).toBeHidden();
 });
 
+test("if the map fails part-way through drawing, the plain town links stay and the map says it could not load", async ({ page }) => {
+  // The file arrives and parses, but one town's slug is unknown to the counts, so the draw throws after it has started.
+  await page.route("**/data/towns.json", async (route) => {
+    const body = JSON.parse(JSON.stringify({ towns: TOWNS }));
+    body.towns[0].slug = "nowhere-at-all";
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await host(page).evaluate((el) => el.scrollIntoView());
+  await expect(host(page)).toHaveText(MAP_FAILED);
+  await expect(list(page)).toBeVisible();
+  await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
+});
+
 test("the top categories row scrolls sideways on a phone, so the keyboard can reach it", async ({ page }) => {
   test.skip(!isPhone(), "the row only scrolls on a phone");
   await openMap(page);
-  const row = page.getByRole("group", { name: "Top categories" });
+  const row = page.getByRole("list", { name: "Top categories" });
   await row.focus();
   await expect(row).toBeFocused();
 });
@@ -871,5 +889,21 @@ test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () =>
     const y0 = await scrollY(page);
     await gesture(page, [{ from: { x: box.x + 200, y: box.y + box.height - 120 }, to: { x: box.x + 200, y: box.y + 40 } }]);
     await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
+
+    // A mouse on this same hybrid still drags the map without Explore.
+    await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await zoomIn(page).click();
+    await zoomIn(page).click();
+    await zoomIn(page).click();
+    await settled(page);
+    const before = await shiftOf(page);
+    const m = await host(page).boundingBox();
+    const x = m.x + m.width / 3, y = m.y + m.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y + 10, { steps: 4 });
+    await page.mouse.move(x + 60, y + 40, { steps: 6 });
+    await page.mouse.up();
+    expect(await shiftOf(page)).not.toBe(before);
   });
 });
