@@ -1093,10 +1093,11 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   and never cut mid-word. A Ledger edition's description is whole sentences
   from its link preview, and a count such as "and four other towns" only closes a
   list of town names (editions published earlier read "and 4 more"). Category pages say "near Epping Forest", never "in". A place page
-  also carries a `LocalBusiness` JSON-LD block typed per category
+  also carries a schema.org JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
-  `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
-  known.
+  `MedicalClinic`, `Campground`, `Courthouse`, `ExerciseGym`,
+  `TouristAttraction`, falling back to `LocalBusiness`) with
+  address/geo/telephone/sameAs where known.
 - **Output**: `find/<slug>/index.html`, gitignored like `nearby/<slug>/` —
   regenerated fresh on every build by `scripts/generate-business-pages.js`,
   wired into `npm run build` after `generate-find-pages.js` and before
