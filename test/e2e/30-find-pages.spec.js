@@ -173,7 +173,7 @@ test.describe("generated find/nearby pages", () => {
       expect(response.ok()).toBe(true);
       const html = await response.text();
 
-      expect(html).toMatch(/<title>\d[\d,]* Pubs &amp; [Bb]ars in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(html).toMatch(/<title>\d[\d,]* Pubs &amp; [Bb]ars near Epping Forest \| Epping Forest Finds<\/title>/);
       // The same .nearest-item card the live Nearby list renders (css/map-ui.css), not a plain
       // browser-default-styled <ul> that then visibly restyled itself the instant JS booted.
       expect(html).toContain('class="nearest-list"');
@@ -326,7 +326,7 @@ test.describe("generated find/nearby pages", () => {
 
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(page).toHaveTitle("Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
+      await expect(page).toHaveTitle(/<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&amp;/g, "&"));
       await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
@@ -379,10 +379,10 @@ test.describe("generated find/nearby pages", () => {
       const nearbyEvents = await (await request.get("/nearby/events/")).text();
       const findEvents = await (await request.get("/find/events/")).text();
 
-      expect(nearbyEvents).toMatch(/<title>\d+ Events in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(nearbyEvents).toMatch(/<title>\d+ Events near Epping Forest \| Epping Forest Finds<\/title>/);
       expect(nearbyEvents).toContain('href="/find/events/"');
 
-      expect(findEvents).toMatch(/<title>Events in Epping Forest \| Epping Forest Finds<\/title>/);
+      expect(findEvents).toMatch(/<title>Events near Epping Forest \| Epping Forest Finds<\/title>/);
 
       // Not a copy-pasted pair of pages: /find/events/ carries each event's own description,
       // which /nearby/events/'s deliberately brief title-and-date list does not.
@@ -477,13 +477,15 @@ test.describe("generated find/nearby pages", () => {
       // first visit here as an ordinary first run and awaits the onboarding wizard's own dismissal
       // before continuing. skipOnboarding is required on every /find/ test below for that reason.
       await skipOnboarding(page);
+      const staticHtml = await (await page.request.get(`/find/${EXAMPLE_PUB.slug}/`)).text();
+      const servedTitle = /<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");
       await gotoAndWaitForMap(page, `/find/${EXAMPLE_PUB.slug}/`);
 
       await expect.poll(() => page.evaluate(() => state.selected != null)).toBe(true);
       const selected = await page.evaluate(() => ({ type: state.selected.type, findSlug: state.selected.item && state.selected.item.findSlug }));
       expect(selected.type).toBe("landmark");
       expect(selected.findSlug).toBe(EXAMPLE_PUB.slug);
-      await expect(page).toHaveTitle(`${EXAMPLE_PUB.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(servedTitle);
       await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE_PUB.name);
       await expect(page.locator("#inspectorBody > .place-detail")).toHaveClass(/place-detail--landmark/);
     });
@@ -735,7 +737,7 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("water");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
       await expect(page.locator("#inspectorBody > .place-detail")).toHaveClass(/place-detail--water/);
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     // Screen point of a waymarked trail's label, read after the camera has settled. The label
@@ -787,7 +789,7 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("path");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
       await expect(page.locator("#inspectorType")).toHaveText("Waymarked trail");
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     test("a rendered named-place label opens its area detail and round-trips through #area", async ({ page }) => {
@@ -839,7 +841,7 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, `/nearby/nature/#area=${encodeURIComponent(target.key)}`);
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("environment");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     test("a water feature's link on /nearby/ponds-streams/ selects that exact feature live, through the app's own #water= deep link -- no separate mechanism of its own", async ({ page }) => {
@@ -912,12 +914,12 @@ test.describe("bare /nearby static rail handoff", () => {
       await skipOnboarding(page);
       await mockCowApi(page);
       // First the page as served: the app's scripts held back, so only the static markup, CSS and head script act.
-      await page.route("**/js/app.js", (route) => route.abort());
+      await page.route("**/js/app.js?v=*", (route) => route.abort());
       await page.goto("/nearby");
       await expect(page.locator(".filter-rail.nearby-category-nav")).toBeVisible();
       const early = await listTop(page);
       expect(await page.locator(".filter-rail .rail-summary").isVisible(), "the static page draws the bar when folded").toBe(folded);
-      await page.unroute("**/js/app.js");
+      await page.unroute("**/js/app.js?v=*");
       await gotoAndWaitForMap(page, "/nearby");
       await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
       await waitForUiToSettle(page);

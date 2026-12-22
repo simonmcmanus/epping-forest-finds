@@ -24,6 +24,8 @@ The recovery code is shown with dashes in the app; remove them (and lowercase it
 ## 3. What it removes
 From the Community store: the reports, the per-device index, the device's link and the account's membership markers, the per-day counters, the reporter references that credit rewards, the reward records, and the device's entry in its score shard. It then rebuilds the snapshot, so the overlay (the combined results other people see) and the scores no longer include them. The response is a count of each, plus `issues.redacted`, `issues.pending` and `issues.failed`, `complete` (true only when every issue edit succeeded), `retained` (devices whose data is kept because an edit failed) and `deleted` (the same as `complete`).
 
+The deleted device id is kept for up to a day as a marker only, so a running rebuild cannot pay it again; it holds no other data.
+
 If an issue edit fails, the request is not finished. The requesting device's and the retained devices' `devicelink` and `accountdevices` markers and the account's `accountalias` records are kept until a retry succeeds, so the request can be sent again. The endpoint still returns HTTP 200 when `complete` is false, so read the body.
 
 ## 4. What you have to do by hand
