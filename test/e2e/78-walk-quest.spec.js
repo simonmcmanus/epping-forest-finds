@@ -142,7 +142,7 @@ test.describe("walks as quests", () => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/\d+ ?k?m/);
+    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/\d ?k?m\b/);
     await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
