@@ -501,7 +501,20 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     rewards[item.kind] += 1;
     if (item.kind === "register") score.validated += 1; else score.fixed += 1;
   }
-  return { overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved, paidItems };
+  // What a different person's near verify of each tree pays right now: the verify coin plus either the confirmation coin
+  // (a near verify by someone else exists) or the first-check coin (nobody has ever made a counted near verify).
+  // Where the first verifier later changed their mind and nobody else verified, it pays the verify coin only. Only the
+  // trees where the answer differs from what the public overlay entry alone suggests are listed (no entry: "first";
+  // verified or confirmed: "second"; any other entry: nothing extra), so the check card promises what is paid.
+  const payouts = Object.create(null);
+  for (const [target, list] of byTarget) {
+    if (target.startsWith("new:") || isPlaceTarget(target)) continue;
+    const kind = list.some((o) => counts(o) && statusClass(o.kind, o.status) === "confirm") ? "second" : firstVerifies.has(target) ? "" : "first";
+    const entry = overlay[target];
+    const shown = !entry ? "first" : entry.s === "verified" || entry.s === "confirmed" ? "second" : "";
+    if (kind !== shown) payouts[target] = kind;
+  }
+  return { payouts, overlay, conflicts, conflictDetails, scores, rewards, adventureReports: [...adventureReports], movedUncounted: [...movedUncounted], movedAgreed: [...movedAgreed], movedConfirmed: [...movedConfirmed], movedConfirmPaid: [...movedConfirmPaid], firstCheckPaid: [...firstCheckPaid], supersededReports: [...supersededReports], confirmationPaid: [...confirmationPaid], adminPlaces, adminMoved, paidItems };
 }
 
 // What a contributor sees against one of their own reports, from the hourly snapshot.

@@ -22552,6 +22552,16 @@ test("an account deletion that fails part-way can be sent again and still reache
   assert.deepEqual(keysWith(store, "accountalias/"), ["accountalias/google-other"], "the merged login's alias goes, another account's stays");
 });
 
+test("an account deletion removes the records of which logins were merged into it, and leaves another account's", async () => {
+  const store = await deletionFixture();
+  await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
+  await store.put("accountmerged/acct-a/google-old", { at: 1 });
+  await store.put("accountmerged/google-old/google-older", { at: 1 });
+  await store.put("accountmerged/acct-z/google-other", { at: 1 });
+  await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true });
+  assert.deepEqual(keysWith(store, "accountmerged/"), ["accountmerged/acct-z/google-other"], "the account's merge records go, another account's stay");
+});
+
 test("an account deletion whose accountdevices delete fails can be sent again from the same device and clears the rest", async () => {
   const store = await deletionFixture();
   await store.put("accountalias/google-old", { to: "acct-a", at: 1 });

@@ -24,9 +24,10 @@ in the main session. Only skip it for read-only questions.
   screen or state gets its snapshot in the same change, and the lead selects `snapshot-reviewer` for it (`docs/agents/testing.md`,
   "Screen-state snapshot coverage").
 - Finish all in-scope work on a PR (every valid finding including minors, CI, checklist and review
-  threads) without being prompted. Work not specific to the PR's request becomes a deduplicated
-  GitHub issue linked from the PR, never silent scope growth or an unrecorded "later". See
-  `/team` section 5a.
+  threads) without being prompted, and do follow-up work found along the way straight away: in the
+  same PR while it is open, or one immediate follow-up PR from `main` if it already merged. Do not
+  file follow-up issues. File an issue only for something that needs the owner's decision or cannot
+  be done now (say why in the PR), and never leave an unrecorded "later". See `/team` section 5a.
 - Never report completion while required checks or findings remain outstanding.
 - When rewriting a PR description, keep the template's `Specialist review` table and leave the `<!-- preview-links:start -->` and `<!-- preview-links:end -->` markers in place. Never write or copy the block's contents by hand; `update-preview-links.yml` regenerates it on every PR body edit and after each Netlify deploy.
 - One batch title names everything: the Claude Code session title, the PR title and the branch
