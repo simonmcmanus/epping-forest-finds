@@ -6343,6 +6343,41 @@ test("a first visit with no stored filters shows car parks in Nearby by default"
   assertShowsText(freshApp.overviewNearestHtml(), "Hillside Car Park", "the nearby car park is listed with no filter ever chosen");
 });
 
+const LEAVING_A_CATEGORY_VIEW = {
+  "the Explore button": (app) => app.goToInitialView(),
+  "an in-app link to plain Nearby": (app) => {
+    // A selection makes the link a screen change; without it the Explore restore never runs for this route value.
+    app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
+    app.navigateInApp("/nearby");
+  },
+  "Back to plain Nearby": (app) => {
+    app.location.pathname = "/nearby";
+    app.applyShowFilterFromQuery();
+  },
+};
+
+for (const [way, leave] of Object.entries(LEAVING_A_CATEGORY_VIEW)) {
+  // null: never chose. The unmarked set is a real choice saved by an older version: it stays byte for byte.
+  for (const saved of [null, JSON.stringify({ filters: ["cafes"] })]) {
+    test(`leaving a category page by ${way} ${saved ? "keeps the saved choice exactly as written" : "saves no filter choice for a reader who never made one"}`, () => {
+      const visit = loadAppForTests({ localStorage: saved ? { "forest-finds-filter-state-v1": saved } : {} });
+      const own = Array.from(visit.state.overviewFilters);
+      resetData(visit);
+      resetRouter(visit);
+      visit.state.overviewFilters = own;
+      visit.location.pathname = "/nearby/pubs/";
+      visit.applyShowFilterFromQuery();
+      assert.deepEqual(Array.from(visit.state.overviewFilters), ["pubs"], "the category page shows its one category");
+
+      leave(visit);
+
+      assert.deepEqual(Array.from(visit.state.overviewFilters), own, "the reader's own categories are back");
+      assert.equal(visit.state.overviewFiltersEphemeral, false, "Nearby is no longer a category view");
+      assert.equal(visit.localStorage.getItem("forest-finds-filter-state-v1"), saved);
+    });
+  }
+}
+
 test("stored filter choices without car parks are kept, never topped up with the new default", () => {
   const saved = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
   for (const version of [undefined, 2]) {

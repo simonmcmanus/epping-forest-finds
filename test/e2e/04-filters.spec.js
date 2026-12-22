@@ -323,6 +323,19 @@ test.describe("Car parks by default", () => {
     expect(await carParkPins(page)).toBeGreaterThan(0);
   });
 
+  test("visiting a category page and leaving it does not fix the visitor's categories", async ({ page }) => {
+    await openNearby(page);
+    await gotoAndWaitForMap(page, "/nearby/food");
+    await page.waitForFunction(() => state.dataLoaded && !_nearbySkeletonHold);
+    await page.locator("#nearbyToggle").click();
+    await expect(carParkRows(page).first()).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"))).toBeNull();
+
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !_nearbySkeletonHold);
+    await expect(carParkRows(page).first()).toBeVisible();
+  });
+
   test("a saved choice without car parks is left alone", async ({ page }) => {
     await openNearby(page, ["trees", "pubs"]);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();

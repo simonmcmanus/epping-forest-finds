@@ -374,7 +374,9 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   one of these pages marks the filters `state.overviewFiltersEphemeral`, and tapping "Explore"
   while that is set restores whatever the reader's own saved filters were
   (`loadStoredOverviewFilters`) rather than carrying the page's one category over to the plain
-  Nearby screen. A filter the reader actually chose — on that same page's own Filters screen
+  Nearby screen. Putting them back, by that button or any other route to plain `/nearby`, saves
+  nothing: a saved choice stays exactly as written, and a reader who never chose has nothing
+  stored, so they keep following the default filters. A filter the reader actually chose — on that same page's own Filters screen
   included — always persists and is never treated as ephemeral. `/nearby/filter`'s own live
   `?show=` (the line above) round-trips through the same `?show=` fallback on every popstate,
   including a plain back/forward retracing a history entry the reader's own Map setup click
