@@ -78,9 +78,9 @@ test.describe("walk checkpoint coin and automatic tick", () => {
     const reward = page.locator(".walk-checkpoints .walk-checkpoint-reward").first();
     await expect(reward).toBeVisible();
     await expect(reward).toContainText("+1");
-    const look = await reward.evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, border: s.borderTopWidth }; });
-    expect(look.background, "no chip fill").toBe("rgba(0, 0, 0, 0)");
-    expect(look.border, "no chip border").toBe("0px");
+    const look = await reward.evaluate((el) => { const s = getComputedStyle(el); return { filled: s.backgroundColor !== "transparent" && !/^rgba\(0, 0, 0, 0\)$/.test(s.backgroundColor), bordered: parseFloat(s.borderTopWidth) > 0 }; });
+    expect(look.filled, "no chip fill").toBe(false);
+    expect(look.bordered, "no chip border").toBe(false);
   });
 
   test("a coin-earning checkpoint shows the coin it will earn before it is reached", async ({ page, context }) => {
