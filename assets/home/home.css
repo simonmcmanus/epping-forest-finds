@@ -119,14 +119,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-always div { display: flex; gap: 10px; align-items: flex-start; }
 .inventory-always span { display: flex; flex-direction: column; }
 .inventory-always small { margin-top: 4px; color: var(--muted); font-size: .8rem; }
-.town-shot { margin: 20px 0 0; }
-.town-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
-.town-shot .town-shot-narrow { display: none; }
-@media (max-width: 699px) {
-  .town-shot .town-shot-wide { display: none; }
-  .town-shot .town-shot-narrow { display: block; }
-}
-.town-shot figcaption { margin-top: 12px; color: var(--muted); }
 
 .section-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
 .offline-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }

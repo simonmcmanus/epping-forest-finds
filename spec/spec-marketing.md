@@ -236,8 +236,9 @@ Sections, in order:
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
-   Below the card, a lazy-loaded captioned picture of the app's `/places/` town map
-   (`assets/home/town-browse.jpg`, a committed capture; below 700px wide a crop of its map, `town-browse-phone.jpg`, so the town names stay readable; each has its own alt text, and only the wide one mentions the list of towns) says the map can be browsed by town, names a few towns and links to `/places/`.
+   Below the card, a single line of text says "Browse by town:",
+   names a few towns and links to `/places/`. The homepage shows no map: the
+   picture of the town map that used to sit here was removed.
 3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
    cards have rounded borders, shadows and 80px centred independent brand
    icons from `assets/home/`, with centred headings. Use three equal columns
