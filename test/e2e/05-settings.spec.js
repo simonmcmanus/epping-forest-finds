@@ -1044,8 +1044,9 @@ test.describe("?nuke URL parameter", () => {
     await expect(notice).toBeVisible();
     await waitForUiToSettle(page);
     // Freeze the clock so the few-second auto dismiss cannot fire mid-capture.
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 50);
+    // A second ahead, so the round trip to pauseAt cannot leave the target in the past.
+    const pauseTime = await page.evaluate(() => Date.now() + 1000);
+    await page.clock.pauseAt(pauseTime);
     await expect(notice).toBeVisible();
     await expect(page).toHaveScreenshot("app-not-updated-notice.png", { fullPage: false });
   });
