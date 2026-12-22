@@ -768,6 +768,19 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-progress-loughton.png");
   });
 
+  test("snapshot: walks list with earned coins and Walk progress, Loughton", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-community-local-v1", JSON.stringify({ "tree:20828": { id: "r1", status: "VERIFIED", ts: 1 } })]);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#3"] })]);
+    await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
+    await coinTileReady(page);
+    await expect(page.locator(".walk-score-line")).toContainText("1 coin earned");
+    await expect(page.locator(".walk-score-line")).toContainText("0 of");
+    await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-line`)).toContainText("1 coin earned");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-coins-earned-loughton.png");
+  });
+
   test("snapshot: walks list empty, Theydon Bois", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     // Every town now has a walk through it: an empty list needs a walks file with only a walk that misses the town.

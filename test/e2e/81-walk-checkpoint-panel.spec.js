@@ -201,6 +201,38 @@ test.describe("walk checkpoint panel", () => {
     await expect(page).toHaveScreenshot("walk-screen-trail-checkpoints-places.png");
   });
 
+  test("snapshot: a trail walk's screen with a verified tree, its header coin and Checkpoints row coin earned", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-community-local-v1", JSON.stringify({ "tree:20828": { id: "r1", status: "VERIFIED", ts: 1 } })]);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#3"] })]);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks/golden-hill-trail");
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    const chip = page.locator(".walk-detail .walk-coins-badge");
+    await expect(chip).toContainText("1 of 1");
+    await expect(chip.getByRole("img", { name: "Coin earned" })).toBeVisible();
+    const row = page.locator('.walk-detail .walk-checkpoints [data-walk-checkpoint="3"]');
+    await expect(row.getByRole("img", { name: "Coin earned" })).toBeVisible();
+    await row.scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-screen-trail-coin-earned.png");
+  });
+
+  test.describe("verifying from the checkpoint panel", () => {
+    test.use({ geolocation: metresNorth(4), permissions: ["geolocation"] });
+    test("verifying the tree from the checkpoint panel flips the open walk screen's coin to earned in place", async ({ page }) => {
+      await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"] });
+      await expect(page.getByRole("img", { name: "Coin earned" })).toHaveCount(0);
+      await page.locator('.walk-checkpoint-panel [data-community-target="tree:20828"] .community-verify').click();
+      await expect(page.locator(".walk-detail .walk-coins-badge").first()).toContainText("1 of 1");
+      await expect(page.locator(".walk-detail .walk-coins-badge").first().getByRole("img", { name: "Coin earned" })).toBeVisible();
+    });
+  });
+
   test("Start again on a finished trail walk also clears its ticked checkpoints and the coins they earned", async ({ page }) => {
     await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, ["ff-walk-progress-v1", { "golden-hill-trail": { reached: [0], startedAt: 1, completedAt: 2 } }]);
     await openCheckpoint(page, "golden-hill-trail", 3, { reached: ["golden-hill-trail#3"], verified: 20828 });
