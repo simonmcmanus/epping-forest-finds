@@ -459,8 +459,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
 .town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }
 @media (min-width: 760px) {
-  .map-app-view { flex-direction: row; align-items: center; gap: var(--space-5); }
-  .map-app-view .town-map { width: 18rem; }
+  .map-app-view { flex-direction: row; align-items: flex-start; gap: var(--space-5); }
+  .map-app-view .town-map { width: 24rem; max-width: none; }
   .map-app-panel { flex: 1 1 0; min-width: 0; }
   .map-app-links .cta-btn { flex-basis: auto; }
 }
