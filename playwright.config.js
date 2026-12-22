@@ -145,6 +145,7 @@ module.exports = defineConfig({
         "**/19-search.spec.js",
         "**/27-*.spec.js",
         "**/33-community-verification.spec.js",
+        "**/33-homepage-town-map.spec.js",
         "**/31-public-snapshots.spec.js",
         "**/31-location-page-snapshots.spec.js",
         "**/35-community-snapshots.spec.js",

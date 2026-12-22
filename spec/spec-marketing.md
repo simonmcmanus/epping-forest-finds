@@ -456,6 +456,13 @@ The homepage also ends its `<main>` with a "Browse places" block (`.town-links`,
 `/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 
+Above the list (beside it from 760px) is a small **town map** teaser, drawn as inline SVG by `assets/home/town-map.js`
+from `data/towns.json`, the one data file the homepage reads, fetched only as the block nears the screen. Tapping a
+town's area or name opens `/places/<slug>/`; pointing at it highlights the town. The map is hidden from assistive
+technology and has no tab stops: the list is the single accessible route. Its space is reserved while it loads. Without
+JavaScript, or if the data cannot be loaded, the map is not shown and the list is the whole block. Tests:
+`test/home-town-map.test.js`, `test/e2e/33-homepage-town-map.spec.js`.
+
 ### 6.5 Sitemap and robots
 
 `scripts/generate-sitemap.js` changes:
@@ -1354,7 +1361,8 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data, on desktop and mobile.
+  `assets/home/`, with no requests for app code or data other than
+  the town map's `data/towns.json`, on desktop and mobile.
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript

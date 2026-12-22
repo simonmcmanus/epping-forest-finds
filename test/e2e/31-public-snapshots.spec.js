@@ -35,8 +35,15 @@ async function expectLedgerPreviewSettled(page) {
   await expect(preview.locator(".ledger-story")).toHaveCount(3);
 }
 
+// The town map only loads as it nears the screen: draw it before the full-page shot, so it cannot race.
+async function expectHomepageSettled(page) {
+  await expectLedgerPreviewSettled(page);
+  await page.locator(".town-links ul").scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(9);
+}
+
 const PUBLIC_SNAPSHOTS = [
-  { name: "homepage", path: "/", ready: "main", prepare: pinLedgerPreview, settled: expectLedgerPreviewSettled },
+  { name: "homepage", path: "/", ready: "main", prepare: pinLedgerPreview, settled: expectHomepageSettled },
   { name: "ledger-index", path: "/reports/", ready: ".report-list" },
   { name: "ledger-edition", path: "/reports/epping-forest-ledger-2026-10-03.html", ready: "#businesses" },
   { name: "terms", path: "/terms.html", ready: "h1" },
