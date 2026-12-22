@@ -274,12 +274,13 @@ test.describe("Main navigation screen-reader semantics", () => {
     await expect(page.locator("#nearbyToggle")).not.toHaveAttribute("aria-current", /.*/);
   });
 
-  test("on the Places screen the selected bottom item reads Explore, so only the section tab says Nearby", async ({ page }) => {
+  test("on the Places screen the selected bottom item reads Explore, while the section tab stays Nearby", async ({ page }) => {
     await setup(page, "/places/");
     const current = page.getByRole("navigation", { name: "Main navigation" }).locator('[aria-current="page"]');
     await expect(current).toHaveText("Explore");
     await expect(current).toHaveAccessibleName("Explore");
-    await expect(page.getByRole("link", { name: "Nearby", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Nearby" })).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Epping Forest sections" }).getByRole("link", { name: "Nearby" })).toBeVisible();
   });
 
   test("the inspector is not a live region; screen changes are announced through a short status", async ({ page }) => {
