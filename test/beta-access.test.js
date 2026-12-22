@@ -16,7 +16,6 @@ const beta = require("../netlify/functions/lib/beta-access.js");
 const ADMIN = "beta-admin-pw";
 const KEY = "k".repeat(40);
 const ENV = { AUTH0_DOMAIN: "tenant.example.auth0.test", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "s", AUTH_SECRET: KEY, ADMIN_PASSWORD: ADMIN };
-const OTHER_ID = "9876543210";
 
 function memoryStore(initial = {}) {
   const data = new Map(Object.entries(initial));
@@ -45,9 +44,8 @@ const adminHeaders = { authorization: `Bearer ${ADMIN}` };
 const adminPost = (body) => codes.handler({ httpMethod: "POST", headers: adminHeaders, body: JSON.stringify(body) });
 const adminList = async () => JSON.parse((await codes.handler({ httpMethod: "GET", headers: adminHeaders })).body).codes;
 const redeemAs = (sub, code) => redeem.handler({ httpMethod: "POST", headers: sub ? { cookie: cookieFor(sub) } : {}, body: JSON.stringify({ code }) });
-const communityFor = async (sub) => JSON.parse((await features.handler({ httpMethod: "GET", queryStringParameters: { id: OTHER_ID }, headers: sub ? { cookie: cookieFor(sub) } : {} })).body).community;
+const communityFor = async (sub) => JSON.parse((await features.handler({ httpMethod: "GET", headers: sub ? { cookie: cookieFor(sub) } : {} })).body).community;
 const create = async (note = "Sam") => JSON.parse((await adminPost({ action: "create", note })).body);
-const gated = () => memoryStore({ "features-allowlist": { community: [{ id: "0123456789", note: "" }] } });
 
 test("an admin creates a five-character beta code that is easy to read aloud", async () => {
   await withStore(memoryStore(), async () => {
@@ -95,26 +93,14 @@ test("the admin list shows open, claimed and revoked codes and never an account"
   });
 });
 
-test("redeeming an open code gives that account Community even when the tester list names someone else", async () => {
-  await withStore(gated(), async () => {
+test("redeeming an open code gives that account Community", async () => {
+  await withStore(memoryStore(), async () => {
     const { code } = await create();
     assert.equal(await communityFor("auth0|a"), false);
     assert.equal((await redeemAs("auth0|a", code.toUpperCase())).statusCode, 200);
     assert.equal(await communityFor("auth0|a"), true);
     assert.equal(await communityFor(null), false, "anonymous readers are unchanged");
     assert.equal(await communityFor("auth0|b"), false, "other accounts are unchanged");
-  });
-});
-
-test("with an empty tester list only the beta member has Community, and the list stays empty", async () => {
-  await withStore(memoryStore(), async () => {
-    const { code } = await create();
-    await redeemAs("auth0|a", code);
-    assert.equal(await communityFor("auth0|a"), true, "the beta member has it");
-    assert.equal(await communityFor(null), false, "anonymous does not");
-    assert.equal(await communityFor("auth0|b"), false, "a signed-in non-member does not");
-    const stored = await features.handler({ httpMethod: "GET", queryStringParameters: { admin: "1" }, headers: adminHeaders });
-    assert.deepEqual(JSON.parse(stored.body), { community: [] });
   });
 });
 
@@ -143,7 +129,7 @@ test("a badly formed code or body is 400", async () => {
 });
 
 test("a used code cannot be redeemed again, even by the account that claimed it, and that account keeps its access", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const { code } = await create();
     assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
     const again = await redeemAs("auth0|a", code);
@@ -154,7 +140,7 @@ test("a used code cannot be redeemed again, even by the account that claimed it,
 });
 
 test("the claimant's second redeem is 409 marked member, and nothing changes", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
     const again = await redeemAs("auth0|a", code);
@@ -171,7 +157,7 @@ test("the claimant's second redeem is 409 marked member, and nothing changes", a
 });
 
 test("a member who opens a link claimed by someone else is 409 marked member, keeps their own access, and nothing is granted", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const x = (await create("A")).code;
     const y = (await create("B")).code;
     assert.equal((await redeemAs("auth0|a", x)).statusCode, 200);
@@ -189,7 +175,7 @@ test("a member who opens a link claimed by someone else is 409 marked member, ke
 });
 
 test("a member redeeming a revoked code is 410, never marked member", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const x = (await create("A")).code;
     const y = (await create("B")).code;
     await redeemAs("auth0|a", x);
@@ -202,7 +188,7 @@ test("a member redeeming a revoked code is 410, never marked member", async () =
 });
 
 test("a code belongs to one person: another account gets 409 and has no access", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const { code } = await create();
     assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
     const second = await redeemAs("auth0|b", code);
@@ -214,7 +200,7 @@ test("a code belongs to one person: another account gets 409 and has no access",
 });
 
 test("revoking a claimed code removes that person's Community access", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
     assert.equal(await communityFor("auth0|a"), true);
@@ -236,11 +222,11 @@ test("a signed-out redeem is 401 and reveals nothing about the code", async () =
 });
 
 test("when the beta record cannot be read, nobody is given access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   const store = { ...inner, get: async (key) => { if (key.startsWith("beta-user/")) throw new Error("down"); return inner.get(key); },
     getStrict: async (key) => { if (key.startsWith("beta-user/")) throw new Error("down"); return inner.getStrict(key); } };
   await withStore(store, async () => {
-    const response = await features.handler({ httpMethod: "GET", queryStringParameters: { id: OTHER_ID }, headers: { cookie: cookieFor("auth0|a") } });
+    const response = await features.handler({ httpMethod: "GET", headers: { cookie: cookieFor("auth0|a") } });
     assert.equal(response.statusCode, 200);
     assert.equal(JSON.parse(response.body).community, false);
   });
@@ -272,7 +258,7 @@ test("when two accounts race for one code, only the one that holds the claim is 
 });
 
 test("an account whose code was revoked has no Community access even if its beta record was left behind", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
@@ -284,7 +270,7 @@ test("an account whose code was revoked has no Community access even if its beta
 });
 
 test("an account whose beta record names a code it does not hold has no Community access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
@@ -294,7 +280,7 @@ test("an account whose beta record names a code it does not hold has no Communit
 });
 
 test("a code revoked while it is being redeemed is 410 and leaves the account without access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     const revokingMidWay = { ...inner, async put(key, value) {
@@ -310,7 +296,7 @@ test("a code revoked while it is being redeemed is 410 and leaves the account wi
 });
 
 test("a claimant whose grant failed to write retries the same link and is let in, once", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     let failed = false;
@@ -367,7 +353,7 @@ test("the admin list gives the revoked date of a revoked code and never an accou
 const accountKeyOf = (sub) => require("../netlify/functions/lib/community-account").accountKey(sub);
 
 test("a revoke that runs in full while a claim is being written still ends as 410 with no access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     let revoked = false;
@@ -385,7 +371,7 @@ test("a revoke that runs in full while a claim is being written still ends as 41
 });
 
 test("a revoke that lands after the claim and before the access is written is 410 with no access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     let revoked = false;
@@ -401,7 +387,7 @@ test("a revoke that lands after the claim and before the access is written is 41
 });
 
 test("revoking removes an existing claimant's access record as well as refusing the code", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
@@ -415,7 +401,7 @@ test("revoking removes an existing claimant's access record as well as refusing 
 });
 
 test("a code revoked before revocation had its own record is still refused and gives no access", async () => {
-  const inner = gated();
+  const inner = memoryStore();
   await withStore(inner, async () => {
     await inner.put("beta-code/abcde", { note: "old", createdAt: 5, revokedAt: 1234 });
     assert.equal((await redeemAs("auth0|a", "abcde")).statusCode, 410);
@@ -445,7 +431,7 @@ test("the list shows a revoked claimed code as revoked with a numeric revoked da
 });
 
 test("revoking an earlier code does not take away access an account got from a later code", async () => {
-  await withStore(gated(), async () => {
+  await withStore(memoryStore(), async () => {
     const first = await create("first");
     const second = await create("second");
     await redeemAs("auth0|x", first.code);
@@ -498,7 +484,7 @@ async function withAlpha(value, run) {
 const httpsHeaders = (sub) => ({ cookie: cookieFor(sub), host: "example.test", "x-forwarded-proto": "https" });
 
 test("a tester who redeems a beta code is let through the alpha gate with the cookie the redeem set", async () => {
-  await withStore(gated(), () => withAlpha("first phase, second phase", async () => {
+  await withStore(memoryStore(), () => withAlpha("first phase, second phase", async () => {
     const { code } = await create();
     const res = await redeem.handler({ httpMethod: "POST", headers: httpsHeaders("auth0|a"), body: JSON.stringify({ code }) });
     assert.equal(res.statusCode, 200);
@@ -514,7 +500,7 @@ test("a tester who redeems a beta code is let through the alpha gate with the co
 });
 
 test("a member opening a link claimed by someone else also gets the alpha cookie", async () => {
-  await withStore(gated(), () => withAlpha("one-secret", async () => {
+  await withStore(memoryStore(), () => withAlpha("one-secret", async () => {
     const x = (await create()).code;
     await redeemAs("auth0|a", x);
     const again = await redeem.handler({ httpMethod: "POST", headers: httpsHeaders("auth0|a"), body: JSON.stringify({ code: x }) });
@@ -525,7 +511,7 @@ test("a member opening a link claimed by someone else also gets the alpha cookie
 });
 
 test("the alpha cookie has no Secure flag over plain http (local development)", async () => {
-  await withStore(gated(), () => withAlpha("one-secret", async () => {
+  await withStore(memoryStore(), () => withAlpha("one-secret", async () => {
     const { code } = await create();
     const res = await redeem.handler({ httpMethod: "POST", headers: { cookie: cookieFor("auth0|a"), host: "localhost:8888" }, body: JSON.stringify({ code }) });
     assert.equal(res.statusCode, 200);
@@ -535,7 +521,7 @@ test("the alpha cookie has no Secure flag over plain http (local development)", 
 
 test("with no alpha secrets configured, a redeem sets no alpha cookie", async () => {
   for (const value of [undefined, "", " , "]) {
-    await withStore(gated(), () => withAlpha(value, async () => {
+    await withStore(memoryStore(), () => withAlpha(value, async () => {
       const { code } = await create();
       const res = await redeemAs("auth0|a", code);
       assert.equal(res.statusCode, 200);
@@ -545,7 +531,7 @@ test("with no alpha secrets configured, a redeem sets no alpha cookie", async ()
 });
 
 test("a refused redeem never sets the alpha cookie", async () => {
-  await withStore(gated(), () => withAlpha("one-secret", async () => {
+  await withStore(memoryStore(), () => withAlpha("one-secret", async () => {
     const taken = (await create()).code;
     await redeemAs("auth0|a", taken);
     const revoked = (await create()).code;

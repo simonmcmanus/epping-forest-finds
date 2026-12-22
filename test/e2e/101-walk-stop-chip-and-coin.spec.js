@@ -75,8 +75,8 @@ test.describe("walk checkpoint coin and automatic tick", () => {
 
   test("a coin-earning checkpoint shows the coin it will earn before it is reached", async ({ page, context }) => {
     await openTree(page, context);
-    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward .points-earn")).toBeVisible();
-    await expect(page.getByRole("img", { name: "Coin earned" })).toHaveCount(0);
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward").getByRole("img", { name: "Coin pending" })).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toHaveCount(0);
   });
 
   test("within 10 m the tick and its reward play by themselves; 15 m away nothing happens; and it does not fire twice", async ({ page, context }) => {

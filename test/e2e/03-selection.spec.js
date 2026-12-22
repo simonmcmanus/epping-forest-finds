@@ -109,10 +109,10 @@ test.describe("Selection and Inspector", () => {
       heights.slice(1).forEach((height) => expect(height).toBeCloseTo(heights[0], 0));
     });
 
-    test("missing tree tags have a clear fallback and single measurements stay compact", async ({ page }) => {
+    test("missing tree tags have a clear fallback, a zero girth is not shown and the measurements stay compact", async ({ page }) => {
       // Each record slides in over the previous one: let that land before reading the panel.
-      const show = async (tagNumber) => {
-        await page.evaluate((tagNumber) => showTreeDetails({ ...state.selected.item, tagNumber, nationalDatabaseTagNumber: null, girthMetres: 0 }, 420, "Tree record"), tagNumber);
+      const show = async (tagNumber, girthMetres = 0) => {
+        await page.evaluate(([tagNumber, girthMetres]) => showTreeDetails({ ...state.selected.item, tagNumber, nationalDatabaseTagNumber: null, girthMetres }, 420, "Tree record"), [tagNumber, girthMetres]);
         await waitForUiToSettle(page);
       };
       for (const tag of [null, "0", ""]) {
@@ -121,12 +121,16 @@ test.describe("Selection and Inspector", () => {
       }
       await show("11383");
       await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveText("11383");
-      const measurement = page.locator("#inspectorBody .tree-measurements .row");
-      await expect(measurement).toHaveCount(1);
+      // A girth of 0 means none was recorded: no "0m", no age guessed from it and no empty card.
+      await expect(page.locator("#inspectorBody .tree-measurements")).toHaveCount(0);
+      await show("11383", 4);
+      const rows = page.locator("#inspectorBody .tree-measurements .row");
+      await expect(rows).toHaveCount(2);
+      const measurement = rows.filter({ hasText: "Girth" });
       const card = await measurement.boundingBox();
       const label = await measurement.locator("dt").boundingBox();
       const value = await measurement.locator("dd").boundingBox();
-      // A single value has balanced insets, rather than blank space below a fixed-height card.
+      // A value has balanced insets, rather than blank space below a fixed-height card.
       expect(card.y + card.height - value.y - value.height).toBeCloseTo(label.y - card.y, 0);
       const pill = page.locator("#inspectorBody .walk-chip");
       expect((await pill.boundingBox()).height).toBeCloseTo((await page.locator("#inspectorBody .detail-map-link--icon").first().boundingBox()).height, 0);

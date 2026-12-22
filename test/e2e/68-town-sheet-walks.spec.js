@@ -1214,18 +1214,13 @@ test.describe("the towns page", () => {
     await walk.click();
     const badge = page.locator(".walk-coins-badge");
     await expect(badge).toContainText("+1");
-    await expect(badge.locator("[aria-label=\"earn 1 coin\"]")).toHaveCount(1);
-    const coin = badge.locator(".walk-coin-icon");
-    await expect(coin.locator("img, svg").first()).toBeVisible();
+    const pending = badge.getByRole("img", { name: "Coin pending" });
+    await expect(pending).toBeVisible();
+    await expect(pending.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
-    const coinBox = await coin.boundingBox();
-    // The earn display reads "coin +N": the coin image, then the figure, together in the chip.
-    const figureLeft = await badge.locator("strong").evaluate((strong) => {
-      const node = [...strong.querySelectorAll("*"), strong].flatMap((el) => [...el.childNodes]).find((n) => n.nodeType === 3 && /\+1/.test(n.textContent));
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return range.getBoundingClientRect().left;
-    });
+    const coinBox = await pending.boundingBox();
+    // The chip reads "coin +N": the coin image, then the figure, together in the chip.
+    const figureLeft = (await badge.getByText("+1", { exact: true }).boundingBox()).x;
     expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
     expect(coinBox.x + coinBox.width, "the coin sits before its figure, not past it").toBeLessThanOrEqual(figureLeft + 1);
     expect(figureLeft, "the figure is inside the chip").toBeLessThan(chip.x + chip.width);
