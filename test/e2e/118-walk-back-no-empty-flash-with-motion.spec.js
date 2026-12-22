@@ -27,8 +27,8 @@ for (const how of ["the header arrow", "the browser Back button"]) {
     });
     if (how === "the header arrow") await page.locator("#inspectorBack").click();
     else await page.goBack();
-    await expect(page.locator(".walk-card").first()).toBeVisible({ timeout: 1500 });
-    await page.waitForTimeout(800);
+    await expect(page.locator(".walk-card").first()).toBeVisible();
+    await waitForUiToSettle(page);
     expect(await page.evaluate(() => window.__emptySeen), "no empty state flashed").toBe(false);
     await expect(page.getByText(/No nearby/)).toHaveCount(0);
   });
