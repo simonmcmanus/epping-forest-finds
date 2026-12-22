@@ -207,7 +207,7 @@ updated when the gate is satisfied. Content:
 - checklist: the `reviewer` receipt for the current head (files reviewed, `complete`, open findings); each selected specialist with reviewed SHA vs current head; local verification; each
   CI job on the exact head (green as
   defined below); unresolved threads; base staleness decision; visual-review reconciliation;
-- the section 5a statement: in-scope items closed, follow-up issues filed (numbers, or none), nothing
+- the section 5a statement: in-scope items closed, follow-ups done in this PR or owner-decision issues (numbers, or none), nothing
   outstanding;
 - the single named blocker with next action and owner (or "gate satisfied, marked ready"; if the
   CI is still running, the blocker is "CI pending on <sha>").
@@ -271,18 +271,17 @@ Do not end a turn with a list of "remaining items" or ask whether to continue; e
 record a named blocker (section 5) and its owner.
 
 Work that is NOT specific to the PR's request (pre-existing bugs found on the way, adjacent
-refactors, broader improvements, optional enhancements, scope-expanding ideas, a finding that
-predates the change and does not interact with it) is follow-up. Do not grow the PR for it and do
-not leave it only in a comment. Create one GitHub issue per follow-up (`gh issue create`, or `issue_write` in cloud sessions; search open issues first to
-dedupe; update the existing issue instead of duplicating), with: what and why, the evidence or
-file/line, the originating PR link, and a suggested scope. Then link the issue(s) in the PR
-description under "Follow-ups" and in the outcome comment. When unsure whether an item is in scope,
-it is in scope if the PR's request would be incorrect, incomplete or unsafe without it; otherwise
-it is follow-up. Decide it yourself; ask the user only as section 0 allows.
+refactors, broader improvements, a finding that predates the change) is follow-up. Do it straight
+away in this same PR while it is open, as its own commit, and list what you did under "Follow-ups" in
+the PR description as "done in this PR". Do not file a follow-up issue for it and do not leave it only
+in a comment. File an issue (`gh issue create`, or `issue_write` in cloud sessions; search open issues
+first to dedupe) only for something that needs the owner's decision or cannot be done now, and say why
+in the PR description and outcome comment. Decide scope yourself; ask the user only as section 0 allows.
 
-Before the lead records its outcome (section 5) it states: in-scope items closed, follow-up issues
-filed (numbers), and nothing outstanding. Never mark ready, or claim a PR satisfied, with an unfiled
-follow-up or an unaddressed in-scope item. Once the PR merges, section 8 works these follow-ups.
+Before the lead records its outcome (section 5) it states: in-scope items closed, follow-ups done in
+this PR or owner-decision issues (numbers), and nothing outstanding. Never mark ready, or claim a PR
+satisfied, with an undone follow-up or an unaddressed in-scope item. If the PR has already merged,
+section 8 applies.
 
 ## 6. Coordinate the PR without no-op model turns
 
@@ -306,7 +305,7 @@ check is actionable as soon as it completes, even while other checks on the head
 - a draft that is all-green with no recorded outcome;
 - a `reviewer` receipt missing for the current head, or open blockers/majors in it;
 - `bodyFindings` greater than zero on a bot review of the current head (new or changed count);
-- outstanding in-scope work (section 5a) or a follow-up not yet filed as an issue.
+- outstanding in-scope work or an undone follow-up (section 5a).
 
 Unchanged pending CI stays non-actionable. Fetch full logs only for
 failures; unchanged states do not need a new LLM review.
@@ -339,16 +338,16 @@ comment (the recorded outcome), and base staleness against current `main`. Class
 - waiting: a valid named waiting state with next action/owner, no action;
 - actionable (any section 6 trigger, a stale base with no recorded decision, no sticky ready-gate
   comment, or outstanding in-scope work per section 5a: open review threads or findings, unchecked
-  description/test-plan items, or unfiled follow-ups): dispatch `pr-steward` and record the owner and next action in the sticky comment (for a
+  description/test-plan items, or undone follow-ups): dispatch `pr-steward` and record the owner and next action in the sticky comment (for a
   missing or stale sticky comment, "needs a lead session to resume"). Repairs still go through the lead's gates.
 
 The sweep does not leave outstanding in-scope work for a human to notice: an actionable PR gets
 a steward report listing each open in-scope item and a lead session is resumed (or "needs a lead
-session to resume" is recorded in the sticky comment) so section 5a is carried out. The sweep may also file deduplicated
-follow-up issues for items the steward classifies as out of scope.
+session to resume" is recorded in the sticky comment) so section 5a is carried out. Follow-ups the steward lists are done by the
+resumed lead session, not filed as issues, unless they need the owner's decision.
 
 The sweep may only read, edit the sticky comment in place (`update_issue_comment`, to record its own
-outcome, filed follow-up issue numbers or that it marked ready; the steward only replies to threads, never edits it and has no issue tools), file follow-up issues and mark ready as above. It never pushes, approves, merges, rebases,
+outcome, any owner-decision issue numbers or that it marked ready; the steward only replies to threads, never edits it and has no issue tools), file owner-decision issues and mark ready as above. It never pushes, approves, merges, rebases,
 force-pushes, calls `update_pull_request_branch`, resolves human threads or changes the branch.
 The hourly sweep is a scheduled task that starts a fresh session on each run. Each run reads every
 open PR with the section 6 script and classifies it from that snapshot. A fresh session has no earlier
@@ -377,28 +376,23 @@ spends no LLM turn on a PR that is satisfied or waiting. Per open PR:
 The sweep reports one line per open PR in its final message and fetches logs only for failures. It never
 approves, merges, force-pushes, calls `update_pull_request_branch` or resolves a human thread.
 
-## 8. After merge: follow-up work, then archive
+## 8. After merge: immediate follow-up PR, then archive
 
-A merge ends the PR's in-scope work, not the session. The lead session stays subscribed to the PR
+A merge ends the PR's work, not the session. The lead session stays subscribed to the PR
 (section 5) and, as soon as the merge event arrives (or the first `pr-status.js` run shows the PR
 merged), carries out the steps below without waiting for a prompt:
 
-1. Record the merge in the sticky ready-gate comment: merged head SHA, merge commit, and the follow-up
-   issue numbers from section 5a (or "none").
-2. Work each open follow-up issue linked from the PR, in the order it was filed. Claim it first
-   (`docs/agents/issue-tracker.md`). Run each one through this playbook from section 1: one batch
-   per issue, or one batch for issues that share a subsystem and risk. Branch from current `main`.
-   Never stack a follow-up on an unmerged PR; if it depends on one, wait for that merge.
-   Route place-fact corrections to `data-curator`. Make scope calls yourself; ask the user only as section 0 allows.
-3. Each follow-up PR is owned by this session: write its `<!-- pr-owner-session: ... -->` line into its
-   sticky comment, subscribe to it, and follow sections 5 to 5a through to its merge. Link each follow-up
-   PR from the original PR's sticky comment and from its issue. Use `Closes #n` in the follow-up PR body
-   so the merge closes its issue.
-4. When each follow-up PR merges, repeat step 1 for it and start the next follow-up, if any remain.
-5. Archive this session with `archive_session` once both hold: every follow-up PR from this session is
-   merged, and every follow-up issue linked from the original PR is closed. Before archiving, record
-   "all follow-up work merged" in the original PR's sticky comment. With no follow-ups, archive right
-   after step 1. If any PR this session opened is still open, or any follow-up is unfiled, keep the
+1. Record the merge in the sticky ready-gate comment: merged head SHA, merge commit, and any
+   owner-decision issue numbers from section 5a (or "none").
+2. If follow-up work remains that section 5a could not do before the merge, do it now in one
+   immediate follow-up PR branched from current `main` (never stacked on an unmerged PR; route
+   place-fact corrections to `data-curator`). Do not file follow-up issues for it.
+3. The follow-up PR is owned by this session: write its `<!-- pr-owner-session: ... -->` line into its
+   sticky comment, subscribe to it, and follow sections 5 to 5a through to its merge. Link it from the
+   original PR's sticky comment.
+4. Archive this session with `archive_session` once the follow-up PR (if any) is merged. Before
+   archiving, record "all follow-up work merged" in the original PR's sticky comment. With no
+   follow-up, archive right after step 1. If any PR this session opened is still open, keep the
    session and name that blocker in the sticky comment.
 
 A session that ends before its PR merges records "follow-up pass pending: resume on merge" in the sticky
