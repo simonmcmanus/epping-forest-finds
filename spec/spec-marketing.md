@@ -78,7 +78,7 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
+> A free, offline map of Epping Forest, open to everyone. Find 24,906 veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
+tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -1153,7 +1153,7 @@ The map is open to everyone, so the homepage shows the open state:
 
 No public page describes the app as invite-only, waitlisted, on trial or in beta.
 The signup heading is “Be in the know”, the submit button
-is “Email me updates”, and the introduction states news about the app and weekly Ledger updates.
+is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
 The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
@@ -1189,7 +1189,7 @@ which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Email me updates”** button
+- The dedicated email signup uses an explicit **“Sign up for updates”** button
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
@@ -1226,7 +1226,7 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
+  “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)

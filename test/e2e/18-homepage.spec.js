@@ -269,7 +269,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
     const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
     await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} veteran trees, forest paths, pubs and grazing cattle.`);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
     await expect(page.locator(".signup-intro")).toContainText("you agree to receive emails from Epping Forest Finds");
@@ -516,8 +516,8 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates");
-    await expect(page.getByRole("button", { name: "Email me updates" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.");
+    await expect(page.getByRole("button", { name: "Sign up for updates" })).toBeVisible();
+    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.");
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
   });
 
@@ -763,7 +763,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
     await expect(heading).toHaveText("You\u2019re signed up");
@@ -782,7 +782,7 @@ test.describe("the marketing homepage", () => {
 
   test("snapshot: homepage sign-up, empty email", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter your email address.");
     await signupMessageShot(page, "homepage-signup-empty-email.png");
   });
@@ -790,7 +790,7 @@ test.describe("the marketing homepage", () => {
   test("snapshot: homepage sign-up, invalid email", async ({ page }) => {
     await page.goto("/");
     await page.fill("#email", "not-an-email");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter a valid email address.");
     await signupMessageShot(page, "homepage-signup-invalid-email.png");
   });
@@ -805,7 +805,7 @@ test.describe("the marketing homepage", () => {
     try {
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Email me updates" }).click();
+      await page.getByRole("button", { name: "Sign up for updates" }).click();
       await expect(page.locator("#formMsg")).toHaveText("Sending…");
       await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
       await signupMessageShot(page, "homepage-signup-sending.png");
@@ -818,7 +818,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Something went wrong. Please try again."}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Something went wrong. Please try again.");
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await signupMessageShot(page, "homepage-signup-server-error.png");
@@ -828,7 +828,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort("failed"));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Couldn't reach the server. Please try again.");
     await signupMessageShot(page, "homepage-signup-network-error.png");
   });
@@ -843,7 +843,7 @@ test.describe("the marketing homepage", () => {
       });
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Email me updates" }).click();
+      await page.getByRole("button", { name: "Sign up for updates" }).click();
 
       const confirmation = page.locator("#signupConfirmation");
       await expect(confirmation).toBeVisible();
@@ -880,7 +880,7 @@ test.describe("the marketing homepage", () => {
     });
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#signupForm button")).toBeDisabled();
     await expect(page.locator("#signupConfirmation")).toBeHidden();
@@ -894,14 +894,14 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort());
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toContainText("Couldn't reach the server");
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#email")).toHaveValue("walker@example.com");
     await expect(page.locator("#signupForm button")).toBeEnabled();
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#signupConfirmation")).toBeVisible();
   });
 

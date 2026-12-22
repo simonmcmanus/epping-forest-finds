@@ -74,7 +74,7 @@ test("the endpoint still requires affirmative consent from the signup action", a
       body: JSON.stringify({ email: "walker@example.com", consent })
     });
     assert.strictEqual(result.statusCode, 400);
-    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Email me updates’ button to sign up.");
+    assert.strictEqual(JSON.parse(result.body).error, "Please use the ‘Sign up for updates’ button to sign up.");
   }
 });
 

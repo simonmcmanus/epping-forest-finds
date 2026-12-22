@@ -25,7 +25,7 @@ function requestId(context) {
 // The exact wording the subscriber consented to, recorded alongside the
 // address so the consent record survives later copy changes.
 const CONSENT_WORDING =
-  "By choosing “Email me updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.";
+  "By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.";
 
 /**
  * Deliberately permissive: one @, something either side, a dot in the domain.
@@ -93,7 +93,7 @@ exports.handler = async (event, context) => {
 
   if (payload.consent !== true) {
     log("rejected missing consent");
-    return response(400, { error: "Please use the ‘Email me updates’ button to sign up." });
+    return response(400, { error: "Please use the ‘Sign up for updates’ button to sign up." });
   }
 
   // Silently accept anything that looks automated: telling a bot it was
