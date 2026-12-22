@@ -10,8 +10,14 @@
   var WIDTH = 1000;
   var MARGIN = 30;
   var TIMEOUT_MS = 10000;
-  // Narrow towns whose name would otherwise run over a neighbour: move the label, in map units.
-  var LABEL_NUDGE = { chingford: [-30, 0], woodford: [0, 140], leytonstone: [-65, 0] };
+  // Each name sits inside its own town's outline: moved from the town's centre (map units), shrunk where
+  // the town is too narrow for it, and Leytonstone, narrower than its name, hyphenated over two lines.
+  var LABEL_NUDGE = {
+    "buckhurst-hill": [-8, 0], "theydon-bois": [-26, 4], chingford: [-30, 0], woodford: [7, 143],
+    wanstead: [48, 125], leytonstone: [-31, 43], "high-beach": [-15, 0]
+  };
+  var LABEL_SIZE = { "buckhurst-hill": 38, woodford: 32, leytonstone: 38 };
+  var LABEL_LINES = { leytonstone: ["Leyton-", "stone"] };
 
   // Equirectangular, with longitude shrunk by the cosine of the mean latitude, fitted to all the bounds.
   function layoutTowns(towns) {
@@ -75,11 +81,12 @@
       root.appendChild(areaLink);
       var label = svg("text", { x: town.label[0], y: town.label[1] });
       // One word to a line, so a long name stays within its town.
-      var words = town.name.split(" ");
-      words.forEach(function (word, i) {
-        var line = svg("tspan", { x: town.label[0], dy: i ? "1.1em" : (words.length - 1) * -0.55 + "em" });
-        line.textContent = word;
-        if (i) label.appendChild(document.createTextNode(" "));
+      if (LABEL_SIZE[town.slug]) label.style.fontSize = LABEL_SIZE[town.slug] + "px";
+      var lines = LABEL_LINES[town.slug] || town.name.split(" ");
+      lines.forEach(function (text, i) {
+        var line = svg("tspan", { x: town.label[0], dy: i ? "1.1em" : (lines.length - 1) * -0.55 + "em" });
+        line.textContent = text;
+        if (i && !LABEL_LINES[town.slug]) label.appendChild(document.createTextNode(" "));
         label.appendChild(line);
       });
       var labelLink = link(town);

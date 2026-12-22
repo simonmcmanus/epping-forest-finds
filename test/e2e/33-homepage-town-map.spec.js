@@ -49,8 +49,57 @@ test("the map is not downloaded until the visitor nears it", async ({ page }) =>
 test("every town on the map can be tapped and names itself", async ({ page }) => {
   await openMap(page);
   for (const town of TOWNS) {
-    await expect(page.locator("[data-town-map] text", { hasText: town.name })).toHaveCount(1);
+    // A name too wide for its town is hyphenated across two lines.
+    const name = new RegExp(town.name.split("").join("-?"));
+    await expect(page.locator("[data-town-map] text", { hasText: name })).toHaveCount(1);
     await pointInTown(page, town.slug);
+  }
+});
+
+// The labels that stray: a name's letters outside its own town, or on top of another name.
+async function strayLabels(page) {
+  await page.evaluate(() => document.fonts.ready);
+  return page.locator("[data-town-map] svg").evaluate((svg) => {
+    const problems = [];
+    const lines = [];
+    for (const text of svg.querySelectorAll("text")) {
+      const name = text.textContent;
+      const area = svg.querySelector(`a[href="${text.parentNode.getAttribute("href")}"] path`);
+      const size = parseFloat(getComputedStyle(text).fontSize);
+      let offset = 0;
+      for (const line of text.querySelectorAll("tspan")) {
+        offset = name.indexOf(line.textContent, offset);
+        const start = text.getStartPositionOfChar(offset);
+        const end = text.getEndPositionOfChar(offset + line.textContent.length - 1);
+        // From the baseline up to the top of a capital; tails of y and g are not counted.
+        const box = { name, left: start.x, right: end.x, top: start.y - size * 0.7, bottom: start.y };
+        lines.push(box);
+        for (let i = 0; i <= 12; i++) {
+          for (let j = 0; j <= 4; j++) {
+            const point = svg.createSVGPoint();
+            point.x = box.left + ((box.right - box.left) * i) / 12;
+            point.y = box.top + ((box.bottom - box.top) * j) / 4;
+            if (!area.isPointInFill(point) && !problems.includes(`${name} leaves its town`)) problems.push(`${name} leaves its town`);
+          }
+        }
+      }
+    }
+    for (const a of lines) {
+      for (const b of lines) {
+        if (a.name < b.name && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+          problems.push(`${a.name} overlaps ${b.name}`);
+        }
+      }
+    }
+    return problems;
+  });
+}
+
+test("every town's name sits inside its own town and clear of the others, down to a 320px phone", async ({ page }) => {
+  await openMap(page);
+  for (const width of [page.viewportSize().width, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await strayLabels(page), `at ${width}px`).toEqual([]);
   }
 });
 
