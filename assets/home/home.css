@@ -410,7 +410,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-app { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .map-app [hidden] { display: none; }
 .map-app-head { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-bottom: 1px solid var(--line); background: var(--paper); }
-.map-app-head img { flex: none; width: 84px; height: 84px; object-fit: contain; }
+.map-app-head img { flex: none; width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 0 1px var(--ink)); }
 .map-app-head p { margin: 0; }
 .map-app-title { font-family: var(--heading-font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
 .map-app-head .map-app-sub { margin-top: var(--space-1); color: var(--muted); font-size: .88rem; line-height: 1.25; }
