@@ -21,6 +21,31 @@ async function listed(page) {
   return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
 }
 
+// High Beach has shops in the data (#1381), so the empty-state checks make it a town with none: the food places inside
+// its border are dropped from the source file, and the page address is answered with the app itself, as it is for a
+// category with nothing in it (netlify.toml). The generated page lists the real shops and stays up without a location.
+function insideBorder([lon, lat], border) {
+  let inside = false;
+  for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
+    const [xi, yi] = border[i];
+    const [xj, yj] = border[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+async function emptyHighBeachShops(page) {
+  const town = require("../../data/towns.json").towns.find((t) => t.slug === "high-beach");
+  await page.route("**/places/high-beach/shops/", async (route) => {
+    await route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) });
+  });
+  await page.route("**/data/local-landmarks-food.geojson*", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.features = data.features.filter((feature) => !insideBorder(feature.geometry.coordinates, town.border));
+    await route.fulfill({ response, json: data });
+  });
+}
+
 async function setup(page, { located = false, at = LOUGHTON_CENTRE } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);

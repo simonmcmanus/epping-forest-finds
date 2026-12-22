@@ -4127,6 +4127,15 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
+test("species cards do not show the oak pollard or ash dieback claims that the Heritage Trust pages do not support", () => {
+  const cardText = (key) => {
+    const guide = app.TREE_GUIDES.find((g) => g.key === key);
+    return htmlNodeText(queryHtmlAll(app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin }), "details.tree-guide")[0]);
+  };
+  assert.doesNotMatch(cardText("oak"), /pollard/i);
+  assert.doesNotMatch(cardText("ash"), /dieback/i);
+});
+
 test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
@@ -4159,7 +4168,7 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack svg").length, 0, "no enlarge glyph on the closed stack: it only toggles the card");
   assert.equal(["button", "a", "[tabindex]", "[role]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
   const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
-  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf", "fruit"], "Bark, Leaf and Buds & fruit rows carry a photo, Shape does not");
+  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf", "fruit"], "Bark, Leaf and Buds & fruit rows carry a photo");
   const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
   assert.deepEqual(buttons.map((b) => b.attrs.get("aria-label")), ["Bark photo of English Oak, enlarge", "Leaf photo of English Oak, enlarge", "Buds & fruit photo of English Oak, enlarge"]);
   for (const b of buttons) assert.equal(b.attrs.get("type"), "button");
@@ -4167,8 +4176,8 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.match(barkRow, /Bark\s*Deeply fissured, grey-brown bark\./, "the bark description sits in the bark row");
   assert.doesNotMatch(barkRow, /Lobed leaves/);
   assert.match(htmlNodeText(rows[1]), /Leaf\s*Lobed leaves/);
-  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 5, "the Shape and In the Forest rows are plain rows after the three photo rows");
-  assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["Shape", "In"]);
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 4, "the In the Forest row is a plain row after the three photo rows");
+  assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["In"]);
   assert.match(htmlNodeText(rows[2]), /Buds & fruit\s*Acorns hang on long stalks/, "the fruit description sits in the fruit row");
   for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
   assert.equal(queryHtmlAll(html, "img").length, 6, "the three stack photos and the three row photos, nothing else");

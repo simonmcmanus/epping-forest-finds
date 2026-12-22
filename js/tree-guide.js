@@ -53,7 +53,6 @@ const TREE_GUIDES = [
       { part: "Bark", text: "Deeply fissured, grey-brown bark." },
       { part: "Leaf", text: "Lobed leaves on very short stalks, so they sit almost against the twig." },
       { part: "Buds & fruit", text: "Acorns hang on long stalks, which is why it is also called pedunculate oak." },
-      { part: "Shape", text: "Many in the forest are pollards, with a knobbly crown." },
     ],
     links: [treeGuideWoodlandTrustLink("English oak", "english-oak")],
   },
@@ -65,7 +64,7 @@ const TREE_GUIDES = [
     commonNames: ["hornbeam", "common hornbeam"],
     hook: "A muscular, fluted trunk and pleated leaves. Often mistaken for beech.",
     forest: "Grows with oak on the London clay in the south of the Forest, often with holly beneath. It is prized for the strength of its timber.",
-    details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth. Many of the hornbeams in Epping Forest are old pollards, with a knobbly crown.",
+    details: { bark: "Hornbeam bark is pale grey with a wavy, vertical pattern, and with age the trunk can become twisted and ridged. It looks like beech at a glance, but the trunk is fluted, with muscular, sinewy ridges. A beech trunk is round and smooth.",
       leaf: "Hornbeam leaves are oval with a pointed tip, a finely toothed edge and a pleated look, rather like folded paper. Beech leaves are a similar shape but have a smooth, wavy edge with no teeth. In autumn hornbeam leaves turn yellow before they fall.",
       fruit: "Hornbeam fruit is a small, ribbed nutlet, each held by a papery, three-lobed bract that works like a wing. The bracts hang in long, drooping clusters that turn from green to brown in autumn. Beech has a prickly husk instead, nothing like these." },
     cues: [
@@ -103,7 +102,7 @@ const TREE_GUIDES = [
     forest: "A native tree of the Forest, where it is rare.",
     details: { bark: "Wild service tree bark is dark grey-brown and scaly, breaking into small plates as the tree ages. It is an uncommon tree, and a sign of old woodland, so a find is worth noting.",
       leaf: "Wild service leaves have pointed, toothed lobes and grow alternately along the twig, while maple leaves, including field maple, grow in opposite pairs. They turn red and brown in autumn.",
-      fruit: "Wild service fruits are small, oval berries in loose clusters, green at first and brown with pale speckles when ripe in autumn. They were once eaten when soft and overripe, and are sometimes called chequers. The tree is rare in the Forest, so a find is worth noting." },
+      fruit: "Wild service fruits are small, oval berries in loose clusters, green at first and brown with pale speckles when ripe in autumn. The tree is rare in the Forest, so a find is worth noting." },
     cues: [
       { part: "Bark", text: "Dark, scaly bark that flakes off in small plates." },
       { part: "Leaf", text: "Maple-like leaves with pointed lobes, turning red-brown in autumn." },
@@ -143,7 +142,7 @@ const TREE_GUIDES = [
     cues: [
       { part: "Bark", text: "Pale grey bark with shallow, diamond-shaped ridges." },
       { part: "Leaf", text: "Compound leaves of 7 to 13 leaflets." },
-      { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'. Many ash trees are affected by ash dieback." },
+      { part: "Buds & fruit", text: "Black, velvety buds, and bunches of winged 'keys'." },
     ],
     links: [treeGuideWoodlandTrustLink("Common ash", "ash")],
   },

@@ -263,7 +263,9 @@ test.describe("town sheet header", () => {
 // Ink below the label's middle: a tab whose lower half is painted over by the block below it has none.
 async function labelHasInkBelowMiddle(page, tab) {
   const { PNG } = require("playwright-core/lib/utilsBundle");
-  const box = await tab.boundingBox();
+  // A tab read while the rail is still laying out has no box yet: wait for its layout rather than measure null.
+  let box = null;
+  await expect.poll(async () => { box = await tab.boundingBox(); return box !== null; }, { message: "the tab is laid out" }).toBe(true);
   const png = PNG.sync.read(await page.screenshot({ clip: { x: box.x + 4, y: box.y + box.height / 2, width: box.width - 8, height: box.height / 2 - 4 } }));
   const first = [png.data[0], png.data[1], png.data[2]];
   let different = 0;
