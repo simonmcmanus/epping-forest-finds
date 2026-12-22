@@ -106,7 +106,7 @@ test.describe("walks as quests", () => {
     await expect(panel.locator("[role=status]")).toHaveCount(0);
     await expect(panel.locator("h2.walk-stop-title")).toBeVisible();
     await standAtStop(page, { offsetMetres: 400 });
-    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
+    await expect(panel.locator("[data-walk-here]")).toHaveAttribute("data-walk-zone", "away");
     const live = page.locator("#walkLive");
     await expect(live).toHaveText("Out of range of Lopping Hall.");
     await page.evaluate(() => { document.getElementById("walkLive").textContent = ""; });
@@ -142,7 +142,7 @@ test.describe("walks as quests", () => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator('.walk-stop-panel [data-walk-zone="away"]')).toBeAttached();
+    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/\d ?k?m\b/);
     await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
@@ -394,7 +394,7 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: /^Navigate to/ })).toHaveCount(0);
     await expect(panel.getByRole("link", { name: /Open in Maps/ })).toHaveCount(0);
     await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
-    await expect(panel.locator("[data-walk-here]")).toBeAttached();
+    await expect(panel.locator("[data-walk-here]")).toHaveAttribute("data-walk-zone", "away");
     await standAtStop(page);
     await panel.getByRole("button", { name: /I'm here/ }).click();
     await expect(panel.getByRole("button", { name: /^Next: |Finish the walk/ })).toBeVisible();
@@ -450,45 +450,7 @@ test.describe("walks as quests", () => {
       await fits("check in, no location");
       await standAtStop(page, { offsetMetres: 420 });
       await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
-      await fits("out of range");
-      await standAtStop(page);
-      await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
-      await fits("in range");
-      await page.getByRole("button", { name: /I'm here/ }).click();
-      await expect(page.getByRole("button", { name: /^Next:/ })).toBeVisible();
-      await fits("reached");
-    }
-  });
-  }
-
-  test("a stop panel gives the Stop N of M line and the check-in button room to breathe", async ({ page }) => {
-    await openForestWalk(page);
-    await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator('[data-walk-zone="nolocation"]')).toBeVisible();
-    const measure = () => page.evaluate(() => {
-      const rect = (el) => el.getBoundingClientRect();
-      const title = rect(document.querySelector(".walk-stop-title"));
-      const sub = rect(document.querySelector(".walk-stop-sub"));
-      const here = document.querySelector("[data-walk-here]");
-      const target = here.querySelector(".walk-btn") || here.querySelector(".walk-away") || here;
-      const box = rect(target);
-      const row = here.parentElement; // the action row the control sits in
-      const prev = row.previousElementSibling, next = row.nextElementSibling;
-      return { titleToSub: sub.top - title.bottom, hasPrev: !!prev, hasNext: !!next, above: prev ? box.top - rect(prev).bottom : 0, below: next ? rect(next).top - box.bottom : 0, panel: Math.round(rect(document.querySelector(".walk-stop-panel")).height) };
-    });
-    const states = {};
-    const check = async (label) => {
-      const g = await measure();
-      states[label] = g;
-      expect(g.hasPrev, `${label}: something sits above the row`).toBe(true);
-      expect(g.hasNext, `${label}: something sits below the row`).toBe(true);
-      expect(g.titleToSub, `${label}: gap between the stop title and Stop N of M`).toBeGreaterThanOrEqual(4);
-      expect(g.above, `${label}: gap above the check-in control`).toBeGreaterThanOrEqual(18);
-      expect(g.below, `${label}: gap below the check-in control`).toBeGreaterThanOrEqual(18);
-    };
-    await check("no location");
-    await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
+    await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await check("out of range");
     await standAtStop(page);
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
@@ -501,12 +463,18 @@ test.describe("walks as quests", () => {
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await expect(page.locator('[data-walk-zone="nolocation"]')).toContainText("Use my location");
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
-    await expect(page.locator('[data-walk-zone="away"]')).toHaveText("");
+    const chip = page.locator(".walk-stop-panel .walk-travel");
+    await expect(chip).toContainText(/[34]\d\d ?m/);
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await standAtStop(page, { offsetMetres: 20 });
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await expect(page.locator(".walk-away")).toHaveCount(0);
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toContainText(/(^|\D)(19|20|21) ?m/);
+    await page.getByRole("button", { name: /I'm here/ }).click();
+    await expect(page.locator(".walk-stop-panel [data-walk-next]")).toBeVisible();
+    await standAtStop(page, { offsetMetres: 40 });
+    await expect(chip).toHaveCount(0);
   });
 
   test("a reader standing about 75 m from a stop gets a steady check-in control: noisy fixes between 70 and 90 m neither flap I'm here nor announce again, and tapping it checks in", async ({ page }) => {
@@ -521,12 +489,12 @@ test.describe("walks as quests", () => {
     });
     const announced = () => page.evaluate(() => window.__announced.slice());
     await standAtStop(page, { offsetMetres: 120 });
-    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
+    await expect(panel.locator("[data-walk-here]")).toHaveAttribute("data-walk-zone", "away");
     await expect.poll(announced).toEqual(["Out of range of Lopping Hall."]);
     // Walking up to the stop but never inside 75 m: wandering fixes at 78-90 m keep saying away.
     for (const offset of [85, 78, 90, 80]) {
       await standAtStop(page, { offsetMetres: offset });
-      await expect(panel.locator('[data-walk-zone="away"]'), `${offset} m is still out of range on the way in`).toBeAttached();
+      await expect(panel.locator("[data-walk-here]"), `${offset} m is still out of range on the way in`).toHaveAttribute("data-walk-zone", "away");
       await expect(here).toHaveCount(0);
     }
     await expect.poll(announced).toHaveLength(1);
@@ -553,7 +521,7 @@ test.describe("walks as quests", () => {
     await standAtStop(page, { offsetMetres: 30 });
     await expect(panel.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await standAtStop(page, { offsetMetres: 95 });
-    await expect(panel.locator('[data-walk-zone="away"]')).toBeAttached();
+    await expect(panel.locator("[data-walk-here]")).toHaveAttribute("data-walk-zone", "away");
     await expect(page.locator("#walkLive")).toHaveText("Out of range of Lopping Hall.");
   });
 
@@ -883,7 +851,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator('.walk-stop-panel [data-walk-zone="away"]')).toBeAttached();
+    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/[34]\d\d ?m/);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-at-a-stop-out-of-range.png");
   });

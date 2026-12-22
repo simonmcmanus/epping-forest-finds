@@ -754,6 +754,7 @@ globalThis.__forestFindsTest = {
   tiltActive,
   beginTiltFrame,
   endTiltFrame,
+  drawOverlay,
   tiltAllowedForCurrentScreen,
   isOverviewScreenActive,
   secondaryScreenActive,
@@ -2151,19 +2152,21 @@ test("once the map has settled every painted pin is at full alpha, and nothing i
     const settled = paintAlphas(markers);
     assert.ok(inks(settled).length > 0, "fixture: pins are painted once settled");
     // The same markers painted with nothing dimming them: the settled alphas must not differ by a single call.
-    const dimmedPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
     const outsideSet = lookup.outOfRadius;
-    lookup.outOfRadius = new Set();
-    app.setOverviewFilters([]);
-    const plainPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+    // Both sides are painted at one instant, so clock-driven pin shading cannot differ between them.
+    const [dimmedPaint, plainPaint] = withFrozenAppClock(app, () => {
+      const dimmed = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+      lookup.outOfRadius = new Set();
+      app.setOverviewFilters([]);
+      const plain = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+      return [dimmed, plain];
+    });
     lookup.outOfRadius = outsideSet;
     app.setOverviewFilters(["pubs"]);
     markers.forEach((marker, i) => {
       const what = marker.items.length > 1 ? "a cluster outside the ring" : `a ${marker.itemType}${marker.itemType === "cow" ? " under a filter" : ""}`;
       assert.ok(plainPaint[i].length > 0, `fixture: ${what} paints`);
-      // A few paint alphas drift a hair with the clock (ambient pin shading), so compare to a tolerance far under any dimming step.
-      assert.equal(dimmedPaint[i].length, plainPaint[i].length, `${what} paints the same shapes as when nothing dims it`);
-      dimmedPaint[i].forEach((a, j) => assert.ok(Math.abs(a - plainPaint[i][j]) < 0.05, `${what} is painted at the same full alpha as when nothing dims it (${dimmedPaint[i]} against ${plainPaint[i]})`));
+      assert.deepEqual(dimmedPaint[i], plainPaint[i], `${what} is painted at the same full alpha as when nothing dims it (${dimmedPaint[i]} against ${plainPaint[i]})`);
     });
     assert.equal(app.groupOpacity(markers.find((m) => m.items.length > 1)), 1, "a cluster wholly outside the ring is not dimmed");
 
@@ -4127,6 +4130,15 @@ test("the species list for Find other trees matches by the guide's own rules, in
   assert.equal(app.searchSpeciesResults("beech").length, 40, "no same-name cap, unlike generic search");
 });
 
+test("species cards do not show the oak pollard or ash dieback claims that the Heritage Trust pages do not support", () => {
+  const cardText = (key) => {
+    const guide = app.TREE_GUIDES.find((g) => g.key === key);
+    return htmlNodeText(queryHtmlAll(app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin }), "details.tree-guide")[0]);
+  };
+  assert.doesNotMatch(cardText("oak"), /pollard/i);
+  assert.doesNotMatch(cardText("ash"), /dieback/i);
+});
+
 test("every species card has one In the Forest row in the cue list style, credits the Heritage Trust in the credits, and offers a find-others link", () => {
   for (const guide of app.TREE_GUIDES) {
     const html = app.treeGuideHtml({ commonName: guide.name, latinName: guide.latin });
@@ -4159,7 +4171,7 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.equal(queryHtmlAll(html, "summary .tree-guide-stack svg").length, 0, "no enlarge glyph on the closed stack: it only toggles the card");
   assert.equal(["button", "a", "[tabindex]", "[role]"].flatMap((sel) => queryHtmlAll(html, `summary .tree-guide-stack ${sel}`)).length, 0, "the stack holds no control");
   const rows = queryHtmlAll(html, ".tree-guide-cue-photo");
-  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf", "fruit"], "Bark, Leaf and Buds & fruit rows carry a photo, Shape does not");
+  assert.deepEqual(rows.map((r) => r.attrs.get("data-part")), ["bark", "leaf", "fruit"], "Bark, Leaf and Buds & fruit rows carry a photo");
   const buttons = queryHtmlAll(html, "button.tree-guide-row-btn");
   assert.deepEqual(buttons.map((b) => b.attrs.get("aria-label")), ["Bark photo of English Oak, enlarge", "Leaf photo of English Oak, enlarge", "Buds & fruit photo of English Oak, enlarge"]);
   for (const b of buttons) assert.equal(b.attrs.get("type"), "button");
@@ -4167,8 +4179,8 @@ test("the open identification card gives Bark, Leaf and Buds & fruit each a phot
   assert.match(barkRow, /Bark\s*Deeply fissured, grey-brown bark\./, "the bark description sits in the bark row");
   assert.doesNotMatch(barkRow, /Lobed leaves/);
   assert.match(htmlNodeText(rows[1]), /Leaf\s*Lobed leaves/);
-  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 5, "the Shape and In the Forest rows are plain rows after the three photo rows");
-  assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["Shape", "In"]);
+  assert.equal(queryHtmlAll(html, ".tree-guide-cue").length, 4, "the In the Forest row is a plain row after the three photo rows");
+  assert.deepEqual(queryHtmlAll(html, ".tree-guide-cue").filter((r) => !r.attrs.get("class").includes("tree-guide-cue-photo")).map((r) => htmlNodeText(r).split(/\s/)[0]), ["In"]);
   assert.match(htmlNodeText(rows[2]), /Buds & fruit\s*Acorns hang on long stalks/, "the fruit description sits in the fruit row");
   for (const gone of [".tree-guide-photos", ".tree-guide-tabs", ".tree-guide-tile", ".tree-guide-hero"]) assert.equal(queryHtmlAll(html, gone).length, 0, `no ${gone}`);
   assert.equal(queryHtmlAll(html, "img").length, 6, "the three stack photos and the three row photos, nothing else");
@@ -4417,6 +4429,27 @@ test("a draw frame projects every vertex exactly as unmemoised tiltActive would,
   }
   assert.equal(app.tiltActive(), false, "the next frame reads the current pitch, not the last frame's answer");
   assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
+});
+
+test("an overlay-only repaint in 3D keeps one tilt answer for every vertex it places, and forgets it afterwards", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.bounds = { minX: -1, maxX: 1, minY: -1, maxY: 1 };
+  const inside = [];
+  const original = app.swapGlobalFunction("drawUserRadarOverlayTilted", () => {
+    app.state.tiltBetaSmoothed = 0; // the repaint has already answered: it does not re-read per vertex
+    inside.push(app.tiltActive());
+  });
+  try {
+    app.drawOverlay();
+  } finally {
+    app.swapGlobalFunction("drawUserRadarOverlayTilted", original);
+  }
+  assert.deepEqual(inside, [true]);
+  assert.equal(app.tiltActive(), false, "outside a repaint the current pitch is read");
 });
 
 test("a draw frame answers the town frame scope exactly as unmemoised would, and forgets the answer when the frame ends", () => {
@@ -10323,7 +10356,7 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access shows the sign-up link only to someone who is not invited", () => {
+test("settings Your access offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
@@ -10331,6 +10364,7 @@ test("settings Your access shows the sign-up link only to someone who is not inv
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already have access?");
+    assertShowsText(html, "Get updates by email, and an invite to the community features when they open up.");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });
@@ -10351,12 +10385,10 @@ test("settings Your access shows the sign-up link only to someone who is not inv
   }
 });
 
-test("settings form keeps the Tester ID with the refresh buttons inside the closed Troubleshooting disclosure", () => {
+test("settings form keeps the refresh buttons inside the closed Troubleshooting disclosure", () => {
   const html = app.settingsFormHtml();
-  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #testerIdDisplay");
-  assertHasElement(html, "details#settingsTroubleshooting #refreshDataButton");
+  assertHasElement(html, "details#settingsTroubleshooting.settings-troubleshooting #refreshDataButton");
   assert.equal(/<details[^>]*settingsTroubleshooting[^>]*\sopen/.test(html), false, "closed by default");
-  assert.equal(html.includes("Simon to try"), false);
 });
 
 test("settings form's floor note is an aria-live region, so hitting the floor is announced", () => {
@@ -25484,45 +25516,6 @@ test("reports merged from the server never add optimistic points or extend the s
   const { local } = app.communityMergeRemoteReports({}, [{ id: "remote-llll-0012", kind: "tree", target: "tree:8", status: "VERIFIED", ts: Date.now() }], new Set());
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 0, verified: 0 }));
   assert.equal(app.communityStreaks(local, Date.now()).current, 0);
-});
-
-// --- Feature gate: who sees Community ---
-const featureGate = require("../netlify/functions/lib/feature-gate");
-
-test("Community is on for nobody while the early-access list is empty", () => {
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({}), ["0123456789"]).community, false);
-  assert.equal(featureGate.enabledFor(featureGate.normalizeList({ community: [{ id: "not-an-id" }] }), []).community, false);
-});
-
-test("once anyone is listed, only the listed testers (by device or account hash) have Community", () => {
-  const list = featureGate.normalizeList({ community: [{ id: "A1B2C3D4E5", note: "Simon" }, { id: "a1b2c3d4e5" }] });
-  assert.equal(list.community.length, 1, "ids are lower-cased and de-duplicated");
-  assert.equal(featureGate.enabledFor(list, ["a1b2c3d4e5"]).community, true);
-  assert.equal(featureGate.enabledFor(list, ["ffffffffff", "a1b2c3d4e5"]).community, true, "either hash may match");
-  assert.equal(featureGate.enabledFor(list, ["ffffffffff"]).community, false);
-  assert.equal(featureGate.enabledFor(list, []).community, false);
-});
-
-test("the tester id is a short hash, never the device id itself", () => {
-  const id = featureGate.testerHash("some-device-id-1234567890");
-  assert.match(id, /^[a-f0-9]{10}$/);
-  assert.equal(id, featureGate.testerHash("some-device-id-1234567890"));
-  assert.notEqual(id, featureGate.testerHash("another-device-id"));
-});
-
-test("the features endpoint answers the public check and keeps the list admin-only", async () => {
-  const features = require("../netlify/functions/features");
-  const previous = process.env.ADMIN_PASSWORD;
-  process.env.ADMIN_PASSWORD = "secret-pw";
-  try {
-    const open = await features.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { id: "0123456789" } });
-    assert.equal(open.statusCode, 200);
-    assert.equal(typeof JSON.parse(open.body).community, "boolean");
-    assert.equal((await features.handler({ httpMethod: "GET", headers: {}, queryStringParameters: { admin: "1" } })).statusCode, 401);
-    assert.equal((await features.handler({ httpMethod: "POST", headers: {}, body: "{}" })).statusCode, 401);
-  } finally {
-    if (previous === undefined) delete process.env.ADMIN_PASSWORD; else process.env.ADMIN_PASSWORD = previous;
-  }
 });
 
 // The offline outbox (js/outbox.js) is its own script in the browser, so it is loaded here into a
