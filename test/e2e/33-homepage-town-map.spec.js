@@ -293,13 +293,39 @@ async function bareMapPoint(page) {
   return point;
 }
 
+// Touch emulation is not feasible here: Chrome does not synthesise a dblclick from emulated taps (Playwright tap() and CDP
+// touchStart/touchEnd pairs both leave the scale unchanged), and dblclick is what the map listens for. The phone project
+// therefore sends a mouse double-click; the touch-first guard (inactive until Explore) is still exercised through matchMedia.
+const doubleTap = (page, point) => page.mouse.dblclick(point.x, point.y);
+
+test("a double-click on a town outline chooses the town and adds no zoom", async ({ page }) => {
+  await openMap(page);
+  if (isPhone()) await explore(page).click();
+  const spot = await page.evaluate(() => {
+    const el = document.querySelector('path.town-map-area[data-town="loughton"]');
+    const r = el.getBoundingClientRect();
+    for (let y = r.top + 4; y < r.bottom - 4; y += 3) for (let x = r.left + 4; x < r.right - 4; x += 3) {
+      if (document.elementFromPoint(x, y) === el) return { x, y };
+    }
+    return null;
+  });
+  expect(spot, "a point on the Loughton outline").not.toBeNull();
+  await page.mouse.dblclick(spot.x, spot.y);
+  await expectTown(page, "loughton");
+  await layerStill(page);
+  const k = await scaleOf(page);
+  await page.waitForTimeout(400);
+  expect(await scaleOf(page)).toBeCloseTo(k, 3);
+  await expectTown(page, "loughton"); // still that town's summary, not a part of the forest
+});
+
 test("a double-click or double-tap on the map zooms in one step, and Show the whole forest zooms back out", async ({ page }) => {
   await openMap(page);
   if (isPhone()) {
     // The page must scroll past the map: until Explore is on, a double-tap does nothing.
     const idle = await bareMapPoint(page);
     const k = await scaleOf(page);
-    await page.mouse.dblclick(idle.x, idle.y);
+    await doubleTap(page, idle);
     await layerStill(page);
     expect(await scaleOf(page)).toBeCloseTo(k, 3);
     await explore(page).click();
@@ -307,7 +333,7 @@ test("a double-click or double-tap on the map zooms in one step, and Show the wh
   const forest = await figures(page);
   const k0 = await scaleOf(page);
   const point = await bareMapPoint(page);
-  await page.mouse.dblclick(point.x, point.y);
+  await doubleTap(page, point);
   await expect.poll(() => scaleOf(page)).toBeGreaterThan(k0 * 1.2);
   await layerStill(page);
   await expect(label(page)).not.toHaveText("Across the forest"); // part of the forest, or a town that now fills the view
@@ -325,6 +351,12 @@ test("the chosen town is outlined clearly (3:1 against the stage) and tinted mor
     await pill(page, "loughton").click();
     await expectTown(page, "loughton");
     await layerStill(page);
+    // The fill transitions between states: wait until the chosen town's fill has stopped changing before reading it.
+    let last = "";
+    await expect.poll(async () => {
+      const now = await page.evaluate(() => getComputedStyle(document.querySelector("path.town-map-area.is-selected")).fill);
+      const same = now === last; last = now; return same;
+    }).toBe(true);
     const result = await page.evaluate(() => {
       const px = (css) => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); c.fillStyle = "#000"; c.fillRect(0, 0, 1, 1); c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
       const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -332,6 +364,7 @@ test("the chosen town is outlined clearly (3:1 against the stage) and tinted mor
       const chosen = document.querySelector("path.town-map-area.is-selected");
       const other = document.querySelector("path.town-map-area:not(.is-selected)");
       other.classList.add("is-hover");
+      other.getAnimations().forEach((a) => a.finish()); // jump the hover wash to its end value, not a transition start
       const stage = px(getComputedStyle(document.querySelector("[data-town-map]")).backgroundColor), stroke = px(getComputedStyle(chosen).stroke);
       const a = lum(stage), b = lum(stroke);
       const out = { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), selected: alpha(getComputedStyle(chosen).fill), hover: alpha(getComputedStyle(other).fill) };

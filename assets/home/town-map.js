@@ -898,7 +898,7 @@
     // The single-pointer way to zoom in (no pinch or wheel needed): one step about the pointer. The recentre button zooms out.
     // A phone's map ignores it until Explore is on, so a double-tap on the page never zooms the map by surprise.
     host.addEventListener("dblclick", function (e) {
-      if (e.target.closest && e.target.closest(".map-ctl, .map-explore, .map-pill")) return;
+      if (e.target.closest && e.target.closest(".map-ctl, .map-explore, .map-pill, path.town-map-area")) return;
       if (touchFirst.matches && !active) return;
       e.preventDefault();
       var p = local(e);

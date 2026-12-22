@@ -518,8 +518,9 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   there are no zoom buttons. Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
   The single-pointer way to zoom in (WCAG 2.5.1, 2.5.7) is a double-click or double-tap on the map: one 1.5x step about
   the pointer, announced in the map's `aria-label`; the "Show the whole forest" button is the way back out. On a phone
-  the double-tap works only once "Explore the map" is on (so the page never zooms by surprise), and a double-click on a
-  town's pill or outline does not choose it.
+  the double-tap works only once "Explore the map" is on (so the page never zooms by surprise). A double-click on a town's
+  pill or outline, or on a control or "Explore the map", never zooms: its first click chooses the town (or presses the
+  control) and the second adds nothing, so the view stays that town's summary.
   The chosen town's outline is the dark gold ink (at least 3:1 against the stage, WCAG 1.4.11) and its fill about 22%
   gold (16% on the dark stage), clearly stronger than the hover wash (10%/8%) and always see-through.
   Drag pans. On a wide screen a plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
