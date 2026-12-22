@@ -1038,6 +1038,16 @@ function drawFrame() {
 }
 
 function drawOverlay() {
+  // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
+  const ownsTiltFrame = typeof beginTiltFrame === "function" && beginTiltFrame();
+  try {
+    paintOverlay();
+  } finally {
+    if (ownsTiltFrame) endTiltFrame();
+  }
+}
+
+function paintOverlay() {
   // A terrain/compass repaint already refreshes this layer. Coalesce the feedback's
   // pending frame so a held limit does not build the same overlay twice per frame.
   if (_walkingRadiusLimitFrame != null) {

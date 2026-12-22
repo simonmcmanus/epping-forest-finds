@@ -33713,40 +33713,6 @@
     },
     {
       "type": "Feature",
-      "id": "manual/onest",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          0.0657308,
-          51.6552041
-        ]
-      },
-      "properties": {
-        "id": "manual/onest",
-        "osmType": "manual",
-        "osmId": null,
-        "name": "Onest",
-        "category": "convenience",
-        "categoryLabel": "Convenience Store",
-        "amenity": null,
-        "shop": "convenience",
-        "highway": null,
-        "tourism": null,
-        "historic": null,
-        "railway": null,
-        "barrier": null,
-        "entrance": null,
-        "heritage": null,
-        "website": null,
-        "phone": null,
-        "address": "We Are Onest Ltd, 134 Church Hill, Loughton, Essex, IG10 1LH",
-        "openingHours": null,
-        "distanceToForestBoundaryMetres": 194,
-        "distanceLimitFromForestBoundaryMetres": 466.7
-      }
-    },
-    {
-      "type": "Feature",
       "id": "manual/oodles-sizzle-bites",
       "geometry": {
         "type": "Point",
