@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { installPhoneMotion, setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { installPhoneMotion, setup, settleMapIconsAndDraw, waitForMapData, waitForNearbyListStable, waitForUiToSettle } = require("./helpers");
 
 // The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
 test.beforeEach(async ({ page }) => {
@@ -1040,15 +1040,15 @@ test.describe("?nuke URL parameter", () => {
   test("snapshot: app not updated notice", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(() => { window.__nukeSyncFails = true; });
-    await page.clock.install();
     await page.goto("/nearby?nuke=all");
     const notice = page.locator("#refreshNotice");
     await expect(notice).toBeVisible();
-    await waitForUiToSettle(page);
-    // Freeze the clock so the few-second auto dismiss cannot fire mid-capture.
-    // A second ahead, so the round trip to pauseAt cannot leave the target in the past.
-    const pauseTime = await page.evaluate(() => Date.now() + 1000);
-    await page.clock.pauseAt(pauseTime);
+    // The map behind the notice can take longer to load than the six second auto dismiss, so that one timer is
+    // cancelled and the capture waits for the finished map. A paused fake clock would freeze that loading.
+    await page.evaluate(() => clearTimeout(els.refreshNotice._dismissTimer));
+    await waitForMapData(page);
+    await waitForNearbyListStable(page);
+    await settleMapIconsAndDraw(page);
     await expect(notice).toBeVisible();
     await expect(page).toHaveScreenshot("app-not-updated-notice.png", { fullPage: false });
   });
