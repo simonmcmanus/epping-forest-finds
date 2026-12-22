@@ -32,6 +32,11 @@ const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const SITE_NAME = "Epping Forest Finds";
 const BUSINESS_DIR_NAME = "find";
 const APP_HTML_NAME = "app.html";
+const { readReleaseVersion, stampAssetUrls } = require("./release-version");
+// app.html with this release's version in every script and stylesheet URL (scripts/release-version.js), so every page templated off it carries it.
+function readAppHtml(siteRoot) {
+  return stampAssetUrls(fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8"), readReleaseVersion(siteRoot));
+}
 const BUSINESS_SLUGS_PATH = path.join(__dirname, "..", "data", "business-slugs.json");
 const PLAQUE_SLUGS_PATH = path.join(__dirname, "..", "data", "plaque-slugs.json");
 const PLAQUE_DIR_NAME = "plaques";
@@ -445,7 +450,7 @@ function loadEvents(root) {
 
 function generate(siteRoot = path.join(__dirname, ".."), index = loadBusinessIndex(), plaqueIndex = loadPlaqueIndex()) {
   const rules = loadAppRules();
-  const appHtml = fs.readFileSync(path.join(siteRoot, APP_HTML_NAME), "utf8");
+  const appHtml = readAppHtml(siteRoot);
   const businessDir = path.join(siteRoot, BUSINESS_DIR_NAME);
   fs.mkdirSync(businessDir, { recursive: true });
 

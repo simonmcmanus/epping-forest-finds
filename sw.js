@@ -35,6 +35,11 @@ const PAGES_CACHE_MAX_ENTRIES = 30;
 // "./" is deliberately absent: after the alpha URL split it resolves to the
 // marketing homepage, which must never be stored under the app's cache key nor
 // be able to satisfy an app navigation. See spec/spec-alpha-access.md.
+// Scripts and stylesheets are cached and looked up under the release's own URL ("./js/app.js?v=v445"), the
+// URL this release's pages ask for (scripts/release-version.js). An older release's cache holds no such
+// entry, so it can never answer for a newer page (nor this cache for an older one): it goes to the network.
+const RELEASE_QUERY = `?v=${APP_CACHE_VERSION.replace(/^dev-/, "")}`;
+const withRelease = (url) => (/\.(?:js|css)$/.test(url) ? `${url}${RELEASE_QUERY}` : url);
 const APP_SHELL = [
   "./app.html",
   "./manifest.webmanifest",
@@ -92,7 +97,7 @@ const APP_SHELL = [
   "./js/sunset.js",
   "./js/adventure.js",
   "./js/app.js",
-];
+].map(withRelease);
 
 // DATA_SHELL: Essential data that loads with the app (install blocks until all succeed)
 const DATA_SHELL = [
@@ -716,8 +721,22 @@ async function storedPage(request) {
   return saved;
 }
 
+// A newer release that has finished installing is waiting for the page to ask for it. A navigation that
+// reached the network and got the app's own page is the moment to apply it: that page asks for the new
+// release's URLs, which this older worker's cache cannot answer, so they come from the network and the
+// new worker takes over beside them. (Offline or on a captive portal this is never reached, so the
+// release in use keeps its complete shell.)
+function applyWaitingUpdate(response) {
+  const waiting = self.registration && self.registration.waiting;
+  if (!waiting || !response || !response.ok) return;
+  response.clone().text().then((text) => {
+    if (text.includes("js/app-cache-version.js")) waiting.postMessage({ type: "SKIP_WAITING" });
+  }).catch(() => {});
+}
+
 function generatedPageResponse(request, cachedShell) {
   const network = fetch(request);
+  network.then(applyWaitingUpdate, () => {});
   // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
   network.catch(() => {});
   // The page the visitor opened before, then the generic shell.
@@ -1292,6 +1311,13 @@ self.addEventListener("fetch", (event) => {
           })
           .catch(cachedShell)
       );
+      return;
+    }
+
+    // A waiting release is applied on this navigation (applyWaitingUpdate), so the page that opens is
+    // the new release's: the network page when it answers, this release's shell when it does not.
+    if (self.registration && self.registration.waiting) {
+      event.respondWith(generatedPageResponse(event.request, cachedShell));
       return;
     }
 
