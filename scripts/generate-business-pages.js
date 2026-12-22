@@ -23,9 +23,11 @@ const path = require("node:path");
 
 const { loadAppRules } = require("./report/map-inventory.js");
 const { loadMapReach } = require("./lib/map-reach.js");
-const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
+const { escapeHtml, replaceOnce, customizeConsentBannerText, DESCRIPTION_MAX, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
+const { loadTowns } = require("./lib/towns.js");
+const { townForPoint } = require("../js/towns.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml } = require("../js/shared.js");
+const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml, PLACE_SINGULAR_LABELS } = require("../js/shared.js");
 const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -59,7 +61,7 @@ const APP_OG_DESCRIPTION =
   '<meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest\'s grazing cattle — working with no phone signal.">';
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
-  '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
+  '<p class="empty" hidden>All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
 
 // The same glyphs the live inspector's top row uses (SHARE_ICON_SVG, MAP_PIN_ICON_SVG, js/inspector.js),
 // so the first render and the live render draw identical icon buttons.
@@ -69,19 +71,6 @@ const APP_INSPECTOR_TOOLS = '<div class="inspector-tools tools-empty">';
 const APP_INSPECTOR_TITLE ='<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 const APP_INSPECTOR_EMOJI = '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
-
-// Singular, natural-language label per subfilter -- "X is a pub", not "X is a pubs".
-const SINGULAR_LABEL = {
-  pubs: "pub",
-  restaurants: "restaurant",
-  cafes: "café",
-  shops: "shop",
-  churches: "church",
-  education: "educational institution",
-  medicine: "medical site",
-  campsites: "campsite",
-  plaques: "plaque",
-};
 
 // schema.org type per subfilter, for the per-page LocalBusiness JSON-LD.
 const SCHEMA_TYPE = {
@@ -166,8 +155,104 @@ function formatMetres(metres) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)}km` : `${metres}m`;
 }
 
-const PLAQUE_TITLE_MAX = 60;
-const PLAQUE_DESCRIPTION_MAX = 160;
+function singularFor(entry) {
+  if (!entry.plaque) return PLACE_SINGULAR_LABELS[entry.key] || "place";
+  return entry.plaque.blue ? "blue plaque" : "plaque";
+}
+
+/** A page title's leads, most informative first (see pageTitle). `where` tells apart places that share a name. A
+ * plaque drops its town, then the "blue plaque" words, before it runs over. */
+function titleLeads(entry, where) {
+  if (entry.plaque) {
+    const subject = entry.plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() || entry.name;
+    const kind = singularFor(entry);
+    if (where) return [`${subject} ${kind}, ${where}`, `${subject}, ${where}`];
+    return [`${subject} ${kind}${entry.plaque.town ? `, ${entry.plaque.town}` : ""}`, `${subject} ${kind}`, subject];
+  }
+  const name = where ? `${entry.name}, ${where}` : entry.name;
+  return [`${name} – ${singularFor(entry)}`, name];
+}
+
+const POSTCODE = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i;
+let towns;
+
+/** The ways to say where a place is, friendliest first: its town or district, postcode area, street, street and
+ * number, full postcode. An entry is null where the data cannot say. */
+function whereOptions(entry) {
+  const address = String(entry.address || "");
+  const parts = address.split(",").map((part) => part.replace(POSTCODE, "").trim()).filter(Boolean);
+  const district = parts.slice(1).filter((part) => !/^(London|Essex)$/i.test(part) && !/\d/.test(part)).pop();
+  towns = towns || loadTowns();
+  const town = district || (entry.lat != null && entry.lon != null ? townForPoint(towns, entry.lon, entry.lat)?.name : null);
+  const postcode = POSTCODE.exec(address);
+  const street = parts[0] && parts[0] !== town ? parts[0] : null;
+  const road = street && street.replace(/^[\d\s\-–/]+[a-z]?\s+/i, "");
+  return [
+    town || null,
+    postcode ? postcode[1].toUpperCase() : null,
+    road ? [road, town].filter(Boolean).join(", ") : null,
+    street ? [street, town].filter(Boolean).join(", ") : null,
+    postcode ? `${postcode[1]} ${postcode[2]}`.toUpperCase() : null,
+  ];
+}
+
+const uniqueTitleCache = new WeakMap();
+
+/** entry -> <title>, with no two alike across `index`: places that would share one are told apart by where they are,
+ * and only those the data cannot tell apart are numbered. */
+function uniqueTitles(index) {
+  if (uniqueTitleCache.has(index)) return uniqueTitleCache.get(index);
+  const titles = new Map();
+  const groups = new Map();
+  for (const entry of index) {
+    const title = pageTitle(...titleLeads(entry));
+    titles.set(entry, title);
+    const key = title.toLowerCase();
+    groups.set(key, [...(groups.get(key) || []), entry]);
+  }
+  const taken = new Set([...groups].filter(([, group]) => group.length === 1).map(([key]) => key));
+  const claim = (entry, title) => {
+    titles.set(entry, title);
+    taken.add(title.toLowerCase());
+  };
+  for (const [key, group] of groups) {
+    if (group.length === 1) continue;
+    let left = [...group].sort((a, b) => entryPagePath(a).localeCompare(entryPagePath(b)));
+    const options = new Map(left.map((entry) => [entry, whereOptions(entry)]));
+    for (let level = 0; level < 5 && left.length; level += 1) {
+      const candidates = left.map((entry) => {
+        const where = options.get(entry)[level];
+        return { entry, title: where ? pageTitle(...titleLeads(entry, where)) : null };
+      });
+      const count = (title) => candidates.filter((other) => other.title && other.title.toLowerCase() === title.toLowerCase()).length;
+      const settled = candidates.filter(({ title }) => title && count(title) === 1 && !taken.has(title.toLowerCase()));
+      settled.forEach(({ entry, title }) => claim(entry, title));
+      left = left.filter((entry) => !settled.some((done) => done.entry === entry));
+    }
+    // Whatever is left has nothing to tell it apart: one may keep the plain title, the rest are numbered.
+    for (const entry of left) {
+      const [lead] = titleLeads(entry);
+      let title = titles.get(entry);
+      for (let n = 2; taken.has(title.toLowerCase()); n += 1) title = pageTitle(`${lead} (${n})`, `${entry.name} (${n})`);
+      claim(entry, title);
+    }
+  }
+  uniqueTitleCache.set(index, titles);
+  return titles;
+}
+
+/** A place's meta description: the facts, then as much of the invitation as fits. */
+function businessDescription(entry, singular, distancePhrase) {
+  const article = /^[aeiou]/i.test(singular) ? "an" : "a";
+  const facts = `${entry.name} is ${article} ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}.`;
+  const tails = [
+    " Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.",
+    " Find it on the free offline Epping Forest Finds map.",
+    " See it on our free offline map.",
+    "",
+  ];
+  return clampDescription(tails.map((tail) => facts + tail).find((text) => text.length <= DESCRIPTION_MAX) || facts);
+}
 
 /** A plaque's page copy: the subject, not the "Blue Plaque:" record name, leads, and the description is built from the
  * plaque's own inscription, scheme and address rather than a distance phrase every plaque would share. */
@@ -175,10 +260,7 @@ function plaquePageCopy(entry) {
   const plaque = entry.plaque;
   const subject = plaque.subject || String(entry.name).replace(/^blue plaque:\s*/i, "").trim() || entry.name;
   const kind = plaque.blue ? "blue plaque" : "plaque";
-  // A search result shows about 60 title characters: drop the town, then the "blue plaque" words, rather than be cut mid-word.
-  const suffix = ` | ${SITE_NAME}`;
-  const titles = [`${subject} ${kind}${plaque.town ? `, ${plaque.town}` : ""}`, `${subject} ${kind}`, subject].map((lead) => lead + suffix);
-  const titleTag = titles.find((candidate) => candidate.length <= PLAQUE_TITLE_MAX) || titles[titles.length - 1];
+  const titleTag = pageTitle(...titleLeads(entry));
   const sentence = (text) => (/[.!?]$/.test(text) ? text : `${text}.`);
   const address = entry.address ? `, at ${entry.address}` : "";
   const scheme = plaque.scheme ? `, from the ${plaque.scheme}` : "";
@@ -189,9 +271,9 @@ function plaquePageCopy(entry) {
   const tail = "Find it on the free offline Epping Forest Finds map.";
   const candidates = [[inscription, subjectLine(true), tail], [inscription, subjectLine(true)], [inscription, subjectLine(false)]]
     .map((parts) => parts.join(" "));
-  let description = candidates.find((text) => text.length <= PLAQUE_DESCRIPTION_MAX);
+  let description = candidates.find((text) => text.length <= DESCRIPTION_MAX);
   if (!description) {
-    const room = PLAQUE_DESCRIPTION_MAX - subjectLine(false).length - 1;
+    const room = DESCRIPTION_MAX - subjectLine(false).length - 1;
     const words = inscription.split(" ");
     let kept = "";
     for (const word of words) {
@@ -202,22 +284,22 @@ function plaquePageCopy(entry) {
     kept = kept.replace(/[\s.,;:!?-]+$/, "");
     description = `${kept}… ${subjectLine(false)}`;
   }
-  return { subject, kind, titleTag, description };
+  return { subject, kind, titleTag, description: clampDescription(description) };
 }
 
 function renderBusinessPage(entry, appHtml, rules, index) {
   const canonical = `${SITE_ORIGIN}${entryPagePath(entry)}`;
   const plaqueCopy = entry.plaque ? plaquePageCopy(entry) : null;
   const displayName = plaqueCopy ? plaqueCopy.subject : entry.name;
-  const singular = plaqueCopy ? plaqueCopy.kind : (SINGULAR_LABEL[entry.key] || "place");
-  const titleTag = plaqueCopy ? plaqueCopy.titleTag : `${entry.name} – ${singular} in Epping Forest | ${SITE_NAME}`;
+  const singular = plaqueCopy ? plaqueCopy.kind : (PLACE_SINGULAR_LABELS[entry.key] || "place");
+  const titleTag = uniqueTitles(index).get(entry) || pageTitle(...titleLeads(entry));
   const distancePhrase =
     entry.distanceToForestBoundaryMetres != null
       ? `${formatMetres(Math.round(entry.distanceToForestBoundaryMetres))} from the forest boundary`
       : "near Epping Forest";
   const description = plaqueCopy
     ? plaqueCopy.description
-    : `${entry.name} is a ${singular} ${distancePhrase}${entry.address ? `, at ${entry.address}` : ""}. Find it on the free offline Epping Forest Finds map, with walking directions and what else is nearby.`;
+    : businessDescription(entry, singular, distancePhrase);
 
   const group = rules.FILTER_GROUPS.find((g) => g.key === entry.groupKey);
   const subfilter = group && group.subfilters.find((s) => s.key === entry.key);
@@ -351,11 +433,11 @@ function renderBusinessPage(entry, appHtml, rules, index) {
     (plaqueCopy ? plaqueSourcesHtml : royalSourcesMarkup(entry));
   const headerIconHtml = subfilter ? iconFor(subfilter.icon) : "";
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(plaqueCopy ? `${displayName} ${singular}` : entry.name)} in Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   // No separate inline origin script: landing on this page's own URL already selects this exact
@@ -398,12 +480,12 @@ function renderBusinessPage(entry, appHtml, rules, index) {
 
 function renderEventsIndexPage(appHtml, events) {
   const canonical = `${SITE_ORIGIN}/find/events/`;
-  const titleTag = `Events in Epping Forest | ${SITE_NAME}`;
-  const description = `${events.length} upcoming and recent events in and around Epping Forest, from guided walks to litter picks and local fairs.`;
+  const titleTag = pageTitle("Events near Epping Forest");
+  const description = clampDescription(`${events.length} upcoming and recent events in and around Epping Forest, from guided walks to litter picks and local fairs.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: "Events in Epping Forest",
+    name: "Events near Epping Forest",
     description,
     url: canonical,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
@@ -420,7 +502,7 @@ function renderEventsIndexPage(appHtml, events) {
     : `<p>No events are currently listed.</p>`;
   const seoContent = `<p>${escapeHtml(description)}</p>${itemsHtml}`;
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");

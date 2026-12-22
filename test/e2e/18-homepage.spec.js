@@ -1,5 +1,5 @@
 /**
- * The marketing homepage at / — the public front door during the closed alpha.
+ * The marketing homepage at / — the public front door.
  *
  * The alpha gate itself is a Netlify edge function and does not exist under
  * server.js, so these specs cover what the homepage does, not who may reach
@@ -112,12 +112,13 @@ test.describe("the marketing homepage", () => {
     if (test.info().project.name === "mobile") expect(ratios.find((x) => x.sel === ".inventory-details summary")?.missing, "summary checked on phones").toBeFalsy();
   });
 
-  test("explains tree-data limitations and the trial's feedback to the City of London", async ({ page }) => {
+  test("explains tree-data limitations and the feedback to the City of London", async ({ page }) => {
     await page.goto("/");
     const answer = page.locator(".faq-item").filter({ hasText: "Where does the tree data come from?" }).locator("dd");
     await expect(answer).toContainText("provided by the City of London");
     await expect(answer).toContainText("some of the data may not be completely accurate");
-    await expect(answer).toContainText("working to understand the issues and improve the data");
+    await expect(answer).toContainText("We’re working to understand the issues and improve the data");
+    await expect(answer).not.toContainText("trial");
     await expect(answer).toContainText("report our findings back to the City of London");
     await expect(answer).toContainText("not associated with the City of London");
     await expect(answer).toContainText("has not confirmed");
@@ -206,7 +207,7 @@ test.describe("the marketing homepage", () => {
       await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
-      await expect(page.locator(".hero .cta-note")).toHaveText("The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
+      await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
     } finally { await context.close(); }
   });
 
@@ -256,7 +257,7 @@ test.describe("the marketing homepage", () => {
     const filled = await hero.evaluateAll((buttons, none) =>
       buttons.filter((button) => getComputedStyle(button).backgroundColor !== none).length, none);
     expect(filled).toBe(1);
-    await expect(hero.filter({ hasText: "Keep me in the loop" })).toHaveCSS("background-color", await token(page, "surface"));
+    await expect(hero.filter({ hasText: "Open the map" })).toHaveCSS("background-color", await token(page, "surface"));
     await expect(hero.filter({ hasText: "Read the latest Ledger" })).toHaveCSS("background-color", await transparent(page));
   });
 
@@ -268,10 +269,11 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
     const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
     await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, invite-only while we test it. Find ${trees} veteran trees, forest paths, pubs and grazing cattle.`);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
-    await expect(page.locator(".signup-intro")).toContainText("you join the waitlist");
+    await expect(page.locator(".signup-intro")).toContainText("you agree to receive emails from Epping Forest Finds");
+    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toHaveAttribute("href", "/nearby");
 
     await context.close();
   });
@@ -439,20 +441,19 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("#find-trees > .tag-intro + .tag-story")).toHaveCount(1);
   });
 
-  test("hero offers invited people a way to open the map", async ({ page }) => {
+  test("hero offers everyone a way to open the map", async ({ page }) => {
     await page.goto("/");
-    const invited = page.locator(".hero .cta-invited");
-    await expect(invited).toContainText("Already invited?");
-    const link = invited.getByRole("link", { name: "Open the map" });
+    const link = page.locator(".hero").getByRole("link", { name: "Open the map", exact: true });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/nearby");
     expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(24);
+    await expect(page.locator("main")).not.toContainText(/invite|waitlist|\bbeta\b|\btrial\b|keep me in the loop/i);
   });
 
   test("snapshot: homepage hero with access links", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
-    await expect(page.locator(".hero .cta-invited")).toBeVisible();
+    await expect(page.locator(".hero").getByRole("link", { name: "Open the map" })).toBeVisible();
     await expect.poll(() => page.locator(".hero img").first().evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
     await expect(page.locator(".hero")).toHaveScreenshot("homepage-hero-access-links.png");
   });
@@ -462,19 +463,61 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
     await page.locator(".counts").scrollIntoViewIfNeeded();
-    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+    // The town picture for the other screen width is not displayed, so the browser never fetches it.
+    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => getComputedStyle(i).display === "none" || (i.complete && i.naturalWidth > 0)))).toBe(true);
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
 
-  test("explains the invite-only waitlist and weekly ledger updates", async ({ page }) => {
+  test("says the map can be browsed by town and shows what that looks like", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Keep me in the loop", exact: true }).click();
-    await expect(page.locator(".cta-note")).toHaveText("The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
-    await expect(page.locator(".signup-intro")).toContainText("you join the waitlist");
+    const figure = page.locator(".counts figure");
+    await expect(figure.locator("figcaption")).toContainText("Browse the map by town: Loughton, Epping, Chingford, Wanstead, High Beach and more.");
+    await expect(figure.getByRole("link", { name: "See all the towns" })).toHaveAttribute("href", "/places/");
+    const shot = figure.getByRole("img", { name: /towns/i });
+    await shot.scrollIntoViewIfNeeded();
+    await expect(shot).toBeVisible();
+    await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // The reserved box matches the file shown, so the page does not shift or stretch as it loads.
+    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  for (const [screen, width, listed] of [["a phone", 375, false], ["a wide screen", 1280, true]]) {
+    test(`on ${screen} the town picture is described as what it shows`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto("/");
+      const shot = page.locator(".counts figure").getByRole("img");
+      await expect(shot).toHaveCount(1);
+      await expect(shot).toHaveAccessibleName("The app’s Places screen: a map of the towns around Epping Forest, from Epping in the north to Leytonstone in the south"
+        + (listed ? ", beside a list of the towns." : "."));
+    });
+  }
+
+  test("on a phone the town picture is close enough to read the town names", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const shot = page.locator(".counts figure").getByRole("img", { name: /towns/i });
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // Town names are 22px type in the capture; they need at least 9px on screen.
+    expect(await shot.evaluate((img) => 22 * img.width / img.naturalWidth)).toBeGreaterThanOrEqual(9);
+    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("says the map is free and open, and offers the weekly Ledger by email", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
+    const signUp = page.locator(".cta-note").getByRole("link", { name: "Sign up below", exact: true });
+    // The link must be readable on the dark hero: it takes the note's own colour.
+    await expect(signUp).toHaveCSS("color", await page.locator(".cta-note").evaluate((el) => getComputedStyle(el).color));
+    await signUp.click();
+    await expect(page).toHaveURL(/#signup$/);
+    await expect(page.locator("#signupForm")).toBeInViewport();
     await expect(page.locator("main")).not.toContainText(/launch news|early tester|when they launch/i);
     await expect(page.locator(".signup-intro")).toContainText("weekly Epping Forest Ledger updates");
-    await expect(page.getByRole("button", { name: "Email me updates" })).toBeVisible();
-    await expect(page.locator("#signupConsent")).toContainText("By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds");
+    await expect(page.getByRole("button", { name: "Sign up for updates" })).toBeVisible();
+    await expect(page.locator("#signupConsent")).toHaveText("By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.");
     await expect(page.locator("#signup input[type=checkbox]")).toHaveCount(0);
   });
 
@@ -720,10 +763,10 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     const heading = page.locator("#confirmationHeading");
     await expect(heading).toBeVisible();
-    await expect(heading).toHaveText("You\u2019re on the waitlist");
+    await expect(heading).toHaveText("You\u2019re signed up");
     await expect(page.locator("#signupConfirmation")).not.toContainText("inbox");
     await expect.poll(() => page.locator("#signup").evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === "running" || a.pending).length)).toBe(0);
     await expect(page.locator("#signup")).toHaveScreenshot("homepage-signup-confirmation.png");
@@ -739,7 +782,7 @@ test.describe("the marketing homepage", () => {
 
   test("snapshot: homepage sign-up, empty email", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter your email address.");
     await signupMessageShot(page, "homepage-signup-empty-email.png");
   });
@@ -747,7 +790,7 @@ test.describe("the marketing homepage", () => {
   test("snapshot: homepage sign-up, invalid email", async ({ page }) => {
     await page.goto("/");
     await page.fill("#email", "not-an-email");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Please enter a valid email address.");
     await signupMessageShot(page, "homepage-signup-invalid-email.png");
   });
@@ -762,7 +805,7 @@ test.describe("the marketing homepage", () => {
     try {
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Email me updates" }).click();
+      await page.getByRole("button", { name: "Sign up for updates" }).click();
       await expect(page.locator("#formMsg")).toHaveText("Sending…");
       await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
       await signupMessageShot(page, "homepage-signup-sending.png");
@@ -775,7 +818,7 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.fulfill({ status: 500, contentType: "application/json", body: '{"error":"Something went wrong. Please try again."}' }));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Something went wrong. Please try again.");
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await signupMessageShot(page, "homepage-signup-server-error.png");
@@ -785,13 +828,13 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort("failed"));
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toHaveText("Couldn't reach the server. Please try again.");
     await signupMessageShot(page, "homepage-signup-network-error.png");
   });
 
   for (const reducedMotion of ["reduce", "no-preference"]) {
-    test(`replaces the signup form with a focused "You’re on the waitlist" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
+    test(`replaces the signup form with a focused "You’re signed up" confirmation (motion: ${reducedMotion})`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion });
       let payload;
       await page.route("**/api/subscribe", route => {
@@ -800,15 +843,15 @@ test.describe("the marketing homepage", () => {
       });
       await page.goto("/");
       await page.fill("#email", "walker@example.com");
-      await page.getByRole("button", { name: "Email me updates" }).click();
+      await page.getByRole("button", { name: "Sign up for updates" }).click();
 
       const confirmation = page.locator("#signupConfirmation");
       await expect(confirmation).toBeVisible();
       await expect(page.locator("#signupEntry")).toBeHidden();
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
-      await expect(page.locator("#confirmationHeading")).toHaveText("You’re on the waitlist");
-      await expect(confirmation).toContainText("when there’s room for you on the map");
+      await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
+      await expect(confirmation).toContainText("Thanks. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");
@@ -837,7 +880,7 @@ test.describe("the marketing homepage", () => {
     });
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#signupForm")).toHaveAttribute("aria-busy", "true");
     await expect(page.locator("#signupForm button")).toBeDisabled();
     await expect(page.locator("#signupConfirmation")).toBeHidden();
@@ -851,14 +894,14 @@ test.describe("the marketing homepage", () => {
     await page.route("**/api/subscribe", route => route.abort());
     await page.goto("/");
     await page.fill("#email", "walker@example.com");
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#formMsg")).toContainText("Couldn't reach the server");
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#email")).toHaveValue("walker@example.com");
     await expect(page.locator("#signupForm button")).toBeEnabled();
     await expect(page.locator("#signupForm")).not.toHaveAttribute("aria-busy", "true");
     await page.route("**/api/subscribe", route => route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' }));
-    await page.getByRole("button", { name: "Email me updates" }).click();
+    await page.getByRole("button", { name: "Sign up for updates" }).click();
     await expect(page.locator("#signupConfirmation")).toBeVisible();
   });
 

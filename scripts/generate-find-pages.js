@@ -33,7 +33,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const { buildInventory, loadAppRules } = require("./report/map-inventory.js");
-const { escapeHtml, replaceOnce, customizeConsentBannerText } = require("./lib/html-template.js");
+const { escapeHtml, replaceOnce, customizeConsentBannerText, pageTitle, clampDescription, withoutShellNoscript } = require("./lib/html-template.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
 const { listBusinessesForFilterKey, loadEvents, entryPagePath } = require("./generate-business-pages.js");
 const { slugFor } = require("./lib/category-slug.js");
@@ -92,7 +92,7 @@ const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingfores
 const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
-  '<p class="empty">All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
+  '<p class="empty" hidden>All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
 const APP_INSPECTOR_TITLE_EMOJI_HIDDEN =
   '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
 const APP_INSPECTOR_TITLE = '<h1 id="inspectorTitle">Epping Forest Finds</h1>';
@@ -492,14 +492,15 @@ function renderPage(page, appHtml, enrichment = {}) {
   // A group label ("Food", "History") isn't grammatically a plural noun, so its count sits after
   // instead ("Food in Epping Forest -- 1,359 places"). Either way the title states the page's own
   // real content rather than a generic phrase repeated across every category page.
-  const titleTag = page.isGroup
-    ? `${page.label} in Epping Forest — ${page.count.toLocaleString("en-GB")} places | ${SITE_NAME}`
-    : `${page.count.toLocaleString("en-GB")} ${page.label} in Epping Forest | ${SITE_NAME}`;
-  const description = `Find all ${page.count} ${page.title} in Epping Forest, mapped and ready to walk to.`;
+  // "near", not "in": many of these places are outside the Forest, in the towns and London suburbs around it.
+  const titleTag = pageTitle(page.isGroup
+    ? `${page.label} near Epping Forest — ${page.count.toLocaleString("en-GB")} places`
+    : `${page.count.toLocaleString("en-GB")} ${page.label} near Epping Forest`);
+  const description = clampDescription(`Find all ${page.count} ${page.title} near Epping Forest, mapped and ready to walk to.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: `${page.label} in Epping Forest`,
+    name: `${page.label} near Epping Forest`,
     description,
     url: canonical,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
@@ -557,7 +558,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const activeKeys = page.isGroup && displayedGroup ? displayedGroup.subfilters.map((s) => s.key) : page.isGroup ? page.members.map((member) => member.key) : [page.key];
   const chips = staticFilterRailHtml(rules, { activeKeys, displayedGroup, currentKey: page.isGroup ? null : page.key, currentGroupKey: page.isGroup ? page.key : null });
 
-  // A generic "Find all N <title> in Epping Forest, mapped and ready to walk to" lead sentence
+  // A generic "Find all N <title> near Epping Forest, mapped and ready to walk to" lead sentence
   // read as boilerplate filler once a real list (business, tree or water) already sat right
   // below it -- dropped there; kept only for the categories with neither (transport, history,
   // locations, stories), which would otherwise show nothing but pills and a sibling-links
@@ -566,7 +567,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const hasItemizedList = Boolean(businessListHtml || enrichedListHtml);
   const summarySentence = hasItemizedList
     ? ""
-    : `<p>Find all ${page.count} ${escapeHtml(page.title)} in Epping Forest, mapped and ready to walk to.</p>`;
+    : `<p>Find all ${page.count} ${escapeHtml(page.title)} near Epping Forest, mapped and ready to walk to.</p>`;
 
   // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
   // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
@@ -586,7 +587,7 @@ function renderPage(page, appHtml, enrichment = {}) {
       : (siblingLinks ? `<p>More in <a href="/nearby/${escapeHtml(page.groupSlug)}/">${escapeHtml(page.groupLabel)}</a>: ${siblingLinks}.</p>` : ""))) +
     (page.key === "plaques" && !page.isGroup ? allPlaquesHtml(businesses, rules) : "");
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(
     html,
@@ -598,7 +599,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   html = replaceOnce(
     html,
     APP_OG_TITLE,
-    `<meta property="og:title" content="${escapeHtml(page.label)} in Epping Forest">`,
+    `<meta property="og:title" content="${escapeHtml(titleTag)}">`,
     "og:title"
   );
   html = replaceOnce(
@@ -639,12 +640,12 @@ function renderPage(page, appHtml, enrichment = {}) {
  */
 function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   const canonical = `${SITE_ORIGIN}/nearby/events/`;
-  const titleTag = `${events.length} Events in Epping Forest | ${SITE_NAME}`;
+  const titleTag = pageTitle(`${events.length} Events near Epping Forest`);
   const description = `${events.length} upcoming and recent events in and around Epping Forest, shown live on the map.`;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: "Events in Epping Forest",
+    name: "Events near Epping Forest",
     description,
     url: canonical,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
@@ -663,11 +664,11 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
       eventListHtml +
       `<p>See the <a href="/find/events/">full events list</a> with descriptions and source links.</p>`);
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Events in Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
@@ -689,12 +690,12 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
  */
 function renderCowsPage(appHtml, rules = loadAppRules()) {
   const canonical = `${SITE_ORIGIN}/nearby/cows/`;
-  const titleTag = `Grazing Cattle in Epping Forest | ${SITE_NAME}`;
+  const titleTag = pageTitle("Epping Forest grazing cattle");
   const description = "Epping Forest's conservation-grazing cattle, tracked live by GPS collar and shown on the map wherever they currently are.";
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    name: "Grazing Cattle in Epping Forest",
+    name: "Epping Forest grazing cattle",
     description,
     url: canonical,
     isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` },
@@ -704,11 +705,11 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
     staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows"), currentKey: "cows" }) +
     categoryResultsHtml("Cows", `<p>${escapeHtml(description)} Positions refresh periodically while online; offline, the map shows the last saved positions, which may be out of date.</p>`);
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Grazing Cattle in Epping Forest">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
@@ -764,11 +765,11 @@ function renderNearbyIndexPage(appHtml, enrichment) {
     `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="Nearby">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
@@ -831,7 +832,7 @@ function renderTownCategoryPage(appHtml, context) {
   const heading = townCategoryHeading(category, town);
   const countLine = townCategoryCountLine(category, count, town);
   // The page title keeps to 60 characters: "history sites" stands for "historic places and plaques" in it.
-  const titleTag = nearby ? `Places in ${town.name} | ${SITE_NAME}` : `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name} | ${SITE_NAME}`;
+  const titleTag = pageTitle(nearby ? `Places in ${town.name}` : `${count} ${count === 1 ? category.titleSingular || category.singular : category.titleNoun || category.noun} in ${town.name}`);
   const description = nearby
     ? `Places in ${town.name} near Epping Forest: pubs, cafes, shops, history and more, nearest the centre first, with distances from the centre.`
     : `${count} ${count === 1 ? category.singular : category.noun} in ${town.name} near Epping Forest, nearest the centre first, with distances from the centre.`;
@@ -870,11 +871,11 @@ function renderTownCategoryPage(appHtml, context) {
   const seoContent = townTabsHtml(town) + rail + cappedNote +
     `<section class="nearby-category-results" aria-label="${escapeHtml(townCategoryResultsHeading(category))}">${nearestListHtml(cards)}</section>`;
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
-  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(heading)}">`, "og:title");
+  html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = withOgImageAlt(html);
@@ -1001,7 +1002,7 @@ function renderTownHubPage(appHtml, context) {
   const walkText = `${walks.length} ${walks.length === 1 ? "walk" : "walks"}`;
   const heading = town.name;
   // The static page and the app's About tab show places, the town's story and its neighbours: no transport (that claim is not made); every town has a royal fact, so "history" is true.
-  const titleTag = `${town.name}: places and history | ${SITE_NAME}`;
+  const titleTag = pageTitle(`${town.name}: places and history`);
   const list = counts.length ? counts.join(", ") : "the map";
   // The town's own counts, as many as fit in 160 characters: a town with many categories (Buckhurst Hill, Leytonstone) names the first few and "more" rather than falling back to wording every town shares.
   const walkSuffix = walks.length ? `, ${walkText} starting here` : "";
@@ -1033,7 +1034,7 @@ function renderTownHubPage(appHtml, context) {
   const stats = townStatEntries(town, links.map(({ category, count }) => ({ def: category, count, iconHtml: iconFor(category.key) ? rules.appIconHtml(iconFor(category.key)) : "" })));
   const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
 
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");
@@ -1092,7 +1093,7 @@ function renderTownsIndexPage(appHtml, context) {
   const jsonLd = { "@context": "https://schema.org", "@type": "CollectionPage", name: titleTag, description, url: canonical, isPartOf: { "@type": "WebSite", name: SITE_NAME, url: `${SITE_ORIGIN}/` } };
   const list = `<nav class="towns-index" aria-labelledby="townsIndexHeading"><h2 id="townsIndexHeading">Pick a place</h2><ul class="towns-index-list">${towns.map((town) =>
     `<li><a class="town-link" href="${escapeHtml(townPagePathFor(town.slug))}">${town.signpost ? `<span class="town-link-icon" aria-hidden="true">${rules.appIconHtml(town.signpost).replace("<img ", '<img width="28" height="28" ')}</span>` : ""}<span>${escapeHtml(town.name)}</span></a></li>`).join("")}</ul></nav>`;
-  let html = appHtml;
+  let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
   html = replaceOnce(html, APP_DESCRIPTION_META, `<meta name="description" content="${escapeHtml(description)}">`, "meta description");
   html = replaceOnce(html, APP_CANONICAL, `<link rel="canonical" href="${canonical}">`, "canonical link");

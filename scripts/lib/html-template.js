@@ -24,6 +24,23 @@ function replaceOnce(html, needle, replacement, label) {
   return html.replace(needle, replacement);
 }
 
+// Search results cut descriptions at about 160 characters; the title rule lives in js/shared.js, which the app runs too
+// (spec-marketing.md, section 6).
+const { pageTitle, TITLE_MAX } = require("../../js/shared.js");
+const DESCRIPTION_MAX = 160;
+
+/** `text`, or its opening words and an ellipsis: a meta description is never cut mid-word. */
+function clampDescription(text) {
+  if (text.length <= DESCRIPTION_MAX) return text;
+  const cut = text.slice(0, DESCRIPTION_MAX);
+  return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[\s.,;:!?–—-]+$/, "")}…`;
+}
+
+/** app.html's "needs JavaScript" notice belongs to the bare app shell only: a generated page reads fine without it. */
+function withoutShellNoscript(html) {
+  return html.replace(/[ \t]*<noscript>[\s\S]*?<\/noscript>\n?/, "");
+}
+
 // app.html's own default copy inside #consentBanner's .consent-banner-copy -- generic, since the
 // shared app shell has no page of its own to be specific about.
 const APP_CONSENT_BANNER_TEXT =
@@ -45,4 +62,4 @@ function customizeConsentBannerText(html, leadPhrase) {
   );
 }
 
-module.exports = { escapeHtml, replaceOnce, customizeConsentBannerText };
+module.exports = { TITLE_MAX, DESCRIPTION_MAX, pageTitle, clampDescription, withoutShellNoscript, escapeHtml, replaceOnce, customizeConsentBannerText };

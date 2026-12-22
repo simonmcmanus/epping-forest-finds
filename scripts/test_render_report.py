@@ -406,8 +406,9 @@ class AppPromoTests(unittest.TestCase):
         html = rr.render_app_promo("https://www.eppingforestfinds.uk/app", {"total": 1130})
         self.assertIn("Works with no signal", html)
         self.assertNotIn("early access", html.lower())
-        self.assertIn("Get launch news", html)
-        self.assertIn('href="https://www.eppingforestfinds.uk/app"', html)
+        self.assertIn("Open the map →", html)
+        self.assertIn("free to use, with no account needed", html)
+        self.assertIn('href="https://www.eppingforestfinds.uk/nearby"', html)
 
     def test_promo_copes_without_an_inventory_total(self):
         html = rr.render_app_promo("https://www.eppingforestfinds.uk/app", None)
@@ -417,7 +418,7 @@ class AppPromoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo_root(Path(tmp), ["Pub"])
             html = rr.render_report(BASE_REPORT_DATA, root)
-            self.assertIn('href="https://www.eppingforestfinds.uk/app"', html)
+            self.assertIn('href="https://www.eppingforestfinds.uk/nearby"', html)
 
     def test_promo_sits_after_the_weeks_news_not_in_the_masthead(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -465,6 +466,14 @@ class SearchEngineTests(unittest.TestCase):
     def test_description_lists_no_changes_when_the_week_was_quiet(self):
         text = rr.meta_description({}, [], ["Loughton"], "Monday, 15 September 2026")
         self.assertIn("no changes of note", text)
+
+    def test_description_fits_a_search_snippet_and_ends_a_sentence(self):
+        findings = [{"category": c} for c in ["opening"] * 12 + ["closing"] * 3 + ["road"] * 19 + ["event"] * 11]
+        towns = ["Loughton", "Chingford", "Buckhurst Hill", "Chigwell", "Theydon Bois", "Epping", "Woodford Green", "Waltham Abbey"]
+        text = rr.meta_description({}, findings, towns, "Wednesday, 23 September 2026")
+        self.assertLessEqual(len(text), 160)
+        self.assertRegex(text, r"(\.|…)$")
+        self.assertIn("12 local finds", text)
 
     def test_has_a_canonical_address_on_the_official_domain(self):
         self.assertIn(
@@ -524,7 +533,10 @@ class RenderReportEndToEndTests(unittest.TestCase):
             for width in (480, 768, 960, 1280, 1600):
                 self.assertIn(f'/assets/home/epping-longhorns-{width}.webp {width}w', html)
             self.assertIn('fetchpriority="high"', rr.render_hero_photo())
-            self.assertIn('Sign up for launch news and to take part as an early tester. Weekly Ledger updates are optional.', html)
+            self.assertIn('<p>Sign up for news and weekly Ledger updates.</p>', html)
+            self.assertIn('/#signup">Get updates →</a>', html)
+            self.assertNotIn('early tester', html)
+            self.assertNotIn('Keep me in the loop', html)
             self.assertNotIn('for weekly Ledger updates when they launch', html)
             self.assertNotIn('You will need early access', html)
             self.assertIn('report it here', html)
