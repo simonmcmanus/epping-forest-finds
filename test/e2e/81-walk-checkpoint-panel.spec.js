@@ -49,6 +49,41 @@ test.describe("walk checkpoint panel", () => {
     await expect(page).toHaveScreenshot("walk-checkpoint-panel-places-row.png");
   });
 
+  // A curated walk (data/walks.json) lists its tree checkpoints, each worth a coin, after its stops.
+  async function openCuratedWalk(page, walkId) {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, `/walks/${walkId}`);
+    await page.waitForFunction(() => loadedWalks());
+    await waitForUiToSettle(page);
+    await expect(page.locator(".walk-checkpoints")).toBeVisible();
+    await waitForUiToSettle(page);
+  }
+
+  test("a curated walk lists its Checkpoints with a coin each, after its stops", async ({ page }) => {
+    await openCuratedWalk(page, "save-the-forest");
+    await expect(page.locator(".walk-checkpoints .detail-section-heading")).toHaveText("Checkpoints");
+    await expect(page.locator(".walk-checkpoints .walk-stop-row")).toHaveCount(2);
+    await expect(page.locator(".walk-checkpoints .walk-checkpoint-reward")).toHaveCount(2);
+    await expect(page.locator(".walk-coins-badge")).toContainText("2");
+    const order = await page.evaluate(() => {
+      const stops = document.querySelector(".walk-stops-section");
+      const cps = document.querySelector(".walk-checkpoints");
+      return Boolean(stops.compareDocumentPosition(cps) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    expect(order, "the checkpoints come after the stops").toBe(true);
+  });
+
+  test("snapshot: a curated walk page with its Checkpoints and coins", async ({ page }) => {
+    await openCuratedWalk(page, "save-the-forest");
+    await page.locator(".walk-checkpoints").scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-curated-checkpoints-coins.png");
+  });
+
   test("a bend checkpoint shows no filler fact and no empty fact box", async ({ page }) => {
     await openCheckpoint(page, "london-loop-section-20", 1);
     await expect(page.getByText("The route turns here")).toHaveCount(0);

@@ -5248,7 +5248,6 @@ function walkCheckpointCoinTotalFor(walk) {
   return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
-  if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
   ensureWalkCheckpointsLoaded();
   if (!walkCheckpointsData) return "";
   const list = checkpointsFor(walk.id, walkCheckpointsData);
@@ -5260,7 +5259,7 @@ function walkCheckpointsScreenHtml(walk) {
 function tickOpenWalkCheckpoints(latitude, longitude) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
-  if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  if (!walk || !walkCheckpointsData) return;
   // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
   if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);

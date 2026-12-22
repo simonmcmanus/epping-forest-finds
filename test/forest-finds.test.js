@@ -577,6 +577,8 @@ globalThis.__forestFindsTest = {
   findTreeByHashKey,
   treeDisplayName,
   walkCheckpointTreeHtml,
+  walkCheckpointsScreenHtml,
+  walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
@@ -1264,7 +1266,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -29014,6 +29016,24 @@ test("a checkpoint's Verify card comes before the tree facts and a tree with no 
   for (const girthMetres of [null, undefined, "", 0]) {
     phone.state.trees = [{ ...tree, girthMetres }];
     assert.doesNotMatch(phone.walkCheckpointTreeHtml(cp), /Girth/, `girth ${JSON.stringify(girthMetres)} is not shown`);
+  }
+});
+
+test("a curated walk shows its Checkpoints with coins on its page and its list card once the checkpoints load", async () => {
+  const phone = loadAppForTests();
+  const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
+  const data = require("../data/walk-checkpoints.json");
+  const previous = phone.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => data }));
+  try {
+    assert.equal(phone.walkCheckpointsScreenHtml(walk), "", "nothing until the checkpoints arrive");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const html = phone.walkCheckpointsScreenHtml(walk);
+    assert.match(html, /id="walk-checkpoints-heading">Checkpoints</);
+    assert.equal((html.match(/data-walk-checkpoint="/g) || []).length, 2, "both tree checkpoints are listed");
+    assert.match(html, /walk-checkpoint-reward/, "each tree shows its coin chip");
+    assert.equal(phone.walkCheckpointCoinTotalFor(walk), 2, "the card and page coin total");
+  } finally {
+    phone.swapGlobalFunction("fetch", previous);
   }
 });
 
