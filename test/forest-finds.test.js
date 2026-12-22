@@ -29026,8 +29026,11 @@ test("a curated walk shows its Checkpoints with coins on its page and its list c
   const previous = phone.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => data }));
   try {
     assert.equal(phone.walkCheckpointsScreenHtml(walk), "", "nothing until the checkpoints arrive");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const html = phone.walkCheckpointsScreenHtml(walk);
+    let html = "";
+    for (let tries = 0; tries < 200 && !html; tries += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      html = phone.walkCheckpointsScreenHtml(walk);
+    }
     assert.match(html, /id="walk-checkpoints-heading">Checkpoints</);
     assert.equal((html.match(/data-walk-checkpoint="/g) || []).length, 2, "both tree checkpoints are listed");
     assert.match(html, /walk-checkpoint-reward/, "each tree shows its coin chip");
@@ -29035,6 +29038,22 @@ test("a curated walk shows its Checkpoints with coins on its page and its list c
   } finally {
     phone.swapGlobalFunction("fetch", previous);
   }
+});
+
+test("walking up to a coin checkpoint on a curated walk ticks it and earns its coin", () => {
+  const { tickWalkCheckpoints, checkpointId, checkpointsFor } = require("../js/walk-checkpoints.js");
+  const { checkpointCoinsEarned } = require("../js/walks.js");
+  const data = require("../data/walk-checkpoints.json");
+  const list = checkpointsFor("save-the-forest", data);
+  assert.ok(list.length >= 1, "the curated walk has coin checkpoints");
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const cp = list[0];
+  assert.deepEqual(tickWalkCheckpoints("save-the-forest", { lat: cp.lat + 0.01, lon: cp.lon }, data, storage), [], "far away: nothing ticks");
+  const fresh = tickWalkCheckpoints("save-the-forest", { lat: cp.lat, lon: cp.lon }, data, storage);
+  assert.ok(fresh.includes(checkpointId(cp)), "the checkpoint ticks at its position");
+  const reached = JSON.parse(store.get(require("../js/walk-checkpoints.js").WALK_CHECKPOINTS_KEY))["save-the-forest"];
+  assert.equal(checkpointCoinsEarned(list, reached, "save-the-forest"), 1, "one coin counted");
 });
 
 // Keep this call last: a test() registered below it would be too late to run.

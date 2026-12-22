@@ -77,6 +77,13 @@ test.describe("walk checkpoint panel", () => {
     expect(order, "the checkpoints come after the stops").toBe(true);
   });
 
+  test("tapping a curated walk's checkpoint row opens its panel with the coin chip", async ({ page }) => {
+    await openCuratedWalk(page, "save-the-forest");
+    await page.locator('.walk-checkpoints [data-walk-checkpoint="1"]').click();
+    await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward")).toBeVisible();
+  });
+
   test("snapshot: a curated walk page with its Checkpoints and coins", async ({ page }) => {
     await openCuratedWalk(page, "save-the-forest");
     await page.locator(".walk-checkpoints").scrollIntoViewIfNeeded();

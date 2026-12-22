@@ -1610,6 +1610,39 @@ function walkStopAtScreenPoint(screen) {
   return best;
 }
 
+// One pin whose tip sits on `point`: gold while to do, green once done, with an optional label in its head.
+function drawWalkPin(ctx, point, radius, done, dpr, fontPx, label) {
+  const cy = point.y - radius * 1.55;
+  ctx.beginPath();
+  ctx.moveTo(point.x, point.y);
+  ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
+  ctx.arc(point.x, cy, radius, Math.PI, 0);
+  ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
+  ctx.closePath();
+  ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
+  ctx.fill();
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = MP.walkStopRim;
+  ctx.stroke();
+  if (!label) return;
+  ctx.font = `800 ${fontPx}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = MP.walkStopInk;
+  ctx.fillText(label, point.x, cy + 0.5 * dpr);
+}
+
+// A curated walk's checkpoints with their projected points, kept until the walk or the loaded data changes (drawn every frame).
+let curatedCheckpointMemo = { walkId: null, data: null, list: null, points: null };
+function curatedWalkCheckpointPins(walk) {
+  if (walk.routeKind || typeof walkCheckpointsData === "undefined" || !walkCheckpointsData) return null;
+  if (curatedCheckpointMemo.walkId !== walk.id || curatedCheckpointMemo.data !== walkCheckpointsData) {
+    const list = checkpointsFor(walk.id, walkCheckpointsData);
+    curatedCheckpointMemo = { walkId: walk.id, data: walkCheckpointsData, list, points: list.map((cp) => projectLonLat(cp.lon, cp.lat)) };
+  }
+  return curatedCheckpointMemo.list.length ? curatedCheckpointMemo : null;
+}
+
 function drawWalkRoute(ctx, toScreen) {
   const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
@@ -1655,24 +1688,30 @@ function drawWalkRoute(ctx, toScreen) {
       ctx.globalAlpha = 1;
       if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
     }
-    const cy = point.y - radius * 1.55;
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
-    ctx.arc(point.x, cy, radius, Math.PI, 0);
-    ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
-    ctx.closePath();
-    ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
-    ctx.fill();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = MP.walkStopRim;
-    ctx.stroke();
-    ctx.font = `800 ${(chosen ? 16 : 12) * dpr}px system-ui`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = MP.walkStopInk;
-    ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
+    drawWalkPin(ctx, point, radius, done, dpr, (chosen ? 16 : 12) * dpr, done ? "✓" : String(index + 1));
   });
+  // A curated walk keeps its numbered stop pins and also shows its checkpoints as smaller pins (a tick once reached, no number).
+  const curated = curatedWalkCheckpointPins(walk);
+  if (curated) {
+    const reachedIds = readWalkCheckpoints()[walk.id] || [];
+    curated.list.forEach((cp, index) => {
+      const point = toScreen(curated.points[index]);
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+      const done = reachedIds.includes(checkpointId(cp));
+      const chosen = cp.order === walkHighlightedCheckpoint;
+      const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
+      if (chosen) {
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, (8 + 12 * pulse) * dpr, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.45 * (1 - pulse);
+        ctx.fillStyle = MP.walkStopTodo;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
+      }
+      drawWalkPin(ctx, point, (chosen ? 13 + 2 * pulse : 8) * dpr, done, dpr, (chosen ? 13 : 10) * dpr, done ? "✓" : "");
+    });
+  }
   ctx.restore();
   walkPulseTick();
 }
