@@ -78,7 +78,9 @@ test("a town's About tab counts its notable trees together and opens them in its
   await page.locator(".town-stat", { hasText: "notable tree" }).click();
   await expect(row(page, "Field Maple")).toContainText("Public-realm tree");
   await expect(row(page, "Protected tree (TPO)")).toBeVisible();
-  expect(asked).not.toContain("chunk-lat5156_lon1.json");
+  // Every cell is fetched in the background once the app has loaded (see the background download test), so the far cell is
+  // listed too: opening the town still reads its trees from the cells it needs, and nothing else waits on this list.
+  expect(asked).toContain("chunk-lat5156_lon1.json");
 });
 
 test("a protected tree opens its own page, and its link opens it again after a reload", async ({ page }) => {
@@ -207,4 +209,28 @@ test("snapshot: town About when the public and protected trees cannot be loaded"
   await expect(page.locator(".town-trees-note")).toContainText("couldn't be loaded");
   await page.locator(".town-trees-note").scrollIntoViewIfNeeded();
   await snapshot(page, "town-trees-about-error.png");
+});
+
+test("the town tree cells download in the background once the app has loaded, before any town is opened", async ({ page }) => {
+  // Central London, outside the four towns: nothing the reader's position asks for can fetch a cell, so only the background does.
+  await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278, accuracy: 10 });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  const asked = await serveTownTrees(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect.poll(() => asked, { timeout: 20000 }).toEqual(expect.arrayContaining(["index.json", "chunk-lat5163_lon0.json"]));
+});
+
+test("data saver keeps the background town tree download off", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ saveData: true, effectiveType: "4g" }) });
+  });
+  await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278, accuracy: 10 });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  const asked = await serveTownTrees(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await page.waitForTimeout(6000);
+  // The index can still be read by the map's own boot; no cell may be fetched without a town or a nearby ring asking for it.
+  expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });

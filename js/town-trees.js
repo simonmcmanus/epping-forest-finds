@@ -372,6 +372,39 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("online", () => { if (typeof state !== "undefined") retryTownTrees(); });
 }
 
+// After the app has loaded, the index and every cell are fetched one at a time in the background, so a town opened later, or
+// offline, is already on the device. The response is only stored by the service worker (never parsed into the map), so it
+// costs no map work. Skipped on data saver and on slow connections, as the veteran register's loader does; iPhones report no
+// connection type, so they fetch.
+const TOWN_TREE_PREFETCH_DELAY_MS = 3000;
+function townTreePrefetchAllowed() {
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!connection) return true;
+  return !connection.saveData && !/(^|-)2g$|3g/.test(connection.effectiveType || "");
+}
+
+async function prefetchTownTreesInBackground() {
+  if (!townTreePrefetchAllowed()) return;
+  const response = await fetch(TOWN_TREE_INDEX_URL);
+  if (!response.ok) return;
+  const index = await response.json();
+  for (const chunk of (index && Array.isArray(index.chunks) ? index.chunks : [])) {
+    if (!townTreePrefetchAllowed()) return;
+    try {
+      const cell = await fetch(townTreeChunkUrl(chunk));
+      if (cell.ok) await cell.arrayBuffer();
+    } catch (error) {
+      // A failed cell is simply fetched when a town asks for it.
+    }
+  }
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  const startTownTreePrefetch = () => setTimeout(() => { prefetchTownTreesInBackground().catch(() => {}); }, TOWN_TREE_PREFETCH_DELAY_MS);
+  if (document.readyState === "complete") startTownTreePrefetch();
+  else window.addEventListener("load", startTownTreePrefetch, { once: true });
+}
+
 // --- Screens ---
 
 function townTreesNoteHtml(status) {
