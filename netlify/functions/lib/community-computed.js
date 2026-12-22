@@ -10,6 +10,8 @@ const { computeCommunityState, communityAdminStats, distanceMetres } = require("
 const { loadDeviceOwners } = require("./community-links");
 const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
+const { readStrict } = require("./community-store");
+const { PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
 
@@ -114,11 +116,16 @@ function carriedMovedReports(previous, reports) {
 // does not fail: adventure report ids already awarded in the stored snapshot are kept, new claims earn only the
 // normal point until a rebuild can reach the register, and the rest of the snapshot is still published.
 async function rebuildComputed(store, { strict = false, fetchJson = null } = {}) {
+  // Taken before anything is read, so a report that lands while this runs is never stamped as included.
+  const generatedAt = Date.now();
   const get = strict && store.getStrict ? (k) => store.getStrict(k) : (k) => store.get(k);
   const previous = await get("computed");
   const reports = await loadLedger(store, { strict });
-  const validations = ((await get("validations")) || {}).items || [];
-  const owners = await loadDeviceOwners(store);
+  // What decides a person's rewards is always read strictly: a failed read ends the rebuild, leaving the last
+  // snapshot and the stored rewards as they were, instead of reading as "no rewards yet".
+  const validations = ((await readStrict(store, "validations")) || {}).items || [];
+  const owners = await loadDeviceOwners(store, { strict: true });
+  const paidCoins = await loadPaidCoins(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
   let adventureTargets = null;
@@ -137,7 +144,14 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
   const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
   const { overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
-  const generatedAt = Date.now();
+  // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
+  // before the scores so a failed write leaves the old scores in place.
+  const voterOf = (deviceId) => owners[deviceId] || deviceId;
+  const ledger = mergePaidCoins(paidCoins, state.paidItems, voterOf);
+  await store.put(PAID_COINS_KEY, { generatedAt, entries: ledger });
+  const earned = pointsByDevice(ledger);
+  for (const [id, score] of Object.entries(scores)) score.points = earned[id] || 0;
+  for (const id of Object.keys(earned)) if (!scores[id]) scores[id] = { ...EMPTY_SCORE, points: earned[id] };
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));

@@ -20587,7 +20587,8 @@ test("a City of London register update that agrees with a report earns the repor
   const newTree = communityReport({ status: "NEW_TREE", target: undefined, tagNumber: "4821", accuracy: 8 });
   const notHere = communityReport({ target: "tree:77", status: "NOT_HERE" });
   const register = { hasTag: (t) => t === "4821", hasRecord: (rn) => rn !== "77", record: () => null };
-  const found = communityValidation.validateAgainstRegister([newTree, notHere], register, 1000);
+  const before = { hasTag: () => false, hasRecord: () => true, record: () => null }; // the register before the update
+  const found = communityValidation.validateAgainstRegister([newTree, notHere], register, 1000, before);
   assert.deepEqual(found.map((f) => f.status).sort(), ["NEW_TREE", "NOT_HERE"]);
   const state = communityConsensus.computeCommunityState([newTree, notHere], found);
   assert.equal(state.scores["device-aaaa_padpadpadpadpadpadpadpad"].points >= 2 * communityPointsConfig.POINTS.register, true);
@@ -20597,7 +20598,8 @@ test("a City of London register update that agrees with a report earns the repor
 test("a report made after the register was first seen cannot claim a register reward", () => {
   const late = communityReport({ target: "tree:77", status: "NOT_HERE", ts: 5000 });
   const register = { hasTag: () => false, hasRecord: () => false, record: () => null };
-  assert.deepEqual(communityValidation.validateAgainstRegister([late], register, 1000), []);
+  const before = { hasTag: () => false, hasRecord: () => true, record: () => null };
+  assert.deepEqual(communityValidation.validateAgainstRegister([late], register, 1000, before), []);
 });
 
 test("confirming a place scores nothing and a fixed feedback report earns the fix reward", () => {

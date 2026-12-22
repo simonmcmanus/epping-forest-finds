@@ -64,7 +64,11 @@ exports.handler = async (event) => {
     id: input.id,
     deviceId: input.deviceId,
     kind: input.kind,
-    target: input.target,
+    // A new tree or place is identified by its tag or position, never by a target (the app sends none), so one sent
+    // anyway is dropped: it would otherwise be stored as unchecked free text and could split one tree's rewards
+    // by what it said. Any other target is checked by validateReport (at most 80 characters); the cut here only
+    // stops an oversized one being read as far as that check.
+    target: input.status === "NEW_TREE" || input.status === "NEW_PLACE" ? undefined : typeof input.target === "string" ? input.target.slice(0, 200) : input.target,
     status: input.status,
     targetLat: given(input.targetLat),
     targetLon: given(input.targetLon),
