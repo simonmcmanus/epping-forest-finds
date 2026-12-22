@@ -754,6 +754,7 @@ globalThis.__forestFindsTest = {
   tiltActive,
   beginTiltFrame,
   endTiltFrame,
+  drawOverlay,
   tiltAllowedForCurrentScreen,
   isOverviewScreenActive,
   secondaryScreenActive,
@@ -4417,6 +4418,27 @@ test("a draw frame projects every vertex exactly as unmemoised tiltActive would,
   }
   assert.equal(app.tiltActive(), false, "the next frame reads the current pitch, not the last frame's answer");
   assert.notDeepEqual(points.map((p) => JSON.stringify(app.worldToScreen(p))), unmemoised);
+});
+
+test("an overlay-only repaint in 3D keeps one tilt answer for every vertex it places, and forgets it afterwards", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.compassHeading = null;
+  app.state.tiltBetaSmoothed = 45;
+  app.state.bounds = { minX: -1, maxX: 1, minY: -1, maxY: 1 };
+  const inside = [];
+  const original = app.swapGlobalFunction("drawUserRadarOverlayTilted", () => {
+    app.state.tiltBetaSmoothed = 0; // the repaint has already answered: it does not re-read per vertex
+    inside.push(app.tiltActive());
+  });
+  try {
+    app.drawOverlay();
+  } finally {
+    app.swapGlobalFunction("drawUserRadarOverlayTilted", original);
+  }
+  assert.deepEqual(inside, [true]);
+  assert.equal(app.tiltActive(), false, "outside a repaint the current pitch is read");
 });
 
 test("a draw frame answers the town frame scope exactly as unmemoised would, and forgets the answer when the frame ends", () => {
