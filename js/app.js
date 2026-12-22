@@ -4699,12 +4699,18 @@ function townTabsHtml() {
 // The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set() };
+// `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
 }
 document.addEventListener("animationend", (event) => {
+  if (event.animationName === "walk-icon-pulse") {
+    const badges = document.querySelectorAll(".walk-card-icon");
+    if (badges.length && event.target === badges[badges.length - 1]) townEntered.pulse.add("walks");
+    return;
+  }
   const el = event.target && event.target.closest ? event.target.closest("[data-enter]") : null;
   const mark = el && el.getAttribute("data-enter");
   if (!mark) return;
@@ -4937,11 +4943,13 @@ function walkCardTileHtml(walk) {
   );
 }
 
-function walkCardsHtml(entries) {
+// `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
+function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
   const enter = townEntranceAttrs("walks", listKey);
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}">`)).join("")}</ul>` : "";
+  const pulse = state.walksPage && !townEntered.pulse.has("walks");
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
   return cards;
 }
 
@@ -5010,9 +5018,13 @@ function walksPageGroupsHtml(walks) {
   const groups = towns ? walksGroupedByTown(walks, towns) : [];
   const realGroups = groups.map(({ town, walks: inTown }) => ({ town, walks: inTown.filter((walk) => !isStartOnlyWalk(walk)) })).filter((group) => group.walks.length);
   if (!realGroups.length) return walkCardsHtml(walks.filter((walk) => !isStartOnlyWalk(walk)).map((walk) => ({ walk })));
-  return realGroups.map(({ town, walks: inTown }) =>
-    `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
-    `${walkCardsHtml(inTown.map((walk) => ({ walk })))}</section>`).join("");
+  let before = 0;
+  return realGroups.map(({ town, walks: inTown }) => {
+    const html = `<section class="walks-town-group" data-walks-town="${escapeHtml(town.slug)}" aria-label="${escapeHtml(`Walks in ${town.name}`)}"><h3 class="detail-section-heading">${escapeHtml(town.name)}</h3>` +
+      `${walkCardsHtml(inTown.map((walk) => ({ walk })), before)}</section>`;
+    before += inTown.length;
+    return html;
+  }).join("");
 }
 
 // The "All walks" link (town Walks tab, Walks chip list): the /walks page, in the app.
@@ -5023,6 +5035,7 @@ function openWalksPage({ keepUrl = false } = {}) {
   const fromTownsPage = onTownsPage();
   if (townPickerState.overlay) dismissTownPicker({ refit: false, render: false, keepUrl: true });
   state.walksPage = true;
+  townEntered.pulse.clear(); // every open of the page pulses the badges again
   state.townSlug = null;
   state.townCameraMovedFor = null;
   state.townTab = "about";

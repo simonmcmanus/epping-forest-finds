@@ -5326,6 +5326,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
 .walk-list--enter .walk-card-icon { animation: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; }
 .walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
+/* The Walks page, on each open: every badge swells a little and settles, one after another down the page (--walk-pulse, a step of
+   --motion-fast each), after the entrance has finished. No fill, so it never overrides the entrance before it starts. */
+@keyframes walk-icon-pulse { 0%, 100% { transform: none; } 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-list--pulse .walk-card-icon { animation: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
+  .walk-list--enter.walk-list--pulse .walk-card-icon { animation: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both, walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
+}
 @media (prefers-reduced-motion: reduce) {
   .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
 }

@@ -214,6 +214,7 @@ module.exports = defineConfig({
         "**/81-walk-checkpoint-panel.spec.js",
         "**/105-walk-other-walks.spec.js",
         "**/113-place-no-route-chip-steady.spec.js",
+        "**/114-walks-badges-pulse-in-turn.spec.js",
         "**/81-section-tabs.spec.js",
         "**/83-panel-header.spec.js",
         "**/84-places-map-labels.spec.js",
