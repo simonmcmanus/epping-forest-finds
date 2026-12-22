@@ -21,8 +21,9 @@ async function listed(page) {
   return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
 }
 
-// High Beach has shops in the data (#1381), so the empty-state checks drop the food places inside its border from the
-// source file. What is left is the empty state under test, not the data.
+// High Beach has shops in the data (#1381), so the empty-state checks make it a town with none: the food places inside
+// its border are dropped from the source file, and the page address is answered with the app itself, as it is for a
+// category with nothing in it (netlify.toml). The generated page lists the real shops and stays up without a location.
 function insideBorder([lon, lat], border) {
   let inside = false;
   for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
@@ -34,6 +35,9 @@ function insideBorder([lon, lat], border) {
 }
 async function emptyHighBeachShops(page) {
   const town = require("../../data/towns.json").towns.find((t) => t.slug === "high-beach");
+  await page.route("**/places/high-beach/shops/", async (route) => {
+    await route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) });
+  });
   await page.route("**/data/local-landmarks-food.geojson*", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
