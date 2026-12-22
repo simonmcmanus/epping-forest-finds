@@ -10347,15 +10347,9 @@ test("bus stop titles keep explicit directional wording", () => {
   );
 });
 
-test("settings form puts About (and its refresh buttons) before Privacy, not last", () => {
-  const html = app.settingsFormHtml();
-  const aboutIndex = html.indexOf('<h3 class="settings-section-title">About</h3>');
-  const privacyIndex = html.indexOf('<h3 class="settings-section-title">Privacy</h3>');
-  assert.ok(aboutIndex > -1 && privacyIndex > -1, "both sections should be present");
-  assert.ok(
-    aboutIndex < privacyIndex,
-    "About (with the Refresh buttons people open Settings for) should render before Privacy, so it isn't the last thing scrolled to"
-  );
+test("settings form lists its sections in order, with About and its refresh buttons last", () => {
+  const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
+  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
