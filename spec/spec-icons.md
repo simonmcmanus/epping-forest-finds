@@ -568,8 +568,8 @@ the main navigation and Back override their glyph sizes as described above.
 
 The Filters screen has its own two sizes, each reusing a size already
 established elsewhere rather than a new number: a `44px` icon
-(`.app-icon.filter-group-icon`, matching `.nearest-icon`'s own "enlarged"
-size, `css/map-ui.css`) beside each group header (Nature, Food, …) and a
+(`.app-icon.filter-group-icon`, `css/filter.css`) beside each group header
+(Nature, Food, …) and a
 smaller `36px` icon (`.app-icon.filter-chip-icon`, matching `.close`'s size,
 `css/inspector.css`) inside each subfilter chip — the category reads as the
 bigger of the two, its subfilters as the lesser. Both selectors are compound
@@ -603,12 +603,7 @@ the Your Finds tiles and the loading placeholders. It sits in its own grid colum
 beside the title only, never centred against the meta lines under it
 (`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
 row. The Everything row's walking figure has wide empty margins, so its image is
-drawn at 220% of the box, out of flow and centred on it. `test/forest-finds.test.js`'s "generated UI icon classes render at the
-enlarged sizes" test locks all four sizes in place; its regexes deliberately
-bound each match inside `[^}]*` rather than `[\s\S]*` so a later, unrelated
-selector's own "width: 44px;" can't vacuously satisfy an assertion about a
-rule higher up the file — an earlier, unbounded version of that regex did
-exactly that and stayed green through a size that had quietly reverted.
+drawn at 220% of the box, out of flow and centred on it.
 
 ## Generated app icon assets
 

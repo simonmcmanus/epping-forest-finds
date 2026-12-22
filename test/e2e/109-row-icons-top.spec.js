@@ -2,7 +2,7 @@
 // Panel rows: the icon sits at the top of the row, beside the title, not centred against the text below it.
 // Town rows keep their big centred crest.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, setup, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6605, longitude: 0.0535 } });
 
@@ -62,6 +62,20 @@ test("a place's Everything row carries its walking figure beside the title", asy
   await expect(row.locator(".nearest-meta")).toHaveText(/^[\d,]+ locations within \d+ min walk of [^.]+$/);
 });
 
+test("snapshot: a place's Everything row, its count and walk in one line", async ({ page }) => {
+  await mockCowApi(page);
+  await setup(page, "/app.html");
+  await expect(page.locator("#inspectorBody .overview-list .nearest-item").first()).toBeVisible();
+  await waitForUiToSettle(page);
+  await page.evaluate(() => showLandmarkDetails(state.landmarks.find((l) => /Kings Oak|King's Oak/i.test(l.name)), 120));
+  const row = page.locator(".nearest-item--everything");
+  await expect(row.locator(".nearest-meta")).toHaveText(/^[\d,]+ locations within \d+ min walk of [^.]+$/);
+  await row.scrollIntoViewIfNeeded();
+  await waitForUiToSettle(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot("row-icons-top-place-everything-row.png");
+});
+
 test("the Nearby loading rows have the icon where the loaded rows put it", async ({ page }) => {
   await page.addInitScript(() => {
     window.__geo = [];
@@ -100,4 +114,22 @@ test("Town rows keep their crest centred on the row", async ({ page }) => {
     return middle(el.querySelector(".nearest-icon")) - middle(el);
   });
   expect(Math.abs(off)).toBeLessThanOrEqual(1);
+});
+
+test("a Your Finds tile's points chip sits level with its status pill", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-community-local-v1", JSON.stringify({
+    "tree:1": { id: "row-chip-level", kind: "tree", status: "VERIFIED", ts: Date.now() - 60_000 },
+  })));
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/community/overlay", (route) => route.fulfill(json({ generatedAt: 1, entries: {} })));
+  await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+  await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 })));
+  await setup(page, "/community");
+  const tile = page.locator(".community-log-item");
+  await expect(tile.locator(".community-find-toggle .community-points-chip")).toBeVisible();
+  const off = await tile.evaluate((el) => {
+    const middle = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return r.top + r.height / 2; };
+    return middle(".community-find-toggle .community-points-chip") - middle(".community-pill");
+  });
+  expect(Math.abs(off)).toBeLessThanOrEqual(2);
 });
