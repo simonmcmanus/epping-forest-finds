@@ -361,7 +361,7 @@ test("a trail walk's page shows no plain list of its place names (the badge Plac
 
 test("a walk's header offers a back link to the Walks list", () => {
   const html = walksLib.walksCrumbMarkup(esc);
-  assert.match(html, /class="town-crumb"/);
+  assert.match(html, /class="town-crumb[ "]/);
   assert.match(html, /href="\/walks"/);
   assert.match(html, /aria-label="Back to Walks"/);
 });
