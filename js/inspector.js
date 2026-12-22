@@ -55,7 +55,9 @@ function handleMapClick(event) {
 
   // On a walk, a tap on one of its numbered pins opens that stop (its route, its pin highlighted), never the place beside it.
   if (typeof walkScreen === "function" && walkScreen() && typeof walkStopAtScreenPoint === "function") {
-    const stopHit = walkStopAtScreenPoint(screen);
+    const pinHit = typeof walkJourneyPinAtScreenPoint === "function" ? walkJourneyPinAtScreenPoint(screen) : null;
+    if (pinHit && pinHit.kind === "checkpoint") { walkOpenCheckpoint(pinHit.cp.order); return; }
+    const stopHit = pinHit ? pinHit.stopIndex : walkStopAtScreenPoint(screen);
     if (stopHit >= 0) { walkSelectStop(stopHit); return; }
   }
 
