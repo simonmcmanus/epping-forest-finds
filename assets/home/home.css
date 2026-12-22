@@ -100,29 +100,29 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .pillars p, .signup-intro, .ledger p { max-width: 42em; color: var(--muted); }
 
 .counts-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
-.map-inventory { overflow: hidden; border: 1px solid var(--table-line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-.inventory-total { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 22px 20px; background: var(--surface-alt); }
-.inventory-total strong { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: clamp(2rem, 8vw, 3rem); letter-spacing: -.06em; line-height: 1; }
-.inventory-total span { color: var(--muted); font-size: .94rem; font-weight: 700; }
-.inventory-total img { align-self: center; width: 44px; height: 44px; object-fit: contain; }
+/* "What's on the map": the breakdown that lives inside the map panel (see the block further down). */
+.inventory-total { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: baseline; }
+.inventory-total strong { font-family: var(--heading-font); font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.03em; line-height: 1.05; }
+.inventory-total span { font-size: .94rem; font-weight: 700; }
+.inventory-total img { align-self: center; width: 36px; height: 36px; object-fit: contain; }
 .inventory-groups { display: grid; }
-.inventory-group { padding: 20px; border-top: 1px solid var(--table-line); }
-.inventory-group h3 { margin: 0 0 13px; font-size: 1rem; }
-.inventory-group h3 > a { display: flex; justify-content: space-between; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
-.inventory-group h3 span, .inventory-group dt a { display: flex; gap: 9px; align-items: center; }
-.inventory-group h3 img { width: 38px; height: 38px; object-fit: contain; }
-.inventory-group dt a { min-height: 24px; color: inherit; text-decoration: none; }
-.inventory-group dt img { flex: 0 0 38px; width: 38px; height: 23px; object-fit: contain; }
-.inventory-always img { width: 38px; height: 38px; object-fit: contain; }
-.inventory-group h3 > strong, .inventory-group dd, .inventory-always > strong { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
-.inventory-group dl { display: grid; gap: 5px; margin: 0; color: var(--muted); }
-.inventory-group dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; align-items: center; }
+.inventory-group { position: relative; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.inventory-group h3 { margin: 0; font-size: .95rem; }
+.inventory-group h3 > a { display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.inventory-group h3 span, .inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; }
+.inventory-group h3 img { width: 32px; height: 32px; object-fit: contain; }
+.inventory-group dt a { min-height: 32px; color: inherit; text-decoration: none; }
+.inventory-group dt img { flex: 0 0 32px; width: 32px; height: 23px; object-fit: contain; }
+.inventory-always img { width: 32px; height: 32px; object-fit: contain; }
+.inventory-group h3 > a > strong, .inventory-group dd, .inventory-always > strong { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+.inventory-group dl { display: grid; gap: 0; margin: 0; padding-bottom: var(--space-2); color: var(--muted); font-size: .9rem; }
+.inventory-group dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-4); align-items: center; }
 .inventory-group dt, .inventory-group dd { margin: 0; }
 .inventory-group h3 > a[href]:hover, .inventory-group dt a[href]:hover { color: var(--tree-deep); text-decoration: underline; text-underline-offset: 3px; }
-.inventory-always { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 20px; border-top: 1px solid var(--table-line); }
-.inventory-always div { display: flex; gap: 10px; align-items: flex-start; }
+.inventory-always { display: flex; justify-content: space-between; gap: var(--space-4); align-items: center; padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--line); font-size: .95rem; }
+.inventory-always div { display: flex; gap: var(--space-2); align-items: center; }
 .inventory-always span { display: flex; flex-direction: column; }
-.inventory-always small { margin-top: 4px; color: var(--muted); font-size: .8rem; }
+.inventory-always small { margin-top: var(--space-1); color: var(--muted); font-size: .8rem; }
 
 .section-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
 .offline-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
@@ -271,11 +271,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .offline-note { padding: 16px 24px; }
   .faq-item { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 32px; padding: 24px 28px; }
   .faq-item dd { margin: 0; }
-  .inventory-total { padding: 26px 24px; }
-  .inventory-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .inventory-group { padding: 20px; }
-  .inventory-group:nth-child(3n + 2), .inventory-group:nth-child(3n + 3) { border-left: 1px solid var(--table-line); }
-  .inventory-always { padding: 20px 24px; }
 }
 @media (max-width: 420px) { main, .site-head, .site-foot { padding-right: 18px; padding-left: 18px; }.brand-mark { width: 36px; height: 36px; }.brand span { font-size: 1rem; }.hero-copy { padding: 20px 22px; } }
 
@@ -299,10 +294,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-invited { font-size: .84rem; }
 }
 .inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
-.inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.inventory-details[open] summary { margin-bottom: 12px; }
-.map-inventory[data-always-open] .inventory-details summary { display: none; }
-.inventory-group { min-height: 0; }
+.inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+.inventory-details[open] summary { margin-bottom: var(--space-2); }
 .map-inventory [hidden] { display: none; }
 .ledger-story h3 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
@@ -419,121 +412,129 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }
 
-/* "What's on the map" as one panel (town-map.js), dressed like the app's: its header, then the map beside a
-   Places-style list of towns, and under the map the town view (the peek, the ways into the app and the category
-   counts). The map's shape is reserved before the outlines arrive, so nothing jumps. */
-.map-app { overflow: hidden; overflow: clip; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+/* "What's on the map" (town-map.js). One stage with the map, and one panel with the app's chrome: floating at its right on
+   wide screens, a sheet under the map on phones. The panel keeps one fixed skeleton in every state, so nothing jumps
+   when the counts or the town change. Without script it is just the panel (the whole forest) and a list of town links. */
+.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); position: relative; overflow: hidden; overflow: clip; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow); }
 .map-app [hidden] { display: none; }
-.map-app-head { display: flex; gap: calc(var(--space-3) / 2); align-items: center; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-bottom: 1px solid var(--line); background: var(--paper); }
-.map-app-head img { flex: none; width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 0 1px var(--ink)); }
-.map-app-head p { margin: 0; }
-.map-app-title { font-family: var(--heading-font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
-/* On the narrowest phones "Epping Forest Finds" and the forest's tagline wrap to two lines and a town's may not; two lines of each are kept so choosing a town does not move the page. */
-@media (max-width: 359px) { .map-app-title, .map-app-head .map-app-sub { min-height: 2lh; } }
-.map-app-head .map-app-sub { margin-top: var(--space-1); color: var(--muted); font-size: .88rem; line-height: 1.25; }
-.map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; transition: background-color var(--motion-base) var(--ease-out); }
-.map-app-pill:hover { background: var(--surface-alt); }
-/* The town rows are a homepage copy of the app's Places list: the town row (css/inspector.css, .town-row and
-   .nearby-category .nearest-list) on the Nearby tile (css/map-ui.css, .nearest-item). The painted badge is taller than its row and
-   hangs a little tilted over the left edge, so the rows are spaced to keep badges clear of each other. */
-.town-rows { display: grid; gap: var(--space-5); margin: 0; padding: var(--space-2) 0; list-style: none; }
-.town-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; column-gap: var(--space-3); align-items: center; width: 100%; min-height: 68px; scroll-margin-block: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: left; transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out); }
-.town-row-badge { position: relative; align-self: stretch; }
-.town-row-badge img { position: absolute; top: 50%; left: calc(-1 * var(--space-1)); width: 64px; height: 84px; object-fit: contain; transform: translateY(-50%) rotate(var(--town-badge-tilt, 0deg)); transition: transform var(--motion-slow) var(--ease-out); }
-.town-row-text { display: grid; gap: var(--space-1); }
-.town-row-name { font-family: var(--heading-font); font-size: 1.05rem; font-weight: 700; line-height: 1.2; }
-.town-row-meta { color: var(--muted); font-size: .82rem; font-weight: 600; line-height: 1.35; }
-.town-row-count { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; text-align: right; white-space: nowrap; }
-.town-row-chevron { color: var(--muted); font-size: 1.25rem; line-height: 1; }
-.town-row[aria-pressed="true"] .town-row-count { color: var(--ink); }
-/* Read by assistive technology only (on a phone also the rail card's tagline, restored from 760px). */
-.map-app-sr, .is-enhanced .town-row-meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* The app's six-step sequence: a hand-placed look that never jumps between renders. */
-.town-rows > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
-.town-rows > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }
-.town-rows > li:nth-child(6n + 3) .town-row { --town-badge-tilt: 3deg; }
-.town-rows > li:nth-child(6n + 4) .town-row { --town-badge-tilt: 4.5deg; }
-.town-rows > li:nth-child(6n + 5) .town-row { --town-badge-tilt: 1.5deg; }
-.town-rows > li:nth-child(6n + 6) .town-row { --town-badge-tilt: -3deg; }
-/* The forest's sign is not a badge: upright, with the same edge as in the header so it shows on the dark palette. */
-.town-row[data-town=""] img { transform: translateY(-50%); filter: drop-shadow(0 0 1px var(--ink)); }
-.town-row:hover { border-color: var(--tree); }
-/* The ring stands clear of the badge, which is taller than its row. */
-.town-rows > li .town-row:focus-visible { --town-badge-tilt: 0deg; outline-offset: var(--space-2); }
-@media (hover: hover) { .town-rows > li .town-row:hover { --town-badge-tilt: 0deg; } }
-.town-row[aria-pressed="true"] { border-color: var(--tree); background: var(--surface-alt); box-shadow: inset 0 0 0 1px var(--tree); }
-/* Forced colours drop the fill and inner ring, so the pressed town takes a thicker border. */
-@media (forced-colors: active) { .town-row[aria-pressed="true"] { border-width: 3px; } }
-.map-app-view { display: flex; flex-direction: column; }
-.map-app-view p { margin: 0; }
-.town-view { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding-top: var(--space-4); }
-.is-enhanced .town-view { border-top: 1px solid var(--line); }
-.town-taste, .town-browse, .map-app-links { padding: 0 var(--space-4); }
-.town-taste p + p { margin-top: var(--space-1); color: var(--muted); }
-.town-taste > p:first-child { font-weight: 700; }
-.town-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
-.town-chip { display: inline-flex; gap: var(--space-1); align-items: center; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .85rem; line-height: 1.4; }
-.town-chip img { width: 1.5em; height: 1.4em; object-fit: contain; }
-.town-chip strong { font-variant-numeric: tabular-nums; }
-/* The inventory's total glows briefly when the town changes. */
-@keyframes total-updated { from { background-color: var(--gold); color: var(--panel, var(--ink)); } to { background-color: transparent; } }
-.inventory-total strong { border-radius: var(--radius-control); }
-.inventory-total strong.is-updated { animation: total-updated var(--motion-slow) var(--ease-out); }
-@media (prefers-reduced-motion: reduce) { .inventory-total strong.is-updated { animation: none; } }
-.town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; list-style: none; }
+.map-app p { margin: 0; }
+.map-app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.map-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
+.map-app-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--space-3); align-items: center; min-height: 80px; }
+.map-app-head img { width: 64px; height: 80px; object-fit: contain; filter: drop-shadow(0 0 1px var(--ink)); }
+.map-panel[data-state="town"] .map-app-head img { transform: rotate(-3deg); }
+.map-app-head > div { min-width: 0; }
+.map-app-title { font-family: var(--heading-font); font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.12; }
+.map-app-head .map-app-sub { margin-top: var(--space-1); color: var(--muted); font-size: .9rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.7em; }
+.map-count { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper); }
+.map-count-label { color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.map-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.map-chip { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 4.25rem; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; text-align: center; }
+.map-chip img { width: 26px; height: 26px; object-fit: contain; }
+.map-chip strong { font-family: var(--heading-font); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.map-chip span { color: var(--muted); font-size: .72rem; font-weight: 600; }
+.map-app-links { display: grid; gap: 0; }
+.map-app-links .cta-btn { min-height: 48px; padding-top: 0; padding-bottom: 0; background: var(--btn-bg); color: var(--btn-ink); }
+.map-app-links .cta-btn:hover { background: var(--btn-hover); }
+.map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: .9rem; font-weight: 700; }
+.map-more, .map-panel-close { cursor: pointer; font: inherit; }
+.map-more { display: none; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .9rem; font-weight: 700; }
+.map-more::after { content: ""; width: var(--space-2); height: var(--space-2); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--motion-base) var(--ease-out); }
+.map-more[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.map-panel-close { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 1.5rem; line-height: 1; }
+.map-panel-close:hover { border-color: var(--tree); }
+.map-panel[data-state="town"] .map-app-head { padding-right: 48px; }
+.town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: var(--space-2) var(--space-5) var(--space-4); list-style: none; }
 .town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
-.map-app-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.map-app-links .cta-btn { flex-basis: 100%; background: var(--tree); color: var(--surface); }
-.map-app-links .cta-btn:hover { background: var(--tree-deep); }
-.map-app .map-inventory { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
-/* The town list is the panel's rail: its own ground, ruled off from the map and the town view. */
-.town-filter { border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4); background: var(--paper); }
-/* The map fills its side of the panel edge to edge, so a zoomed town is clipped by the panel and not by a box inside it. */
-.town-map { flex: none; width: 100%; height: 28rem; }
-.town-map:empty { background: var(--surface-alt); }
-.town-map.is-unavailable { height: auto; padding: var(--space-4); color: var(--muted); text-align: center; }
-.town-map svg { display: block; width: 100%; height: 100%; }
-.town-map a { cursor: pointer; }
-.town-map-layer { transform-origin: 0 0; transition: transform var(--motion-slow) var(--ease-out); }
-.town-map-area { fill: var(--surface-alt); stroke: var(--tree); stroke-width: calc(4px / var(--zoom, 1)); stroke-linejoin: round; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
-.town-map-area.is-hover, .town-map a.is-selected .town-map-area { fill: var(--gold); }
-.town-map text { fill: var(--ink); stroke: var(--paper); stroke-width: calc(10px / var(--zoom, 1)); stroke-linejoin: round; paint-order: stroke; font-size: calc(var(--label-size, 40px) / var(--zoom, 1)); font-weight: 700; text-anchor: middle; dominant-baseline: middle; transition: font-size var(--motion-slow) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
-/* On gold the name is the panel green, which is dark in any palette. */
-.town-map text.is-hover, .town-map a.is-selected text { fill: var(--panel, var(--ink)); stroke: var(--gold); }
-/* One town chosen: the others stay as quiet context, and only its name is written. */
-.town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
-.town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }
-/* On a phone the order is the map, the town rail, then the town view; the peek keeps its room, so choosing a town does not shift anything.
-   The towns are a sideways rail of cards right under the map; the next card peeks in to show it scrolls. */
+
+/* The map: a pannable, zoomable SVG. The town pills are its buttons. */
+.town-map { position: relative; overflow: hidden; height: 26rem; background-color: var(--stage); background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--line-strong) 50%, transparent) 1px, transparent 0); background-size: var(--space-5) var(--space-5); }
+.town-map.is-unavailable { display: grid; height: auto; min-height: 8rem; place-items: center; padding: var(--space-4); color: var(--muted); text-align: center; }
+.town-map.is-enhanced { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; outline: none; touch-action: none; }
+.town-map.is-enhanced.is-gated { touch-action: pan-y; }
+.town-map.is-enhanced.is-gated.is-active { touch-action: none; box-shadow: inset 0 0 0 3px var(--tree); }
+.town-map.is-dragging, .town-map.is-dragging * { cursor: grabbing; }
+.town-map.is-enhanced:focus-visible { box-shadow: inset 0 0 0 3px var(--tree); }
+.map-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+.map-layer { transform-origin: 0 0; will-change: transform; }
+.town-map-area { fill: var(--land); stroke: var(--gold-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
+.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 45%, var(--land)); }
+.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 80%, var(--land)); stroke-width: 2.5px; }
+.map-svg.is-filtered .town-map-area:not(.is-selected) { opacity: .5; }
+.map-pill { transform-origin: 0 0; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--motion-base) var(--ease-out); }
+.map-svg.is-filtered .map-pill:not(.is-selected) { opacity: 0; pointer-events: none; }
+.pill-hit { fill: transparent; }
+.pill { filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent)); }
+.pill-bg { fill: var(--surface); stroke: var(--gold-line); stroke-width: 1.5px; transition: fill var(--motion-base) var(--ease-out), stroke var(--motion-base) var(--ease-out); }
+.pill-text { fill: var(--ink); font: 700 12.5px var(--heading-font); dominant-baseline: central; }
+.map-pill.is-hover .pill-bg { fill: color-mix(in srgb, var(--gold) 55%, var(--surface)); stroke: var(--tree-deep); stroke-width: 2.5px; }
+.map-pill.is-selected .pill-bg { fill: var(--gold); stroke: var(--tree-deep); stroke-width: 2.5px; }
+.map-pill.is-hover .pill-text, .map-pill.is-selected .pill-text { fill: var(--panel); }
+.map-pill:focus-visible .pill-bg { stroke: var(--ink); stroke-width: 3.5px; }
+.map-tip { opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
+.map-tip.is-on { opacity: 1; }
+.map-tip-bg { fill: var(--ink); }
+.map-tip-text { fill: var(--paper); font: 700 12px "Public Sans", sans-serif; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.map-ctl { position: absolute; z-index: 1; top: var(--space-3); left: var(--space-3); display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--glass); box-shadow: var(--shadow); cursor: default; }
+.map-ctl-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
+.map-ctl-btn + .map-ctl-btn { border-top: 1px solid var(--line); }
+.map-ctl-btn:hover { background: color-mix(in srgb, var(--gold) 35%, transparent); }
+.map-ctl-btn:focus-visible { outline: 3px solid var(--tree); outline-offset: -3px; }
+.map-ctl-btn[aria-disabled="true"] { opacity: .38; cursor: default; }
+.map-ctl-btn[aria-disabled="true"]:hover { background: transparent; }
+.map-explore { position: absolute; z-index: 1; bottom: var(--space-3); left: 50%; display: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 var(--space-5); border: 0; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); box-shadow: var(--shadow); cursor: pointer; font: inherit; font-weight: 700; transform: translateX(-50%); }
+.map-explore:hover { background: var(--btn-hover); }
+.map-done { background: var(--gold); color: var(--panel); outline: 3px solid var(--tree); outline-offset: 0; }
+.map-done:hover { background: var(--gold); }
+.is-gated > .map-explore { display: inline-flex; }
+.is-gated > .map-explore[hidden] { display: none; }
+.map-hint { position: absolute; z-index: 1; bottom: var(--space-3); left: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
+.map-hint.is-on { opacity: .92; }
+.is-gated > .map-hint { display: none; }
+
+/* Phones: the map is a fixed-height block the page scrolls past, with the summary as a sheet under it. */
 @media (max-width: 759px) {
-  .town-taste { min-height: 13.5rem; } /* the peek's tallest content: two lines of copy plus the chips wrapped to three rows at 320px */
-  .is-enhanced .town-filter { padding: 0; }
-  .is-enhanced .town-rows { position: relative; display: flex; gap: var(--space-3); overflow-x: auto; padding: var(--space-3) var(--space-4); scroll-padding-inline: var(--space-4); scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .is-enhanced .town-rows::-webkit-scrollbar { display: none; }
-  .is-enhanced .town-rows > li { flex: 0 0 8.5rem; /* a card is the badge (5.25rem) plus the name and total, wide enough that "Whole forest" fits one line and the next card peeks in */ scroll-snap-align: start; }
-  .is-enhanced .town-row { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center; row-gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-2); text-align: center; }
-  .is-enhanced .town-row-badge { align-self: auto; width: 100%; height: 5.25rem; /* the painted badge's art box (about 84px) with room for its tilt */ }
-  .is-enhanced .town-row-badge img { left: 50%; transform: translate(-50%, -50%) rotate(var(--town-badge-tilt, 0deg)); }
-  .is-enhanced .town-row[data-town=""] img { transform: translate(-50%, -50%); }
-  .is-enhanced .town-row-chevron { display: none; }
-  .is-enhanced .town-row-count { text-align: center; }
+  .is-enhanced .map-panel { position: relative; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid var(--line-strong); background: var(--surface); }
+  .is-enhanced .map-app-head { grid-template-columns: 44px minmax(0, 1fr); min-height: 56px; }
+  .is-enhanced .map-app-head img { width: 44px; height: 56px; }
+  .is-enhanced .map-app-title { font-size: 1.2rem; }
+  .is-enhanced .map-app-head .map-app-sub { font-size: .82rem; -webkit-line-clamp: 1; min-height: 1.35em; }
+  .is-enhanced .map-count { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+  .is-enhanced .map-count-label { grid-column: 1 / -1; font-size: .7rem; }
+  .is-enhanced .inventory-total strong { font-size: 1.7rem; }
+  .is-enhanced .inventory-total img { width: 28px; height: 28px; }
+  .is-enhanced .map-chips { display: flex; overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); scrollbar-width: none; scroll-snap-type: x proximity; }
+  .is-enhanced .map-chips::-webkit-scrollbar { display: none; }
+  .is-enhanced .map-chip { flex: none; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); border-radius: 999px; scroll-snap-align: start; }
+  .is-enhanced .map-chip img { width: 24px; height: 24px; }
+  .is-enhanced .map-chip span { white-space: nowrap; font-size: .76rem; }
+  .is-enhanced .map-more { display: inline-flex; }
+  .is-enhanced .map-panel:not(.is-open) .map-inventory { display: none; }
+  .is-enhanced .map-ctl { grid-auto-flow: column; }
+  .is-enhanced .map-ctl-btn + .map-ctl-btn { border-top: 0; border-left: 1px solid var(--line); }
 }
+
+/* From 760px the map is the stage and the panel floats on it, top right, as tall as the stage. */
 @media (min-width: 760px) {
-  .map-app-view .town-map { height: 36rem; }
-  .map-app-view .town-map.is-unavailable { height: auto; }
-  .map-app-view.is-enhanced { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; grid-template-rows: auto 1fr; grid-template-areas: "map list" "view list"; align-items: start; }
-  .is-enhanced .town-map { grid-area: map; }
-  .is-enhanced .town-view { grid-area: view; }
-  .is-enhanced .town-taste { min-height: 10rem; } /* the peek's tallest content in the narrowest left column: two lines of copy plus chips, kept so choosing a town moves nothing below it */
-  .is-enhanced .town-row-meta { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
-  .is-enhanced .town-filter { grid-area: list; align-self: stretch; border-top: 0; border-left: 1px solid var(--line); }
-  /* The counts share the panel's left side with the map: one column until there is room for two. */
-  .is-enhanced .inventory-groups { grid-template-columns: minmax(0, 1fr); }
-  .is-enhanced .inventory-group:nth-child(n) { border-left: 0; }
+  .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); background: var(--stage); }
+  .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
+  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: min(23rem, 46%); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
+  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
+  .is-enhanced .map-app-links { flex: none; }
+  .is-enhanced .town-browse { display: none; }
 }
-@media (min-width: 900px) {
-  .is-enhanced .inventory-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .is-enhanced .inventory-group:nth-child(even) { border-left: 1px solid var(--table-line); }
+
+/* Script adds a chevron to each group's disclosure, so a group is one row: icon, name, total, chevron. */
+.is-enhanced .inventory-details summary { position: absolute; top: var(--space-1); right: 0; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; font-size: 0; list-style: none; color: var(--muted); }
+.is-enhanced .inventory-details summary::-webkit-details-marker { display: none; }
+.is-enhanced .inventory-details summary::after { content: ""; width: var(--space-2); height: var(--space-2); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--motion-base) var(--ease-out); }
+.is-enhanced .inventory-details[open] summary::after { transform: rotate(-135deg); }
+.is-enhanced .inventory-group h3 > a { padding-right: 44px; }
+
+@media (forced-colors: active) { .map-pill.is-selected .pill-bg { stroke-width: 4px; } }
+@media (prefers-reduced-motion: reduce) {
+  .town-map *, .map-panel *, .map-hint { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet

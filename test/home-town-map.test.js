@@ -1,38 +1,137 @@
 "use strict";
-// The homepage town map's layout: every town fitted into the frame, north up.
+// The homepage map's geometry and its decision about what the visitor is looking at. The map is the only control, so
+// these are the rules behind every count the panel shows: what is in view, whether that is the whole forest or one
+// town, and how far the visitor can zoom or pan.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
 const TOWNS = require(path.join(__dirname, "..", "data", "towns.json")).towns;
+const GRID = require(path.join(__dirname, "..", "assets", "home", "place-grid.json"));
+const { countInBounds } = require("../assets/home/place-grid-count.js");
+const map = require("../assets/home/town-map.js");
 
-test("the town map draws every town inside its frame with light outlines", () => {
-  const { layoutTowns } = require("../assets/home/town-map.js");
-  const map = layoutTowns(TOWNS);
-  assert.deepEqual(map.towns.map((t) => t.slug), TOWNS.map((t) => t.slug));
-  for (const town of map.towns) {
-    assert.ok(town.points.length >= 3 && town.points.length <= 150, `${town.slug}: ${town.points.length} points`);
-    for (const [x, y] of town.points.concat([town.label])) {
-      assert.ok(x >= 0 && x <= map.width && y >= 0 && y <= map.height, `${town.slug} at ${x},${y}`);
+const laid = map.layoutTowns(TOWNS);
+const REGION = map.regionOf(900, 600);
+const town = (slug) => laid.towns.find((t) => t.slug === slug);
+
+// The view that fits the whole forest, and the limits a visitor has in the region.
+function limitsFor(region) {
+  const home = map.fitBox(laid.box, region, 1);
+  return { home, kmin: home.k, kmax: home.k * 12 };
+}
+
+test("every town is drawn inside the frame with its name anchor inside the frame, north up", () => {
+  assert.deepEqual(laid.towns.map((t) => t.slug), TOWNS.map((t) => t.slug));
+  for (const t of laid.towns) {
+    assert.ok(t.points.length >= 3 && t.points.length <= 260, `${t.slug}: ${t.points.length} points`);
+    for (const [x, y] of t.points.concat([t.at])) {
+      assert.ok(x >= 0 && x <= laid.width && y >= 0 && y <= laid.height, `${t.slug} at ${x},${y}`);
     }
   }
-  // North is up and east is right.
-  const at = (slug) => map.towns.find((t) => t.slug === slug).label;
-  assert.ok(at("epping")[1] < at("leytonstone")[1]);
-  assert.ok(at("epping")[0] > at("leytonstone")[0]);
+  assert.ok(town("epping").at[1] < town("leytonstone").at[1]);
+  assert.ok(town("epping").at[0] > town("leytonstone").at[0]);
 });
 
-test("choosing a town zooms the map so that town fills the frame", () => {
-  const { layoutTowns, zoomFor } = require("../assets/home/town-map.js");
-  const map = layoutTowns(TOWNS);
-  for (const town of map.towns) {
-    const zoom = zoomFor(town.points, map.width, map.height);
-    const at = town.points.map(([x, y]) => [x * zoom.k + zoom.x, y * zoom.k + zoom.y]);
-    const xs = at.map((p) => p[0]);
-    const ys = at.map((p) => p[1]);
-    assert.ok(Math.min(...xs) >= 0 && Math.max(...xs) <= map.width, `${town.slug} fits across`);
-    assert.ok(Math.min(...ys) >= 0 && Math.max(...ys) <= map.height, `${town.slug} fits down`);
-    const fill = Math.max((Math.max(...xs) - Math.min(...xs)) / map.width, (Math.max(...ys) - Math.min(...ys)) / map.height);
-    assert.ok(fill > 0.7, `${town.slug} fills ${fill}`);
+test("the visible rectangle of a view converts back to the latitude and longitude it shows", () => {
+  const view = map.fitBox(laid.box, REGION, 1);
+  const bounds = map.boundsOf(laid, map.visibleRect(view, REGION));
+  assert.ok(bounds.north > bounds.south && bounds.east > bounds.west);
+  // Every town's centre is inside the forest's bounds.
+  for (const t of TOWNS) {
+    assert.ok(t.centre.lat > bounds.south && t.centre.lat < bounds.north, `${t.slug} lat`);
+    assert.ok(t.centre.lon > bounds.west && t.centre.lon < bounds.east, `${t.slug} lon`);
   }
+  // Zooming in on the middle shrinks the bounds around the same centre.
+  const closer = map.viewAround(map.centreOf(view, REGION), view.k * 2, REGION);
+  const inner = map.boundsOf(laid, map.visibleRect(closer, REGION));
+  assert.ok(inner.north < bounds.north && inner.south > bounds.south && inner.west > bounds.west && inner.east < bounds.east);
+  assert.ok(Math.abs((inner.north - inner.south) * 2 - (bounds.north - bounds.south)) < 1e-9);
+});
+
+test("the whole forest in view is the forest, one town filling the view is that town, anything else is part of the forest", () => {
+  const home = map.fitBox(laid.box, REGION, 1);
+  assert.equal(map.decide(laid, map.visibleRect(home, REGION)).mode, "forest");
+  for (const t of laid.towns) {
+    const fitted = map.fitBox(t.bbox, REGION, 0.9);
+    const decision = map.decide(laid, map.visibleRect(fitted, REGION));
+    assert.notEqual(decision.mode, "forest", t.slug);
+    // A town that clearly leads its neighbours in the frame is the town; one wedged between bigger ones is part of the forest.
+    if (["epping", "chingford", "wanstead", "high-beach", "buckhurst-hill"].includes(t.slug)) assert.deepEqual([decision.mode, decision.slug], ["town", t.slug], t.slug);
+  }
+  assert.equal(map.decide(laid, map.visibleRect(map.fitBox(town("loughton").bbox, REGION, 0.9), REGION)).slug, "loughton");
+  // Half the forest, between towns: not a town, not the forest.
+  const half = map.viewAround([laid.width / 2, laid.height / 2], map.fitBox(laid.box, REGION, 1).k * 1.8, REGION);
+  const decision = map.decide(laid, map.visibleRect(half, REGION));
+  assert.equal(decision.mode, "view");
+  assert.ok(decision.towns.length >= 2);
+});
+
+test("a chosen town is the town whatever is in view, and a shown town is kept a little longer while zooming out", () => {
+  const home = map.fitBox(laid.box, REGION, 1);
+  assert.deepEqual(
+    [map.decide(laid, map.visibleRect(home, REGION), { pinned: "epping" }).mode, map.decide(laid, map.visibleRect(home, REGION), { pinned: "epping" }).slug],
+    ["town", "epping"]
+  );
+  const t = town("loughton");
+  const fitted = map.fitBox(t.bbox, REGION, 0.9);
+  let k = fitted.k;
+  let firstFlip = null, firstFlipStay = null;
+  for (; k > fitted.k * 0.2; k *= 0.97) {
+    const rect = map.visibleRect(map.viewAround(map.centreOf(fitted, REGION), k, REGION), REGION);
+    if (firstFlip === null && map.decide(laid, rect).slug !== "loughton") firstFlip = k;
+    if (firstFlipStay === null && map.decide(laid, rect, { previous: "town" }).slug !== "loughton") firstFlipStay = k;
+  }
+  assert.ok(firstFlipStay <= firstFlip, "the town stays at least as long once shown");
+});
+
+test("counts follow the view: zoomed in never has more than the forest, and the whole forest is exactly the forest's figure", () => {
+  const home = map.fitBox(laid.box, REGION, 1);
+  const forest = countInBounds(GRID, { south: -90, west: -180, north: 90, east: 180 });
+  let previous = forest.total;
+  for (let k = home.k * 1.5; k < home.k * 10; k *= 1.5) {
+    const rect = map.visibleRect(map.viewAround(map.centreOf(home, REGION), k, REGION), REGION);
+    const counted = countInBounds(GRID, map.boundsOf(laid, rect));
+    assert.ok(counted.total <= previous, `${k}: ${counted.total} <= ${previous}`);
+    // Sub-categories add up to their group, and the groups to the total.
+    for (const group of Object.keys(counted.byGroup)) {
+      const sum = Object.keys(counted.byKey).filter((key) => GRID.groups[key] === group).reduce((a, key) => a + counted.byKey[key], 0);
+      assert.equal(sum, counted.byGroup[group], group);
+    }
+    previous = counted.total;
+  }
+  assert.ok(previous < forest.total);
+});
+
+test("zoom is clamped: never out past the forest, never in past a town, and the forest cannot be lost", () => {
+  const limits = limitsFor(REGION);
+  const out = map.clampView({ k: limits.kmin * 0.3, tx: 500, ty: -500 }, limits, laid.box, REGION);
+  assert.deepEqual(out, limits.home);
+  const near = map.clampView({ k: limits.kmax * 5, tx: 0, ty: 0 }, limits, laid.box, REGION);
+  assert.ok(Math.abs(near.k - limits.kmax) < 1e-9);
+  // Dragged far away, the view's centre stays within (a little beyond) the forest's box.
+  const lost = map.clampView({ k: limits.kmin * 4, tx: -1e6, ty: 1e6 }, limits, laid.box, REGION);
+  const c = map.centreOf(lost, REGION);
+  const slack = REGION.w / lost.k * 0.15;
+  assert.ok(c[0] >= laid.box[0] - slack && c[0] <= laid.box[2] + slack, "x");
+  assert.ok(c[1] >= laid.box[1] - slack && c[1] <= laid.box[3] + slack, "y");
+  // Zoomed out by a hair is still home, so the whole forest is a stable state.
+  const hair = map.clampView({ k: limits.kmin * 1.001, tx: 3, ty: 3 }, limits, laid.box, REGION);
+  assert.deepEqual(hair, limits.home);
+});
+
+test("a town can be centred to fill the view with room to spare, whatever the frame's shape", () => {
+  for (const region of [map.regionOf(900, 600), map.regionOf(360, 420, { r: 12, l: 12 }), map.regionOf(320, 416)]) {
+    for (const t of laid.towns) {
+      const view = map.fitBox(t.bbox, region, 0.9);
+      const [x0, y0, x1, y1] = map.visibleRect(view, region);
+      assert.ok(x0 <= t.bbox[0] && x1 >= t.bbox[2] && y0 <= t.bbox[1] && y1 >= t.bbox[3], `${t.slug} fits`);
+    }
+  }
+});
+
+test("estimated counts are rounded honestly", () => {
+  assert.equal(map.approx(4893), 4900);
+  assert.equal(map.approx(187), 190);
+  assert.equal(map.approx(41), 41);
 });
