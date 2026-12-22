@@ -208,38 +208,20 @@ test.describe("Plaque collections", () => {
   });
 });
 
-test.describe("Plaque progress on the Community screen", () => {
-  const LINES = "#communityContributions [data-hero='collections']";
-
-  async function withChecks(page, { loughton = 0, epping = 0, community = true } = {}) {
-    await openApp(page, { ...OPTS, path: "/community", community });
+test.describe("Plaques on the Community card", () => {
+  test("the card shows the coin total and weeks walked, and no plaque counts, once plaques are checked", async ({ page }) => {
+    await openApp(page, { ...OPTS, path: "/community" });
     const sets = await plaqueSets(page);
-    const totals = { loughton: sets[COLLECTION_IDS.loughton].length, epping: sets[COLLECTION_IDS.epping].length, all: sets[COLLECTION_IDS.all].length };
-    await writeChecks(page, [...sets[COLLECTION_IDS.loughton].slice(0, loughton), ...sets[COLLECTION_IDS.epping].slice(0, epping)]);
+    await writeChecks(page, [...sets[COLLECTION_IDS.loughton].slice(0, 2), ...sets[COLLECTION_IDS.epping].slice(0, 1)]);
     await page.reload();
     await page.waitForFunction(() => typeof badgeMomentState !== "undefined" && badgeMomentState.wired);
-    return totals;
-  }
-
-  test("shows how many plaques of each collection are checked, with the note that they stay on this device", async ({ page }) => {
-    const totals = await withChecks(page, { loughton: 12, epping: 3 });
-    const lines = page.locator(LINES);
-    await expect(lines).toContainText(`Loughton plaques 12 of ${totals.loughton}`);
-    await expect(lines).toContainText(`Epping plaques 3 of ${totals.epping}`);
-    await expect(lines).toContainText(`Forest plaques 15 of ${totals.all}`);
-    await expect(lines).toContainText("Plaque checks are kept on this device.");
-  });
-
-  test("is hidden until a plaque has been checked", async ({ page }) => {
-    await withChecks(page);
-    await expect(page.locator("#communityContributions:not(.is-loading)")).toBeVisible();
-    await expect(page.locator(LINES)).toBeHidden();
-  });
-
-  test("is not shown when Community is off", async ({ page }) => {
-    await withChecks(page, { loughton: 2, community: false });
-    await expect(page.locator(LINES)).toBeHidden();
-    await expect(page.getByText("Plaque checks are kept on this device.")).toBeHidden();
+    const card = page.locator("#communityContributions:not(.is-loading)");
+    await expect(card.locator("[data-hero='points']")).toHaveText("30");
+    await expect(card.getByText("You've walked 1 week in the Forest")).toBeVisible();
+    // The plaque data is loaded (so counts could be worked out) and the card still lists none.
+    await expect.poll(() => page.evaluate(() => collectionsLoaded().ready)).toBe(true);
+    await page.evaluate(() => communityRenderContributions());
+    await expect(card).not.toContainText(/plaque/i);
   });
 });
 
@@ -347,18 +329,23 @@ test.describe("Collection snapshots", () => {
   }
 
   for (const fill of ["partial", "complete"]) {
-    test(`snapshot: community screen, plaque progress lines ${fill}`, async ({ page }) => {
-      await openApp(page, { ...OPTS, path: "/community" });
-      const sets = await plaqueSets(page);
-      const l = sets[COLLECTION_IDS.loughton];
-      const e = sets[COLLECTION_IDS.epping];
-      await writeChecks(page, fill === "complete" ? [...l, ...e] : [...l.slice(0, 12), ...e.slice(0, 3)]);
-      await page.evaluate(() => { const r = JSON.parse(localStorage.getItem("ff-community-celebrated-v1")); localStorage.setItem("ff-community-celebrated-v1", JSON.stringify({ ...r, badges: [...r.badges, "loughton-plaque-hunter", "epping-plaque-hunter", "plaque-completist"] })); });
-      await page.reload();
-      const lines = page.locator("#communityContributions [data-hero='collections']");
-      await expect(lines).toContainText("Loughton plaques");
-      await waitForUiToSettle(page);
-      await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-plaque-progress-${fill}.png`);
-    });
+    for (const theme of ["light", "dark"]) {
+      test(`snapshot: community card with ${fill === "complete" ? "every Loughton and Epping plaque" : "some plaques"} checked${theme === "dark" ? " in the dark theme" : ""}`, async ({ page }) => {
+        await openApp(page, { ...OPTS, path: "/community", theme: theme === "dark" ? "dark" : null });
+        const sets = await plaqueSets(page);
+        const l = sets[COLLECTION_IDS.loughton];
+        const e = sets[COLLECTION_IDS.epping];
+        await writeChecks(page, fill === "complete" ? [...l, ...e] : [...l.slice(0, 12), ...e.slice(0, 3)]);
+        await page.evaluate(() => { const r = JSON.parse(localStorage.getItem("ff-community-celebrated-v1")); localStorage.setItem("ff-community-celebrated-v1", JSON.stringify({ ...r, badges: [...r.badges, "loughton-plaque-hunter", "epping-plaque-hunter", "plaque-completist"] })); });
+        await page.reload();
+        const card = page.locator("#communityContributions:not(.is-loading)");
+        await expect(card.getByText("You've walked 1 week in the Forest")).toBeVisible();
+        // Earned collections still show as chips; their picture is the last thing to arrive.
+        if (fill === "complete") await expect(card.getByRole("button", { name: /Loughton plaque hunter/ })).toBeVisible();
+        if (theme === "dark") await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
+        await waitForUiToSettle(page);
+        await expect(page.locator("#communityContributions")).toHaveScreenshot(`community-plaque-progress-${fill}${theme === "dark" ? "-dark" : ""}.png`);
+      });
+    }
   }
 });
