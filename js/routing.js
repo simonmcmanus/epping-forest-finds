@@ -571,3 +571,73 @@ function findRoutePoints(graph, fromPoint, toPoint, options) {
   }
 }
 
+
+// --- Building guard for the short connector from a pin or walker to the nearest path ---
+//
+// One rule, shared by the live app (routeConnectorBlocked in js/renderer.js) and the walk-route script
+// (scripts/compute-walk-routes.js, which loads this file), so stored routes and the app cannot drift apart.
+// A building that holds an end of the connector is never held against it, and neither is one with a wall
+// within ROUTE_OWN_BUILDING_METRES of exactly one end: a pin on a building outline, or a centroid a few
+// centimetres outside it, belongs to that house and has to leave it. Anyone further outside, even 1.5m, is a
+// walker, and a connector through the house to its far side is not a walk (#1352). With both ends that close to
+// the same building (a 1m shed with an end beside each wall) the connector is a walk across it, so it stays
+// blocked.
+const ROUTE_OWN_BUILDING_METRES = 0.5;
+
+// True when `p` ({x, y} world point) is within `tolerance` of a wall of `ring` (flat [x0, y0, x1, y1, ...]).
+function routePointNearRing(ring, p, tolerance) {
+  const limitSq = tolerance * tolerance;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const ax = ring[j * 2], ay = ring[j * 2 + 1], dx = ring[i * 2] - ax, dy = ring[i * 2 + 1] - ay;
+    const lenSq = dx * dx + dy * dy;
+    const t = lenSq > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.y - ay) * dy) / lenSq)) : 0;
+    const ex = p.x - ax - dx * t, ey = p.y - ay - dy * t;
+    if (ex * ex + ey * ey <= limitSq) return true;
+  }
+  return false;
+}
+
+function routePointInRing(ring, p) {
+  let inside = false;
+  const n = ring.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const xi = ring[i * 2], yi = ring[i * 2 + 1], xj = ring[j * 2], yj = ring[j * 2 + 1];
+    if ((yi > p.y) !== (yj > p.y) && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function routeSegmentCrossesRing(ring, a, b) {
+  const n = ring.length / 2;
+  const orient = (px, py, qx, qy, rx, ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const cx = ring[j * 2], cy = ring[j * 2 + 1], dx = ring[i * 2], dy = ring[i * 2 + 1];
+    const o1 = orient(a.x, a.y, b.x, b.y, cx, cy);
+    const o2 = orient(a.x, a.y, b.x, b.y, dx, dy);
+    const o3 = orient(cx, cy, dx, dy, a.x, a.y);
+    const o4 = orient(cx, cy, dx, dy, b.x, b.y);
+    if (((o1 > 0) !== (o2 > 0)) && ((o3 > 0) !== (o4 > 0))) return true;
+  }
+  return false;
+}
+
+// True when the straight connector a-b (world points) crosses any of `rings` (building outlines as flat
+// [x, y, ...] arrays) that it is not exempt from. The app and the script use different world units, so the caller
+// passes `metresToWorld`, the size of one metre in world x at the connector (see ROUTE_OWN_BUILDING_METRES).
+function connectorBlockedByRings(rings, a, b, metresToWorld) {
+  const tolerance = ROUTE_OWN_BUILDING_METRES * metresToWorld;
+  // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not read as
+  // touching that wall.
+  const inner = {
+    a: { x: a.x + (b.x - a.x) * 1e-3, y: a.y + (b.y - a.y) * 1e-3 },
+    b: { x: b.x + (a.x - b.x) * 1e-3, y: b.y + (a.y - b.y) * 1e-3 },
+  };
+  for (const ring of rings) {
+    if (!ring || ring.length < 6) continue;
+    if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
+    if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
+    if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
+  }
+  return false;
+}

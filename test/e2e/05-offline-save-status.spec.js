@@ -23,10 +23,9 @@ async function settledShot(page, name) {
   await page.locator("#offlineSaveStatus").scrollIntoViewIfNeeded();
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
-  await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
   await expect(page).toHaveScreenshot(name, {
     fullPage: false,
-    mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+    mask: [page.locator("#appVersionDisplay")],
   });
 }
 
@@ -214,10 +213,9 @@ test.describe("Saved for offline: first-time toast", () => {
     await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1000));
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
-    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
     await expect(page).toHaveScreenshot("saved-for-offline-toast.png", {
       fullPage: false,
-      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      mask: [page.locator("#appVersionDisplay")],
     });
   });
 });
