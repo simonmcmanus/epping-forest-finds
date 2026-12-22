@@ -598,7 +598,15 @@ function trailWalkBodyMarkup(walk, escape) {
  * for a trail walk: required attribution, so it always sits at the very bottom of the walk's panel. "" for a walk with stops of its own.
  */
 function trailCreditMarkup(walk, escape) {
-  if (!walk.routeKind) return "";
+  if (!walk.routeKind) {
+    // A curated walk with an `attribution` object shows the same quiet source note, and its links when it has them.
+    const own = walk.attribution && typeof walk.attribution === "object" ? walk.attribution : null;
+    if (!own || !own.text) return "";
+    const ownLinks = Array.isArray(own.sourceLinks) ? own.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
+    const buildOwn = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;
+    const ownRows = ownLinks.map((href, index) => ({ url: href, title: index ? "More about the walk" : "Walk source" }));
+    return `<div class="walk-trail-credit"><p class="source-note">${escape(own.text)}</p>${ownRows.length ? buildOwn(ownRows, { heading: "Sources", kind: "sources", level: 3 }) : ""}</div>`;
+  }
   const links = walk.attribution && Array.isArray(walk.attribution.sourceLinks) ? walk.attribution.sourceLinks.filter((href) => /^https:\/\//.test(href)) : [];
   const assets = Array.isArray(walk.sourceAssets) ? walk.sourceAssets.filter((asset) => asset && /^https:\/\//.test(asset.url) && asset.label) : [];
   const build = typeof sourcesSectionHtml === "function" ? sourcesSectionHtml : require("./shared.js").sourcesSectionHtml;

@@ -2384,10 +2384,23 @@ function communityWatchPointerRows() {
     row.dataset.pointerFit = "1";
     communityFitPointerRow(row);
     if (typeof MutationObserver === "function") {
-      new MutationObserver(() => requestAnimationFrame(() => { if (row.isConnected) communityFitPointerRow(row); }))
+      // Synchronously (a microtask, before the next paint): a frame painted between the row changing and the refit would show the
+      // walking chip wrapped under the controls for a beat, then snapping back.
+      new MutationObserver(() => { if (row.isConnected) communityFitPointerRow(row); })
         .observe(row, { childList: true, characterData: true, subtree: true });
     }
   });
+}
+
+// A place or tree page's top row is fitted the moment the page is drawn, not whenever the next GPS fix runs the presentation.
+if (typeof document !== "undefined" && typeof MutationObserver === "function") {
+  const communityObserveInspectorRows = () => {
+    const body = document.getElementById("inspectorBody");
+    if (!body) return false;
+    new MutationObserver(() => { if (communityEnabled()) communityWatchPointerRows(); }).observe(body, { childList: true, subtree: true });
+    return true;
+  };
+  if (!communityObserveInspectorRows()) document.addEventListener("DOMContentLoaded", communityObserveInspectorRows, { once: true });
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {

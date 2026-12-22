@@ -275,6 +275,16 @@ test("a start-only trail walk labels its route approximate and links and credits
   assert.equal(walksLib.trailWalkMarkup(WALKS[0], esc), "");
 });
 
+test("a curated walk with its own attribution shows a quiet source note on its page, and one without shows none", () => {
+  const base = WALKS[0];
+  const detail = (walk) => walksLib.walkDetailMarkup({ walk, progress: { status: "not-started", reached: [], count: 0 }, summary: "", startLine: "", coinIconHtml: "", stats: [] }, esc);
+  const credited = { ...base, attribution: { text: "Walk written for Epping Forest Finds.", sourceLinks: ["https://example.org/walk"] } };
+  const html = detail(credited);
+  assert.match(html, /<p class="source-note">Walk written for Epping Forest Finds\.<\/p>/);
+  assert.match(html, /href="https:\/\/example\.org\/walk"/);
+  assert.doesNotMatch(detail({ ...base, attribution: undefined }), /source-note/);
+});
+
 test("walking directions go to the stop with no origin, so the maps app starts from the reader", () => {
   const stop = { name: "Gate", lat: 51.7, lon: 0.1 };
   const google = walksLib.walkDirectionsUrl(stop);

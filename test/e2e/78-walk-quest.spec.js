@@ -455,7 +455,9 @@ test.describe("walks as quests", () => {
     await standAtStop(page);
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await check("in range");
+    }
   });
+  }
 
   test("I'm here is offered only within range of the stop; further away it says how far", async ({ page }) => {
     await openForestWalk(page);
