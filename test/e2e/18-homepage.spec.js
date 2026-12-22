@@ -75,7 +75,8 @@ test.describe("the marketing homepage", () => {
     const ratios = await page.evaluate(() => {
       const parse = (css) => {
         const m = css.match(/[\d.]+/g).map(Number);
-        return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+        const k = css.startsWith("color(srgb") ? 255 : 1; // mixed colours compute as color(srgb 0-1 0-1 0-1 / a)
+        return { r: m[0] * k, g: m[1] * k, b: m[2] * k, a: m.length > 3 ? m[3] : 1 };
       };
       const lum = ({ r, g, b }) => {
         const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -400,7 +401,7 @@ test.describe("the marketing homepage", () => {
 
   // WCAG contrast of every piece of visible text against what is painted behind it, plus the email box's edge.
   const readContrast = (page) => page.evaluate(() => {
-    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); const k = css.startsWith("color(srgb") ? 255 : 1; return [m[0] * k, m[1] * k, m[2] * k, m.length > 3 ? m[3] : 1]; };
     const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
     const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);

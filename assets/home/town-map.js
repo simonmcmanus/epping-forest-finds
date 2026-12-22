@@ -841,7 +841,7 @@
     host.addEventListener("pointercancel", release);
     host.addEventListener("lostpointercapture", function (e) { if (e.pointerType === "mouse") release(e); });
     // A drag that ends over a town is not a tap on it.
-    host.addEventListener("click", function (e) { if (swallow) { e.stopPropagation(); e.preventDefault(); } }, true);
+    host.addEventListener("click", function (e) { if (swallow && !(e.target.closest && e.target.closest(".map-ctl, .map-explore"))) { e.stopPropagation(); e.preventDefault(); } }, true);
     host.addEventListener("dragstart", function (e) { e.preventDefault(); });
     host.addEventListener("wheel", function (e) {
       // Plain scrolling belongs to the page; zooming needs Ctrl (or Cmd), and a hint says so.

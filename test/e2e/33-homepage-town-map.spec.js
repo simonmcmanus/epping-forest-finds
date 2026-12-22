@@ -375,7 +375,8 @@ test("the panel is the same size and place whether the view is the forest, part 
   await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await expect(label(page)).toHaveText("In view \u00b7 about");
   const inView = await box();
-  await pill(page, "wanstead").click().catch(async () => { await reset(page).click(); await pill(page, "wanstead").click(); });
+  await reset(page).click();
+  await pill(page, "wanstead").click();
   await expectTown(page, "wanstead");
   const wanstead = await box();
   await reset(page).click();
@@ -659,7 +660,9 @@ for (const width of [320, 360, 390, 430]) {
       expect(result.spill, `${what}: elements past the screen edge`).toEqual([]);
     };
     await noOverflow("forest");
-    await pill(page, "buckhurst-hill").click();
+    // By keyboard: at 320px neighbouring pills' 44px targets touch, and this test is about layout, not aim.
+    await pill(page, "buckhurst-hill").focus();
+    await page.keyboard.press("Enter");
     await expectTown(page, "buckhurst-hill");
     await noOverflow("town");
     await page.getByRole("button", { name: "Show all categories" }).click();
