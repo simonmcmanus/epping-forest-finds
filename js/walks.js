@@ -190,7 +190,16 @@ function walkMetresBetween(a, b) {
  * order, so each is projected onto the route from the previous stop's point onward (an out-and-back or looping route cannot send a
  * later stop back to an earlier leg). Returns [] when the walk has no usable route.
  */
+const walkStopAlongCache = new WeakMap();
 function walkStopAlongMetres(walk) {
+  if (!walk || typeof walk !== "object") return walkStopAlongCompute(walk);
+  const hit = walkStopAlongCache.get(walk);
+  if (hit && hit.route === walk.route && hit.stops === walk.stops && hit.routeLength === (walk.route || []).length && hit.stopCount === (walk.stops || []).length) return hit.result;
+  const result = walkStopAlongCompute(walk);
+  walkStopAlongCache.set(walk, { route: walk.route, stops: walk.stops, routeLength: (walk.route || []).length, stopCount: (walk.stops || []).length, result });
+  return result;
+}
+function walkStopAlongCompute(walk) {
   const route = walk && Array.isArray(walk.route) ? walk.route : [];
   if (route.length < 2 || !Array.isArray(walk.stops)) return [];
   const along = [0];

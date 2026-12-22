@@ -5184,10 +5184,17 @@ function walkCheckpointVerifyHtml(cp) {
 
 // A curated walk's one list (stops and tree checkpoints in order along the route, numbered 1..N: walkJourneyItems), or null while
 // it has no checkpoints to merge (a trail walk, or the data not loaded yet). `fetch: false` never asks for the data.
+// Kept per walk until the walk object or the loaded checkpoint data changes, so the cards and screens do not re-project stops on every render.
+const walkJourneyMemo = new Map();
 function walkJourneyFor(walk, { fetch = true } = {}) {
   if (!walk || walk.routeKind) return null;
   if (fetch) ensureWalkCheckpointsLoaded();
-  return walkCheckpointsData ? walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData)) : null;
+  if (!walkCheckpointsData) return null;
+  const hit = walkJourneyMemo.get(walk.id);
+  if (hit && hit.walk === walk && hit.data === walkCheckpointsData) return hit.journey;
+  const journey = walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData));
+  walkJourneyMemo.set(walk.id, { walk, data: walkCheckpointsData, journey });
+  return journey;
 }
 // How many stops the walk shows: the merged list's length, else its own stops.
 function walkJourneyCount(walk) {
@@ -5279,6 +5286,8 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsData = data;
     walkCheckpointsFailures = 0;
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
+    // "Your walks" on the Community page counts the merged list once the checkpoints are here.
+    else if (data && communityScreenOpen() && typeof communityPaintContributions === "function") communityPaintContributions(communityOutboxIds);
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
     else if (data && document.querySelector(".walk-card")) refreshAfterLateData();
   }).catch(() => {

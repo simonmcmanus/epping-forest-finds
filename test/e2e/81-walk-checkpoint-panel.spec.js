@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, tapCanvasPoint, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
@@ -99,6 +99,19 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.locator(".walk-stop-panel .walk-stop-sub")).toHaveText("Stop 1 of 5");
     await page.locator("[data-walk-end]").click();
     await expect(page.locator(".walk-stops-section .walk-stop-row")).toHaveCount(5);
+  });
+
+  test("tapping a numbered tree pin on a curated walk's map opens that tree's panel, like a stop's pin", async ({ page }) => {
+    await openCuratedWalk(page, "save-the-forest");
+    const point = await page.evaluate(() => {
+      const walk = loadedWalkById("save-the-forest");
+      const tree = checkpointsFor(walk.id, walkCheckpointsData).find((cp) => walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData)).some((item) => item.kind === "checkpoint" && item.cp === cp));
+      const p = worldToScreen(projectLonLat(tree.lon, tree.lat));
+      return { x: p.x, y: p.y };
+    });
+    await tapCanvasPoint(page, point);
+    await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel .walk-stop-sub")).toHaveText("Stop 3 of 5");
   });
 
   test("a stop's panel on a curated walk counts the trees too: Stop N of M and one bar for each", async ({ page }) => {

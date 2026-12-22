@@ -170,6 +170,16 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveURL(/\/walks\/loughton-pub-crawl$/);
   });
 
+  test("Your walks counts a curated walk's trees too: a stop and a reached tree of Save the Forest read 2 of 5 stops", async ({ page }) => {
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-walks" }, reports: [] });
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-walk-progress-v1", JSON.stringify({ "save-the-forest": { reached: [0], startedAt: 2, completedAt: null } }));
+      localStorage.setItem("ff-walk-checkpoints-v1", JSON.stringify({ "save-the-forest": ["save-the-forest#1"] }));
+    });
+    await setup(page, "/community");
+    await expect(page.locator("[data-walk-progress='save-the-forest']")).toContainText("2 of 5 stops");
+  });
+
   test("snapshot: community screen, signed in with walk progress", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.addInitScript((value) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)), WALK_PROGRESS);

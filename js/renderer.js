@@ -1620,6 +1620,24 @@ function walkStopAtScreenPoint(screen) {
   return best;
 }
 
+/** The numbered pin of the open curated walk's merged journey under a screen point (a stop or a tree), as its journey item, or null. */
+function walkJourneyPinAtScreenPoint(screen) {
+  const sel = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = sel && typeof loadedWalkById === "function" ? loadedWalkById(sel.walkId) : null;
+  const journey = walk ? curatedWalkJourneyPins(walk) : null;
+  if (!journey) return null;
+  const dpr = pixelRatio();
+  let best = null;
+  let bestDistance = 24 * dpr;
+  journey.items.forEach((item, index) => {
+    const point = worldToScreen(journey.points[index]);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const d = Math.min(Math.hypot(screen.x - point.x, screen.y - point.y), Math.hypot(screen.x - point.x, screen.y - (point.y - 18 * dpr)));
+    if (d < bestDistance) { bestDistance = d; best = item; }
+  });
+  return best;
+}
+
 // One pin whose tip sits on `point`: gold while to do, green once done, with an optional label in its head.
 function drawWalkPin(ctx, point, radius, done, dpr, fontPx, label) {
   const cy = point.y - radius * 1.55;

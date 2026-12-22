@@ -4360,7 +4360,7 @@ function communityWalksProgressHtml() {
   try {
     const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
     if (!walks || typeof progressFor !== "function") return "";
-    const rows = walks.map((walk) => ({ walk, progress: progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
+    const rows = walks.map((walk) => ({ walk, progress: typeof walkJourneyProgress === "function" ? walkJourneyProgress(walk, progressFor(walk.id, walk.stops.length)) : progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
     if (!rows.length) return "";
     const done = rows.filter(({ progress }) => progress.status === "complete").length;
     const items = rows.map(({ walk, progress }) => {
