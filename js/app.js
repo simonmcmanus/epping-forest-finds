@@ -8339,9 +8339,23 @@ function discardCompassHeadingFromWorseSource() {
 // within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
 // permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
 const visitTracker = createVisitTracker();
+// Veteran trees share the store under a "tree:" namespace so a tree key can never be mistaken for a place key.
+function treeVisitKey(tree) {
+  const key = treeHashKey(tree);
+  return key ? `tree:${key}` : "";
+}
+// The visit-log key of what is open: a place or a veteran tree; "" for anything else.
+function visitKeyForSelected(selected) {
+  if (!selected || !selected.item) return "";
+  if (selected.type === "landmark") return placeHashKey(selected.item);
+  if (selected.type === "tree") return treeVisitKey(selected.item);
+  return "";
+}
 function recordVisitsForFix(coords) {
-  if (!hasRealLocation() || !coords || !Array.isArray(state.landmarks)) return;
-  const recorded = visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) });
+  if (!hasRealLocation() || !coords) return;
+  const recorded = [];
+  if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) }));
+  if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
   if (recorded.length) refreshVisitLogLine();
 }
 

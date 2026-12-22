@@ -259,3 +259,41 @@ test("visit history: a stored value that reads as no visits still counts as some
   assert.equal(visits.clearVisitLog(corrupt), true);
   assert.equal(visits.hasStoredVisitLog(corrupt), false);
 });
+
+// Veteran trees share the store under a "tree:" key and the same tracker (the app calls onFix once for places, once for trees).
+const treeKey = (tree) => `tree:r${tree.recordNumber}`;
+const TREE = { recordNumber: 23941, latitude: 51.64, longitude: 0.04 };
+
+test("visit history: a veteran tree within 10 m is logged under its own namespaced key, once per stay", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const trees = [TREE, { recordNumber: 5, latitude: 51.7, longitude: 0.2 }];
+  assert.deepEqual(tracker.onFix(fix(TREE, 9), trees, { key: treeKey, now: T0 }), ["tree:r23941"]);
+  assert.equal(visits.visitCountFor("tree:r23941", storage), 1);
+  assert.equal(visits.visitCountFor("r23941", storage), 0);
+  assert.deepEqual(tracker.onFix(fix(TREE, 2), trees, { key: treeKey, now: T0 + MIN }), [], "the same stay is not counted again");
+  assert.deepEqual(tracker.onFix(fix(TREE, 12), trees, { key: treeKey, now: T0 + 2 * MIN }), [], "12 m is outside the radius");
+  assert.equal(visits.visitCountFor("tree:r23941", storage), 1);
+});
+
+test("visit history: a tree and a place with the same raw id never share a count", () => {
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  const both = { latitude: 51.6, longitude: 0.01 };
+  tracker.onFix({ ...both, accuracy: 4 }, [{ ...both, id: "r7" }], { key, now: T0 });
+  tracker.onFix({ ...both, accuracy: 4 }, [{ ...both, recordNumber: 7 }], { key: treeKey, now: T0 });
+  assert.equal(visits.visitCountFor("id:r7", storage), 1);
+  assert.equal(visits.visitCountFor("tree:r7", storage), 1);
+});
+
+test("visit history: a fix only looks at trees near it, so 6,500 trees stay cheap", () => {
+  const trees = [];
+  for (let i = 0; i < 6500; i += 1) trees.push({ recordNumber: i, latitude: 51.6 + (i % 80) * 0.002, longitude: 0.0 + Math.floor(i / 80) * 0.002 });
+  const tracker = visits.createVisitTracker(fakeStorage());
+  let worst = 0;
+  for (let i = 0; i < 100; i += 1) {
+    tracker.onFix({ latitude: 51.6 + i * 1e-6, longitude: 0.0, accuracy: 4 }, trees, { key: treeKey, now: T0 + i });
+    worst = Math.max(worst, tracker.lastExamined);
+  }
+  assert.ok(worst >= 1 && worst <= 20, `each fix examined ${worst} trees, not the 6,500 in the list`);
+});

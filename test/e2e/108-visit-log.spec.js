@@ -301,3 +301,83 @@ test.describe("elsewhere", () => {
     });
   }
 });
+
+// Veteran trees are logged like places, under their own key (Bedford's Oak, register record 23941: the dev fake-location tool's default).
+const TREE_HASH = "/nearby#tree=r23941";
+const TREE_KEY = "tree:r23941";
+const treeSpot = (page, metresNorth, accuracy = 5) => page.evaluate(([m, acc]) => {
+  const tree = state.trees.find((t) => treeHashKey(t) === "r23941");
+  return { latitude: tree.latitude + m / 111320, longitude: tree.longitude, accuracy: acc };
+}, [metresNorth, accuracy]);
+async function moveToTree(page, context, metresNorth, accuracy = 5) {
+  const spot = await treeSpot(page, metresNorth, accuracy);
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6, spot);
+}
+// Loads the app once to learn the tree's position, then returns it for use as the context geolocation.
+async function treeCoordinates(browser, baseURL) {
+  const probe = await browser.newPage({ baseURL });
+  await setup(probe, TREE_HASH);
+  const spot = await treeSpot(probe, 0);
+  await probe.close();
+  return spot;
+}
+
+test.describe("standing at a veteran tree", () => {
+  let spot;
+  test.beforeAll(async ({ browser, baseURL }) => { spot = await treeCoordinates(browser, baseURL); });
+  test.beforeEach(async ({ context }) => { await context.grantPermissions(["geolocation"]); });
+
+  for (const metres of [0, 5, 10]) {
+    test(`${metres} m from a veteran tree stamps its screen and plays the arrival`, async ({ page, context }) => {
+      await context.setGeolocation({ latitude: spot.latitude + metres / 111320, longitude: spot.longitude, accuracy: 25 });
+      await setup(page, TREE_HASH);
+      await expect(page.locator(LINE)).toContainText("First visit here");
+      await expect(page.locator(LINE)).toContainText(NOTE);
+      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+      await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(1);
+      await expect(page.locator(WELCOME)).toHaveText("Welcome. That is your first visit.");
+      expect((await storedLog(page))[TREE_KEY].count).toBe(1);
+      expect(Object.keys(await storedLog(page))).toEqual([TREE_KEY]);
+    });
+  }
+
+  test("a tree visit recorded while its page is open welcomes you back, and a poor fix records nothing", async ({ page, context }) => {
+    await seed(page, { [TREE_KEY]: { count: 4, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await context.setGeolocation({ latitude: spot.latitude + 400 / 111320, longitude: spot.longitude, accuracy: 5 });
+    await setup(page, TREE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("4");
+    await expect(page.locator(WELCOME)).toBeEmpty();
+    await moveToTree(page, context, 3, 60);
+    expect((await storedLog(page))[TREE_KEY].count).toBe(4);
+    await moveToTree(page, context, 4, 5);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("5");
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 5.");
+    await expect(page.locator("#inspectorBody [data-visit-announce]")).toHaveText("Welcome back. That is visit 5.");
+  });
+
+  test("with visit history off a veteran tree shows no stamp and logs nothing", async ({ page, context }) => {
+    await seed(page, null, false);
+    await context.setGeolocation(spot);
+    await setup(page, TREE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+  });
+
+  for (const [name, dark] of [["light", false], ["dark", true]]) {
+    test(`snapshot: veteran tree detail, been here ${name}`, async ({ page, context }) => {
+      await page.clock.setFixedTime(SNAPSHOT_NOW);
+      await seed(page, { [TREE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+      await context.setGeolocation({ latitude: spot.latitude + 400 / 111320, longitude: spot.longitude, accuracy: 5 });
+      await setup(page, TREE_HASH);
+      if (dark) await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+      await expect(page.locator(LINE)).toContainText("Visited 20 times");
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(`visit-log-tree-${name}.png`, { fullPage: false });
+    });
+  }
+});

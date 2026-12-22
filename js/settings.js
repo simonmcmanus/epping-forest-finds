@@ -279,13 +279,13 @@ function settingsFormHtml() {
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
       <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
-      <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places you've been within about 10 metres of. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
+      <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places and veteran trees you've been within about 10 metres of. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
       <div class="settings-refresh-row" id="visitLogActions">
         <button id="visitLogToggle" class="settings-btn" type="button">${visitLogEnabled() ? "Turn off visit history" : "Turn on visit history"}</button>
         <button id="visitLogClear" class="settings-btn" type="button">Clear visit history</button>
       </div>
       <div id="visitLogConfirm" hidden>
-        <p class="report-note" id="visitLogConfirmText">Clear your visit history? This deletes the places you've been near, not verified and earning nothing, from this device.</p>
+        <p class="report-note" id="visitLogConfirmText">Clear your visit history? This deletes the places and veteran trees you've been near, not verified and earning nothing, from this device.</p>
         <div class="settings-refresh-row">
           <button id="visitLogKeep" class="settings-btn" type="button">Keep it</button>
           <button id="visitLogConfirmClear" class="settings-btn" type="button">Yes, clear it</button>

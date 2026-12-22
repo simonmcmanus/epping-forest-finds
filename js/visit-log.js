@@ -183,7 +183,8 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
 
 // Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
 function visitDistanceMetres(lat1, lon1, lat2, lon2) {
-  const metresPerDegree = 111320;
+  // The same earth radius as the rest of the app (the verify distance and the dev fake location), so "within 10 m" agrees everywhere.
+  const metresPerDegree = 6371000 * Math.PI / 180;
   const dy = (lat2 - lat1) * metresPerDegree;
   const dx = (lon2 - lon1) * metresPerDegree * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
   return Math.hypot(dx, dy);

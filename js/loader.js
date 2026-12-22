@@ -610,6 +610,8 @@ async function loadMapData() {
     );
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
+    // A fix that arrived before the trees did (the phone is already at one) is checked against them now.
+    if (typeof recordVisitsForFix === "function" && state.userLocation) recordVisitsForFix(state.userLocation);
     refreshOpenCommunityLog();
     // A checkpoint panel on screen shows its tree's facts from these trees, so it is redrawn now they are here.
     if (typeof walkScreen === "function" && walkScreen() && typeof renderWalkScreen === "function") renderWalkScreen({ inPlace: true });
