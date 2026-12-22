@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -340,6 +340,11 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
   };
   window.window = window;
   window.localStorage = localStorage;
+  // The URL and <title> the page was served with, as a generated SEO page sets them before any script runs.
+  if (served) {
+    window.location.pathname = served.path;
+    document.title = served.title;
+  }
 
   const applyUrlToLocation = (url) => {
     if (typeof url !== "string") return;
@@ -6368,11 +6373,27 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.location.pathname = "/";
 });
 
-test("updateDocumentTitle names a selected place in Epping Forest", () => {
+test("a booted place page keeps the title it was served with, namesakes included", () => {
+  const generator = require("../scripts/generate-business-pages.js");
+  const index = generator.loadPageIndex();
+  const appHtml = fs.readFileSync(path.join(__dirname, "..", "app.html"), "utf8");
+  const namesakes = index.filter((entry) => !entry.plaque && index.filter((other) => other.name === entry.name).length > 1);
+  assert.ok(namesakes.length, "expected places that share a name");
+  const entry = namesakes[0];
+  const html = generator.renderBusinessPage(entry, appHtml, require("../scripts/report/map-inventory.js").loadAppRules(), index);
+  const title = /<title>([^<]*)<\/title>/.exec(html)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const booted = loadAppForTests({ served: { path: `/find/${entry.slug}/`, title } });
+  booted.state.selected = { type: "landmark", item: { name: entry.name, findSlug: entry.slug } };
+  booted.updateDocumentTitle();
+  assert.equal(booted.documentStub.title, title);
+});
+
+test("a place opened inside the app is titled like a place page: no claim that it is in Epping Forest", () => {
   resetData(app);
-  app.state.selected = { type: "landmark", item: { name: "Hillside Tandoori" } };
-  assert.equal(app.updateDocumentTitle(), "Hillside Tandoori in Epping Forest | Epping Forest Finds");
-  assert.equal(app.documentStub.title, "Hillside Tandoori in Epping Forest | Epping Forest Finds");
+  app.state.selected = { type: "landmark", item: { name: "Hillside Tandoori", findSlug: "hillside-tandoori", category: "restaurant" } };
+  assert.equal(app.updateDocumentTitle(), "Hillside Tandoori – restaurant | Epping Forest Finds");
+  app.state.selected = { type: "landmark", item: { name: "A very long place name that cannot fit beside the brand" } };
+  assert.equal(app.updateDocumentTitle(), "A very long place name that cannot fit beside the brand");
   app.state.selected = null;
   app.updateDocumentTitle();
 });

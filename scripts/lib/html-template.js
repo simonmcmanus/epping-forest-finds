@@ -24,20 +24,10 @@ function replaceOnce(html, needle, replacement, label) {
   return html.replace(needle, replacement);
 }
 
-// Search results cut titles at about 60 characters and descriptions at about 160 (spec-marketing.md, section 6).
-const TITLE_MAX = 60;
+// Search results cut descriptions at about 160 characters; the title rule lives in js/shared.js, which the app runs too
+// (spec-marketing.md, section 6).
+const { pageTitle, TITLE_MAX } = require("../../js/shared.js");
 const DESCRIPTION_MAX = 160;
-const TITLE_SUFFIX = " | Epping Forest Finds";
-
-/** The <title> for the first lead (most informative first) that fits, with the brand when there is room. A name too
- * long for any of them is kept whole: the last lead. */
-function pageTitle(...leads) {
-  for (const lead of leads) {
-    if (`${lead}${TITLE_SUFFIX}`.length <= TITLE_MAX) return `${lead}${TITLE_SUFFIX}`;
-    if (lead.length <= TITLE_MAX) return lead;
-  }
-  return leads[leads.length - 1];
-}
 
 /** `text`, or its opening words and an ellipsis: a meta description is never cut mid-word. */
 function clampDescription(text) {

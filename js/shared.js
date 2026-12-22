@@ -167,4 +167,32 @@ function pressIsTap(pointerType, dx, dy) {
   return Math.hypot(dx, dy) <= TOUCH_TAP_SLOP_PX;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { pressIsTap, MOUSE_TAP_SLOP_PX, TOUCH_TAP_SLOP_PX, sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };
+// The page-title rule, shared by the generators (scripts/lib/html-template.js) and the running app, so the title a search
+// engine reads after JavaScript runs is the one the page was served with. Search results cut titles at about 60 characters.
+const TITLE_MAX = 60;
+const TITLE_SUFFIX = " | Epping Forest Finds";
+
+/** The title for the first lead (most informative first) that fits, with the brand when there is room. A name too long
+ * for any of them is kept whole: the last lead. */
+function pageTitle(...leads) {
+  for (const lead of leads) {
+    if (`${lead}${TITLE_SUFFIX}`.length <= TITLE_MAX) return `${lead}${TITLE_SUFFIX}`;
+    if (lead.length <= TITLE_MAX) return lead;
+  }
+  return leads[leads.length - 1];
+}
+
+// Singular, natural-language label per subfilter -- "X is a pub", not "X is a pubs".
+const PLACE_SINGULAR_LABELS = {
+  pubs: "pub",
+  restaurants: "restaurant",
+  cafes: "café",
+  shops: "shop",
+  churches: "church",
+  education: "educational institution",
+  medicine: "medical site",
+  campsites: "campsite",
+  plaques: "plaque",
+};
+
+if (typeof module !== "undefined" && module.exports) module.exports = { pageTitle, TITLE_MAX, PLACE_SINGULAR_LABELS, pressIsTap, MOUSE_TAP_SLOP_PX, TOUCH_TAP_SLOP_PX, sourcesSectionHtml, nearestTileHtml, detailFieldIconHtml, detailNoteHtml, DETAIL_FIELD_ICON_NAMES };

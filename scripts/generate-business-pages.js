@@ -27,7 +27,7 @@ const { escapeHtml, replaceOnce, customizeConsentBannerText, DESCRIPTION_MAX, pa
 const { loadTowns } = require("./lib/towns.js");
 const { townForPoint } = require("../js/towns.js");
 const { staticNearestTileHtml } = require("./lib/static-nearest-tile.js");
-const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml } = require("../js/shared.js");
+const { nearestTileHtml, detailFieldIconHtml, detailNoteHtml, sourcesSectionHtml, PLACE_SINGULAR_LABELS } = require("../js/shared.js");
 const { royalFactMarkup, royalSourcesMarkup } = require("../js/towns.js");
 
 const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
@@ -66,19 +66,6 @@ const APP_INSPECTOR_TOOLS = '<div class="inspector-tools tools-empty">';
 const APP_INSPECTOR_TITLE ='<h1 id="inspectorTitle">Epping Forest Finds</h1>';
 const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 const APP_INSPECTOR_EMOJI = '<span id="inspectorTitleEmoji" class="inspector-title-emoji" aria-hidden="true" hidden></span>';
-
-// Singular, natural-language label per subfilter -- "X is a pub", not "X is a pubs".
-const SINGULAR_LABEL = {
-  pubs: "pub",
-  restaurants: "restaurant",
-  cafes: "café",
-  shops: "shop",
-  churches: "church",
-  education: "educational institution",
-  medicine: "medical site",
-  campsites: "campsite",
-  plaques: "plaque",
-};
 
 // schema.org type per subfilter, for the per-page LocalBusiness JSON-LD.
 const SCHEMA_TYPE = {
@@ -164,7 +151,7 @@ function formatMetres(metres) {
 }
 
 function singularFor(entry) {
-  if (!entry.plaque) return SINGULAR_LABEL[entry.key] || "place";
+  if (!entry.plaque) return PLACE_SINGULAR_LABELS[entry.key] || "place";
   return entry.plaque.blue ? "blue plaque" : "plaque";
 }
 
@@ -299,7 +286,7 @@ function renderBusinessPage(entry, appHtml, rules, index) {
   const canonical = `${SITE_ORIGIN}${entryPagePath(entry)}`;
   const plaqueCopy = entry.plaque ? plaquePageCopy(entry) : null;
   const displayName = plaqueCopy ? plaqueCopy.subject : entry.name;
-  const singular = plaqueCopy ? plaqueCopy.kind : (SINGULAR_LABEL[entry.key] || "place");
+  const singular = plaqueCopy ? plaqueCopy.kind : (PLACE_SINGULAR_LABELS[entry.key] || "place");
   const titleTag = uniqueTitles(index).get(entry) || pageTitle(...titleLeads(entry));
   const distancePhrase =
     entry.distanceToForestBoundaryMetres != null

@@ -326,7 +326,7 @@ test.describe("generated find/nearby pages", () => {
 
       await gotoAndWaitForMap(page, "/nearby/pubs/");
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
-      await expect(page).toHaveTitle("Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
+      await expect(page).toHaveTitle(/<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&amp;/g, "&"));
       await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
       await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
@@ -477,13 +477,15 @@ test.describe("generated find/nearby pages", () => {
       // first visit here as an ordinary first run and awaits the onboarding wizard's own dismissal
       // before continuing. skipOnboarding is required on every /find/ test below for that reason.
       await skipOnboarding(page);
+      const staticHtml = await (await page.request.get(`/find/${EXAMPLE_PUB.slug}/`)).text();
+      const servedTitle = /<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");
       await gotoAndWaitForMap(page, `/find/${EXAMPLE_PUB.slug}/`);
 
       await expect.poll(() => page.evaluate(() => state.selected != null)).toBe(true);
       const selected = await page.evaluate(() => ({ type: state.selected.type, findSlug: state.selected.item && state.selected.item.findSlug }));
       expect(selected.type).toBe("landmark");
       expect(selected.findSlug).toBe(EXAMPLE_PUB.slug);
-      await expect(page).toHaveTitle(`${EXAMPLE_PUB.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(servedTitle);
       await expect(page.locator("#inspectorTitle")).toHaveText(EXAMPLE_PUB.name);
       await expect(page.locator("#inspectorBody > .place-detail")).toHaveClass(/place-detail--landmark/);
     });
@@ -735,7 +737,7 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("water");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
       await expect(page.locator("#inspectorBody > .place-detail")).toHaveClass(/place-detail--water/);
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     // Screen point of a waymarked trail's label, read after the camera has settled. The label
@@ -787,7 +789,7 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("path");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
       await expect(page.locator("#inspectorType")).toHaveText("Waymarked trail");
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     test("a rendered named-place label opens its area detail and round-trips through #area", async ({ page }) => {
@@ -839,7 +841,7 @@ test.describe("generated find/nearby pages", () => {
       await gotoAndWaitForMap(page, `/nearby/nature/#area=${encodeURIComponent(target.key)}`);
       await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("environment");
       await expect(page.locator("#inspectorTitle")).toHaveText(target.name);
-      await expect(page).toHaveTitle(`${target.name} in Epping Forest | Epping Forest Finds`);
+      await expect(page).toHaveTitle(`${target.name} | Epping Forest Finds`);
     });
 
     test("a water feature's link on /nearby/ponds-streams/ selects that exact feature live, through the app's own #water= deep link -- no separate mechanism of its own", async ({ page }) => {
