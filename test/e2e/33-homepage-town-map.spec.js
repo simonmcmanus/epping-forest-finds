@@ -11,7 +11,8 @@ const TOWNS = require("../../data/towns.json").towns;
 const section = (page) => page.locator("section.counts");
 const list = (page) => section(page).locator("ul.town-browse");
 const filter = (page) => page.getByRole("group", { name: "Filter the map by town" });
-const chip = (page, name) => filter(page).getByRole("button", { name, exact: true });
+// A town row is named by its town first, then its tagline.
+const chip = (page, name) => filter(page).getByRole("button", { name: new RegExp(`^${name}\\b`) });
 const headTitle = (page) => page.locator("[data-map-title]");
 const headSub = (page) => page.locator("[data-map-sub]");
 const total = (page) => section(page).locator(".inventory-total");
@@ -125,7 +126,8 @@ test("the view starts on the whole forest: every town, the forest's totals and n
   await openMap(page);
   await expect(headTitle(page)).toHaveText("Epping Forest Finds");
   await expect(headSub(page)).toHaveText("The whole forest and its nine towns");
-  await expect(filter(page).getByRole("button")).toHaveText(["Whole forest", ...TOWNS.map((t) => t.name)]);
+  await expect(filter(page).getByRole("listitem").getByRole("button")).toHaveCount(TOWNS.length + 1);
+  await expect(filter(page).locator(".town-row-name")).toHaveText(["Whole forest", ...TOWNS.map((t) => t.name)]);
   await expect(chip(page, "Whole forest")).toHaveAttribute("aria-pressed", "true");
   await expect(filter(page).locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(total(page).locator("span")).toHaveText("places and features");
@@ -207,13 +209,56 @@ test("the pressed town still stands out in forced colours", async ({ page }) => 
   expect(await border("Epping")).toBeGreaterThan(await border("Loughton"));
 });
 
-test("the link pills are the same height as the town filter pills", async ({ page }) => {
+test("each town is a row as in the app's Places list: its painted badge at a slight angle, its name and tagline", async ({ page }) => {
   await openMap(page);
-  for (const width of [page.viewportSize().width, 760, 1280]) {
+  for (const town of TOWNS) {
+    const row = chip(page, town.name);
+    await expect(row).toContainText(town.tagline);
+    const badge = row.locator("img");
+    await badge.scrollIntoViewIfNeeded();
+    await expect(badge).toHaveAttribute("src", `assets/home/town-badges/${town.slug}-96.png`);
+    await expect.poll(() => badge.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+    // The second term of the rotation matrix is the sine of the angle: not zero, and no more than a few degrees.
+    const tilt = await badge.evaluate((i) => Math.abs(new DOMMatrix(getComputedStyle(i).transform).b));
+    expect(tilt, town.name).toBeGreaterThan(0.02);
+    expect(tilt, town.name).toBeLessThan(0.1);
+  }
+});
+
+test("pointing at or tabbing to a town row straightens its badge", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page);
+  const badge = chip(page, "Loughton").locator("img");
+  const angle = () => badge.evaluate((i) => Math.abs(new DOMMatrix(getComputedStyle(i).transform).b));
+  await chip(page, "Whole forest").focus();
+  await page.keyboard.press("Tab");
+  await expect(chip(page, "Loughton")).toBeFocused();
+  await expect.poll(angle).toBe(0);
+});
+
+test("the town rows sit to the right of the map on a wide screen and under it on a phone, each a full-width 44px target", async ({ page }) => {
+  await openMap(page);
+  for (const width of [320, 390, 759, 760, 1280]) {
     await page.setViewportSize({ width, height: 844 });
-    await chip(page, "Loughton").click();
-    const pill = (await cta(page, "nearby").boundingBox()).height;
-    expect(pill, `at ${width}px`).toBe((await chip(page, "Loughton").boundingBox()).height);
+    const map = await page.locator("[data-town-map]").boundingBox();
+    const view = await section(page).locator(".map-app-view").boundingBox();
+    const rows = await filter(page).getByRole("button").all();
+    const first = await rows[0].boundingBox();
+    if (width >= 760) {
+      expect(first.x, `beside the map at ${width}px`).toBeGreaterThanOrEqual(map.x + map.width);
+      expect(first.y).toBeLessThan(map.y + map.height / 4);
+    } else {
+      expect(first.y, `under the map at ${width}px`).toBeGreaterThanOrEqual(map.y + map.height);
+      expect(first.width, `full width at ${width}px`).toBeGreaterThan(view.width - 40);
+    }
+    for (const row of rows) {
+      const box = await row.boundingBox();
+      expect(box.height, `at ${width}px`).toBeGreaterThanOrEqual(44);
+      // Nothing in a row is clipped or spills past it.
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+    }
+    expect((await cta(page, "nearby").boundingBox()).height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
 });
 
@@ -283,7 +328,7 @@ test("pointing at a town or its name highlights that town's area", async ({ page
   await expect(area).toHaveCSS("fill", resting);
 });
 
-test("the keyboard chooses a town with its button, and the map adds no tab stops", async ({ page }) => {
+test("the keyboard chooses a town with its row, and the map adds no tab stops", async ({ page }) => {
   await openMap(page);
   await chip(page, "Whole forest").focus();
   for (let i = 0; i < TOWNS.length; i++) await page.keyboard.press("Tab");

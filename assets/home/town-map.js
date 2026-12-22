@@ -1,8 +1,8 @@
 /*
  * Marketing homepage only: the interactive part of "What's on the map". It starts on the whole forest; choosing a
- * town (a filter button, or the map) zooms the map, fills the header and panel with a sneak peek of that town,
+ * town (its row, or the map) zooms the map, fills the header and panel with a sneak peek of that town,
  * shows its counts and links its category pages (all from the generated #townCounts block). Anything more is a link
- * into the app. The map is a pointer extra, hidden from assistive technology: the buttons are the keyboard route.
+ * into the app. The map is a pointer extra, hidden from assistive technology: the rows are the keyboard route.
  * Without JavaScript the page stays as written: the town links and the whole-forest counts. If the outlines cannot
  * be loaded, only the map is lost.
  */
@@ -177,7 +177,7 @@
 
   function render() {
     var button = buttons.filter(function (b) { return b.getAttribute("data-town") === selected; })[0];
-    var name = selected ? button.textContent : "";
+    var name = selected ? button.querySelector(".town-row-name").textContent : "";
     buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     setText(title, selected ? name : forest.title);
     setText(sub, selected ? townCounts[selected].tagline : forest.sub);
@@ -194,8 +194,9 @@
     showMap();
   }
 
-  // The buttons, map and peek need script; the link list is what the page offers without them.
+  // The town rows, map and peek need script; the link list is what the page offers without them.
   function enhance() {
+    find(".map-app-view").classList.add("is-enhanced");
     filter.hidden = false;
     container.hidden = false;
     taste.hidden = false;
@@ -265,7 +266,7 @@
     render();
   });
 
-  // Only the map is lost: the buttons, peek and links all work from what the page already carries.
+  // Only the map is lost: the rows, peek and links all work from what the page already carries.
   function mapUnavailable() {
     layer = null;
     container.replaceChildren(paragraph("The map could not load."));

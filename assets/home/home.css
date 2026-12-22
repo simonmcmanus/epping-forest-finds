@@ -418,8 +418,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }
 
-/* "What's on the map" as one view (town-map.js), dressed like the top of the app: its panel header, then the town
-   filter pills, the map beside the sneak peek, and the category inventory. The map's shape is reserved before the outlines
+/* "What's on the map" as one view (town-map.js), dressed like the top of the app: its panel header, then the the map
+   beside a Places-style list of towns, and the category inventory. The map's shape is reserved before the outlines
    arrive, so nothing jumps. */
 .map-app { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .map-app [hidden] { display: none; }
@@ -428,15 +428,36 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-app-head p { margin: 0; }
 .map-app-title { font-family: var(--heading-font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
 .map-app-head .map-app-sub { margin-top: var(--space-1); color: var(--muted); font-size: .88rem; line-height: 1.25; }
-.town-filter { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
-.town-filter button, .map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; transition: background-color var(--motion-base) var(--ease-out); }
-.town-filter button:hover, .map-app-pill:hover { background: var(--surface-alt); }
-.town-filter button[aria-pressed="true"] { border-color: var(--tree); background: var(--surface-alt); box-shadow: inset 0 0 0 1px var(--tree); }
+.map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; transition: background-color var(--motion-base) var(--ease-out); }
+.map-app-pill:hover { background: var(--surface-alt); }
+/* The town rows are a homepage copy of the app's Places list: the town row (css/inspector.css, .town-row and
+   .nearby-category .nearest-list) on the Nearby tile (css/map-ui.css, .nearest-item). The painted badge is taller than its row and
+   hangs a little tilted over the left edge, so the rows are spaced to keep badges clear of each other. */
+.town-rows { display: grid; gap: var(--space-5); margin: 0; padding: var(--space-2) 0; list-style: none; }
+.town-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; width: 100%; min-height: 68px; padding: var(--space-3) var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: left; transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out); }
+.town-row-badge { position: relative; align-self: stretch; }
+.town-row-badge img { position: absolute; top: 50%; left: calc(-1 * var(--space-1)); width: 64px; height: 84px; object-fit: contain; transform: translateY(-50%) rotate(var(--town-badge-tilt, 0deg)); transition: transform var(--motion-slow) var(--ease-out); }
+.town-row-text { display: grid; gap: var(--space-1); }
+.town-row-name { font-family: var(--heading-font); font-size: 1.05rem; font-weight: 700; line-height: 1.2; }
+.town-row-meta { color: var(--muted); font-size: .82rem; font-weight: 600; line-height: 1.35; }
+.town-row-chevron { color: var(--muted); font-size: 1.25rem; line-height: 1; }
+/* The app's six-step sequence: a hand-placed look that never jumps between renders. */
+.town-rows > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
+.town-rows > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }
+.town-rows > li:nth-child(6n + 3) .town-row { --town-badge-tilt: 3deg; }
+.town-rows > li:nth-child(6n + 4) .town-row { --town-badge-tilt: 4.5deg; }
+.town-rows > li:nth-child(6n + 5) .town-row { --town-badge-tilt: 1.5deg; }
+.town-rows > li:nth-child(6n + 6) .town-row { --town-badge-tilt: -3deg; }
+/* The forest's sign is not a badge: upright, with the same edge as in the header so it shows on the dark palette. */
+.town-row[data-town=""] img { transform: translateY(-50%); filter: drop-shadow(0 0 1px var(--ink)); }
+.town-row:hover { border-color: var(--tree); }
+.town-rows > li .town-row:focus-visible { --town-badge-tilt: 0deg; }
+@media (hover: hover) { .town-rows > li .town-row:hover { --town-badge-tilt: 0deg; } }
+.town-row[aria-pressed="true"] { border-color: var(--tree); background: var(--surface-alt); box-shadow: inset 0 0 0 1px var(--tree); }
 /* Forced colours drop the fill and inner ring, so the pressed town takes a thicker border. */
-@media (forced-colors: active) { .town-filter button[aria-pressed="true"] { border-width: 3px; } }
+@media (forced-colors: active) { .town-row[aria-pressed="true"] { border-width: 3px; } }
 .map-app-view { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
-.map-app-panel { display: flex; flex-direction: column; gap: var(--space-4); }
-.map-app-panel p { margin: 0; }
+.map-app-view p { margin: 0; }
 .town-taste p + p { margin-top: var(--space-1); color: var(--muted); }
 .town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
 .town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -458,11 +479,16 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* One town chosen: the others stay as quiet context, and only its name is written. */
 .town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
 .town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }
+/* On a phone the peek sits between the map and the list: its room is kept, so choosing a town does not shift the rows. */
+@media (max-width: 759px) { .town-taste { min-height: 4.8em; } }
 @media (min-width: 760px) {
-  .map-app-view { flex-direction: row; align-items: flex-start; gap: var(--space-5); }
   .map-app-view .town-map { width: 24rem; max-width: none; }
-  .map-app-panel { flex: 1 1 0; min-width: 0; }
-  .map-app-links .cta-btn { flex-basis: auto; }
+  .map-app-view.is-enhanced { display: grid; grid-template-columns: 24rem minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "map list" "peek list" "links list"; align-items: start; column-gap: var(--space-5); }
+  .is-enhanced .town-map { grid-area: map; }
+  .is-enhanced .town-taste { grid-area: peek; }
+  .is-enhanced .town-filter { grid-area: list; }
+  .is-enhanced .map-app-links { grid-area: links; }
+  .is-enhanced .map-app-links .cta-btn { flex-basis: auto; }
 }
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
