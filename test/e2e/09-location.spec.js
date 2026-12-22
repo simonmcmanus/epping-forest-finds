@@ -1805,6 +1805,14 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearby-locating-inline--slow")).toBeVisible();
   }
 
+  test("the slow-location recovery buttons are at least 44px tall", async ({ page }) => {
+    await slowOwnRequest(page);
+    for (const name of ["Try again", "Continue without location"]) {
+      const box = await page.getByRole("button", { name }).boundingBox();
+      expect(box.height, name).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test("keyboard: pressing Continue without location leaves focus inside the Nearby body, not on the page", async ({ page }) => {
     await slowOwnRequest(page);
     const skip = page.getByRole("button", { name: "Continue without location" });

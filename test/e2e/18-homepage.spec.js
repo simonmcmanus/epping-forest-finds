@@ -350,6 +350,23 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".inventory-always")).toContainText(formatCount(inventory.alwaysShown.count));
   });
 
+  for (const colorScheme of ["light", "dark"]) {
+    test(`keeps each inventory count beside its label at tablet and desktop widths (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      for (const width of [760, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/");
+        await expect(page.locator('[data-inventory-key="ponds_streams"]')).toBeVisible();
+        const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
+          const label = row.querySelector("dt").getBoundingClientRect();
+          const count = row.querySelector("dd").getBoundingClientRect();
+          return Math.abs(count.top - label.top) >= 1 || count.left < label.right;
+        }).map(row => row.dataset.inventoryKey));
+        expect(astray, `${width}px`).toEqual([]);
+      }
+    });
+  }
+
   test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
     await page.goto("/");
@@ -436,7 +453,7 @@ test.describe("the marketing homepage", () => {
     test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      await page.getByRole("button", { name: "Email me updates" }).click(); // the error message is text too
+      await page.getByRole("button", { name: "Sign up for updates" }).click(); // the error message is text too
       await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
       await page.locator("#email").blur();
       const seen = await readContrast(page);
@@ -530,45 +547,27 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
     await page.locator(".counts").scrollIntoViewIfNeeded();
-    // The town picture for the other screen width is not displayed, so the browser never fetches it.
-    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => getComputedStyle(i).display === "none" || (i.complete && i.naturalWidth > 0)))).toBe(true);
+    await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
 
-  test("says the map can be browsed by town and shows what that looks like", async ({ page }) => {
+  test("says the map can be browsed by town, without a picture of the town map", async ({ page }) => {
     await page.goto("/");
-    const figure = page.locator(".counts figure");
-    await expect(figure.locator("figcaption")).toContainText("Browse the map by town: Loughton, Epping, Chingford, Wanstead, High Beach and more.");
-    await expect(figure.getByRole("link", { name: "See all the towns" })).toHaveAttribute("href", "/places/");
-    const shot = figure.getByRole("img", { name: /towns/i });
-    await shot.scrollIntoViewIfNeeded();
-    await expect(shot).toBeVisible();
-    await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-    // The reserved box matches the file shown, so the page does not shift or stretch as it loads.
-    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  });
-
-  for (const [screen, width, listed] of [["a phone", 375, false], ["a wide screen", 1280, true]]) {
-    test(`on ${screen} the town picture is described as what it shows`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 812 });
-      await page.goto("/");
-      const shot = page.locator(".counts figure").getByRole("img");
-      await expect(shot).toHaveCount(1);
-      await expect(shot).toHaveAccessibleName("The app’s Places screen: a map of the towns around Epping Forest, from Epping in the north to Leytonstone in the south"
-        + (listed ? ", beside a list of the towns." : "."));
+    const line = page.locator(".counts p", { hasText: "Browse by town" });
+    await expect(line).toHaveText("Browse by town: Loughton, Epping, Chingford, Wanstead, High Beach and more. See all the towns →");
+    const link = line.getByRole("link", { name: "See all the towns" });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", "/places/");
+    await expect(link).toHaveCSS("text-decoration-line", "underline");
+    await expect(page.locator(".counts figure")).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /map of the towns/i })).toHaveCount(0);
+    // The line stands clear of the card above it rather than touching its border.
+    const gap = await line.evaluate((p) => {
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      return range.getBoundingClientRect().top - p.previousElementSibling.getBoundingClientRect().bottom;
     });
-  }
-
-  test("on a phone the town picture is close enough to read the town names", async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.goto("/");
-    const shot = page.locator(".counts figure").getByRole("img", { name: /towns/i });
-    await shot.scrollIntoViewIfNeeded();
-    await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-    // Town names are 22px type in the capture; they need at least 9px on screen.
-    expect(await shot.evaluate((img) => 22 * img.width / img.naturalWidth)).toBeGreaterThanOrEqual(9);
-    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
+    expect(gap).toBeGreaterThanOrEqual(12);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 

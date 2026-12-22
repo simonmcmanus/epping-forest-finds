@@ -311,7 +311,7 @@ textarea:focus-visible,
 }
 
 .button {
-  min-height: 42px;
+  min-height: var(--tap-target);
   padding: 0 14px;
   border-radius: 12px;
   display: inline-flex;

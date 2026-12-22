@@ -23,9 +23,9 @@ async function open(page, urlPath, { progress = null } = {}) {
   await waitForUiToSettle(page);
 }
 
-async function openForestWalk(page, options) {
+async function openForestWalk(page, options, walkId = FOREST) {
   await open(page, "/places/loughton/walks/", options);
-  await page.locator(`#inspectorBody .walk-card[data-walk-id="${FOREST}"]`).click();
+  await page.locator(`#inspectorBody .walk-card[data-walk-id="${walkId}"]`).click();
   await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
 }
 
@@ -157,10 +157,11 @@ test.describe("walks as quests", () => {
 
   test("the walk screen leads with a chip row of stops, distance and time, and Start is in view on a 360 by 640 phone without scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
-    await openForestWalk(page);
+    // A walk with no tree stops has no coin chip, so the chip row stays on one line.
+    await openForestWalk(page, undefined, "loughton-pub-crawl");
     const tiles = page.locator(".walk-stats .walk-stat");
     await expect(tiles).toHaveCount(3);
-    await expect(tiles.nth(0)).toHaveText("3 stops");
+    await expect(tiles.nth(0)).toHaveText(/^\d+ stops$/);
     await expect(tiles.nth(1)).toContainText(/\d+(\.\d)? km/);
     await expect(tiles.nth(2)).toContainText(/\d+ (min|hr)/);
     await expect(page.locator(".walk-detail-summary")).toHaveCount(0);
@@ -213,12 +214,49 @@ test.describe("walks as quests", () => {
     expect(box.y).toBeGreaterThanOrEqual(frame.y);
   });
 
-  test("a walk card opens the walk screen: its title, route stops, no coins badge and Start, and Back returns to the list", async ({ page }) => {
+  test("a walk with a coin chip keeps it in the figures row, with all four chips on one row and Start in view on a 360 by 640 phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openForestWalk(page);
+    const coin = page.locator(".walk-stats .walk-coins-badge");
+    await expect(coin).toHaveText("+2");
+    await expect(page.locator(".walk-detail-chips")).toHaveCount(0);
+    const chips = page.locator(".walk-stats > li");
+    await expect(chips).toHaveCount(4);
+    const rects = await chips.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, left: r.left }; }));
+    expect(new Set(rects.map((r) => r.top)).size, "the four chips share one row").toBe(1);
+    const row = await page.locator(".walk-stats").boundingBox();
+    expect(Math.max(...rects.map((r) => r.right)), "no chip is clipped by the row").toBeLessThanOrEqual(row.x + row.width + 0.5);
+    const start = page.getByRole("button", { name: "Start the walk" });
+    await expect(start).toBeVisible();
+    const box = await start.boundingBox();
+    const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+    expect(box.y + box.height, "Start is inside the sheet's visible area, not below the fold").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+    expect(box.y).toBeGreaterThanOrEqual(frame.y);
+  });
+
+  test("a trail walk keeps its distance, time, difficulty and coin chips on one row with Start in view on a 360 by 640 phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openForestWalk(page, undefined, "golden-hill-trail");
+    const chips = page.locator(".walk-stats > li");
+    await expect(chips).toHaveCount(4);
+    await expect(page.locator(".walk-stats .walk-difficulty-chip")).toBeVisible();
+    await expect(page.locator(".walk-stats .walk-coins-badge")).toBeVisible();
+    const rects = await chips.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(rects).size, "the four chips share one row").toBe(1);
+    const start = page.getByRole("button", { name: "Start the walk" });
+    const box = await start.boundingBox();
+    const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+    expect(box.y + box.height, "Start is not below the fold").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+  });
+
+  test("a walk card opens the walk screen: its title, route stops and trees in one list, the tree coins badge and Start, and Back returns to the list", async ({ page }) => {
     await openForestWalk(page);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
     await expect(page.locator("#inspectorType")).toHaveText("Walk · History · Loughton");
-    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
-    await expect(page.locator(".walk-stop-row")).toHaveCount(3);
+    await expect(page.locator(".walk-coins-badge")).toHaveText("+2");
+    await expect(page.locator(".walk-stop-row")).toHaveCount(5);
+    await expect(page.locator(".walk-stop-row[data-walk-stop]")).toHaveCount(3);
+    await expect(page.locator(".walk-stop-row[data-walk-checkpoint]")).toHaveCount(2);
     await expect(page.locator(".walk-stop-row").first()).toContainText("Lopping Hall");
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}$`));
@@ -301,7 +339,7 @@ test.describe("walks as quests", () => {
   test("a /walks/<id> link opens the walk screen on a fresh load, and an unknown walk falls back to Nearby", async ({ page }) => {
     await open(page, `/walks/${FOREST}`);
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
-    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
+    await expect(page.locator(".walk-coins-badge")).toHaveText("+2");
     const other = await page.context().newPage();
     await skipOnboarding(other);
     await mockCowApi(other);
@@ -358,7 +396,7 @@ test.describe("walks as quests", () => {
     const panel = page.locator(".walk-stop-panel");
     await expect(panel).toBeVisible();
     await expect(panel.locator(".walk-stop-title")).toHaveText("Lopping Hall");
-    await expect(panel).toContainText("Stop 1 of 3");
+    await expect(panel).toContainText("Stop 1 of 5");
     // The walk header (badge, title, kicker) stays at the top of the panel on every stage, the stop included.
     await expect(page.locator("#inspectorTitle")).toBeVisible();
     await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
@@ -450,11 +488,11 @@ test.describe("walks as quests", () => {
       await fits("check in, no location");
       await standAtStop(page, { offsetMetres: 420 });
       await expect(page.locator('[data-walk-zone="away"]')).toBeAttached();
-      await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
-      await fits("out of range");
-      await standAtStop(page);
-      await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
-      await fits("in range");
+    await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
+    await fits("out of range");
+    await standAtStop(page);
+    await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
+    await fits("in range");
     }
   });
   }
@@ -539,7 +577,7 @@ test.describe("walks as quests", () => {
     await page.getByRole("button", { name: "Next: St John's churchyard: Willingale plaque" }).click();
     await expect(page.locator(".walk-stop-title")).toHaveCount(1);
     await expect(page.locator(".walk-stop-title")).toHaveText("St John's churchyard: Willingale plaque");
-    await expect(page.locator(".walk-stop-panel")).toContainText("Stop 2 of 3");
+    await expect(page.locator(".walk-stop-panel")).toContainText("Stop 2 of 5");
     await expect(page.locator(".walk-banner")).toHaveCount(0);
   });
 
@@ -571,18 +609,18 @@ test.describe("walks as quests", () => {
 
   test("a finished walk says Done in the list, shows what it earned, and Start again clears it", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
-    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
+    await expect(page.locator(".walk-coins-badge")).toHaveText("+2");
     await page.getByRole("button", { name: "Start again" }).click();
     // Asked first: nothing is erased until it is confirmed, and "Keep my progress" leaves everything as it was.
     await expect(page.getByRole("button", { name: "Keep my progress" })).toBeFocused();
     expect((await storedProgress(page))[FOREST]).toBeDefined();
     await page.getByRole("button", { name: "Keep my progress" }).click();
-    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
+    await expect(page.locator(".walk-coins-badge")).toHaveText("+2");
     expect((await storedProgress(page))[FOREST]).toBeDefined();
     await page.getByRole("button", { name: "Start again" }).click();
     await page.getByRole("button", { name: "Yes, start again" }).click();
     await expect(page.getByRole("button", { name: "Start the walk" })).toBeVisible();
-    await expect(page.locator(".walk-coins-badge")).toHaveCount(0);
+    await expect(page.locator(".walk-coins-badge")).toHaveText("+2");
     expect((await storedProgress(page))[FOREST]).toBeUndefined();
   });
 

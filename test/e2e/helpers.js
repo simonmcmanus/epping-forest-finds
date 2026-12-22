@@ -191,21 +191,8 @@ async function settleMapIconsAndDraw(page) {
   });
 }
 
-/**
- * Navigate to the app and wait for its first stable interactive map state.
- *
- * Browser pages deliberately keep the loading overlay hidden until boot has started, and then
- * leave it as a non-blocking progress strip while background datasets continue downloading.
- * Waiting for the hidden flag therefore returns before boot has even created state on a cold load.
- * The test harness waits for the app's data milestones instead: this keeps map-first production
- * behaviour intact while preventing a test from racing a late dataset or the first GPS camera fit.
- */
-async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, suppressAdventure = false } = {}) {
-  await denyGeolocationUnlessGranted(page);
-  if (suppressAdventure) {
-    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
-  }
-  await page.goto(path);
+/** Wait until the first screen's data milestones have all landed (every dataset and the location step) and the camera is at rest. */
+async function waitForMapData(page, { timeout = 30_000 } = {}) {
   await page.waitForFunction(
     () => typeof state !== "undefined" && state.dataLoaded === true,
     { timeout }
@@ -225,6 +212,24 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
     { timeout }
   );
   await page.waitForFunction(() => state.viewportAnimationFrame == null, { timeout });
+}
+
+/**
+ * Navigate to the app and wait for its first stable interactive map state.
+ *
+ * Browser pages deliberately keep the loading overlay hidden until boot has started, and then
+ * leave it as a non-blocking progress strip while background datasets continue downloading.
+ * Waiting for the hidden flag therefore returns before boot has even created state on a cold load.
+ * The test harness waits for the app's data milestones instead: this keeps map-first production
+ * behaviour intact while preventing a test from racing a late dataset or the first GPS camera fit.
+ */
+async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, suppressAdventure = false } = {}) {
+  await denyGeolocationUnlessGranted(page);
+  if (suppressAdventure) {
+    await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
+  }
+  await page.goto(path);
+  await waitForMapData(page, { timeout });
   if (/[#&]tree=/.test(path)) {
     await page.waitForFunction(() => state.selected?.type === "tree", { timeout });
   }
@@ -584,6 +589,7 @@ async function installPhoneMotion(page) {
 module.exports = {
   installPhoneMotion,
   useSourcePlaces,
+  waitForMapData,
   waitForNearbyListStable,
   startCameraTrace,
   cameraMoves,
