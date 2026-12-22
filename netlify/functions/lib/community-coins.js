@@ -43,8 +43,9 @@ async function loadIgnoredDevices(store, since) {
   for (const key of await store.list(TOMBSTONE_PREFIX)) {
     const tomb = await readStrict(store, key);
     if (!tomb) continue;
-    if (Number(tomb.at) > since) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
-    else if (Number(tomb.at) < since - TOMBSTONE_TTL_MS) await store.delete(key);
+    const at = Number(tomb.at);
+    if (Number.isFinite(at) && at > since) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
+    else if (!Number.isFinite(at) || at < since - TOMBSTONE_TTL_MS) await store.delete(key); // no usable time counts as expired
   }
   return ignored;
 }

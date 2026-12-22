@@ -226,8 +226,9 @@ async function runValidation(deps) {
   const latest = (await readStrict(store, "validations")) || {};
   await store.put("validations", mergeValidationStates(latest, state));
   // The register copy is saved after the rewards it produced are kept. The copy is the "before" for the next
-  // update, so a crash between the two saves only makes the next run find the same change again and derive the same
-  // rewards, which `has()` drops; the other order would lose them (the copy would already read as the new register).
+  // update, so a crash between the two saves leaves the old copy, so the next run finds the change again; the
+  // validations have already saved, so its signature matches and the reward derivation is skipped, and only the snapshot
+  // is rewritten. The other order would lose the rewards (the copy would already read as the new register).
   if (snapshotToSave) await store.put(REGISTER_SNAPSHOT_KEY, snapshotToSave);
   // A failed register read must leave the previous computed snapshot in place. Rebuilding here
   // would either fail again or publish scores with adventure rewards stripped from them.

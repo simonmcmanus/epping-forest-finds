@@ -386,6 +386,16 @@ test("a device id that reports again after its data was deleted is paid by the n
   assert.equal((await loadScore(store, dev(1))).points, 2);
 });
 
+test("a deletion marker with no usable time is treated as expired and removed", async () => {
+  const { loadIgnoredDevices } = require("../netlify/functions/lib/community-coins.js");
+  const store = memoryStore();
+  await store.put(`deleted-coins/${dev(1)}`, {});
+  await store.put(`deleted-coins/${dev(2)}`, { at: "soon" });
+  const ignored = await loadIgnoredDevices(store, Date.now());
+  assert.equal(ignored.size, 0);
+  assert.deepEqual(await store.list("deleted-coins/"), []);
+});
+
 test("resetting all community data removes the deletion tombstones too", async () => {
   const { resetCommunityData } = require("../netlify/functions/lib/community-reset.js");
   const store = memoryStore();
