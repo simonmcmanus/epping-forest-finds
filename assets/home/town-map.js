@@ -256,8 +256,7 @@
   var sign = find(".inventory-total > img");
   var townCounts = JSON.parse(countsBlock.textContent);
   var intoApp = { text: appLink.textContent, href: appLink.getAttribute("href") };
-  var forest = { sign: sign.getAttribute("src"), 
-    label: label.textContent, unit: totalUnit.textContent };
+  var forest = { sign: sign.getAttribute("src"), label: label.textContent, unit: totalUnit.textContent };
   var quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   var phone = window.matchMedia("(max-width: 759px)");
   // Touch screens and phones: the page must scroll past the map, so gestures need a tap to switch them on.
@@ -542,7 +541,7 @@
     });
     hideTip();
     var atMin = next.k <= limits.kmin * 1.002;
-    zoomButtons.home.setAttribute("aria-disabled", String(atMin && !pinned && mode === "forest"));
+    homeButton.setAttribute("aria-disabled", String(atMin && !pinned && mode === "forest"));
     queueEmit();
   }
 
@@ -582,7 +581,7 @@
     instantNext = false;
     render(info, instant);
     host.classList.toggle("is-zoomed", view.k > limits.kmin * 1.03);
-    zoomButtons.home.setAttribute("aria-disabled", String(view.k <= limits.kmin * 1.002 && !pinned && mode === "forest"));
+    homeButton.setAttribute("aria-disabled", String(view.k <= limits.kmin * 1.002 && !pinned && mode === "forest"));
   }
 
   /* ----- motion ----- */
@@ -658,7 +657,7 @@
     if (on && withTip !== false) showTip(slug); else if (!on) hideTip();
   }
 
-  var zoomButtons = {};
+  var homeButton = null;
   var dragging = false, swallow = false;
 
   // The forest's land sits under the towns, in the same layer so it pans and zooms with them. Purely decorative.
@@ -698,7 +697,7 @@
       };
       area.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(town.slug, true, false); });
       area.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(town.slug, false); });
-      area.addEventListener("click", function (e) { e.stopPropagation(); pick(town.slug); });
+      area.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
     });
     order.forEach(function (town) {
       var item = items[town.slug];
@@ -710,7 +709,7 @@
       item.pill = g;
       g.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(town.slug, true); });
       g.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(town.slug, false); });
-      g.addEventListener("click", function (e) { e.stopPropagation(); pick(town.slug); });
+      g.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
       g.addEventListener("keydown", function (e) {
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); pick(town.slug); }
       });
@@ -762,8 +761,8 @@
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", "Map view");
     var icon = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
-    zoomButtons.home = button("map-ctl-btn", "Show the whole forest", icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"), function () { goHome(); });
-    group.append(zoomButtons.home);
+    homeButton = button("map-ctl-btn", "Show the whole forest", icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"), function () { goHome(); });
+    group.append(homeButton);
     host.appendChild(group);
 
     var explore = document.createElement("button");
@@ -793,7 +792,7 @@
     host.setAttribute("tabindex", "0");
     host.setAttribute("role", "group");
     host.setAttribute("aria-roledescription", "map");
-    host.setAttribute("aria-label", "Map of the forest and its towns. Arrow keys pan, plus and minus zoom, zero shows the whole forest.");
+    host.setAttribute("aria-label", "Map of the forest and its towns. Arrow keys pan, plus and minus zoom, double-click or double-tap zooms in, zero shows the whole forest.");
     host.classList.add("is-enhanced");
     syncGate();
     if (gated.addEventListener) gated.addEventListener("change", syncGate);
@@ -815,7 +814,7 @@
     setActive(active);
   }
 
-  /* ----- gestures: one pointer pans, two pinch, Ctrl/Cmd + wheel zooms ----- */
+  /* ----- gestures: one pointer pans, two pinch, Ctrl/Cmd + wheel zooms, a double-click or double-tap zooms in one step ----- */
 
   function gestures() {
     var pointers = new Map(), g = null;
@@ -896,6 +895,16 @@
       var p = local(e);
       zoomAt(p[0], p[1], Math.exp(-dy * 0.01), Math.abs(dy) >= 50 ? 160 : 0);
     }, { passive: false });
+    // The single-pointer way to zoom in (no pinch or wheel needed): one step about the pointer. The recentre button zooms out.
+    // A phone's map ignores it until Explore is on, so a double-tap on the page never zooms the map by surprise.
+    host.addEventListener("dblclick", function (e) {
+      if (e.target.closest && e.target.closest(".map-ctl, .map-explore, .map-pill")) return;
+      if (touchFirst.matches && !active) return;
+      e.preventDefault();
+      var p = local(e);
+      pinned = "";
+      zoomAt(p[0], p[1], 1.5, 280);
+    });
     host.addEventListener("keydown", function (e) {
       if (e.target !== host && !(e.target.closest && e.target.closest(".map-pill"))) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;

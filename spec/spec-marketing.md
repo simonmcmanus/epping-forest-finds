@@ -482,10 +482,12 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   whose `aria-label` names the state ("Places across the forest", "Places in view on the map", "<Town>: places on the
   map"); the towns in view are announced in the polite live region, not shown.
 - **Type and steadiness.** The panel uses the app's type: its system sans stack for text and figures, Roboto Slab for
-  the headline, chip counts and pills, and the app's font smoothing. The stage is a flat colour (no dotted grid). Every
-  figure is `tabular-nums` with a reserved width (`ch`) and `nowrap`, and the highlight chips put the icon to the
-  left of the count and name (two columns from 760px, a scrolling pill row on phones), so tweening or changing counts
-  never moves a row, wraps a line or resizes the panel.
+  the headline, chip counts and town pills (`--heading-font`), and the app's font smoothing. The stage is a flat colour
+  (no dotted grid). Every figure is `tabular-nums` (set once on the panel) with a reserved width (`ch`) and `nowrap`,
+  and the highlight chips put the icon to the left of the count and name (two columns from 760px, a scrolling pill row
+  on phones), so tweening or changing counts never moves a row, wraps a line or resizes the panel. Only the figures
+  are held to one line: labels, chip names and the call to action wrap instead of being clipped, so 200% text and a
+  320px screen lose nothing (the phone chip row scrolls sideways instead). The phone headline is 2rem.
 - **The breakdown shows everything.** Every group (Nature, Food, Transport, History, Locations, Stories) with its icon,
   total and a disclosure listing every sub-category with its icon and count, plus the always-shown facilities row. On a
   wide screen the first group starts open; on a phone "All categories" (its name never changes; `aria-expanded` carries open or shut)
@@ -506,14 +508,20 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   and a focus ring; group rows and chips stay 44px targets, sub-category rows 32px. The chip row is a list of links, so on a
   phone it scrolls sideways with no tabindex of its own: the keyboard reaches each chip through its link.
   Under the panel is one call to action that follows the view: "Open the full app" (`/nearby`) for the whole forest or
-  part of it, "Open <Town> in the app" (`/places/<town>/`) when a town is shown; one line, so the label never shifts the
-  layout. Walks and Community are not linked.
+  part of it, "Open <Town> in the app" (`/places/<town>/`) when a town is shown. It is one button at least 48px tall whose
+  label wraps rather than clips, centred, and never causes sideways page scroll at 320px. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
   it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> in the app"
   button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
 - **Controls.** One "Show the whole forest" button (44px, named; disabled at the whole forest, which cannot be lost);
   there are no zoom buttons. Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
+  The single-pointer way to zoom in (WCAG 2.5.1, 2.5.7) is a double-click or double-tap on the map: one 1.5x step about
+  the pointer, announced in the map's `aria-label`; the "Show the whole forest" button is the way back out. On a phone
+  the double-tap works only once "Explore the map" is on (so the page never zooms by surprise), and a double-click on a
+  town's pill or outline does not choose it.
+  The chosen town's outline is the dark gold ink (at least 3:1 against the stage, WCAG 1.4.11) and its fill about 22%
+  gold (16% on the dark stage), clearly stronger than the hover wash (10%/8%) and always see-through.
   Drag pans. On a wide screen a plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
 - **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
   stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves

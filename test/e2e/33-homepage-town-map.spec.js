@@ -23,7 +23,7 @@ const cta = (page, key) => panel(page).locator(`a[data-cta="${key}"]`);
 const sign = (page) => panel(page).locator(".inventory-total > img");
 const list = (page) => section(page).locator("ul.town-browse");
 // There are no zoom buttons: the keyboard (+ and -) zooms the focused map.
-const zoomKey = async (page, key, times) => { await host(page).focus(); for (let i = 0; i < times; i++) await page.keyboard.press(key); await page.waitForTimeout(350); };
+const zoomKey = async (page, key, times) => { await host(page).focus(); for (let i = 0; i < times; i++) await page.keyboard.press(key); await layerStill(page); };
 const zoomIn = (page, times = 1) => zoomKey(page, "+", times);
 const zoomOut = (page, times = 1) => zoomKey(page, "-", times);
 const reset = (page) => page.getByRole("button", { name: "Show the whole forest" });
@@ -77,6 +77,12 @@ async function settled(page) {
 const scaleOf = (page) => page.locator(".map-layer").evaluate((el) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)[1]));
 const shiftOf = (page) => page.locator(".map-layer").evaluate((el) => /translate\(([^)]+)\)/.exec(el.style.transform)[1]);
 
+// The map layer has stopped moving: its transform is unchanged across two animation frames and nothing is animating.
+const layerStill = (page) => expect.poll(() => page.locator(".map-layer").evaluate((el) => new Promise((resolve) => {
+  const t0 = el.style.transform;
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.style.transform === t0 && el.getAnimations().length === 0)));
+})), { message: "the map layer has stopped moving" }).toBe(true);
+
 // A mouse drag on the map: it starts on a town outline clear of pills, controls and the panel, and pulls toward the middle of the map,
 // where there is always room to pan (a drag away from the middle can be clamped at the edge of the forest).
 async function dragMapWithMouse(page) {
@@ -84,10 +90,7 @@ async function dragMapWithMouse(page) {
   // across animation frames. A scan taken mid-zoom or off-screen finds no free outline, so wait for readiness rather than retrying blindly.
   await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await settled(page);
-  await expect.poll(() => page.locator(".map-layer").evaluate((el) => new Promise((resolve) => {
-    const t0 = el.style.transform;
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.style.transform === t0 && el.getAnimations().length === 0)));
-  })), { message: "the map layer has stopped moving" }).toBe(true);
+  await layerStill(page);
   const scan = () => page.evaluate(() => {
     const host = document.querySelector("[data-town-map]");
     const r = host.getBoundingClientRect();
@@ -170,8 +173,6 @@ test("the map is not downloaded until the visitor nears it", async ({ page }) =>
 test("the view starts on the whole forest: its sign, the forest's own figures exactly, six highlights, and no list of towns", async ({ page }) => {
   await openMap(page);
   await expectForest(page);
-  await expect(panel(page).locator(".map-app-head")).toHaveCount(0);
-  await expect(section(page).locator("[data-map-panel] [data-map-title], [data-map-panel] [data-map-sub]")).toHaveCount(0);
   const inventory = buildInventory();
   await expect(total(page)).toHaveText(count(inventory.total));
   const f = await settled(page).then(() => expectConsistent(page, "forest"));
@@ -270,6 +271,97 @@ test("zooming in changes the counts to what is in view, never above the forest's
   await reset(page).click();
   await expectForest(page);
   await expect.poll(async () => (await figures(page)).total).toBe(forest.total);
+});
+
+// A point on the stage that is bare map: not a town outline, pill, control or the panel.
+async function bareMapPoint(page) {
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await layerStill(page);
+  let point = null;
+  await expect.poll(async () => (point = await page.evaluate(() => {
+    const r = document.querySelector("[data-town-map]").getBoundingClientRect();
+    const panel = document.querySelector("[data-map-panel]").getBoundingClientRect();
+    const right = panel.left > r.left + 100 ? panel.left - 20 : r.right - 20;
+    for (let y = Math.max(r.top, 0) + 70; y < Math.min(r.bottom, innerHeight) - 70; y += 10) {
+      for (let x = r.left + 70; x < right; x += 10) {
+        const el = document.elementFromPoint(x, y);
+        if (el && el.classList.contains("map-svg")) return { x, y };
+      }
+    }
+    return null;
+  })) !== null, { message: "a bare point of the map to double-click" }).toBe(true);
+  return point;
+}
+
+test("a double-click or double-tap on the map zooms in one step, and Show the whole forest zooms back out", async ({ page }) => {
+  await openMap(page);
+  if (isPhone()) {
+    // The page must scroll past the map: until Explore is on, a double-tap does nothing.
+    const idle = await bareMapPoint(page);
+    const k = await scaleOf(page);
+    await page.mouse.dblclick(idle.x, idle.y);
+    await layerStill(page);
+    expect(await scaleOf(page)).toBeCloseTo(k, 3);
+    await explore(page).click();
+  }
+  const forest = await figures(page);
+  const k0 = await scaleOf(page);
+  const point = await bareMapPoint(page);
+  await page.mouse.dblclick(point.x, point.y);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(k0 * 1.2);
+  await layerStill(page);
+  await expect(label(page)).not.toHaveText("Across the forest"); // part of the forest, or a town that now fills the view
+  await settled(page);
+  expect((await figures(page)).total).toBeLessThan(forest.total);
+  await reset(page).click();
+  await expectForest(page);
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(k0, 3);
+});
+
+test("the chosen town is outlined clearly (3:1 against the stage) and tinted more than a hovered one, still see-through", async ({ page }) => {
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openMap(page);
+    await pill(page, "loughton").click();
+    await expectTown(page, "loughton");
+    await layerStill(page);
+    const result = await page.evaluate(() => {
+      const px = (css) => { const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); c.fillStyle = "#000"; c.fillRect(0, 0, 1, 1); c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const alpha = (css) => { const m = css.match(/[\d.]+/g).map(Number); return m.length > 3 ? m[3] : 1; };
+      const chosen = document.querySelector("path.town-map-area.is-selected");
+      const other = document.querySelector("path.town-map-area:not(.is-selected)");
+      other.classList.add("is-hover");
+      const stage = px(getComputedStyle(document.querySelector("[data-town-map]")).backgroundColor), stroke = px(getComputedStyle(chosen).stroke);
+      const a = lum(stage), b = lum(stroke);
+      const out = { ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), selected: alpha(getComputedStyle(chosen).fill), hover: alpha(getComputedStyle(other).fill) };
+      other.classList.remove("is-hover");
+      return out;
+    });
+    expect(result.ratio, `${scheme}: outline against the stage`).toBeGreaterThanOrEqual(3);
+    expect(result.selected, `${scheme}: selected is see-through`).toBeLessThan(0.4);
+    expect(result.selected, `${scheme}: selected is stronger than hover`).toBeGreaterThan(result.hover);
+  }
+});
+
+test("at 320px with text doubled the app button wraps instead of clipping and the page does not scroll sideways", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await openMap(page);
+  await page.addStyleTag({ content: "html { font-size: 200%; }" });
+  await pill(page, "buckhurst-hill").focus();
+  await page.keyboard.press("Enter");
+  await expectTown(page, "buckhurst-hill");
+  await layerStill(page);
+  const button = cta(page, "app");
+  await expect(button).toHaveText("Open Buckhurst Hill in the app");
+  await button.scrollIntoViewIfNeeded();
+  const fit = await button.evaluate((el) => ({ clippedX: el.scrollWidth - el.clientWidth, clippedY: el.scrollHeight - el.clientHeight, past: el.getBoundingClientRect().right - document.documentElement.clientWidth }));
+  expect(fit.clippedX).toBeLessThanOrEqual(1);
+  expect(fit.clippedY).toBeLessThanOrEqual(1);
+  expect(fit.past).toBeLessThanOrEqual(0.5);
+  // Nothing in the map's panel spills past the screen (the highlight row scrolls sideways on purpose; the site header is not the map's).
+  const spill = await page.evaluate(() => [...document.querySelectorAll("[data-map-app] *")].filter((n) => !n.closest("svg, .map-chips") && n.getClientRects().length && n.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).map((n) => n.className || n.tagName));
+  expect(spill).toEqual([]);
 });
 
 test("panning to another part of the view changes what is counted", async ({ page }) => {

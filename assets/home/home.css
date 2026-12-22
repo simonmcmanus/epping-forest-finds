@@ -102,8 +102,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .counts-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
 /* "What's on the map": the breakdown that lives inside the map panel (see the block further down). */
 .inventory-total { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; }
-.inventory-total strong { min-width: 6ch; font-family: var(--heading-font); font-size: 2.6rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1.05; white-space: nowrap; }
-.inventory-total span { font-size: .94rem; font-weight: 700; white-space: nowrap; }
+.inventory-total strong { min-width: 6ch; font-family: var(--heading-font); font-size: 2.6rem; font-weight: 700; letter-spacing: 0; line-height: 1.05; white-space: nowrap; }
+.inventory-total span { min-width: 0; font-size: .94rem; font-weight: 700; }
 .inventory-total img { align-self: center; width: 44px; height: 44px; object-fit: contain; }
 .inventory-groups { display: grid; }
 .inventory-group { position: relative; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
@@ -116,7 +116,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-group h3 > a:focus-visible, .inventory-group dt a:focus-visible, .inventory-always a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-control); }
 .inventory-group dt img { flex: 0 0 32px; width: 32px; height: 23px; object-fit: contain; }
 .inventory-always img { width: 32px; height: 32px; object-fit: contain; }
-.inventory-group h3 > a > strong, .inventory-group dd, .inventory-always > strong { min-width: 6ch; font-family: inherit; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.inventory-group h3 > a > strong, .inventory-group dd, .inventory-always > strong { min-width: 6ch; font-family: inherit; font-weight: 700; text-align: right; white-space: nowrap; }
 .inventory-group h3 > a > span, .inventory-group dt a, .inventory-always a > span > strong { min-width: 0; }
 .inventory-group h3 > a > span { white-space: nowrap; }
 .inventory-group dd { font-weight: 600; }
@@ -421,25 +421,24 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-app p { margin: 0; }
 /* The app's own type: its system sans for body text and figures, Roboto Slab for headings, and the same smoothing. */
 .map-app { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-synthesis: none; }
-.map-app strong, .map-app dd { font-variant-numeric: tabular-nums; }
 .map-app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .map-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
 .map-count { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper); }
-.map-count-label { overflow: hidden; min-height: 1.2em; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.2; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-.map-panel[data-state="town"] .map-count { padding-right: calc(44px + var(--space-3)); }
+.map-count-label { min-height: 1.2em; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.2; text-transform: uppercase; }
+.map-panel[data-state="town"] .map-count { padding-right: calc(var(--tap-target) + var(--space-3)); }
 .map-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .map-chip { display: flex; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; }
-/* Icon to the left of its text: the count over the name, both on one line each, so a changing count never re-wraps. */
+/* Icon to the left of the count and name. The count never wraps (reserved width); the name may wrap, so a larger text size is never clipped. */
 .map-chip a { display: grid; flex: 1; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-3); align-items: center; min-width: 0; min-height: 3.25rem; padding: var(--space-2) var(--space-3); border-radius: inherit; color: inherit; text-decoration: none; }
 .map-chip a > img { grid-row: 1 / span 2; }
 .map-chip:hover { border-color: var(--tree); }
 .map-chip a:focus-visible { outline: 3px solid var(--tree); outline-offset: 2px; }
 .map-chip a:hover span { color: var(--tree-deep); }
 .map-chip img { width: 28px; height: 28px; object-fit: contain; }
-.map-chip strong { min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.map-chip span { overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.map-app-links { display: grid; gap: 0; min-height: 48px; }
-.map-app-links .cta-btn { display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 48px; text-overflow: ellipsis; white-space: nowrap; padding-top: 0; padding-bottom: 0; background: var(--btn-bg); color: var(--btn-ink); }
+.map-chip strong { min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.map-chip span { overflow-wrap: anywhere; color: var(--muted); font-size: .75rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.map-app-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 48px; }
+.map-app-links .cta-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: var(--space-2) var(--space-4); text-align: center; overflow-wrap: anywhere; background: var(--btn-bg); color: var(--btn-ink); }
 .map-app-links .cta-btn:hover { background: var(--btn-hover); }
 .map-more, .map-panel-close { cursor: pointer; font: inherit; }
 .map-more { display: none; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .9rem; font-weight: 700; }
@@ -463,8 +462,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-layer { transform-origin: 0 0; will-change: transform; }
 .map-forest { fill: var(--forest); stroke: color-mix(in srgb, var(--tree) 45%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; fill-rule: evenodd; pointer-events: none; }
 .town-map-area { fill: color-mix(in srgb, var(--land) 55%, transparent); stroke: var(--gold-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
-.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 14%, transparent); }
-.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 16%, transparent); stroke: var(--gold); stroke-width: 2.5px; }
+/* Hover is a light wash; the chosen town is clearly stronger yet still see-through, and its outline is the dark gold ink (about 5:1 on the light stage), not the pale gold fill colour. */
+.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 10%, transparent); }
+.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 22%, transparent); stroke: var(--gold-ink); stroke-width: 2.5px; }
 .map-svg.is-filtered .town-map-area:not(.is-selected) { opacity: .5; }
 .map-pill { transform-origin: 0 0; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--motion-base) var(--ease-out); }
 .map-svg.is-filtered .map-pill:not(.is-selected) { opacity: 0; pointer-events: none; }
@@ -479,7 +479,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-tip { opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
 .map-tip.is-on { opacity: 1; }
 .map-tip-bg { fill: var(--ink); }
-.map-tip-text { fill: var(--paper); font: 700 12px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; dominant-baseline: central; font-variant-numeric: tabular-nums; }
+.map-tip-text { fill: var(--paper); font: 700 12px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; dominant-baseline: central; }
 .map-ctl { position: absolute; z-index: 1; top: var(--space-3); left: var(--space-3); display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--glass); box-shadow: var(--shadow); cursor: default; }
 .map-ctl-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
 .map-ctl-btn:hover { background: color-mix(in srgb, var(--gold) 35%, transparent); }
@@ -501,9 +501,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* Phones: the map is a fixed-height block the page scrolls past, with the summary as a sheet under it. */
 @media (max-width: 759px) {
   .is-enhanced .map-panel { position: relative; gap: var(--space-3); padding: var(--space-4); background: var(--surface); }
-  .is-enhanced .map-count { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+  .is-enhanced .map-count { grid-template-columns: minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-3); padding-right: calc(var(--tap-target) + var(--space-3)); } /* room for the town's close button in every state, so the card never changes height */
   .is-enhanced .map-count-label { grid-column: 1 / -1; font-size: .7rem; }
-  .is-enhanced .inventory-total strong { font-size: 1.7rem; }
+  .is-enhanced .inventory-total strong { font-size: 2rem; }
   .is-enhanced .inventory-total img { width: 28px; height: 28px; }
   .is-enhanced .map-chips { display: flex; overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); scrollbar-width: none; scroll-snap-type: x proximity; }
   .is-enhanced .map-chips::-webkit-scrollbar { display: none; }
@@ -511,6 +511,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .map-chip a { display: flex; flex-direction: row; justify-content: flex-start; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); }
   .is-enhanced .map-chip img { width: 24px; height: 24px; }
   .is-enhanced .map-chip strong { min-width: 0; }
+  /* The row scrolls sideways, so a chip keeps its name on one line and is reached by scrolling. */
   .is-enhanced .map-chip span { white-space: nowrap; font-size: .76rem; }
   .is-enhanced .map-more { display: inline-flex; }
   .is-enhanced .map-panel:not(.is-open) .map-inventory { display: none; }
@@ -590,8 +591,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   :root.home #cookieConsentBanner:focus-visible { outline-color: var(--tree); }
 }
 
-/* The map follows the homepage scheme through the same tokens. Only the bright gold fills are eased on the dark stage. */
+/* The map follows the homepage scheme through the same tokens. Only the bright gold fills are eased on the dark stage (selected still stronger than hover). */
 @media screen and (prefers-color-scheme: dark) {
-  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 12%, transparent); }
-  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 14%, transparent); }
+  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 8%, transparent); }
+  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 16%, transparent); }
 }
