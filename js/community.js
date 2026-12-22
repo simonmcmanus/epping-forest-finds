@@ -3462,7 +3462,9 @@ if (typeof window !== "undefined" && window.addEventListener) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
       local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       // The server's time for the report: compared with the snapshot's (also server) time instead of the phone's.
-      if (detail.response && Number(detail.response.ts) > 0) local[key].serverTs = Number(detail.response.ts);
+      // `storedAt` is taken after the report was stored; an older server (or a repeat) only gives `ts`.
+      const serverStamp = detail.response && (Number(detail.response.storedAt) > 0 ? Number(detail.response.storedAt) : Number(detail.response.ts));
+      if (serverStamp > 0) local[key].serverTs = serverStamp;
       delete local[key].failed;
       delete local[key].retry;
       communityWriteLocal(local);

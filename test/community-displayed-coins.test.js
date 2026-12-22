@@ -84,10 +84,43 @@ test("the server answers a report with its own time, and a retry gets the same t
   const first = JSON.parse((await send()).body);
   assert.equal(first.ok, true);
   assert.ok(first.ts >= before && first.ts <= Date.now(), "the accepted report carries the server's time");
-  await new Promise((resolve) => setTimeout(resolve, 5));
-  const again = JSON.parse((await send()).body);
+  // The clock moves on before the retry, so a fresh time would differ from the stored one.
+  const realNow = Date.now;
+  Date.now = () => first.ts + 60e3;
+  let again;
+  try { again = JSON.parse((await send()).body); } finally { Date.now = realNow; }
   assert.equal(again.duplicate, true);
   assert.equal(again.ts, first.ts, "a repeat answers with the stored report's time, not a new one");
+  assert.equal(again.storedAt, undefined, "a repeat never invents a new stored time");
+});
+
+test("a report that lands while a snapshot is rebuilding is never counted as already in that snapshot", async () => {
+  const realStore = memoryStore();
+  let rebuiltAt = 0;
+  // The rebuild runs after the request was stamped and before its report is stored.
+  const racing = { ...realStore, get: realStore.get, put: realStore.put, list: realStore.list, delete: realStore.delete, putIfNew: async (key, value) => {
+    if (key.startsWith("reports/") && !rebuiltAt) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const spin = Date.now() + 3;
+      while (Date.now() < spin);
+      await computed.rebuildComputed(realStore, { fetchJson });
+      rebuiltAt = (await realStore.get("computed")).generatedAt;
+      const stall = Date.now() + 3;
+      while (Date.now() < stall);
+    }
+    return realStore.putIfNew(key, value);
+  } };
+  reportApi.setStore(racing);
+  const body = JSON.stringify({ id: "race-report-0001", deviceId: dev(2), kind: "tree", status: "VERIFIED", target: "tree:1", targetLat: HERE.lat, targetLon: HERE.lon, lat: HERE.lat, lon: HERE.lon, accuracy: 5 });
+  const answer = JSON.parse((await reportApi.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "9.9.9.8" }, body })).body);
+  assert.ok(rebuiltAt > 0, "the rebuild ran during the request");
+  assert.ok(answer.ts <= rebuiltAt, "the stored report time predates the rebuild (the stamp was taken first)");
+  assert.ok(answer.storedAt > rebuiltAt, "the time given to the app is after the report was stored");
+  const { context, storage, fire } = loadCommunity();
+  storage.set("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "race-report-0001", status: "VERIFIED", ts: Date.now() } }));
+  fire("outbox:sent", { item: { id: "race-report-0001", url: "/api/community/report" }, ok: true, response: answer });
+  const local = JSON.parse(storage.get("ff-community-local-v1"));
+  assert.equal(context.communityDisplayScore({ points: 0, verified: 0, generatedAt: rebuiltAt }, local, new Set()).points, 1, "the coin still counts as pending");
 });
 
 for (const skewHours of [2, -2]) {

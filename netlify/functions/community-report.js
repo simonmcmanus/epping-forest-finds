@@ -143,6 +143,8 @@ exports.handler = async (event) => {
   }
   for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
   await ensureMine(store, report, report.deviceId);
-  // The server's own time for the report, so the app can tell whether a snapshot includes it without trusting the phone's clock.
-  return respond(200, { ok: true, ts: report.ts });
+  // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
+  // without trusting the phone's clock. `ts` (taken at the start of the request) stays the report's time for the
+  // rules; a rebuild that ran in between would otherwise make a not-yet-stored report look already counted.
+  return respond(200, { ok: true, ts: report.ts, storedAt: Date.now() });
 };

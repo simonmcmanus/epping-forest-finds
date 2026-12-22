@@ -26,7 +26,7 @@ From the Community store: the reports, the per-device index, the device's link a
 
 The deleted device id is kept for up to a day as a marker only, so a running rebuild cannot pay it again; it holds no other data.
 
-If an issue edit fails, the request is not finished. The requesting device's and the retained devices' `devicelink` and `accountdevices` markers and the account's `accountalias` records are kept until a retry succeeds, so the request can be sent again. The endpoint still returns HTTP 200 when `complete` is false, so read the body.
+If an issue edit fails, the request is not finished. The requesting device's and the retained devices' `devicelink` and `accountdevices` markers and the account's `accountalias` and `accountmerged` records are kept until a retry succeeds, so the request can be sent again. The endpoint still returns HTTP 200 when `complete` is false, so read the body.
 
 ## 4. What you have to do by hand
 - **`complete` is false:** send the same request again with the same recovery code after fixing the cause (for example the `GITHUB_TOKEN`). Until then the listed `retained` devices stay linked and merged logins still resolve. Do not send the section 5 "done" reply until `complete` is true. If an issue edit keeps failing (for example the issue was deleted on GitHub), close or handle it by hand and then resend.
