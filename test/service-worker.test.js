@@ -76,7 +76,8 @@ const until = async (condition) => {
 
 function loadServiceWorker({ dev = false, network, update = false, waiting = false, installing = false, fastTimers = false, failPuts = [] } = {}) {
   const handlers = {};
-  const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: {} } : {}), ...(installing ? { installing: {} } : {}) };
+  const waitingMessages = [];
+  const registration = { ...(update ? { active: {} } : {}), ...(waiting ? { waiting: { postMessage: (message) => waitingMessages.push(message) } } : {}), ...(installing ? { installing: {} } : {}) };
   const cacheStorage = makeCacheStorage(failPuts);
   const requested = [];
   const posted = [];
@@ -147,7 +148,7 @@ function loadServiceWorker({ dev = false, network, update = false, waiting = fal
 
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-  return { registration, setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
+  return { registration, waitingMessages, setMatchAll: (fn) => { matchAllImpl = fn; }, cacheStorage, requested, posted, constant, dispatchLifecycle, request, message, settle, skipWaiting: () => skipWaitingCalls };
 }
 
 const body = async (response) => response.text();
@@ -360,13 +361,16 @@ test.describe("serving requests", () => {
     await sw.dispatchLifecycle("activate");
     online = false;
 
-    const html = fs.readFileSync(path.join(root, "app.html"), "utf8");
+    // The build stamps the release into every URL (scripts/release-version.js); the page asks for them that way.
+    const { readReleaseVersion, stampAssetUrls } = require("../scripts/release-version.js");
+    const html = stampAssetUrls(fs.readFileSync(path.join(root, "app.html"), "utf8"), readReleaseVersion(root));
     const refs = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+    assert.ok(refs.every((ref) => ref.includes("?v=")));
     assert.ok(refs.some((ref) => ref.startsWith("js/")) && refs.some((ref) => ref.startsWith("css/")));
     for (const ref of refs) {
       const { handled, response } = await sw.request(`/${ref}`);
       assert.ok(handled, `${ref} should be answered by the worker`);
-      assert.equal(await body(response), `installed ${ORIGIN}/${ref.split("?")[0]}`, `${ref} should come from the installed shell`);
+      assert.equal(await body(response), `installed ${ORIGIN}/${ref}`, `${ref} should come from the installed shell`);
     }
   });
 
@@ -376,6 +380,76 @@ test.describe("serving requests", () => {
     await waiting.put("./js/added-next-release.js", new Response("waiting release js"));
     const { response } = await sw.request("/js/added-next-release.js");
     assert.equal(await body(response), "network js");
+  });
+
+  test("an older release's cache cannot answer for a newer page's script", async () => {
+    let installed = true;
+    const sw = loadServiceWorker({ network: (url) => new Response(`${installed ? "installed" : "network"} ${url}`) });
+    const version = vm.runInNewContext(`${fs.readFileSync(path.join(root, "js/app-cache-version.js"), "utf8")}\nAPP_CACHE_VERSION`, {}).replace(/^dev-/, "");
+    // This release's cache holds its own app.js, keyed the way its pages ask for it.
+    await sw.dispatchLifecycle("install");
+    installed = false;
+    const own = await sw.request(`/js/app.js?v=${version}`);
+    assert.equal(await body(own.response), `installed ${ORIGIN}/js/app.js?v=${version}`, "this release's page gets this release's cached script");
+    // A page from a newer release asks for its own URL: nothing cached answers, so the network does.
+    const newer = await sw.request("/js/app.js?v=v999999");
+    assert.equal(await body(newer.response), `network ${ORIGIN}/js/app.js?v=v999999`);
+    // A page that names no release (an old release's page) is not handed this release's script either.
+    const plain = await sw.request("/js/app.js");
+    assert.equal(await body(plain.response), `network ${ORIGIN}/js/app.js`);
+  });
+
+  test("the shell is installed under the release's own script and stylesheet URLs", async () => {
+    const sw = loadServiceWorker();
+    await sw.dispatchLifecycle("install");
+    const version = vm.runInNewContext(`${fs.readFileSync(path.join(root, "js/app-cache-version.js"), "utf8")}\nAPP_CACHE_VERSION`, {}).replace(/^dev-/, "");
+    const held = [...(await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).entries.keys()];
+    assert.ok(held.includes(`${ORIGIN}/js/app.js?v=${version}`));
+    assert.ok(held.includes(`${ORIGIN}/css/base.css?v=${version}`));
+    assert.ok(!held.includes(`${ORIGIN}/js/app.js`), "no script is cached under a URL that names no release");
+    assert.ok(held.includes(`${ORIGIN}/app.html`));
+  });
+
+  test("a navigation applies a waiting update and opens the new page from the network", async () => {
+    const sw = loadServiceWorker({ waiting: true, network: () => new Response('<script src="js/app-cache-version.js?v=v999999"></script> new page', { headers: { "content-type": "text/html" } }) });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.match(await body(response), /new page/);
+    await sw.settle();
+    assert.deepEqual(JSON.parse(JSON.stringify(sw.waitingMessages)), [{ type: "SKIP_WAITING" }], "the waiting release is told to take over");
+  });
+
+  test("a waiting update is not applied when the network answers only after the cached shell was shown", async () => {
+    const sw = loadServiceWorker({
+      waiting: true,
+      fastTimers: true,
+      network: () => new Promise((resolve) => setTimeout(() => resolve(new Response('<script src="js/app-cache-version.js?v=v999999"></script>', { headers: { "content-type": "text/html" } })), 200)),
+    });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.equal(await body(response), "old cached shell");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(sw.waitingMessages, [], "the page on screen is the old release, so its worker stays");
+  });
+
+  test("a waiting update is not applied for a page that is not the app (a captive portal's 200)", async () => {
+    const sw = loadServiceWorker({ waiting: true, network: () => new Response("<html>sign in to wifi</html>", { headers: { "content-type": "text/html" } }) });
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.match(await body(response), /sign in to wifi/);
+    await sw.settle();
+    assert.deepEqual(sw.waitingMessages, []);
+  });
+
+  test("a navigation does not apply a waiting update when the network gives no app page", async () => {
+    const sw = loadServiceWorker({ waiting: true, network: () => { throw new TypeError("offline"); } });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.equal(await body(response), "old cached shell", "offline, the release in use keeps its complete shell");
+    await sw.settle();
+    assert.deepEqual(sw.waitingMessages, []);
   });
 
   test("with no cache yet, the first visit comes from the network", async () => {
@@ -1175,19 +1249,19 @@ function loadServiceWorkerContext() {
 const appHtml = () => fs.readFileSync(path.join(root, "app.html"), "utf8");
 
 test("the app shell includes css/tracking.css so the consent modal is positioned offline", () => {
-  const shell = loadServiceWorker().constant("APP_SHELL");
+  const shell = loadServiceWorker().constant("APP_SHELL").map((url) => url.split("?")[0]);
   assert.ok(shell.includes("./css/tracking.css"), "without it the consent modal has no positioning styles offline, and the location gate button looks unresponsive");
 });
 
 test("the app shell includes every stylesheet app.html links, so the page is not unstyled offline", () => {
-  const shell = loadServiceWorker().constant("APP_SHELL");
+  const shell = loadServiceWorker().constant("APP_SHELL").map((url) => url.split("?")[0]);
   const cssRefs = [...appHtml().matchAll(/href="(css\/[^"]+\.css)"/g)].map((m) => `./${m[1]}`);
   assert.ok(cssRefs.length > 0, "app.html should reference CSS files");
   assert.deepEqual(cssRefs.filter((file) => !shell.includes(file)), [], "every app.html stylesheet must be in the shell");
 });
 
 test("the app shell includes every script app.html loads, so the app still boots offline", () => {
-  const shell = loadServiceWorker().constant("APP_SHELL");
+  const shell = loadServiceWorker().constant("APP_SHELL").map((url) => url.split("?")[0]);
   const jsRefs = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)(?:\?[^"]*)?"/g)].map((m) => `./${m[1]}`);
   assert.ok(jsRefs.length > 0, "app.html should reference JS files");
   assert.deepEqual(jsRefs.filter((file) => !shell.includes(file)), [], "every app.html script must be in the shell");
@@ -1275,7 +1349,7 @@ test("the species guide photos lead the list of data files to fetch, ahead of th
 });
 
 test("the species identification guide is bundled in the app shell and loads before the inspector that draws it", () => {
-  const shell = loadServiceWorker().constant("APP_SHELL");
+  const shell = loadServiceWorker().constant("APP_SHELL").map((url) => url.split("?")[0]);
   assert.ok(shell.includes("./js/tree-guide.js"), "the guide is data in a script, so offline it must come from the shell");
   const scripts = [...appHtml().matchAll(/src="(js\/[^"?]+\.js)/g)].map((m) => m[1]);
   assert.ok(scripts.includes("js/tree-guide.js"), "app.html loads the guide");

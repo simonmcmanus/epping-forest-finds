@@ -6,7 +6,7 @@
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
-// device, the reward records (`validations`), and the device's entry in its score shard. The snapshot is then
+// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild already under way from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
@@ -17,6 +17,8 @@ const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
 const { isDeviceId } = require("./device-id");
 const { dailyKeyHash } = require("./report-rate-limit");
+const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
+const { updateKey } = require("./community-store");
 
 const READ_CONCURRENCY = 25;
 
@@ -33,7 +35,7 @@ const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.g
 // report is kept and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
   if (!isDeviceId(deviceId)) throw new Error("a device id is required");
-  const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
+  const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, coins: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
 
   // 1. Which devices: the one asked about, and (if asked) every device on its account.
   const devices = new Set([deviceId]);
@@ -90,6 +92,19 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     const kept = validations.items.filter((item) => !devices.has(item.deviceId));
     summary.rewards = validations.items.length - kept.length;
     if (summary.rewards) await store.put("validations", { ...validations, items: kept });
+  }
+
+  // The paid-coin ledger keeps what each device earned; its entries go too, or the recount would keep their points.
+  // A tombstone first, so a rebuild that began before this deletion cannot pay these devices again; then the entries
+  // go with the store's compare-and-set, so a rebuild writing at the same moment cannot bring them back.
+  await writeTombstones(store, devices);
+  if (await strict(store, PAID_COINS_KEY)) {
+    await updateKey(store, PAID_COINS_KEY, (stored) => {
+      const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
+      const keptCoins = entries.filter((entry) => !(entry && devices.has(entry.d)));
+      summary.coins = entries.length - keptCoins.length;
+      return { ...(stored || {}), entries: keptCoins };
+    });
   }
 
   // 6. The device's entry in its score shard, which a rebuild would not rewrite if nothing else lives there.

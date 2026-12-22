@@ -88,7 +88,9 @@ test.describe("walk checkpoint coin and automatic tick", () => {
     const marker = page.locator(".walk-checkpoint-panel .walk-stop-badge");
     await expect(marker).toHaveClass(/is-just-reached/);
     await expect(marker.locator(".walk-stop-check")).toBeVisible();
-    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toBeVisible();
+    // Reaching the checkpoint pays nothing: the coin stays available until the tree is verified.
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward")).toContainText("+1");
+    await expect(page.getByRole("img", { name: "Coin earned" })).toHaveCount(0);
     await expect(marker).not.toHaveClass(/is-just-reached/, { timeout: 5000 }); // the celebration ends
     await fixAt(page, 3);
     await expect(marker, "the same checkpoint does not celebrate again").not.toHaveClass(/is-just-reached/);
@@ -116,7 +118,7 @@ test.describe("walk checkpoint coin and automatic tick", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTree(page, context);
     await fixAt(page, 4);
-    await expect(page.locator(".walk-checkpoint-panel").getByRole("img", { name: "Coin earned" })).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-checkpoint-just-reached.png");
   });
