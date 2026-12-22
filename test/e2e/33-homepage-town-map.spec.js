@@ -153,7 +153,7 @@ test("the view starts on the whole forest: its sign, the forest's own figures ex
 });
 
 test("the breakdown shows every group and category with icons, linking to the app's pages, and the first group starts open on a wide screen", async ({ page }) => {
-  test.skip(isPhone(), "phones keep the breakdown behind Show all categories (covered below)");
+  test.skip(isPhone(), "phones keep the breakdown behind All categories (covered below)");
   await openMap(page);
   const inventory = buildInventory();
   await expect(page.locator("[data-inventory-group]")).toHaveCount(inventory.groups.length);
@@ -460,7 +460,7 @@ test("town data that never arrives gives up on the map after ten seconds, keepin
   await nearMap(page);
   await request;
   await expect(host(page)).toBeVisible();
-  await expect(list(page)).toBeHidden();
+  await expect(list(page)).toBeVisible();
   await page.clock.runFor(10_000);
   await expect(host(page)).toHaveText(MAP_FAILED);
   await expect(list(page)).toBeVisible();
@@ -501,10 +501,25 @@ test("dragging the map with the mouse pans it once zoomed in, and the drag does 
   await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await settled(page);
   const before = await shiftOf(page);
-  const box = await host(page).boundingBox();
-  const x = box.x + 80, y = box.y + box.height / 2;
+  // Start the drag on a town's outline, so a drag that ends over the town would choose it if it were not swallowed.
+  const start = await page.evaluate(() => {
+    const host = document.querySelector("[data-town-map]");
+    const r = host.getBoundingClientRect();
+    const panel = document.querySelector("[data-map-panel]").getBoundingClientRect();
+    for (let y = r.top + 60; y < r.bottom - 60; y += 12) {
+      for (let x = r.left + 60; x < Math.min(r.right, panel.left) - 100; x += 12) {
+        const el = document.elementFromPoint(x, y);
+        if (el && el.matches("path.town-map-area")) return { x, y };
+      }
+    }
+    return null;
+  });
+  expect(start).not.toBeNull();
+  const { x, y } = start;
+  expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py).matches("path.town-map-area"), [x, y])).toBe(true);
   await page.mouse.move(x, y);
   await page.mouse.down();
+  await page.mouse.move(x + 20, y + 10, { steps: 4 });
   await page.mouse.move(x + 60, y + 40, { steps: 6 });
   await page.mouse.up();
   expect(await shiftOf(page)).not.toBe(before);
@@ -526,7 +541,7 @@ async function gesture(page, fingers, steps = 10) {
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
   for (let s = 1; s <= steps; s++) {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(s / steps) });
-    await page.waitForTimeout(16);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
   }
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await cdp.detach();
@@ -537,6 +552,9 @@ const done = (page) => page.getByRole("button", { name: "Done" });
 const scrollY = (page) => page.evaluate(() => window.scrollY);
 
 async function phoneMap(page) {
+  // Phone-only: these use CDP touch input on the Pixel 5 profile (touch-first, coarse primary pointer). The desktop project
+  // has no equivalent: it is a mouse profile, and its touchscreen-laptop case is covered by its own hasTouch test below.
+  // (docs/agents/testing.md has no named exception for this; the desktop project is skipped because the gestures do not exist there.)
   test.skip(!isPhone(), "touch gestures");
   await openMap(page);
   await host(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -614,16 +632,16 @@ test("phone: tapping a town's pill chooses it without switching gestures on", as
   await expect(host(page)).toHaveCSS("touch-action", "pan-y");
 });
 
-test("phone: Show all categories opens every group inside the sheet, so the page grows and nothing scrolls inside it", async ({ page }) => {
+test("phone: All categories opens every group inside the sheet, so the page grows and nothing scrolls inside it", async ({ page }) => {
   test.skip(!isPhone(), "phone sheet");
   await openMap(page);
-  const more = page.getByRole("button", { name: "Show all categories" });
+  const more = page.getByRole("button", { name: "All categories" });
   await expect(more).toHaveAttribute("aria-expanded", "false");
   const closed = await panel(page).boundingBox();
   const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
   await more.scrollIntoViewIfNeeded();
   await more.click();
-  await expect(page.getByRole("button", { name: "Hide categories" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: "All categories" })).toHaveAttribute("aria-expanded", "true");
   for (const group of buildInventory().groups) {
     await expect(page.locator(`[data-inventory-group="${group.key}"]`)).toBeVisible();
     for (const sub of group.subfilters.filter((s) => s.count > 0)) await expect(page.locator(`[data-inventory-key="${sub.key}"]`)).toBeVisible();
@@ -666,10 +684,10 @@ for (const width of [320, 360, 390, 430]) {
     await page.keyboard.press("Enter");
     await expectTown(page, "buckhurst-hill");
     await noOverflow("town");
-    await page.getByRole("button", { name: "Show all categories" }).click();
+    await page.getByRole("button", { name: "All categories" }).click();
     await noOverflow("open");
     // The map has the same room in every state, and the panel the same size with the categories shut.
-    await page.getByRole("button", { name: "Hide categories" }).click();
+    await page.getByRole("button", { name: "All categories" }).click();
     await reset(page).click();
     await expectForest(page);
     await noOverflow("forest again");
@@ -734,7 +752,7 @@ test("snapshot: homepage whats on the map, town with no veteran trees", async ({
 test("snapshot: homepage whats on the map, categories expanded", async ({ page }) => {
   await openMap(page);
   if (isPhone()) {
-    await page.getByRole("button", { name: "Show all categories" }).click();
+    await page.getByRole("button", { name: "All categories" }).click();
     await expect(page.locator('[data-inventory-group="stories"]')).toBeVisible();
   } else {
     await page.locator('[data-inventory-group="food"] summary').click();
@@ -783,4 +801,75 @@ test("snapshot: homepage whats on the map, map unavailable", async ({ page }) =>
   await expect(host(page)).toHaveText(MAP_FAILED);
   await readyToShoot(page);
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-unavailable.png");
+});
+
+test("keyboard Back from a town leaves focus in the map, not lost", async ({ page }) => {
+  test.skip(isPhone(), "keyboard");
+  await openMap(page);
+  await pill(page, "loughton").focus();
+  await page.keyboard.press("Enter");
+  await expectTown(page, "loughton");
+  await back(page).focus();
+  await page.keyboard.press("Enter");
+  await expectForest(page);
+  const where = await page.evaluate(() => {
+    const el = document.activeElement;
+    return { inSection: !!el.closest("section.counts"), isBody: el === document.body, town: el.closest && el.closest(".map-pill") && el.closest(".map-pill").dataset.town };
+  });
+  expect(where.isBody).toBe(false);
+  expect(where.inSection).toBe(true);
+  expect(where.town).toBe("loughton");
+});
+
+test("the map says it is loading, and the plain town links stay until it has drawn", async ({ page }) => {
+  await page.route("**/data/towns.json", async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await host(page).evaluate((el) => el.scrollIntoView());
+  await expect(host(page)).toHaveAttribute("aria-busy", "true");
+  await expect(host(page).getByText("Loading the map\u2026")).toBeVisible();
+  await expect(list(page)).toBeVisible();
+  await expect(areas(page)).toHaveCount(TOWNS.length);
+  await expect(host(page)).not.toHaveAttribute("aria-busy", "true");
+  await expect(list(page)).toBeHidden();
+});
+
+test("the top categories row scrolls sideways on a phone, so the keyboard can reach it", async ({ page }) => {
+  test.skip(!isPhone(), "the row only scrolls on a phone");
+  await openMap(page);
+  const row = page.getByRole("group", { name: "Top categories" });
+  await row.focus();
+  await expect(row).toBeFocused();
+});
+
+test("All categories keeps its name and reports open or shut through aria-expanded", async ({ page }) => {
+  test.skip(!isPhone(), "phone sheet");
+  await openMap(page);
+  const more = page.getByRole("button", { name: "All categories" });
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(more).toHaveText("All categories");
+});
+
+test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () => {
+  test.use({ hasTouch: true });
+  test("a vertical touch swipe on the inactive map scrolls the page", async ({ page }) => {
+    test.skip(isPhone(), "the desktop project's wide viewport");
+    // Chrome's touch emulation also makes the primary pointer coarse, which a real touchscreen laptop does not: put it back
+    // to "mouse primary, touch present" so the page sees a hybrid.
+    await page.addInitScript(() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        const hybrid = query.replace(/\(any-pointer: coarse\)/g, "all").replace(/\(pointer: coarse\)/g, "not all");
+        return real(hybrid);
+      };
+    });
+    await openMap(page);
+    await host(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await expect(host(page)).toHaveCSS("touch-action", "pan-y");
+    const box = await host(page).boundingBox();
+    const y0 = await scrollY(page);
+    await gesture(page, [{ from: { x: box.x + 200, y: box.y + box.height - 120 }, to: { x: box.x + 200, y: box.y + 40 } }]);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
+  });
 });

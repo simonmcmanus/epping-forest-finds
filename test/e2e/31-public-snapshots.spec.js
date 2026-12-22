@@ -89,7 +89,7 @@ test("snapshot: homepage, dark colour scheme", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await pinLedgerPreview(page);
   await page.goto("/");
-  await expectLedgerPreviewSettled(page);
+  await expectHomepageSettled(page);
   await settlePublicPage(page);
   await expect(page).toHaveScreenshot("homepage-dark.png", { fullPage: true });
 });

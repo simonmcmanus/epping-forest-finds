@@ -109,7 +109,7 @@ test.describe("the marketing homepage", () => {
       expect(r.ratio, r.sel).toBeGreaterThanOrEqual(3);
     }
     expect(ratios.filter((x) => !x.missing).length).toBeGreaterThanOrEqual(3);
-    // Where the inventory summaries are shown (wide screens; on phones they sit behind "Show all categories"), they are checked too.
+    // Where the inventory summaries are shown (wide screens; on phones they sit behind "All categories"), they are checked too.
     if (test.info().project.name === "desktop") expect(ratios.find((x) => x.sel === ".inventory-details summary")?.missing, "summary checked on phones").toBeFalsy();
   });
 
@@ -147,15 +147,15 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".inventory-toggle, .inventory-items")).toHaveCount(0);
   });
 
-  test("on a phone the categories sit behind \"Show all categories\", which opens every group inside the sheet", async ({ page }) => {
+  test("on a phone the categories sit behind \"All categories\", which opens every group inside the sheet", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     const food = page.locator('[data-inventory-group="food"]');
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
-    await page.getByRole("button", { name: "Show all categories" }).click();
+    await page.getByRole("button", { name: "All categories" }).click();
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
     await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();
-    await page.getByRole("button", { name: "Hide categories" }).click();
+    await page.getByRole("button", { name: "All categories" }).click();
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
   });
 

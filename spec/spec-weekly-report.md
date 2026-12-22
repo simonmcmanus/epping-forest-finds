@@ -273,8 +273,8 @@ and is never escalated or cleared automatically.
 map has, and `test/home-counts.test.js` holds the page to the real data. A
 weekly data change therefore breaks that test unless the copy moves with it —
 which is why every proposed data change arrived with a red suite on it.
-`scripts/sync-homepage-counts.js` rewrites those figures in `index.html` and
-`spec-marketing.md` from the datasets; the weekly run calls it straight after
+`scripts/sync-homepage-counts.js` rewrites those figures in `index.html`,
+`spec-marketing.md` and `assets/home/place-grid.json` (committed with them) from the datasets; the weekly run calls it straight after
 applying a changeset. See `spec-marketing.md` §4.
 
 ## Road closures, events and standing notices

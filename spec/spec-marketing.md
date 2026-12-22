@@ -470,7 +470,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 - **Layout.** From 760px wide the map fills a stage and a fixed-size summary panel floats on it, top right (a quarter
   or so of the width, `min(23rem, 46%)`), as tall as the stage; its breakdown scrolls inside the panel. Narrower than
   760px the page flows: the map, then the summary as a compact sheet under it (header, headline figure, a row of
-  highlight chips and a "Show all categories" disclosure). The panel never changes size between the forest, part of
+  highlight chips and an "All categories" disclosure). The panel never changes size between the forest, part of
   the forest and a town.
 - **Three states from one rule** (`decide` in `assets/home/town-map.js`, unit-tested in `test/home-town-map.test.js`).
   *Whole forest* (most of the forest in view): the forest's own sign, "Epping Forest Finds", "Across the forest" and
@@ -481,8 +481,8 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   figure is the grid's own count, so sub-categories always add up to their group). Counts never exceed the forest's.
 - **The breakdown shows everything.** Every group (Nature, Food, Transport, History, Locations, Stories) with its icon,
   total and a disclosure listing every sub-category with its icon and count, plus the always-shown facilities row. On a
-  wide screen the first group starts open; on a phone "Show all categories" opens every group inside the sheet (the
-  page grows; nothing scrolls inside it) and becomes "Hide categories". Highlight chips (Trees, Pubs & bars, Cafés,
+  wide screen the first group starts open; on a phone "All categories" (its name never changes; `aria-expanded` carries open or shut)
+  opens every group inside the sheet (the page grows; nothing scrolls inside it). Highlight chips (Trees, Pubs & bars, Cafés,
   Plaques, Historic sites, Bus stops; in a town or view the six largest of these and others) follow the state.
 - **Category links.** On the forest and in part of it they are the forest-wide `/nearby/<slug>/` pages. In a town a
   category or group links to that town's own page (`/places/<town>/<category>/`) where the build writes one
@@ -490,13 +490,18 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   The links under the panel are "Open all places in the app" (`/places/`) and "Already invited? Open the full app"
   (`/nearby`); in a town "Open <Town> places in the app" and Nearby. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
-  it; tapping the chosen town again, or a modified click, opens `/places/<slug>/`. Back, Escape, "Show the whole
-  forest" or zooming out returns to the forest. Zooming or panning onto one town also gives its summary. Names are
+  it; tapping the chosen town's pill again returns to the whole forest. The panel's "Open <Town> places in the app"
+  button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
 - **Controls.** Zoom in, zoom out and "Show the whole forest" buttons (44px, named; zoom out is disabled at the whole
   forest, which cannot be lost). Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
   Drag pans. On a wide screen a plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
-- **Phones: tap to activate.** The page scrolls normally: while inactive the map is `touch-action: pan-y`, so a
+- **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
+  stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves
+  focus to the pill of the town just left (the map itself if that pill is not on screen). On a phone the row of
+  highlight chips scrolls sideways, so it is a focusable "Top categories" group.
+- **Phones and touchscreens: tap to activate.** Any device with a touch pointer (`(any-pointer: coarse)`, so a
+  touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls normally: while inactive the map is `touch-action: pan-y`, so a
   vertical swipe on it scrolls the page and the map does not move; pill taps and the +/-/reset buttons still work.
   "Explore the map" switches gestures on (`touch-action: none`): one finger pans, two fingers pinch, the page does not
   scroll, and a prominent "Done" switches them off again (so does Escape or a tap outside the map). There is no

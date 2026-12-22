@@ -240,7 +240,10 @@
   var quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   var phone = window.matchMedia("(max-width: 759px)");
   // Touch screens and phones: the page must scroll past the map, so gestures need a tap to switch them on.
-  var gated = window.matchMedia("(max-width: 759px), (pointer: coarse)");
+  // (any-pointer covers a touchscreen laptop whose primary pointer is a mouse.)
+  var gated = window.matchMedia("(max-width: 759px), (pointer: coarse), (any-pointer: coarse)");
+  // Where the mouse is held back too (phones, coarse primary); on a touchscreen laptop only touch needs the tap.
+  var touchFirst = window.matchMedia("(max-width: 759px), (pointer: coarse)");
   var NS = "http://www.w3.org/2000/svg";
 
   var map = null, grid = null, svgRoot = null, layer = null, tipBox = null, tipText = null;
@@ -635,6 +638,10 @@
 
   function draw() {
     map = layoutTowns(towns);
+    host.querySelectorAll("[data-map-loading]").forEach(function (node) { node.remove(); });
+    host.removeAttribute("aria-busy");
+    list.hidden = true;
+    app.classList.add("is-drawn");
     svgRoot = svg("svg", { "class": "map-svg", focusable: "false" });
     layer = svg("g", { "class": "map-layer" });
     var pills = svg("g", { "class": "map-pills" });
@@ -789,7 +796,7 @@
       if (e.target.closest && e.target.closest(".map-ctl, .map-explore")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       // A phone's map ignores drags until it is switched on, so the page scrolls under a swipe.
-      if (gated.matches && !active) return;
+      if (gated.matches && !active && (touchFirst.matches || e.pointerType !== "mouse")) return;
       var p = local(e);
       pointers.set(e.pointerId, { x: p[0], y: p[1] });
       if (pointers.size === 1) beginPan(e.pointerId);
@@ -885,14 +892,23 @@
     if (active) { setActive(false); return; }
     if (mode !== "forest" || pinned || (view && limits && view.k > limits.kmin * 1.002)) { goHome(); }
   });
-  back.addEventListener("click", function () { goHome(); });
+  // Back hides itself, so focus moves on to the town just left (or the map if that pill is not on screen).
+  back.addEventListener("click", function () {
+    var left = items[shown] || items[pinned];
+    goHome();
+    if (left && !left.off) {
+      left.pill.removeAttribute("aria-hidden");
+      left.pill.setAttribute("tabindex", "0");
+      left.pill.focus({ preventScroll: true });
+    }
+    if (!left || document.activeElement !== left.pill) host.focus({ preventScroll: true });
+  });
 
   /* ----- the phone's sheet: the full breakdown opens inside it, so the page grows and nothing scrolls inside ----- */
 
   more.addEventListener("click", function () {
     var open = more.getAttribute("aria-expanded") !== "true";
     more.setAttribute("aria-expanded", String(open));
-    more.textContent = open ? "Hide categories" : "Show all categories";
     panel.classList.toggle("is-open", open);
     if (open) inventory.querySelectorAll("details").forEach(function (d) { d.open = true; });
   });
@@ -901,13 +917,35 @@
 
   var towns = null;
 
+  // On a phone the chip row scrolls sideways, so the keyboard needs to be able to reach it.
+  function syncChipRow() {
+    if (phone.matches) {
+      chipList.setAttribute("role", "group");
+      chipList.setAttribute("aria-label", "Top categories");
+      chipList.setAttribute("tabindex", "0");
+    } else {
+      chipList.removeAttribute("role");
+      chipList.setAttribute("aria-label", "Highlights");
+      chipList.removeAttribute("tabindex");
+    }
+  }
+
   // The categories, the summary and the map's frame are on the page already; script adds the chips and the map.
   function enhance() {
     app.classList.add("is-enhanced");
     host.hidden = false;
     chipList.hidden = false;
+    syncChipRow();
+    if (phone.addEventListener) phone.addEventListener("change", syncChipRow);
     more.hidden = false;
-    list.hidden = true;
+    // The plain town links stay until the map has drawn, so a visitor is never left with neither.
+    host.setAttribute("aria-busy", "true");
+    var loading = document.createElement("p");
+    loading.className = "map-loading";
+    loading.setAttribute("data-map-loading", "");
+    loading.setAttribute("role", "status");
+    loading.textContent = "Loading the map\u2026";
+    host.appendChild(loading);
     var first = inventory.querySelector("details");
     if (first && !phone.matches) first.open = true;
     showChips(forestKeys, true);
@@ -920,6 +958,7 @@
     var note = document.createElement("p");
     note.textContent = "The map could not load.";
     host.appendChild(note);
+    host.removeAttribute("aria-busy");
     host.removeAttribute("role");
     host.removeAttribute("aria-label");
     host.removeAttribute("aria-roledescription");

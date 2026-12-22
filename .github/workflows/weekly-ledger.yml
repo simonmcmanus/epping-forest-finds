@@ -261,7 +261,8 @@ jobs:
               a source lagging behind. This is what turns "worth checking"
               into an applied diff instead of a sentence nobody acts on.
             - scripts/sync-homepage-counts.js -- rewrites the dataset sizes
-              quoted on the marketing homepage. Any change to the food data
+              quoted on the marketing homepage (index.html,
+              spec/spec-marketing.md and assets/home/place-grid.json). Any change to the food data
               changes one of those numbers and test/home-counts.test.js holds
               the page to them, so skipping this puts a red test on your own
               pull request.
@@ -754,9 +755,9 @@ jobs:
                   so data/events.json, the map's events, is regenerated
                   from the located, upcoming entries. Only then continue
                   to the commit step below.
-               c. git add the changed data file(s), index.html and
-                  spec/spec-marketing.md if sync-homepage-counts.js touched
-                  them, data/business-slugs.json (regenerate-business-slugs.js
+               c. git add the changed data file(s), index.html,
+                  spec/spec-marketing.md and assets/home/place-grid.json
+                  if sync-homepage-counts.js touched them, data/business-slugs.json (regenerate-business-slugs.js
                   above -- commit it every run, even when its own diff is
                   empty, the same as the other generated-but-committed files
                   here), data/boot-places.json (generate-boot-places.js above,

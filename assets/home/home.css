@@ -445,6 +445,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-panel-close:hover { border-color: var(--tree); }
 .map-panel[data-state="town"] .map-app-head { padding-right: 48px; }
 .town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: var(--space-2) var(--space-5) var(--space-4); list-style: none; }
+.town-browse[hidden] { display: none; }
 .town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* The map: a pannable, zoomable SVG. The town pills are its buttons. */
@@ -467,7 +468,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .pill { filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent)); }
 .pill-bg { fill: var(--surface); stroke: var(--gold-line); stroke-width: 1.5px; transition: fill var(--motion-base) var(--ease-out), stroke var(--motion-base) var(--ease-out); }
 .pill-text { fill: var(--ink); font: 700 12.5px var(--heading-font); dominant-baseline: central; }
-.map-pill.is-hover .pill-bg { fill: color-mix(in srgb, var(--gold) 55%, var(--surface)); stroke: var(--tree-deep); stroke-width: 2.5px; }
+.map-pill.is-hover .pill-bg { fill: color-mix(in srgb, var(--gold) 85%, var(--surface)); stroke: var(--tree-deep); stroke-width: 2.5px; }
 .map-pill.is-selected .pill-bg { fill: var(--gold); stroke: var(--tree-deep); stroke-width: 2.5px; }
 .map-pill.is-hover .pill-text, .map-pill.is-selected .pill-text { fill: var(--panel); }
 .map-pill:focus-visible .pill-bg { stroke: var(--ink); stroke-width: 3.5px; }
@@ -486,6 +487,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-explore:hover { background: var(--btn-hover); }
 .map-done { background: var(--gold); color: var(--panel); outline: 3px solid var(--tree); outline-offset: 0; }
 .map-done:hover { background: var(--gold); }
+.map-done:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.map-chips:focus-visible { outline: 3px solid var(--tree); outline-offset: 2px; }
+.map-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-weight: 700; }
 .is-gated > .map-explore { display: inline-flex; }
 .is-gated > .map-explore[hidden] { display: none; }
 .map-hint { position: absolute; z-index: 1; bottom: var(--space-3); left: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
@@ -522,7 +526,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
   .is-enhanced .map-app-links { flex: none; }
-  .is-enhanced:not(.is-unavailable) .town-browse { display: none; }
+  .is-enhanced.is-drawn .town-browse { display: none; }
 }
 
 /* Script adds a chevron to each group's disclosure, so a group is one row: icon, name, total, chevron. */

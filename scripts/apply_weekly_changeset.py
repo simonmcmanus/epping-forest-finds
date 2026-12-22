@@ -51,7 +51,7 @@ it.
 Homepage counts: data/local-landmarks-food.geojson's size is quoted as
 copy on the marketing homepage and held to the real data by
 test/home-counts.test.js, so any change here needs
-`node scripts/sync-homepage-counts.js` run afterwards or CI fails.
+`node scripts/sync-homepage-counts.js` run afterwards (and assets/home/place-grid.json committed) or CI fails.
 """
 import json
 import math
