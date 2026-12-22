@@ -775,6 +775,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
       : walkCheckpointRowMarkup(walk, item.cp, item.number, journey.reachedIds || [], escape, coinIconHtml, { justReachedIds: journey.justReachedIds || [], earnedIds: journey.earnedIds || [], position }))).join("")
     : walk.stops.map((stop, index) => stopRow(index, index + 1, index)).join("");
   const trail = walk.routeKind ? trailWalkBodyMarkup(walk, escape) || " " : "";
+  // A trail walk's credit sits ahead of the other walks; a curated walk's source note closes the page, so its place tiles stay directly above the other walks.
   const credit = trailCreditMarkup(walk, escape);
   const primary = complete
     ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
@@ -788,7 +789,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
-    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}${otherWalksHtml || ""}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its
