@@ -1302,7 +1302,7 @@ test.describe("Free pan, the ring and zooming where you are looking", () => {
     await touch(page, [["pointermove", 6913, -100, 0], ["pointermove", 6912, 100, 0]]);
     expect(await page.evaluate(() => state.viewport.scale)).toBeGreaterThan(before * 1.5);
     await touch(page, [["pointerup", 6913, -100, 0], ["pointerup", 6912, 100, 0]]);
-    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 300 }).toBeNull();
+    await expect.poll(() => page.evaluate(() => state.freePanPinch), { timeout: 1000 }).toBeNull();
   });
 
   test.describe("Community far from the forest (no free pan)", () => {

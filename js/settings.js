@@ -1,4 +1,4 @@
-// Epping Forest Finds — Settings: the settings screen's markup, its location and native data rows, the account and tester rows, and its handlers.
+// Epping Forest Finds — Settings: the settings screen's markup, its location and native data rows, the account rows, and its handlers.
 //
 // A classic script loaded before js/app.js (see app.html). It holds function declarations only,
 // so it runs no code at load time; every value these functions read is declared in app.js or an
@@ -19,7 +19,6 @@ function openSettings() {
   els.inspectorType.textContent = "App preferences";
   transitionInspectorBody(settingsFormHtml(), "forward");
   bindSettingsHandlers();
-  fillTesterId();
   fillSettingsAccount();
   springInspectorBack();
   updateCompassOverlay();
@@ -256,7 +255,6 @@ function settingsFormHtml() {
       ${Native.data ? nativeDataHtml() : ""}
       <details class="settings-troubleshooting" id="settingsTroubleshooting">
         <summary>Troubleshooting</summary>
-        <p class="settings-description">Tester ID: <code id="testerIdDisplay" class="tester-id">…</code> <button type="button" id="testerIdCopy" class="settings-btn" hidden>Copy</button><br><span class="report-note">Share this ID if you're asked for it.</span></p>
         <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
         <div class="settings-refresh-row">
           <button id="refreshDataButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
@@ -347,13 +345,13 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">You have early access to Community. Sign in to keep your coins on any device.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  // Sign-up is offered only when the answer is that Community is off; while it is unknown (no cache yet,
-  // or the features request failed) a beta member must not be invited to sign up.
+  // Email updates are offered only when the answer is that Community is off; while it is unknown (no cache yet,
+  // or the features request failed) a beta member must not be shown the prompt.
   if (typeof communityFeaturesKnown === "function" && !communityFeaturesKnown()) {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Community features are in early access. Sign up to get news and weekly Ledger updates by email.</p>
+  return `<p class="settings-description">Sign up to get news and weekly Ledger updates by email.</p>
     <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }
@@ -388,7 +386,7 @@ async function fillSettingsAccount() {
     result = await communityAccountAnswered;
   } catch {}
   // Show who is signed in as soon as the account answers; the feature answer can take up to its timeout and only
-  // corrects the sign-up copy afterwards.
+  // corrects the email updates prompt afterwards.
   const render = () => {
     const body = document.getElementById("settingsAccountBody");
     if (!body) return false; // the screen was left while we waited
@@ -406,21 +404,6 @@ async function fillSettingsAccount() {
   if (full) full.then((final) => { result = final; render(); }, () => {});
   // Merged devices change the points: bring this device's score and log up to date.
   if (merge === "merged") { try { await Promise.all([communityRefreshScore(true), communityRefreshLog()]); } catch {} }
-}
-
-async function fillTesterId() {
-  const display = document.getElementById("testerIdDisplay");
-  if (!display) return;
-  let id = "";
-  try { id = await communityTesterId(communityPrimaryDeviceId()); } catch {}
-  if (!id) { display.textContent = "unavailable"; return; }
-  display.textContent = id;
-  const copy = document.getElementById("testerIdCopy");
-  if (!copy) return;
-  copy.hidden = false;
-  copy.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(id); copy.textContent = "Copied"; } catch { copy.textContent = "Select and copy it"; }
-  });
 }
 
 function bindSettingsHandlers() {

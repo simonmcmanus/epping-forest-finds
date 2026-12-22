@@ -21,6 +21,18 @@ async function listed(page) {
   return page.evaluate(() => [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")].map((el) => el.textContent.trim()));
 }
 
+// High Beach has shops in the data (#1381), so the empty-state checks make it a town with none: the food places inside
+// its border are dropped from the source file, and the page address is answered with the app itself, as it is for a
+// category with nothing in it (netlify.toml). The generated page lists the real shops and stays up without a location.
+function insideBorder([lon, lat], border) {
+  let inside = false;
+  for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
+    const [xi, yi] = border[i];
+    const [xj, yj] = border[j];
+    if ((yi > lat) !== (yj > lat) && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
 async function setup(page, { located = false, at = LOUGHTON_CENTRE } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
@@ -41,7 +53,24 @@ async function openLive(page, urlPath, options = {}) {
 async function openEarly(page, urlPath, options = {}) {
   await setup(page, options);
   await denyGeolocationUnlessGranted(page);
-  await page.goto(urlPath);
+  await page.goto(urlPath, { waitUntil: options.waitUntil });
+}
+
+// Every town has something in every category today, so the empty town is made here: High Beach's border shrunk to a few metres of
+// open forest, and the app shell served where the build writes High Beach's shops page (as for any town category with no page).
+// `beforeTowns` holds towns.json back.
+async function emptyHighBeachShops(page, { beforeTowns } = {}) {
+  await page.route("**/places/high-beach/shops/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
+  await page.route("**/data/towns.json", async (route) => {
+    await beforeTowns;
+    const response = await route.fetch();
+    const doc = await response.json();
+    const town = (doc.towns || doc).find((entry) => entry.slug === "high-beach");
+    const { lat, lon } = town.centre;
+    const d = 0.00002;
+    town.border = [[lon - d, lat - d], [lon + d, lat - d], [lon + d, lat + d], [lon - d, lat + d], [lon - d, lat - d]];
+    await route.fulfill({ response, json: doc });
+  });
 }
 
 // True when the back chip clears the heading's words: above them (the stacked layout, and every generated page before the app
@@ -320,6 +349,7 @@ test.describe("town category pages", () => {
   });
 
   test("a town with nothing in the category says so and links back to the town page", async ({ page }) => {
+    await emptyHighBeachShops(page);
     await openLive(page, "/places/high-beach/shops/");
     await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
     await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
@@ -454,11 +484,17 @@ test.describe("town category pages", () => {
     test("a town category with no generated page shows a loading line, not 'No nearby shops found.', then the town's empty state", async ({ page }) => {
       let release;
       const gate = new Promise((resolve) => { release = resolve; });
-      await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
-      await openEarly(page, "/places/high-beach/shops/");
-      await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
-      await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
-      expect(await listed(page)).toEqual([]);
+      await emptyHighBeachShops(page, { beforeTowns: gate });
+      await openEarly(page, "/places/high-beach/shops/", { waitUntil: "commit" });
+      // The app gives up on towns.json after 4s, which is less than a slow machine takes to answer a few separate reads: the loading
+      // line, the list and the text are all read inside the page, in the same frame.
+      const loading = await (await page.waitForFunction(() => {
+        const body = document.querySelector("#inspectorBody");
+        const status = body && body.querySelector("[role=status]");
+        if (!status || !status.textContent.includes("Finding shops")) return null;
+        return { noNearby: !body.textContent.includes("No nearby"), listed: body.querySelectorAll(".nearest-item").length };
+      })).jsonValue();
+      expect(loading).toEqual({ noNearby: true, listed: 0 });
       release();
       await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
       await expect(page.locator("#inspectorBody .empty")).toContainText("No shops found in High Beach");
