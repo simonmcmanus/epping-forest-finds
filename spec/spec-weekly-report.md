@@ -530,12 +530,14 @@ claiming there are no events or disruptions.
 Town names in an edition's readable text link to the town page (`/places/<slug>/`), so a reader can go
 from a story to that town. `scripts/report/town_links.py` does this for every new edition, and
 `python3 scripts/report/town_links.py reports/*.html` backfills published ones; it only adds `<a>` tags
-and running it again changes nothing.
+and running it again changes nothing. After adding a town or alias, rerun
+`python3 scripts/report/town_links.py reports/*.html` (a test enforces it).
 
 - Towns are those in `data/towns.json`; "Woodford Green", "South Woodford", "North Chingford" and
   "High Beech"/"High Beach" link to their town.
-- Linked: the intro, card addresses and text, the places beside the map and the "Around the forest"
-  line. Only the first mention of a town in each paragraph, address or line.
+- Linked: all readable text not listed below, including the intro, card addresses and text, section
+  subtitles, the places beside the map, the "Around the forest" line, the about note and the AI note.
+  Only the first mention of a town in each paragraph, address or line.
 - Not linked: headings and item titles, existing links, figures, the map, controls, and the sign-up
   and app adverts.
 - A name is left alone when it belongs to something else: "Forest", "District", "Upland", a road,

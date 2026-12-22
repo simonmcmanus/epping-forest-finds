@@ -377,7 +377,8 @@ test("the email is email-safe: no style block, svg, data: URIs, scripts or CSS v
 test("town links in the edition reach the email as absolute links, and addresses still read as before", () => {
   const html = campaign({ editionHtml, mapUrl: null }).htmlContent;
   assert.match(html, /<a href="https:\/\/site\.test\/places\/loughton\/" style="color:#1d4a2f;">Loughton<\/a>/);
-  assert.ok(textOf(html).includes("High Beech , Loughton") || textOf(html).includes("High Beech, Loughton"));
+  const paragraphs = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map((m) => decode(m[1].replace(/<[^>]*>/g, "")));
+  assert.ok(paragraphs.includes("Staples Road Primary School, Loughton, IG10 1HR"), "the linked address reads exactly as before");
 });
 
 test("the map is an absolute-URL image placed in the email when the edition has one, and omitted otherwise", () => {
