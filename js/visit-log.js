@@ -1,0 +1,238 @@
+// Visit history: a passive, local-only log of the places this phone has been within about 10 m of (spec/spec.md "Visit history").
+// A classic script like the other js/ files, loaded before js/app.js and `require`d by the unit tests. It depends on nothing
+// else in the app on purpose: no points, coins, badges, collections, walk progress, community state, tracker or network. A visit
+// earns nothing and is never verified. The store never throws: an unreadable or hand-edited value reads as "no visits", and a
+// write the browser refuses (private mode, quota) is dropped.
+//
+// Shape of the stored value ("ff-visit-log-v1"):
+//   { "<place key>": { count, firstAt, lastAt } }   (the key is the app's placeHashKey, e.g. "id:123")
+// The on/off switch lives apart, in "ff-visit-log-enabled-v1" ("0" = off; anything else, including nothing stored, = on).
+
+const VISIT_LOG_KEY = "ff-visit-log-v1";
+const VISIT_LOG_ENABLED_KEY = "ff-visit-log-enabled-v1";
+
+/** A fix this close (metres) to a place is a visit. */
+const VISIT_RADIUS_METRES = 10;
+/** Once a visit is recorded the phone must get further than this from the place before a return can count again. */
+const VISIT_LEAVE_METRES = 30;
+/** A fix less accurate than this (metres), or with no accuracy, is ignored. */
+const VISIT_MAX_ACCURACY_METRES = 25;
+/** After leaving and returning, a place counts again only once this long has passed since its last recorded visit. */
+const VISIT_MIN_GAP_MS = 30 * 60 * 1000;
+/** Without leaving at all, a long stay counts again after this long since its last recorded visit. */
+const VISIT_LONG_STAY_MS = 6 * 60 * 60 * 1000;
+
+// Cell size of the lookup grid, in degrees (about 111 m of latitude): the 3x3 cells round a fix cover well beyond VISIT_LEAVE_METRES.
+const VISIT_GRID_DEGREES = 0.001;
+
+function visitLogStorage(storage) {
+  if (storage) return storage;
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeVisitEntry(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const time = (value) => (Number.isFinite(value) && value > 0 ? value : null);
+  const count = Number.isInteger(entry.count) && entry.count > 0 ? entry.count : 0;
+  if (!count) return null;
+  const lastAt = time(entry.lastAt);
+  return { count, firstAt: time(entry.firstAt) || lastAt, lastAt };
+}
+
+/** Every stored visit, sanitised: { [place key]: { count, firstAt, lastAt } }. */
+function readVisitLog(storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return {};
+  let parsed = null;
+  try {
+    parsed = JSON.parse(store.getItem(VISIT_LOG_KEY) || "null");
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const out = {};
+  for (const [key, entry] of Object.entries(parsed)) {
+    const clean = sanitizeVisitEntry(entry);
+    if (clean) out[key] = clean;
+  }
+  return out;
+}
+
+function writeVisitLog(all, storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return false;
+  try {
+    store.setItem(VISIT_LOG_KEY, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How many visits are logged for a place key (0 when none). */
+function visitCountFor(key, storage) {
+  const entry = readVisitLog(storage)[key];
+  return entry ? entry.count : 0;
+}
+
+/** Whether tracking is on (the default). */
+function visitLogEnabled(storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return true;
+  try {
+    return store.getItem(VISIT_LOG_ENABLED_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Turns tracking on or off. Turning it off keeps the history. Returns false when the browser refused the write. */
+function setVisitLogEnabled(enabled, storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return false;
+  try {
+    store.setItem(VISIT_LOG_ENABLED_KEY, enabled ? "1" : "0");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Deletes the whole history (the on/off switch is left as it is). */
+function clearVisitLog(storage) {
+  const store = visitLogStorage(storage);
+  if (!store) return false;
+  try {
+    store.removeItem(VISIT_LOG_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The quiet line on a place's screen; empty when there is nothing to say. */
+function visitLogLineText(count) {
+  if (!Number.isInteger(count) || count < 1) return "";
+  const lead = count === 1 ? "You've been here before" : `You've been here ${count} times`;
+  return `${lead} · not verified, no coins`;
+}
+
+// Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
+function visitDistanceMetres(lat1, lon1, lat2, lon2) {
+  const metresPerDegree = 111320;
+  const dy = (lat2 - lat1) * metresPerDegree;
+  const dx = (lon2 - lon1) * metresPerDegree * Math.cos(((lat1 + lat2) / 2) * Math.PI / 180);
+  return Math.hypot(dx, dy);
+}
+
+function visitCell(lat, lon) {
+  return `${Math.floor(lat / VISIT_GRID_DEGREES)},${Math.floor(lon / VISIT_GRID_DEGREES)}`;
+}
+
+/**
+ * A tracker holds the in-memory half of the rule (which places the phone is inside right now, and which it has since left)
+ * and a grid over the places, so a fix only looks at the few places in the cells round it, never the whole list.
+ *
+ *   tracker.onFix({ latitude, longitude, accuracy }, places, { key, now }) -> the keys whose count went up
+ *
+ * `places` is an array of { latitude, longitude } objects; `options.key(place)` gives a place its stable key (the app passes
+ * placeHashKey). Storage, tracking on/off and the accuracy gate are checked here, so the caller only needs to know the fix
+ * is a real one.
+ *
+ * One stay is one visit. A place with no visit yet counts at once. A place already logged counts again only when the phone
+ * has been outside VISIT_LEAVE_METRES of it since (leave and return) AND VISIT_MIN_GAP_MS has passed since its last visit,
+ * or when VISIT_LONG_STAY_MS has passed since its last visit regardless of leaving. A place the tracker has not seen this
+ * session counts as left (the app was closed in between), so only the gap applies.
+ */
+function createVisitTracker(storage) {
+  const seen = new Map(); // key -> { latitude, longitude, inside, left }
+  let gridPlaces = null;
+  let grid = null;
+
+  function gridFor(places) {
+    if (grid && gridPlaces === places && grid.length === places.length) return grid.cells;
+    const cells = new Map();
+    for (const place of places) {
+      if (!Number.isFinite(place.latitude) || !Number.isFinite(place.longitude)) continue;
+      const cell = visitCell(place.latitude, place.longitude);
+      const list = cells.get(cell);
+      if (list) list.push(place);
+      else cells.set(cell, [place]);
+    }
+    gridPlaces = places;
+    grid = { cells, length: places.length };
+    return cells;
+  }
+
+  function candidates(places, latitude, longitude) {
+    const cells = gridFor(places);
+    const out = [];
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        const list = cells.get(visitCell(latitude + dy * VISIT_GRID_DEGREES, longitude + dx * VISIT_GRID_DEGREES));
+        if (list) out.push(...list);
+      }
+    }
+    return out;
+  }
+
+  function onFix(fix, places, options = {}) {
+    const recorded = [];
+    if (!fix || !Array.isArray(places) || !places.length) return recorded;
+    const { latitude, longitude, accuracy } = fix;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return recorded;
+    if (!Number.isFinite(accuracy) || accuracy > VISIT_MAX_ACCURACY_METRES) return recorded;
+    if (!visitLogEnabled(storage)) return recorded;
+    const keyOf = typeof options.key === "function" ? options.key : (place) => `ll:${place.latitude},${place.longitude}`;
+    const now = Number.isFinite(options.now) ? options.now : Date.now();
+
+    // Places already tracked are watched for the phone leaving them, wherever they are.
+    for (const info of seen.values()) {
+      if (visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) > VISIT_LEAVE_METRES) {
+        info.inside = false;
+        info.left = true;
+      }
+    }
+
+    let log = null;
+    for (const place of candidates(places, latitude, longitude)) {
+      if (visitDistanceMetres(latitude, longitude, place.latitude, place.longitude) > VISIT_RADIUS_METRES) continue;
+      const key = keyOf(place);
+      if (!key) continue;
+      let info = seen.get(key);
+      if (!info) {
+        info = { latitude: place.latitude, longitude: place.longitude, inside: false, left: true };
+        seen.set(key, info);
+      }
+      log = log || readVisitLog(storage);
+      const entry = log[key];
+      const sinceLast = entry && entry.lastAt ? now - entry.lastAt : Infinity;
+      const due = !entry
+        || sinceLast >= VISIT_LONG_STAY_MS
+        || (!info.inside && info.left && sinceLast >= VISIT_MIN_GAP_MS);
+      info.inside = true;
+      info.left = false;
+      if (!due) continue;
+      log[key] = entry
+        ? { count: entry.count + 1, firstAt: entry.firstAt || now, lastAt: now }
+        : { count: 1, firstAt: now, lastAt: now };
+      recorded.push(key);
+    }
+    if (recorded.length && !writeVisitLog(log, storage)) return [];
+    return recorded;
+  }
+
+  return { onFix };
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    VISIT_LOG_KEY, VISIT_LOG_ENABLED_KEY, VISIT_RADIUS_METRES, VISIT_LEAVE_METRES, VISIT_MAX_ACCURACY_METRES,
+    VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
+    visitLogLineText, createVisitTracker,
+  };
+}

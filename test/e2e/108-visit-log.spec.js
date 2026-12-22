@@ -1,0 +1,159 @@
+// "You've been here before": the passive, local-only visit history (spec/spec.md "Visit history"). Standing within 10 m of a
+// place logs one visit; the place's screen says so in one quiet line; the count rises only for a new stay; Settings → Privacy
+// switches it off and clears it. Nothing is verified and no coins are involved.
+// @ts-check
+const { test, expect } = require("@playwright/test");
+const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const businessIndex = require("../../data/business-slugs.json");
+
+const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
+const PLACE_HASH = `/nearby#place=id:${PLACE.id}`;
+const PLACE_KEY = `id:${PLACE.id}`;
+const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
+const LOG_KEY = "ff-visit-log-v1";
+const ENABLED_KEY = "ff-visit-log-enabled-v1";
+const LINE = "#inspectorBody [data-live-field='visit-log']";
+const AT_PLACE = { latitude: PLACE.lat + 3 / 111320, longitude: PLACE.lon, accuracy: 5 };
+const FAR = { latitude: PLACE.lat + 400 / 111320, longitude: PLACE.lon, accuracy: 5 };
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/community/overlay", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
+  await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+});
+
+async function moveTo(page, context, metresNorth, accuracy = 5) {
+  const spot = { latitude: PLACE.lat + metresNorth / 111320, longitude: PLACE.lon, accuracy };
+  await context.setGeolocation(spot);
+  await page.waitForFunction((s) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - s.latitude) < 1e-6 && state.userLocation.accuracy === s.accuracy, spot);
+}
+const storedLog = (page) => page.evaluate(([k]) => JSON.parse(localStorage.getItem(k) || "{}"), [LOG_KEY]);
+// Seeds the log once per tab (an init script runs on every load; sessionStorage marks that it has).
+async function seed(page, entries, enabled) {
+  await page.addInitScript(([logKey, enabledKey, log, off]) => {
+    if (sessionStorage.getItem("ff-seeded")) return;
+    sessionStorage.setItem("ff-seeded", "1");
+    if (log) localStorage.setItem(logKey, JSON.stringify(log));
+    if (off) localStorage.setItem(enabledKey, "0");
+  }, [LOG_KEY, ENABLED_KEY, entries, enabled === false]);
+}
+
+test.describe("standing at a place", () => {
+  test.use({ geolocation: AT_PLACE, permissions: ["geolocation"] });
+
+  test("standing within 10 m of a place shows 'You've been here before' on its screen, and the count rises only for a new stay", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
+
+    // Leaving and straight back is the same outing.
+    await moveTo(page, context, 100);
+    await moveTo(page, context, 3);
+    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+
+    // The same leave-and-return after the 30 minute gap is a second visit (time passing is stood in for by ageing the last visit).
+    await moveTo(page, context, 100);
+    await page.evaluate(([k, p]) => {
+      const log = JSON.parse(localStorage.getItem(k));
+      log[p].lastAt -= 2 * 60 * 60 * 1000;
+      localStorage.setItem(k, JSON.stringify(log));
+    }, [LOG_KEY, PLACE_KEY]);
+    await moveTo(page, context, 3);
+    await expect(page.locator(LINE)).toHaveText("You've been here 2 times · not verified, no coins");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
+  });
+
+  test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toBeVisible();
+    await page.evaluate((k) => localStorage.removeItem(k), LOG_KEY);
+    await moveTo(page, context, 100);
+    await page.evaluate(() => { document.querySelector("[data-live-field='visit-log']").hidden = true; });
+    await moveTo(page, context, 3, 60);
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+    await moveTo(page, context, 3, 12);
+    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+  });
+
+  test("with visit history off, standing at a place logs nothing and its screen says nothing", async ({ page }) => {
+    await seed(page, null, false);
+    await setup(page, PLACE_HASH);
+    await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+  });
+});
+
+test.describe("elsewhere", () => {
+  test.use({ geolocation: FAR, permissions: ["geolocation"] });
+
+  test("a place you have not been near shows no 'been here' line", async ({ page }) => {
+    await setup(page, PLACE_HASH);
+    await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
+    await page.waitForFunction(() => state.rawUserLocation && !state.userLocation.isDefault);
+    await expect(page.locator(LINE)).toBeHidden();
+    expect(await storedLog(page)).toEqual({});
+  });
+
+  test("Settings → Privacy turns visit history off and on, and keeps the history while it is off", async ({ page }) => {
+    await seed(page, { [PLACE_KEY]: { count: 4, firstAt: 1000, lastAt: 2000 } });
+    await setup(page, "/settings");
+    await expect(page.locator("#visitLogStatus")).toHaveText("On");
+    await page.locator("#visitLogToggle").click();
+    await expect(page.locator("#visitLogStatus")).toHaveText("Off");
+    await expect(page.locator("#visitLogToggle")).toHaveText("Turn on visit history");
+    expect(await page.evaluate((k) => localStorage.getItem(k), ENABLED_KEY)).toBe("0");
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(4);
+    await page.locator("#visitLogToggle").click();
+    await expect(page.locator("#visitLogStatus")).toHaveText("On");
+    await expect(page.locator("#visitLogToggle")).toHaveText("Turn off visit history");
+  });
+
+  test("Clear visit history asks first, then removes the history and the line", async ({ page }) => {
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: 1000, lastAt: 2000 } });
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(LINE)).toHaveText("You've been here 20 times · not verified, no coins");
+    await page.locator("#settingsToggle").click();
+    await page.locator("#visitLogClear").click();
+    await expect(page.locator("#visitLogConfirm")).toBeVisible();
+    await page.locator("#visitLogKeep").click();
+    await expect(page.locator("#visitLogConfirm")).toBeHidden();
+    expect((await storedLog(page))[PLACE_KEY].count).toBe(20);
+    await page.locator("#visitLogClear").click();
+    await page.locator("#visitLogConfirmClear").click();
+    await expect(page.locator("#visitLogNote")).toHaveText("Visit history cleared.");
+    expect(await storedLog(page)).toEqual({});
+    await page.goBack();
+    await expect(page.locator("#inspectorBody .place-detail--landmark")).toBeVisible();
+    await expect(page.locator(LINE)).toBeHidden();
+  });
+
+  for (const [name, count, file] of [["once", 1, "visit-log-place-once.png"], ["20 times", 20, "visit-log-place-20-times.png"]]) {
+    test(`snapshot: place detail, been here ${name}`, async ({ page }) => {
+      await page.clock.setFixedTime(SNAPSHOT_NOW);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
+      await setup(page, PLACE_HASH);
+      await expect(page.locator(LINE)).toContainText(count === 1 ? "You've been here before" : "You've been here 20 times");
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
+  for (const [name, off, file] of [["on", false, "visit-log-settings-on.png"], ["off", true, "visit-log-settings-off.png"], ["confirming a clear", false, "visit-log-settings-confirm.png"]]) {
+    test(`snapshot: settings privacy, visit history ${name}`, async ({ page }) => {
+      await page.clock.setFixedTime(SNAPSHOT_NOW);
+      await seed(page, null, !off);
+      await setup(page, "/settings");
+      if (name === "confirming a clear") {
+        await page.locator("#visitLogClear").click();
+        await expect(page.locator("#visitLogConfirm")).toBeVisible();
+      }
+      await expect(page.locator("#visitLogStatus")).toHaveText(off ? "Off" : "On");
+      await page.locator("#visitLogActions").scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+});

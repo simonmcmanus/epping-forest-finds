@@ -989,6 +989,17 @@ One consent covering both the app's own usage events (`js/tracker.js`: positions
 
 The shared cookie banner (`cookie-consent.js`) never appears on the app shell; it remains the cookie ask for the public pages.
 
+### Visit history
+
+A passive, local-only log of the places this phone has been within about 10 m of (`js/visit-log.js`). It is never a verification and never an earning: **a visit awards no points, coins, badges, collection progress or walk progress, adds nothing to Community state or the leaderboards, and none of those modules reads the log.** The module depends on nothing else in the app. Nothing is sent: no network call, no analytics event, nothing in the community outbox. It asks for no permission and never starts a position request; it only reads the fixes `ensureLocationWatch` already receives, while the app is open and location is already allowed.
+
+- **Stored:** `ff-visit-log-v1` = `{ "<placeHashKey>": { count, firstAt, lastAt } }`, and the switch `ff-visit-log-enabled-v1` (`"0"` off; absent or anything else on, so the default is on). Places only (landmarks, businesses, folklore; not events, trees, cows or paths). Unreadable or hand-edited storage reads as no visits and never throws.
+- **Which fixes count:** only a real location (not the High Beach stand-in) with `accuracy` of at most `VISIT_MAX_ACCURACY_METRES` = 25 m. A poorer fix, or one with no accuracy, is ignored.
+- **A visit:** a fix within `VISIT_RADIUS_METRES` = 10 m of a place. Fixes look only at the places in the grid cells round them (about 110 m cells), never the whole list.
+- **One stay is one visit.** A place not yet logged counts at once. A logged place counts again only after the phone has been further than `VISIT_LEAVE_METRES` = 30 m from it (leave and return) **and** `VISIT_MIN_GAP_MS` = 30 minutes have passed since its last recorded visit, **or** `VISIT_LONG_STAY_MS` = 6 hours have passed since its last recorded visit, whether or not the phone left. A stationary phone is held "inside" in memory, so it is not recorded again. A place not seen this session (the app was closed) counts as left, so only the 30 minute gap applies.
+- **On the place screen:** one muted line (`report-note`) under the description: "You've been here before · not verified, no coins" for 1, "You've been here {n} times · not verified, no coins" for more. Nothing is shown at 0 or with tracking off. A visit recorded while the place is open updates the line in place.
+- **Settings → Privacy:** "Places you've visited: On/Off", **Turn off visit history** / **Turn on visit history**, and **Clear visit history** (an inline two-step confirm, **Keep it** / **Yes, clear it**, Escape cancels). Off stops recording and keeps the history; clearing deletes it and leaves the switch as it is.
+
 ### Legal basis
 
 The asks are built to meet UK GDPR, PECR and the stores' rules, and changes to them must keep these properties:

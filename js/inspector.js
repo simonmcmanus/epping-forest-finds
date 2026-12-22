@@ -721,6 +721,8 @@ function showLandmarkDetails(place, distance) {
   const descriptionHtml = description
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
+  const visitLine = isEvent ? "" : visitLogEnabled() ? visitLogLineText(visitCountFor(placeHashKey(place))) : "";
+  const visitLogHtml = isEvent ? "" : `<p class="report-note" data-live-field="visit-log" role="status"${visitLine ? "" : " hidden"}>${escapeHtml(visitLine)}</p>`;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -744,7 +746,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -758,6 +760,16 @@ function showLandmarkDetails(place, distance) {
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
   }
+}
+
+// The quiet "You've been here" line on a place's screen (js/visit-log.js). Hidden with nothing to say or with tracking off;
+// refreshed when a visit is recorded while the place is open.
+function refreshVisitLogLine() {
+  const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
+  if (!field || state.selected?.type !== "landmark") return;
+  const text = visitLogEnabled() ? visitLogLineText(visitCountFor(placeHashKey(state.selected.item))) : "";
+  if (field.textContent !== text) field.textContent = text;
+  field.hidden = !text;
 }
 
 function ledgerMentionHtml(place) {

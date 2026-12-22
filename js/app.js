@@ -8137,6 +8137,16 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
+// Visit history (js/visit-log.js, spec/spec.md "Visit history"): a passive, local-only count of the places this phone has been
+// within about 10 m of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
+// permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
+const visitTracker = createVisitTracker();
+function recordVisitsForFix(coords) {
+  if (!hasRealLocation() || !coords || !Array.isArray(state.landmarks)) return;
+  const recorded = visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) });
+  if (recorded.length) refreshVisitLogLine();
+}
+
 function ensureLocationWatch() {
   if (!Native.geolocation || state.locationWatchId != null) return;
   startLocationTracking();
@@ -8164,6 +8174,7 @@ function ensureLocationWatch() {
       }
       const recentred = updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
+      recordVisitsForFix(position.coords);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
