@@ -658,12 +658,14 @@ function cancelNearbyMissingForm(wrapper) {
       return toggle;
     };
     restore();
-    // The Nearby list can rebuild in the same frame as the panel leaves, which drops focus onto the page. Check after that
-    // render and put focus back on the control when it has gone.
-    requestAnimationFrame(() => {
+    // The Nearby list rebuilds on its own schedule (a GPS tick), which can replace the control after focus has moved to it and
+    // drop focus onto the page. Watch the DOM for a second and put focus back on the control whenever it has gone.
+    const watch = new MutationObserver(() => {
       const active = document.activeElement;
       if (!active || active === document.body || !active.isConnected) restore();
     });
+    watch.observe(document.body, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 1000);
   };
   if (!overlay) { finish(); return; }
   // Leave with the same short motion it arrived with, then drop out of the page and hand focus back.
