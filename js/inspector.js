@@ -723,7 +723,7 @@ function showLandmarkDetails(place, distance) {
     : "";
   const visitEntry = isEvent || !visitLogEnabled() ? null : readVisitLog()[placeHashKey(place)];
   const visitStamp = visitEntry ? visitStampHtml(visitEntry.count, visitEntry.firstAt) : "";
-  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div>`;
+  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -777,15 +777,20 @@ function refreshVisitLogLine() {
   field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
   field.dataset.visitCount = String(count);
   field.hidden = !count;
-  if (!arrival) return;
-  const article = field.closest(".place-detail");
-  if (article) {
-    article.classList.remove("visit-arrived");
-    void article.offsetWidth;
-    article.classList.add("visit-arrived");
+  // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
+  const announce = els.inspectorBody.querySelector("[data-visit-announce]");
+  if (announce) {
+    announce.textContent = "";
+    if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
-  // The stamp lands about a third of the way through the sequence (--visit-arrival-ms in css/inspector.css).
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, 390);
+  if (!arrival) return;
+  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  const ring = field.querySelector(".visit-stamp-ring");
+  const style = ring && getComputedStyle(ring);
+  if (!style || style.animationName === "none") return;
+  const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
+  if (!(duration > 0)) return;
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
 }
 
 function ledgerMentionHtml(place) {

@@ -79,11 +79,50 @@ test.describe("standing at a place", () => {
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("20");
     await expect(page.locator(WELCOME)).toBeEmpty();
     await expect(page.locator(LINE)).not.toContainText("Welcome back");
+    await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(0);
+    await expect(page.locator("#inspectorBody [data-visit-announce]")).toBeEmpty();
     await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .is-arriving`)).toHaveCount(1);
     await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("21");
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-    await expect(page.locator(WELCOME)).toHaveAttribute("role", "status");
+    await expect(page.locator("#inspectorBody [data-visit-announce]")).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator(WELCOME)).toHaveAttribute("aria-hidden", "true");
   });
+
+  test("with reduced motion the stamp and welcome appear at once, with nothing animating", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator(WELCOME)).toHaveCSS("opacity", "1");
+    await expect(page.locator(`${LINE} .visit-stamp-ring`)).toHaveCSS("animation-name", "none");
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveCSS("animation-name", "none");
+    await expect(page.locator(`${LINE} .visit-stamp-old`)).toBeHidden();
+  });
+
+  for (const count of [100, 1234, 12345]) {
+    test(`a ${String(count).length}-digit count of ${count} sits inside the stamp`, async ({ page, context }) => {
+      await context.setGeolocation(FAR);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+      await setup(page, PLACE_HASH);
+      const number = page.locator(`${LINE} .visit-stamp-new`);
+      await expect(number).toHaveText(String(count));
+      const [text, stamp] = await Promise.all([
+        number.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }),
+        page.locator(`${LINE} .visit-stamp-ring`).boundingBox(),
+      ]);
+      const odo = await page.locator(`${LINE} .visit-stamp-odo`).boundingBox();
+      expect(text.x).toBeGreaterThanOrEqual(odo.x - 0.5);
+      expect(text.x + text.w).toBeLessThanOrEqual(odo.x + odo.width + 0.5);
+      expect(text.x).toBeGreaterThanOrEqual(stamp.x);
+      expect(text.x + text.w).toBeLessThanOrEqual(stamp.x + stamp.width);
+      expect(text.y).toBeGreaterThanOrEqual(stamp.y);
+      expect(text.y + text.h).toBeLessThanOrEqual(stamp.y + stamp.height);
+    });
+  }
 
   test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
@@ -165,6 +204,19 @@ test.describe("elsewhere", () => {
       await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
       await setup(page, PLACE_HASH);
       await expect(page.locator(LINE)).toContainText(count === 1 ? "First visit here" : "Visited 20 times");
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
+  for (const [name, count, file] of [["100 times", 100, "visit-log-place-100-times.png"], ["20 times in dark", 20, "visit-log-place-dark.png"]]) {
+    test(`snapshot: place detail, been here ${name}`, async ({ page }) => {
+      await page.clock.setFixedTime(SNAPSHOT_NOW);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
+      await setup(page, PLACE_HASH);
+      if (name.endsWith("dark")) await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+      await expect(page.locator(LINE)).toContainText(`Visited ${count} times`);
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(file, { fullPage: false });

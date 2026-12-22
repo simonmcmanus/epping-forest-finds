@@ -163,7 +163,8 @@ function visitWelcomeText(count) {
 /**
  * The passport-stamp block for a place's screen (the "Visit stamp" in /design-system/): a round ink stamp with the count, beside
  * "First visited March 2026" and a muted note. Empty string with nothing to say. `from` (a count, 0 for none) turns on the
- * odometer pair for an arrival: the old number rolls out, the new rolls in. Only numbers and our own words are interpolated.
+ * odometer pair for an arrival: the old number rolls out, the new rolls in. The visible welcome line is aria-hidden; the one
+ * announcement comes from the persistent live region in the place markup (inspector.js), so it is never re-created here. Only numbers and our own words are interpolated.
  */
 function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
   const text = visitStampText(count, firstAt);
@@ -177,7 +178,7 @@ function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
     + `<span class="visit-stamp" aria-hidden="true"><span class="visit-stamp-ripple"></span><span class="visit-stamp-ring"><small>Visits</small><span class="visit-stamp-odo" data-digits="${digits}">${odo}</span></span></span>`
     + `<span class="visit-stamp-copy"><span class="sr-only">${text.spoken}</span>`
     + `<span aria-hidden="true">${text.headline ? `<strong class="visit-stamp-title">${text.headline}</strong>` : ""}<span class="visit-stamp-note">${text.note}</span></span>`
-    + `<span class="visit-stamp-welcome" role="status">${welcome}</span></span></div>`;
+    + `<span class="visit-stamp-welcome" aria-hidden="true">${welcome}</span></span></div>`;
 }
 
 // Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
