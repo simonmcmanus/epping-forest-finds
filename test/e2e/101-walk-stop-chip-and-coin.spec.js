@@ -73,15 +73,18 @@ test.describe("walk checkpoint coin and automatic tick", () => {
     tickOpenWalkCheckpoints(lat, cp.lon);
   }, metresNorth);
 
-  test("in the checkpoint list the coin and +1 sit bare, with no chip background or border behind them", async ({ page, context }) => {
-    await open(page, context, "/walks/golden-hill-trail");
-    const reward = page.locator(".walk-checkpoints .walk-checkpoint-reward").first();
-    await expect(reward).toBeVisible();
-    await expect(reward).toContainText("+1");
-    const look = await reward.evaluate((el) => { const s = getComputedStyle(el); return { filled: s.backgroundColor !== "transparent" && !/^rgba\(0, 0, 0, 0\)$/.test(s.backgroundColor), bordered: parseFloat(s.borderTopWidth) > 0 }; });
-    expect(look.filled, "no chip fill").toBe(false);
-    expect(look.bordered, "no chip border").toBe(false);
-  });
+  for (const walkId of ["save-the-forest", "golden-hill-trail"]) {
+    test(`in the stop list of ${walkId} the coin and +1 sit bare, with no chip background or border behind them`, async ({ page, context }) => {
+      await open(page, context, `/walks/${walkId}`);
+      const reward = page.locator(".walk-stop-row .walk-checkpoint-reward").first();
+      await expect(reward).toBeVisible();
+      await expect(reward).toContainText("+1");
+      await expect(reward.getByRole("img", { name: "Coin pending" })).toBeVisible();
+      const look = await reward.evaluate((el) => { const s = getComputedStyle(el); return { background: s.backgroundColor, borderWidth: parseFloat(s.borderTopWidth), borderStyle: s.borderTopStyle }; });
+      expect(look.background, "no chip fill").toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+      expect(look.borderWidth === 0 || look.borderStyle === "none", "no chip border").toBe(true);
+    });
+  }
 
   test("a coin-earning checkpoint shows the coin it will earn before it is reached", async ({ page, context }) => {
     await openTree(page, context);
