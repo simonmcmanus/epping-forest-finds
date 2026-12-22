@@ -169,7 +169,7 @@ function visitWelcomeText(count) {
 function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
   const text = visitStampText(count, firstAt);
   if (!text) return "";
-  const digits = String(text.count).length;
+  const digits = Math.min(String(text.count).length, 7); // 7 stands for "7 or more": the smallest size, so nothing clips
   const odo = from !== null && from !== text.count
     ? `${from > 0 ? `<span class="visit-stamp-old">${from}</span>` : ""}<span class="visit-stamp-new">${text.count}</span>`
     : `<span class="visit-stamp-new">${text.count}</span>`;

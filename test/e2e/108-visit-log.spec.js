@@ -103,7 +103,57 @@ test.describe("standing at a place", () => {
     await expect(page.locator(`${LINE} .visit-stamp-old`)).toBeHidden();
   });
 
-  for (const count of [100, 1234, 12345]) {
+  // The select tick is navigator.vibrate(6); it is recorded from before the visit so a call at any time is seen.
+  const recordVibrations = (page) => page.addInitScript(() => {
+    window.__ticks = [];
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: (ms) => { window.__ticks.push(ms); return true; } });
+  });
+  const selectTicks = (page) => page.evaluate(() => window.__ticks.filter((ms) => ms === 6).length);
+  const SEEDED_20 = { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } };
+
+  test("one light haptic fires as the stamp lands after a visit recorded while the place is open", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await recordVibrations(page);
+    await seed(page, SEEDED_20);
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    expect(await selectTicks(page)).toBe(0);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await expect.poll(() => selectTicks(page)).toBe(1);
+    await page.waitForTimeout(1500);
+    expect(await selectTicks(page)).toBe(1);
+  });
+
+  test("no haptic fires under reduced motion, since nothing visibly lands", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await recordVibrations(page);
+    await seed(page, SEEDED_20);
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await page.waitForTimeout(1500);
+    expect(await selectTicks(page)).toBe(0);
+  });
+
+  test("the thud moves only the stamp row, never the place screen", async ({ page, context }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await seed(page, SEEDED_20);
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .visit-stamp-wrap.is-arriving`)).toHaveCount(1);
+    await expect(page.locator(`${LINE} .visit-stamp-wrap`)).toHaveCSS("animation-name", "visit-stamp-thud");
+    const detail = page.locator("#inspectorBody .place-detail");
+    await expect(detail).toHaveCSS("animation-name", "none");
+    await expect(detail).toHaveCSS("transform", "none");
+  });
+
+  for (const count of [100, 1234, 12345, 1234567, 123456789]) {
     test(`a ${String(count).length}-digit count of ${count} sits inside the stamp`, async ({ page, context }) => {
       await context.setGeolocation(FAR);
       await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });

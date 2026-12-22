@@ -1481,8 +1481,7 @@ textarea.report-textarea {
 /* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
    lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
    Reduced motion shows the final state at once. */
-.visit-stamp-slot { --visit-t: calc(var(--motion-slow) * 4.6); }
-.visit-stamp-slot { --visit-stamp-size: 72px; }
+.visit-stamp-slot { --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 72px; }
 .visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
@@ -1497,6 +1496,7 @@ textarea.report-textarea {
 .visit-stamp-odo[data-digits="3"] > span { font-size: 16px; }
 .visit-stamp-odo[data-digits="4"] > span { font-size: 12px; }
 .visit-stamp-odo[data-digits="5"] > span, .visit-stamp-odo[data-digits="6"] > span { font-size: 10px; }
+.visit-stamp-odo[data-digits="7"] > span { font-size: 7px; letter-spacing: -0.02em; }
 .visit-stamp-old { display: none; }
 .visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
 .visit-stamp-copy { display: block; min-width: 0; }
