@@ -142,7 +142,7 @@ test.describe("walks as quests", () => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 51.6, longitude: 0.05, accuracy: 5 });
     await page.getByRole("button", { name: "Start the walk" }).click();
-    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/\d+ ?k?m/);
     await expect(page.getByRole("button", { name: "Use my location to check in" })).toHaveCount(0);
   });
 
@@ -503,11 +503,18 @@ test.describe("walks as quests", () => {
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await expect(page.locator('[data-walk-zone="nolocation"]')).toContainText("Use my location");
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-away")).toContainText(/(4\d\d|3\d\d) m away · get within 75 m to check in/);
+    const chip = page.locator(".walk-stop-panel .walk-travel");
+    await expect(chip).toContainText(/[34]\d\d ?m/);
     await expect(page.getByRole("button", { name: /I'm here/ })).toHaveCount(0);
     await standAtStop(page, { offsetMetres: 20 });
     await expect(page.getByRole("button", { name: /I'm here/ })).toBeVisible();
     await expect(page.locator(".walk-away")).toHaveCount(0);
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toContainText(/(^|\D)(19|20|21) ?m/);
+    await page.getByRole("button", { name: /I'm here/ }).click();
+    await expect(page.locator(".walk-stop-panel [data-walk-next]")).toBeVisible();
+    await standAtStop(page, { offsetMetres: 40 });
+    await expect(chip).toHaveCount(0);
   });
 
   test("a reader standing about 75 m from a stop gets a steady check-in control: noisy fixes between 70 and 90 m neither flap I'm here nor announce again, and tapping it checks in", async ({ page }) => {
@@ -884,7 +891,7 @@ test.describe("walks as quests", () => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     await standAtStop(page, { offsetMetres: 420 });
-    await expect(page.locator(".walk-stop-panel")).toContainText("away");
+    await expect(page.locator(".walk-stop-panel .walk-travel")).toContainText(/[34]\d\d ?m/);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-at-a-stop-out-of-range.png");
   });
