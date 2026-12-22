@@ -141,7 +141,7 @@ if (require.main === module) {
       const names = requiredChecksFromCi(fs.readFileSync(process.argv[3] || CI_YML, 'utf8'));
       result = evaluateReadyGate(runs, names);
     } catch (err) {
-      // Fail closed: a blocker (not a crash) so the workflow returns the PR to draft with the reason.
+      // Fail closed: a blocker (not a crash) so the guard reports the reason and the PR stays ready.
       // Deliberately not shaped like "<name> is <status>", so the workflow judges it immediately.
       result = {ok: false, blockers: [`ready-gate could not read the required checks from ci.yml: ${err.message}`]};
     }

@@ -40,8 +40,10 @@ async function cachedChunkCount(store) {
 
 // Every report in the ledger. `strict` (data deletion) reads every report afresh and throws on a storage
 // error, so a snapshot is never published from a partial ledger; it then rewrites the cache from what it
-// read. The routine rebuild skips a report it cannot read and tries it again next time.
-async function loadLedger(store, { strict = false } = {}) {
+// read. The routine rebuild skips a report it cannot read and tries it again next time; pass `stats` ({}) to learn
+// which ones it skipped (`stats.skipped`, a list of keys), so a caller can tell the ledger it got is incomplete.
+async function loadLedger(store, { strict = false, stats = null } = {}) {
+  if (stats) stats.skipped = [];
   const keys = await store.list("reports/");
 
   if (strict) {
@@ -71,7 +73,7 @@ async function loadLedger(store, { strict = false } = {}) {
   const missing = keys.filter((key) => !cached.has(key));
   const fresh = await mapLimit(missing, READ_CONCURRENCY, (key) => store.get(key));
   missing.forEach((key, i) => {
-    if (!fresh[i]) return;
+    if (!fresh[i]) { if (stats) stats.skipped.push(key); return; }
     let last = chunks[chunks.length - 1];
     if (!last || last.entries.size >= CHUNK_SIZE) { last = { entries: new Map(), dirty: true }; chunks.push(last); }
     last.entries.set(key, fresh[i]);
