@@ -4384,13 +4384,16 @@ function landingPageCategoryLabel() {
 const APP_SHELL_TITLE = "Nearby | Epping Forest Finds";
 const SERVED_PAGE = { path: window.location.pathname, title: typeof document !== "undefined" ? document.title : "" };
 
+// A path without its trailing slash: a host may serve a generated page at either form.
+const bareServedPath = (value) => String(value || "").replace(/\/$/, "");
+
 // The served title, while the screen is still the one the page was served for: the place whose own page this is, or a
 // landing page with nothing opened over it. Null otherwise.
 function servedPageTitle() {
   const { path, title } = SERVED_PAGE;
-  if (!title || title === APP_SHELL_TITLE || window.location.pathname !== path) return null;
+  if (!title || title === APP_SHELL_TITLE || bareServedPath(window.location.pathname) !== bareServedPath(path)) return null;
   const selected = state.selected;
-  if (selected) return selected.type === "landmark" && placePagePath(selected.item) === path ? title : null;
+  if (selected) return selected.type === "landmark" && bareServedPath(placePagePath(selected.item)) === bareServedPath(path) ? title : null;
   return state.searchScreenOpen || state.filterScreenOpen ? null : title;
 }
 
