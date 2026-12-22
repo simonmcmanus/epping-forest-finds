@@ -44,14 +44,11 @@ test.describe("the Ledger listing", () => {
     await expect(page).toHaveURL(/\/reports\/epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/);
   });
 
-  test("says the map is free for everyone and community features are in beta, with a waitlist and weekly Ledger updates", async ({ page }) => {
+  test("says the map is free for everyone and offers the weekly Ledger by email", async ({ page }) => {
     await page.goto("/reports/");
-    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
-    await expect(page.locator("aside.note")).toContainText("The map is free for everyone.");
-    await expect(page.locator("aside.note")).toContainText("Community features are in beta");
-    await expect(page.locator("aside.note")).not.toContainText("invite-only");
-    await expect(page.locator("aside.note")).not.toContainText("Sign up to get access to the community features");
-    await expect(page.locator("aside.note").getByRole("link", { name: "Keep me in the loop" })).toBeVisible();
+    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Sign up to get the weekly Ledger by email.");
+    await expect(page.locator("aside.note")).not.toContainText(/invite|waitlist|beta|trial/i);
+    await expect(page.locator("aside.note").getByRole("link", { name: "Get updates" })).toHaveAttribute("href", /\/#signup$/);
   });
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {
