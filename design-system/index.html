@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/css/filter.css">
   <link rel="stylesheet" href="/css/loading.css">
   <link rel="stylesheet" href="/css/onboarding.css">
+  <link rel="stylesheet" href="/css/tracking.css">
   <link rel="stylesheet" href="/design-system/design-system.css">
 </head>
 <body>
@@ -24,6 +25,7 @@
   <header class="ds-top">
     <h1>Epping Forest Finds design system</h1>
     <p>Living guide: every shared component below is the real class or render function from the app. Add new shared components here.</p>
+    <button type="button" id="ds-menu" class="ds-menu" aria-expanded="false" aria-controls="ds-toc"><span>Contents</span><span id="ds-menu-current" class="ds-menu-current">All sections</span></button>
     <div class="ds-theme" role="group" aria-label="Theme">
       <button type="button" data-theme-choice="auto" aria-pressed="false">System</button>
       <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
@@ -31,41 +33,99 @@
     </div>
   </header>
   <div class="ds-layout">
-    <nav class="ds-toc" aria-label="Contents">
-      <h2>Contents</h2>
-      <ol>
-                <li class="ds-toc-group">Foundations</li>
-        <li><a href="#spacing">Spacing</a></li>
-        <li><a href="#colours">Colours</a></li>
-        <li><a href="#typography">Typography</a></li>
-        <li><a href="#radii-shadows">Radii and shadows</a></li>
-        <li><a href="#motion">Motion</a></li>
-        <li class="ds-toc-group">Components</li>
-        <li><a href="#panel-header">Panel header</a></li>
-        <li><a href="#section-tabs">Section tabs</a></li>
-        <li><a href="#nearby-tile">Nearby tile</a></li>
-        <li><a href="#walk-tile">Walk tile</a></li>
-        <li><a href="#walk-row">Walk row</a></li>
-        <li><a href="#town-label">Map town label</a></li>
-        <li><a href="#coins-to-earn">Coins you can earn</a></li>
-        <li><a href="#stats">Stat chips and boxes</a></li>
-        <li><a href="#detail-fields">Location detail fields</a></li>
-        <li><a href="#filters">Filter chips and pills</a></li>
-        <li><a href="#buttons">Buttons</a></li>
-        <li><a href="#list-cta">End-of-list action</a></li>
-        <li><a href="#sheets-modals">Sheets and modals</a></li>
-        <li><a href="#headings">Section headings</a></li>
-        <li><a href="#shields-badges">Shields and badges</a></li>
-        <li><a href="#icons">Icons</a></li>
-        <li><a href="#states">Loading, empty and error states</a></li>
-        <li><a href="#free-text">Free text</a></li>
-        <li><a href="#monarch">Monarch box</a></li>
-        <li><a href="#sources">Sources row</a></li>
-        <li><a href="#neighbours">Neighbouring places</a></li>
-        <li><a href="#onboarding">Onboarding cards</a></li>
-        <li class="ds-toc-group">Structures</li>
-        <li><a href="#structures">Structures</a></li>
-      </ol>
+    <nav class="ds-toc" id="ds-toc" aria-label="Contents">
+      <div class="ds-search">
+        <label for="ds-search">Find a component</label>
+        <input type="search" id="ds-search" placeholder="Name, .class or file" autocomplete="off" spellcheck="false">
+        <p id="ds-search-status" class="ds-cap" role="status"></p>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-foundations">Foundations</h2>
+        <ul aria-labelledby="ds-grp-foundations">
+          <li><a href="#spacing">Spacing</a></li>
+          <li><a href="#colours">Colours</a></li>
+          <li><a href="#typography">Typography</a></li>
+          <li><a href="#radii-shadows">Radii and shadows</a></li>
+          <li><a href="#motion">Motion</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-navigation">Navigation and headers</h2>
+        <ul aria-labelledby="ds-grp-navigation">
+          <li><a href="#panel-header">Panel header</a></li>
+          <li><a href="#section-tabs">Section tabs</a></li>
+          <li><a href="#nav-bar">Main navigation bar</a></li>
+          <li><a href="#headings">Section headings</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-lists">Lists and tiles</h2>
+        <ul aria-labelledby="ds-grp-lists">
+          <li><a href="#nearby-tile">Nearby tile</a></li>
+          <li><a href="#walk-row">Walk row</a></li>
+          <li><a href="#walk-tile">Walk tile</a></li>
+          <li><a href="#list-cta">End-of-list action</a></li>
+          <li><a href="#neighbours">Neighbouring places</a></li>
+          <li><a href="#search">Search</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-controls">Buttons and forms</h2>
+        <ul aria-labelledby="ds-grp-controls">
+          <li><a href="#buttons">Buttons</a></li>
+          <li><a href="#filters">Filter chips and pills</a></li>
+          <li><a href="#forms">Report forms</a></li>
+          <li><a href="#settings">Settings rows</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-content">Content</h2>
+        <ul aria-labelledby="ds-grp-content">
+          <li><a href="#stats">Stat chips and boxes</a></li>
+          <li><a href="#coins-to-earn">Coins you can earn</a></li>
+          <li><a href="#detail-fields">Location detail fields</a></li>
+          <li><a href="#shields-badges">Shields and badges</a></li>
+          <li><a href="#icons">Icons</a></li>
+          <li><a href="#free-text">Free text</a></li>
+          <li><a href="#monarch">Monarch box</a></li>
+          <li><a href="#sources">Sources row</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-status">Status and messages</h2>
+        <ul aria-labelledby="ds-grp-status">
+          <li><a href="#states">Loading, empty and error states</a></li>
+          <li><a href="#banners">Banners and notices</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-overlays">Overlays</h2>
+        <ul aria-labelledby="ds-grp-overlays">
+          <li><a href="#sheets-modals">Sheets and modals</a></li>
+          <li><a href="#onboarding">Onboarding cards</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-map">Map</h2>
+        <ul aria-labelledby="ds-grp-map">
+          <li><a href="#town-label">Map town label</a></li>
+          <li><a href="#radius-gesture-label">Radius label while pinching</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-gamification">Gamification</h2>
+        <ul aria-labelledby="ds-grp-gamification">
+          <li><a href="#journey">The journey</a></li>
+          <li><a href="#celebrations">Celebrations</a></li>
+          <li><a href="#community-screen">Community screen</a></li>
+        </ul>
+      </div>
+      <div class="ds-toc-grp">
+        <h2 id="ds-grp-structures-group">Structures</h2>
+        <ul aria-labelledby="ds-grp-structures-group">
+          <li><a href="#structures">Structures</a></li>
+        </ul>
+      </div>
     </nav>
     <main class="ds-main" id="main">
       <noscript><p class="ds-placeholder">This guide renders the app's own components with JavaScript, so it needs it switched on.</p></noscript>
@@ -95,7 +155,7 @@
 <p class="ds-lead">How long and how fast things move. Press an animation to play it. Under reduced motion the app does not animate, and neither does this demo. Screen transitions use the slow token: opening a town, place or category page slides it in from the side while it rises <code>--space-2</code> and fades in; Back slides the list in again; changing tab moves only the content under the strip; interrupted taps settle at once.</p>
 <div class="ds-host" data-ds="motion"></div>
 </section>
-<p class="ds-group" role="presentation" id="group-components">Components</p>
+<p class="ds-group" role="presentation" id="group-navigation">Navigation and headers</p>
 <section id="panel-header" aria-labelledby="panel-header-h">
 <h2 class="ds-h2" id="panel-header-h">Panel header</h2>
 <p class="ds-lead">The title band that heads every panel (Nearby, Places, a town, a place, a tree, a walk, Settings, Feedback, Community, Search): one icon size (84px, <code>--panel-icon</code>), a title and a line under it, and an optional button in the top-right corner (Community's Sign out). The header is just taller than the picture: the 84px icon plus <code>--space-2</code> above and below (100px). It is one component: every panel uses the same header and only the optional top-right slot differs. Shown below with no action, with a button (Sign out) and with the small icon.</p>
@@ -106,6 +166,17 @@
 <p class="ds-lead">The Nearby, Places and Walks strip, and a town page's Nearby, About and Walks strip (Nearby is always first). The tabs slide the content and the selected-state bar between tab positions; the panel header's action slot (the Nearby walking-radius pill) fades in after that slide and fades out over the fast motion token.</p>
 <div class="ds-host" data-ds="section-tabs"></div>
 </section>
+<section id="nav-bar" aria-labelledby="nav-bar-h">
+<h2 class="ds-h2" id="nav-bar-h">Main navigation bar</h2>
+<p class="ds-lead">The bottom tab bar on a phone, a card on desktop: Back, Nearby, Search, Settings and Community, with the coin total over Community.</p>
+<div class="ds-host" data-ds="nav-bar"></div>
+</section>
+<section id="headings" aria-labelledby="headings-h">
+<h2 class="ds-h2" id="headings-h">Section headings</h2>
+<p class="ds-lead">The one small-caps heading used inside panels.</p>
+<div class="ds-host" data-ds="headings"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-lists">Lists and tiles</p>
 <section id="nearby-tile" aria-labelledby="nearby-tile-h">
 <h2 class="ds-h2" id="nearby-tile-h">Nearby tile</h2>
 <p class="ds-lead">The one row tile used by Nearby, Places and neighbouring places.</p>
@@ -116,61 +187,62 @@
 <p class="ds-lead">The walk a place belongs to, shown on that place's screen: one tile, one link.</p>
 <div class="ds-host" data-ds="walk-row"></div>
 </section>
-
 <section id="walk-tile" aria-labelledby="walk-tile-h">
 <h2 class="ds-h2" id="walk-tile-h">Walk tile</h2>
 <p class="ds-lead">A walk in the list: route preview, progress ring, difficulty and coins.</p>
 <div class="ds-host" data-ds="walk-tile"></div>
-</section>
-<section id="town-label" aria-labelledby="town-label-h">
-<h2 class="ds-h2" id="town-label-h">Map town label</h2>
-<p class="ds-lead">On the places map a town's badge and name are one label: the painted badge breaks out of the end of a name pill, and names drop to the badge alone when there is no room.</p>
-<div class="ds-host" data-ds="town-label"></div>
-</section>
-<section id="radius-gesture-label" aria-labelledby="radius-gesture-label-h">
-<h2 class="ds-h2" id="radius-gesture-label-h">Radius label while pinching</h2>
-<p class="ds-lead">On Nearby a pinch or wheel sets the walking radius, and this label shows the radius above the ring while the gesture runs.</p>
-<div class="ds-host" data-ds="radius-gesture-label"></div>
-</section>
-<section id="coins-to-earn" aria-labelledby="coins-to-earn-h">
-<h2 class="ds-h2" id="coins-to-earn-h">Coins you can earn</h2>
-<p class="ds-lead">Anywhere the app shows how many coins you can earn, it is the coin icon followed by <code>+N</code>, from one shared component.</p>
-<div class="ds-host" data-ds="coins-to-earn"></div>
-</section>
-<section id="stats" aria-labelledby="stats-h">
-<h2 class="ds-h2" id="stats-h">Stat chips and boxes</h2>
-<p class="ds-lead">The small figures on a place, walk or town. One chip component (--stat-chip-h tall), including the walk figures; town counts are boxes. The coin chip (<code>walkCoinChipHtml({ total, earned })</code>) is the one way to show what a walk or checkpoint is worth.</p>
-<div class="ds-host" data-ds="stats"></div>
-</section>
-<section id="detail-fields" aria-labelledby="detail-fields-h">
-<h2 class="ds-h2" id="detail-fields-h">Location detail fields</h2>
-<p class="ds-lead">The blue two-tone fact rows and note card used on selected locations, with larger artwork and a shared text grid.</p>
-<div class="ds-host" data-ds="detail-fields"></div>
-</section>
-<section id="filters" aria-labelledby="filters-h">
-<h2 class="ds-h2" id="filters-h">Filter chips and pills</h2>
-<p class="ds-lead">The Nearby category rail, its chips, and the header pill.</p>
-<div class="ds-host" data-ds="filters"></div>
-</section>
-<section id="buttons" aria-labelledby="buttons-h">
-<h2 class="ds-h2" id="buttons-h">Buttons</h2>
-<p class="ds-lead">Every button style the app ships.</p>
-<div class="ds-host" data-ds="buttons"></div>
 </section>
 <section id="list-cta" aria-labelledby="list-cta-h">
 <h2 class="ds-h2" id="list-cta-h">End-of-list action</h2>
 <p class="ds-lead">The general action that closes any list: centred, no box, a bold label and a muted arrow, with an optional sign or icon (given a soft glow) before the label. Use it for the one follow-on that leads on from the list (Explore the forest, See all walks), never for rows.</p>
 <div class="ds-host" data-ds="list-cta"></div>
 </section>
-<section id="sheets-modals" aria-labelledby="sheets-modals-h">
-<h2 class="ds-h2" id="sheets-modals-h">Sheets and modals</h2>
-<p class="ds-lead">The panel (a bottom sheet on a phone) and the modal card.</p>
-<div class="ds-host" data-ds="sheets-modals"></div>
+<section id="neighbours" aria-labelledby="neighbours-h">
+<h2 class="ds-h2" id="neighbours-h">Neighbouring places</h2>
+<p class="ds-lead">The crawl path to the next town.</p>
+<div class="ds-host" data-ds="neighbours"></div>
 </section>
-<section id="headings" aria-labelledby="headings-h">
-<h2 class="ds-h2" id="headings-h">Section headings</h2>
-<p class="ds-lead">The one small-caps heading used inside panels.</p>
-<div class="ds-host" data-ds="headings"></div>
+<section id="search" aria-labelledby="search-h">
+<h2 class="ds-h2" id="search-h">Search</h2>
+<p class="ds-lead">The map search field and its empty state; results are the Nearby row tile.</p>
+<div class="ds-host" data-ds="search"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-controls">Buttons and forms</p>
+<section id="buttons" aria-labelledby="buttons-h">
+<h2 class="ds-h2" id="buttons-h">Buttons</h2>
+<p class="ds-lead">Every button style the app ships.</p>
+<div class="ds-host" data-ds="buttons"></div>
+</section>
+<section id="filters" aria-labelledby="filters-h">
+<h2 class="ds-h2" id="filters-h">Filter chips and pills</h2>
+<p class="ds-lead">The Nearby category rail, its chips, and the header pill.</p>
+<div class="ds-host" data-ds="filters"></div>
+</section>
+<section id="forms" aria-labelledby="forms-h">
+<h2 class="ds-h2" id="forms-h">Report forms</h2>
+<p class="ds-lead">Feedback and location-issue forms: selects, textareas, the photo field and their actions.</p>
+<div class="ds-host" data-ds="forms"></div>
+</section>
+<section id="settings" aria-labelledby="settings-h">
+<h2 class="ds-h2" id="settings-h">Settings rows</h2>
+<p class="ds-lead">Sections, the radius slider, segmented theme control, switches and buttons.</p>
+<div class="ds-host" data-ds="settings"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-content">Content</p>
+<section id="stats" aria-labelledby="stats-h">
+<h2 class="ds-h2" id="stats-h">Stat chips and boxes</h2>
+<p class="ds-lead">The small figures on a place, walk or town. One chip component (--stat-chip-h tall), including the walk figures; town counts are boxes. The coin chip (<code>walkCoinChipHtml({ total, earned })</code>) is the one way to show what a walk or checkpoint is worth.</p>
+<div class="ds-host" data-ds="stats"></div>
+</section>
+<section id="coins-to-earn" aria-labelledby="coins-to-earn-h">
+<h2 class="ds-h2" id="coins-to-earn-h">Coins you can earn</h2>
+<p class="ds-lead">Anywhere the app shows how many coins you can earn, it is the coin icon followed by <code>+N</code>, from one shared component.</p>
+<div class="ds-host" data-ds="coins-to-earn"></div>
+</section>
+<section id="detail-fields" aria-labelledby="detail-fields-h">
+<h2 class="ds-h2" id="detail-fields-h">Location detail fields</h2>
+<p class="ds-lead">The blue two-tone fact rows and note card used on selected locations, with larger artwork and a shared text grid.</p>
+<div class="ds-host" data-ds="detail-fields"></div>
 </section>
 <section id="shields-badges" aria-labelledby="shields-badges-h">
 <h2 class="ds-h2" id="shields-badges-h">Shields and badges</h2>
@@ -181,11 +253,6 @@
 <h2 class="ds-h2" id="icons-h">Icons</h2>
 <p class="ds-lead">Every icon in the project, by group: the picture files registered in <code>ICON_PATHS</code> (js/categories.js), the inline SVG glyphs and the emoji used as icons, each on a light and a dark panel with where it is used. Generated from the code, so a new icon cannot be missed (see spec/spec-icons.md "Icon inventory").</p>
 <div class="ds-host" data-ds="icons"></div>
-</section>
-<section id="states" aria-labelledby="states-h">
-<h2 class="ds-h2" id="states-h">Loading, empty and error states</h2>
-<p class="ds-lead">What a user sees while waiting, with nothing to show, or when something failed.</p>
-<div class="ds-host" data-ds="states"></div>
 </section>
 <section id="free-text" aria-labelledby="free-text-h">
 <h2 class="ds-h2" id="free-text-h">Free text</h2>
@@ -202,15 +269,54 @@
 <p class="ds-lead">How sources and links close a page.</p>
 <div class="ds-host" data-ds="sources"></div>
 </section>
-<section id="neighbours" aria-labelledby="neighbours-h">
-<h2 class="ds-h2" id="neighbours-h">Neighbouring places</h2>
-<p class="ds-lead">The crawl path to the next town.</p>
-<div class="ds-host" data-ds="neighbours"></div>
+<p class="ds-group" role="presentation" id="group-status">Status and messages</p>
+<section id="states" aria-labelledby="states-h">
+<h2 class="ds-h2" id="states-h">Loading, empty and error states</h2>
+<p class="ds-lead">What a user sees while waiting, with nothing to show, or when something failed.</p>
+<div class="ds-host" data-ds="states"></div>
+</section>
+<section id="banners" aria-labelledby="banners-h">
+<h2 class="ds-h2" id="banners-h">Banners and notices</h2>
+<p class="ds-lead">Consent and invite banners, the compass hint, the anchor bar, refresh and offline notices, and the sign-in failed toast.</p>
+<div class="ds-host" data-ds="banners"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-overlays">Overlays</p>
+<section id="sheets-modals" aria-labelledby="sheets-modals-h">
+<h2 class="ds-h2" id="sheets-modals-h">Sheets and modals</h2>
+<p class="ds-lead">The panel (a bottom sheet on a phone) and the modal card.</p>
+<div class="ds-host" data-ds="sheets-modals"></div>
 </section>
 <section id="onboarding" aria-labelledby="onboarding-h">
 <h2 class="ds-h2" id="onboarding-h">Onboarding cards</h2>
 <p class="ds-lead">The map-setup and permission cards.</p>
 <div class="ds-host" data-ds="onboarding"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-map">Map</p>
+<section id="town-label" aria-labelledby="town-label-h">
+<h2 class="ds-h2" id="town-label-h">Map town label</h2>
+<p class="ds-lead">On the places map a town's badge and name are one label: the painted badge breaks out of the end of a name pill, and names drop to the badge alone when there is no room.</p>
+<div class="ds-host" data-ds="town-label"></div>
+</section>
+<section id="radius-gesture-label" aria-labelledby="radius-gesture-label-h">
+<h2 class="ds-h2" id="radius-gesture-label-h">Radius label while pinching</h2>
+<p class="ds-lead">On Nearby a pinch or wheel sets the walking radius, and this label shows the radius above the ring while the gesture runs.</p>
+<div class="ds-host" data-ds="radius-gesture-label"></div>
+</section>
+<p class="ds-group" role="presentation" id="group-gamification">Gamification</p>
+<section id="journey" aria-labelledby="journey-h">
+<h2 class="ds-h2" id="journey-h">The journey</h2>
+<p class="ds-lead">Every stage a walker goes through, read from the app's own constants.</p>
+<div class="ds-host" data-ds="journey"></div>
+</section>
+<section id="celebrations" aria-labelledby="celebrations-h">
+<h2 class="ds-h2" id="celebrations-h">Celebrations</h2>
+<p class="ds-lead">Every moment the app celebrates. Play runs the real code in a sandbox: nothing is saved or sent.</p>
+<div class="ds-host" data-ds="celebrations"></div>
+</section>
+<section id="community-screen" aria-labelledby="community-screen-h">
+<h2 class="ds-h2" id="community-screen-h">Community screen</h2>
+<p class="ds-lead">The account line, the hero with rank, stats and badges, the check card and Your Finds, with sample data.</p>
+<div class="ds-host" data-ds="community-screen"></div>
 </section>
 <p class="ds-group" role="presentation" id="group-structures">Structures</p>
 <section id="structures" aria-labelledby="structures-h">
@@ -227,6 +333,8 @@
   <script src="/js/towns.js"></script>
   <script src="/js/walks.js"></script>
   <script src="/design-system/icon-catalogue.js"></script>
+  <script src="/design-system/gamification.js"></script>
+  <script src="/design-system/contents.js"></script>
   <script src="/design-system/design-system.js"></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
 // The design-system guide (/design-system/). A developer page, not part of the app: it loads the app's real stylesheets and the
 // pure render modules (shared.js, categories.js, section-tabs.js, towns.js, walks.js, points-currency.js) and draws each shared
 // component by calling the same function the app calls, with sample data. Markup that only an app render function produces
-// (js/app.js, js/inspector.js, js/community.js) is written here with the real classes and captioned with its source.
+// (js/app.js, js/inspector.js) is written here with the real classes and captioned with its source. Screens whose render
+// functions need app state (settings, forms, Community) are drawn by design-system/stage.js in a sandbox; gamification is
+// in design-system/gamification.js and the contents, search and position marker in design-system/contents.js.
 // Add a new shared component to the guide whenever you add one to the app (see spec/spec.md "Design system page").
 (function () {
   "use strict";
@@ -11,7 +13,10 @@
   document.querySelectorAll("[data-ds]").forEach((host) => { hosts[host.getAttribute("data-ds")] = host; });
 
   // The page lives at /design-system/, the app's icons are page-relative ("data/icons/..."): make them root-relative.
-  const fixUrls = (html) => String(html).replace(/(src|href)="data\//g, '$1="/data/').replace(/url\('data\//g, "url('/data/");
+  const fixUrls = (html) => String(html)
+    .replace(/(src|href)="data\//g, '$1="/data/')
+    .replace(/url\('data\//g, "url('/data/")
+    .replace(/srcset="([^"]*)"/g, (m, list) => `srcset="${list.replace(/(^|,\s*)data\//g, "$1/data/")}"`);
   const icon = (name, cls = "app-icon") => fixUrls(typeof appIconHtml === "function" ? appIconHtml(name, cls) : "");
   const code = (text) => `<code>${esc(text)}</code>`;
 
@@ -696,11 +701,6 @@
       classes: [".town-notice", ".walks-retry", ".empty"], source: "js/app.js (walks and towns notices, boot error)",
       note: "A failure says what happened and, where a retry can help, offers it. Errors use <code>--status-error</code> for emphasis only; the text is plain.",
     });
-    demo("states", {
-      title: "Consent banner",
-      html: `<div class="consent-banner" style="position:static;margin:0 auto" role="group" aria-label="Location"><div class="consent-banner-copy"><strong>Allow location &amp; cookies</strong><p>Shows nearby finds and their distance from you.</p></div><div class="consent-banner-actions"><button class="onboarding-skip-btn" type="button">Maybe later</button><button class="button" type="button">Enable location</button></div></div>`,
-      classes: [".consent-banner", ".consent-banner-copy", ".consent-banner-actions"], source: "app.html #consentBanner; css/loading.css",
-    });
   }
 
   function freeText(towns) {
@@ -802,21 +802,72 @@
     });
   }
 
-  // ---- Contents list: highlight the section in view ----------------------------------------------------------------
+  // ---- Screens and notices drawn by the app's own render functions -------------------------------------------------
+  // Banners and the nav bar are cloned from app.html; everything else comes from the sandboxed stage
+  // (design-system/stage.js), which runs the real render functions with sample data.
 
-  function tocHighlight() {
-    const links = [...document.querySelectorAll(".ds-toc a")];
-    if (!("IntersectionObserver" in window)) return;
-    const byId = new Map(links.map((a) => [a.getAttribute("href").slice(1), a]));
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        links.forEach((a) => a.removeAttribute("aria-current"));
-        const link = byId.get(entry.target.id);
-        if (link) link.setAttribute("aria-current", "true");
-      });
-    }, { rootMargin: "-120px 0px -70% 0px" });
-    document.querySelectorAll(".ds-main > section").forEach((s) => observer.observe(s));
+  async function appDocument() {
+    try {
+      const response = await fetch("/app.html");
+      return response.ok ? new DOMParser().parseFromString(await response.text(), "text/html") : null;
+    } catch { return null; }
+  }
+
+  function chrome(app, selector, adjust) {
+    const node = app && app.querySelector(selector);
+    if (!node) return `<p class="ds-placeholder" data-ds-failed="${esc(selector)}">${esc(selector)} was not found in app.html.</p>`;
+    const clone = node.cloneNode(true);
+    clone.removeAttribute("hidden");
+    if (adjust) adjust(clone);
+    return `<div class="ds-chrome">${clone.outerHTML}</div>`;
+  }
+
+  async function appScreens(app) {
+    const game = window.DsGamification;
+    const points = (total) => (nav) => {
+      const pill = nav.querySelector("#navPoints");
+      pill.hidden = false;
+      pill.querySelector(".nav-points-coin-slot").innerHTML = pointsCurrencyIconHtml("nav-points-coin", 14);
+      pill.querySelector(".nav-points-body").classList.remove("is-zero");
+      pill.querySelector(".nav-points-num").textContent = String(total);
+      pill.querySelector(".nav-points-text").textContent = pointsCurrencyPhrase(total);
+    };
+    demo("nav-bar", { title: "On Nearby", html: chrome(app, ".inspector-actions"), classes: [".inspector-actions", ".nav-content", ".nav-icon", ".nav-label", ".screen-active"], source: "app.html .inspector-actions" });
+    demo("nav-bar", { title: "With a coin total", html: chrome(app, ".inspector-actions", points(12)), classes: [".nav-points"], source: "app.html #navPoints; js/points-hud.js" });
+
+    demo("search", { title: "Before typing", html: frame(await game.render("search-empty")), classes: [".search-screen", ".search-field", ".search-number", ".search-examples", ".search-example"], source: "js/map-search.js searchScreenHtml(), searchExamplesHtml()" });
+
+    demo("forms", { title: "Feedback", html: frame(await game.render("report")), classes: [".report-form", ".report-type-field", ".report-textarea", ".report-photo-field", ".report-form-actions"], source: "js/report.js reportFormHtml(), reportPhotoFieldHtml()" });
+    demo("forms", { title: "Problem with a location", html: frame(`${await game.render("location-issue-toggle")}${await game.render("location-issue")}`), classes: [".report-issue-toggle", ".report-issue-question", ".report-status", ".report-note"], source: "js/report.js locationIssueFormHtml()" });
+
+    demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });
+
+    const banner = (title, selector, classes, adjust) => demo("banners", { title, html: chrome(app, selector, adjust), classes, source: `app.html ${selector}` });
+    banner("Consent banner", "#consentBanner", [".consent-banner", ".consent-banner-logo", ".consent-banner-copy", ".consent-banner-actions"]);
+    banner("Location invite", "#locationInviteBanner", [".consent-banner"], (el) => { el.querySelector("#locationInviteMessage").textContent = "Turn on location to see what is near you."; });
+    banner("Compass calibration", "#compassCalibrationBanner", [".compass-calibration-banner"]);
+    banner("Nearby anchor bar", "#nearbyAnchorBar", [".nearby-anchor-bar", ".walk-chip-btn"]);
+    banner("Could not refresh", "#refreshNotice", [".refresh-notice"]);
+    demo("banners", { title: "Saved for offline", html: `<div class="ds-chrome">${await game.render("offline-saved")}</div>`, classes: [".update-banner", ".update-banner-text", ".update-banner-close"], source: "js/nav.js showOfflineSavedToastOnce()" });
+    demo("banners", { title: "Sign-in failed", html: `<div class="ds-chrome">${await game.render("signin-failed")}</div>`, classes: [".beta-notice-toast"], source: "js/beta-notices.js showSigninFailedNotice()" });
+
+    demo("states", { title: "Loading: walks", html: frame(await game.render("walks-loading")), classes: [".walks-skeleton", ".walk-skel-card"], source: "js/app.js walksSkeletonHtml()" });
+    demo("states", { title: "Error: walks", html: frame(await game.render("walks-failed")), classes: [".town-notice", ".walks-retry"], source: "js/app.js walksUnavailableHtml()" });
+    demo("sheets-modals", { title: "Walk share card", html: frame(await game.render("walk-share")), classes: [".walk-share-card", ".walk-share-route", ".walk-share-fact"], source: "js/walks.js walkShareCardMarkup()" });
+
+    const data = await game.data();
+    const account = await game.render("community-account");
+    if (data) {
+      const walkStages = WALK_PROGRESS.map((progress) => `<span class="ds-pair">${walkProgressMarkup(progress, esc)}<span class="ds-cap">${esc(progress.status.replace("-", " "))}</span></span>`).join("");
+      demo("journey", { html: game.journeyHtml(data, { walkStages, account: frame(account) }), source: "COMMUNITY_RANKS, COMMUNITY_BADGES, COMMUNITY_POINTS (js/community.js); COLLECTIONS (js/collections.js); WALK_STOP_RANGE_METRES (js/walks.js)", bare: true });
+    } else {
+      placeholder("journey", "The journey", [], "design-system/stage.js", "The sandbox did not start, so the journey cannot be read from the app.");
+    }
+    demo("celebrations", { html: game.celebrationsHtml(), bare: true });
+
+    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
+    demo("community-screen", { title: "Hero, actions and Your Finds", html: frame(await game.render("community-screen")), classes: [".community-hero", ".community-rank-card", ".community-progress", ".community-stats", ".community-action-row", ".community-log", ".community-log-item", ".community-pill"], source: "js/community.js communityContributionsHtml(), communityPaintContributions(), communityActionsHtml()" });
+    demo("community-screen", { title: "Check card on a tree", html: frame(await game.render("check-card")), classes: [".community-check", ".community-quiet-toggle", ".community-verify"], source: "js/community.js communitySectionHtml()" });
   }
 
   // ---- Collapsible sections ---------------------------------------------------------------------------------------
@@ -826,7 +877,6 @@
 
   function collapsible() {
     const sections = [...document.querySelectorAll(".ds-main > section[id]")];
-    const items = [];
     const setOpen = (section, open, { silent = false } = {}) => {
       section.classList.toggle("is-open", open);
       const btn = section.querySelector(".ds-toggle");
@@ -868,7 +918,6 @@
       const demos = host ? [...host.children].filter((el) => el.classList.contains("ds-demo")) : [];
       const heading = section.querySelector("h2.ds-h2");
       const extra = demos.length - 1;
-      items.push({ section, heading, extra });
       if (extra < 1 || !heading) return;
       host.id = host.id || `ds-host-${section.id}`;
       section.classList.add("ds-collapsible");
@@ -892,12 +941,8 @@
     bar.className = "ds-overview";
     bar.setAttribute("role", "region");
     bar.setAttribute("aria-label", "Overview");
-    bar.innerHTML = `<div class="ds-overview-head"><p class="ds-cap">Each section shows one representative example. Open it to see every variant.</p>` +
-      `<div class="ds-overview-actions"><button type="button" class="ds-play" data-ds-all="open">Expand all</button><button type="button" class="ds-play" data-ds-all="close">Collapse all</button></div></div>` +
-      `<ul class="ds-overview-grid">${items.map(({ section, heading, extra }) => {
-        const name = (heading && heading.textContent) || section.id;
-        return `<li><a href="#${esc(section.id)}"><strong>${esc(name)}</strong><span>${extra > 0 ? `${extra + 1} variants` : "1 example"}</span></a></li>`;
-      }).join("")}</ul>`;
+    bar.innerHTML = `<p class="ds-cap">Each section shows one representative example. Open it to see every variant.</p>` +
+      `<div class="ds-overview-actions"><button type="button" class="ds-play" data-ds-all="open">Expand all</button><button type="button" class="ds-play" data-ds-all="close">Collapse all</button></div>`;
     const lead = main.querySelector("noscript");
     if (lead) lead.after(bar); else main.prepend(bar);
     const all = (open) => { sections.forEach((s) => s.classList.contains("ds-collapsible") && setOpen(s, open, { silent: true })); writeHash(); };
@@ -928,7 +973,7 @@
       });
     };
     window.addEventListener("hashchange", reveal);
-    document.querySelectorAll(".ds-toc a, .ds-overview-grid a").forEach((a) => a.addEventListener("click", () => {
+    document.querySelectorAll(".ds-toc a").forEach((a) => a.addEventListener("click", () => {
       const section = document.getElementById(a.getAttribute("href").slice(1));
       if (section && section.classList.contains("ds-collapsible")) setOpen(section, true, { silent: true });
     }));
@@ -974,8 +1019,10 @@
     neighbours(towns);
     onboarding();
     structures();
-    tocHighlight();
+    await appScreens(await appDocument());
+    window.DsContents.build();
     collapsible();
+    window.DsContents.mark();
     document.documentElement.setAttribute("data-ds-ready", "true");
   }
 

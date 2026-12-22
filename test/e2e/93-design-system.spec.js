@@ -2,16 +2,20 @@
 const { test, expect } = require("@playwright/test");
 
 const SECTIONS = [
-  "Spacing", "Colours", "Typography", "Radii and shadows", "Motion",
+  "Spacing", "Colours", "Typography", "Radii and shadows", "Motion", "Main navigation bar", "Search", "Report forms",
+  "Settings rows", "Banners and notices", "The journey", "Celebrations", "Community screen",
   "Panel header", "Section tabs", "Nearby tile", "Walk tile", "Buttons", "Sheets and modals",
 ];
+
+/** Every demo is drawn: the guide loads the icon inventory and a sandboxed stage, which is slow on a loaded runner. */
+const ready = (page) => expect(page.locator("html[data-ds-ready]")).toBeAttached({ timeout: 20000 });
 
 async function open(page, scheme) {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto("/design-system/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Demos are drawn by script; wait for the last section's real components.
-  await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+  await ready(page);
   await page.evaluate(() => document.fonts && document.fonts.ready);
 }
 
@@ -19,7 +23,8 @@ test.describe("Design system page", () => {
   test("shows a heading for every foundation and component section", async ({ page }) => {
     await open(page, "light");
     for (const name of SECTIONS) {
-      await expect(page.getByRole("heading", { level: 2, name, exact: true })).toBeAttached();
+      // The guide's own section headings (demos draw the app's panel titles as h2 too).
+      await expect(page.locator(".ds-main > section > h2").getByText(name, { exact: true })).toBeAttached();
     }
   });
 
@@ -59,7 +64,7 @@ test.describe("Design system page", () => {
     await page.getByRole("button", { name: "Collapse all" }).click();
     await expect(demos.nth(1)).toBeHidden();
     await page.goto("/design-system/#nearby-tile");
-    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await ready(page);
     await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#nearby-tile .ds-demo").nth(1)).toBeVisible();
     await page.getByRole("button", { name: "Collapse all" }).click();
@@ -79,14 +84,14 @@ test.describe("Design system page", () => {
     const before = await walkTop();
     const historyLength = await page.evaluate(() => history.length);
     await page.reload();
-    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await ready(page);
     await expect(page.getByRole("button", { name: "Section tabs", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByRole("button", { name: "Nearby tile", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect.poll(walkTop).toBeGreaterThan(before - 3);
     expect(await walkTop()).toBeLessThan(before + 3);
     // A second refresh must not drift.
     await page.reload();
-    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await ready(page);
     await expect.poll(walkTop).toBeGreaterThan(before - 3);
     expect(await walkTop()).toBeLessThan(before + 3);
     expect(await page.evaluate(() => history.length)).toBe(historyLength);
@@ -96,7 +101,7 @@ test.describe("Design system page", () => {
 
   test("the Icons section opens from #icons and shows a known icon on both panels with where it is used", async ({ page }) => {
     await page.goto("/design-system/#icons");
-    await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+    await ready(page);
     await expect(page.getByRole("button", { name: "Icons", exact: true })).toHaveAttribute("aria-expanded", "true");
     const group = page.getByRole("heading", { level: 3, name: /^Status and rewards/ });
     await expect(group).toBeVisible();
@@ -115,19 +120,171 @@ test.describe("Design system page", () => {
     await expect(rail).toContainText("Nearby category chip");
   });
 
+  // ---- Finding things ---------------------------------------------------------------------------------------------
+
+  /** The contents, as the reader sees it at this width: the sidebar, or the menu opened from the header button. */
+  async function contents(page) {
+    const menu = page.getByRole("button", { name: /^Contents/ });
+    if (await menu.isVisible()) await menu.click();
+    return page.getByRole("navigation", { name: "Contents" });
+  }
+
+  test("searching by name or class narrows the contents, and Enter opens the first match", async ({ page }) => {
+    await open(page, "light");
+    const nav = await contents(page);
+    const search = nav.getByRole("searchbox", { name: "Find a component" });
+    await search.fill("settings");
+    await expect(nav.getByRole("link", { name: /Settings rows/ })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Spacing" })).toBeHidden();
+    await expect(nav.getByRole("heading", { name: "Foundations" })).toBeHidden();
+    await search.fill(".walk-progress-ring");
+    await expect(nav.getByRole("link", { name: /Walk tile/ })).toContainText(".walk-progress-ring");
+    await expect(nav.getByRole("link", { name: /Settings rows/ })).toBeHidden();
+    await search.fill("zzzz");
+    await expect(nav.getByRole("status")).toContainText("Nothing matches");
+    await search.fill(".walk-progress-ring");
+    await search.press("Enter");
+    await expect.poll(() => page.locator("#walk-tile").evaluate((el) => Math.abs(el.getBoundingClientRect().top))).toBeLessThan(300);
+    await expect.poll(() => page.evaluate(() => location.hash)).toContain("#walk-tile");
+  });
+
+  test("the contents marks the section on screen", async ({ page }) => {
+    await open(page, "light");
+    await page.evaluate(() => document.getElementById("buttons").scrollIntoView());
+    const nav = await contents(page);
+    await expect(nav.locator("a[aria-current]")).toHaveText("Buttons");
+  });
+
+  test("on a phone the contents is a menu that closes on a choice or Escape", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "wide screens show the contents as a sidebar");
+    await open(page, "light");
+    const button = page.getByRole("button", { name: /^Contents/ });
+    const nav = page.getByRole("navigation", { name: "Contents" });
+    await expect(nav).toBeHidden();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(nav.getByRole("searchbox")).toBeFocused();
+    const link = nav.getByRole("link", { name: "Sources row" });
+    expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Escape");
+    await expect(nav).toBeHidden();
+    await expect(button).toBeFocused();
+    await button.click();
+    await link.click();
+    await expect(nav).toBeHidden();
+    await expect(button).toContainText("Sources row");
+  });
+
+  // ---- Screens and gamification -----------------------------------------------------------------------------------
+
+  test("every screen the guide borrows from the app is drawn, and the journey lists the app's ranks and badges", async ({ page }) => {
+    await open(page, "light");
+    await expect(page.locator("[data-ds-failed]")).toHaveCount(0);
+    await expect(page.locator("#settings").getByRole("heading", { name: "Walking radius" })).toBeAttached();
+    await expect(page.locator("#community-screen .community-log-item")).toHaveCount(3);
+    const journey = page.locator("#journey");
+    await expect(journey).toContainText("Master of the Forest");
+    await expect(journey).toContainText("From 500 total");
+    await expect(journey).toContainText("Week streak");
+    await expect(journey).toContainText("Plaque completist");
+  });
+
+  /** Everything a demo could leave behind on this origin. */
+  const stored = (page) => page.evaluate(async () => ({
+    local: Object.entries(localStorage).sort(),
+    session: Object.entries(sessionStorage).sort(),
+    cookie: document.cookie,
+    databases: indexedDB.databases ? (await indexedDB.databases()).map((db) => db.name).sort() : [],
+  }));
+
+  test("playing every celebration runs it and leaves storage untouched and the server uncalled", async ({ page }) => {
+    test.setTimeout(120000);
+    // A walker's real record, there before the guide is opened: neither opening it nor playing may add to or change it.
+    const record = JSON.stringify({ points: 7, verified: 7, confirmed: 0, generatedAt: 1 });
+    await page.addInitScript((value) => { if (window.top === window) localStorage.setItem("ff-community-score-v1", value); }, record);
+    await open(page, "light");
+    const before = await stored(page);
+    expect(Object.fromEntries(before.local)["ff-community-score-v1"]).toBe(record);
+    expect(before.local.map(([key]) => key).filter((key) => /^ff-(community|features)/.test(key))).toEqual(["ff-community-score-v1"]);
+    const calls = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (request.method() !== "GET" || pathname.startsWith("/api/") || pathname.startsWith("/.netlify/")) calls.push(`${request.method()} ${pathname}`);
+    });
+    await page.getByRole("button", { name: "Expand all" }).click();
+    const buttons = page.locator("#celebrations [data-celebrate]");
+    const count = await buttons.count();
+    expect(count).toBeGreaterThanOrEqual(11);
+    const player = page.locator("dialog.ds-player");
+    const stage = page.frameLocator("dialog.ds-player iframe");
+    // What a walker would see for each celebration, by the accessible name of its Play button.
+    const shows = {
+      "New badge card": ".badge-moment-card", "Rank-up card": ".badge-moment-coin", "Plaque collection card": ".badge-moment-card",
+      "Patch cleared card": ".badge-moment-card", "Coin chip flying to the nav pill": "#navPoints:not([hidden])",
+      "Big adventure reward": "#navPoints:not([hidden])", "Row reward on Nearby": ".community-thanks", "Walk stop reached": ".walk-stop-num",
+      "Walk complete": ".walk-complete-title", "You've arrived": ".arrival-line span", "Badge close look": ".badge-look-overlay",
+    };
+    for (let i = 0; i < count; i += 1) {
+      const title = await buttons.nth(i).getAttribute("data-title");
+      await buttons.nth(i).click();
+      await expect(player).toBeVisible();
+      await expect(stage.locator("html[data-stage=ready]"), title).toBeAttached();
+      await expect.soft(stage.locator(shows[title]).first(), title).toBeVisible();
+      if (title === "Coin chip flying to the nav pill") await expect(stage.locator("#navPoints .nav-points-num")).toHaveText("13");
+      await player.getByRole("button", { name: "Close" }).click();
+      await expect(player).toBeHidden();
+    }
+    expect(await stored(page)).toEqual(before);
+    expect(calls).toEqual([]);
+  });
+
+  test("a celebration respects reduced motion as the app does", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "light");
+    await page.locator("#celebrations").getByRole("button", { name: "Play: Coin chip flying to the nav pill" }).click();
+    const stage = page.frameLocator("dialog.ds-player iframe");
+    await expect(stage.locator("#navPoints .nav-points-num")).toHaveText("13");
+    await expect(stage.locator(".points-hud-chip, .nav-points-piece")).toHaveCount(0);
+  });
+
+  test("snapshot: design system contents search results", async ({ page }) => {
+    await open(page, "light");
+    const nav = await contents(page);
+    await nav.getByRole("searchbox").fill(".walk-chip");
+    await expect(page).toHaveScreenshot("design-system-contents-search.png");
+  });
+
+  test("snapshot: design system contents menu", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "the menu only exists on a phone; the desktop sidebar is in the search snapshot");
+    await open(page, "light");
+    await contents(page);
+    await expect(page).toHaveScreenshot("design-system-contents-menu.png");
+  });
+
+  test("snapshot: design system celebration player", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "light");
+    await page.locator("#celebrations [data-celebrate]").first().click();
+    await expect(page.frameLocator("dialog.ds-player iframe").getByRole("button", { name: "Keep exploring" })).toBeVisible();
+    await expect(page).toHaveScreenshot("design-system-celebration-player.png");
+  });
+
   const SNAPSHOT_SECTIONS = [
     "spacing", "colours", "typography", "radii-shadows", "motion", "panel-header", "section-tabs", "nearby-tile",
     "walk-tile", "stats", "filters", "buttons", "sheets-modals", "headings", "list-cta", "shields-badges", "icons", "states", "coins-to-earn", "radius-gesture-label",
+    "nav-bar", "search", "forms", "settings", "banners", "journey", "celebrations", "community-screen",
   ];
   for (const scheme of ["light", "dark"]) {
     for (const id of SNAPSHOT_SECTIONS) {
       test(`snapshot: design system sections, ${scheme}, ${id}`, async ({ page }) => {
         await open(page, scheme);
         await page.getByRole("button", { name: scheme === "dark" ? "Dark" : "Light", exact: true }).click();
-        await expect(page.locator("html[data-ds-ready]")).toBeAttached();
+        await ready(page);
         await page.getByRole("button", { name: "Expand all" }).click();
         const section = page.locator(`#${id}`);
         await section.scrollIntoViewIfNeeded();
+        // The sticky header would otherwise be painted across the middle of a section taller than the screen.
+        await page.addStyleTag({ content: ".ds-top { position: static !important; }" });
         await expect(section).toHaveScreenshot(`design-system-${id}-${scheme}.png`);
       });
     }
