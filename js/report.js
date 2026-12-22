@@ -650,10 +650,20 @@ function cancelNearbyMissingForm(wrapper) {
     if (overlay && !overlay.isConnected) return;
     if (overlay) overlay.remove();
     // The Search control can disappear while the panel is open (query cleared), so find it again rather than keep a reference.
-    const toggle = fromSearch
-      ? document.querySelector("#mapSearchMissing [data-action='nearby-missing']")
-      : document.querySelector("[data-action='nearby-missing']");
-    if (toggle) toggle.focus();
+    const restore = () => {
+      const toggle = fromSearch
+        ? document.querySelector("#mapSearchMissing [data-action='nearby-missing']")
+        : document.querySelector("[data-action='nearby-missing']");
+      if (toggle) toggle.focus();
+      return toggle;
+    };
+    restore();
+    // The Nearby list can rebuild in the same frame as the panel leaves, which drops focus onto the page. Check after that
+    // render and put focus back on the control when it has gone.
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) restore();
+    });
   };
   if (!overlay) { finish(); return; }
   // Leave with the same short motion it arrived with, then drop out of the page and hand focus back.

@@ -5435,11 +5435,19 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
-  // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
-  const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
-  if (!target) return;
-  if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
+  const place = () => {
+    // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
+    const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
+    if (!target) return;
+    if (!target.matches("button, a[href]")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  };
+  place();
+  // A fix or a list refresh can rebuild the screen in the same frame, dropping focus onto the page. If that happened, put it back.
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.isConnected) place();
+  });
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
