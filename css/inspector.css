@@ -1486,11 +1486,11 @@ textarea.report-textarea {
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
-  border: 2px solid var(--accent); border-radius: 50%; color: var(--accent);
-  transform: rotate(-8deg); opacity: 0.9;
+  border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 50%; color: var(--accent);
+  transform: rotate(-8deg);
 }
-.visit-stamp-ring::before { content: ""; position: absolute; inset: var(--space-1); border: 1px dashed var(--accent); border-radius: 50%; opacity: 0.65; }
-.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.visit-stamp-ring::before { content: ""; position: absolute; inset: var(--space-1); border: 1px dashed color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; }
+.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .visit-stamp-odo { position: relative; width: 48px; height: 24px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
 .visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 20px/24px var(--panel-heading-font); }
 .visit-stamp-odo[data-digits="3"] > span { font-size: 16px; }
@@ -1517,7 +1517,7 @@ textarea.report-textarea {
   38% { transform: rotate(-10deg) scale(1.35); opacity: 0.55; filter: blur(1px); }
   58% { transform: rotate(-8deg) scale(0.88); opacity: 1; filter: none; }
   78% { transform: rotate(-8deg) scale(1.04); }
-  100% { transform: rotate(-8deg) scale(1); opacity: 0.9; }
+  100% { transform: rotate(-8deg) scale(1); opacity: 1; }
 }
 @keyframes visit-stamp-ripple { 0% { opacity: 0.55; transform: rotate(-8deg) scale(1); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
 @keyframes visit-stamp-thud { 0% { transform: translateY(0); } 40% { transform: translateY(2px); } 100% { transform: none; } }
