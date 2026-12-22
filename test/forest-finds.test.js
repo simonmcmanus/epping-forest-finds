@@ -29297,6 +29297,43 @@ test("panning or zooming the map out fetches no town tree cell beyond the walkin
   }, fixture);
 });
 
+test("town trees that arrive during a pinch join the Nearby list only after the fingers lift", async () => {
+  setUpWheelNearby(app);
+  await withTownTreeData([], async () => {
+    let deliver;
+    const held = new Promise((resolve) => { deliver = resolve; });
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (url.includes("chunk-")) await held;
+      return good(url);
+    });
+    const filters = app.state.overviewFilters;
+    try {
+      app.state.overviewFilters = ["trees"];
+      app.state.userLocation = makePoint(app, 51.632, 0.0095);
+      app.state.trees = [{ id: "close-tree", commonName: "Close tree", ...makePoint(app, 51.6325, 0.0095) }];
+      app.state.dataLoaded = true;
+      app.selectOverview();
+      await settleTownTrees();
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      deliver();
+      // Longer than the late-data refresh debounce, so its refresh has been asked for while the fingers are down.
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      assert.ok(app.state.townTrees.length > 0, "sanity: the file landed mid-pinch");
+      assert.doesNotMatch(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/, "the list is left alone during the pinch");
+      app.endNearbyRadiusPinch();
+      assert.match(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/);
+    } finally {
+      app.endAllZoomGestures({ dropPointers: true });
+      const cancelRefresh = app.swapGlobalFunction("cancelOverviewRefreshAfterData", null);
+      app.swapGlobalFunction("cancelOverviewRefreshAfterData", cancelRefresh);
+      cancelRefresh();
+      app.state.overviewFilters = filters;
+    }
+  });
+});
+
 test("a town's Trees list still says how many places it leaves out, with town trees listed", async () => {
   await withTownTreeData([], async () => {
     withTownCategory(app, () => {
