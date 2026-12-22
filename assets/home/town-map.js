@@ -214,8 +214,19 @@
   // Honest rounding for counts that are estimated from area.
   function approx(n) { return n >= 1000 ? Math.round(n / 100) * 100 : n >= 100 ? Math.round(n / 10) * 10 : Math.round(n); }
 
+  // Where a category (a group such as "food" or a sub-category key such as "ponds_streams") links. In a town it is that town's
+  // own category page where the app has one (`pages`, the #townCounts list); everywhere else the forest-wide /nearby/<slug>/ page,
+  // which every category has, so a category is never without a link.
+  function categoryHref(key, pages) {
+    if (pages && pages[key]) return pages[key];
+    return "/nearby/" + String(key).replace(/_/g, "-") + "/";
+  }
+  // The always-shown facilities have no category of their own: they are the map itself, so the forest's Nearby or the town's.
+  function facilitiesHref(slug) { return slug ? "/places/" + slug + "/nearby/" : "/nearby"; }
+
   if (typeof module === "object" && module.exports) {
     module.exports = {
+      categoryHref: categoryHref, facilitiesHref: facilitiesHref,
       layoutTowns: layoutTowns, regionOf: regionOf, visibleRect: visibleRect, boundsOf: boundsOf, fitBox: fitBox,
       clampView: clampView, decide: decide, approx: approx, clippedArea: clippedArea, centreOf: centreOf, viewAround: viewAround
     };
@@ -313,18 +324,18 @@
     var isGroup = node.hasAttribute("data-inventory-group");
     var link = node.querySelector(isGroup ? "h3 a" : "dt a");
     return {
-      node: node, link: link, href: link.getAttribute("href"), hidden: node.hidden, isGroup: isGroup,
+      node: node, link: link, hidden: node.hidden, isGroup: isGroup,
       key: node.getAttribute(isGroup ? "data-inventory-group" : "data-inventory-key")
     };
   });
 
-  // In a town a category links to that town's own page or, where there is none, nowhere; empty ones are left out.
+  // Every category always links: in a town to that town's own page where there is one, else the forest-wide page; empty ones are left out.
+  var facilitiesLink = find("[data-inventory-always-link]");
   function showCategories(slug, counts) {
+    var town = townCounts[slug];
+    facilitiesLink.setAttribute("href", facilitiesHref(town ? slug : ""));
     categories.forEach(function (entry) {
-      var town = townCounts[slug];
-      var href = town ? town.pages[entry.key] : entry.href;
-      if (href) entry.link.setAttribute("href", href);
-      else entry.link.removeAttribute("href");
+      entry.link.setAttribute("href", categoryHref(entry.key, town && town.pages));
       entry.node.hidden = town ? !(entry.isGroup ? counts.groups : counts.keys)[entry.key] : entry.hidden;
     });
   }
@@ -337,23 +348,26 @@
     var link = inventory.querySelector('[data-inventory-key="' + key + '"] dt a');
     chipSource[key] = { label: link.textContent.trim(), icon: link.querySelector("img").getAttribute("src") };
   });
-  var chipFigures = {}, chipSignature = "", announced = false;
+  var chipFigures = {}, chipLinks = {}, chipSignature = "", announced = false;
   // The forest's own figures, read once from the page as it was served.
   var forestTotal = figures[0].target;
   var forestKeys = {};
   Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-key]"), function (row) {
     forestKeys[row.getAttribute("data-inventory-key")] = Number(row.querySelector("dd").textContent.replace(/,/g, ""));
   });
-  function showChips(keys, instant) {
+  function showChips(keys, instant, slug) {
+    var pages = slug && townCounts[slug] ? townCounts[slug].pages : null;
     var picked = HIGH.filter(function (k) { return keys[k] > 0; });
     if (picked.length < 6) {
       MORE.filter(function (k) { return keys[k] > 0; }).sort(function (a, b) { return keys[b] - keys[a]; })
         .slice(0, 6 - picked.length).forEach(function (k) { picked.push(k); });
     }
     var signature = picked.join();
-    if (signature !== chipSignature) {
+    var created = signature !== chipSignature;
+    if (created) {
       chipSignature = signature;
       chipFigures = {};
+      chipLinks = {};
       chipList.replaceChildren();
       picked.forEach(function (key) {
         var li = document.createElement("li");
@@ -364,15 +378,20 @@
         var strong = document.createElement("strong");
         var name = document.createElement("span");
         name.textContent = chipSource[key].label;
-        li.append(img, strong, name);
+        var a = document.createElement("a");
+        a.append(img, strong, name);
+        li.appendChild(a);
+        chipLinks[key] = a;
         chipList.appendChild(li);
         var f = { node: strong, shown: keys[key], target: keys[key], from: keys[key], start: null };
         strong.textContent = fmt(keys[key]);
         chipFigures[key] = f;
       });
-      return;
     }
-    picked.forEach(function (key) { setFigure(chipFigures[key], keys[key], instant); });
+    picked.forEach(function (key) {
+      chipLinks[key].setAttribute("href", categoryHref(key, pages));
+      if (!created) setFigure(chipFigures[key], keys[key], instant);
+    });
   }
 
   /* ----- what to show for the current view ----- */
@@ -416,7 +435,7 @@
       if (info.mode === "view" && f === figures[0]) value = info.headline;
       setFigure(f, value, instant);
     });
-    showChips(data ? data.keys : forestKeys, instant);
+    showChips(data ? data.keys : forestKeys, instant, town ? info.slug : "");
     showCategories(town ? info.slug : "", data);
     // Links.
     text(placesLink, town ? "Open " + name + " places in the app" : forest.places);
@@ -937,15 +956,9 @@
 
   var towns = null, forestRings = null;
 
-  // On a phone the chip row scrolls sideways, so the keyboard needs to be able to reach it.
+  // On a phone the chip row scrolls sideways; its links are focusable, so the keyboard reaches (and scrolls to) every chip.
   function syncChipRow() {
-    if (phone.matches) {
-      chipList.setAttribute("aria-label", "Top categories");
-      chipList.setAttribute("tabindex", "0");
-    } else {
-      chipList.setAttribute("aria-label", "Highlights");
-      chipList.removeAttribute("tabindex");
-    }
+    chipList.setAttribute("aria-label", phone.matches ? "Top categories" : "Highlights");
   }
 
   // The categories, the summary and the map's frame are on the page already; script adds the chips and the map.

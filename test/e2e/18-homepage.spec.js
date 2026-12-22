@@ -140,11 +140,11 @@ test.describe("the marketing homepage", () => {
       }
     }
     // In the panel each group is a row with a disclosure: the first starts open, and opening another shows its categories.
-    await expect(page.getByRole("link", { name: "Trees" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
+    await expect(page.getByRole("link", { name: "Trees", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toBeHidden();
     await page.locator('[data-inventory-group="food"] summary').click();
-    await expect(page.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Pubs & bars" })).toHaveAttribute("href", "/nearby/pubs/");
+    await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toHaveAttribute("href", "/nearby/pubs/");
     await expect(page.locator(".inventory-toggle, .inventory-items")).toHaveCount(0);
   });
 
@@ -152,7 +152,7 @@ test.describe("the marketing homepage", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     const food = page.locator('[data-inventory-group="food"]');
-    await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
+    await expect(food.getByRole("link", { name: "Pubs & bars", exact: true })).toBeHidden();
     await page.getByRole("button", { name: "All categories" }).click();
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
     await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();

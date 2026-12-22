@@ -312,17 +312,103 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
-test("in a town a category links only to that town's own page, and empty categories are hidden", async ({ page }) => {
+// Every group, sub-category, highlight chip and the facilities row, as { name, href } (hidden rows included: they keep their link).
+async function panelLinks(page) {
+  return panel(page).evaluate((el) => {
+    const read = (a) => ({ href: a.getAttribute("href"), name: a.textContent.replace(/\s+/g, " ").trim() });
+    return {
+      groups: Object.fromEntries([...el.querySelectorAll("[data-inventory-group]")].map((g) => [g.dataset.inventoryGroup, read(g.querySelector("h3 a"))])),
+      keys: Object.fromEntries([...el.querySelectorAll("[data-inventory-key]")].map((r) => [r.dataset.inventoryKey, read(r.querySelector("dt a"))])),
+      chips: [...el.querySelectorAll(".map-chip")].map((li) => ({ count: li.querySelectorAll("a").length, ...read(li.querySelector("a")) })),
+      facilities: read(el.querySelector("[data-inventory-always-link]")),
+    };
+  });
+}
+
+// The route table: a town links to its own category page where the app has one (townCounts pages), everything else to /nearby/<slug>/.
+async function expectEveryCategoryLinks(page, slug) {
+  const grid = require("../../assets/home/place-grid.json");
+  const towns = await page.evaluate(() => JSON.parse(document.getElementById("townCounts").textContent));
+  const pages = (slug && towns[slug].pages) || {};
+  const expected = (key) => pages[key] || `/nearby/${key.replace(/_/g, "-")}/`;
+  const links = await panelLinks(page);
+  const gridKeys = grid.keys.filter((key) => key !== "always");
+  expect(Object.keys(links.keys).sort()).toEqual([...gridKeys].sort());
+  for (const key of gridKeys) expect(links.keys[key].href, `${slug || "forest"} ${key}`).toBe(expected(key));
+  expect(Object.keys(links.groups).sort()).toEqual([...new Set(Object.values(grid.groups))].filter((g) => g !== "always").sort());
+  for (const key of Object.keys(links.groups)) expect(links.groups[key].href, `${slug || "forest"} ${key} group`).toBe(expected(key));
+  expect(links.facilities.href).toBe(slug ? `/places/${slug}/nearby/` : "/nearby");
+  expect(links.chips).toHaveLength(6);
+  for (const chip of links.chips) {
+    expect(chip.count).toBe(1);
+    const key = gridKeys.find((k) => links.keys[k].name === chip.name.replace(/^[\d,]+ ?/, "").trim());
+    expect(key, `chip "${chip.name}" is a category`).toBeTruthy();
+    expect(chip.href, `${slug || "forest"} chip ${key}`).toBe(expected(key));
+  }
+  // Nothing is a dead link.
+  for (const link of [...Object.values(links.groups), ...Object.values(links.keys), ...links.chips, links.facilities]) expect(link.href).toMatch(/^\/(nearby|places)(\/|$)/);
+}
+
+test("every group, category, highlight and the facilities row is a link into the app, whole forest or one town", async ({ page }) => {
+  await openMap(page);
+  await expectEveryCategoryLinks(page, "");
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  await expectEveryCategoryLinks(page, "");
+  await reset(page).click();
+  await expectForest(page);
+  for (const slug of ["loughton", "wanstead"]) {
+    await pill(page, slug).click();
+    await expectTown(page, slug);
+    await settled(page);
+    await expectEveryCategoryLinks(page, slug);
+    await reset(page).click();
+    await expectForest(page);
+  }
+  await expectEveryCategoryLinks(page, "");
+});
+
+test("a town's pubs link to its own page, a category without one goes to the forest-wide page, and empty categories are hidden", async ({ page }) => {
   await openMap(page);
   await pill(page, "loughton").click();
   await expectTown(page, "loughton");
   await page.locator("[data-inventory-group]").evaluateAll((all) => all.forEach((g) => g.querySelector("details").open = true));
   await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/places/loughton/pubs/");
-  await expect(page.locator('[data-inventory-key="trees"] dt a')).not.toHaveAttribute("href", /.*/);
+  await expect(page.locator('[data-inventory-group="history"] h3 a')).toHaveAttribute("href", "/places/loughton/history/");
+  await expect(page.locator('[data-inventory-key="trees"] dt a')).toHaveAttribute("href", "/nearby/trees/");
   await expect(page.locator('[data-inventory-key="national_rail"]')).toBeHidden();
   await reset(page).click();
   await expectForest(page);
   await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/nearby/pubs/");
+});
+
+test("clicking a group, a category, a highlight or the facilities row goes to that app page", async ({ page }) => {
+  // The app is not loaded: any app route is answered with a stub and the address is what is checked.
+  await page.route((url) => /^\/(nearby|places)\//.test(url.pathname) || url.pathname === "/nearby", (route) => route.fulfill({ contentType: "text/html", body: "<title>app</title>" }));
+  await openMap(page);
+  // The breakdown is open on a wide screen and behind "All categories" on a phone; every group is opened, and again after each reload.
+  const openAll = async () => {
+    const more = page.getByRole("button", { name: "All categories" });
+    if (await more.isVisible() && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    await page.locator("[data-inventory-group]").evaluateAll((all) => all.forEach((g) => g.querySelector("details").open = true));
+  };
+  const click = async (locator, path) => {
+    await openAll();
+    await locator.click();
+    await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, "\\/")}$`));
+    await page.goBack();
+    await nearMap(page);
+    await expect(pills(page)).toHaveCount(TOWNS.length);
+  };
+  await click(panel(page).getByRole("link", { name: /^Nature/ }), "/nearby/nature/");
+  await click(panel(page).locator('[data-inventory-key="trees"] dt a'), "/nearby/trees/");
+  await click(chips(page).first().locator("a"), "/nearby/trees/");
+  await click(panel(page).locator("[data-inventory-always-link]"), "/nearby");
+  await pill(page, "loughton").click();
+  await expectTown(page, "loughton");
+  await click(panel(page).locator('[data-inventory-key="pubs"] dt a'), "/places/loughton/pubs/");
 });
 
 test("pointing at or tabbing to a town shows its name and total", async ({ page }) => {
@@ -899,12 +985,20 @@ test("if the map fails part-way through drawing, the plain town links stay and t
   await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
 });
 
-test("the top categories row scrolls sideways on a phone, so the keyboard can reach it", async ({ page }) => {
+test("the top categories row scrolls sideways on a phone and every chip is a link the keyboard reaches", async ({ page }) => {
   test.skip(!isPhone(), "the row only scrolls on a phone");
   await openMap(page);
   const row = page.getByRole("list", { name: "Top categories" });
-  await row.focus();
-  await expect(row).toBeFocused();
+  await expect(row).not.toHaveAttribute("tabindex", /.*/);
+  const links = row.getByRole("link");
+  await expect(links).toHaveCount(6);
+  await links.first().focus();
+  await expect(links.first()).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
+  await expect(links.last()).toBeFocused();
+  // Focusing the last chip scrolled it into the row's visible part.
+  const inside = await links.last().evaluate((a) => { const r = a.getBoundingClientRect(), box = a.closest("ul").getBoundingClientRect(); return r.right <= box.right + 1 && r.left >= box.left - 1; });
+  expect(inside).toBe(true);
 });
 
 test("All categories keeps its name and reports open or shut through aria-expanded", async ({ page }) => {

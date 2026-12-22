@@ -143,3 +143,15 @@ test("estimated counts are rounded honestly", () => {
   assert.equal(map.approx(187), 190);
   assert.equal(map.approx(41), 41);
 });
+
+test("categoryHref: a town's own page where it has one, else the forest-wide /nearby/<slug>/ page, never nothing", () => {
+  const pages = { pubs: "/places/loughton/pubs/", history: "/places/loughton/history/" };
+  assert.equal(map.categoryHref("pubs", pages), "/places/loughton/pubs/");
+  assert.equal(map.categoryHref("history", pages), "/places/loughton/history/");
+  assert.equal(map.categoryHref("trees", pages), "/nearby/trees/");
+  assert.equal(map.categoryHref("ponds_streams", pages), "/nearby/ponds-streams/");
+  assert.equal(map.categoryHref("film_tv", null), "/nearby/film-tv/");
+  assert.equal(map.categoryHref("nature", undefined), "/nearby/nature/");
+  assert.equal(map.facilitiesHref(""), "/nearby");
+  assert.equal(map.facilitiesHref("wanstead"), "/places/wanstead/nearby/");
+});

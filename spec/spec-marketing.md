@@ -482,9 +482,20 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   wide screen the first group starts open; on a phone "All categories" (its name never changes; `aria-expanded` carries open or shut)
   opens every group inside the sheet (the page grows; nothing scrolls inside it). Highlight chips (Trees, Pubs & bars, Cafés,
   Plaques, Historic sites, Bus stops; in a town or view the six largest of these and others) follow the state.
-- **Category links.** On the forest and in part of it they are the forest-wide `/nearby/<slug>/` pages. In a town a
-  category or group links to that town's own page (`/places/<town>/<category>/`) where the build writes one
-  (`scripts/lib/town-categories.js`), is plain text where it does not, and is hidden when the town has none of it.
+- **Category links.** Every group (Nature, Food, Transport, History, Locations, Stories), every sub-category row, every
+  highlight chip and the "Gates, benches & other facilities" row is a real link (`<a href>`) in every state; none is ever
+  plain text or without a link, and a category hidden because the town has none of it is the only one not shown. The
+  link is built by `categoryHref` / `facilitiesHref` in `assets/home/town-map.js` (unit-tested):
+
+  | State | Group or sub-category (and its chip) | Facilities row |
+  | --- | --- | --- |
+  | Whole forest, part of it | `/nearby/<slug>/`, the slug being the key with `_` as `-` (`/nearby/food/`, `/nearby/ponds-streams/`) | `/nearby` |
+  | A town, where the app has the category's town page | `/places/<town>/<slug>/`: Pubs, Cafés, Restaurants, Shops and the History group (`pages` in `#townCounts`) | `/places/<town>/nearby/` |
+  | A town, any other category | the forest-wide `/nearby/<slug>/` (the app has no town-scoped page for it) | `/places/<town>/nearby/` |
+
+  Links look like links without clutter: a quiet underline under each name that darkens with the token colour on hover,
+  and a focus ring; group rows and chips stay 44px targets, sub-category rows 32px. The chip row is a list of links, so on a
+  phone it scrolls sideways with no tabindex of its own: the keyboard reaches each chip through its link.
   The links under the panel are "Open all places in the app" (`/places/`) and "Open the full app"
   (`/nearby`); in a town "Open <Town> places in the app" and Nearby. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
@@ -497,7 +508,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 - **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
   stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves
   focus to the pill of the town just left (the map itself if that pill is not on screen). On a phone the row of
-  highlight chips scrolls sideways, so the list is focusable and named "Top categories" (it stays a list, not a group, so its items keep their list parent).
+  highlight chips scrolls sideways, so the list is named "Top categories" (it stays a list, not a group, so its items keep their list parent) and each chip is a link the keyboard can reach.
 - **Phones and touchscreens: tap to activate.** Any device with a touch pointer (`(any-pointer: coarse)`, so a
   touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls normally: while inactive the map is `touch-action: pan-y`, so a
   vertical swipe on it scrolls the page and the map does not move; pill taps and the +/-/reset buttons still work.
