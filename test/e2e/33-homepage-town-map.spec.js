@@ -268,15 +268,15 @@ test("pointing at a town or its name highlights that town's area", async ({ page
   const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
   const label = page.locator('[data-town-map] a[href="/places/epping/"] text');
   const resting = await area.evaluate((el) => getComputedStyle(el).fill);
-  const ink = await label.evaluate((el) => getComputedStyle(el).fill);
+  const halo = await label.evaluate((el) => getComputedStyle(el).stroke);
   const point = await pointInTown(page, "epping");
   await page.mouse.move(point.x, point.y);
   await expect(area).not.toHaveCSS("fill", resting);
-  // The name on the lit area takes its own colour, dark on gold in any palette.
-  await expect(label).not.toHaveCSS("fill", ink);
+  // The name on the lit area takes a matching halo, so it stays dark on gold in any palette.
+  await expect(label).not.toHaveCSS("stroke", halo);
   await page.mouse.move(0, 0);
   await expect(area).toHaveCSS("fill", resting);
-  await expect(label).toHaveCSS("fill", ink);
+  await expect(label).toHaveCSS("stroke", halo);
   await page.locator("[data-town-map] text", { hasText: "Epping" }).hover();
   await expect(area).not.toHaveCSS("fill", resting);
   await page.mouse.move(0, 0);
