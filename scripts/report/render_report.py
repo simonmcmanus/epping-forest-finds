@@ -670,6 +670,9 @@ def render_about_note(report_data):
     return f'<div class="about-note">{escape(text)}</div>'
 
 
+DESCRIPTION_MAX = 160
+
+
 def meta_description(report_data, findings, coverage_area, date_display):
     """A one-line summary for search results and link previews. Built from
     the week's own numbers so every report reads differently -- a page whose
@@ -688,16 +691,26 @@ def meta_description(report_data, findings, coverage_area, date_display):
         if n:
             parts.append(f"{n} {singular if n == 1 else plural}")
     listed = list(coverage_area)
-    towns = oxford_comma_join(listed[:4])
-    if len(listed) > 4:
-        towns += f" and {len(listed) - 4} more"
+
+    def name_towns(shown):
+        towns = oxford_comma_join(listed[:shown])
+        if len(listed) > shown:
+            towns += f" and {len(listed) - shown} more"
+        return towns
+
     summary = oxford_comma_join(parts) if parts else "no changes of note"
     lead = f"Epping Forest news for {date_display}: " if date_display else "Epping Forest news: "
-    return (
-        f"{lead}{summary} around {towns}. "
-        "Shops, pubs and cafés opening and closing, road closures, events, and where "
+    # Search results cut at about 160 characters: add the standing tail only when it fits, else
+    # name fewer towns, and as a last resort stop at a whole word.
+    tail = (
+        " Shops, pubs and cafés opening and closing, road closures, events, and where "
         "the forest's grazing cattle have moved to."
     )
+    sentences = [f"{lead}{summary} around {name_towns(shown)}." for shown in (4, 3, 2, 1)]
+    for text in [sentences[0] + tail] + sentences:
+        if len(text) <= DESCRIPTION_MAX:
+            return text
+    return sentences[-1][:DESCRIPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,:;.") + "…"
 
 
 def render_head(*, title, description, canonical_url, date, date_display, coverage_area):

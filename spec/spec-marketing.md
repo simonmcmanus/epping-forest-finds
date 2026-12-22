@@ -483,6 +483,8 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
+**No JavaScript.** The bare app shell (`app.html`) says it needs JavaScript to show the map and links to `/places/`; its boot placeholder stays hidden until the app runs, so it claims nothing is shown; generated pages drop that notice.
+
 **One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), the same `<h1>` that `app.html` carries, so the live app and every generated page share one heading element and one set of panel-header styles (the shared panel heading size and weight, no per-element override), and boot keeps it in place (the live app only changes its text). The `/design-system/` specimen keeps an `h2` because that page has its own single `h1`. Covered by `test/business-pages.test.js` and `test/e2e/30-find-pages.spec.js`.
 
 **Governing principle: progressive enhancement, with the static and live
@@ -509,9 +511,9 @@ principle is checked against, and is the bar a new static page (e.g. a
 future `/nearby/filter`-adjacent or location-style landing page) should be
 built to from the start, not retrofitted onto afterwards.
 
-One crawlable page per POI filter subfilter — "Pubs & bars in Epping
-Forest", "Historic sites in Epping Forest" — plus one per top-level filter
-*group* — "Food in Epping Forest", "Transport in Epping Forest" — pre-
+One crawlable page per POI filter subfilter — "Pubs & bars near Epping
+Forest", "Historic sites near Epping Forest" — plus one per top-level filter
+*group* — "Food near Epping Forest", "Transport near Epping Forest" — pre-
 filtering Nearby to every subfilter in that group at once. A group page is a
 broader entry point than any single subfilter and has real search volume of
 its own ("things to do in Epping Forest" reads at this level, not "pubs in
@@ -542,8 +544,8 @@ writing a standalone page. Only two things are swapped:
   with `numberOfItems` set to the live count.
 - The static `<title>` remains specific to the category or business for crawlers and no-JS
   visitors. After the shared app shell boots, `document.title` is updated for the live screen
-  (`Nearby <Category> in Epping Forest` for category landings and `<name> in Epping Forest`
-  for individual locations), including in-app navigation without a document reload.
+  (`<Category> near Epping Forest` for category landings and `<name> – <category>` for
+  individual locations), including in-app navigation without a document reload.
 - The app's own "nothing selected yet" placeholder inside `#inspectorBody`
   (the one static, pre-boot paragraph `app.html` ships) is replaced with real,
   specific, crawlable text — the category's count and description, plus
@@ -730,7 +732,7 @@ branches.
   the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
   and says "around High Beach" only
   while `state.userLocation.isDefault`.
-- **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
+- **The generic "Find all `<count>` `<title>` near Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
   real itemized list already demonstrates the page's content** (businesses,
   or trees/water) — it read as boilerplate filler sitting right above a real
@@ -818,9 +820,9 @@ branches.
   browser history.
 - **Title tags state the page's own real content, not a repeated generic
   phrase.** A subfilter page's title leads with its count (`"129 Pubs & Bars
-  in Epping Forest | Epping Forest Finds"` — a plural noun reads naturally
+  near Epping Forest | Epping Forest Finds"` — a plural noun reads naturally
   with a number in front); a group page's count sits after its label instead
-  (`"Food in Epping Forest — 1,359 places | Epping Forest Finds"`, since a
+  (`"Food near Epping Forest — 1,359 places"`, since a
   group label like "Food" isn't grammatically a plural noun). Both are the
   most concrete, searched-for fact the page has to offer, computed from the
   same live count the page's own content shows.
@@ -861,7 +863,8 @@ page (from the folklore record), not one per record. The page is
 (gitignored build output) from the business page's template with plaque copy:
 the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
 town only when the address names one the app has a page for). The title drops
-", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+the brand, then ", <Town>" and then " blue plaque" when it would pass 60
+characters. The meta
 description starts with the inscription, then says "Blue plaque for <subject>"
 with the scheme and the address. It ends with "Find it on the free offline
 Epping Forest Finds map." The tail and then the scheme are left out when the
@@ -1078,9 +1081,19 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   once the date passes), and the dataset is currently small (single digits);
   this is revisited if and when individual event pages would earn their own
   URL.
-- **Title/meta/JSON-LD**: `"<name> – <category> in Epping Forest | Epping
-  Forest Finds"`, a description naming the category and distance from the
-  forest boundary, and a `LocalBusiness` JSON-LD block typed per category
+- **Title/meta/JSON-LD**: `"<name> – <category>"`, with `| Epping Forest
+  Finds` only when the whole stays within 60 characters (the category is
+  dropped before a long name runs over). No title claims a place is "in Epping
+  Forest". Places that would share a title add where they are (town or
+  district, then postcode, then street; numbered only when the data cannot
+  tell them apart). A place page's description names the category and the
+  distance from the forest boundary. Every sitemap page
+  (`test/seo-metadata.test.js`) follows the same rules: `og:title`, where the
+  page has one, equals the `<title>`; the description is at most 160 characters
+  and never cut mid-word. A Ledger edition's description is whole sentences
+  from its link preview, and a count such as "and 5 more" only closes a list of
+  town names. Category pages say "near Epping Forest", never "in". A place page
+  also carries a `LocalBusiness` JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
   `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
   known.

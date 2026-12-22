@@ -28,10 +28,8 @@ const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const PUBLISHABLE_EXTENSIONS = new Set([".html", ".htm"]);
 
 const INDEX_DESCRIPTION =
-  "A weekly round-up of what has changed in and around Epping Forest: shops, pubs " +
-  "and cafés opening and closing, road closures, events, and where the forest's " +
-  "grazing cattle have moved to — across Loughton, Chingford, Buckhurst Hill, " +
-  "Chigwell, Theydon Bois, Epping, Woodford Green and Waltham Abbey.";
+  "Weekly news from around Epping Forest: shops, pubs and cafés opening and closing, " +
+  "road closures, events, and where the grazing cattle have moved to.";
 
 function isPublishable(name) {
   return PUBLISHABLE_EXTENSIONS.has(path.extname(name).toLowerCase());

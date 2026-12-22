@@ -77,7 +77,7 @@ test("renderBusinessPage swaps in a unique title, canonical, OG and LocalBusines
   const rules = loadAppRules();
   const html = renderBusinessPage(FAKE_INDEX[0], APP_HTML, rules, FAKE_INDEX);
 
-  assert.match(html, /<title>The Forresters – pub in Epping Forest \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>The Forresters – pub \| Epping Forest Finds<\/title>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.eppingforestfinds\.uk\/find\/the-forresters\/">/);
   assert.match(html, /<meta property="og:url" content="https:\/\/www\.eppingforestfinds\.uk\/find\/the-forresters\/">/);
   assert.match(html, /"@type":"BarOrPub"/);
@@ -155,7 +155,7 @@ test("renderBusinessPage's no-JS panel carries the same headings and actions the
 test("renderEventsIndexPage lists every event with its date and source link", () => {
   const events = [{ title: "Autumn Fair", date: "2026-10-13", place: "Visitor Centre", body: "Stalls and crafts.", sourceUrl: "https://example.com/fair" }];
   const html = renderEventsIndexPage(APP_HTML, events);
-  assert.match(html, /<title>Events in Epping Forest \| Epping Forest Finds<\/title>/);
+  assert.match(html, /<title>Events near Epping Forest \| Epping Forest Finds<\/title>/);
   assert.match(html, /Autumn Fair/);
   assert.match(html, /href="https:\/\/example\.com\/fair"/);
 });
@@ -310,13 +310,14 @@ test("a plaque page's meta description stays within 160 characters, dropping the
   assert.ok(long.plaque.inscription.startsWith(trimmed) && long.plaque.inscription[trimmed.length] === " ", "trimmed at a word boundary");
 });
 
-test("a plaque page's title stays within 60 characters, dropping the town, then 'blue plaque'", () => {
+test("a plaque page's title stays within 60 characters, dropping the brand, the town, then 'blue plaque'", () => {
   const { plaquePageCopy } = require("../scripts/generate-business-pages.js");
   assert.equal(plaquePageCopy(PLAQUE_ENTRY).titleTag, "Ken Campbell blue plaque, Loughton | Epping Forest Finds");
   const longName = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Sir Alexander Fleming" } };
-  assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque | Epping Forest Finds");
+  // Where the plaque is says more than the brand, so the brand goes first.
+  assert.equal(plaquePageCopy(longName).titleTag, "Sir Alexander Fleming blue plaque, Loughton");
   const longer = { ...PLAQUE_ENTRY, plaque: { ...PLAQUE_ENTRY.plaque, subject: "Reverend Doctor Alexander Fleming Smith-Jones" } };
-  assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones | Epping Forest Finds");
+  assert.equal(plaquePageCopy(longer).titleTag, "Reverend Doctor Alexander Fleming Smith-Jones blue plaque");
 });
 
 
