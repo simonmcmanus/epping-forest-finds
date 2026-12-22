@@ -2151,19 +2151,21 @@ test("once the map has settled every painted pin is at full alpha, and nothing i
     const settled = paintAlphas(markers);
     assert.ok(inks(settled).length > 0, "fixture: pins are painted once settled");
     // The same markers painted with nothing dimming them: the settled alphas must not differ by a single call.
-    const dimmedPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
     const outsideSet = lookup.outOfRadius;
-    lookup.outOfRadius = new Set();
-    app.setOverviewFilters([]);
-    const plainPaint = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+    // Both sides are painted at one instant, so clock-driven pin shading cannot differ between them.
+    const [dimmedPaint, plainPaint] = withFrozenAppClock(app, () => {
+      const dimmed = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+      lookup.outOfRadius = new Set();
+      app.setOverviewFilters([]);
+      const plain = markers.map((marker) => pinAlphas(paintAlphas([marker])));
+      return [dimmed, plain];
+    });
     lookup.outOfRadius = outsideSet;
     app.setOverviewFilters(["pubs"]);
     markers.forEach((marker, i) => {
       const what = marker.items.length > 1 ? "a cluster outside the ring" : `a ${marker.itemType}${marker.itemType === "cow" ? " under a filter" : ""}`;
       assert.ok(plainPaint[i].length > 0, `fixture: ${what} paints`);
-      // A few paint alphas drift a hair with the clock (ambient pin shading), so compare to a tolerance far under any dimming step.
-      assert.equal(dimmedPaint[i].length, plainPaint[i].length, `${what} paints the same shapes as when nothing dims it`);
-      dimmedPaint[i].forEach((a, j) => assert.ok(Math.abs(a - plainPaint[i][j]) < 0.05, `${what} is painted at the same full alpha as when nothing dims it (${dimmedPaint[i]} against ${plainPaint[i]})`));
+      assert.deepEqual(dimmedPaint[i], plainPaint[i], `${what} is painted at the same full alpha as when nothing dims it (${dimmedPaint[i]} against ${plainPaint[i]})`);
     });
     assert.equal(app.groupOpacity(markers.find((m) => m.items.length > 1)), 1, "a cluster wholly outside the ring is not dimmed");
 
