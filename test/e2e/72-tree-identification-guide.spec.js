@@ -1385,6 +1385,9 @@ test.describe("How to identify card", () => {
     test(`a wheel scroll ${where} that leaves the scroller past its new end is settled by one eased scroll, never a jump`, async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
       await startRecorder(page);
+      // The same slowed settle as the takeover test above: the native one is over before a loaded runner delivers the wheel,
+      // so the reader would land at the end rather than past it.
+      await slowSettle(page);
       const spot = await closeIntoSettle(page);
       expect(spot && spot.ok, "the settle scroll was running").toBe(true);
       if (where === "over the summary") await page.mouse.move(spot.x, spot.y); else await page.mouse.move(spot.sx, spot.sy);

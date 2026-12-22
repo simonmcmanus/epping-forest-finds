@@ -4,11 +4,17 @@
 // and usage analytics share the first-run card's explicit fast path, with separate controls in
 // Settings for changing either choice later.
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { installPhoneMotion, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 // Starts every test from a profile that has answered nothing (playwright.config.js pre-answers
 // cookies and usage analytics for every other spec).
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// A phone: a touch screen and a motion sensor that reports pitch once motion access is granted (helpers.js). The
+// tests at the end of the file switch either off (window.__noMotionData, window.__noTouch) to stand in for a desktop.
+test.beforeEach(async ({ page }) => {
+  await installPhoneMotion(page);
+});
 
 const FOREST_FIX = { coords: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, timestamp: 0 };
 
@@ -1202,5 +1208,50 @@ test.describe("permission card copy and the way back from a decline", () => {
     await expect(page.locator("#settingsMotionRow")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Turn on 3D view" })).toHaveCount(0);
   });
+});
 
+test.describe("3D view is only offered where it can work", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045 }, permissions: ["geolocation"] });
+
+  const returningVisitor = async (page, { requestPermission }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await setStored(page, { "ff-track-v1": "0", "ff-location-v1": "granted" });
+    await page.addInitScript((answer) => {
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve(answer);
+    }, requestPermission);
+  };
+
+  test("a desktop browser that exposes the motion ask but has no sensor is never offered 3D", async ({ page }) => {
+    await returningVisitor(page, { requestPermission: "granted" });
+    await page.addInitScript(() => { window.__noTouch = true; window.__noMotionData = true; });
+    await gotoAndWaitForMap(page);
+    await waitForUiToSettle(page);
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    await page.locator("#settingsToggle").click();
+    await expect(page.locator("#settingsWalkMins")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Turn on 3D view" })).toHaveCount(0);
+  });
+
+  test("tapping Turn on 3D view when motion access is refused says so", async ({ page }) => {
+    await returningVisitor(page, { requestPermission: "denied" });
+    await gotoAndWaitForMap(page);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view");
+    await card.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect(card).toContainText("3D view is off");
+    await expect(card).toContainText("Motion access was turned down");
+  });
+
+  test("tapping Turn on 3D view when the browser allows it but sends no motion data says so", async ({ page }) => {
+    await returningVisitor(page, { requestPermission: "granted" });
+    await page.addInitScript(() => { window.__noMotionData = true; });
+    await gotoAndWaitForMap(page);
+    const card = page.locator("#consentBanner");
+    await expect(card).toContainText("Turn on the 3D view");
+    await card.getByRole("button", { name: "Turn on 3D view" }).click();
+    await expect(card).toContainText("3D view isn't available", { timeout: 10_000 });
+    await expect(card).toContainText("isn't sending any motion data");
+  });
 });
