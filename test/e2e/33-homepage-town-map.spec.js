@@ -1,430 +1,428 @@
 /**
- * The homepage's "What's on the map" view: an app-styled teaser that starts on the whole forest, gives a sneak peek of one
- * town when it is chosen (buttons, or the map), and sends anything more into the app. Without JavaScript it is the town
- * links and the category counts.
+ * The homepage's "What's on the map": one map that is the control, and one fixed-size panel that always shows counts and
+ * highlights for what is in view (the whole forest zoomed out, a part of it as the visitor zooms and pans, one town when
+ * a town is chosen or fills the view). There is no list of towns. On a phone the page must scroll past the map: gestures
+ * switch on with "Explore the map". Without JavaScript it is the whole-forest summary and a list of town links.
  */
 
 const { test, expect } = require("@playwright/test");
+const { buildInventory } = require("../../scripts/report/map-inventory.js");
 
 const TOWNS = require("../../data/towns.json").towns;
 
 const section = (page) => page.locator("section.counts");
+const host = (page) => page.locator("[data-town-map]");
+const panel = (page) => page.locator("[data-map-panel]");
+const pill = (page, slug) => page.locator(`.map-pill[data-town="${slug}"]`);
+const pills = (page) => page.locator(".map-pill");
+const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
+const title = (page) => page.locator("[data-map-title]");
+const sub = (page) => page.locator("[data-map-sub]");
+const label = (page) => page.locator("[data-total-label]");
+const total = (page) => panel(page).locator(".inventory-total > strong");
+const chips = (page) => panel(page).locator(".map-chip");
+const cta = (page, key) => panel(page).locator(`a[data-cta="${key}"]`);
+const sign = (page) => panel(page).locator(".map-app-head img");
 const list = (page) => section(page).locator("ul.town-browse");
-const filter = (page) => page.getByRole("group", { name: "Filter the map by town" });
-// A town row is named by its town first, then its tagline.
-const chip = (page, name) => filter(page).getByRole("button", { name: new RegExp(`^${name}\\b`) });
-const headTitle = (page) => page.locator("[data-map-title]");
-const headSub = (page) => page.locator("[data-map-sub]");
-const total = (page) => section(page).locator(".inventory-total");
-const cta = (page, key) => section(page).locator(`a[data-cta="${key}"]`);
+const zoomIn = (page) => page.getByRole("button", { name: "Zoom in" });
+const zoomOut = (page) => page.getByRole("button", { name: "Zoom out" });
+const reset = (page) => page.getByRole("button", { name: "Show the whole forest" });
+const back = (page) => panel(page).locator("[data-map-back]");
 const bySlug = (slug) => TOWNS.find((town) => town.slug === slug);
 const count = (n) => n.toLocaleString("en-GB");
-const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
-const taste = (page) => section(page).locator("[data-town-taste]");
-const panel = (page) => section(page).locator(".map-app");
-const headIcon = (page) => panel(page).locator(".map-app-head img");
-const FOREST_SIGN = "assets/home/epping-forest-sign.png";
-const row = (page, key) => section(page).locator(`[data-inventory-key="${key}"]`);
-const group = (page, key) => section(page).locator(`[data-inventory-group="${key}"]`);
-const MAP_HINT = "Tap the town again to open it.";
+const num = (text) => Number(text.replace(/,/g, ""));
 const MAP_FAILED = "The map could not load.";
-const openDetails = (page) => section(page).locator("details.inventory-details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+const isPhone = () => test.info().project.name === "mobile";
 
-async function openMap(page) {
+async function openMap(page, { calm = true } = {}) {
+  if (calm) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await nearMap(page);
   await expect(areas(page)).toHaveCount(TOWNS.length);
+  await expect(pills(page)).toHaveCount(TOWNS.length);
+  await page.evaluate(() => document.fonts.ready);
 }
 
-const nearMap = (page) => section(page).locator("[data-town-map]").scrollIntoViewIfNeeded();
+const nearMap = (page) => host(page).scrollIntoViewIfNeeded();
 
-// A point of the screen where this town's own area is what a tap would hit.
+// Every figure in the panel, hidden rows included.
+function figures(page) {
+  return panel(page).evaluate((el) => {
+    const read = (node) => Number(node.textContent.replace(/,/g, ""));
+    const out = { total: read(el.querySelector(".inventory-total > strong")), always: read(el.querySelector("[data-inventory-always] > strong")), groups: {}, keys: {} };
+    el.querySelectorAll("[data-inventory-group]").forEach((g) => { out.groups[g.dataset.inventoryGroup] = read(g.querySelector("h3 strong")); });
+    el.querySelectorAll("[data-inventory-key]").forEach((r) => { out.keys[r.dataset.inventoryKey] = read(r.querySelector("dd")); });
+    return out;
+  });
+}
+
+// The parts always add up: sub-categories to their group, groups and the always-shown facilities to the total.
+async function expectConsistent(page, what) {
+  const f = await figures(page);
+  const groupOf = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-inventory-group]")].map((g) =>
+    [g.dataset.inventoryGroup, [...g.querySelectorAll("[data-inventory-key]")].map((r) => r.dataset.inventoryKey)])));
+  for (const [group, keys] of Object.entries(groupOf)) {
+    expect(keys.reduce((sum, key) => sum + f.keys[key], 0), `${what}: ${group} adds up`).toBe(f.groups[group]);
+  }
+  return f;
+}
+
+// Pull the figures to rest: numbers tween briefly unless the visitor prefers reduced motion.
+async function settled(page) {
+  let last = "";
+  await expect.poll(async () => { const now = JSON.stringify(await figures(page)); const same = now === last; last = now; return same; }).toBe(true);
+}
+
+// The current scale of the map, read from the layer's transform.
+const scaleOf = (page) => page.locator(".map-layer").evaluate((el) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)[1]));
+const shiftOf = (page) => page.locator(".map-layer").evaluate((el) => /translate\(([^)]+)\)/.exec(el.style.transform)[1]);
+
+// A point of the screen where this town's own outline is what a click would hit.
 async function pointInTown(page, slug) {
-  await page.locator("[data-town-map]").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
   const point = await page.evaluate((town) => {
-    const area = document.querySelector(`[data-town-map] a[href="/places/${town}/"] path`);
+    const area = document.querySelector(`[data-town-map] path.town-map-area[data-town="${town}"]`);
     const box = area.getBoundingClientRect();
-    for (let i = 1; i < 20; i++) {
-      for (let j = 1; j < 20; j++) {
-        const x = box.left + (box.width * i) / 20;
-        const y = box.top + (box.height * j) / 20;
+    for (let i = 1; i < 30; i++) {
+      for (let j = 1; j < 30; j++) {
+        const x = box.left + (box.width * i) / 30;
+        const y = box.top + (box.height * j) / 30;
         if (document.elementFromPoint(x, y) === area) return { x, y };
       }
     }
     return null;
   }, slug);
-  expect(point, `${slug} has an area to tap`).not.toBeNull();
+  expect(point, `${slug} has an area to click`).not.toBeNull();
   return point;
+}
+
+async function expectTown(page, slug) {
+  const town = bySlug(slug);
+  await expect(title(page)).toHaveText(town.name);
+  await expect(label(page)).toHaveText(`In ${town.name}`);
+  await expect(sub(page)).toHaveText(town.tagline);
+  await expect(sign(page)).toHaveAttribute("src", `assets/home/town-badges/${slug}-96.png`);
+  await expect(pill(page, slug)).toHaveAttribute("aria-pressed", "true");
+}
+
+async function expectForest(page) {
+  await expect(title(page)).toHaveText("Epping Forest Finds");
+  await expect(label(page)).toHaveText("Across the forest");
+  await expect(sign(page)).toHaveAttribute("src", "assets/home/epping-forest-sign.png");
+  await expect(back(page)).toBeHidden();
 }
 
 test("the map is not downloaded until the visitor nears it", async ({ page }) => {
   const data = [];
-  page.on("request", (request) => { if (new URL(request.url()).pathname.startsWith("/data/")) data.push(new URL(request.url()).pathname); });
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/data/") || path.endsWith("place-grid.json")) data.push(path);
+  });
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   expect(data).toEqual([]);
   await nearMap(page);
   await expect(areas(page)).toHaveCount(TOWNS.length);
-  expect(data).toEqual(["/data/towns.json"]);
+  expect(data.sort()).toEqual(["/assets/home/place-grid.json", "/data/towns.json"]);
 });
 
-test("every town on the map can be tapped and names itself", async ({ page }) => {
+test("the view starts on the whole forest: its sign, the forest's own figures exactly, six highlights, and no list of towns", async ({ page }) => {
   await openMap(page);
-  for (const town of TOWNS) {
-    // A name too wide for its town is hyphenated across two lines.
-    const name = new RegExp(town.name.split("").join("-?"));
-    await expect(page.locator("[data-town-map] text", { hasText: name })).toHaveCount(1);
-    await pointInTown(page, town.slug);
+  await expectForest(page);
+  await expect(sub(page)).toHaveText("The whole forest and its nine towns");
+  const inventory = buildInventory();
+  await expect(total(page)).toHaveText(count(inventory.total));
+  const f = await settled(page).then(() => expectConsistent(page, "forest"));
+  expect(f.total).toBe(inventory.total);
+  expect(f.always).toBe(inventory.alwaysShown.count);
+  for (const group of inventory.groups) {
+    expect(f.groups[group.key], group.key).toBe(group.count);
+    for (const subfilter of group.subfilters) expect(f.keys[subfilter.key], subfilter.key).toBe(subfilter.count);
   }
-});
-
-// The labels that stray: a name's letters outside its own town, or on top of another name.
-async function strayLabels(page) {
-  await page.evaluate(() => document.fonts.ready);
-  return page.locator("[data-town-map] svg").evaluate((svg) => {
-    const problems = [];
-    const lines = [];
-    for (const text of svg.querySelectorAll("text")) {
-      const name = text.textContent;
-      const area = svg.querySelector(`a[href="${text.parentNode.getAttribute("href")}"] path`);
-      const size = parseFloat(getComputedStyle(text).fontSize);
-      let offset = 0;
-      for (const line of text.querySelectorAll("tspan")) {
-        offset = name.indexOf(line.textContent, offset);
-        const start = text.getStartPositionOfChar(offset);
-        const end = text.getEndPositionOfChar(offset + line.textContent.length - 1);
-        // From the baseline up to the top of a capital; tails of y and g are not counted.
-        const box = { name, left: start.x, right: end.x, top: start.y - size * 0.7, bottom: start.y };
-        lines.push(box);
-        for (let i = 0; i <= 12; i++) {
-          for (let j = 0; j <= 4; j++) {
-            const point = svg.createSVGPoint();
-            point.x = box.left + ((box.right - box.left) * i) / 12;
-            point.y = box.top + ((box.bottom - box.top) * j) / 4;
-            if (!area.isPointInFill(point) && !problems.includes(`${name} leaves its town`)) problems.push(`${name} leaves its town`);
-          }
-        }
-      }
-    }
-    for (const a of lines) {
-      for (const b of lines) {
-        if (a.name < b.name && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
-          problems.push(`${a.name} overlaps ${b.name}`);
-        }
-      }
-    }
-    return problems;
-  });
-}
-
-test("every town's name sits inside its own town and clear of the others, down to a 320px phone", async ({ page }) => {
-  await openMap(page);
-  for (const width of [page.viewportSize().width, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    expect(await strayLabels(page), `at ${width}px`).toEqual([]);
-  }
-});
-
-test("the view starts on the whole forest: every town, the forest's totals and no town chosen", async ({ page }) => {
-  await openMap(page);
-  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
-  await expect(headSub(page)).toHaveText("The whole forest and its nine towns");
-  await expect(filter(page).getByRole("listitem").getByRole("button")).toHaveCount(TOWNS.length + 1);
-  await expect(filter(page).locator(".town-row-name")).toHaveText(["Whole forest", ...TOWNS.map((t) => t.name)]);
-  await expect(chip(page, "Whole forest")).toHaveAttribute("aria-pressed", "true");
-  await expect(filter(page).locator('[aria-pressed="true"]')).toHaveCount(1);
-  await expect(total(page).locator("span")).toHaveText("places and features");
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/");
-  await expect(section(page)).toContainText("Choose a town, or explore the categories.");
-  // The one link into the invite-only app says it is for invited people; no other gated screen is linked.
-  await expect(cta(page, "nearby")).toHaveAttribute("href", "/nearby");
-  await expect(cta(page, "nearby")).toHaveText("Already invited? Open the full app");
-  await expect(section(page).locator('a[href="/nearby/search"]')).toHaveCount(0);
+  // Groups and the always-shown row make up the total.
+  expect(Object.values(f.groups).reduce((a, b) => a + b, 0) + f.always).toBe(f.total);
+  await expect(chips(page)).toHaveCount(6);
+  await expect(chips(page).first()).toContainText(count(inventory.groups[0].subfilters[0].count));
+  // The map is the control: the nine towns are pills, in the page's tab order from north to south, and nothing lists them.
+  await expect(pills(page)).toHaveCount(9);
+  await expect(section(page).locator(".town-row, [data-town-filter]")).toHaveCount(0);
   await expect(list(page)).toBeHidden();
+  await expect(cta(page, "places")).toHaveAttribute("href", "/places/");
+  await expect(cta(page, "nearby")).toHaveAttribute("href", "/nearby");
 });
 
-test("choosing a town gives a sneak peek: its header, trees, neighbours and counts, with links into the app", async ({ page }) => {
+test("the breakdown shows every group and category with icons, linking to the app's pages, and the first group starts open on a wide screen", async ({ page }) => {
+  test.skip(isPhone(), "phones keep the breakdown behind Show all categories (covered below)");
   await openMap(page);
-  const forestTotal = await total(page).locator("strong").textContent();
-  const town = bySlug("loughton");
-  await chip(page, town.name).click();
-  await expect(chip(page, town.name)).toHaveAttribute("aria-pressed", "true");
-  await expect(chip(page, "Whole forest")).toHaveAttribute("aria-pressed", "false");
-  await expect(headTitle(page)).toHaveText(town.name);
-  await expect(headSub(page)).toHaveText(town.tagline);
-  await expect(taste(page)).toContainText(`${count(town.treeCount)} veteran trees`);
-  for (const slug of town.neighbours) await expect(taste(page)).toContainText(bySlug(slug).name);
-  await expect(total(page).locator("span")).toHaveText("places and features in Loughton");
-  await expect(total(page).locator("strong")).not.toHaveText(forestTotal);
-  await expect(section(page).locator('[data-inventory-key="trees"] dd')).toHaveText(count(town.treeCount));
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/loughton/");
-  await expect(cta(page, "places")).toHaveText("Open Loughton places in the app");
-  await expect(cta(page, "nearby")).toHaveAttribute("href", "/places/loughton/nearby/");
-  await expect(cta(page, "nearby")).toHaveText("Nearby");
-  await expect(section(page).locator('a[href="/nearby/search"]')).toHaveCount(0);
-  await expect(taste(page)).not.toContainText(MAP_HINT);
-  await expect(page).toHaveURL(/\/$/);
+  const inventory = buildInventory();
+  await expect(page.locator("[data-inventory-group]")).toHaveCount(inventory.groups.length);
+  await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();
+  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeHidden();
+  await page.locator('[data-inventory-group="food"] summary').click();
+  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+  for (const group of inventory.groups) {
+    await expect(page.locator(`[data-inventory-group="${group.key}"] h3 > a`)).toHaveAttribute("href", `/nearby/${group.key}/`);
+    await expect(page.locator(`[data-inventory-group="${group.key}"] h3 img`)).toHaveCount(1);
+  }
+  await expect(panel(page).locator(".inventory-always")).toContainText("Gates, benches & other facilities");
+  // The region scrolls inside the panel; the panel itself does not grow.
+  const region = panel(page).locator(".map-inventory");
+  const box = await panel(page).boundingBox();
+  const inner = await region.boundingBox();
+  expect(inner.y + inner.height).toBeLessThanOrEqual(box.y + box.height);
 });
 
-test("the chosen town opens inside the one panel: its badge, name and tagline head it, with its counts and a way into its places", async ({ page }) => {
+test("zooming in changes the counts to what is in view, never above the forest's, and the label says so", async ({ page }) => {
   await openMap(page);
-  await expect(headIcon(page)).toHaveAttribute("src", FOREST_SIGN);
-  const town = bySlug("loughton");
-  await chip(page, town.name).click();
-  await expect(headIcon(page)).toHaveAttribute("src", `assets/home/town-badges/${town.slug}-96.png`);
-  await expect.poll(() => headIcon(page).evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-  await expect(panel(page).locator("[data-map-title]")).toHaveText(town.name);
-  await expect(panel(page).locator("[data-map-sub]")).toHaveText(town.tagline);
-  await expect(panel(page).locator('[data-inventory-key="trees"] dd')).toHaveText(count(town.treeCount));
-  await expect(panel(page).getByRole("link", { name: "Open Loughton places in the app" })).toHaveAttribute("href", "/places/loughton/");
-  await chip(page, "Whole forest").click();
-  await expect(headIcon(page)).toHaveAttribute("src", FOREST_SIGN);
-  await expect(headIcon(page)).not.toHaveAttribute("srcset", /.*/);
-  await expect(panel(page).getByRole("link", { name: "Open all places in the app" })).toHaveAttribute("href", "/places/");
+  const forest = await figures(page);
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  await expect(title(page)).toHaveText("Part of the forest");
+  await expect(sub(page)).toContainText("Towns in view:");
+  let previous = forest;
+  const f = await expectConsistent(page, "in view");
+  expect(f.total).toBeLessThan(forest.total);
+  expect(f.total).toBeGreaterThan(0);
+  for (const key of Object.keys(forest.keys)) expect(f.keys[key], key).toBeLessThanOrEqual(previous.keys[key]);
+  // Zooming further only ever shrinks the count.
+  let last = f.total;
+  for (let i = 0; i < 3; i++) {
+    if ((await zoomIn(page).getAttribute("aria-disabled")) === "true") break;
+    await zoomIn(page).click();
+    await expect.poll(async () => (await figures(page)).total).toBeLessThanOrEqual(last);
+    last = (await figures(page)).total;
+    await expectConsistent(page, `zoom ${i}`);
+  }
+  await expect(chips(page)).toHaveCount(6);
+  await reset(page).click();
+  await expectForest(page);
+  await expect.poll(async () => (await figures(page)).total).toBe(forest.total);
 });
 
-test("map, town list and town view are one panel: list on the right on a wide screen, between map and town view on a phone", async ({ page }) => {
+test("panning to another part of the view changes what is counted", async ({ page }) => {
   await openMap(page);
-  await chip(page, "Loughton").click();
-  for (const width of [320, 390, 759, 760, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    const box = (locator) => locator.boundingBox();
-    const view = await box(panel(page).locator(".map-app-view"));
-    const head = await box(panel(page).locator(".map-app-head"));
-    const map = await box(panel(page).locator("[data-town-map]"));
-    const towns = await box(panel(page).locator("[data-town-filter]"));
-    const peek = await box(taste(page));
-    const open = await box(cta(page, "places"));
-    const counts = await box(panel(page).locator(".map-inventory"));
-    // No gap between the header and what it heads.
-    expect(Math.abs(view.y - head.y - head.height), `at ${width}px`).toBeLessThanOrEqual(1);
-    if (width >= 760) {
-      // The list runs the height of the panel down its right side; map and town view share the left.
-      expect(Math.abs(towns.y - view.y), `at ${width}px`).toBeLessThanOrEqual(1);
-      expect(Math.abs(towns.x + towns.width - view.x - view.width), `at ${width}px`).toBeLessThanOrEqual(1);
-      for (const part of [map, peek, open, counts]) expect(part.x + part.width, `left of the list at ${width}px`).toBeLessThanOrEqual(towns.x + 1);
-      expect(Math.abs(counts.x + counts.width - towns.x), `counts meet the list at ${width}px`).toBeLessThanOrEqual(1);
-      expect(peek.y).toBeGreaterThanOrEqual(map.y + map.height);
-    } else {
-      expect(towns.y, `at ${width}px`).toBeGreaterThanOrEqual(map.y + map.height);
-      expect(peek.y, `at ${width}px`).toBeGreaterThanOrEqual(towns.y + towns.height);
-    }
-    expect(open.y).toBeGreaterThan(peek.y);
-    expect(counts.y).toBeGreaterThan(open.y);
-    expect(await panel(page).evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  await settled(page);
+  const here = await figures(page);
+  const before = await shiftOf(page);
+  await host(page).focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await expect.poll(() => shiftOf(page)).not.toBe(before);
+  await settled(page);
+  expect((await figures(page)).keys).not.toEqual(here.keys);
+});
+
+test("choosing a town on the map shows its badge and its exact figures, and Back, Escape and Show the whole forest all return", async ({ page }) => {
+  await openMap(page);
+  const inventory = buildInventory();
+  for (const slug of ["loughton", "wanstead", "high-beach"]) {
+    const town = bySlug(slug);
+    await pill(page, slug).click();
+    await expectTown(page, slug);
+    await settled(page);
+    const f = await expectConsistent(page, slug);
+    const expected = await page.evaluate((s) => JSON.parse(document.getElementById("townCounts").textContent)[s], slug);
+    expect(f.total).toBe(expected.total);
+    expect(f.keys).toEqual(expected.keys);
+    expect(f.groups).toEqual(expected.groups);
+    expect(f.always).toBe(expected.always);
+    await expect(cta(page, "places")).toHaveText(`Open ${town.name} places in the app`);
+    await expect(cta(page, "places")).toHaveAttribute("href", `/places/${slug}/`);
+    await expect(chips(page)).toHaveCount(6);
+    await expect(back(page)).toBeVisible();
+    // Back to the forest, three ways.
+    await back(page).click();
+    await expectForest(page);
+    await pill(page, slug).click();
+    await expectTown(page, slug);
+    await page.keyboard.press("Escape");
+    await expectForest(page);
+    await pill(page, slug).click();
+    await expectTown(page, slug);
+    await reset(page).click();
+    await expectForest(page);
+    await expect(total(page)).toHaveText(count(inventory.total));
   }
 });
 
-test("choosing a town on the map brings its row into view", async ({ page }) => {
-  // From 760px the towns are a column down the panel's right; on a phone they are a rail (covered by its own test).
-  await page.setViewportSize({ width: 1280, height: 600 });
-  await openMap(page);
-  await panel(page).locator("[data-town-map]").evaluate((el) => el.scrollIntoView({ block: "start" }));
-  // Far enough down the list to start off the screen.
-  await expect(chip(page, "High Beach")).not.toBeInViewport();
-  const beach = await pointInTown(page, "high-beach");
-  await page.mouse.click(beach.x, beach.y);
-  await expect(chip(page, "High Beach")).toHaveAttribute("aria-pressed", "true");
-  await expect(chip(page, "High Beach")).toBeInViewport({ ratio: 1 });
-});
-
-test("in a town, a category links only to that town's own page, and empty categories are hidden", async ({ page }) => {
-  await openMap(page);
-  await openDetails(page);
-  await chip(page, "Loughton").click();
-  await expect(row(page, "pubs").getByRole("link")).toHaveAttribute("href", "/places/loughton/pubs/");
-  await expect(group(page, "history").locator("h3 a")).toHaveAttribute("href", "/places/loughton/history/");
-  // No town page for these: the count is shown, but it is not a link to the whole forest's.
-  await expect(row(page, "trees")).toBeVisible();
-  await expect(row(page, "trees").getByRole("link")).toHaveCount(0);
-  await expect(group(page, "food").locator("h3").getByRole("link")).toHaveCount(0);
-  await expect(row(page, "national_rail")).toBeHidden();
-  await expect(section(page).locator('.map-inventory a[href^="/nearby/"]')).toHaveCount(0);
-  await chip(page, "Woodford").click();
-  await expect(group(page, "stories")).toBeHidden();
-  await expect(group(page, "history").locator("h3 a")).toHaveAttribute("href", "/places/woodford/history/");
-  await chip(page, "Whole forest").click();
-  await expect(row(page, "trees").getByRole("link")).toHaveAttribute("href", "/nearby/trees/");
-  await expect(row(page, "national_rail").getByRole("link")).toHaveAttribute("href", "/nearby/national-rail/");
-  await expect(group(page, "stories").locator("h3 a")).toHaveAttribute("href", "/nearby/stories/");
-  await expect(row(page, "medicine")).toBeHidden();
-  await chip(page, "Loughton").click();
-  await row(page, "pubs").getByRole("link").click();
-  await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pubs in Loughton");
-});
-
-test("nothing in the map's header is announced until the visitor chooses", async ({ page }) => {
-  await page.addInitScript(() => {
-    window.__announced = 0;
-    document.addEventListener("DOMContentLoaded", () => {
-      const live = document.querySelector("[data-map-app] [aria-live]");
-      new MutationObserver((records) => { window.__announced += records.length; }).observe(live, { subtree: true, childList: true, characterData: true });
-    });
-  });
-  await openMap(page);
-  expect(await page.evaluate(() => window.__announced)).toBe(0);
-});
-
-test("the pressed town still stands out in forced colours", async ({ page }) => {
-  await page.emulateMedia({ forcedColors: "active" });
-  await openMap(page);
-  await chip(page, "Epping").click();
-  const border = (name) => chip(page, name).evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth));
-  expect(await border("Epping")).toBeGreaterThan(await border("Loughton"));
-});
-
-test("each town is a row as in the app's Places list: its painted badge at a slight angle, its name and tagline", async ({ page }) => {
+test("every town can be chosen on the map and gives its own total", async ({ page }) => {
   await openMap(page);
   for (const town of TOWNS) {
-    const row = chip(page, town.name);
-    await expect(row).toContainText(town.tagline);
-    const badge = row.locator("img");
-    await badge.scrollIntoViewIfNeeded();
-    await expect(badge).toHaveAttribute("src", `assets/home/town-badges/${town.slug}-96.png`);
-    await expect.poll(() => badge.evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
-    // The second term of the rotation matrix is the sine of the angle: not zero, and no more than a few degrees.
-    const tilt = await badge.evaluate((i) => Math.abs(new DOMMatrix(getComputedStyle(i).transform).b));
-    expect(tilt, town.name).toBeGreaterThan(0.02);
-    expect(tilt, town.name).toBeLessThan(0.1);
+    await pill(page, town.slug).click();
+    await expectTown(page, town.slug);
+    await expect(total(page)).toHaveText(count(await page.evaluate((s) => JSON.parse(document.getElementById("townCounts").textContent)[s].total, town.slug)));
+    await reset(page).click();
+    await expectForest(page);
   }
 });
 
-test("pointing at or tabbing to a town row straightens its badge", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  const badge = chip(page, "Loughton").locator("img");
-  const angle = () => badge.evaluate((i) => Math.abs(new DOMMatrix(getComputedStyle(i).transform).b));
-  await chip(page, "Whole forest").focus();
-  await page.keyboard.press("Tab");
-  await expect(chip(page, "Loughton")).toBeFocused();
-  await expect.poll(angle).toBe(0);
-});
-
-test("the town rows sit to the right of the map on a wide screen and under it on a phone, each a 44px target (a card in a sideways rail on a phone)", async ({ page }) => {
-  await openMap(page);
-  for (const width of [320, 390, 759, 760, 1280]) {
-    await page.setViewportSize({ width, height: 844 });
-    const map = await page.locator("[data-town-map]").boundingBox();
-    const view = await section(page).locator(".map-app-view").boundingBox();
-    const rows = await filter(page).getByRole("button").all();
-    const first = await rows[0].boundingBox();
-    if (width >= 760) {
-      expect(first.x, `beside the map at ${width}px`).toBeGreaterThanOrEqual(map.x + map.width);
-      expect(first.y).toBeLessThan(map.y + map.height / 4);
-    } else {
-      // A sideways rail of cards right under the map, with the next card peeking in.
-      expect(first.y, `under the map at ${width}px`).toBeGreaterThanOrEqual(map.y + map.height);
-      expect(first.width, `a card at ${width}px`).toBeLessThan(view.width / 2);
-      expect(await filter(page).locator(".town-rows").evaluate((el) => el.scrollWidth - el.clientWidth), `scrolls at ${width}px`).toBeGreaterThan(0);
-    }
-    for (const row of rows) {
-      const box = await row.boundingBox();
-      expect(box.height, `at ${width}px`).toBeGreaterThanOrEqual(44);
-      // Nothing in a row is clipped or spills past it.
-      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}px`).toBeLessThanOrEqual(0);
-    }
-    expect((await cta(page, "nearby").boundingBox()).height).toBeGreaterThanOrEqual(44);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  }
-});
-
-test("the map follows the chosen town, zooming in on it and naming only it", async ({ page }) => {
-  await openMap(page);
-  const area = page.locator('[data-town-map] a[href="/places/wanstead/"] path');
-  const restingWidth = (await area.boundingBox()).width;
-  await chip(page, "Wanstead").click();
-  await expect.poll(async () => (await area.boundingBox()).width).toBeGreaterThan(restingWidth * 2);
-  await expect(page.locator("[data-town-map] text", { hasText: "Wanstead" })).toBeVisible();
-  await expect(page.locator("[data-town-map] text", { hasText: "Epping" })).toBeHidden();
-});
-
-test("Whole forest puts everything back", async ({ page }) => {
-  await openMap(page);
-  const forestTotal = await total(page).locator("strong").textContent();
-  await chip(page, "Epping").click();
-  await chip(page, "Whole forest").click();
-  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
-  await expect(total(page).locator("strong")).toHaveText(forestTotal);
-  await expect(total(page).locator("span")).toHaveText("places and features");
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/");
-  await expect(page.locator("[data-town-map] text", { hasText: "Chingford" })).toBeVisible();
-});
-
-test("tapping a town on the map chooses it, and the link under it opens that town in the app", async ({ page }) => {
+test("a town's outline is a target too, and choosing the chosen town again goes back to the forest", async ({ page }) => {
   await openMap(page);
   const point = await pointInTown(page, "epping");
   await page.mouse.click(point.x, point.y);
-  await expect(headTitle(page)).toHaveText("Epping");
-  await expect(chip(page, "Epping")).toHaveAttribute("aria-pressed", "true");
-  await expect(page).toHaveURL(/\/$/);
-  await expect(taste(page)).toContainText(MAP_HINT);
-  await chip(page, "Loughton").click();
-  await expect(taste(page)).not.toContainText(MAP_HINT);
-  await page.mouse.click(...Object.values(await pointInTown(page, "epping")));
-  await cta(page, "places").click();
-  await expect(page).toHaveURL(/\/places\/epping\/$/);
+  await expectTown(page, "epping");
+  await pill(page, "epping").click();
+  await expectForest(page);
 });
 
-test("tapping a town's name chooses it, and tapping the chosen town again opens it", async ({ page }) => {
+test("in a town a category links only to that town's own page, and empty categories are hidden", async ({ page }) => {
   await openMap(page);
-  const name = page.locator("[data-town-map] text", { hasText: "Chingford" });
-  await name.click();
-  await expect(headTitle(page)).toHaveText("Chingford");
-  await page.locator('[data-town-map] a[href="/places/chingford/"] text').click();
-  await expect(page).toHaveURL(/\/places\/chingford\/$/);
+  await pill(page, "loughton").click();
+  await expectTown(page, "loughton");
+  await page.locator("[data-inventory-group]").evaluateAll((all) => all.forEach((g) => g.querySelector("details").open = true));
+  await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/places/loughton/pubs/");
+  await expect(page.locator('[data-inventory-key="trees"] dt a')).not.toHaveAttribute("href", /.*/);
+  await expect(page.locator('[data-inventory-key="national_rail"]')).toBeHidden();
+  await reset(page).click();
+  await expectForest(page);
+  await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/nearby/pubs/");
 });
 
-test("pointing at a town or its name highlights that town's area", async ({ page }) => {
+test("pointing at or tabbing to a town shows its name and total", async ({ page }) => {
+  test.skip(isPhone(), "pointer hover");
   await openMap(page);
-  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
-  const label = page.locator('[data-town-map] a[href="/places/epping/"] text');
-  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
-  const halo = await label.evaluate((el) => getComputedStyle(el).stroke);
-  const point = await pointInTown(page, "epping");
-  await page.mouse.move(point.x, point.y);
-  await expect(area).not.toHaveCSS("fill", resting);
-  // The name on the lit area takes a matching halo, so it stays dark on gold in any palette.
-  await expect(label).not.toHaveCSS("stroke", halo);
+  await pill(page, "loughton").hover();
+  await expect(page.locator(".map-tip")).toHaveClass(/is-on/);
+  await expect(page.locator(".map-tip-text")).toHaveText(`Loughton \u00b7 ${count(bySlug("loughton") && await page.evaluate(() => JSON.parse(document.getElementById("townCounts").textContent).loughton.total))}`);
+  await expect(page.locator('path.town-map-area[data-town="loughton"]')).toHaveClass(/is-hover/);
   await page.mouse.move(0, 0);
-  await expect(area).toHaveCSS("fill", resting);
-  await expect(label).toHaveCSS("stroke", halo);
-  await page.locator("[data-town-map] text", { hasText: "Epping" }).hover();
-  await expect(area).not.toHaveCSS("fill", resting);
-  await page.mouse.move(0, 0);
-  await expect(area).toHaveCSS("fill", resting);
+  await expect(page.locator(".map-tip")).not.toHaveClass(/is-on/);
 });
 
-test("the keyboard chooses a town with its row, and the map adds no tab stops", async ({ page }) => {
+test("each town's pill is a 44px button that says what it holds, and the buttons run north to south", async ({ page }) => {
   await openMap(page);
-  await chip(page, "Whole forest").focus();
-  for (let i = 0; i < TOWNS.length; i++) await page.keyboard.press("Tab");
-  await expect(chip(page, TOWNS[TOWNS.length - 1].name)).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(headTitle(page)).toHaveText(TOWNS[TOWNS.length - 1].name);
+  const all = await pills(page).evaluateAll((nodes) => nodes.map((n) => ({
+    slug: n.dataset.town, role: n.getAttribute("role"), pressed: n.getAttribute("aria-pressed"), name: n.getAttribute("aria-label"),
+    hit: n.querySelector(".pill-hit").getBoundingClientRect().height, y: n.getBoundingClientRect().top
+  })));
+  expect(all.map((p) => p.slug).sort()).toEqual(TOWNS.map((t) => t.slug).sort());
+  for (const p of all) {
+    expect(p.role).toBe("button");
+    expect(p.pressed).toBe("false");
+    expect(p.hit, `${p.slug} hit area`).toBeGreaterThanOrEqual(44);
+    expect(p.name).toMatch(new RegExp(`^${bySlug(p.slug).name}, [\\d,]+ places$`));
+  }
+  const ys = all.map((p) => p.y);
+  expect([...ys].sort((a, b) => a - b)).toEqual(ys);
+});
+
+test("the keyboard operates the map: tab to a town and press Enter, arrows pan, plus and minus zoom, zero and Escape go back to the forest", async ({ page }) => {
+  await openMap(page);
+  await host(page).focus();
   await page.keyboard.press("Tab");
-  await expect(cta(page, "places")).toBeFocused();
-  await expect(cta(page, "places")).toHaveCSS("outline-style", "solid");
-  await chip(page, "Whole forest").focus();
+  // The first stop is the northernmost town, with a visible focus ring.
+  await expect(pill(page, "epping")).toBeFocused();
+  await expect(pill(page, "epping").locator(".pill-bg")).toHaveCSS("stroke-width", "3.5px");
+  await page.keyboard.press("Enter");
+  await expectTown(page, "epping");
+  await page.keyboard.press("Escape");
+  await expectForest(page);
+  await host(page).focus();
+  const k0 = await scaleOf(page);
+  await page.keyboard.press("+");
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(k0);
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  const shift = await shiftOf(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(() => shiftOf(page)).not.toBe(shift);
+  await page.keyboard.press("-");
+  await expect.poll(() => scaleOf(page)).toBeLessThanOrEqual(k0 * 1.01);
+  await page.keyboard.press("+");
+  await page.keyboard.press("+");
+  await page.keyboard.press("0");
+  await expectForest(page);
+  await expect.poll(() => scaleOf(page)).toBeCloseTo(k0, 3);
+  // Space also chooses a town.
+  await pill(page, "chingford").focus();
   await page.keyboard.press("Space");
-  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
+  await expectTown(page, "chingford");
 });
 
-test("without JavaScript the section is the town links and the categories, with no buttons or empty map box", async ({ browser, baseURL }) => {
+test("the map's buttons are 44px, named, and the whole forest cannot be lost", async ({ page }) => {
+  await openMap(page);
+  for (const button of [zoomIn(page), zoomOut(page), reset(page)]) {
+    const box = await button.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(zoomOut(page)).toHaveAttribute("aria-disabled", "true");
+  const home = await scaleOf(page);
+  await zoomOut(page).click();
+  expect(await scaleOf(page)).toBeCloseTo(home, 3);
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await host(page).focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
+  // Some town is still in view however far the visitor pans.
+  await expect.poll(async () => page.evaluate(() => {
+    const box = document.querySelector("[data-town-map]").getBoundingClientRect();
+    return [...document.querySelectorAll(".town-map-area")].some((a) => { const r = a.getBoundingClientRect(); return r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom; });
+  })).toBe(true);
+});
+
+test("the panel is the same size and place whether the view is the forest, part of it, or a town", async ({ page }) => {
+  await openMap(page);
+  const box = async () => panel(page).boundingBox();
+  const forest = await box();
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  const inView = await box();
+  await pill(page, "wanstead").click().catch(async () => { await reset(page).click(); await pill(page, "wanstead").click(); });
+  await expectTown(page, "wanstead");
+  const wanstead = await box();
+  await reset(page).click();
+  await pill(page, "high-beach").click();
+  await expectTown(page, "high-beach");
+  const busy = await box();
+  for (const other of [inView, wanstead, busy]) expect(other).toEqual(forest);
+  // Nothing else on the page moves either.
+  expect((await host(page).boundingBox()).height).toBeGreaterThan(300);
+});
+
+test("nothing is announced until the visitor changes the view, then one polite summary follows", async ({ page }) => {
+  await openMap(page);
+  await expect(page.locator("[data-map-live]")).toHaveText("");
+  await expect(page.locator("[data-map-live]")).toHaveAttribute("aria-live", "polite");
+  await pill(page, "loughton").click();
+  await expect(page.locator("[data-map-live]")).toHaveText(/^Loughton selected\. 12,957 places\.$/);
+  await zoomOut(page).click().catch(() => {});
+  await reset(page).click();
+  await expect(page.locator("[data-map-live]")).toHaveText(/^Showing the whole forest, [\d,]+ places\.$/);
+});
+
+test("the figures settle at the view's own counts, tweened briefly and instantly under reduced motion", async ({ page }) => {
+  await openMap(page, { calm: false });
+  await pill(page, "loughton").click();
+  await expect(total(page)).toHaveText("12,957");
+  await reset(page).click();
+  await expect(total(page)).toHaveText(count(buildInventory().total));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await pill(page, "loughton").click();
+  // Reduced motion: no tween, the view is the town on the next frame.
+  await expect(total(page)).toHaveText("12,957", { timeout: 1000 });
+});
+
+test("without JavaScript the section is the whole-forest summary, its categories and the town links, with no buttons or empty map box", async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
   try {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What\u2019s on the map" })).toBeVisible();
+    await expect(list(page)).toBeVisible();
     await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
-    await expect(page.locator("[data-town-map]")).toBeHidden();
+    for (const town of TOWNS) await expect(list(page).getByRole("link", { name: `Places in ${town.name}` })).toHaveAttribute("href", `/places/${town.slug}/`);
+    await expect(host(page)).toBeHidden();
     await expect(page.locator("[data-town-map] *")).toHaveCount(0);
     await expect(section(page).getByRole("button")).toHaveCount(0);
     await expect(total(page)).toBeVisible();
+    await expect(label(page)).toHaveText("Across the forest");
     await expect(section(page).locator('[data-inventory-group="food"] summary')).toBeVisible();
-    // Still one panel: the town links lead into the whole-forest summary.
+    await expect(chips(page)).toHaveCount(0);
     await expect(cta(page, "places")).toBeVisible();
-    await expect(panel(page).locator(".map-inventory")).toBeVisible();
     for (const link of await list(page).getByRole("link").all()) {
       expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
@@ -433,272 +431,316 @@ test("without JavaScript the section is the town links and the categories, with 
   }
 });
 
-test("when the town data cannot be loaded the chosen town stays, with its peek and links", async ({ page }) => {
-  let fail;
-  await page.route("**/data/towns.json", (route) => { fail = () => route.fulfill({ status: 500, body: "down" }); });
-  const request = page.waitForRequest("**/data/towns.json");
-  await page.goto("/");
-  await nearMap(page);
-  await request;
-  const town = bySlug("loughton");
-  await chip(page, town.name).click();
-  await chip(page, town.name).focus();
-  await expect.poll(() => typeof fail).toBe("function");
-  await fail();
-  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
-  await expect(chip(page, town.name)).toBeFocused();
-  await expect(chip(page, town.name)).toHaveAttribute("aria-pressed", "true");
-  await expect(headTitle(page)).toHaveText(town.name);
-  await expect(headSub(page)).toHaveText(town.tagline);
-  await expect(taste(page)).toContainText(`${count(town.treeCount)} veteran trees`);
-  for (const slug of town.neighbours) await expect(taste(page)).toContainText(bySlug(slug).name);
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/loughton/");
-  await chip(page, "Epping").click();
-  await expect(headTitle(page)).toHaveText("Epping");
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/epping/");
-});
+for (const [name, url] of [["town outlines", "**/data/towns.json"], ["place grid", "**/assets/home/place-grid.json"]]) {
+  test(`when the ${name} cannot be loaded only the map is lost: the summary stays and the town links come back`, async ({ page }) => {
+    await page.route(url, (route) => route.fulfill({ status: 500, body: "down" }));
+    await page.goto("/");
+    await nearMap(page);
+    await expect(host(page)).toHaveText(MAP_FAILED);
+    await expect(pills(page)).toHaveCount(0);
+    await expect(total(page)).toHaveText(count(buildInventory().total));
+    await expect(list(page)).toBeVisible();
+    await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
+    await expect(cta(page, "places")).toBeVisible();
+    await expect(chips(page)).toHaveCount(6);
+  });
+}
 
-test("town data that never arrives gives up on the map after ten seconds, keeping the town filter", async ({ page }) => {
+test("town data that never arrives gives up on the map after ten seconds, keeping the summary and the town links", async ({ page }) => {
   await page.clock.install();
   await page.route("**/data/towns.json", () => {}); // never answers
   const request = page.waitForRequest("**/data/towns.json");
   await page.goto("/");
   await nearMap(page);
   await request;
-  await expect(page.locator("[data-town-map]")).toBeVisible();
-  await chip(page, "Epping").click();
-  await expect(headTitle(page)).toHaveText("Epping");
+  await expect(host(page)).toBeVisible();
+  await expect(list(page)).toBeHidden();
   await page.clock.runFor(10_000);
-  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
-  await expect(headTitle(page)).toHaveText("Epping");
-  await expect(total(page).locator("span")).toHaveText("places and features in Epping");
+  await expect(host(page)).toHaveText(MAP_FAILED);
+  await expect(list(page)).toBeVisible();
+  await expect(title(page)).toHaveText("Epping Forest Finds");
 });
 
-test("each town row shows how many places it holds, and the whole forest shows the forest total", async ({ page }) => {
+test("on a wide screen the wheel scrolls the page and only Ctrl + wheel zooms the map, with a hint", async ({ page }) => {
+  test.skip(isPhone(), "wheel and pointer");
   await openMap(page);
-  const forestTotal = await total(page).locator("strong").textContent();
-  await expect(chip(page, "Whole forest")).toContainText(`${forestTotal} places`);
-  const counts = require("../../data/towns.json");
-  for (const town of counts.towns) {
-    const text = await chip(page, town.name).locator(".town-row-count").textContent();
-    expect(text, town.name).toMatch(/^[\d,]+ places$/);
+  await expect(page.locator("[data-map-hint]")).toHaveText("Use Ctrl + scroll to zoom");
+  await expect(page.locator("[data-map-hint]")).not.toHaveClass(/is-on/);
+  const box = await host(page).boundingBox();
+  await page.mouse.move(box.x + box.width / 3, box.y + box.height / 2);
+  const y0 = await page.evaluate(() => window.scrollY);
+  const k0 = await scaleOf(page);
+  await page.mouse.wheel(0, 240);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y0);
+  expect(await scaleOf(page)).toBeCloseTo(k0, 3);
+  await expect(page.locator("[data-map-hint]")).toHaveClass(/is-on/);
+  await page.evaluate((y) => window.scrollTo(0, y), y0);
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const centre = await host(page).boundingBox();
+  await page.mouse.move(centre.x + centre.width / 3, centre.y + centre.height / 2);
+  const y1 = await page.evaluate(() => window.scrollY);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await page.keyboard.up("Control");
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(k0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y1);
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+});
+
+test("dragging the map with the mouse pans it once zoomed in, and the drag does not choose a town", async ({ page }) => {
+  test.skip(isPhone(), "pointer");
+  await openMap(page);
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await settled(page);
+  const before = await shiftOf(page);
+  const box = await host(page).boundingBox();
+  const x = box.x + 80, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y + 40, { steps: 6 });
+  await page.mouse.up();
+  expect(await shiftOf(page)).not.toBe(before);
+  await expect(back(page)).toBeHidden();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+});
+
+/* ---------- phones: the page scrolls past the map; gestures need a tap ---------- */
+
+async function touch(page, type, points) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map((p, i) => ({ x: p.x, y: p.y, id: i })) });
+  await cdp.detach();
+}
+
+async function gesture(page, fingers, steps = 10) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = (t) => fingers.map((f, i) => ({ x: f.from.x + (f.to.x - f.from.x) * t, y: f.from.y + (f.to.y - f.from.y) * t, id: i }));
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let s = 1; s <= steps; s++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(s / steps) });
+    await page.waitForTimeout(16);
   }
-  await chip(page, "Loughton").click();
-  const loughton = Number((await total(page).locator("strong").textContent()).replace(/,/g, ""));
-  await expect(chip(page, "Loughton").locator(".town-row-count")).toHaveText(`${count(loughton)} places`);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+const explore = (page) => page.getByRole("button", { name: "Explore the map" });
+const done = (page) => page.getByRole("button", { name: "Done" });
+const scrollY = (page) => page.evaluate(() => window.scrollY);
+
+async function phoneMap(page) {
+  test.skip(!isPhone(), "touch gestures");
+  await openMap(page);
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  // Zoomed in (the buttons work without switching gestures on), so there is somewhere for a drag to go.
+  await zoomIn(page).click();
+  await zoomIn(page).click();
+  await expect(label(page)).toHaveText("In view \u00b7 about");
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  return host(page).boundingBox();
+}
+
+test("phone: a vertical swipe that starts on the map scrolls the page and the map does not move", async ({ page }) => {
+  const box = await phoneMap(page);
+  const y0 = await scrollY(page);
+  const shift = await shiftOf(page);
+  await expect(explore(page)).toBeVisible();
+  await expect(host(page)).toHaveCSS("touch-action", "pan-y");
+  await gesture(page, [{ from: { x: box.x + box.width / 2, y: box.y + box.height - 80 }, to: { x: box.x + box.width / 2, y: box.y + 20 } }]);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
+  expect(await shiftOf(page)).toBe(shift);
 });
 
-test("the peek shows icon and count chips that follow the chosen town, leaving out empty categories", async ({ page }) => {
-  await openMap(page);
-  const chips = taste(page).locator(".town-chip");
-  await expect(taste(page)).toContainText("Choose a town to peek inside.");
-  await expect(chips.first()).toContainText(await row(page, "trees").locator("dd").textContent());
-  await expect(chips.first().locator("img")).toHaveAttribute("src", (await row(page, "trees").locator("img").getAttribute("src")));
-  await expect(chips).toHaveCount(6);
-  await expect(taste(page).locator("button, a")).toHaveCount(0);
-  await chip(page, "Wanstead").click();
-  await expect(taste(page)).toContainText("No veteran trees on the register here.");
-  // No trees in Wanstead, so no tree chip; every chip shows what the inventory shows.
-  await expect(chips.filter({ hasText: "Trees" })).toHaveCount(0);
-  await expect(chips.first()).toContainText(await row(page, "pubs").locator("dd").textContent());
-  await chip(page, "Whole forest").click();
-  await expect(taste(page)).toContainText("Choose a town to peek inside.");
-  await expect(chips).toHaveCount(6);
+test("phone: after Explore the map one finger pans, two fingers pinch-zoom, and the page does not scroll; Done restores scrolling", async ({ page }) => {
+  const box = await phoneMap(page);
+  await explore(page).click();
+  await expect(done(page)).toBeVisible();
+  await expect(explore(page)).toBeHidden();
+  await expect(host(page)).toHaveCSS("touch-action", "none");
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2 - 40;
+  const y0 = await scrollY(page);
+  const shift = await shiftOf(page);
+  await gesture(page, [{ from: { x: cx, y: cy + 80 }, to: { x: cx + 30, y: cy - 60 } }]);
+  expect(await shiftOf(page)).not.toBe(shift);
+  expect(await scrollY(page)).toBe(y0);
+  // Pinch: two fingers apart.
+  const k0 = await scaleOf(page);
+  await gesture(page, [
+    { from: { x: cx - 20, y: cy }, to: { x: cx - 90, y: cy } },
+    { from: { x: cx + 20, y: cy }, to: { x: cx + 90, y: cy } }
+  ]);
+  await expect.poll(() => scaleOf(page)).toBeGreaterThan(k0 * 1.2);
+  expect(await scrollY(page)).toBe(y0);
+  // Done: swiping scrolls the page again.
+  await done(page).click();
+  await expect(explore(page)).toBeVisible();
+  await expect(host(page)).toHaveCSS("touch-action", "pan-y");
+  const shiftAfter = await shiftOf(page);
+  await gesture(page, [{ from: { x: cx, y: box.y + box.height - 60 }, to: { x: cx, y: box.y + 20 } }]);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
+  expect(await shiftOf(page)).toBe(shiftAfter);
 });
 
-test("choosing a town does not move the rows or the links under the peek", async ({ page }) => {
+test("phone: Escape also ends Explore, and a tap elsewhere on the page does too", async ({ page }) => {
+  await phoneMap(page);
+  await explore(page).click();
+  await expect(done(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(explore(page)).toBeVisible();
+  await explore(page).click();
+  await expect(done(page)).toBeVisible();
+  await page.locator("section.counts h2").tap();
+  await expect(explore(page)).toBeVisible();
+});
+
+test("phone: tapping a town's pill chooses it without switching gestures on", async ({ page }) => {
+  test.skip(!isPhone(), "touch");
   await openMap(page);
-  const top = () => cta(page, "places").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
-  const rail = () => chip(page, "Whole forest").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
-  const before = { cta: await top(), rail: await rail() };
-  for (const name of ["Loughton", "Wanstead", "Epping", "Chingford"]) {
-    await chip(page, name).click();
-    await expect(headTitle(page)).toHaveText(name);
-    expect(await top(), name).toBe(before.cta);
-    expect(await rail(), name).toBe(before.rail);
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const box = await pill(page, "loughton").boundingBox();
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expectTown(page, "loughton");
+  await expect(explore(page)).toBeVisible();
+  await expect(done(page)).toBeHidden();
+  await expect(host(page)).toHaveCSS("touch-action", "pan-y");
+});
+
+test("phone: Show all categories opens every group inside the sheet, so the page grows and nothing scrolls inside it", async ({ page }) => {
+  test.skip(!isPhone(), "phone sheet");
+  await openMap(page);
+  const more = page.getByRole("button", { name: "Show all categories" });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  const closed = await panel(page).boundingBox();
+  const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+  await more.scrollIntoViewIfNeeded();
+  await more.click();
+  await expect(page.getByRole("button", { name: "Hide categories" })).toHaveAttribute("aria-expanded", "true");
+  for (const group of buildInventory().groups) {
+    await expect(page.locator(`[data-inventory-group="${group.key}"]`)).toBeVisible();
+    for (const sub of group.subfilters.filter((s) => s.count > 0)) await expect(page.locator(`[data-inventory-key="${sub.key}"]`)).toBeVisible();
   }
+  expect((await panel(page).boundingBox()).height).toBeGreaterThan(closed.height + 300);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(pageHeight + 300);
+  // No inner scroll area: the breakdown is as tall as its content, and the sheet's figures still add up.
+  const inner = await panel(page).locator(".map-inventory").evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY }));
+  expect(inner.scroll).toBeLessThanOrEqual(inner.client + 1);
+  expect(inner.overflow).not.toMatch(/auto|scroll/);
+  await expectConsistent(page, "sheet");
+  // A swipe in the open sheet scrolls the page.
+  const sheet = await panel(page).locator(".map-inventory").boundingBox();
+  const vh = page.viewportSize().height;
+  await page.evaluate((y) => window.scrollTo(0, y), sheet.y + (await scrollY(page)) - vh / 2);
+  const y0 = await scrollY(page);
+  await gesture(page, [{ from: { x: 200, y: vh - 120 }, to: { x: 200, y: 140 } }]);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
 });
 
-test("the inventory's total gets a brief highlight when a town is chosen, and none under reduced motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await openMap(page);
-  const strong = total(page).locator("strong");
-  await chip(page, "Loughton").click();
-  await expect(strong).toHaveCSS("animation-name", "total-updated");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await chip(page, "Epping").click();
-  await expect(strong).toHaveCSS("animation-name", "none");
-});
-
-test("pointing at or focusing a town row lights that town on the map", async ({ page }) => {
-  await openMap(page);
-  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
-  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
-  await chip(page, "Epping").hover();
-  await expect(area).not.toHaveCSS("fill", resting);
-  await page.mouse.move(0, 0);
-  await expect(area).toHaveCSS("fill", resting);
-  await chip(page, "Epping").focus();
-  await expect(area).not.toHaveCSS("fill", resting);
-  await chip(page, "Epping").blur();
-  await expect(area).toHaveCSS("fill", resting);
-});
-
-test("on a phone the towns are a sideways rail and a town tapped on the map scrolls into view", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openMap(page);
-  const rail = filter(page).locator(".town-rows");
-  await expect(rail).toHaveCSS("overflow-x", "auto");
-  await expect(rail).toHaveCSS("scroll-snap-type", "x mandatory");
-  const view = await rail.boundingBox();
-  const inView = (name) => chip(page, name).evaluate((el, box) => {
-    const r = el.getBoundingClientRect();
-    return r.left >= box.x - 1 && r.right <= box.x + box.width + 1;
-  }, view);
-  expect(await inView("High Beach")).toBe(false);
-  const point = await pointInTown(page, "high-beach");
-  await page.mouse.click(point.x, point.y);
-  await expect(headTitle(page)).toHaveText("High Beach");
-  await expect.poll(() => inView("High Beach")).toBe(true);
-  // The page itself never scrolls sideways.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-});
-
-test("the page does not scroll by itself when the town panel first draws", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto("/");
-  await expect(filter(page)).toBeVisible();
-  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await nearMap(page);
-  await expect(areas(page)).toHaveCount(TOWNS.length);
-  const settled = await page.evaluate(() => window.scrollY);
-  await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.scrollY)).toBe(settled);
-});
-
-test("on a phone a row tap and a map tap move the rail but never the page", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openMap(page);
-  const rail = filter(page).locator(".town-rows");
-  const scrollY = () => page.evaluate(() => window.scrollY);
-  const railX = () => rail.evaluate((el) => el.scrollLeft);
-  await chip(page, "Epping").scrollIntoViewIfNeeded();
-  const point = await pointInTown(page, "high-beach");
-  const start = await scrollY();
-  await page.mouse.click(point.x, point.y);
-  await expect(headTitle(page)).toHaveText("High Beach");
-  await expect.poll(railX).toBeGreaterThan(0);
-  expect(await scrollY()).toBe(start);
-  const rowStart = await scrollY();
-  await chip(page, "Epping").click();
-  await expect(headTitle(page)).toHaveText("Epping");
-  expect(await scrollY()).toBe(rowStart);
-});
-
-test("on a wide screen the primary link is the full width of the town view, under the peek", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openMap(page);
-  const view = await page.locator(".town-view").boundingBox();
-  const primary = await cta(page, "places").boundingBox();
-  const inset = 2 * 16; // the town view's side padding
-  expect(primary.width).toBeGreaterThanOrEqual(view.width - inset - 1);
-  expect(primary.y).toBeGreaterThan((await taste(page).boundingBox()).y);
-});
-
-test("snapshot: homepage town map, town highlighted", async ({ page }) => {
-  await openMap(page);
-  await page.evaluate(() => document.fonts.ready);
-  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
-  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
-  const point = await pointInTown(page, "epping");
-  await page.mouse.move(point.x, point.y);
-  await expect(area).not.toHaveCSS("fill", resting);
-  await expect(page.locator("[data-town-map]")).toHaveScreenshot("homepage-town-map-highlighted.png");
-});
-
-test("snapshot: homepage whats on the map, town selected", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  await chip(page, "Loughton").click();
-  await expect(headTitle(page)).toHaveText("Loughton");
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await page.mouse.move(0, 0);
-  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-selected.png");
-});
-
-test("snapshot: homepage whats on the map, whole forest with data chips", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  await expect(taste(page).locator(".town-chip")).toHaveCount(6);
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await page.mouse.move(0, 0);
-  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-forest-chips.png");
-});
-
-test("snapshot: homepage whats on the map, town picked on the map with chips", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  const point = await pointInTown(page, "high-beach");
-  await page.mouse.click(point.x, point.y);
-  await expect(headTitle(page)).toHaveText("High Beach");
-  await expect(taste(page).locator(".town-chip").first()).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await expect(chip(page, "High Beach")).toHaveAttribute("aria-pressed", "true");
-  // The map has finished zooming when its layer's transform stops changing.
-  const layerTransform = () => page.locator(".town-map-layer").getAttribute("style");
-  let last;
-  await expect.poll(async () => { const now = await layerTransform(); const settled = now === last; last = now; return settled; }).toBe(true);
-  await page.mouse.move(0, 0);
-  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-picked-on-map.png");
-});
-
-test("the peek keeps its room and the links stay put on a 320px phone, for the whole forest and the busiest town", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
-  await openMap(page);
-  const links = section(page).locator(".map-app-links");
-  const settle = () => page.waitForFunction(() => document.fonts.status === "loaded");
-  await settle();
-  const measure = async () => ({
-    top: (await links.boundingBox()).y + (await page.evaluate(() => scrollY)),
-    fits: await taste(page).evaluate((el) => el.scrollHeight <= el.clientHeight),
+for (const width of [320, 360, 390, 430]) {
+  test(`phone width ${width}px: the sheet and map never overflow sideways, in the forest, a town and with the categories open`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openMap(page);
+    const noOverflow = async (what) => {
+      const result = await page.evaluate(() => ({
+        doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        spill: [...document.querySelectorAll("[data-map-app] *")].filter((n) => {
+          if (n.closest("svg") || n.closest(".map-chips") || !n.getClientRects().length) return false;
+          const r = n.getBoundingClientRect();
+          return r.right > document.documentElement.clientWidth + 0.5;
+        }).map((n) => n.className || n.tagName).slice(0, 5)
+      }));
+      expect(result.doc, `${what}: page overflow`).toBeLessThanOrEqual(0);
+      expect(result.spill, `${what}: elements past the screen edge`).toEqual([]);
+    };
+    await noOverflow("forest");
+    await pill(page, "buckhurst-hill").click();
+    await expectTown(page, "buckhurst-hill");
+    await noOverflow("town");
+    await page.getByRole("button", { name: "Show all categories" }).click();
+    await noOverflow("open");
+    // The map has the same room in every state, and the panel the same size with the categories shut.
+    await page.getByRole("button", { name: "Hide categories" }).click();
+    await reset(page).click();
+    await expectForest(page);
+    await noOverflow("forest again");
   });
-  const forest = await measure();
-  expect(forest.fits, "whole forest peek fits").toBe(true);
-  let busiest = { name: "", chips: 0 };
-  for (const town of TOWNS) {
-    await chip(page, town.name).click();
-    await expect(headTitle(page)).toHaveText(town.name);
-    const chips = await taste(page).locator(".town-chip").count();
-    if (chips > busiest.chips) busiest = { name: town.name, chips };
-    const now = await measure();
-    expect(now.fits, `${town.name} peek fits`).toBe(true);
-    expect(Math.round(now.top), `${town.name} leaves the links where they were`).toBe(Math.round(forest.top));
-  }
-  expect(busiest.chips).toBeGreaterThan(0);
-});
+}
 
-test("clicking a town row does not leave the town lit on the map, but keyboard focus does", async ({ page }) => {
-  await openMap(page);
-  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
-  await chip(page, "Epping").click();
-  await page.mouse.move(0, 0);
-  await expect(area).not.toHaveClass(/is-hover/);
-  await chip(page, "Loughton").focus();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await expect(chip(page, "Epping")).toBeFocused();
-  await expect(area).toHaveClass(/is-hover/);
-});
+/* ---------- screen states ---------- */
 
-test("snapshot: homepage town map", async ({ page }) => {
-  await openMap(page);
+async function readyToShoot(page) {
   await page.evaluate(() => document.fonts.ready);
-  await expect(section(page)).toHaveScreenshot("homepage-town-map.png");
+  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  await settled(page);
+  await page.mouse.move(0, 0);
+}
+
+async function settleMap(page) {
+  let last;
+  await expect.poll(async () => { const now = await page.locator(".map-layer").getAttribute("style"); const same = now === last; last = now; return same; }).toBe(true);
+}
+
+for (const scheme of ["light", "dark"]) {
+  test(`snapshot: homepage whats on the map, whole forest, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openMap(page);
+    await expectForest(page);
+    await expect(chips(page)).toHaveCount(6);
+    await readyToShoot(page);
+    await expect(section(page)).toHaveScreenshot(`homepage-whats-on-the-map-forest-${scheme}.png`);
+  });
+
+  test(`snapshot: homepage whats on the map, partly zoomed in view, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openMap(page);
+    await zoomIn(page).click();
+    await zoomIn(page).click();
+    await expect(label(page)).toHaveText("In view \u00b7 about");
+    await settleMap(page);
+    await readyToShoot(page);
+    await expect(section(page)).toHaveScreenshot(`homepage-whats-on-the-map-in-view-${scheme}.png`);
+  });
+
+  test(`snapshot: homepage whats on the map, town selected, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openMap(page);
+    await pill(page, "loughton").click();
+    await expectTown(page, "loughton");
+    await settleMap(page);
+    await readyToShoot(page);
+    await expect(section(page)).toHaveScreenshot(`homepage-whats-on-the-map-town-${scheme}.png`);
+  });
+}
+
+test("snapshot: homepage whats on the map, town with no veteran trees", async ({ page }) => {
+  await openMap(page);
+  await pill(page, "wanstead").click();
+  await expectTown(page, "wanstead");
+  await settleMap(page);
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-without-trees.png");
+});
+
+test("snapshot: homepage whats on the map, categories expanded", async ({ page }) => {
+  await openMap(page);
+  if (isPhone()) {
+    await page.getByRole("button", { name: "Show all categories" }).click();
+    await expect(page.locator('[data-inventory-group="stories"]')).toBeVisible();
+  } else {
+    await page.locator('[data-inventory-group="food"] summary').click();
+    await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+  }
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-categories-open.png");
+});
+
+test("snapshot: homepage whats on the map, phone gestures on", async ({ page }) => {
+  test.skip(!isPhone(), "phone");
+  await openMap(page);
+  await explore(page).click();
+  await expect(done(page)).toBeVisible();
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-explore-on.png");
 });
 
 async function holdTownData(page) {
@@ -709,59 +751,26 @@ async function holdTownData(page) {
   await page.goto("/");
   await nearMap(page);
   await request;
-  await expect(page.locator("[data-town-map]")).toBeVisible();
+  await expect(host(page)).toBeVisible();
   await expect(areas(page)).toHaveCount(0);
 }
 
-test("snapshot: homepage town map, loading", async ({ page }) => {
-  await holdTownData(page);
-  await page.evaluate(() => document.fonts.ready);
-  await expect(section(page)).toHaveScreenshot("homepage-town-map-loading.png");
-});
-
-test("snapshot: homepage town map, town chosen while loading", async ({ page }) => {
+test("snapshot: homepage whats on the map, loading", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await holdTownData(page);
-  await chip(page, "Loughton").click();
-  await expect(headTitle(page)).toHaveText("Loughton");
-  await expect(taste(page)).toContainText("veteran trees on the register.");
-  await expect(areas(page)).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
-  await expect(section(page)).toHaveScreenshot("homepage-town-map-loading-town-chosen.png");
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-loading.png");
 });
 
-test("snapshot: homepage whats on the map, town with no veteran trees", async ({ page }) => {
+test("snapshot: homepage whats on the map, map unavailable", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  await chip(page, "Wanstead").click();
-  await expect(taste(page)).toContainText("No veteran trees on the register here.");
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await page.mouse.move(0, 0);
-  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-without-trees.png");
-});
-
-test("snapshot: homepage whats on the map, town panel", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openMap(page);
-  // Chosen on the map, so the panel also says a second tap opens the town.
-  const point = await pointInTown(page, "epping");
-  await page.mouse.click(point.x, point.y);
-  await expect(taste(page)).toContainText(MAP_HINT);
-  await page.evaluate(() => document.fonts.ready);
-  await expect.poll(() => panel(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
-  await page.mouse.move(0, 0);
-  await expect(panel(page)).toHaveScreenshot("homepage-whats-on-the-map-town-panel.png");
-});
-
-test("snapshot: homepage town map, unavailable", async ({ page }) => {
   await page.route("**/data/towns.json", (route) => route.fulfill({ status: 500, body: "down" }));
   const response = page.waitForResponse("**/data/towns.json");
   await page.goto("/");
   await nearMap(page);
   expect((await response).status()).toBe(500);
-  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
-  await page.evaluate(() => document.fonts.ready);
-  await expect(section(page)).toHaveScreenshot("homepage-town-map-unavailable.png");
+  await expect(host(page)).toHaveText(MAP_FAILED);
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-unavailable.png");
 });
