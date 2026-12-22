@@ -2540,7 +2540,7 @@ const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?
 let _placeScreenDrawn = false;
 // The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
-// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
+// The header title when the snapshot was taken: the title sits in the panel header, outside the screen markup, so the ghost does not carry it.
 let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
 // Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
@@ -2569,7 +2569,7 @@ function _cleanupTransition() {
   // Only the outgoing screen animation is owned by this transition. Cancelling every animation
   // on the screen also cancels child animations (walk chips, icons, etc.) that entered with the
   // replacement markup, cutting their reveal off when the parent slide finishes.
-  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; }
+  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; const inspectorBody = screen.querySelector(".inspector-body"); if (inspectorBody) inspectorBody.style.willChange = ""; }
   if (scroll) { scroll.style.overflow = ""; scroll.style.height = ""; }
 }
 
@@ -2614,8 +2614,9 @@ function applyScreenTransition(direction, onDone) {
   // The header (title, kicker, icon, back) and the progress row stay as they are too: neither is drawn on the outgoing copy, so
   // nothing of them ghosts or drifts while the body slides (the copy keeps their space so the body stays where it was).
   if (slideTarget) {
+    // Only when both ends have the bars (the stop body slides); if one end lacks them the whole body slides and the bars go with it.
     const ghostProgress = ghost.querySelector(progress);
-    if (ghostProgress) ghostProgress.style.visibility = "hidden";
+    if (ghostProgress && !slideBody) ghostProgress.style.visibility = "hidden";
     ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
     // The outgoing copy's body wrapper has the panel fill: left on, it paints over the kept bars, which then vanish until the slide ends.
     if (!slideBody) ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });

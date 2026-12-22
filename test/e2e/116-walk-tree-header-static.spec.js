@@ -94,3 +94,42 @@ for (const walkId of WALKS) {
     expectStatic(await collect(page));
   });
 }
+
+test("walk stop Back to the walk keeps the stop's progress bars visible while the body slides, then leaves no ghost or will-change", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/walks/epping-forest-big-walk");
+  await page.waitForFunction(() => loadedWalks());
+  await waitForUiToSettle(page);
+  await page.locator('[data-walk-checkpoint="2"]').first().click();
+  await expect(page.locator(".walk-stop-panel .walk-segments-row, .walk-stop-panel > .walk-segments").first()).toBeVisible();
+  await waitForUiToSettle(page);
+
+  await page.evaluate(() => {
+    const frames = [];
+    window.__sample = frames;
+    window.__done = false;
+    const start = performance.now();
+    const tick = () => {
+      const ghosts = Array.from(document.querySelectorAll(".inspector-screen-ghost"));
+      const row = { ghosts: ghosts.length, hidden: 0, visible: 0 };
+      ghosts.forEach((g) => g.querySelectorAll(".walk-segments-row, .walk-segments").forEach((n) => {
+        if (getComputedStyle(n).visibility === "hidden") row.hidden += 1; else row.visible += 1;
+      }));
+      frames.push(row);
+      if (performance.now() - start < 700) requestAnimationFrame(tick); else window.__done = true;
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goBack();
+  await page.waitForFunction(() => window.__done === true);
+  const frames = await page.evaluate(() => window.__sample);
+  const withGhost = frames.filter((f) => f.ghosts > 0);
+  expect(withGhost.length, "the slide ran").toBeGreaterThan(0);
+  expect(withGhost.some((f) => f.visible > 0), "the stop's bars show on the first frames").toBe(true);
+  expect(withGhost.every((f) => f.hidden === 0), "the outgoing bars are never hidden").toBe(true);
+
+  await expect(page.locator(".inspector-screen-ghost")).toHaveCount(0);
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll(".inspector-screen, .inspector-body")).every((n) => !n.style.willChange))).toBe(true);
+});
