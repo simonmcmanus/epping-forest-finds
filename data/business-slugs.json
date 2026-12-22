@@ -2563,7 +2563,7 @@
     },
     {
       "slug": "caffe-nero",
-      "key": "restaurants",
+      "key": "cafes",
       "groupKey": "food",
       "name": "Caffe Nero",
       "address": "271 High Street, Epping, Essex, CM16 4DA",
@@ -3091,7 +3091,7 @@
     },
     {
       "slug": "cherry-s-bakery",
-      "key": "restaurants",
+      "key": "shops",
       "groupKey": "food",
       "name": "Cherry’s Bakery",
       "address": "97 George Lane, South Woodford",
@@ -4019,7 +4019,7 @@
     },
     {
       "slug": "coffee-in-the-park",
-      "key": "restaurants",
+      "key": "cafes",
       "groupKey": "food",
       "name": "Coffee in the Park",
       "address": "Kiosk Highams Park Railway Station 3 Station Approach The Avenue, Chingford, London, E4 9LA",
@@ -6655,7 +6655,7 @@
     },
     {
       "slug": "gail-s-bakery-cm16",
-      "key": "restaurants",
+      "key": "shops",
       "groupKey": "food",
       "name": "Gail's Bakery",
       "address": "Gails Bakery, 227 High Street, Epping, Essex, CM16 4BP",
@@ -6671,7 +6671,7 @@
     },
     {
       "slug": "gail-s-bakery-e18",
-      "key": "restaurants",
+      "key": "shops",
       "groupKey": "food",
       "name": "Gail's Bakery",
       "address": "20-21 Electric Parade, George Lane, South Woodford, E18 2LY",
@@ -7526,7 +7526,7 @@
     },
     {
       "slug": "greggs-bp-service-station",
-      "key": "restaurants",
+      "key": "shops",
       "groupKey": "food",
       "name": "GREGGS BP SERVICE STATION",
       "address": "Bp Connect Garage 666 High Road Leyton, Leyton, London, E10 6JP",
@@ -17374,7 +17374,7 @@
     },
     {
       "slug": "starbucks-cm16",
-      "key": "restaurants",
+      "key": "cafes",
       "groupKey": "food",
       "name": "Starbucks",
       "address": "199 High Street, Epping, Essex, CM16 4BL",
@@ -17390,7 +17390,7 @@
     },
     {
       "slug": "starbucks-e18",
-      "key": "restaurants",
+      "key": "cafes",
       "groupKey": "food",
       "name": "Starbucks",
       "address": "105 George Lane, South Woodford, E18 1AN",
@@ -20945,7 +20945,7 @@
     },
     {
       "slug": "tipi-coffee-co",
-      "key": "restaurants",
+      "key": "cafes",
       "groupKey": "food",
       "name": "Tipi Coffee Co",
       "address": "Ground Floor, 117 George Lane, South Woodford, E18 1AN",
