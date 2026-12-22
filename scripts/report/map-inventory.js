@@ -23,6 +23,7 @@ const vm = require("node:vm");
 
 const { loadMapReach } = require("../lib/map-reach.js");
 const { townForPoint } = require("../../js/towns.js");
+const { townCategories, townCategoryLinks } = require("../lib/town-categories.js");
 
 const APP_ROOT = path.join(__dirname, "..", "..");
 
@@ -126,7 +127,9 @@ function buildInventory(root = APP_ROOT) {
 }
 
 /**
- * Each town's own counts, for the homepage's town filter: { [slug]: { total, groups, keys, always } } in towns.json order.
+ * Each town's own counts, peek text and category pages, for the homepage's town filter:
+ * { [slug]: { total, groups, keys, always, tagline, neighbours, pages } } in towns.json order.
+ * `pages` is { [category key]: path } for the town category pages the build writes (scripts/lib/town-categories.js).
  * A place or water feature belongs to the first town whose border holds it (js/towns.js townForPoint, as the app lists it),
  * and a town's trees are its stored treeCount, the figure its About page shows.
  */
@@ -135,16 +138,22 @@ function buildTownInventories(root = APP_ROOT) {
   const towns = (readJsonIfPresent(root, "data/towns.json") || readJsonIfPresent(APP_ROOT, "data/towns.json")).towns;
   const places = loadPlaces(rules, root);
   const water = loadWater(rules, root);
+  const categories = townCategories(rules);
   const inTown = (town) => (item) => townForPoint(towns, Number(item.longitude), Number(item.latitude)) === town;
   return Object.fromEntries(towns.map((town) => {
-    const inventory = inventoryOf(rules, places.filter(inTown(town)), town.treeCount, water.filter(inTown(town)).length);
+    const townPlaces = places.filter(inTown(town));
+    const inventory = inventoryOf(rules, townPlaces, town.treeCount, water.filter(inTown(town)).length);
+    const byKey = {};
+    for (const place of townPlaces) (byKey[rules.placeLabelFilterKey(place)] ||= []).push(place);
+    const pages = Object.fromEntries(townCategoryLinks(town.slug, byKey, categories).map(({ category, href }) => [category.key, href]));
     const keys = {};
     const groups = {};
     for (const group of inventory.groups) {
       groups[group.key] = group.count;
       for (const subfilter of group.subfilters) keys[subfilter.key] = subfilter.count;
     }
-    return [town.slug, { total: inventory.total, groups, keys, always: inventory.alwaysShown.count }];
+    const neighbours = town.neighbours.map((slug) => towns.find((other) => other.slug === slug).name);
+    return [town.slug, { total: inventory.total, groups, keys, always: inventory.alwaysShown.count, tagline: town.tagline, neighbours, pages }];
   }));
 }
 

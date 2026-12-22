@@ -192,8 +192,9 @@ brand icon. These edits preserve the signup consent wording and mailing scope.
 
 `/` is plain, static, server-rendered HTML. **All copy is present without
 JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
-permitted only to enhance the sign-up form (inline validation, async submit) and
-to add motion that never gates content.
+permitted only to enhance the sign-up form (inline validation, async submit), to
+offer the town filter and map in "What's on the map" (§6.4) and to add motion that
+never gates content.
 
 **Motion** stays subtle and professional. The hero copy rises in on load and
 the hero photo fades in (CSS only). Section headings, intros and cards fade up
@@ -454,34 +455,43 @@ generated report links back to the homepage. This is what lifts both.
 
 **One "What's on the map" view.** The section directly after the hero (§5 item 2) is a single interactive teaser
 under one heading, framed like the top of the app: a panel header (a homepage copy of the Epping Forest sign, a title
-and a line under it), town filter pills, the map beside a short panel, then the category inventory. It uses
+and a line under it), town filter pills, the map beside a short panel, then the category inventory. The section
+intro reads "Choose a town, or explore the categories." It uses
 `assets/home/home.css` only (which copies the app's spacing and motion tokens): no app CSS, script or icon.
 
 - **Default: the whole forest.** The header reads "Epping Forest Finds" / "The whole forest and its nine towns", all
   nine towns are drawn, "Whole forest" is pressed, the panel says "Choose a town for a sneak peek." and links to
-  "Open all places in the app" (`/places/`), Nearby (`/nearby`) and Search (`/nearby/search`).
+  "Open all places in the app" (`/places/`) and "Already invited? Open the full app" (`/nearby`). That is the only
+  link to an alpha-gated screen, and it says it is for invited people; `/nearby/search` is not linked.
 - **Town filter.** A labelled group of buttons with `aria-pressed`: "Whole forest" and the nine towns. Choosing a town
   zooms the map to it (the others fade and lose their names), puts its name and tagline in the header (announced
-  politely), lists its veteran-tree count and neighbouring towns, and shows that town's counts in the inventory
-  ("places and features in <Town>"). The links become "Open <Town> in the app" (`/places/<slug>/`) and Nearby
-  (`/places/<slug>/nearby/`); Search stays. "Whole forest" puts everything back. The address does not change.
-  Walks and Community are not linked: both are for beta testers only.
-- **Anything more is the app.** The category links are unchanged in both states (the forest-wide `/nearby/<slug>/` pages).
+  politely; nothing is announced until then), lists its veteran-tree count and neighbouring towns, and shows that
+  town's counts in the inventory ("places and features in <Town>"). The links become "Open <Town> in the app"
+  (`/places/<slug>/`) and Nearby (`/places/<slug>/nearby/`). "Whole forest" puts everything back. The address does
+  not change. Walks and Community are not linked: both are for beta testers only. The pressed button keeps a
+  thicker border in forced-colours mode.
+- **Category links.** On the whole forest they are the forest-wide `/nearby/<slug>/` pages, and only categories
+  with nothing anywhere are hidden. In a town, a category or group links to that town's own page
+  (`/places/<town>/<category>/`) where the build writes one (`scripts/lib/town-categories.js`), is plain text where
+  it does not, and is hidden when the town has none of it.
 - **The map** is inline SVG drawn by `assets/home/town-map.js` from `data/towns.json`, the one data file the homepage
-  reads, fetched only as the map nears the screen. Tapping a town's area or name chooses it; tapping the chosen town
-  again, or a modified click, opens `/places/<slug>/`. Pointing at either highlights the town. Names of two words sit
+  reads, fetched only as the map nears the screen; it supplies the outlines only. Tapping a town's area or name
+  chooses it, and the panel then says "Tap the town again to open it." (not after a button choice); tapping the chosen
+  town again, or a modified click, opens `/places/<slug>/`. Pointing at either highlights the town. Names of two words sit
   on two lines. Every name sits inside its own town's outline and clear of the others, down to 320px: a narrow town's
   name is moved or set smaller, and one narrower than its name is hyphenated over two lines on the map only. The map
   is hidden from assistive technology and has no tab stops: the buttons are the keyboard route. Its space is
   reserved, with a plain tinted placeholder, while it loads.
-- **Town counts** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
+- **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
   border holds it, and takes trees from the town's stored `treeCount`.
-- **Without JavaScript, or if the town data cannot be loaded within 10 seconds,** there are no buttons, map or peek:
-  the section is the header, a plain "Places in <Town>" link list to the nine `/places/<slug>/` hubs (so the town pages
-  keep an inbound link from the site's strongest page; script hides the list when it offers the buttons), the
-  whole-forest links and the inventory.
-- **Dark mode** follows the homepage's own colour tokens; the view adds no colours of its own.
+- **Without JavaScript** there are no buttons, map or peek: the section is the header, a plain "Places in <Town>"
+  link list (44px targets) to the nine `/places/<slug>/` hubs (so the town pages keep an inbound link from the site's
+  strongest page; script hides the list when it offers the buttons), the whole-forest links and the inventory.
+- **If the outlines cannot be loaded within 10 seconds,** only the map is lost: its area reads "The map could not
+  load.", and the buttons, the chosen town, its peek, counts and links keep working.
+- **Colours** are the homepage's own tokens, so the view follows the homepage's dark palette when it gains one
+  (PR #1404).
 
 Tests: `test/home-town-links.test.js`, `test/home-town-map.test.js`, `test/home-counts.test.js`,
 `test/e2e/33-homepage-town-map.spec.js`.

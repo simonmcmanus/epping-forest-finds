@@ -85,6 +85,20 @@ test("the counts the homepage shows for a chosen town match the data", () => {
   }
 });
 
+test("a town's peek text and category links match the data and the pages the site builds", () => {
+  const shown = JSON.parse(/id="townCounts">([\s\S]*?)<\/script>/.exec(readHomepage())[1]);
+  const { towns } = require("../data/towns.json");
+  const { TOWN_CATEGORY_DEFS, townCategoryPathFor } = require("../js/towns.js");
+  const nameOf = (slug) => towns.find((town) => town.slug === slug).name;
+  for (const town of towns) {
+    const counts = shown[town.slug];
+    assert.strictEqual(counts.tagline, town.tagline);
+    assert.deepStrictEqual(counts.neighbours, town.neighbours.map(nameOf));
+    const built = TOWN_CATEGORY_DEFS.filter((def) => (def.kind === "group" ? counts.groups : counts.keys)[def.key] > 0);
+    assert.deepStrictEqual(counts.pages, Object.fromEntries(built.map((def) => [def.key, townCategoryPathFor(town.slug, def)])), town.slug);
+  }
+});
+
 test("the count sync corrects a town's drifted counts", () => {
   const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
   const counts = readCounts(ROOT);

@@ -19,6 +19,12 @@ const cta = (page, key) => section(page).locator(`a[data-cta="${key}"]`);
 const bySlug = (slug) => TOWNS.find((town) => town.slug === slug);
 const count = (n) => n.toLocaleString("en-GB");
 const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
+const taste = (page) => section(page).locator("[data-town-taste]");
+const row = (page, key) => section(page).locator(`[data-inventory-key="${key}"]`);
+const group = (page, key) => section(page).locator(`[data-inventory-group="${key}"]`);
+const MAP_HINT = "Tap the town again to open it.";
+const MAP_FAILED = "The map could not load.";
+const openDetails = (page) => section(page).locator("details.inventory-details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
 
 async function openMap(page) {
   await page.goto("/");
@@ -124,8 +130,11 @@ test("the view starts on the whole forest: every town, the forest's totals and n
   await expect(filter(page).locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(total(page).locator("span")).toHaveText("places and features");
   await expect(cta(page, "places")).toHaveAttribute("href", "/places/");
+  await expect(section(page)).toContainText("Choose a town, or explore the categories.");
+  // The one link into the invite-only app says it is for invited people; no other gated screen is linked.
   await expect(cta(page, "nearby")).toHaveAttribute("href", "/nearby");
-  await expect(cta(page, "search")).toHaveAttribute("href", "/nearby/search");
+  await expect(cta(page, "nearby")).toHaveText("Already invited? Open the full app");
+  await expect(section(page).locator('a[href="/nearby/search"]')).toHaveCount(0);
   await expect(list(page)).toBeHidden();
 });
 
@@ -138,17 +147,74 @@ test("choosing a town gives a sneak peek: its header, trees, neighbours and coun
   await expect(chip(page, "Whole forest")).toHaveAttribute("aria-pressed", "false");
   await expect(headTitle(page)).toHaveText(town.name);
   await expect(headSub(page)).toHaveText(town.tagline);
-  const taste = section(page).locator("[data-town-taste]");
-  await expect(taste).toContainText(`${count(town.treeCount)} veteran trees`);
-  for (const slug of town.neighbours) await expect(taste).toContainText(bySlug(slug).name);
+  await expect(taste(page)).toContainText(`${count(town.treeCount)} veteran trees`);
+  for (const slug of town.neighbours) await expect(taste(page)).toContainText(bySlug(slug).name);
   await expect(total(page).locator("span")).toHaveText("places and features in Loughton");
   await expect(total(page).locator("strong")).not.toHaveText(forestTotal);
   await expect(section(page).locator('[data-inventory-key="trees"] dd')).toHaveText(count(town.treeCount));
   await expect(cta(page, "places")).toHaveAttribute("href", "/places/loughton/");
   await expect(cta(page, "places")).toHaveText("Open Loughton in the app");
   await expect(cta(page, "nearby")).toHaveAttribute("href", "/places/loughton/nearby/");
-  await expect(cta(page, "search")).toHaveAttribute("href", "/nearby/search");
+  await expect(cta(page, "nearby")).toHaveText("Nearby");
+  await expect(section(page).locator('a[href="/nearby/search"]')).toHaveCount(0);
+  await expect(taste(page)).not.toContainText(MAP_HINT);
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("in a town, a category links only to that town's own page, and empty categories are hidden", async ({ page }) => {
+  await openMap(page);
+  await openDetails(page);
+  await chip(page, "Loughton").click();
+  await expect(row(page, "pubs").getByRole("link")).toHaveAttribute("href", "/places/loughton/pubs/");
+  await expect(group(page, "history").locator("h3 a")).toHaveAttribute("href", "/places/loughton/history/");
+  // No town page for these: the count is shown, but it is not a link to the whole forest's.
+  await expect(row(page, "trees")).toBeVisible();
+  await expect(row(page, "trees").getByRole("link")).toHaveCount(0);
+  await expect(group(page, "food").locator("h3").getByRole("link")).toHaveCount(0);
+  await expect(row(page, "national_rail")).toBeHidden();
+  await expect(section(page).locator('.map-inventory a[href^="/nearby/"]')).toHaveCount(0);
+  await chip(page, "Woodford").click();
+  await expect(group(page, "stories")).toBeHidden();
+  await expect(group(page, "history").locator("h3 a")).toHaveAttribute("href", "/places/woodford/history/");
+  await chip(page, "Whole forest").click();
+  await expect(row(page, "trees").getByRole("link")).toHaveAttribute("href", "/nearby/trees/");
+  await expect(row(page, "national_rail").getByRole("link")).toHaveAttribute("href", "/nearby/national-rail/");
+  await expect(group(page, "stories").locator("h3 a")).toHaveAttribute("href", "/nearby/stories/");
+  await expect(row(page, "medicine")).toBeHidden();
+  await chip(page, "Loughton").click();
+  await row(page, "pubs").getByRole("link").click();
+  await expect(page).toHaveURL(/\/places\/loughton\/pubs\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pubs in Loughton");
+});
+
+test("nothing in the map's header is announced until the visitor chooses", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__announced = 0;
+    document.addEventListener("DOMContentLoaded", () => {
+      const live = document.querySelector("[data-map-app] [aria-live]");
+      new MutationObserver((records) => { window.__announced += records.length; }).observe(live, { subtree: true, childList: true, characterData: true });
+    });
+  });
+  await openMap(page);
+  expect(await page.evaluate(() => window.__announced)).toBe(0);
+});
+
+test("the pressed town still stands out in forced colours", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openMap(page);
+  await chip(page, "Epping").click();
+  await expect(chip(page, "Epping")).toHaveCSS("border-top-width", "3px");
+  await expect(chip(page, "Loughton")).toHaveCSS("border-top-width", "1px");
+});
+
+test("the link pills are the same height as the town filter pills", async ({ page }) => {
+  await openMap(page);
+  for (const width of [page.viewportSize().width, 760, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await chip(page, "Loughton").click();
+    const pill = (await cta(page, "nearby").boundingBox()).height;
+    expect(pill, `at ${width}px`).toBe((await chip(page, "Loughton").boundingBox()).height);
+  }
 });
 
 test("the map follows the chosen town, zooming in on it and naming only it", async ({ page }) => {
@@ -180,6 +246,10 @@ test("tapping a town on the map chooses it, and the link under it opens that tow
   await expect(headTitle(page)).toHaveText("Epping");
   await expect(chip(page, "Epping")).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/\/$/);
+  await expect(taste(page)).toContainText(MAP_HINT);
+  await chip(page, "Loughton").click();
+  await expect(taste(page)).not.toContainText(MAP_HINT);
+  await page.mouse.click(...Object.values(await pointInTown(page, "epping")));
   await cta(page, "places").click();
   await expect(page).toHaveURL(/\/places\/epping\/$/);
 });
@@ -235,23 +305,40 @@ test("without JavaScript the section is the town links and the categories, with 
     await expect(section(page).getByRole("button")).toHaveCount(0);
     await expect(total(page)).toBeVisible();
     await expect(section(page).locator('[data-inventory-group="food"] summary')).toBeVisible();
+    for (const link of await list(page).getByRole("link").all()) {
+      expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
   } finally {
     await context.close();
   }
 });
 
-test("when the town data cannot be loaded the list stays and the map goes away", async ({ page }) => {
-  await page.route("**/data/towns.json", (route) => route.fulfill({ status: 500, body: "down" }));
-  const response = page.waitForResponse("**/data/towns.json");
+test("when the town data cannot be loaded the chosen town stays, with its peek and links", async ({ page }) => {
+  let fail;
+  await page.route("**/data/towns.json", (route) => { fail = () => route.fulfill({ status: 500, body: "down" }); });
+  const request = page.waitForRequest("**/data/towns.json");
   await page.goto("/");
   await nearMap(page);
-  expect((await response).status()).toBe(500);
-  await expect(page.locator("[data-town-map]")).toBeHidden();
-  await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
-  await expect(section(page).getByRole("button")).toHaveCount(0);
+  await request;
+  const town = bySlug("loughton");
+  await chip(page, town.name).click();
+  await chip(page, town.name).focus();
+  await expect.poll(() => typeof fail).toBe("function");
+  await fail();
+  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
+  await expect(chip(page, town.name)).toBeFocused();
+  await expect(chip(page, town.name)).toHaveAttribute("aria-pressed", "true");
+  await expect(headTitle(page)).toHaveText(town.name);
+  await expect(headSub(page)).toHaveText(town.tagline);
+  await expect(taste(page)).toContainText(`${count(town.treeCount)} veteran trees`);
+  for (const slug of town.neighbours) await expect(taste(page)).toContainText(bySlug(slug).name);
+  await expect(cta(page, "places")).toHaveAttribute("href", "/places/loughton/");
+  await chip(page, "Epping").click();
+  await expect(headTitle(page)).toHaveText("Epping");
+  await expect(cta(page, "places")).toHaveAttribute("href", "/places/epping/");
 });
 
-test("town data that never arrives removes the map after ten seconds, keeping the list", async ({ page }) => {
+test("town data that never arrives gives up on the map after ten seconds, keeping the town filter", async ({ page }) => {
   await page.clock.install();
   await page.route("**/data/towns.json", () => {}); // never answers
   const request = page.waitForRequest("**/data/towns.json");
@@ -262,10 +349,9 @@ test("town data that never arrives removes the map after ten seconds, keeping th
   await chip(page, "Epping").click();
   await expect(headTitle(page)).toHaveText("Epping");
   await page.clock.runFor(10_000);
-  await expect(page.locator("[data-town-map]")).toBeHidden();
-  await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
-  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
-  await expect(total(page).locator("span")).toHaveText("places and features");
+  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
+  await expect(headTitle(page)).toHaveText("Epping");
+  await expect(total(page).locator("span")).toHaveText("places and features in Epping");
 });
 
 test("snapshot: homepage town map, town highlighted", async ({ page }) => {
@@ -296,16 +382,45 @@ test("snapshot: homepage town map", async ({ page }) => {
   await expect(section(page)).toHaveScreenshot("homepage-town-map.png");
 });
 
-test("snapshot: homepage town map, loading", async ({ page }) => {
+async function holdTownData(page) {
+  // The clock is held so the ten-second give-up cannot race the shot.
+  await page.clock.install();
   await page.route("**/data/towns.json", () => {}); // never answers
-  await page.goto("/");
   const request = page.waitForRequest("**/data/towns.json");
+  await page.goto("/");
   await nearMap(page);
   await request;
   await expect(page.locator("[data-town-map]")).toBeVisible();
   await expect(areas(page)).toHaveCount(0);
+}
+
+test("snapshot: homepage town map, loading", async ({ page }) => {
+  await holdTownData(page);
   await page.evaluate(() => document.fonts.ready);
   await expect(section(page)).toHaveScreenshot("homepage-town-map-loading.png");
+});
+
+test("snapshot: homepage town map, town chosen while loading", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await holdTownData(page);
+  await chip(page, "Loughton").click();
+  await expect(headTitle(page)).toHaveText("Loughton");
+  await expect(taste(page)).toContainText("veteran trees on the register.");
+  await expect(areas(page)).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(0, 0);
+  await expect(section(page)).toHaveScreenshot("homepage-town-map-loading-town-chosen.png");
+});
+
+test("snapshot: homepage whats on the map, town with no veteran trees", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page);
+  await chip(page, "Wanstead").click();
+  await expect(taste(page)).toContainText("No veteran trees on the register here.");
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  await page.mouse.move(0, 0);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-without-trees.png");
 });
 
 test("snapshot: homepage town map, unavailable", async ({ page }) => {
@@ -314,7 +429,7 @@ test("snapshot: homepage town map, unavailable", async ({ page }) => {
   await page.goto("/");
   await nearMap(page);
   expect((await response).status()).toBe(500);
-  await expect(page.locator("[data-town-map]")).toBeHidden();
+  await expect(page.locator("[data-town-map]")).toHaveText(MAP_FAILED);
   await page.evaluate(() => document.fonts.ready);
   await expect(section(page)).toHaveScreenshot("homepage-town-map-unavailable.png");
 });

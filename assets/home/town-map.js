@@ -1,9 +1,10 @@
 /*
  * Marketing homepage only: the interactive part of "What's on the map". It starts on the whole forest; choosing a
- * town (a filter button, or the map) zooms the map, fills the header and panel with a sneak peek of that town and
- * shows its counts (the generated #townCounts block). Anything more is a link into the app. The map is a pointer
- * extra, hidden from assistive technology: the buttons are the keyboard route. Without JavaScript, or if anything
- * here is unavailable or fails, the page stays as written: the town links and the whole-forest counts.
+ * town (a filter button, or the map) zooms the map, fills the header and panel with a sneak peek of that town,
+ * shows its counts and links its category pages (all from the generated #townCounts block). Anything more is a link
+ * into the app. The map is a pointer extra, hidden from assistive technology: the buttons are the keyboard route.
+ * Without JavaScript the page stays as written: the town links and the whole-forest counts. If the outlines cannot
+ * be loaded, only the map is lost.
  */
 (function () {
   "use strict";
@@ -88,10 +89,11 @@
   var taste = find("[data-town-taste]");
   var placesLink = find('[data-cta="places"]');
   var nearbyLink = find('[data-cta="nearby"]');
+  var intoApp = { text: nearbyLink.textContent, href: nearbyLink.getAttribute("href") };
   var buttons = Array.prototype.slice.call(filter.querySelectorAll("button"));
   var inventory = find(".map-inventory");
   var townCounts = JSON.parse(countsBlock.textContent);
-  var towns = null, selected = "", map = null, layer = null;
+  var towns = null, selected = "", fromMap = false, map = null, layer = null;
   var forest = { title: title.textContent, sub: sub.textContent, places: placesLink.textContent };
 
   // Every figure in the category inventory, with the whole-forest text it started with.
@@ -113,8 +115,30 @@
   var totalLabel = inventory.querySelector(".inventory-total > span");
   var forestLabel = totalLabel.textContent;
 
-  function townBy(slug) {
-    return towns && towns.filter(function (town) { return town.slug === slug; })[0];
+  // Each group and category: its forest-wide link and visibility, and what a town's page map calls it.
+  var categories = Array.prototype.map.call(inventory.querySelectorAll("[data-inventory-group], [data-inventory-key]"), function (node) {
+    var isGroup = node.hasAttribute("data-inventory-group");
+    var link = node.querySelector(isGroup ? "h3 a" : "dt a");
+    return {
+      node: node, link: link, href: link.getAttribute("href"), hidden: node.hidden, isGroup: isGroup,
+      key: node.getAttribute(isGroup ? "data-inventory-group" : "data-inventory-key")
+    };
+  });
+
+  // In a town a category links to that town's own page or, where there is none, nowhere; empty ones are left out.
+  function showCategories() {
+    var counts = townCounts[selected];
+    categories.forEach(function (entry) {
+      var href = counts ? counts.pages[entry.key] : entry.href;
+      if (href) entry.link.setAttribute("href", href);
+      else entry.link.removeAttribute("href");
+      entry.node.hidden = counts ? !(entry.isGroup ? counts.groups : counts.keys)[entry.key] : entry.hidden;
+    });
+  }
+
+  // Assigns only a real change, so the live header announces nothing the visitor did not ask for.
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
   }
 
   function paragraph(text) {
@@ -123,18 +147,18 @@
     return node;
   }
 
-  function showTaste(town) {
+  function showTaste() {
     if (!selected) {
       taste.replaceChildren(paragraph("Choose a town for a sneak peek."));
-    } else if (town) {
-      var trees = town.treeCount
-        ? town.treeCount.toLocaleString("en-GB") + (town.treeCount === 1 ? " veteran tree" : " veteran trees") + " on the register."
-        : "No veteran trees on the register here.";
-      var next = town.neighbours.map(townBy).filter(Boolean).map(function (other) { return other.name; });
-      taste.replaceChildren(paragraph(trees), paragraph("Next to " + joinNames(next) + "."));
-    } else {
-      taste.replaceChildren();
+      return;
     }
+    var town = townCounts[selected];
+    var count = town.keys.trees;
+    var trees = count
+      ? count.toLocaleString("en-GB") + (count === 1 ? " veteran tree" : " veteran trees") + " on the register."
+      : "No veteran trees on the register here.";
+    taste.replaceChildren(paragraph(trees), paragraph("Next to " + joinNames(town.neighbours) + "."));
+    if (fromMap) taste.appendChild(paragraph("Tap the town again to open it."));
   }
 
   function showMap() {
@@ -153,28 +177,29 @@
 
   function render() {
     var button = buttons.filter(function (b) { return b.getAttribute("data-town") === selected; })[0];
-    var town = selected ? townBy(selected) : null;
     var name = selected ? button.textContent : "";
     buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
-    title.textContent = selected ? name : forest.title;
-    sub.textContent = selected ? (town ? town.tagline : "") : forest.sub;
+    setText(title, selected ? name : forest.title);
+    setText(sub, selected ? townCounts[selected].tagline : forest.sub);
     placesLink.textContent = selected ? "Open " + name + " in the app" : forest.places;
     placesLink.setAttribute("href", selected ? "/places/" + selected + "/" : "/places/");
-    nearbyLink.setAttribute("href", selected ? "/places/" + selected + "/nearby/" : "/nearby");
+    nearbyLink.textContent = selected ? "Nearby" : intoApp.text;
+    nearbyLink.setAttribute("href", selected ? "/places/" + selected + "/nearby/" : intoApp.href);
     figures.forEach(function (entry) {
       entry.node.textContent = selected ? entry.read(townCounts[selected]).toLocaleString("en-GB") : entry.forest;
     });
     totalLabel.textContent = selected ? forestLabel + " in " + name : forestLabel;
-    showTaste(town);
+    showCategories();
+    showTaste();
     showMap();
   }
 
   // The buttons, map and peek need script; the link list is what the page offers without them.
-  function enhance(on) {
-    filter.hidden = !on;
-    container.hidden = !on;
-    taste.hidden = !on;
-    list.hidden = on;
+  function enhance() {
+    filter.hidden = false;
+    container.hidden = false;
+    taste.hidden = false;
+    list.hidden = true;
   }
 
   function svg(name, attributes) {
@@ -223,6 +248,7 @@
       if (target.getAttribute("data-town") === selected) return;
       event.preventDefault();
       selected = target.getAttribute("data-town");
+      fromMap = true;
       render();
     });
     container.appendChild(root);
@@ -232,8 +258,17 @@
     var button = event.target.closest("button");
     if (!button) return;
     selected = button.getAttribute("data-town");
+    fromMap = false;
     render();
   });
+
+  // Only the map is lost: the buttons, peek and links all work from what the page already carries.
+  function mapUnavailable() {
+    layer = null;
+    container.replaceChildren(paragraph("The map could not load."));
+    container.removeAttribute("aria-hidden");
+    container.classList.add("is-unavailable");
+  }
 
   var observer = new IntersectionObserver(function (entries) {
     if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
@@ -248,18 +283,14 @@
       .then(function (data) {
         towns = data.towns;
         draw();
-        render();
+        showMap();
       })
-      .catch(function () {
-        selected = "";
-        render();
-        enhance(false);
-      })
+      .catch(mapUnavailable)
       .then(function () { clearTimeout(timeout); });
   }, { rootMargin: "300px 0px" });
 
   // Reserve the space now, while the section is still below the fold, so nothing jumps when it draws.
-  enhance(true);
+  enhance();
   render();
   observer.observe(container);
 })();
