@@ -6353,14 +6353,14 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.state.overviewFilters = ["pubs"];
   app.selectOverview();
   assert.equal(app.els.inspectorTitle.textContent, "Pubs & bars");
-  assert.equal(app.documentStub.title, "Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
+  assert.equal(app.documentStub.title, "Pubs & bars near Epping Forest | Epping Forest Finds");
 
   app.location.pathname = "/nearby/nature/";
   assert.equal(app.landingPageCategoryLabel(), "Nature");
   app.state.overviewFilters = ["trees", "ponds_streams"];
   app.selectOverview();
   assert.equal(app.els.inspectorTitle.textContent, "Nature");
-  assert.equal(app.documentStub.title, "Nearby Nature in Epping Forest | Epping Forest Finds");
+  assert.equal(app.documentStub.title, "Nature near Epping Forest | Epping Forest Finds");
 
   // The plain, unfiltered Nearby screen -- and a reader's own filter choice from the Filters
   // screen, which lands on the same bare /nearby path -- names no single category to head with.
