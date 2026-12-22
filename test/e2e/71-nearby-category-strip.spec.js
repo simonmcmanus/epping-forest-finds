@@ -629,7 +629,7 @@ test.describe("Nearby category strip", () => {
   test("the card has no whole-group switch, only chips", async ({ page }) => {
     await icon(page, "nature").click();
     await expect(card(page).locator("[role=switch], .rail-switch")).toHaveCount(0);
-    await expect(card(page).getByRole("button")).toHaveCount(3);
+    await expect(card(page).getByRole("button")).toHaveCount(4);
   });
 
   test("switching the last shown category off selects Everything and keeps the list populated", async ({ page }) => {
