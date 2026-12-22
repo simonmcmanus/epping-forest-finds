@@ -40,7 +40,7 @@ const TOWNS = require("../../data/towns.json").towns;
 // The town map only loads as it nears the screen: draw it before the full-page shot, so it cannot race.
 async function expectHomepageSettled(page) {
   await expectLedgerPreviewSettled(page);
-  await page.locator(".map-app-view").scrollIntoViewIfNeeded();
+  await page.locator("[data-town-map]").scrollIntoViewIfNeeded();
   await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(TOWNS.length);
 }
 
