@@ -317,3 +317,21 @@ test("visit history: alternating landmark and tree lists builds each lookup grid
   assert.equal(tracker.gridBuilds, 2);
   assert.ok(worst <= 40, `one fix examined ${worst} places and trees together`);
 });
+
+test("visit history: a list that grows in place rebuilds the lookup grid so the new places are found", () => {
+  const list = [{ id: "a", latitude: 51.5, longitude: 0 }];
+  const storage = fakeStorage();
+  const tracker = visits.createVisitTracker(storage);
+  tracker.onFix({ latitude: 51.7, longitude: 0.2, accuracy: 4 }, list, { key, now: T0 });
+  assert.equal(visits.visitCountFor("id:b", storage), 0);
+  list.push({ id: "b", latitude: 51.7, longitude: 0.2 });
+  tracker.onFix({ latitude: 51.7, longitude: 0.2, accuracy: 4 }, list, { key, now: T0 + 1 });
+  assert.equal(visits.visitCountFor("id:b", storage), 1);
+});
+
+test("visit history: a poor-accuracy fix examines no places", () => {
+  const tracker = visits.createVisitTracker(fakeStorage());
+  tracker.onFix(fix(PUB, 3, 5), PLACES, { key, now: T0 });
+  tracker.onFix(fix(PUB, 3, 60), PLACES, { key, now: T0 + 1 });
+  assert.equal(tracker.lastExamined, 0);
+});

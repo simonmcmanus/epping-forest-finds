@@ -1489,9 +1489,8 @@ textarea.report-textarea {
   border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 50%; color: var(--accent);
   transform: rotate(-8deg);
 }
-.visit-stamp-ring::before { content: ""; position: absolute; inset: var(--space-1); border: 1px dashed color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 50%; }
-.visit-stamp-ring small { position: absolute; top: var(--space-1); font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in srgb, var(--accent) 70%, transparent); }
-.visit-stamp-odo { position: relative; width: 40px; height: 20px; margin-top: var(--space-2); overflow: hidden; text-align: center; }
+.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
 .visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 17px/20px var(--panel-heading-font); }
 .visit-stamp-odo[data-digits="3"] > span { font-size: 14px; }
 .visit-stamp-odo[data-digits="4"] > span { font-size: 11px; }
