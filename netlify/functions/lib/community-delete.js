@@ -6,7 +6,7 @@
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
-// device, the reward records (`validations`), its paid-coin ledger entries, and the device's entry in its score shard. The snapshot is then
+// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild already under way from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
@@ -17,7 +17,8 @@ const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
 const { isDeviceId } = require("./device-id");
 const { dailyKeyHash } = require("./report-rate-limit");
-const { PAID_COINS_KEY } = require("./community-coins");
+const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
+const { updateKey } = require("./community-store");
 
 const READ_CONCURRENCY = 25;
 
@@ -94,11 +95,16 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   }
 
   // The paid-coin ledger keeps what each device earned; its entries go too, or the recount would keep their points.
-  const coins = await strict(store, PAID_COINS_KEY);
-  if (coins && Array.isArray(coins.entries)) {
-    const keptCoins = coins.entries.filter((entry) => !(entry && devices.has(entry.d)));
-    summary.coins = coins.entries.length - keptCoins.length;
-    if (summary.coins) await store.put(PAID_COINS_KEY, { ...coins, entries: keptCoins });
+  // A tombstone first, so a rebuild that began before this deletion cannot pay these devices again; then the entries
+  // go with the store's compare-and-set, so a rebuild writing at the same moment cannot bring them back.
+  await writeTombstones(store, devices);
+  if (await strict(store, PAID_COINS_KEY)) {
+    await updateKey(store, PAID_COINS_KEY, (stored) => {
+      const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
+      const keptCoins = entries.filter((entry) => !(entry && devices.has(entry.d)));
+      summary.coins = entries.length - keptCoins.length;
+      return { ...(stored || {}), entries: keptCoins };
+    });
   }
 
   // 6. The device's entry in its score shard, which a rebuild would not rewrite if nothing else lives there.

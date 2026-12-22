@@ -171,14 +171,17 @@ async function runValidation(deps) {
   const state = (await readStrict(store, "validations")) || { items: [], register: null, processedIssues: {} };
   state.items = state.items || [];
   const previousRegister = registerFromSnapshot(await readStrict(store, REGISTER_SNAPSHOT_KEY));
-  let snapshotToSave = null; // the register this run read, kept as the "before" for the next update
+  let snapshotToSave = null; // the register this run read, kept (with its signature) as the "before" for the next update
   const summary = { registerChecked: false, baseline: false, newRegisterRewards: 0, issueRewards: 0 };
   const has = (item) => state.items.some((x) => itemKey(x) === itemKey(item));
 
   try {
     const register = await loadRegister(fetchJson);
     summary.registerChecked = true;
-    const changed = !previousRegister || !state.register || state.register.signature !== register.signature;
+    // The stored copy (which carries its own signature) is the source of truth for the register this system last
+    // finished handling, so a run whose copy was not saved sees the change again (the reward itself is deduped by
+    // `has()`).
+    const changed = !previousRegister || previousRegister.signature !== register.signature || !state.register || state.register.signature !== register.signature;
     if (!state.register) {
       state.register = { signature: register.signature, seenAt: now }; // baseline: nothing to compare against yet
       summary.baseline = true;
@@ -218,13 +221,14 @@ async function runValidation(deps) {
   }
 
   state.lastRunAt = now;
-  // Saved before the validation state (and a failed save ends the run), so a run that could not keep the register
-  // retries from the same state and still has the old one to compare against.
-  if (snapshotToSave) await store.put(REGISTER_SNAPSHOT_KEY, snapshotToSave);
   // Another run may have saved while this one was reading the register. Merge with what is stored now rather
   // than overwrite it, so no reward either run found is lost.
   const latest = (await readStrict(store, "validations")) || {};
   await store.put("validations", mergeValidationStates(latest, state));
+  // The register copy is saved after the rewards it produced are kept. The copy is the "before" for the next
+  // update, so a crash between the two saves only makes the next run find the same change again and derive the same
+  // rewards, which `has()` drops; the other order would lose them (the copy would already read as the new register).
+  if (snapshotToSave) await store.put(REGISTER_SNAPSHOT_KEY, snapshotToSave);
   // A failed register read must leave the previous computed snapshot in place. Rebuilding here
   // would either fail again or publish scores with adventure rewards stripped from them.
   if (!summary.registerError) await rebuildComputed(store, { fetchJson }); // so the overlay and scores include the new rewards at once

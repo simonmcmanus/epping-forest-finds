@@ -11,7 +11,7 @@ const { loadDeviceOwners } = require("./community-links");
 const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
 const { readStrict } = require("./community-store");
-const { PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice } = require("./community-coins");
+const { loadPaidCoins, mergePaidCoins, pointsByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
 
@@ -120,12 +120,12 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const generatedAt = Date.now();
   const get = strict && store.getStrict ? (k) => store.getStrict(k) : (k) => store.get(k);
   const previous = await get("computed");
-  const reports = await loadLedger(store, { strict });
+  const ledgerStats = {};
+  const reports = await loadLedger(store, { strict, stats: ledgerStats });
   // What decides a person's rewards is always read strictly: a failed read ends the rebuild, leaving the last
   // snapshot and the stored rewards as they were, instead of reading as "no rewards yet".
   const validations = ((await readStrict(store, "validations")) || {}).items || [];
   const owners = await loadDeviceOwners(store, { strict: true });
-  const paidCoins = await loadPaidCoins(store);
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
   let adventureTargets = null;
@@ -147,11 +147,23 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
   // before the scores so a failed write leaves the old scores in place.
   const voterOf = (deviceId) => owners[deviceId] || deviceId;
-  const ledger = mergePaidCoins(paidCoins, state.paidItems, voterOf);
-  await store.put(PAID_COINS_KEY, { generatedAt, entries: ledger });
+  // The ledger is merged with compare-and-set (a concurrent rebuild or a data deletion is never undone), and anything
+  // computed for a device deleted since this rebuild began is ignored. When the report read skipped a report, the
+  // recount may be missing the true first verifier of a tree and would pay (and keep) a wrong first-check coin, so
+  // nothing is added: the stored ledger stands until a rebuild reads every report.
+  let ledger;
+  let ignored;
+  if (ledgerStats.skipped && ledgerStats.skipped.length) {
+    console.warn(`[community] ${ledgerStats.skipped.length} report(s) could not be read; paid-coins left as stored this rebuild`);
+    ledger = await loadPaidCoins(store);
+    ignored = await loadIgnoredDevices(store, generatedAt);
+  } else {
+    ({ ledger, ignored } = await updateLedger(store, generatedAt, (stored, gone) => mergePaidCoins(stored, (state.paidItems || []).filter((item) => !gone.has(item.deviceId)), voterOf)));
+  }
+  for (const id of ignored) delete scores[id];
   const earned = pointsByDevice(ledger);
   for (const [id, score] of Object.entries(scores)) score.points = earned[id] || 0;
-  for (const id of Object.keys(earned)) if (!scores[id]) scores[id] = { ...EMPTY_SCORE, points: earned[id] };
+  for (const id of Object.keys(earned)) if (!scores[id] && !ignored.has(id)) scores[id] = { ...EMPTY_SCORE, points: earned[id] };
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));

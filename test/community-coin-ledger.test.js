@@ -43,13 +43,28 @@ function memoryStore() {
     },
     async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
     async delete(key) { data.delete(key); },
+    // Compare-and-set like the deployed store: fn is re-run on the fresh value if the key changed while it ran.
+    versions: new Map(),
+    async update(key, fn) {
+      for (;;) {
+        const seen = store.versions.get(key) || 0;
+        const next = await fn(data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null);
+        if ((store.versions.get(key) || 0) !== seen) continue;
+        data.set(key, JSON.parse(JSON.stringify(next)));
+        store.versions.set(key, seen + 1);
+        return next;
+      }
+    },
   };
+  const put = store.put;
+  store.put = async (key, value) => { await put(key, value); store.versions.set(key, (store.versions.get(key) || 0) + 1); };
   return store;
 }
 const addReports = async (store, reports) => { for (const r of reports) await store.put(`reports/${r.id}`, r); };
 const link = (store, account, ...devices) => Promise.all(devices.map((d) => store.put(`devicelink/${d}`, { account })));
 const total = async (store, ...devices) => mergeScores(await Promise.all(devices.map((d) => loadScore(store, d)))).points;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Waits (spinning, at most one clock tick) until the clock reads a later millisecond, so "after" is strictly after.
+const tick = () => { const t = Date.now(); while (Date.now() === t) { /* next millisecond */ } };
 
 // A register: records [{ rn, tag, lat, lon }]; `version` changes its signature without changing what it holds.
 const registerOf = (records, version = 1) => async (path) => {
@@ -132,7 +147,7 @@ test("the first run that finds a changed register with no saved copy of the old 
   assert.equal(second.newRegisterRewards, 2, "both reports about the record that was in the saved copy and is now gone");
 });
 
-test("a register copy that cannot be saved stops the run before the check is recorded, so the change is found next time", async () => {
+test("a register copy that cannot be saved stops the run, and the next run neither loses nor repeats the reward", async () => {
   const store = memoryStore();
   await runValidation({ store, fetchJson: registerOf([{ rn: "77" }], 1), github: null, now: 1000 });
   await addReports(store, [report({ status: "NOT_HERE", target: "tree:77", ts: 900 })]);
@@ -140,7 +155,21 @@ test("a register copy that cannot be saved stops the run before the check is rec
   await assert.rejects(runValidation({ store, fetchJson: registerOf([], 2), github: null, now: 3000 }), /storage write failed/);
   store.failWrite = null;
   const retry = await runValidation({ store, fetchJson: registerOf([], 2), github: null, now: 4000 });
-  assert.equal(retry.newRegisterRewards, 1, "the old register was still there to compare with");
+  assert.equal(retry.newRegisterRewards, 0, "the reward was kept by the failed run, so it is not found again");
+  assert.equal((await loadScore(store, dev(1))).points, 10, "paid exactly once");
+  assert.equal((await store.get("register-snapshot")).signature, "v2|s|0", "the copy is saved now");
+});
+
+test("rewards a run found are paid next time when the run could not save its rewards", async () => {
+  const store = memoryStore();
+  await runValidation({ store, fetchJson: registerOf([{ rn: "77" }], 1), github: null, now: 1000 });
+  await addReports(store, [report({ status: "NOT_HERE", target: "tree:77", ts: 900 })]);
+  store.failWrite = (key) => key === "validations";
+  await assert.rejects(runValidation({ store, fetchJson: registerOf([], 2), github: null, now: 3000 }), /storage write failed/);
+  store.failWrite = null;
+  const retry = await runValidation({ store, fetchJson: registerOf([], 2), github: null, now: 4000 });
+  assert.equal(retry.newRegisterRewards, 1, "the old register is still the one to compare with");
+  assert.equal((await loadScore(store, dev(1))).points, 10);
 });
 
 test("one new tree is paid once however many targets its reports carried", async () => {
@@ -260,6 +289,7 @@ test("linked devices of one account reporting the same new tree or the same plac
   assert.equal(scores.fixed, 2);
 });
 
+
 // --- data deletion ---
 
 test("deleting a device's data takes its paid coins with it and leaves everyone else's", async () => {
@@ -291,13 +321,97 @@ test("a report that lands while a rebuild runs is not stamped as included in it"
   const racing = Object.create(store);
   racing.list = async (prefix) => {
     if (prefix === "devicelink/" && !landed) {
-      await sleep(5);
+      tick();
       landed = report({ id: "ledger-landing-01", deviceId: dev(2), ts: Date.now() });
       await store.put(`reports/${landed.id}`, landed);
-      await sleep(5);
     }
     return store.list(prefix);
   };
   const computed = await rebuildComputed(racing);
   assert.ok(landed.ts > computed.generatedAt, "the snapshot is stamped from before the report arrived");
+});
+
+// --- an incomplete read of the reports ---
+
+test("a rebuild that could not read every report pays no new coins, so the true first verifier is paid the first-check coin once", async () => {
+  const store = memoryStore();
+  const first = report({ deviceId: dev(1), target: "tree:5" });
+  const later = report({ deviceId: dev(2), target: "tree:5" });
+  await addReports(store, [first, later]);
+  store.failRead = (key) => key === `reports/${first.id}`;
+  await rebuildComputed(store);
+  assert.equal((await store.get("paid-coins")), null, "nothing was added to the ledger from a partial read");
+  store.failRead = null;
+  await rebuildComputed(store);
+  const coins = (await store.get("paid-coins")).entries;
+  const firstChecks = coins.filter((e) => e.k.startsWith("firstCheck"));
+  assert.equal(firstChecks.length, 1, "paid once");
+  assert.equal(firstChecks[0].d, dev(1), "to the true first verifier");
+});
+
+// --- deletion racing a rebuild ---
+
+test("a deletion between a rebuild's read and its write is not undone: no coins and no score come back", async () => {
+  const store = memoryStore();
+  await addReports(store, [report({ target: "tree:1" }), report({ deviceId: dev(2), target: "tree:2" })]);
+  await rebuildComputed(store);
+  // The rebuild has read every report (the deleted device's included) when its device links are listed; the deletion
+  // lands then, and the rebuild goes on to write.
+  let deleted = false;
+  const racing = Object.create(store);
+  racing.list = async (prefix) => {
+    if (prefix === "devicelink/" && !deleted) {
+      deleted = true;
+      tick();
+      await deleteCommunityData(store, { deviceId: dev(1) });
+    }
+    return store.list(prefix);
+  };
+  await rebuildComputed(racing);
+  assert.ok(deleted);
+  assert.deepEqual([...new Set((await store.get("paid-coins")).entries.map((e) => e.d))], [dev(2)], "no ledger entries for the deleted device");
+  assert.equal((await loadScore(store, dev(1))).points, 0);
+  assert.equal((await loadScore(store, dev(2))).points, 2);
+});
+
+test("a device id that reports again after its data was deleted is paid by the next rebuild", async () => {
+  const store = memoryStore();
+  await addReports(store, [report({ target: "tree:1" })]);
+  await rebuildComputed(store);
+  await deleteCommunityData(store, { deviceId: dev(1) });
+  assert.ok(await store.get(`deleted-coins/${dev(1)}`), "a tombstone is left");
+  tick();
+  await addReports(store, [report({ target: "tree:3" })]);
+  await rebuildComputed(store);
+  assert.equal((await loadScore(store, dev(1))).points, 2);
+});
+
+test("resetting all community data removes the deletion tombstones too", async () => {
+  const { resetCommunityData } = require("../netlify/functions/lib/community-reset.js");
+  const store = memoryStore();
+  await addReports(store, [report({})]);
+  await deleteCommunityData(store, { deviceId: dev(1) });
+  await resetCommunityData(store);
+  assert.deepEqual(await store.list("deleted-coins/"), []);
+});
+
+test("two rebuilds running at once keep each other's coins", async () => {
+  const store = memoryStore();
+  await addReports(store, [report({ target: "tree:1" })]);
+  // Rebuild A has read its reports and the stored ledger (empty) when rebuild B, which sees a newer report, completes
+  // and A is about to write.
+  let injected = false;
+  const runB = async () => {
+    if (injected) return;
+    injected = true;
+    await addReports(store, [report({ deviceId: dev(2), target: "tree:2" })]);
+    await rebuildComputed(store);
+  };
+  const a = Object.create(store);
+  a.getStrict = async (key) => { const value = await store.getStrict(key); if (key === "paid-coins") await runB(); return value; };
+  a.update = async (key, fn) => store.update(key, async (current) => { const next = await fn(current); if (key === "paid-coins") await runB(); return next; });
+  await rebuildComputed(a);
+  assert.ok(injected);
+  const owners = new Set((await store.get("paid-coins")).entries.map((e) => e.d));
+  assert.deepEqual([...owners].sort(), [dev(1), dev(2)]);
 });

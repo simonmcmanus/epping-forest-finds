@@ -8,9 +8,14 @@
 // An entry is { d: device credited, k: what it was paid for (e.g. "verify|tree:12"), p: points }. Two entries are
 // the same coin when the same person holds them: a device counts as the account it is linked to, so linking
 // devices later, or a person's second device earning the same thing, never pays one person twice.
-const { readStrict } = require("./community-store");
+const { readStrict, updateKey } = require("./community-store");
 
 const PAID_COINS_KEY = "paid-coins";
+// Data deletion leaves `deleted-coins/<deviceId>` = { at } behind. A rebuild that began before `at` read its reports
+// before the deletion and must not pay that device again; a rebuild that began after it (new reports from a reused
+// id) is unaffected. A tombstone older than a day can no longer matter to any rebuild and is removed.
+const TOMBSTONE_PREFIX = "deleted-coins/";
+const TOMBSTONE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const wholePoints = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0);
 
@@ -21,6 +26,39 @@ async function loadPaidCoins(store) {
   return entries
     .filter((e) => e && typeof e.d === "string" && typeof e.k === "string")
     .map((e) => ({ d: e.d, k: e.k, p: wholePoints(e.p) }));
+}
+
+// The ledger as the entries stored now, each in { d, k, p } form.
+const entriesOf = (stored) => (stored && Array.isArray(stored.entries) ? stored.entries : [])
+  .filter((e) => e && typeof e.d === "string" && typeof e.k === "string")
+  .map((e) => ({ d: e.d, k: e.k, p: wholePoints(e.p) }));
+
+async function writeTombstones(store, deviceIds, at = Date.now()) {
+  for (const id of deviceIds) await store.put(`${TOMBSTONE_PREFIX}${id}`, { at });
+}
+
+// Devices deleted after `since` (a rebuild's start): anything the rebuild computed for them is ignored. Strict.
+async function loadIgnoredDevices(store, since) {
+  const ignored = new Set();
+  for (const key of await store.list(TOMBSTONE_PREFIX)) {
+    const tomb = await readStrict(store, key);
+    if (!tomb) continue;
+    if (Number(tomb.at) > since) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
+    else if (Number(tomb.at) < since - TOMBSTONE_TTL_MS) await store.delete(key);
+  }
+  return ignored;
+}
+
+// Merges into the stored ledger with the store's compare-and-set, re-running on the fresh value, so a concurrent
+// rebuild or a data deletion between this rebuild's read and its write is never undone. `compute(ignored)` is given the devices
+// whose data was deleted after `since`. Returns { ledger, ignored }.
+async function updateLedger(store, since, build) {
+  let ignored = new Set();
+  const next = await updateKey(store, PAID_COINS_KEY, async (stored) => {
+    ignored = await loadIgnoredDevices(store, since);
+    return { generatedAt: since, entries: build(entriesOf(stored), ignored) };
+  });
+  return { ledger: entriesOf(next), ignored };
 }
 
 // Returns the next ledger: every stored entry, with points raised to the computed amount where this recount pays
@@ -55,4 +93,4 @@ function pointsByDevice(entries) {
   return totals;
 }
 
-module.exports = { PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice };
+module.exports = { TOMBSTONE_PREFIX, writeTombstones, loadIgnoredDevices, updateLedger, PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice };
