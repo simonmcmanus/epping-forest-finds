@@ -20,7 +20,7 @@ const SNAPSHOTS = [
   { name: "nearby-index", path: "/nearby", ready: "#inspectorTitle" },
   // The town category page (/places/<town>/<category>/): the app page with a real list for a visitor with no script.
   // The bare app shell (app.html) has no content of its own: without JavaScript it says so and points at the places list.
-  { name: "app-shell", path: "/settings", ready: "#inspectorBody a[href='/places/']" },
+  { name: "app-shell", path: "/settings", ready: "#inspector a[href='/places/']" },
   { name: "town-category-page", path: "/places/loughton/pubs/", ready: "#inspectorTitle" },
   { name: "location-page", path: `/find/${EXAMPLE_PUB.slug}/`, ready: "#inspectorTitle" },
   { name: "plaque-page", path: "/plaques/ken-campbell/", ready: "#inspectorBody .sources-block" },
@@ -39,7 +39,7 @@ for (const snapshot of SNAPSHOTS) {
     try {
       await page.goto(snapshot.path);
       await expect(page.locator(snapshot.ready)).toBeVisible();
-      if (snapshot.name === "app-shell") await expect(page.getByText("needs JavaScript to show the map")).toBeVisible();
+      if (snapshot.name === "app-shell") expect(await page.locator(snapshot.ready).evaluate((link) => link.parentElement.innerText)).toContain("needs JavaScript to show the map");
       if (snapshot.name === "town-category-page") {
         // Prove the page is the Loughton pubs list, not just an app shell with a title: the heading, the way back
         // in the header corner, and a real first card.
