@@ -4602,7 +4602,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* The padding and the equal negative margin give focus rings and the verify cue room inside the clip. The clip's bottom
    edge follows the revealed height (no room below it at 0fr, the full 12px once open), so no content shows past the edge. */
 .community-fold-inner {
-  min-height: 0; overflow: hidden; padding: var(--space-2) 12px 12px; margin: -10px -12px -12px;
+  min-height: 0; overflow: hidden; padding: var(--space-2) 12px 12px; margin: calc(-1 * var(--space-2)) -12px -12px;
   clip-path: inset(0 0 0 0); transition: clip-path var(--motion-screen) var(--community-fold-open);
 }
 .community-body { transform: none; transition: transform var(--motion-screen) var(--community-fold-open); }
