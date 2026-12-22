@@ -48,13 +48,14 @@ test("an ordinary tree always shows a species, never just a genus", () => {
   }
 });
 
-test("a protected tree always names its preservation order", () => {
+test("a protected tree always names its TPO record, and its order unless the source gives none", () => {
   for (const tree of records.filter((t) => t.kind !== "ordinary")) {
     assert.equal(tree.kind, "protected", tree.id);
     assert.equal(tree.species, undefined, `${tree.id} shows a species`);
     assert.ok(tree.tpo.reference, tree.id);
-    assert.ok(tree.tpo.order, tree.id);
     assert.ok(["matched", "order-not-in-snapshot"].includes(tree.tpo.orderStatus), tree.id);
+    // A few source records carry no order reference; those are never shown as matched to an order.
+    if (!tree.tpo.order) assert.equal(tree.tpo.orderStatus, "order-not-in-snapshot", tree.id);
   }
 });
 
@@ -164,4 +165,17 @@ test("genus-only trees, ended orders and pointless records are left out; identic
   assert.equal(stats.noSpecies.chingford, 2);
   assert.equal(stats.tpoEnded, 1);
   assert.equal(stats.tpoNoPoint, 1);
+});
+
+test("an order whose end date is only the publisher's generic one is still shown as protected", () => {
+  const { records: out, stats } = build({
+    tpoRecords: [
+      tpo(1, 0, { "start-date": "2025-10-30", "end-date": "2025-03-20", notes: "end_date is generic and so not correct" }),
+      tpo(2, 50, { "start-date": "2025-10-30", "end-date": "2025-03-20" }),
+      tpo(3, 100, { "start-date": "2025-10-30", "end-date": "2026-01-01", notes: "end_date is generic and so not correct" }),
+      tpo(4, 150, { "start-date": "2025-10-30", "end-date": "2026-01-01" }),
+    ],
+  });
+  assert.deepEqual(out.map((t) => [t.id, t.kind]), [["tpo:1", "protected"], ["tpo:2", "protected"], ["tpo:3", "protected"]]);
+  assert.equal(stats.tpoEnded, 1);
 });

@@ -10,7 +10,9 @@
 //     snapshot's town_slugs column is ignored).
 //  2. A public-realm (GLA) row is kept only with a species name (genus and
 //     epithet). Ivy, bramble and Japanese knotweed are not trees and are left out.
-//  3. A TPO record with an end date, or without a point, is skipped.
+//  3. A TPO record without a point is skipped, and so is one whose end date is a
+//     real end. The publisher also writes a generic end date (flagged in the
+//     record's notes, and earlier than its start date); that order stands.
 //  4. GLA rows with the same coordinates (6 dp) and species collapse to one.
 //  5. Anything within 10 m of a veteran register tree is dropped.
 //  6. A GLA tree within 8 m of a TPO point OF THE SAME GENUS is one protected
@@ -90,6 +92,13 @@ const known = (value) => {
   return UNKNOWN_VALUES.has(text) ? undefined : text;
 };
 
+// Whether a TPO record's end date really ends the order (rule 3).
+function hasEnded(row) {
+  const end = row["end-date"];
+  if (!end || /end_date is generic/i.test(row.notes || "")) return false;
+  return !(row["start-date"] && end < row["start-date"]);
+}
+
 /**
  * The whole filter and dedupe, pure. `towns` are data/towns.json entries,
  * `veterans` are { lat, lon }. A TPO record may carry `genus`.
@@ -149,7 +158,7 @@ function buildTownTrees({ glaRows, tpoRecords, orders, towns, veterans }) {
   const orderRefs = new Set(orders.map((order) => order.reference));
   const protectedTrees = [];
   for (const row of [...tpoRecords].sort((a, b) => a.entity - b.entity)) {
-    if (row["end-date"]) { stats.tpoEnded += 1; continue; }
+    if (hasEnded(row)) { stats.tpoEnded += 1; continue; }
     const match = /^POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)$/.exec(row.point || "");
     if (!match) { stats.tpoNoPoint += 1; continue; }
     const lat = round6(match[2]);

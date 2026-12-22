@@ -186,3 +186,25 @@ test("snapshot: public-realm tree page", async ({ page }) => {
   await expect(page.locator("#inspectorBody .sources-block").last()).toContainText("Greater London Authority / GiGL.");
   await snapshot(page, "town-tree-public-page.png");
 });
+
+test("snapshot: Nearby heading where the town has no protected tree data", async ({ page }) => {
+  // The same spot, counted as a Woodford-style town: public trees there, no protected records.
+  await page.context().setGeolocation({ latitude: 51.6065, longitude: 0.0299, accuracy: 10 });
+  const tree = { ...CHUNK.trees[0], lat: 51.60655, lon: 0.02992, towns: ["woodford"] };
+  const index = { ...INDEX, towns: { ...INDEX.towns, woodford: { ordinary: 1, protected: 0 } }, chunks: [{ key: "lat5160_lon2", count: 1, file: "chunk-lat5160_lon2.json" }] };
+  await serveTownTrees(page, { index, chunk: (route) => route.fulfill({ json: { chunkKey: "lat5160_lon2", trees: [tree] } }) });
+  await open(page, "/nearby");
+  await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
+  await expect(page.locator("#inspectorType")).toContainText("No protected tree data yet for this town");
+  await expect(row(page, "Field Maple")).toBeVisible();
+  await snapshot(page, "town-trees-nearby-no-protected.png");
+});
+
+test("snapshot: town About when the public and protected trees cannot be loaded", async ({ page }) => {
+  await page.route(/\/data\/town-trees\//, (route) => route.abort());
+  await open(page, "/places/chingford/");
+  await expect(page.locator(".town-about")).toBeVisible();
+  await expect(page.locator(".town-trees-note")).toContainText("couldn't be loaded");
+  await page.locator(".town-trees-note").scrollIntoViewIfNeeded();
+  await snapshot(page, "town-trees-about-error.png");
+});

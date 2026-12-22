@@ -4124,7 +4124,8 @@ function panReachScanEntries(reach) {
   const key = panReachScanKey(reach);
   const cache = _panReachScanCache;
   if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.entries;
-  const entries = scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres).entries;
+  // The map's reach is not the walking radius: it pins the town trees already held and fetches none.
+  const entries = scanOverviewItemsAround(reach.latitude, reach.longitude, reach.metres, { loadTownTrees: false }).entries;
   _panReachScanCache = {
     key,
     entries,
@@ -4139,10 +4140,10 @@ function panReachScanEntries(reach) {
 }
 
 // Every item inside the walking radius, whatever the filters, nearest first (the filterless list, and the total the "excluded" line counts against).
-function everythingEntriesAround(latitude, longitude, maxMetres) {
+function everythingEntriesAround(latitude, longitude, maxMetres, { loadTownTrees = true } = {}) {
   const entries = [];
   entries.push(
-    ...townTreeEntriesWithin(latitude, longitude, maxMetres),
+    ...townTreeEntriesWithin(latitude, longitude, maxMetres, { load: loadTownTrees }),
     ...nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
       kind: "tree",
       type: "tree",
@@ -4187,14 +4188,14 @@ function everythingEntriesAround(latitude, longitude, maxMetres) {
 
 // The in-radius matches of one point filter, nearest first. The one place a filter key turns into a scan, shared by the list's
 // own scan and the excluded line's total.
-function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, { townTrees = true } = {}) {
+function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, { townTrees = true, loadTownTrees = true } = {}) {
   if (filterKey === "trees") {
     return nearbyTreesWithinDistance(latitude, longitude, maxMetres).map(({ tree, metres }) => ({
       kind: "tree",
       type: "tree",
       item: tree,
       metres,
-    })).concat(townTrees ? townTreeEntriesWithin(latitude, longitude, maxMetres) : []).sort((a, b) => a.metres - b.metres);
+    })).concat(townTrees ? townTreeEntriesWithin(latitude, longitude, maxMetres, { load: loadTownTrees }) : []).sort((a, b) => a.metres - b.metres);
   } else if (filterKey === "cows") {
     return nearbyCowsWithinDistance(latitude, longitude, maxMetres).map(({ cow, metres }) => ({
       kind: "cow",
@@ -4230,7 +4231,7 @@ function inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, 
 // of a point, nearest first, with the nearest few of any filter that has none marked outOfRadius.
 // The list scans around the browse origin at the walking radius; the pins of a free-panned map
 // scan around what is on screen (panReachEntries). Pure: no cache, no state written.
-function scanOverviewItemsAround(latitude, longitude, maxMetres) {
+function scanOverviewItemsAround(latitude, longitude, maxMetres, { loadTownTrees = true } = {}) {
   const hasFilters = state.overviewFilters.length > 0;
   if (hasFilters) {
     const activePointFilters = getActivePointFilterKeys();
@@ -4241,7 +4242,7 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
     const filterTypesWithResults = new Set();
 
     for (const filterKey of activePointFilters) {
-      const entriesForFilter = inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres);
+      const entriesForFilter = inRadiusEntriesForFilterKey(filterKey, latitude, longitude, maxMetres, { loadTownTrees });
 
       if (entriesForFilter.length > 0) {
         selectedEntries.push(...entriesForFilter);
@@ -4266,7 +4267,7 @@ function scanOverviewItemsAround(latitude, longitude, maxMetres) {
     return { entries: sortedEntries, outsideRadiusFallback: hasAnyFallback && filterTypesWithResults.size === 0 };
   }
 
-  const sortedEntries = everythingEntriesAround(latitude, longitude, maxMetres);
+  const sortedEntries = everythingEntriesAround(latitude, longitude, maxMetres, { loadTownTrees });
   if (!sortedEntries.length) {
     const fallbackEntries = nearestFallbackEntriesForActiveFilter(latitude, longitude);
     return { entries: fallbackEntries, outsideRadiusFallback: fallbackEntries.length > 0 };
@@ -7084,8 +7085,9 @@ function overviewSummaryHtml(withTreesLoading = true) {
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 // How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
-// (the same town scan, so Show everything reveals exactly this many) minus the rows the active filters list. Memoised on the town,
-// the filters and the place data.
+// (the same town scan, so Show everything reveals exactly this many) minus the places the active filters list. `shown` counts
+// places only, as the Everything set does: listed trees (veteran or town), cows, water and trails are not part of it.
+// Memoised on the town, the filters and the place data.
 let _townHiddenCache = null;
 function townHiddenByFiltersCount(townScope, shown) {
   const key = `${townScope.town.slug}|${state.overviewFilters.join(",")}|${shown}`;
@@ -7221,7 +7223,7 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.length);
+  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length);
 
   const fallbackNotice = state.overviewOutsideRadiusFallback
     ? `<p class="source-note"><strong>Nothing found within ${formatWalkingRadius(state.walkingDistanceMinutes)} walking distance.</strong><br><small>Showing the closest match for each selected type instead.</small></p>`

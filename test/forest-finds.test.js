@@ -29258,6 +29258,44 @@ test("a town tree file that fails is not asked for again until Retry, and then i
   });
 });
 
+test("panning or zooming the map out fetches no town tree cell beyond the walking radius, and keeps the loaded trees", async () => {
+  const fetched = [];
+  const fixture = { ...townTreeFixture, index: { ...townTreeFixture.index, chunks: [townTreeFixture.index.chunks[0], { key: "lat5156_lon1", count: 0, file: "chunk-lat5156_lon1.json" }] } };
+  await withTownTreeData(fetched, async () => {
+    const filters = app.state.overviewFilters;
+    try {
+      app.state.overviewFilters = ["trees"];
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      const before = fetched.slice();
+      for (const chosen of [["trees"], []]) {
+        app.state.overviewFilters = chosen;
+        const pinned = app.panReachScanEntries({ latitude: 51.565, longitude: 0.015, metres: 12000 });
+        await settleTownTrees();
+        assert.deepEqual(fetched, before, `no new cell with ${chosen.length ? "Trees" : "no"} filters`);
+        assert.ok(pinned.some((entry) => entry.item.id === "gla:1"), "the loaded trees stay on the map");
+      }
+    } finally {
+      app.state.overviewFilters = filters;
+    }
+  }, fixture);
+});
+
+test("a town's Trees list still says how many places it leaves out, with town trees listed", async () => {
+  await withTownTreeData([], async () => {
+    withTownCategory(app, () => {
+      app.state.userLocation = makePoint(app, 51.5, 0.5);
+      app.state.overviewFilters = ["trees"];
+      app.state.townTrees = [1, 2, 3].map((i) => ({ townTree: true, id: `gla:${i}`, chunkKey: "lat5150_lon50", kind: "ordinary", ...makePoint(app, 51.501, 0.5), latitude: 51.501, longitude: 0.5, commonName: "Field Maple", latinName: "Acer campestre", attributes: {}, sourceIds: [`gla:${i}`] }));
+      const html = app.overviewNearestHtml();
+      assert.match(html, /Field Maple/);
+      assert.match(visibleTextOf(html), /Excluded 2 results that didn't match your filters\./);
+      app.state.overviewFilters = ["trees", "pubs"];
+      assert.doesNotMatch(visibleTextOf(app.overviewNearestHtml()), /Excluded/, "both of the town's places are listed");
+    });
+  });
+});
+
 test("a species with its own picture uses it, and an unknown one uses the generic tree", () => {
   assert.equal(app.townTreeIconSlug("Field Maple", "Acer campestre"), "tree-field-maple");
   assert.equal(app.townTreeIconSlug("Rowan", "Sorbus aucuparia"), "tree-rowan");
@@ -29418,7 +29456,7 @@ test("a town tree with no recorded trunk size shows no girth, age or monarch bad
 });
 
 test("a town tree's page names who maintains it, with the borough written in full", async () => {
-  for (const [recorded, shown] of [["LB Waltham Forest", "London Borough of Waltham Forest"], ["LB Redbridge", "London Borough of Redbridge"], ["Transport for London", "Transport for London"], ["LB Newham", "LB Newham"]]) {
+  for (const [recorded, shown] of [["LB Waltham Forest", "London Borough of Waltham Forest"], ["LB Redbridge", "London Borough of Redbridge"], ["Transport for London", "Transport for London"], ["LB Newham", "London Borough of Newham"]]) {
     const { text } = await townTreePage({ attributes: { maintainer: recorded } });
     assert.match(text, new RegExp(`Maintained by ${shown}`), recorded);
   }

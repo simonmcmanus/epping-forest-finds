@@ -317,9 +317,10 @@ function requestTownTreesForTown(town) {
   });
 }
 
-// The town trees inside a walking ring, nearest first, asking for any cell of it not yet held.
-function townTreeEntriesWithin(latitude, longitude, maxMetres) {
-  requestTownTreesAround(latitude, longitude, maxMetres);
+// The town trees inside a ring, nearest first. `load` asks for any cell of it not yet held: only the walking ring does, so the
+// cells fetched stay bounded by it however far the map is panned or zoomed out.
+function townTreeEntriesWithin(latitude, longitude, maxMetres, { load = true } = {}) {
+  if (load) requestTownTreesAround(latitude, longitude, maxMetres);
   return nearbyItemsByPointWithinDistance(state.townTrees, "tree", latitude, longitude, maxMetres)
     .map(({ tree, metres }) => ({ kind: "tree", type: "town-tree", item: tree, metres }));
 }
@@ -395,7 +396,7 @@ function townTreeCountsText(entries, origin) {
 }
 
 // The source's borough names in full; any other maintainer is shown as recorded.
-const TOWN_TREE_MAINTAINERS = { "LB Waltham Forest": "London Borough of Waltham Forest", "LB Redbridge": "London Borough of Redbridge" };
+const TOWN_TREE_MAINTAINERS = { "LB Waltham Forest": "London Borough of Waltham Forest", "LB Redbridge": "London Borough of Redbridge", "LB Newham": "London Borough of Newham" };
 
 function townTreeMaintainer(tree) {
   const recorded = tree.attributes && tree.attributes.maintainer;

@@ -4037,7 +4037,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-comments .row { gap: 5px; min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
 /* "How to identify": a real card, not a flat row like the Check button above it. The summary is a title row across the top (the label
-   and species name on the left, the filled green "Explore" pill pinned to the right) over a lead strip: closed, a small stack of the
+   and species name on the left, the "Explore" text link pinned to the right) over a lead strip: closed, a small stack of the
    buds & fruit, bark and leaf photos (buds & fruit in front) with the one-line hook to its right; tapping a photo toggles the card. Open, the
    strip becomes the first row: the stack unstacks into the bark thumbnail with the bark description where the hook was, and the leaf and
    Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
@@ -4132,7 +4132,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: var(--space-1); flex: none; min-height: 36px; box-sizing: border-box; padding: 0 var(--space-1); border-radius: 999px;
   color: var(--forest-deep); font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
-/* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
+/* Explore and Close share one grid cell, so the link is as wide as the longer word whichever shows, and the word never shifts. */
 .tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
 /* The chevron is a centred mask drawn symmetrically about its own centre, so turning it half a turn needs no margin or offset and the
    glyph never jumps. */
@@ -4241,9 +4241,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    copy of the hook. The title row stays the same open and closed at every size. */
 .tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }
 .tree-guide-huge-text .tree-guide-summary-text, .tree-guide-huge-text .tree-guide-summary-hook { overflow-wrap: anywhere; }
-/* Under 360px: smaller photos and row thumbnails and three hook lines (set with the variables above), and a tighter pill. */
-@media (max-width: 359px) {
-}
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: var(--surface); border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }

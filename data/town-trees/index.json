@@ -23,7 +23,7 @@
   "towns": {
     "chingford": {
       "ordinary": 15836,
-      "protected": 752
+      "protected": 893
     },
     "woodford": {
       "ordinary": 5309,
@@ -35,23 +35,23 @@
     },
     "leytonstone": {
       "ordinary": 4669,
-      "protected": 229
+      "protected": 265
     }
   },
   "chunks": [
     {
       "key": "lat5155_lon-1",
-      "count": 495,
+      "count": 499,
       "file": "chunk-lat5155_lon-1.json"
     },
     {
       "key": "lat5155_lon0",
-      "count": 1068,
+      "count": 1074,
       "file": "chunk-lat5155_lon0.json"
     },
     {
       "key": "lat5155_lon1",
-      "count": 517,
+      "count": 519,
       "file": "chunk-lat5155_lon1.json"
     },
     {
@@ -71,22 +71,22 @@
     },
     {
       "key": "lat5156_lon-1",
-      "count": 760,
+      "count": 761,
       "file": "chunk-lat5156_lon-1.json"
     },
     {
       "key": "lat5156_lon-2",
-      "count": 15,
+      "count": 16,
       "file": "chunk-lat5156_lon-2.json"
     },
     {
       "key": "lat5156_lon0",
-      "count": 860,
+      "count": 862,
       "file": "chunk-lat5156_lon0.json"
     },
     {
       "key": "lat5156_lon1",
-      "count": 667,
+      "count": 673,
       "file": "chunk-lat5156_lon1.json"
     },
     {
@@ -111,12 +111,12 @@
     },
     {
       "key": "lat5157_lon0",
-      "count": 215,
+      "count": 222,
       "file": "chunk-lat5157_lon0.json"
     },
     {
       "key": "lat5157_lon1",
-      "count": 417,
+      "count": 424,
       "file": "chunk-lat5157_lon1.json"
     },
     {
@@ -166,7 +166,7 @@
     },
     {
       "key": "lat5159_lon1",
-      "count": 398,
+      "count": 400,
       "file": "chunk-lat5159_lon1.json"
     },
     {
@@ -186,7 +186,7 @@
     },
     {
       "key": "lat5160_lon-1",
-      "count": 799,
+      "count": 816,
       "file": "chunk-lat5160_lon-1.json"
     },
     {
@@ -196,12 +196,12 @@
     },
     {
       "key": "lat5160_lon0",
-      "count": 971,
+      "count": 974,
       "file": "chunk-lat5160_lon0.json"
     },
     {
       "key": "lat5160_lon1",
-      "count": 1423,
+      "count": 1428,
       "file": "chunk-lat5160_lon1.json"
     },
     {
@@ -221,22 +221,22 @@
     },
     {
       "key": "lat5161_lon-1",
-      "count": 4225,
+      "count": 4228,
       "file": "chunk-lat5161_lon-1.json"
     },
     {
       "key": "lat5161_lon-2",
-      "count": 1142,
+      "count": 1143,
       "file": "chunk-lat5161_lon-2.json"
     },
     {
       "key": "lat5161_lon0",
-      "count": 1001,
+      "count": 1007,
       "file": "chunk-lat5161_lon0.json"
     },
     {
       "key": "lat5161_lon1",
-      "count": 496,
+      "count": 499,
       "file": "chunk-lat5161_lon1.json"
     },
     {
@@ -256,12 +256,12 @@
     },
     {
       "key": "lat5162_lon-1",
-      "count": 1333,
+      "count": 1345,
       "file": "chunk-lat5162_lon-1.json"
     },
     {
       "key": "lat5162_lon-2",
-      "count": 1893,
+      "count": 1894,
       "file": "chunk-lat5162_lon-2.json"
     },
     {
@@ -271,12 +271,12 @@
     },
     {
       "key": "lat5162_lon0",
-      "count": 1017,
+      "count": 1020,
       "file": "chunk-lat5162_lon0.json"
     },
     {
       "key": "lat5162_lon1",
-      "count": 450,
+      "count": 453,
       "file": "chunk-lat5162_lon1.json"
     },
     {
@@ -291,27 +291,27 @@
     },
     {
       "key": "lat5163_lon-1",
-      "count": 428,
+      "count": 490,
       "file": "chunk-lat5163_lon-1.json"
     },
     {
       "key": "lat5163_lon-2",
-      "count": 387,
+      "count": 390,
       "file": "chunk-lat5163_lon-2.json"
     },
     {
       "key": "lat5163_lon0",
-      "count": 420,
+      "count": 434,
       "file": "chunk-lat5163_lon0.json"
     },
     {
       "key": "lat5163_lon1",
-      "count": 127,
+      "count": 128,
       "file": "chunk-lat5163_lon1.json"
     },
     {
       "key": "lat5164_lon-1",
-      "count": 190,
+      "count": 192,
       "file": "chunk-lat5164_lon-1.json"
     },
     {
