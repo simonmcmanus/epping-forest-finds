@@ -236,7 +236,7 @@ test("pointing at or tabbing to a town row straightens its badge", async ({ page
   await expect.poll(angle).toBe(0);
 });
 
-test("the town rows sit to the right of the map on a wide screen and under it on a phone, each a full-width 44px target", async ({ page }) => {
+test("the town rows sit to the right of the map on a wide screen and under it on a phone, each a 44px target (a card in a sideways rail on a phone)", async ({ page }) => {
   await openMap(page);
   for (const width of [320, 390, 759, 760, 1280]) {
     await page.setViewportSize({ width, height: 844 });
@@ -248,8 +248,10 @@ test("the town rows sit to the right of the map on a wide screen and under it on
       expect(first.x, `beside the map at ${width}px`).toBeGreaterThanOrEqual(map.x + map.width);
       expect(first.y).toBeLessThan(map.y + map.height / 4);
     } else {
+      // A sideways rail of cards right under the map, with the next card peeking in.
       expect(first.y, `under the map at ${width}px`).toBeGreaterThanOrEqual(map.y + map.height);
-      expect(first.width, `full width at ${width}px`).toBeGreaterThan(view.width - 40);
+      expect(first.width, `a card at ${width}px`).toBeLessThan(view.width / 2);
+      expect(await filter(page).locator(".town-rows").evaluate((el) => el.scrollWidth - el.clientWidth), `scrolls at ${width}px`).toBeGreaterThan(0);
     }
     for (const row of rows) {
       const box = await row.boundingBox();
@@ -404,6 +406,105 @@ test("town data that never arrives gives up on the map after ten seconds, keepin
   await expect(total(page).locator("span")).toHaveText("places and features in Epping");
 });
 
+test("each town row shows how many places it holds, and the whole forest shows the forest total", async ({ page }) => {
+  await openMap(page);
+  const forestTotal = await total(page).locator("strong").textContent();
+  await expect(chip(page, "Whole forest")).toContainText(`${forestTotal} places`);
+  const counts = require("../../data/towns.json");
+  for (const town of counts.towns) {
+    const text = await chip(page, town.name).locator(".town-row-count").textContent();
+    expect(text, town.name).toMatch(/^[\d,]+ places$/);
+  }
+  await chip(page, "Loughton").click();
+  const loughton = Number((await total(page).locator("strong").textContent()).replace(/,/g, ""));
+  await expect(chip(page, "Loughton").locator(".town-row-count")).toHaveText(`${count(loughton)} places`);
+});
+
+test("the peek shows icon and count chips that follow the chosen town, leaving out empty categories", async ({ page }) => {
+  await openMap(page);
+  const chips = taste(page).locator(".town-chip");
+  await expect(taste(page)).toContainText("Choose a town to peek inside.");
+  await expect(chips.first()).toContainText("24,906");
+  await expect(chips.first().locator("img")).toHaveAttribute("src", "assets/home/map-icons/tree.png");
+  await expect(chips).toHaveCount(6);
+  await expect(taste(page).locator("button, a")).toHaveCount(0);
+  await chip(page, "Wanstead").click();
+  await expect(taste(page)).toContainText("No veteran trees on the register here.");
+  // No trees in Wanstead, so no tree chip; every chip shows what the inventory shows.
+  await expect(chips.filter({ hasText: "Trees" })).toHaveCount(0);
+  await expect(chips.first()).toContainText(await row(page, "pubs").locator("dd").textContent());
+  await chip(page, "Whole forest").click();
+  await expect(taste(page)).toContainText("Choose a town to peek inside.");
+  await expect(chips).toHaveCount(6);
+});
+
+test("choosing a town does not move the rows or the links under the peek", async ({ page }) => {
+  await openMap(page);
+  const top = () => cta(page, "places").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+  const rail = () => chip(page, "Whole forest").evaluate((el) => Math.round(el.getBoundingClientRect().top + scrollY));
+  const before = { cta: await top(), rail: await rail() };
+  for (const name of ["Loughton", "Wanstead", "Epping", "Chingford"]) {
+    await chip(page, name).click();
+    await expect(headTitle(page)).toHaveText(name);
+    expect(await top(), name).toBe(before.cta);
+    expect(await rail(), name).toBe(before.rail);
+  }
+});
+
+test("the inventory's total gets a brief highlight when a town is chosen, and none under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openMap(page);
+  const strong = total(page).locator("strong");
+  await chip(page, "Loughton").click();
+  await expect(strong).toHaveCSS("animation-name", "total-updated");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await chip(page, "Epping").click();
+  await expect(strong).toHaveCSS("animation-name", "none");
+});
+
+test("pointing at or focusing a town row lights that town on the map", async ({ page }) => {
+  await openMap(page);
+  const area = page.locator('[data-town-map] a[href="/places/epping/"] path');
+  const resting = await area.evaluate((el) => getComputedStyle(el).fill);
+  await chip(page, "Epping").hover();
+  await expect(area).not.toHaveCSS("fill", resting);
+  await page.mouse.move(0, 0);
+  await expect(area).toHaveCSS("fill", resting);
+  await chip(page, "Epping").focus();
+  await expect(area).not.toHaveCSS("fill", resting);
+  await chip(page, "Epping").blur();
+  await expect(area).toHaveCSS("fill", resting);
+});
+
+test("on a phone the towns are a sideways rail and a town tapped on the map scrolls into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMap(page);
+  const rail = filter(page).locator(".town-rows");
+  await expect(rail).toHaveCSS("overflow-x", "auto");
+  await expect(rail).toHaveCSS("scroll-snap-type", "x mandatory");
+  const view = await rail.boundingBox();
+  const inView = (name) => chip(page, name).evaluate((el, box) => {
+    const r = el.getBoundingClientRect();
+    return r.left >= box.x - 1 && r.right <= box.x + box.width + 1;
+  }, view);
+  expect(await inView("High Beach")).toBe(false);
+  const point = await pointInTown(page, "high-beach");
+  await page.mouse.click(point.x, point.y);
+  await expect(headTitle(page)).toHaveText("High Beach");
+  await expect.poll(() => inView("High Beach")).toBe(true);
+  // The page itself never scrolls sideways.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("on a wide screen the primary link is the full width of the left column, under the peek", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openMap(page);
+  const map = await page.locator("[data-town-map]").boundingBox();
+  const primary = await cta(page, "places").boundingBox();
+  expect(primary.width).toBeGreaterThanOrEqual(map.width - 1);
+  expect(primary.y).toBeGreaterThan((await taste(page).boundingBox()).y);
+});
+
 test("snapshot: homepage town map, town highlighted", async ({ page }) => {
   await openMap(page);
   await page.evaluate(() => document.fonts.ready);
@@ -424,6 +525,30 @@ test("snapshot: homepage whats on the map, town selected", async ({ page }) => {
   await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
   await page.mouse.move(0, 0);
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-selected.png");
+});
+
+test("snapshot: homepage whats on the map, whole forest with data chips", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page);
+  await expect(taste(page).locator(".town-chip")).toHaveCount(6);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  await page.mouse.move(0, 0);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-forest-chips.png");
+});
+
+test("snapshot: homepage whats on the map, town picked on the map with chips", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page);
+  const point = await pointInTown(page, "high-beach");
+  await page.mouse.click(point.x, point.y);
+  await expect(headTitle(page)).toHaveText("High Beach");
+  await expect(taste(page).locator(".town-chip").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  await page.waitForTimeout(300);
+  await page.mouse.move(0, 0);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-picked-on-map.png");
 });
 
 test("snapshot: homepage town map", async ({ page }) => {

@@ -93,7 +93,7 @@
   var buttons = Array.prototype.slice.call(filter.querySelectorAll("button"));
   var inventory = find(".map-inventory");
   var townCounts = JSON.parse(countsBlock.textContent);
-  var towns = null, selected = "", fromMap = false, map = null, layer = null;
+  var towns = null, rendered = false, lights = {}, selected = "", fromMap = false, map = null, layer = null;
   var forest = { title: title.textContent, sub: sub.textContent, places: placesLink.textContent };
 
   // Every figure in the category inventory, with the whole-forest text it started with.
@@ -112,6 +112,7 @@
     var key = row.getAttribute("data-inventory-key");
     figure('[data-inventory-key="' + key + '"] dd', function (c) { return c.keys[key]; });
   });
+  var totalNode = inventory.querySelector(".inventory-total > strong");
   var totalLabel = inventory.querySelector(".inventory-total > span");
   var forestLabel = totalLabel.textContent;
 
@@ -147,9 +148,40 @@
     return node;
   }
 
+  // The categories the peek shows as chips, in order; their icon and figure are read from the inventory rows, so the
+  // chips follow whatever town is chosen.
+  var CHIP_KEYS = ["trees", "pubs", "cafes", "plaques", "historic", "bus"];
+
+  function chips() {
+    var row = document.createElement("div");
+    row.className = "town-chips";
+    CHIP_KEYS.forEach(function (key) {
+      var source = inventory.querySelector('[data-inventory-key="' + key + '"]');
+      if (!source || source.hidden) return;
+      var amount = source.querySelector("dd").textContent;
+      if (amount === "0") return;
+      var link = source.querySelector("dt a");
+      var label = link.textContent.trim();
+      var chip = document.createElement("span");
+      chip.className = "town-chip";
+      chip.title = label;
+      var icon = document.createElement("img");
+      icon.src = link.querySelector("img").getAttribute("src");
+      icon.alt = "";
+      var count = document.createElement("strong");
+      count.textContent = amount;
+      var name = document.createElement("span");
+      name.className = "map-app-sr";
+      name.textContent = " " + label;
+      chip.append(icon, count, name);
+      row.appendChild(chip);
+    });
+    return row;
+  }
+
   function showTaste() {
     if (!selected) {
-      taste.replaceChildren(paragraph("Choose a town for a sneak peek."));
+      taste.replaceChildren(paragraph("Choose a town to peek inside."), chips());
       return;
     }
     var town = townCounts[selected];
@@ -159,6 +191,25 @@
       : "No veteran trees on the register here.";
     taste.replaceChildren(paragraph(trees), paragraph("Next to " + joinNames(town.neighbours) + "."));
     if (fromMap) taste.appendChild(paragraph("Tap the town again to open it."));
+    taste.appendChild(chips());
+  }
+
+  // A brief highlight on the inventory's total when it changes town; reduced motion gets none.
+  function flashTotal() {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    totalNode.classList.remove("is-updated");
+    void totalNode.offsetWidth;
+    totalNode.classList.add("is-updated");
+  }
+
+  // On a phone the towns are a sideways rail: bring the chosen card into view without moving the page.
+  function showSelectedRow(button) {
+    var rail = list.parentNode.querySelector(".town-rows");
+    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    var left = button.parentNode.offsetLeft, width = button.parentNode.offsetWidth;
+    if (left >= rail.scrollLeft && left + width <= rail.scrollLeft + rail.clientWidth) return;
+    var quiet = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    rail.scrollTo({ left: left - (rail.clientWidth - width) / 2, behavior: quiet ? "auto" : "smooth" });
   }
 
   function showMap() {
@@ -185,13 +236,17 @@
     placesLink.setAttribute("href", selected ? "/places/" + selected + "/" : "/places/");
     nearbyLink.textContent = selected ? "Nearby" : intoApp.text;
     nearbyLink.setAttribute("href", selected ? "/places/" + selected + "/nearby/" : intoApp.href);
+    var before = totalNode.textContent;
     figures.forEach(function (entry) {
       entry.node.textContent = selected ? entry.read(townCounts[selected]).toLocaleString("en-GB") : entry.forest;
     });
+    if (rendered && totalNode.textContent !== before) flashTotal();
+    rendered = true;
     totalLabel.textContent = selected ? forestLabel + " in " + name : forestLabel;
     showCategories();
     showTaste();
     showMap();
+    if (button) showSelectedRow(button);
   }
 
   // The town rows, map and peek need script; the link list is what the page offers without them.
@@ -201,6 +256,21 @@
     container.hidden = false;
     taste.hidden = false;
     list.hidden = true;
+    // Each row carries its town's total, so the list reads as data and not only names.
+    buttons.forEach(function (button) {
+      var slug = button.getAttribute("data-town");
+      var total = slug ? townCounts[slug].total : figures[0].forest;
+      var amount = document.createElement("span");
+      amount.className = "town-row-count";
+      amount.textContent = (slug ? total.toLocaleString("en-GB") : total) + " places";
+      button.insertBefore(amount, button.querySelector(".town-row-chevron"));
+      // Pointing at or focusing a row lights that town on the map, as pointing at the map does.
+      function light(on) { if (slug && lights[slug]) lights[slug](on); }
+      button.addEventListener("pointerenter", function () { light(true); });
+      button.addEventListener("pointerleave", function () { light(false); });
+      button.addEventListener("focus", function () { light(true); });
+      button.addEventListener("blur", function () { light(false); });
+    });
   }
 
   function svg(name, attributes) {
@@ -236,8 +306,9 @@
       var labelLink = link(town);
       labelLink.appendChild(label);
       // Pointing at a town or its name lights both.
+      function light(on) { area.classList.toggle("is-hover", on); label.classList.toggle("is-hover", on); }
+      lights[town.slug] = light;
       [areaLink, labelLink].forEach(function (pointed) {
-        function light(on) { area.classList.toggle("is-hover", on); label.classList.toggle("is-hover", on); }
         pointed.addEventListener("pointerenter", function () { light(true); });
         pointed.addEventListener("pointerleave", function () { light(false); });
       });

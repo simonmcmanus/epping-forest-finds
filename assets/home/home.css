@@ -434,13 +434,17 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
    .nearby-category .nearest-list) on the Nearby tile (css/map-ui.css, .nearest-item). The painted badge is taller than its row and
    hangs a little tilted over the left edge, so the rows are spaced to keep badges clear of each other. */
 .town-rows { display: grid; gap: var(--space-5); margin: 0; padding: var(--space-2) 0; list-style: none; }
-.town-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: center; width: 100%; min-height: 68px; padding: var(--space-3) var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: left; transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out); }
+.town-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; column-gap: var(--space-3); align-items: center; width: 100%; min-height: 68px; padding: var(--space-3) var(--space-3) var(--space-3) 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; text-align: left; transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out); }
 .town-row-badge { position: relative; align-self: stretch; }
 .town-row-badge img { position: absolute; top: 50%; left: calc(-1 * var(--space-1)); width: 64px; height: 84px; object-fit: contain; transform: translateY(-50%) rotate(var(--town-badge-tilt, 0deg)); transition: transform var(--motion-slow) var(--ease-out); }
 .town-row-text { display: grid; gap: var(--space-1); }
 .town-row-name { font-family: var(--heading-font); font-size: 1.05rem; font-weight: 700; line-height: 1.2; }
 .town-row-meta { color: var(--muted); font-size: .82rem; font-weight: 600; line-height: 1.35; }
+.town-row-count { color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.2; text-align: right; white-space: nowrap; }
 .town-row-chevron { color: var(--muted); font-size: 1.25rem; line-height: 1; }
+.town-row[aria-pressed="true"] .town-row-count { color: var(--ink); }
+/* Read by assistive technology only. */
+.map-app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The app's six-step sequence: a hand-placed look that never jumps between renders. */
 .town-rows > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
 .town-rows > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }
@@ -459,6 +463,16 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-app-view { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 .map-app-view p { margin: 0; }
 .town-taste p + p { margin-top: var(--space-1); color: var(--muted); }
+.town-taste > p:first-child { font-weight: 700; }
+.town-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.town-chip { display: inline-flex; gap: var(--space-1); align-items: center; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .85rem; line-height: 1.4; }
+.town-chip img { width: 1.5em; height: 1.4em; object-fit: contain; }
+.town-chip strong { font-variant-numeric: tabular-nums; }
+/* The inventory's total glows briefly when the town changes. */
+@keyframes total-updated { from { background-color: var(--gold); color: var(--panel, var(--ink)); } to { background-color: transparent; } }
+.inventory-total strong { border-radius: 9px; }
+.inventory-total strong.is-updated { animation: total-updated var(--motion-slow) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .inventory-total strong.is-updated { animation: none; } }
 .town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
 .town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
 .map-app-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -479,8 +493,23 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* One town chosen: the others stay as quiet context, and only its name is written. */
 .town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
 .town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }
-/* On a phone the peek sits between the map and the list: its room is kept, so choosing a town does not shift the rows. */
-@media (max-width: 759px) { .town-taste { min-height: 4.8em; } }
+/* On a phone the peek sits between the map and the towns: its room is kept, so choosing a town does not shift anything.
+   The towns are a sideways rail of cards right under the map; the next card peeks in to show it scrolls. */
+@media (max-width: 759px) {
+  .town-taste { min-height: 13.5rem; }
+  .is-enhanced .town-filter { order: -1; margin-inline: calc(-1 * var(--space-4)); }
+  .is-enhanced .town-map { order: -2; }
+  .is-enhanced .town-rows { position: relative; display: flex; gap: var(--space-3); overflow-x: auto; padding: var(--space-3) var(--space-4); scroll-padding-inline: var(--space-4); scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .is-enhanced .town-rows::-webkit-scrollbar { display: none; }
+  .is-enhanced .town-rows > li { flex: 0 0 8.5rem; scroll-snap-align: start; }
+  .is-enhanced .town-row { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; justify-items: center; row-gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-2); text-align: center; }
+  .is-enhanced .town-row-badge { align-self: auto; width: 100%; height: 5.25rem; }
+  .is-enhanced .town-row-badge img { left: 50%; transform: translate(-50%, -50%) rotate(var(--town-badge-tilt, 0deg)); }
+  .is-enhanced .town-row[data-town=""] img { transform: translate(-50%, -50%); }
+  .is-enhanced .town-row-meta { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .is-enhanced .town-row-chevron { display: none; }
+  .is-enhanced .town-row-count { text-align: center; }
+}
 @media (min-width: 760px) {
   .map-app-view .town-map { width: 24rem; max-width: none; }
   .map-app-view.is-enhanced { display: grid; grid-template-columns: 24rem minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "map list" "peek list" "links list"; align-items: start; column-gap: var(--space-5); }
@@ -488,7 +517,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .town-taste { grid-area: peek; }
   .is-enhanced .town-filter { grid-area: list; }
   .is-enhanced .map-app-links { grid-area: links; }
-  .is-enhanced .map-app-links .cta-btn { flex-basis: auto; }
+  .is-enhanced .town-taste { min-height: 12rem; }
 }
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
