@@ -130,11 +130,13 @@ test("snapshot: town About where there is no protected tree data", async ({ page
   await snapshot(page, "town-trees-about-no-protected.png");
 });
 
-test("snapshot: Nearby heading counting each kind of tree", async ({ page }) => {
+test("snapshot: Nearby heading counting notable trees", async ({ page }) => {
   await serveTownTrees(page);
-  await open(page, "/nearby/");
+  await open(page, "/nearby");
   await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
-  await expect(page.locator("#inspectorBody, #inspectorType").filter({ hasText: /1 public tree, 1 protected tree around you/ }).first()).toBeVisible();
+  const heading = page.locator("#inspectorType");
+  await expect(heading).toContainText(/\d+ notable trees around you/);
+  await expect(heading).not.toContainText(/veteran|public tree|protected tree/);
   await expect(row(page, "Field Maple")).toBeVisible();
   await snapshot(page, "town-trees-nearby-counts.png");
 });

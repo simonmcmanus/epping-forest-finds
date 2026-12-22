@@ -29298,13 +29298,17 @@ function standBesideTownTrees() {
   app.state.trees.push({ id: "veteran-1", recordNumber: 910, commonName: "Old Oak", ...makePoint(app, 51.6321, 0.0095) });
 }
 
-test("the Nearby heading counts veteran, public and protected trees apart", async () => {
-  await withTownTreeData([], async () => {
-    standBesideTownTrees();
-    app.townTreeEntriesWithin(51.632, 0.0095, 200);
-    await settleTownTrees();
-    assert.equal(app.overviewHeadingText(), "1 veteran tree, 1 public tree, 1 protected tree around you");
-  });
+test("in a town with public and protected trees, the Nearby heading shows one combined notable trees figure", async () => {
+  const before = app.loadedTowns();
+  app.setLoadedTowns({ towns: [{ slug: "chingford", name: "Chingford", bounds: [0, 51.62, 0.02, 51.64], border: [[0, 51.62], [0.02, 51.62], [0.02, 51.64], [0, 51.64]], centre: [0.01, 51.63] }] });
+  try {
+    await withTownTreeData([], async () => {
+      standBesideTownTrees();
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      assert.equal(app.overviewHeadingText(), "3 notable trees around you");
+    });
+  } finally { app.setLoadedTowns(before ? { towns: before } : null); }
 });
 
 test("where a town has no protected tree data, the Nearby heading says so instead of counting none", async () => {
@@ -29319,7 +29323,7 @@ test("where a town has no protected tree data, the Nearby heading says so instea
       standBesideTownTrees();
       app.townTreeEntriesWithin(51.632, 0.0095, 200);
       await settleTownTrees();
-      assert.equal(app.overviewHeadingText(), "1 veteran tree, 1 public tree around you. No protected tree data yet for this town");
+      assert.equal(app.overviewHeadingText(), "2 notable trees around you. No protected tree data yet for this town");
     }, fixture);
   } finally { app.setLoadedTowns(before ? { towns: before } : null); }
 });

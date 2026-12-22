@@ -273,6 +273,16 @@ function townAboutMarkup(town, counts, walks, escape, iconHtml, explore = {}) {
 }
 
 /**
+ * The one "notable trees" figure: veteran, public-realm and protected trees together (the build keeps a tree out of two of them).
+ * The town tile (the town's totals) and the Nearby heading (the trees listed) both count through here, so the figure and
+ * its no-protected-data note cannot differ in rule.
+ */
+function notableTrees({ veteran = 0, ordinary = 0, protected: protectedCount = 0 }) {
+  const count = (Number(veteran) || 0) + (Number(ordinary) || 0) + (Number(protectedCount) || 0);
+  return { count, label: count === 1 ? "notable tree" : "notable trees" };
+}
+
+/**
  * The count tiles of the About tab: `explore.stats` is [{ href, count, label, iconHtml }] (see townStatEntries), one linked tile each,
  * then a walks tile when walks start here. "" when no stats are given (the sentence is used instead).
  */
@@ -285,8 +295,8 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   const townTrees = (explore && explore.townTrees) || {};
   const ordinary = Number(townTrees.ordinary) || 0;
   const protectedCount = Number(townTrees.protected) || 0;
-  const trees = (Number(town.treeCount) || 0) + ordinary + protectedCount;
-  if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "notable tree" : "notable trees", chip: "trees", note: ordinary > 0 && !protectedCount ? NO_PROTECTED_TREE_DATA : "", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
+  const trees = notableTrees({ veteran: town.treeCount, ordinary, protected: protectedCount });
+  if (trees.count > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees.count, label: trees.label, chip: "trees", note: ordinary > 0 && !protectedCount ? NO_PROTECTED_TREE_DATA : "", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
   if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
   if (!entries.length) return "";

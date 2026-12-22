@@ -379,21 +379,19 @@ function townTreesNoteHtml(status) {
   return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }
 
-// The Nearby heading's count when the list holds town trees: each kind apart, never one "trees" total. Null when it holds
-// none, so the veteran-only wording is unchanged. A town with no protected data says so rather than counting none.
+// The Nearby heading's count when the list holds town trees: the one "notable trees" figure, as on a town's About tab
+// (notableTrees, js/towns.js). Null when it holds none, so the veteran-only wording is unchanged. A town with no protected
+// data says so rather than counting none.
 function townTreeCountsText(entries, origin) {
   const count = (test) => entries.filter((entry) => !entry.outOfRadius && test(entry)).length;
-  const kinds = [
-    ["veteran", count((entry) => entry.type === "tree")],
-    ["public", count((entry) => entry.type === "town-tree" && entry.item.kind === "ordinary")],
-    ["protected", count((entry) => entry.type === "town-tree" && entry.item.kind === "protected")],
-  ];
-  if (!kinds[1][1] && !kinds[2][1]) return null;
-  const parts = kinds.filter(([, n]) => n).map(([kind, n]) => `${n.toLocaleString("en-GB")} ${kind} ${n === 1 ? "tree" : "trees"}`);
+  const ordinary = count((entry) => entry.type === "town-tree" && entry.item.kind === "ordinary");
+  const protectedCount = count((entry) => entry.type === "town-tree" && entry.item.kind === "protected");
+  if (!ordinary && !protectedCount) return null;
+  const trees = notableTrees({ veteran: count((entry) => entry.type === "tree"), ordinary, protected: protectedCount });
   const towns = typeof loadedTowns === "function" && loadedTowns();
   const town = towns && townForPoint(towns, origin.longitude, origin.latitude);
   const counts = town && townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug];
-  return { text: parts.join(", "), note: !kinds[2][1] && counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "" };
+  return { text: `${trees.count.toLocaleString("en-GB")} ${trees.label}`, note: !protectedCount && counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "" };
 }
 
 // The source's borough names in full; any other maintainer is shown as recorded.
