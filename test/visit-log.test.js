@@ -143,10 +143,26 @@ test("visit history: corrupt or hand-edited storage reads as no visits and never
   assert.equal(visits.clearVisitLog(refusing), false);
 });
 
-test("visit history: the line says been here for one visit and the count for more, and nothing for none", () => {
-  assert.equal(visits.visitLogLineText(0), "");
-  assert.equal(visits.visitLogLineText(1), "You've been here · not verified, earns nothing");
-  assert.equal(visits.visitLogLineText(20), "You've been here 20 times · not verified, earns nothing");
+test("visit history: the stamp says first visit once, first visited month and year for more, and nothing for none", () => {
+  const march = new Date(2026, 2, 14, 12).getTime();
+  assert.equal(visits.visitStampText(0, march), null);
+  assert.equal(visits.visitStampHtml(0, march), "");
+  assert.equal(visits.visitStampText(1, march).headline, "First visit here");
+  assert.equal(visits.visitStampText(20, march).headline, "First visited March 2026");
+  assert.equal(visits.visitStampText(20, march).spoken, "Visited 20 times, first visited March 2026. Not verified, earns nothing.");
+  assert.equal(visits.visitStampText(1, march).spoken, "Visited once. Not verified, earns nothing.");
+  assert.match(visits.visitStampHtml(20, march), /Yours only\. Not verified, earns nothing\./);
+});
+
+test("visit history: an arrival rolls the old count out and welcomes back, a first visit is welcomed as the first", () => {
+  assert.equal(visits.visitWelcomeText(21), "Welcome back. That is visit 21.");
+  assert.equal(visits.visitWelcomeText(1), "Welcome. That is your first visit.");
+  assert.equal(visits.visitWelcomeText(0), "");
+  const html = visits.visitStampHtml(21, 1_700_000_000_000, { from: 20, arrival: true });
+  assert.match(html, />20</);
+  assert.match(html, />21</);
+  assert.match(html, /Welcome back\. That is visit 21\./);
+  assert.doesNotMatch(visits.visitStampHtml(21, 1_700_000_000_000), /Welcome/);
 });
 
 test("visit history: many visits touch no points, coins, walk progress or community state, and need none of them to run", () => {

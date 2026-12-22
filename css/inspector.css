@@ -1478,6 +1478,51 @@ textarea.report-textarea {
   line-height: 1.4;
 }
 
+/* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
+   lifts in large and blurry, lands with an ink ripple, the card thuds 2px, the count rolls up and a quiet welcome line fades in.
+   Reduced motion shows the final state at once. */
+.visit-stamp-slot { --visit-t: calc(var(--motion-slow) * 4.6); }
+.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: 76px; }
+.visit-stamp { position: relative; flex: none; width: 72px; height: 72px; }
+.visit-stamp-ring {
+  position: absolute; inset: var(--space-1); display: grid; place-items: center;
+  border: 2px solid var(--accent); border-radius: 50%; color: var(--accent);
+  transform: rotate(-8deg); opacity: 0.9;
+}
+.visit-stamp-ring::before { content: ""; position: absolute; inset: var(--space-1); border: 1px dashed var(--accent); border-radius: 50%; opacity: 0.65; }
+.visit-stamp-ring small { position: absolute; top: 11px; font-size: 8px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.visit-stamp-odo { position: relative; width: 44px; height: 24px; margin-top: var(--space-2); overflow: hidden; text-align: center; }
+.visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 20px/24px var(--panel-heading-font); }
+.visit-stamp-odo[data-digits="3"] > span { font-size: 16px; }
+.visit-stamp-odo[data-digits="4"] > span { font-size: 13px; }
+.visit-stamp-old { display: none; }
+.visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
+.visit-stamp-copy { display: block; min-width: 0; }
+.visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
+.visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+.visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
+.visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
+@media (prefers-reduced-motion: no-preference) {
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out both; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
+  .place-detail.visit-arrived { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
+}
+@keyframes visit-stamp-slam {
+  0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
+  38% { transform: rotate(-10deg) scale(1.35); opacity: 0.55; filter: blur(1px); }
+  58% { transform: rotate(-8deg) scale(0.88); opacity: 1; filter: none; }
+  78% { transform: rotate(-8deg) scale(1.04); }
+  100% { transform: rotate(-8deg) scale(1); opacity: 0.9; }
+}
+@keyframes visit-stamp-ripple { 0% { opacity: 0.55; transform: rotate(-8deg) scale(1); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
+@keyframes visit-stamp-thud { 0% { transform: translateY(0); } 40% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes visit-stamp-roll-out { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes visit-stamp-roll-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes visit-stamp-welcome { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
+
 .report-status {
   min-height: 1.3em;
   margin: 0;

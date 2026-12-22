@@ -13,6 +13,8 @@ const SNAPSHOT_NOW = new Date("2026-06-13T11:00:00Z");
 const LOG_KEY = "ff-visit-log-v1";
 const ENABLED_KEY = "ff-visit-log-enabled-v1";
 const LINE = "#inspectorBody [data-live-field='visit-log']";
+const WELCOME = `${LINE} .visit-stamp-welcome`;
+const NOTE = "Yours only. Not verified, earns nothing.";
 const AT_PLACE = { latitude: PLACE.lat + 3 / 111320, longitude: PLACE.lon, accuracy: 5 };
 const FAR = { latitude: PLACE.lat + 400 / 111320, longitude: PLACE.lon, accuracy: 5 };
 
@@ -41,15 +43,17 @@ async function seed(page, entries, enabled) {
 test.describe("standing at a place", () => {
   test.use({ geolocation: AT_PLACE, permissions: ["geolocation"] });
 
-  test("standing within 10 m of a place shows 'You've been here' on its screen, and the count rises only for a new stay", async ({ page, context }) => {
+  test("standing within 10 m of a place stamps its screen, and the count rises only for a new stay", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
+    await expect(page.locator(LINE)).toContainText("First visit here");
+    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
 
     // Leaving and straight back is the same outing.
     await moveTo(page, context, 100);
     await moveTo(page, context, 3);
-    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
 
     // The same leave-and-return after the 30 minute gap is a second visit (time passing is stood in for by ageing the last visit).
     await moveTo(page, context, 100);
@@ -59,8 +63,26 @@ test.describe("standing at a place", () => {
       localStorage.setItem(k, JSON.stringify(log));
     }, [LOG_KEY, PLACE_KEY]);
     await moveTo(page, context, 3);
-    await expect(page.locator(LINE)).toHaveText("You've been here 2 times · not verified, earns nothing");
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("2");
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 2.");
+    await expect(page.locator(LINE)).toContainText("Visited 2 times");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
+  });
+
+  test("opening a place that already has visits shows the stamp without a welcome, and a new visit while it is open welcomes you back", async ({ page, context }) => {
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await context.setGeolocation(FAR);
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
+    await expect(page.locator(LINE)).toContainText("First visited March 2026");
+    await expect(page.locator(LINE)).toContainText(NOTE);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("20");
+    await expect(page.locator(WELCOME)).toBeEmpty();
+    await expect(page.locator(LINE)).not.toContainText("Welcome back");
+    await moveTo(page, context, 3);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("21");
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await expect(page.locator(WELCOME)).toHaveAttribute("role", "status");
   });
 
   test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
@@ -73,7 +95,7 @@ test.describe("standing at a place", () => {
     await expect(page.locator(LINE)).toBeHidden();
     expect(await storedLog(page)).toEqual({});
     await moveTo(page, context, 3, 12);
-    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
+    await expect(page.locator(LINE)).toContainText("First visit here");
   });
 
   test("with visit history off, standing at a place logs nothing and its screen says nothing", async ({ page }) => {
@@ -121,7 +143,7 @@ test.describe("elsewhere", () => {
   test("Clear visit history asks first, then removes the history and the line", async ({ page }) => {
     await seed(page, { [PLACE_KEY]: { count: 20, firstAt: 1000, lastAt: 2000 } });
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toHaveText("You've been here 20 times · not verified, earns nothing");
+    await expect(page.locator(LINE)).toContainText("Visited 20 times");
     await page.locator("#settingsToggle").click();
     await page.locator("#visitLogClear").click();
     await expect(page.locator("#visitLogConfirm")).toBeVisible();
@@ -142,12 +164,24 @@ test.describe("elsewhere", () => {
       await page.clock.setFixedTime(SNAPSHOT_NOW);
       await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
       await setup(page, PLACE_HASH);
-      await expect(page.locator(LINE)).toContainText(count === 1 ? "You've been here ·" : "You've been here 20 times");
+      await expect(page.locator(LINE)).toContainText(count === 1 ? "First visit here" : "Visited 20 times");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(file, { fullPage: false });
     });
   }
+
+  test("snapshot: place detail, welcome back after a visit is recorded", async ({ page, context }) => {
+    await page.clock.setFixedTime(SNAPSHOT_NOW);
+    await seed(page, { [PLACE_KEY]: { count: 20, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await setup(page, PLACE_HASH);
+    await page.waitForFunction(() => state.rawUserLocation && !state.userLocation.isDefault);
+    await moveTo(page, context, 3);
+    await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("visit-log-place-welcome-back.png", { fullPage: false });
+  });
 
   for (const [name, off, file] of [["on", false, "visit-log-settings-on.png"], ["off", true, "visit-log-settings-off.png"], ["confirming a clear", false, "visit-log-settings-confirm.png"]]) {
     test(`snapshot: settings privacy, visit history ${name}`, async ({ page }) => {

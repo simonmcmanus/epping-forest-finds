@@ -133,11 +133,51 @@ function clearVisitLog(storage) {
   }
 }
 
-/** The quiet line on a place's screen; empty when there is nothing to say. */
-function visitLogLineText(count) {
+/** "March 2026" for a stored time, or "" when it is not a usable time. */
+function visitMonthYear(time) {
+  if (!Number.isFinite(time) || time <= 0) return "";
+  try {
+    return new Date(time).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  } catch {
+    return "";
+  }
+}
+
+/** What a place's passport stamp says: the count, the bold line, and the one-sentence text equivalent for assistive tech. */
+function visitStampText(count, firstAt) {
+  if (!Number.isInteger(count) || count < 1) return null;
+  const first = count === 1 ? "" : visitMonthYear(firstAt);
+  const headline = count === 1 ? "First visit here" : first ? `First visited ${first}` : "";
+  const spoken = count === 1
+    ? "Visited once."
+    : `Visited ${count} times${first ? `, first visited ${first}` : ""}.`;
+  return { count, headline, note: "Yours only. Not verified, earns nothing.", spoken: `${spoken} Not verified, earns nothing.` };
+}
+
+/** The quiet line that follows an arrival while the place stays open. */
+function visitWelcomeText(count) {
   if (!Number.isInteger(count) || count < 1) return "";
-  const lead = count === 1 ? "You've been here" : `You've been here ${count} times`;
-  return `${lead} · not verified, earns nothing`;
+  return count === 1 ? "Welcome. That is your first visit." : `Welcome back. That is visit ${count}.`;
+}
+
+/**
+ * The passport-stamp block for a place's screen (the "Visit stamp" in /design-system/): a round ink stamp with the count, beside
+ * "First visited March 2026" and a muted note. Empty string with nothing to say. `from` (a count, 0 for none) turns on the
+ * odometer pair for an arrival: the old number rolls out, the new rolls in. Only numbers and our own words are interpolated.
+ */
+function visitStampHtml(count, firstAt, { from = null, arrival = false } = {}) {
+  const text = visitStampText(count, firstAt);
+  if (!text) return "";
+  const digits = String(text.count).length;
+  const odo = from !== null && from !== text.count
+    ? `${from > 0 ? `<span class="visit-stamp-old">${from}</span>` : ""}<span class="visit-stamp-new">${text.count}</span>`
+    : `<span class="visit-stamp-new">${text.count}</span>`;
+  const welcome = arrival ? visitWelcomeText(text.count) : "";
+  return `<div class="visit-stamp-wrap${arrival ? " is-arriving" : ""}">`
+    + `<span class="visit-stamp" aria-hidden="true"><span class="visit-stamp-ripple"></span><span class="visit-stamp-ring"><small>Visits</small><span class="visit-stamp-odo" data-digits="${digits}">${odo}</span></span></span>`
+    + `<span class="visit-stamp-copy"><span class="sr-only">${text.spoken}</span>`
+    + `<span aria-hidden="true">${text.headline ? `<strong class="visit-stamp-title">${text.headline}</strong>` : ""}<span class="visit-stamp-note">${text.note}</span></span>`
+    + `<span class="visit-stamp-welcome" role="status">${welcome}</span></span></div>`;
 }
 
 // Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
@@ -267,6 +307,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     VISIT_LOG_KEY, VISIT_LOG_ENABLED_KEY, VISIT_RADIUS_METRES, VISIT_LEAVE_METRES, VISIT_MAX_ACCURACY_METRES,
     VISIT_MIN_GAP_MS, VISIT_LONG_STAY_MS, readVisitLog, visitCountFor, visitLogEnabled, setVisitLogEnabled, clearVisitLog,
-    hasStoredVisitLog, visitLogLineText, createVisitTracker,
+    hasStoredVisitLog, visitStampText, visitWelcomeText, visitStampHtml, createVisitTracker,
   };
 }

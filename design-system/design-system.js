@@ -395,6 +395,29 @@
     });
   }
 
+  function visitStamp() {
+    const replay = '<button type="button" class="settings-btn" data-ds-replay>Replay the arrival</button>';
+    demo("visit-stamp", {
+      title: "Once, 20 times, 100 times, and the arrival",
+      html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
+      note: "The count of times this phone has been within about 10 metres of a place. Ink (<code>--accent</code>) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud, the count rolls up, a welcome line fades in), with one light haptic. Reduced motion shows the final state at once. The stamp is decorative; the copy beside it carries a text equivalent.",
+    });
+    const arrival = document.querySelector("[data-ds-arrival]");
+    const again = document.querySelector("[data-ds-replay]");
+    if (arrival && again) {
+      again.addEventListener("click", () => {
+        const wrap = arrival.firstElementChild;
+        wrap.classList.remove("is-arriving");
+        void wrap.offsetWidth;
+        wrap.classList.add("is-arriving");
+      });
+    }
+  }
+
   function stats(towns, walks) {
     const walk = walks && walks[0];
     const chips = [
@@ -958,6 +981,7 @@
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();
+    visitStamp();
     stats(towns, walks);
     detailFields();
     filters();

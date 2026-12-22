@@ -721,8 +721,9 @@ function showLandmarkDetails(place, distance) {
   const descriptionHtml = description
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
-  const visitLine = isEvent ? "" : visitLogEnabled() ? visitLogLineText(visitCountFor(placeHashKey(place))) : "";
-  const visitLogHtml = isEvent ? "" : `<p class="report-note" data-live-field="visit-log" role="status"${visitLine ? "" : " hidden"}>${escapeHtml(visitLine)}</p>`;
+  const visitEntry = isEvent || !visitLogEnabled() ? null : readVisitLog()[placeHashKey(place)];
+  const visitStamp = visitEntry ? visitStampHtml(visitEntry.count, visitEntry.firstAt) : "";
+  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div>`;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -762,14 +763,29 @@ function showLandmarkDetails(place, distance) {
   }
 }
 
-// The quiet "You've been here" line on a place's screen (js/visit-log.js). Hidden with nothing to say or with tracking off;
-// refreshed when a visit is recorded while the place is open.
+// The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
+// off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
+// "Welcome back" line stays) and gives one light haptic at the landing.
 function refreshVisitLogLine() {
   const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
   if (!field || state.selected?.type !== "landmark") return;
-  const text = visitLogEnabled() ? visitLogLineText(visitCountFor(placeHashKey(state.selected.item))) : "";
-  if (field.textContent !== text) field.textContent = text;
-  field.hidden = !text;
+  const entry = visitLogEnabled() ? readVisitLog()[placeHashKey(state.selected.item)] : null;
+  const count = entry ? entry.count : 0;
+  const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
+  if (count === shown) return;
+  const arrival = count > shown;
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.dataset.visitCount = String(count);
+  field.hidden = !count;
+  if (!arrival) return;
+  const article = field.closest(".place-detail");
+  if (article) {
+    article.classList.remove("visit-arrived");
+    void article.offsetWidth;
+    article.classList.add("visit-arrived");
+  }
+  // The stamp lands about a third of the way through the sequence (--visit-arrival-ms in css/inspector.css).
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, 390);
 }
 
 function ledgerMentionHtml(place) {
