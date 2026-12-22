@@ -313,6 +313,25 @@ function explainRefusedLocationRequest({ denied }) {
   }
 }
 
+// Says what happened after the 3D card's tap, so it never ends in silence: a refusal, or an allowed ask the
+// browser sends no motion data for, each get a notice. A working 3D view needs none.
+async function answerMotionRequest(request) {
+  const since = performance.now();
+  await request;
+  let noData = false;
+  if (state.compassPermission === "granted") {
+    if (await motionDataArrives(since)) return;
+    noData = true;
+  }
+  // Another card may have taken the slot while the sensor was checked; it keeps it.
+  if (consentCardTeardown) return;
+  if (noData) {
+    showOkNotice({ title: "3D view isn't available", text: MOTION_NO_DATA_TEXT });
+  } else {
+    showOkNotice({ title: "3D view is off", text: MOTION_DENIED_TEXT });
+  }
+}
+
 // iPhone's motion access (needed for the 3D tilt and the compass) can only be requested from a tap.
 // A returning visitor whose location is already allowed never meets the first card's tap, so once a
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
@@ -339,7 +358,7 @@ function showMotionPrompt() {
     tearDownConsentCard();
     hideNoticeCard(banner);
     // Called straight from the tap so the system prompt is allowed.
-    requestCompassPermissionIfNeeded({ fromGesture: true });
+    answerMotionRequest(requestCompassPermissionIfNeeded({ fromGesture: true }));
   }
   function onDecline() {
     tearDownConsentCard();

@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -340,6 +340,11 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
   };
   window.window = window;
   window.localStorage = localStorage;
+  // The URL and <title> the page was served with, as a generated SEO page sets them before any script runs.
+  if (served) {
+    window.location.pathname = served.path;
+    document.title = served.title;
+  }
 
   const applyUrlToLocation = (url) => {
     if (typeof url !== "string") return;
@@ -6381,14 +6386,14 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.state.overviewFilters = ["pubs"];
   app.selectOverview();
   assert.equal(app.els.inspectorTitle.textContent, "Pubs & bars");
-  assert.equal(app.documentStub.title, "Nearby Pubs & bars in Epping Forest | Epping Forest Finds");
+  assert.equal(app.documentStub.title, "Pubs & bars near Epping Forest | Epping Forest Finds");
 
   app.location.pathname = "/nearby/nature/";
   assert.equal(app.landingPageCategoryLabel(), "Nature");
   app.state.overviewFilters = ["trees", "ponds_streams"];
   app.selectOverview();
   assert.equal(app.els.inspectorTitle.textContent, "Nature");
-  assert.equal(app.documentStub.title, "Nearby Nature in Epping Forest | Epping Forest Finds");
+  assert.equal(app.documentStub.title, "Nature near Epping Forest | Epping Forest Finds");
 
   // The plain, unfiltered Nearby screen -- and a reader's own filter choice from the Filters
   // screen, which lands on the same bare /nearby path -- names no single category to head with.
@@ -6401,11 +6406,27 @@ test("landingPageCategoryLabel names the current /nearby/<slug> landing's own ca
   app.location.pathname = "/";
 });
 
-test("updateDocumentTitle names a selected place in Epping Forest", () => {
+test("a booted place page keeps the title it was served with, namesakes included", () => {
+  const generator = require("../scripts/generate-business-pages.js");
+  const index = generator.loadPageIndex();
+  const appHtml = fs.readFileSync(path.join(__dirname, "..", "app.html"), "utf8");
+  const namesakes = index.filter((entry) => !entry.plaque && index.filter((other) => other.name === entry.name).length > 1);
+  assert.ok(namesakes.length, "expected places that share a name");
+  const entry = namesakes[0];
+  const html = generator.renderBusinessPage(entry, appHtml, require("../scripts/report/map-inventory.js").loadAppRules(), index);
+  const title = /<title>([^<]*)<\/title>/.exec(html)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const booted = loadAppForTests({ served: { path: `/find/${entry.slug}/`, title } });
+  booted.state.selected = { type: "landmark", item: { name: entry.name, findSlug: entry.slug } };
+  booted.updateDocumentTitle();
+  assert.equal(booted.documentStub.title, title);
+});
+
+test("a place opened inside the app is titled like a place page: no claim that it is in Epping Forest", () => {
   resetData(app);
-  app.state.selected = { type: "landmark", item: { name: "Hillside Tandoori" } };
-  assert.equal(app.updateDocumentTitle(), "Hillside Tandoori in Epping Forest | Epping Forest Finds");
-  assert.equal(app.documentStub.title, "Hillside Tandoori in Epping Forest | Epping Forest Finds");
+  app.state.selected = { type: "landmark", item: { name: "Hillside Tandoori", findSlug: "hillside-tandoori", category: "restaurant" } };
+  assert.equal(app.updateDocumentTitle(), "Hillside Tandoori – restaurant | Epping Forest Finds");
+  app.state.selected = { type: "landmark", item: { name: "A very long place name that cannot fit beside the brand" } };
+  assert.equal(app.updateDocumentTitle(), "A very long place name that cannot fit beside the brand");
   app.state.selected = null;
   app.updateDocumentTitle();
 });
@@ -10365,7 +10386,7 @@ test("settings Your access offers email updates only to someone who is not invit
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
     assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Get updates by email, and an invite to the community features when they open up.");
+    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });

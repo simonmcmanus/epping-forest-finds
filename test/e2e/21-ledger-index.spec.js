@@ -44,14 +44,11 @@ test.describe("the Ledger listing", () => {
     await expect(page).toHaveURL(/\/reports\/epping-forest-ledger-\d{4}-\d{2}-\d{2}\.html$/);
   });
 
-  test("says the map is free for everyone and community features are in beta, with a waitlist and weekly Ledger updates", async ({ page }) => {
+  test("says the map is free for everyone and offers the weekly Ledger by email", async ({ page }) => {
     await page.goto("/reports/");
-    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.");
-    await expect(page.locator("aside.note")).toContainText("The map is free for everyone.");
-    await expect(page.locator("aside.note")).toContainText("Community features are in beta");
-    await expect(page.locator("aside.note")).not.toContainText("invite-only");
-    await expect(page.locator("aside.note")).not.toContainText("Sign up to get access to the community features");
-    await expect(page.locator("aside.note").getByRole("link", { name: "Keep me in the loop" })).toBeVisible();
+    await expect(page.locator("aside.note p")).toHaveText("The map is free for everyone. Sign up to get the weekly Ledger by email.");
+    await expect(page.locator("aside.note")).not.toContainText(/invite|waitlist|beta|trial/i);
+    await expect(page.locator("aside.note").getByRole("link", { name: "Get updates" })).toHaveAttribute("href", /\/#signup$/);
   });
 
   test("fits a phone screen without sideways scrolling", async ({ page }) => {
@@ -68,8 +65,11 @@ test("published editions lead with a summary and map and offer updates without n
   await expect(page.locator(".masthead .banner")).toContainText("Four food and drink places to discover this week");
   await expect(page.locator("body")).not.toContainText(/pending review|proposed for the map|quick review/i);
   await expect(page.locator("#newsletter a")).toHaveAttribute("href", "https://www.eppingforestfinds.uk/#signup");
-  await expect(page.locator("#newsletter")).toContainText("weekly Ledger updates when they launch");
-  await expect(page.locator("#app")).toContainText("early access");
+  await expect(page.locator("#newsletter")).toContainText("Sign up for news and weekly Ledger updates.");
+  await expect(page.locator("#newsletter").getByRole("link", { name: "Get updates →" })).toBeVisible();
+  await expect(page.locator("#app")).toContainText("The map is free to use, with no account needed.");
+  await expect(page.locator("#app").getByRole("link", { name: "Open the map →" })).toHaveAttribute("href", "https://www.eppingforestfinds.uk/nearby");
+  await expect(page.locator("#app")).not.toContainText(/early (access|testing)|launch|beta|waitlist/i);
   await expect(page.locator("#inventory")).toHaveCount(0);
   await expect(page.locator(".masthead .stat-strip .stat")).toHaveCount(6);
   await expect(page.locator(".masthead .coverage")).toHaveCount(0);
