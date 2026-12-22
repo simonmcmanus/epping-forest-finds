@@ -127,8 +127,6 @@ test("without JavaScript the app shell says it needs it and links to the places 
   const notice = (/<noscript>([\s\S]*?)<\/noscript>/.exec(app) || [])[1] || "";
   assert.match(notice, /needs JavaScript/);
   assert.match(notice, /href="\/places\/"/);
-  // Nothing else in the bare shell may claim the map is up: the boot placeholder stays hidden until the app runs.
-  assert.match(app, /<p class="empty" hidden>All veteran trees are shown\./);
   for (const { loc, html } of site().pages) assert.doesNotMatch(html, /needs JavaScript/, loc);
   assert.doesNotMatch(fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8"), /needs JavaScript/);
 });

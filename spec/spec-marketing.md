@@ -511,9 +511,9 @@ principle is checked against, and is the bar a new static page (e.g. a
 future `/nearby/filter`-adjacent or location-style landing page) should be
 built to from the start, not retrofitted onto afterwards.
 
-One crawlable page per POI filter subfilter — "Pubs & bars in Epping
-Forest", "Historic sites in Epping Forest" — plus one per top-level filter
-*group* — "Food in Epping Forest", "Transport in Epping Forest" — pre-
+One crawlable page per POI filter subfilter — "Pubs & bars near Epping
+Forest", "Historic sites near Epping Forest" — plus one per top-level filter
+*group* — "Food near Epping Forest", "Transport near Epping Forest" — pre-
 filtering Nearby to every subfilter in that group at once. A group page is a
 broader entry point than any single subfilter and has real search volume of
 its own ("things to do in Epping Forest" reads at this level, not "pubs in
@@ -544,8 +544,8 @@ writing a standalone page. Only two things are swapped:
   with `numberOfItems` set to the live count.
 - The static `<title>` remains specific to the category or business for crawlers and no-JS
   visitors. After the shared app shell boots, `document.title` is updated for the live screen
-  (`Nearby <Category> in Epping Forest` for category landings and `<name> in Epping Forest`
-  for individual locations), including in-app navigation without a document reload.
+  (`<Category> near Epping Forest` for category landings and `<name> – <category>` for
+  individual locations), including in-app navigation without a document reload.
 - The app's own "nothing selected yet" placeholder inside `#inspectorBody`
   (the one static, pre-boot paragraph `app.html` ships) is replaced with real,
   specific, crawlable text — the category's count and description, plus

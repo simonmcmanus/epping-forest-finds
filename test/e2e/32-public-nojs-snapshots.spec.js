@@ -82,3 +82,10 @@ test("without JavaScript the app shell does not claim the veteran trees are show
     await context.close();
   }
 });
+
+test("the app shell shows its placeholder rather than an empty panel when start-up fails part way", async ({ page }) => {
+  // Without tracker.js, boot() throws before anything else has drawn into the panel.
+  await page.route("**/js/tracker.js*", (route) => route.abort());
+  await page.goto("/settings");
+  await expect(page.getByText("All veteran trees are shown")).toBeVisible();
+});
