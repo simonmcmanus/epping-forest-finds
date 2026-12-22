@@ -77,6 +77,8 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where you are on the forest map and points you toward trees and places nearby.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Uses your phone's motion so the map turns and tilts with the way you are facing.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
