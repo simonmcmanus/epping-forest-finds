@@ -41,7 +41,7 @@ test.describe("Camera framing with the phone held up (heading-up)", () => {
     // Two places a few hundred metres apart: close enough together the flat fit and the heading-up
     // fit both hit the zoom cap and agree, which would let a wrong camera call pass unnoticed.
     await setup(page, "/nearby");
-    await page.evaluate(() => navigateInApp("/find/onest/"));
+    await page.evaluate(() => navigateInApp("/find/the-plume-of-feathers/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
     await waitForUiToSettle(page);
     // The walking route is solved by a routing graph that builds in the background and lands whenever it
@@ -84,7 +84,7 @@ test.describe("Camera framing with the phone held up (heading-up)", () => {
 test.describe("Back from a zoomed-in place to a browse view", () => {
   test("the zoom out is eased across the slide, not applied in one step", async ({ page }) => {
     await setup(page, "/nearby");
-    await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Onest"));
+    await page.evaluate(() => navigateInApp("/nearby/pubs/#near=51.655204,0.065731&label=Hillside"));
     await page.waitForFunction(() => state.nearbyAnchor != null);
     await waitForUiToSettle(page);
     await page.evaluate(() => navigateInApp("/find/the-plume-of-feathers/"));
@@ -160,7 +160,7 @@ test.describe("Camera trace of user transitions", () => {
     const fadeDelayMs = await locators[0].evaluate((button) => {
       button.click();
       const delay = selectionOutgoingRevealDurationMs();
-      navigateInApp("/find/onest/");
+      navigateInApp("/find/hillside-tandoori/");
       return delay;
     });
     expect(fadeDelayMs, "the delayed camera start is the branch under test").toBeGreaterThan(0);

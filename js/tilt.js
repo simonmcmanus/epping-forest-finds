@@ -31,14 +31,16 @@ function setMap3dPreference(on) {
 
 let tiltFlatFitting = false;
 
-// While a draw frame is painting, tiltActive() is worked out once and reused for every projected vertex
+// While a frame is painting (draw(), or an overlay-only drawOverlay()), tiltActive() is worked out once and reused for every projected vertex
 // (a tilted frame projects tens of thousands). Its inputs change between frames, so the value is never kept
 // past the frame (endTiltFrame), and a tilt-flat fit still bypasses it.
 let _tiltActiveFrame;
 
+// Returns whether this call opened the frame: only the opener ends it, so a repaint inside draw() keeps the answer.
 function beginTiltFrame() {
-  _tiltActiveFrame = undefined;
+  if (_tiltActiveFrame !== undefined) return false;
   _tiltActiveFrame = tiltActive();
+  return true;
 }
 
 function endTiltFrame() {

@@ -625,9 +625,17 @@ def render_newsletter_signup():
     <img src="/assets/home/ledger.png" alt="" width="80" height="80" loading="lazy">
     <div><h2 class="section-title">A little closer to the forest</h2>
     <p>Local discoveries, things to do and updates for your next visit. You do not need the app to enjoy the Ledger.</p>
-    <p>Sign up for launch news and to take part as an early tester. Weekly Ledger updates are optional.</p>
-    <a class="app-link" href="{SITE_BASE}/#signup">Keep me in the loop →</a></div>
+    <p>Sign up for news and weekly Ledger updates.</p>
+    <a class="app-link" href="{SITE_BASE}/#signup">Get updates →</a></div>
   </section>'''
+
+
+def site_page(app_link, path):
+    """A page on the same origin as app_link, so a custom one (a staging site, say) is respected."""
+    base = app_link.rstrip('/')
+    if base.endswith('/app'):
+        base = base[: -len('/app')]
+    return base + path
 
 
 def render_app_promo(app_link, inventory):
@@ -637,9 +645,8 @@ def render_app_promo(app_link, inventory):
     ancient trees, paths and places to pause.</p>
     <p><strong>Works with no signal.</strong> Load the map before you leave.
     Cattle positions update when you are online; offline you see the last saved locations.</p>
-    <p class="promo-cta"><a class="app-link" href="{SITE_BASE}/#signup">Get launch news →</a></p>
-    <p class="promo-foot">The app is in early testing. Already have access?
-    <a href="{escape(app_link)}">Open the map</a> and add it to your phone’s home screen.</p>
+    <p class="promo-cta"><a class="app-link" href="{escape(site_page(app_link, '/nearby'))}">Open the map →</a></p>
+    <p class="promo-foot">The map is free to use, with no account needed. Add it to your phone’s home screen.</p>
   </section>'''
 
 
@@ -651,10 +658,7 @@ def render_ai_note(app_link, date_display):
     # The Report screen has its own real path now (/report), not a #report= hash on /app --
     # /app itself is a bare redirect with nothing to carry a hash through to. Same origin as
     # app_link, so a custom one (a staging site, say) is still respected.
-    report_base = app_link.rstrip('/')
-    if report_base.endswith('/app'):
-        report_base = report_base[: -len('/app')]
-    deep_link = f"{report_base}/feedback#report={quote(subject, safe='')}"
+    deep_link = f"{site_page(app_link, '/feedback')}#report={quote(subject, safe='')}"
     return (
         '<aside class="ai-note">'
         '<h4>Written by AI — please tell us if it is wrong</h4>'
@@ -668,6 +672,9 @@ def render_ai_note(app_link, date_display):
 def render_about_note(report_data):
     text = report_data.get("about_note") or DEFAULT_ABOUT_NOTE
     return f'<div class="about-note">{escape(text)}</div>'
+
+
+DESCRIPTION_MAX = 160
 
 
 def meta_description(report_data, findings, coverage_area, date_display):
@@ -688,16 +695,26 @@ def meta_description(report_data, findings, coverage_area, date_display):
         if n:
             parts.append(f"{n} {singular if n == 1 else plural}")
     listed = list(coverage_area)
-    towns = oxford_comma_join(listed[:4])
-    if len(listed) > 4:
-        towns += f" and {len(listed) - 4} more"
+
+    def name_towns(shown):
+        towns = oxford_comma_join(listed[:shown])
+        if len(listed) > shown:
+            towns += f" and {len(listed) - shown} more"
+        return towns
+
     summary = oxford_comma_join(parts) if parts else "no changes of note"
     lead = f"Epping Forest news for {date_display}: " if date_display else "Epping Forest news: "
-    return (
-        f"{lead}{summary} around {towns}. "
-        "Shops, pubs and cafés opening and closing, road closures, events, and where "
+    # Search results cut at about 160 characters: add the standing tail only when it fits, else
+    # name fewer towns, and as a last resort stop at a whole word.
+    tail = (
+        " Shops, pubs and cafés opening and closing, road closures, events, and where "
         "the forest's grazing cattle have moved to."
     )
+    sentences = [f"{lead}{summary} around {name_towns(shown)}." for shown in (4, 3, 2, 1)]
+    for text in [sentences[0] + tail] + sentences:
+        if len(text) <= DESCRIPTION_MAX:
+            return text
+    return sentences[-1][:DESCRIPTION_MAX].rsplit(" ", 1)[0].rstrip(" ,:;.") + "…"
 
 
 def render_head(*, title, description, canonical_url, date, date_display, coverage_area):

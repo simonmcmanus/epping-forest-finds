@@ -33,12 +33,12 @@ front door:
 | Path | Role | Audience |
 | --- | --- | --- |
 | `/` | Marketing homepage — explains the app, ranks in search, collects sign-ups | Everyone |
-| `/nearby` | The map application's entry point (`/app` redirects here) | Invited alpha users; everyone after launch |
+| `/nearby` | The map application's entry point (`/app` redirects here) | Everyone |
 | `/reports/` | Weekly Epping Forest Ledger | Everyone — the main organic discovery path |
 | `/terms.html` | Privacy & terms (including Community checks and optional sign-in, §13) | Everyone |
 
-At the end of the alpha the homepage stays exactly where it is. Only the
-call-to-action element changes (§8). No URL moves, no redirects are added, and
+The alpha is over: the map is open to everyone. The homepage stayed where it
+was and only the call-to-action element changed (§8). No URL moves, no redirects are added, and
 no accumulated search ranking is reset.
 
 ## 2. Positioning
@@ -78,7 +78,7 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, invite-only while we test it. Find 24,906 veteran trees, forest paths, pubs and grazing cattle.
+> A free, offline map of Epping Forest, open to everyone. Find 24,906 veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
@@ -97,7 +97,7 @@ Epping Forest." so the first line leads.
 > See the latest reported cattle locations from their GPS collars. Positions refresh while online; offline, you’ll see the last saved positions, which may be out of date.
 
 **Everything else you need out there**
-> 9,162 paths and bridleways. 1,302 pubs, cafés and shops. 1,597 car parks,
+> 9,162 paths and bridleways. 1,301 pubs, cafés and shops. 1,597 car parks,
 > benches, toilets and gates. 1,106 bus stops and stations. All within walking
 > distance of the forest.
 
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 | --- | --- |
 | 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
-| 1,302 food & drink | feature count, `data/local-landmarks-food.geojson` |
+| 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
 | 1,106 transport | feature count, `data/local-landmarks-transport.geojson` |
 
@@ -186,7 +186,7 @@ rendered with thousands separators.
 ## 5. Homepage structure
 
 Copy stays brief: no introductory filler above the inventory or offline steps;
-tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
+tree captions give one action each. The signup introduction is the opt-in statement: “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.” It is byte-identical to `CONSENT_WORDING` in `netlify/functions/subscribe.js`.
 FAQ answers match their JSON-LD wording. The veteran-tree card uses the oak-leaf
 brand icon. These edits preserve the signup consent wording and mailing scope.
 
@@ -207,10 +207,8 @@ photo scales 3%, and buttons nudge up on hover and press down on click.
 Sections, in order:
 
 1. **Hero** — the line-art longhorn (§7) as background, headline (§3.1),
-   sub-line (§3.2), and the primary CTA element (§8). The sign-up CTA is the hero's
-   one filled button; below the note sits a quiet “Already invited? Open the map”
-   text link to `/nearby` (white underlined link on the dark hero, 24px+ tall, in both
-   CTA states) for people who already hold the secret link (it works for them only once the `ef_alpha` cookie is set; everyone else is redirected to `/#signup`, the waitlist form, by the alpha gate, spec-alpha-access §3.2). A beta code redeemed at `/beta/<code>` grants Community access to a signed-in person (`netlify/functions/beta-redeem.js`); it does not set the alpha cookie or open the map gate; the Ledger link beside it is a secondary outline button
+   sub-line (§3.2), and the primary CTA element (§8). “Open the map” (to `/nearby`)
+   is the hero's one filled button; the Ledger link beside it is a secondary outline button
    (`cta-ghost`), so the page has a single primary action. The photo caption uses
    white text on an opaque dark-green backing for contrast across the image,
    running flush to the photo's left, right and bottom edges with no inset.
@@ -238,6 +236,8 @@ Sections, in order:
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
+   Below the card, a lazy-loaded captioned picture of the app's `/places/` town map
+   (`assets/home/town-browse.jpg`, a committed capture; below 700px wide a crop of its map, `town-browse-phone.jpg`, so the town names stay readable; each has its own alt text, and only the wide one mentions the list of towns) says the map can be browsed by town, names a few towns and links to `/places/`.
 3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
    cards have rounded borders, shadows and 80px centred independent brand
    icons from `assets/home/`, with centred headings. Use three equal columns
@@ -281,7 +281,7 @@ Sections, in order:
    screens (stacked on mobile). The introduction doubles as the explicit opt-in
    statement above the form; the privacy line sits below. Both use the full card
    content width; only the email-and-button row has a narrower cap. The opt-in
-   statement covers joining the waitlist (news of when there’s room for you on the map) and weekly Epping Forest Ledger updates.
+   statement covers news about the app and weekly Epping Forest Ledger updates.
 6. **No signal? Here’s the plan** — three steps: open it once
    on signal, it downloads, it then works anywhere in the forest. The steps and
    the cattle note share one white shadowed card (like the map inventory), so
@@ -296,7 +296,7 @@ Sections, in order:
 7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
    Covers signal, cost/account, tree data, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
-   inaccuracies, and explains that the trial will investigate and improve the
+   inaccuracies, and explains that we are working to understand and improve the
    data and report findings back to the City of London. The visible answer and
    JSON-LD use the same wording. It also states that Epping Forest Finds is not
    associated with the City of London and that the City of London has not
@@ -328,7 +328,7 @@ Sections, in order:
    (linking to `simonmcmanus.com`), an "AI can make mistakes, please report
    them here" GitHub issues link, and `/terms.html`. No separate
    dataset-attribution paragraph; source explanations remain in the FAQ. The
-   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.” above a “Keep me in the loop →” link to `/#signup`.
+   reports index (`scripts/generate-reports-index.js`) uses the same footer copy. Its closing note reads “The map is free for everyone. Sign up to get the weekly Ledger by email.” above a “Get updates →” link to `/#signup`.
 
 ### 5.1 Page weight and assets
 
@@ -483,6 +483,8 @@ business list is capped at the same 10-item display limit as the live list, whil
 the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
+**No JavaScript.** The bare app shell (`app.html`) says it needs JavaScript to show the map and links to `/places/`; its boot placeholder stays hidden until the app runs, so it claims nothing is shown; generated pages drop that notice.
+
 **One h1.** Every generated `/find/<slug>/`, `/plaques/<slug>/` and `/nearby/<slug>/` page (including `/nearby/events/` and `/nearby/cows/`) carries exactly one `<h1>`: the panel title `#inspectorTitle` (the place, plaque subject or category name), the same `<h1>` that `app.html` carries, so the live app and every generated page share one heading element and one set of panel-header styles (the shared panel heading size and weight, no per-element override), and boot keeps it in place (the live app only changes its text). The `/design-system/` specimen keeps an `h2` because that page has its own single `h1`. Covered by `test/business-pages.test.js` and `test/e2e/30-find-pages.spec.js`.
 
 **Governing principle: progressive enhancement, with the static and live
@@ -509,9 +511,9 @@ principle is checked against, and is the bar a new static page (e.g. a
 future `/nearby/filter`-adjacent or location-style landing page) should be
 built to from the start, not retrofitted onto afterwards.
 
-One crawlable page per POI filter subfilter — "Pubs & bars in Epping
-Forest", "Historic sites in Epping Forest" — plus one per top-level filter
-*group* — "Food in Epping Forest", "Transport in Epping Forest" — pre-
+One crawlable page per POI filter subfilter — "Pubs & bars near Epping
+Forest", "Historic sites near Epping Forest" — plus one per top-level filter
+*group* — "Food near Epping Forest", "Transport near Epping Forest" — pre-
 filtering Nearby to every subfilter in that group at once. A group page is a
 broader entry point than any single subfilter and has real search volume of
 its own ("things to do in Epping Forest" reads at this level, not "pubs in
@@ -542,8 +544,8 @@ writing a standalone page. Only two things are swapped:
   with `numberOfItems` set to the live count.
 - The static `<title>` remains specific to the category or business for crawlers and no-JS
   visitors. After the shared app shell boots, `document.title` is updated for the live screen
-  (`Nearby <Category> in Epping Forest` for category landings and `<name> in Epping Forest`
-  for individual locations), including in-app navigation without a document reload.
+  (`<Category> near Epping Forest` for category landings and `<name> – <category>` for
+  individual locations), including in-app navigation without a document reload.
 - The app's own "nothing selected yet" placeholder inside `#inspectorBody`
   (the one static, pre-boot paragraph `app.html` ships) is replaced with real,
   specific, crawlable text — the category's count and description, plus
@@ -730,7 +732,7 @@ branches.
   the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
   and says "around High Beach" only
   while `state.userLocation.isDefault`.
-- **The generic "Find all `<count>` `<title>` in Epping Forest, mapped and
+- **The generic "Find all `<count>` `<title>` near Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
   real itemized list already demonstrates the page's content** (businesses,
   or trees/water) — it read as boilerplate filler sitting right above a real
@@ -818,9 +820,9 @@ branches.
   browser history.
 - **Title tags state the page's own real content, not a repeated generic
   phrase.** A subfilter page's title leads with its count (`"129 Pubs & Bars
-  in Epping Forest | Epping Forest Finds"` — a plural noun reads naturally
+  near Epping Forest | Epping Forest Finds"` — a plural noun reads naturally
   with a number in front); a group page's count sits after its label instead
-  (`"Food in Epping Forest — 1,359 places | Epping Forest Finds"`, since a
+  (`"Food near Epping Forest — 1,359 places"`, since a
   group label like "Food" isn't grammatically a plural noun). Both are the
   most concrete, searched-for fact the page has to offer, computed from the
   same live count the page's own content shows.
@@ -861,7 +863,8 @@ page (from the folklore record), not one per record. The page is
 (gitignored build output) from the business page's template with plaque copy:
 the title is "Ken Campbell blue plaque, Loughton | Epping Forest Finds" (the
 town only when the address names one the app has a page for). The title drops
-", <Town>" and then " blue plaque" when it would pass 60 characters. The meta
+the brand, then ", <Town>" and then " blue plaque" when it would pass 60
+characters. The meta
 description starts with the inscription, then says "Blue plaque for <subject>"
 with the scheme and the address. It ends with "Find it on the free offline
 Epping Forest Finds map." The tail and then the scheme are left out when the
@@ -1078,9 +1081,19 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   once the date passes), and the dataset is currently small (single digits);
   this is revisited if and when individual event pages would earn their own
   URL.
-- **Title/meta/JSON-LD**: `"<name> – <category> in Epping Forest | Epping
-  Forest Finds"`, a description naming the category and distance from the
-  forest boundary, and a `LocalBusiness` JSON-LD block typed per category
+- **Title/meta/JSON-LD**: `"<name> – <category>"`, with `| Epping Forest
+  Finds` only when the whole stays within 60 characters (the category is
+  dropped before a long name runs over). No title claims a place is "in Epping
+  Forest". Places that would share a title add where they are (town or
+  district, then postcode, then street; numbered only when the data cannot
+  tell them apart). A place page's description names the category and the
+  distance from the forest boundary. Every sitemap page
+  (`test/seo-metadata.test.js`) follows the same rules: `og:title`, where the
+  page has one, equals the `<title>`; the description is at most 160 characters
+  and never cut mid-word. A Ledger edition's description is whole sentences
+  from its link preview, and a count such as "and 5 more" only closes a list of
+  town names. Category pages say "near Epping Forest", never "in". A place page
+  also carries a `LocalBusiness` JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
   `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
   known.
@@ -1145,27 +1158,20 @@ hero is preloaded and neither image is blocked behind JavaScript.
 The CTA is **one swappable element**, not a theme running through the copy.
 Launch must be a configuration change, not a rewrite.
 
-The alpha state (owned by `spec-alpha-access.md`) selects between two states.
-There is no third "waves" state: access is a shared secret link, so letting
-people in a batch at a time is a matter of who you mail the link to, not a mode
-the site runs in.
+The map is open to everyone, so the homepage shows the open state:
 
-| State | CTA | Supporting line |
-| --- | --- | --- |
-| `closed` | Keep me in the loop → sign-up form | "The map is invite-only for now. Join the waitlist to hear when there’s room for you, plus weekly Ledger updates." Plus, in both states, “Already invited? Open the map” → `/nearby`. |
-| `open` | Open the map → `/nearby` | "Free, and it works offline." |
+| CTA | Supporting line |
+| --- | --- |
+| Open the map → `/nearby` | "Free to use, with no account needed. Want the weekly Ledger by email? Sign up below." (“Sign up below” links to `#signup`.) |
 
-Everything else on the page — the pillars, the counts, the FAQ, the ledger
-links — is written to be true in all three states and does not change.
-
-The app is linked from the site; signup joins the waitlist for news of when there’s room for you on the map and weekly Ledger updates.
+No marketing page describes the app as invite-only, waitlisted, on trial or in beta.
 The signup heading is “Be in the know”, the submit button
-is “Email me updates”, and the introduction states the waitlist and weekly Ledger updates.
-The confirmation heading is “You’re on the waitlist”; its text says we will email when there’s room for you on the map, and that the weekly Ledger arrives meanwhile.
+is “Sign up for updates”, and the introduction states news about the app and weekly Ledger updates.
+The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
-side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Keep me in the loop” button is visible above it on first load. The consent statement retains
-the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the sign-up CTA stays above the first-visit banner.
+side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
+the same mailing scope. The hero headline's cap on desktop is 3.4rem (base h1 is 4rem), set by `.hero:not(.page-hero) h1` in `assets/home/home.css`, so the hero CTA stays above the first-visit banner.
 
 ## 9. Mailing list
 
@@ -1196,7 +1202,7 @@ which addresses are on the list is an enumeration oracle.
 
 ### 9.3 Consent and compliance
 
-- The dedicated email signup uses an explicit **“Email me updates”** button
+- The dedicated email signup uses an explicit **“Sign up for updates”** button
   instead of a checkbox. The nearby consent statement explains the sender and
   mailing scope, and is associated with the button via aria-describedby.
   Only submitting the form sends the affirmative consent flag to the endpoint.
@@ -1233,7 +1239,7 @@ which addresses are on the list is an enumeration oracle.
   survives later copy changes.
 - Every message carries a working unsubscribe link from the first one.
 - Consent wording in the form and server-side record must match exactly:
-  “By choosing “Email me updates”, you join the waitlist and agree to receive emails from Epping Forest Finds: news of when there’s room for you on the map, and weekly Epping Forest Ledger updates.”
+  “By choosing “Sign up for updates”, you agree to receive emails from Epping Forest Finds: news about the app, and weekly Epping Forest Ledger updates.”
   Nothing else is sent to this list without fresh consent.
 
 ### 9.4 Privacy policy changes (blocking)
@@ -1252,7 +1258,8 @@ afterwards. Required edits:
   explicitly that **mailing-list addresses are not linked to the anonymous
   tracking identifier**. This is true by construction: access is a single
   shared secret, so the gate carries no per-person identity there would be
-  anything to link.
+  anything to link. Usage events from a signed-in beta member also carry a beta
+  marker with no account details, which `terms.html` §1 says.
 
 ### 9.5 Abuse
 
@@ -1359,14 +1366,14 @@ Per the project's completion checklist:
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript
   disabled; the sign-up button sends affirmative consent; success replaces the
-  form with a focused "You're on the waitlist" panel (no inbox guidance) in both
+  form with a focused "You’re signed up" panel (no inbox guidance) in both
   motion modes; sending blocks duplicate
   requests and failures preserve the form for retry;
-  the honeypot rejects silently; the CTA reflects the alpha state.
+  the honeypot rejects silently; the CTA opens the map.
 - **Screenshot** — `test/e2e/31-public-snapshots.spec.js` covers the homepage on
   desktop and mobile, while `test/e2e/32-public-nojs-snapshots.spec.js` covers
   its desktop no-JavaScript render. `18-homepage.spec.js` adds `snapshot: homepage hero with access links` and `29-cookie-consent.spec.js` adds `snapshot: homepage hero on first visit with cookie banner`. The sign-up success panel has its own
-  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test in
+  `snapshot: homepage sign-up, "You’re on the waitlist" confirmation` test (the name predates the open launch) in
   `test/e2e/18-homepage.spec.js`. Baselines live in the flat
   `test/e2e/__screenshots__/` directory and are generated by the Linux CI
   visual-snapshot job.

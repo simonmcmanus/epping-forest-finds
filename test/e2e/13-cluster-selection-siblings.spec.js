@@ -202,8 +202,8 @@ test.describe("A place picked from an expanded group", () => {
       await page.locator("#inspectorBody .nearest-item").first().click();
       await expect.poll(() => page.evaluate(() => state.selectionCluster != null)).toBe(true);
       await waitForUiToSettle(page);
-      await page.evaluate(() => navigateInApp("/find/onest/"));
-      await page.waitForFunction(() => state.selected?.item?.name === "Onest");
+      await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
+      await page.waitForFunction(() => state.selected?.item?.name === "Hillside Tandoori");
       expect(await page.evaluate(() => state.selectionCluster)).toBeNull();
       await waitForUiToSettle(page);
       expect(await page.evaluate(() => [...Object.values(activeIconLookup()).flatMap((set) => [...set])].length)).toBe(0);

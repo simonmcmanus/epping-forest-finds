@@ -26,7 +26,7 @@ async function openSelectedHeadingUp(page) {
   // Browsing away from the reader, then opening a place: the camera pivots on the reader while it is selected.
   await page.evaluate(() => setNearbyAnchor(51.6735, 0.0, projectLonLat(0.0, 51.6735), null));
   await waitForFrames(page, 40);
-  await page.evaluate(() => navigateInApp("/find/onest/"));
+  await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
   await page.waitForFunction(() => state.selected?.type === "landmark");
   await waitForUiToSettle(page);
   await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !state.selectionTransition.viewportPending)).toBe(true);
@@ -156,7 +156,7 @@ test.describe("Leaving a selection eases the camera pivot (heading-up, tilted)",
       // A Nearby slide starts, a place is opened part-way through it, then the tap lands while it is still moving.
       setNearbyAnchor(51.6735, 0.0, projectLonLat(0.0, 51.6735), null);
       advance(96);
-      navigateInApp("/find/onest/");
+      navigateInApp("/find/hillside-tandoori/");
       if (state.selected?.type !== "landmark") throw new Error("place not selected synchronously");
       advance(64);
     });
