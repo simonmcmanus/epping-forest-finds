@@ -84,6 +84,30 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward")).toBeVisible();
   });
 
+  test("snapshot: a curated walk with a checkpoint reached", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "save-the-forest": ["save-the-forest#1"] })]);
+    await openCuratedWalk(page, "save-the-forest");
+    await expect(page.locator(".walk-checkpoints")).toBeVisible();
+    const row = page.locator('.walk-checkpoints [data-walk-checkpoint="1"]');
+    await expect(row).toHaveClass(/is-reached/);
+    await expect(row.getByRole("img", { name: "Coin earned" })).toBeVisible();
+    await page.locator(".walk-checkpoints").scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-curated-checkpoint-reached.png");
+  });
+
+  test("snapshot: a curated walk checkpoint panel", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openCuratedWalk(page, "save-the-forest");
+    await page.locator('.walk-checkpoints [data-walk-checkpoint="1"]').click();
+    await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
+    await expect(page.locator(".walk-checkpoint-panel .walk-checkpoint-reward")).toBeVisible();
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-curated-checkpoint-panel.png");
+  });
+
   test("snapshot: a curated walk page with its Checkpoints and coins", async ({ page }) => {
     await openCuratedWalk(page, "save-the-forest");
     await page.locator(".walk-checkpoints").scrollIntoViewIfNeeded();
