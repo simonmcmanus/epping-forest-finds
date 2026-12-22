@@ -248,16 +248,15 @@
   var more = find("[data-map-more]");
   var back = find("[data-map-back]");
   var live = find("[data-map-live]");
-  var placesLink = find('[data-cta="places"]');
-  var nearbyLink = find('[data-cta="nearby"]');
+  var appLink = find('[data-cta="app"]');
   var inventory = find(".map-inventory");
   var totalNode = find(".inventory-total > strong");
   var totalUnit = find(".inventory-total > span");
   // The icon beside the total is the forest's own mark; in a town it becomes that town's badge.
   var sign = find(".inventory-total > img");
   var townCounts = JSON.parse(countsBlock.textContent);
-  var intoApp = { text: nearbyLink.textContent, href: nearbyLink.getAttribute("href") };
-  var forest = { sign: sign.getAttribute("src"), places: placesLink.textContent,
+  var intoApp = { text: appLink.textContent, href: appLink.getAttribute("href") };
+  var forest = { sign: sign.getAttribute("src"), 
     label: label.textContent, unit: totalUnit.textContent };
   var quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
   var phone = window.matchMedia("(max-width: 759px)");
@@ -436,10 +435,9 @@
     showChips(data ? data.keys : forestKeys, instant, town ? info.slug : "");
     showCategories(town ? info.slug : "", data);
     // Links.
-    text(placesLink, town ? "Open " + name + " places in the app" : forest.places);
-    placesLink.setAttribute("href", town ? "/places/" + info.slug + "/" : "/places/");
-    text(nearbyLink, town ? "Nearby" : intoApp.text);
-    nearbyLink.setAttribute("href", town ? "/places/" + info.slug + "/nearby/" : intoApp.href);
+    // One call to action that follows the view: a town opens that town, anything else opens the whole forest.
+    text(appLink, town ? "Open " + name + " in the app" : intoApp.text);
+    appLink.setAttribute("href", town ? "/places/" + info.slug + "/" : intoApp.href);
     // Said once the visitor stops, so it never chatters while a map is dragged.
     clearTimeout(liveTimer);
     liveTimer = setTimeout(function () {

@@ -416,7 +416,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* "What's on the map" (town-map.js). One stage with the map, and one panel with the app's chrome: floating at its right on
    wide screens, a sheet under the map on phones. The panel keeps one fixed skeleton in every state, so nothing jumps
    when the counts or the town change. Without script it is just the panel (the whole forest) and a list of town links. */
-.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); --forest: color-mix(in srgb, var(--tree) 46%, transparent); position: relative; overflow: hidden; overflow: clip; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow); }
+.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); --forest: color-mix(in srgb, var(--tree) 46%, transparent); position: relative; overflow: hidden; overflow: clip; border-radius: var(--radius-panel); background: var(--stage); }
 .map-app [hidden] { display: none; }
 .map-app p { margin: 0; }
 /* The app's own type: its system sans for body text and figures, Roboto Slab for headings, and the same smoothing. */
@@ -438,10 +438,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-chip img { width: 28px; height: 28px; object-fit: contain; }
 .map-chip strong { min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .map-chip span { overflow: hidden; color: var(--muted); font-size: .75rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.map-app-links { display: grid; gap: 0; }
-.map-app-links .cta-btn { min-height: 48px; padding-top: 0; padding-bottom: 0; background: var(--btn-bg); color: var(--btn-ink); }
+.map-app-links { display: grid; gap: 0; min-height: 48px; }
+.map-app-links .cta-btn { display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 48px; text-overflow: ellipsis; white-space: nowrap; padding-top: 0; padding-bottom: 0; background: var(--btn-bg); color: var(--btn-ink); }
 .map-app-links .cta-btn:hover { background: var(--btn-hover); }
-.map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: .9rem; font-weight: 700; }
 .map-more, .map-panel-close { cursor: pointer; font: inherit; }
 .map-more { display: none; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .9rem; font-weight: 700; }
 .map-more::after { content: ""; width: var(--space-2); height: var(--space-2); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--motion-base) var(--ease-out); }
@@ -464,8 +463,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-layer { transform-origin: 0 0; will-change: transform; }
 .map-forest { fill: var(--forest); stroke: color-mix(in srgb, var(--tree) 45%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; fill-rule: evenodd; pointer-events: none; }
 .town-map-area { fill: color-mix(in srgb, var(--land) 55%, transparent); stroke: var(--gold-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
-.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 45%, var(--land)); }
-.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 80%, var(--land)); stroke-width: 2.5px; }
+.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 14%, transparent); }
+.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 16%, transparent); stroke: var(--gold); stroke-width: 2.5px; }
 .map-svg.is-filtered .town-map-area:not(.is-selected) { opacity: .5; }
 .map-pill { transform-origin: 0 0; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--motion-base) var(--ease-out); }
 .map-svg.is-filtered .map-pill:not(.is-selected) { opacity: 0; pointer-events: none; }
@@ -501,7 +500,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 
 /* Phones: the map is a fixed-height block the page scrolls past, with the summary as a sheet under it. */
 @media (max-width: 759px) {
-  .is-enhanced .map-panel { position: relative; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid var(--line-strong); background: var(--surface); }
+  .is-enhanced .map-panel { position: relative; gap: var(--space-3); padding: var(--space-4); background: var(--surface); }
   .is-enhanced .map-count { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-2) var(--space-3); }
   .is-enhanced .map-count-label { grid-column: 1 / -1; font-size: .7rem; }
   .is-enhanced .inventory-total strong { font-size: 1.7rem; }
@@ -521,7 +520,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 @media (min-width: 760px) {
   .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); background: var(--stage); }
   .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
-  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: min(23rem, 46%); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
+  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: min(23rem, 46%); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
   /* The fade is --space-5 tall; the padding below the last row clears it and the focus ring, so a focused last row is never in the faded band. */
   .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
   .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
@@ -593,6 +592,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 
 /* The map follows the homepage scheme through the same tokens. Only the bright gold fills are eased on the dark stage. */
 @media screen and (prefers-color-scheme: dark) {
-  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 24%, var(--land)); }
-  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 40%, var(--land)); }
+  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 12%, transparent); }
+  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 14%, transparent); }
 }

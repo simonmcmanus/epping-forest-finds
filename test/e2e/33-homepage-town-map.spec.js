@@ -189,8 +189,15 @@ test("the view starts on the whole forest: its sign, the forest's own figures ex
   await expect(pills(page)).toHaveCount(9);
   await expect(section(page).locator(".town-row, [data-town-filter]")).toHaveCount(0);
   await expect(list(page)).toBeHidden();
-  await expect(cta(page, "places")).toHaveAttribute("href", "/places/");
-  await expect(cta(page, "nearby")).toHaveAttribute("href", "/nearby");
+  await expect(cta(page, "app")).toHaveText("Open the full app");
+  await expect(cta(page, "app")).toHaveAttribute("href", "/nearby");
+  await expect(panel(page).locator('a[data-cta]')).toHaveCount(1);
+  // The map is not framed: no border on the stage or the panel.
+  const framed = await section(page).evaluate((el) => [".map-app", ".town-map", ".map-panel"].filter((sel) => {
+    const style = getComputedStyle(el.querySelector(sel));
+    return ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(style["border" + side + "Width"]) > 0);
+  }));
+  expect(framed).toEqual([]);
 });
 
 test("the breakdown shows every group and category with icons, linking to the app's pages, and the first group starts open on a wide screen", async ({ page }) => {
@@ -293,8 +300,15 @@ test("choosing a town on the map shows its badge and its exact figures, and Back
     expect(f.keys).toEqual(expected.keys);
     expect(f.groups).toEqual(expected.groups);
     expect(f.always).toBe(expected.always);
-    await expect(cta(page, "places")).toHaveText(`Open ${town.name} places in the app`);
-    await expect(cta(page, "places")).toHaveAttribute("href", `/places/${slug}/`);
+    await expect(cta(page, "app")).toHaveText(`Open ${town.name} in the app`);
+    await expect(cta(page, "app")).toHaveAttribute("href", `/places/${slug}/`);
+    await expect(panel(page).locator("a[data-cta]")).toHaveCount(1);
+    // The chosen town's highlight is see-through, so the forest behind it still shows.
+    const alpha = await areas(page).and(page.locator(".is-selected")).first().evaluate((el) => {
+      const m = getComputedStyle(el).fill.match(/[\d.]+/g).map(Number);
+      return m.length > 3 ? m[3] : 1;
+    });
+    expect(alpha).toBeLessThan(0.4);
     await expect(chips(page)).toHaveCount(6);
     await expect(back(page)).toBeVisible();
     // Back to the forest, three ways.
@@ -604,7 +618,7 @@ test("without JavaScript the section is the whole-forest summary, its categories
     await expect(label(page)).toHaveText("Across the forest");
     await expect(section(page).locator('[data-inventory-group="food"] summary')).toBeVisible();
     await expect(chips(page)).toHaveCount(0);
-    await expect(cta(page, "places")).toBeVisible();
+    await expect(cta(page, "app")).toBeVisible();
     for (const link of await list(page).getByRole("link").all()) {
       expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
@@ -669,7 +683,7 @@ for (const [name, url] of [["town outlines", "**/data/towns.json"], ["place grid
     await expect(total(page)).toHaveText(count(buildInventory().total));
     await expect(list(page)).toBeVisible();
     await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
-    await expect(cta(page, "places")).toBeVisible();
+    await expect(cta(page, "app")).toBeVisible();
     await expect(chips(page)).toHaveCount(6);
   });
 }

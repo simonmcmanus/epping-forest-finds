@@ -505,10 +505,11 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   Links look like links without clutter: a quiet underline under each name that darkens with the token colour on hover,
   and a focus ring; group rows and chips stay 44px targets, sub-category rows 32px. The chip row is a list of links, so on a
   phone it scrolls sideways with no tabindex of its own: the keyboard reaches each chip through its link.
-  The links under the panel are "Open all places in the app" (`/places/`) and "Open the full app"
-  (`/nearby`); in a town "Open <Town> places in the app" and Nearby. Walks and Community are not linked.
+  Under the panel is one call to action that follows the view: "Open the full app" (`/nearby`) for the whole forest or
+  part of it, "Open <Town> in the app" (`/places/<town>/`) when a town is shown; one line, so the label never shifts the
+  layout. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
-  it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> places in the app"
+  it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> in the app"
   button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
 - **Controls.** One "Show the whole forest" button (44px, named; disabled at the whole forest, which cannot be lost);
