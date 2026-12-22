@@ -54,7 +54,7 @@ All community UI uses the inspector's existing vocabulary (white cards, 1px hair
 - The score read back from storage is always coerced to numbers; a malformed response can never print "undefined".
 
 ## Walks and quests
-Walks and quests are one concept: every walk (`data/walks.json`) is a quest that earns coins per stop and a completion bonus, and a badge. This stage lists walks and keeps device-only progress (spec-data-rendering.md "Town sheet and Walks"); coins, badges and the beta gate are unchanged and a walk's tree checkpoints (curated or trail, `data/walk-checkpoints.json`) pay one coin each and show as its coin chip. Public town pages never show coins.
+Walks and quests are one concept: every walk (`data/walks.json`) is a quest that earns coins per stop and a completion bonus, and a badge. This stage lists walks and keeps device-only progress (spec-data-rendering.md "Town sheet and Walks"); coins, badges and the beta gate are unchanged and a walk's tree checkpoints (curated or trail, `data/walk-checkpoints.json`) pay one coin each and show as its coin chip; on a curated walk they are stops of its one numbered list, interleaved with the real stops in order along the route (`walkJourneyItems`), and are spread so no stretch of about 15 minutes lacks one where a tagged tree allows. Public town pages never show coins.
 
 ## Feature gate
 Community is shown only to beta members (see Beta access). Everyone else gets Feedback: `/community` is replaced by `/feedback` in the same history entry and the Feedback form opens, so Back and closing never land on `/community`.
