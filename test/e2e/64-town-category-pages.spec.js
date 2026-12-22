@@ -33,19 +33,6 @@ function insideBorder([lon, lat], border) {
   }
   return inside;
 }
-async function emptyHighBeachShops(page) {
-  const town = require("../../data/towns.json").towns.find((t) => t.slug === "high-beach");
-  await page.route("**/places/high-beach/shops/", async (route) => {
-    await route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) });
-  });
-  await page.route("**/data/local-landmarks-food.geojson*", async (route) => {
-    const response = await route.fetch();
-    const data = await response.json();
-    data.features = data.features.filter((feature) => !insideBorder(feature.geometry.coordinates, town.border));
-    await route.fulfill({ response, json: data });
-  });
-}
-
 async function setup(page, { located = false, at = LOUGHTON_CENTRE } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
