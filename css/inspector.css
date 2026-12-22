@@ -1214,7 +1214,6 @@ button.settings-toggle.has-update::after {
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: 14px; gap: 12px; }
 .settings-form #settingsAccountBody { display: grid; gap: var(--list-gap); }
-.settings-form .tester-id { overflow-wrap: anywhere; }
 .settings-form .settings-signin-hint { margin: 0; }
 .settings-form .settings-inline-link { font: inherit; font-weight: 700; color: var(--nav); text-decoration: underline; }
 .settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }

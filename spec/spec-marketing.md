@@ -1252,7 +1252,8 @@ afterwards. Required edits:
   explicitly that **mailing-list addresses are not linked to the anonymous
   tracking identifier**. This is true by construction: access is a single
   shared secret, so the gate carries no per-person identity there would be
-  anything to link.
+  anything to link. Usage events from a signed-in beta member also carry a beta
+  marker with no account details, which `terms.html` §1 says.
 
 ### 9.5 Abuse
 
