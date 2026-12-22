@@ -485,7 +485,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 - **Category links.** On the forest and in part of it they are the forest-wide `/nearby/<slug>/` pages. In a town a
   category or group links to that town's own page (`/places/<town>/<category>/`) where the build writes one
   (`scripts/lib/town-categories.js`), is plain text where it does not, and is hidden when the town has none of it.
-  The links under the panel are "Open all places in the app" (`/places/`) and "Already invited? Open the full app"
+  The links under the panel are "Open all places in the app" (`/places/`) and "Open the full app"
   (`/nearby`); in a town "Open <Town> places in the app" and Nearby. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
   it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> places in the app"

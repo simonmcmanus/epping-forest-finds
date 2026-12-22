@@ -394,7 +394,7 @@ test("nothing is announced until the visitor changes the view, then one polite s
   await expect(page.locator("[data-map-live]")).toHaveText("");
   await expect(page.locator("[data-map-live]")).toHaveAttribute("aria-live", "polite");
   await pill(page, "loughton").click();
-  await expect(page.locator("[data-map-live]")).toHaveText(/^Loughton selected\. 12,957 places\.$/);
+  await expect(page.locator("[data-map-live]")).toHaveText(/^Loughton selected\. 12,956 places\.$/);
   await zoomOut(page).click().catch(() => {});
   await reset(page).click();
   await expect(page.locator("[data-map-live]")).toHaveText(/^Showing the whole forest, [\d,]+ places\.$/);
@@ -403,13 +403,13 @@ test("nothing is announced until the visitor changes the view, then one polite s
 test("the figures settle at the view's own counts, tweened briefly and instantly under reduced motion", async ({ page }) => {
   await openMap(page, { calm: false });
   await pill(page, "loughton").click();
-  await expect(total(page)).toHaveText("12,957");
+  await expect(total(page)).toHaveText("12,956");
   await reset(page).click();
   await expect(total(page)).toHaveText(count(buildInventory().total));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await pill(page, "loughton").click();
   // Reduced motion: no tween, the view is the town on the next frame.
-  await expect(total(page)).toHaveText("12,957", { timeout: 1000 });
+  await expect(total(page)).toHaveText("12,956", { timeout: 1000 });
 });
 
 test("without JavaScript the section is the whole-forest summary, its categories and the town links, with no buttons or empty map box", async ({ browser, baseURL }) => {

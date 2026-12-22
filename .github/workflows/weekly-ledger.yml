@@ -755,13 +755,14 @@ jobs:
                   so data/events.json, the map's events, is regenerated
                   from the located, upcoming entries. Only then continue
                   to the commit step below.
-               c. git add the changed data file(s), index.html,
-                  spec/spec-marketing.md and assets/home/place-grid.json
-                  if sync-homepage-counts.js touched them, data/business-slugs.json (regenerate-business-slugs.js
+               c. git add the changed data file(s), index.html and
+                  spec/spec-marketing.md if sync-homepage-counts.js touched
+                  them, data/business-slugs.json (regenerate-business-slugs.js
                   above -- commit it every run, even when its own diff is
                   empty, the same as the other generated-but-committed files
                   here), data/boot-places.json (generate-boot-places.js above,
-                  likewise every run), data/business-watch.json and data/verification.json
+                  likewise every run), assets/home/place-grid.json (if
+                  sync-homepage-counts.js touched it), data/business-watch.json and data/verification.json
                   (always -- they are this run's memory, and leaving them out
                   is what makes next week start from nothing),
                   data/road-closures.json, data/forest-notices.json and
