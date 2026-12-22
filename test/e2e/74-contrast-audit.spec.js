@@ -532,6 +532,34 @@ test.describe("Map canvas palette contrast", () => {
   }
 });
 
+// The two tree cue rings a map pin can wear (gold: worth checking; green: community-confirmed) carry meaning, so each
+// is held to 3:1 against the ground. The colour is the one the pin painter really strokes with.
+test.describe("Map tree cue ring contrast", () => {
+  for (const theme of THEMES) {
+    test(`${theme}: the high-value and confirmed tree rings on the map read at 3:1 against the ground`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page);
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      const { rings, grounds } = await page.evaluate(() => {
+        const ringColour = (cue) => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          const stroke = ctx.stroke.bind(ctx);
+          const used = [];
+          ctx.stroke = () => { used.push(String(ctx.strokeStyle)); stroke(); };
+          drawMapPinShape(ctx, 50, 90, 60, cue);
+          return used[0]; // the cue ring is stroked first, before the pin's own outline
+        };
+        return { rings: { "high-value gold ring": ringColour(true), "confirmed green rim": ringColour("confirmed") }, grounds: [MP.baseFrom, MP.baseTo] };
+      });
+      for (const [name, colour] of Object.entries(rings)) {
+        for (const ground of grounds) {
+          expect.soft(contrastOver(colour, ground), `${name} ${colour} on ${ground}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+  }
+});
+
 // What a label or a path is really drawn on: the ground gradient, then a fill (woodland, water, the selected layer or its buffer), then
 // the label's halo or the path's casing. Each label colour must hold 4.5:1 over its halo and each path colour 3:1 over its casing,
 // on every fill and both ground stops, so softening a halo, a casing or a fill cannot pass CI unnoticed.

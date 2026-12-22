@@ -20,7 +20,9 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(45, 120, 112, 0.5)", width: 1 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(52, 104, 70, 0.55)", width: 1 },
   forestOverviewFill: "rgba(79, 139, 98, 0.42)",
-  confirmedRim: "rgba(46, 125, 56, 0.55)",
+  confirmedRim: "rgba(46, 125, 56, 0.8)",
+  // The gold token is under 3:1 on this ground even when solid, so light rings in the darker --current-ink gold.
+  highValueRim: "rgba(128, 97, 0, 0.8)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
   pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
@@ -63,7 +65,8 @@ const MAP_PALETTE_DARK = Object.freeze({
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 175, 182, 0.5)", width: 1 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(110, 180, 145, 0.5)", width: 1 },
   forestOverviewFill: "rgba(80, 150, 120, 0.36)",
-  confirmedRim: "rgba(96, 184, 129, 0.5)",
+  confirmedRim: "rgba(96, 184, 129, 0.65)",
+  highValueRim: null, // the shared reward gold already reads at 3:1 here
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
   pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
@@ -282,7 +285,7 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
 // gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
 // Static, and well below the first-location highlight's pulsing disc, which still paints over it.
 // The two golds come from the shared tokens in css/inspector.css (read once, with these as the fallback), so the
-// map cue and the Nearby row's ring cannot drift apart.
+// map cue and the Nearby row's ring stay in one family (light map rings are darker: highValueRimStyle).
 let _highValueGold = null;
 function highValueGold() {
   if (_highValueGold) return _highValueGold;
@@ -293,6 +296,8 @@ function highValueGold() {
   _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
+// The gold ring as the map strokes it: the palette's own where the shared gold is too faint on that ground.
+function highValueRimStyle() { return MP.highValueRim || highValueGold().ringStyle; }
 // The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
 // gold rim but no halo. Its colour is a palette key (MP.confirmedRim) so it stays visibly green, not teal or grey, over
 // the cool-mist light ground and the slate dark ground alike.
@@ -336,7 +341,7 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   }
   // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
   const join = ctx.lineJoin;
-  ctx.strokeStyle = highValueGold().ringStyle;
+  ctx.strokeStyle = highValueRimStyle();
   ctx.lineWidth = Math.max(1.75, size * 0.07);
   ctx.lineJoin = "round";
   ctx.stroke();
@@ -1243,7 +1248,7 @@ function drawMovedReports(ctx, toScreen) {
       ctx.beginPath();
       ctx.arc(b.x, b.y, 17 * dpr, 0, Math.PI * 2);
       ctx.lineWidth = 2.5 * dpr;
-      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.strokeStyle = highValueRimStyle();
       ctx.stroke();
     }
     drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
