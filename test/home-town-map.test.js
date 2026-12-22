@@ -33,6 +33,14 @@ test("every town is drawn inside the frame with its name anchor inside the frame
   assert.ok(town("epping").at[0] > town("leytonstone").at[0]);
 });
 
+test("the forest's land is projected with the towns, so it lines up under them", () => {
+  const rings = require(path.join(__dirname, "..", "data", "forest-outline.json")).polygons;
+  const withForest = map.layoutTowns(TOWNS, rings);
+  assert.ok(withForest.forest.length > 10);
+  assert.deepEqual(withForest.towns.map((t) => t.points), laid.towns.map((t) => t.points));
+  assert.deepEqual(laid.forest, []);
+});
+
 test("the visible rectangle of a view converts back to the latitude and longitude it shows", () => {
   const view = map.fitBox(laid.box, REGION, 1);
   const bounds = map.boundsOf(laid, map.visibleRect(view, REGION));

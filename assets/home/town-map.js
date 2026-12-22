@@ -32,7 +32,9 @@
   /* ---------- pure geometry ---------- */
 
   // Equirectangular, with longitude shrunk by the cosine of the mean latitude, fitted to all the bounds.
-  function layoutTowns(towns) {
+  // `forest` (optional) is the flat [lon, lat, ...] rings of data/forest-outline.json; the ones that touch the towns' box
+  // are projected the same way and kept as `map.forest`.
+  function layoutTowns(towns, forest) {
     var west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
     towns.forEach(function (town) {
       west = Math.min(west, town.bounds[0]);
@@ -64,9 +66,19 @@
         left: !!LEFT[town.slug]
       };
     });
+    var land = [];
+    (forest || []).forEach(function (ring) {
+      var pts = [], inside = false;
+      for (var i = 0; i + 1 < ring.length; i += 2) {
+        pts.push(project(ring[i], ring[i + 1]));
+        if (ring[i] >= west && ring[i] <= east && ring[i + 1] >= south && ring[i + 1] <= north) inside = true;
+      }
+      if (inside && pts.length > 2) land.push(pts);
+    });
     return {
       width: WIDTH,
       height: height,
+      forest: land,
       box: [MARGIN, MARGIN, WIDTH - MARGIN, height - MARGIN],
       proj: { west: west, north: north, shrink: shrink, scale: scale },
       towns: laid
@@ -509,7 +521,7 @@
     map.towns.forEach(function (town) {
       var item = items[town.slug];
       var x = next.tx + next.k * town.at[0], y = next.ty + next.k * town.at[1];
-      item.pill.style.transform = "translate(" + x.toFixed(1) + "px, " + y.toFixed(1) + "px)";
+      item.pill.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(y) + "px)";
       var off = x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20;
       if (off !== item.off) { item.off = off; item.pill.style.visibility = off ? "hidden" : ""; refreshTab(item); }
     });
@@ -637,12 +649,19 @@
   var dragging = false, swallow = false;
 
   function draw() {
-    map = layoutTowns(towns);
+    map = layoutTowns(towns, forestRings);
     host.querySelectorAll("[data-map-loading]").forEach(function (node) { node.remove(); });
     host.removeAttribute("aria-busy");
     svgRoot = svg("svg", { "class": "map-svg", focusable: "false" });
     layer = svg("g", { "class": "map-layer" });
     var pills = svg("g", { "class": "map-pills" });
+    // The forest's land sits under the towns, in the same layer so it pans and zooms with them. Purely decorative.
+    if (map.forest.length) {
+      var land = svg("path", { "class": "map-forest", "aria-hidden": "true", d: map.forest.map(function (ring) {
+        return "M" + ring.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
+      }).join("") });
+      layer.appendChild(land);
+    }
     tipBox = svg("g", { "class": "map-tip", "aria-hidden": "true" });
     tipBox.appendChild(svg("rect", { "class": "map-tip-bg", height: 28, rx: 9 }));
     tipText = svg("text", { "class": "map-tip-text", x: 10, y: 14 });
@@ -916,7 +935,7 @@
 
   /* ----- start-up ----- */
 
-  var towns = null;
+  var towns = null, forestRings = null;
 
   // On a phone the chip row scrolls sideways, so the keyboard needs to be able to reach it.
   function syncChipRow() {
@@ -979,10 +998,13 @@
         return response.json();
       });
     }
-    Promise.all([json("/data/towns.json"), json("assets/home/place-grid.json")])
+    // The forest's land is only a backdrop: if it cannot be had, the towns still draw without it.
+    var land = json("/data/forest-outline.json").then(function (data) { return data.polygons; }, function () { return null; });
+    Promise.all([json("/data/towns.json"), json("assets/home/place-grid.json"), land])
       .then(function (data) {
         towns = data[0].towns;
         grid = data[1];
+        forestRings = data[2];
         draw();
       })
       .catch(mapUnavailable)

@@ -510,6 +510,14 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   whole-forest figures and the plain list of town links (`Places in <Town>`) comes back. Without JavaScript the
   section is the whole-forest summary, its categories and that list. Its space is reserved with a tinted placeholder
   while it loads.
+  The Epping Forest woodland itself is drawn behind the towns: `data/forest-outline.json` (the simplified land
+  rings the app's forest overview also uses) is fetched lazily with the same request group and timeout, projected
+  like the towns into the same zoom/pan layer as one decorative path (`path.map-forest`, `aria-hidden`,
+  `pointer-events: none`, a `--tree` tint) under the translucent town fills, so the green shows through them and
+  the town outlines and name pills stay unchanged. If only that file fails the towns still draw without it.
+  Figures in the panel (totals, groups, rows) use the page's Public Sans with `tabular-nums`, not a monospace
+  fallback; the panel's scrolling breakdown fades out at its foot so a row is never sliced bare; pill positions are
+  whole pixels so their text stays crisp.
 
 - **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose

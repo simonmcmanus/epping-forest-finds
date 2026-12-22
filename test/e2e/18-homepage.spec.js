@@ -677,8 +677,8 @@ test.describe("the marketing homepage", () => {
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }
     await expect.poll(() => page.locator("img:visible").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
-    // The town map near the foot of the page reads the town outlines, the one data file the homepage uses.
-    expect(requests.filter(path => /^\/(js|css|data)\//.test(path) && path !== "/data/towns.json")).toEqual([]);
+    // The town map near the foot of the page reads the town outlines and the forest's land outline, the only data files the homepage uses.
+    expect(requests.filter(path => /^\/(js|css|data)\//.test(path) && path !== "/data/towns.json" && path !== "/data/forest-outline.json")).toEqual([]);
   });
 
   test("points search engines at itself and links onward to the app and the ledger", async ({ page }) => {

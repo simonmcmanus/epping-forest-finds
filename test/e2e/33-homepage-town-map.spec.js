@@ -165,7 +165,7 @@ test("the map is not downloaded until the visitor nears it", async ({ page }) =>
   expect(data).toEqual([]);
   await nearMap(page);
   await expect(areas(page)).toHaveCount(TOWNS.length);
-  expect(data.sort()).toEqual(["/assets/home/place-grid.json", "/data/towns.json"]);
+  expect(data.sort()).toEqual(["/assets/home/place-grid.json", "/data/forest-outline.json", "/data/towns.json"]);
 });
 
 test("the view starts on the whole forest: its sign, the forest's own figures exactly, six highlights, and no list of towns", async ({ page }) => {
@@ -476,6 +476,31 @@ test("without JavaScript the section is the whole-forest summary, its categories
   } finally {
     await context.close();
   }
+});
+
+test("the forest's woodland is drawn behind the towns, decorative and out of the way of taps", async ({ page }) => {
+  await openMap(page);
+  const forest = page.locator("[data-town-map] svg path.map-forest");
+  await expect(forest).toHaveCount(1);
+  await expect(forest).toHaveAttribute("aria-hidden", "true");
+  const box = await forest.boundingBox();
+  expect(box.width * box.height).toBeGreaterThan(10_000);
+  // It sits under the towns in the same zoom layer, and a tap on a town still reaches the town.
+  const order = await page.locator("[data-town-map] .map-layer > *").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("class")));
+  expect(order[0]).toBe("map-forest");
+  expect(await forest.evaluate((n) => getComputedStyle(n).pointerEvents)).toBe("none");
+  const layerBefore = await page.locator(".map-layer").evaluate((n) => n.style.transform);
+  await zoomIn(page).click();
+  await expect.poll(() => page.locator(".map-layer").evaluate((n) => n.style.transform)).not.toBe(layerBefore);
+  await expect(areas(page)).toHaveCount(TOWNS.length);
+});
+
+test("when the forest outline cannot be loaded the towns still draw, just without the woodland", async ({ page }) => {
+  await page.route("**/data/forest-outline.json", (route) => route.abort());
+  await openMap(page);
+  await expect(areas(page)).toHaveCount(TOWNS.length);
+  await expect(pills(page)).toHaveCount(TOWNS.length);
+  await expect(page.locator("[data-town-map] svg path.map-forest")).toHaveCount(0);
 });
 
 for (const [name, url] of [["town outlines", "**/data/towns.json"], ["place grid", "**/assets/home/place-grid.json"]]) {
