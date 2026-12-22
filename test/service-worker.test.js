@@ -420,6 +420,28 @@ test.describe("serving requests", () => {
     assert.deepEqual(JSON.parse(JSON.stringify(sw.waitingMessages)), [{ type: "SKIP_WAITING" }], "the waiting release is told to take over");
   });
 
+  test("a waiting update is not applied when the network answers only after the cached shell was shown", async () => {
+    const sw = loadServiceWorker({
+      waiting: true,
+      fastTimers: true,
+      network: () => new Promise((resolve) => setTimeout(() => resolve(new Response('<script src="js/app-cache-version.js?v=v999999"></script>', { headers: { "content-type": "text/html" } })), 200)),
+    });
+    const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    await appCache.put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.equal(await body(response), "old cached shell");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(sw.waitingMessages, [], "the page on screen is the old release, so its worker stays");
+  });
+
+  test("a waiting update is not applied for a page that is not the app (a captive portal's 200)", async () => {
+    const sw = loadServiceWorker({ waiting: true, network: () => new Response("<html>sign in to wifi</html>", { headers: { "content-type": "text/html" } }) });
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.match(await body(response), /sign in to wifi/);
+    await sw.settle();
+    assert.deepEqual(sw.waitingMessages, []);
+  });
+
   test("a navigation does not apply a waiting update when the network gives no app page", async () => {
     const sw = loadServiceWorker({ waiting: true, network: () => { throw new TypeError("offline"); } });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));

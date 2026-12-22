@@ -736,7 +736,6 @@ function applyWaitingUpdate(response) {
 
 function generatedPageResponse(request, cachedShell) {
   const network = fetch(request);
-  network.then(applyWaitingUpdate, () => {});
   // Whichever way the raced fetch ends after the timeout, it must not surface as unhandled.
   network.catch(() => {});
   // The page the visitor opened before, then the generic shell.
@@ -759,6 +758,9 @@ function generatedPageResponse(request, cachedShell) {
         clearTimeout(timer);
         // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
         const shell = response.status >= 500 ? await fallback() : undefined;
+        // Only the page the visitor actually got is a reason to switch releases: a slow answer that arrives
+        // after the cached shell was shown must leave that (older) page on the worker that matches it.
+        if (!shell && !settled) applyWaitingUpdate(response);
         settle(shell || response);
       },
       async () => {
