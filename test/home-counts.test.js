@@ -70,6 +70,43 @@ test("the grouped homepage inventory matches the app's map inventory", () => {
   assert.match(html, new RegExp(`data-inventory-always[\\s\\S]*?<strong>${formatCount(inventory.alwaysShown.count)}</strong>`));
 });
 
+test("the counts the homepage shows for a chosen town match the data", () => {
+  const block = /<script type="application\/json" id="townCounts">([\s\S]*?)<\/script>/.exec(readHomepage());
+  assert.ok(block, "the homepage carries per-town counts");
+  const shown = JSON.parse(block[1]);
+  const { towns } = require("../data/towns.json");
+  const { buildTownInventories } = require("../scripts/report/map-inventory.js");
+  assert.deepStrictEqual(shown, buildTownInventories(ROOT), "run node scripts/sync-homepage-counts.js");
+  assert.deepStrictEqual(Object.keys(shown), towns.map((town) => town.slug));
+  for (const town of towns) {
+    assert.strictEqual(shown[town.slug].keys.trees, town.treeCount);
+    const groups = Object.values(shown[town.slug].groups).reduce((sum, n) => sum + n, 0);
+    assert.strictEqual(shown[town.slug].total, groups + shown[town.slug].always);
+  }
+});
+
+test("a town's peek text and category links match the data and the pages the site builds", () => {
+  const shown = JSON.parse(/id="townCounts">([\s\S]*?)<\/script>/.exec(readHomepage())[1]);
+  const { towns } = require("../data/towns.json");
+  const { TOWN_CATEGORY_DEFS, townCategoryPathFor } = require("../js/towns.js");
+  const nameOf = (slug) => towns.find((town) => town.slug === slug).name;
+  for (const town of towns) {
+    const counts = shown[town.slug];
+    assert.strictEqual(counts.tagline, town.tagline);
+    assert.deepStrictEqual(counts.neighbours, town.neighbours.map(nameOf));
+    const built = TOWN_CATEGORY_DEFS.filter((def) => (def.kind === "group" ? counts.groups : counts.keys)[def.key] > 0);
+    assert.deepStrictEqual(counts.pages, Object.fromEntries(built.map((def) => [def.key, townCategoryPathFor(town.slug, def)])), town.slug);
+  }
+});
+
+test("the count sync corrects a town's drifted counts", () => {
+  const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
+  const counts = readCounts(ROOT);
+  const stale = readHomepage().replace(/(id="townCounts">\{"loughton":\{"total":)\d+/, "$11");
+  assert.notStrictEqual(stale, readHomepage(), "the fixture should actually be stale");
+  assert.strictEqual(updateHomepage(stale, counts), readHomepage());
+});
+
 /**
  * The test above says when the page is wrong. It took a person reading the
  * failure and editing the copy to make it right again -- which the weekly

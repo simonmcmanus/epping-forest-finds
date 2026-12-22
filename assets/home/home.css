@@ -33,6 +33,9 @@
   --display-font: "Fraunces", Georgia, "Times New Roman", serif;
   --heading-font: "Roboto Slab", "Roboto Slab Fallback", Georgia, "Times New Roman", serif;
   --shadow: 0 1px 2px rgba(24, 28, 17, .06), 0 16px 36px -20px rgba(24, 28, 17, .35);
+  /* The app's spacing and motion scale (css/base.css), copied: this page imports no app CSS. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --motion-base: 200ms; --motion-slow: 280ms; --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-family: "Public Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -114,7 +117,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-group dl { display: grid; gap: 5px; margin: 0; color: var(--muted); }
 .inventory-group dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; align-items: center; }
 .inventory-group dt, .inventory-group dd { margin: 0; }
-.inventory-group h3 > a:hover, .inventory-group dt a:hover { color: var(--tree-deep); text-decoration: underline; text-underline-offset: 3px; }
+.inventory-group h3 > a[href]:hover, .inventory-group dt a[href]:hover { color: var(--tree-deep); text-decoration: underline; text-underline-offset: 3px; }
 .inventory-always { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 20px; border-top: 1px solid var(--table-line); }
 .inventory-always div { display: flex; gap: 10px; align-items: flex-start; }
 .inventory-always span { display: flex; flex-direction: column; }
@@ -415,9 +418,52 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }
 
-.town-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.town-links li { margin: 0; }
-.town-links a { display: inline-block; padding: 10px 0; min-height: 24px; }
+/* "What's on the map" as one view (town-map.js), dressed like the top of the app: its panel header, then the town
+   filter pills, the map beside the sneak peek, and the category inventory. The map's shape is reserved before the outlines
+   arrive, so nothing jumps. */
+.map-app { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+.map-app [hidden] { display: none; }
+.map-app-head { display: flex; gap: calc(var(--space-3) / 2); align-items: center; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-bottom: 1px solid var(--line); background: var(--paper); }
+.map-app-head img { flex: none; width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 0 1px var(--ink)); }
+.map-app-head p { margin: 0; }
+.map-app-title { font-family: var(--heading-font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
+.map-app-head .map-app-sub { margin-top: var(--space-1); color: var(--muted); font-size: .88rem; line-height: 1.25; }
+.town-filter { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.town-filter button, .map-app-pill { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; font-size: .9rem; font-weight: 700; text-decoration: none; transition: background-color var(--motion-base) var(--ease-out); }
+.town-filter button:hover, .map-app-pill:hover { background: var(--surface-alt); }
+.town-filter button[aria-pressed="true"] { border-color: var(--tree); background: var(--surface-alt); box-shadow: inset 0 0 0 1px var(--tree); }
+/* Forced colours drop the fill and inner ring, so the pressed town takes a thicker border. */
+@media (forced-colors: active) { .town-filter button[aria-pressed="true"] { border-width: 3px; } }
+.map-app-view { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
+.map-app-panel { display: flex; flex-direction: column; gap: var(--space-4); }
+.map-app-panel p { margin: 0; }
+.town-taste p + p { margin-top: var(--space-1); color: var(--muted); }
+.town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0; list-style: none; }
+.town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
+.map-app-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.map-app-links .cta-btn { flex-basis: 100%; background: var(--tree); color: var(--surface); }
+.map-app-links .cta-btn:hover { background: var(--tree-deep); }
+.map-app .map-inventory { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+.town-map { flex: none; align-self: center; width: 100%; max-width: 18rem; aspect-ratio: 2 / 3; }
+.town-map:empty { border-radius: 14px; background: var(--surface-alt); }
+.town-map.is-unavailable { aspect-ratio: auto; color: var(--muted); text-align: center; }
+.town-map svg { display: block; width: 100%; height: 100%; }
+.town-map a { cursor: pointer; }
+.town-map-layer { transform-origin: 0 0; transition: transform var(--motion-slow) var(--ease-out); }
+.town-map-area { fill: var(--surface-alt); stroke: var(--tree); stroke-width: calc(4px / var(--zoom, 1)); stroke-linejoin: round; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
+.town-map-area.is-hover, .town-map a.is-selected .town-map-area { fill: var(--gold); }
+.town-map text { fill: var(--ink); stroke: var(--paper); stroke-width: calc(10px / var(--zoom, 1)); stroke-linejoin: round; paint-order: stroke; font-size: calc(var(--label-size, 40px) / var(--zoom, 1)); font-weight: 700; text-anchor: middle; dominant-baseline: middle; transition: font-size var(--motion-slow) var(--ease-out), stroke-width var(--motion-slow) var(--ease-out); }
+/* On gold the name is the panel green, which is dark in any palette. */
+.town-map text.is-hover, .town-map a.is-selected text { fill: var(--panel, var(--ink)); stroke: var(--gold); }
+/* One town chosen: the others stay as quiet context, and only its name is written. */
+.town-map svg.is-filtered a:not(.is-selected) .town-map-area { opacity: .45; }
+.town-map svg.is-filtered a:not(.is-selected) text { visibility: hidden; }
+@media (min-width: 760px) {
+  .map-app-view { flex-direction: row; align-items: center; gap: var(--space-5); }
+  .map-app-view .town-map { width: 18rem; }
+  .map-app-panel { flex: 1 1 0; min-width: 0; }
+  .map-app-links .cta-btn { flex-basis: auto; }
+}
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
    stay light. Screen only, so printing stays on white paper. */

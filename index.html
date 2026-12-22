@@ -142,7 +142,48 @@
 
     <section class="counts">
       <h2>What’s on the map</h2>
-      <p class="counts-intro">Explore the categories to see the places and features included.</p>
+      <p class="counts-intro">Choose a town, or explore the categories.</p>
+      <div class="map-app" data-map-app>
+        <div class="map-app-head">
+          <img src="assets/home/epping-forest-sign.png" width="84" height="84" alt="">
+          <div aria-live="polite" aria-atomic="true">
+            <p class="map-app-title" data-map-title>Epping Forest Finds</p>
+            <p class="map-app-sub" data-map-sub>The whole forest and its nine towns</p>
+          </div>
+        </div>
+        <div class="town-filter" role="group" aria-label="Filter the map by town" data-town-filter hidden>
+            <button type="button" data-town="" aria-pressed="true">Whole forest</button>
+            <button type="button" data-town="loughton" aria-pressed="false">Loughton</button>
+            <button type="button" data-town="epping" aria-pressed="false">Epping</button>
+            <button type="button" data-town="buckhurst-hill" aria-pressed="false">Buckhurst Hill</button>
+            <button type="button" data-town="theydon-bois" aria-pressed="false">Theydon Bois</button>
+            <button type="button" data-town="chingford" aria-pressed="false">Chingford</button>
+            <button type="button" data-town="woodford" aria-pressed="false">Woodford</button>
+            <button type="button" data-town="wanstead" aria-pressed="false">Wanstead</button>
+            <button type="button" data-town="leytonstone" aria-pressed="false">Leytonstone</button>
+            <button type="button" data-town="high-beach" aria-pressed="false">High Beach</button>
+        </div>
+        <div class="map-app-view">
+          <div class="town-map" data-town-map aria-hidden="true" hidden></div>
+          <div class="map-app-panel">
+            <div class="town-taste" data-town-taste hidden></div>
+            <ul class="town-browse" aria-label="Browse places" data-town-list>
+              <li><a href="/places/loughton/">Places in Loughton</a></li>
+              <li><a href="/places/epping/">Places in Epping</a></li>
+              <li><a href="/places/buckhurst-hill/">Places in Buckhurst Hill</a></li>
+              <li><a href="/places/theydon-bois/">Places in Theydon Bois</a></li>
+              <li><a href="/places/chingford/">Places in Chingford</a></li>
+              <li><a href="/places/woodford/">Places in Woodford</a></li>
+              <li><a href="/places/wanstead/">Places in Wanstead</a></li>
+              <li><a href="/places/leytonstone/">Places in Leytonstone</a></li>
+              <li><a href="/places/high-beach/">Places in High Beach</a></li>
+            </ul>
+            <p class="map-app-links">
+              <a class="cta-btn" data-cta="places" href="/places/">Open all places in the app</a>
+              <a class="map-app-pill" data-cta="nearby" href="/nearby">Already invited? Open the full app</a>
+            </p>
+          </div>
+        </div>
       <div class="map-inventory">
         <div class="inventory-total"><img src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,801</strong><span>places and features</span></div>
         <div class="inventory-groups">
@@ -176,6 +217,8 @@
           <strong>3,169</strong>
         </div>
       </div>
+      </div>
+      <script type="application/json" id="townCounts">{"loughton":{"total":12957,"groups":{"nature":12515,"food":101,"transport":184,"history":80,"locations":11,"stories":8},"keys":{"trees":12506,"ponds_streams":9,"pubs":10,"restaurants":45,"cafes":22,"shops":24,"bus":117,"underground":2,"national_rail":0,"parking":65,"historic":17,"plaques":56,"monuments":4,"ww2":3,"churches":8,"education":1,"medicine":0,"campsites":2,"legends":6,"literature":0,"film_tv":2,"art":0},"always":58,"tagline":"Where the Forest fight was won","neighbours":["Buckhurst Hill","Theydon Bois","High Beach"],"pages":{"pubs":"/places/loughton/pubs/","cafes":"/places/loughton/cafes/","restaurants":"/places/loughton/restaurants/","shops":"/places/loughton/shops/","history":"/places/loughton/history/"}},"epping":{"total":264,"groups":{"nature":4,"food":79,"transport":90,"history":23,"locations":6,"stories":1},"keys":{"trees":3,"ponds_streams":1,"pubs":9,"restaurants":34,"cafes":11,"shops":25,"bus":36,"underground":1,"national_rail":0,"parking":53,"historic":8,"plaques":12,"monuments":2,"ww2":1,"churches":5,"education":1,"medicine":0,"campsites":0,"legends":1,"literature":0,"film_tv":0,"art":0},"always":61,"tagline":"Historic Monday market town","neighbours":["Theydon Bois","High Beach","Loughton"],"pages":{"pubs":"/places/epping/pubs/","cafes":"/places/epping/cafes/","restaurants":"/places/epping/restaurants/","shops":"/places/epping/shops/","history":"/places/epping/history/"}},"buckhurst-hill":{"total":750,"groups":{"nature":589,"food":46,"transport":46,"history":9,"locations":5,"stories":4},"keys":{"trees":588,"ponds_streams":1,"pubs":6,"restaurants":17,"cafes":7,"shops":16,"bus":28,"underground":2,"national_rail":0,"parking":16,"historic":2,"plaques":5,"monuments":2,"ww2":0,"churches":5,"education":0,"medicine":0,"campsites":0,"legends":2,"literature":0,"film_tv":2,"art":0},"always":51,"tagline":"Beech hill by the forest","neighbours":["Loughton","Woodford","Chingford"],"pages":{"pubs":"/places/buckhurst-hill/pubs/","cafes":"/places/buckhurst-hill/cafes/","restaurants":"/places/buckhurst-hill/restaurants/","shops":"/places/buckhurst-hill/shops/","history":"/places/buckhurst-hill/history/"}},"theydon-bois":{"total":680,"groups":{"nature":569,"food":15,"transport":25,"history":14,"locations":2,"stories":1},"keys":{"trees":568,"ponds_streams":1,"pubs":3,"restaurants":4,"cafes":1,"shops":7,"bus":9,"underground":1,"national_rail":0,"parking":15,"historic":13,"plaques":0,"monuments":1,"ww2":0,"churches":2,"education":0,"medicine":0,"campsites":0,"legends":1,"literature":0,"film_tv":0,"art":0},"always":54,"tagline":"Village green, no street lights","neighbours":["Epping","Loughton","High Beach"],"pages":{"pubs":"/places/theydon-bois/pubs/","cafes":"/places/theydon-bois/cafes/","restaurants":"/places/theydon-bois/restaurants/","shops":"/places/theydon-bois/shops/","history":"/places/theydon-bois/history/"}},"chingford":{"total":1493,"groups":{"nature":692,"food":202,"transport":230,"history":18,"locations":11,"stories":1},"keys":{"trees":689,"ponds_streams":3,"pubs":17,"restaurants":77,"cafes":41,"shops":67,"bus":157,"underground":0,"national_rail":2,"parking":71,"historic":6,"plaques":2,"monuments":9,"ww2":1,"churches":11,"education":0,"medicine":0,"campsites":0,"legends":0,"literature":0,"film_tv":1,"art":0},"always":339,"tagline":"Hunting lodge and the plain","neighbours":["High Beach","Woodford","Buckhurst Hill"],"pages":{"pubs":"/places/chingford/pubs/","cafes":"/places/chingford/cafes/","restaurants":"/places/chingford/restaurants/","shops":"/places/chingford/shops/","history":"/places/chingford/history/"}},"woodford":{"total":748,"groups":{"nature":84,"food":167,"transport":110,"history":6,"locations":10,"stories":0},"keys":{"trees":83,"ponds_streams":1,"pubs":14,"restaurants":92,"cafes":18,"shops":43,"bus":81,"underground":2,"national_rail":0,"parking":27,"historic":0,"plaques":0,"monuments":5,"ww2":1,"churches":9,"education":0,"medicine":0,"campsites":1,"legends":0,"literature":0,"film_tv":0,"art":0},"always":371,"tagline":"Churchill’s seat, on the Green","neighbours":["Buckhurst Hill","Chingford","Wanstead"],"pages":{"pubs":"/places/woodford/pubs/","cafes":"/places/woodford/cafes/","restaurants":"/places/woodford/restaurants/","shops":"/places/woodford/shops/","history":"/places/woodford/history/"}},"wanstead":{"total":679,"groups":{"nature":3,"food":91,"transport":152,"history":20,"locations":11,"stories":0},"keys":{"trees":0,"ponds_streams":3,"pubs":11,"restaurants":38,"cafes":14,"shops":28,"bus":59,"underground":2,"national_rail":0,"parking":91,"historic":14,"plaques":0,"monuments":4,"ww2":2,"churches":11,"education":0,"medicine":0,"campsites":0,"legends":0,"literature":0,"film_tv":0,"art":0},"always":402,"tagline":"Former hunting park estate","neighbours":["Leytonstone","Woodford"],"pages":{"pubs":"/places/wanstead/pubs/","cafes":"/places/wanstead/cafes/","restaurants":"/places/wanstead/restaurants/","shops":"/places/wanstead/shops/","history":"/places/wanstead/history/"}},"leytonstone":{"total":1051,"groups":{"nature":2,"food":188,"transport":295,"history":9,"locations":17,"stories":1},"keys":{"trees":0,"ponds_streams":2,"pubs":20,"restaurants":81,"cafes":21,"shops":66,"bus":77,"underground":2,"national_rail":1,"parking":215,"historic":1,"plaques":0,"monuments":8,"ww2":0,"churches":16,"education":1,"medicine":0,"campsites":0,"legends":0,"literature":0,"film_tv":1,"art":0},"always":539,"tagline":"Hollow Pond and Leyton Flats","neighbours":["Wanstead","Woodford"],"pages":{"pubs":"/places/leytonstone/pubs/","cafes":"/places/leytonstone/cafes/","restaurants":"/places/leytonstone/restaurants/","shops":"/places/leytonstone/shops/","history":"/places/leytonstone/history/"}},"high-beach":{"total":10685,"groups":{"nature":10317,"food":22,"transport":67,"history":29,"locations":21,"stories":17},"keys":{"trees":10308,"ponds_streams":9,"pubs":6,"restaurants":8,"cafes":5,"shops":3,"bus":30,"underground":0,"national_rail":0,"parking":37,"historic":18,"plaques":0,"monuments":9,"ww2":2,"churches":8,"education":0,"medicine":0,"campsites":13,"legends":17,"literature":0,"film_tv":0,"art":0},"always":212,"tagline":"A Victorian escape in the Forest","neighbours":["Loughton","Chingford","Theydon Bois"],"pages":{"pubs":"/places/high-beach/pubs/","cafes":"/places/high-beach/cafes/","restaurants":"/places/high-beach/restaurants/","shops":"/places/high-beach/shops/","history":"/places/high-beach/history/"}}}</script>
     </section>
 
     <section class="ledger" aria-labelledby="ledger-heading">
@@ -341,22 +384,6 @@
       </div>
     </section>
 
-    <section class="town-links" aria-labelledby="town-links-heading">
-      <h2 id="town-links-heading">Browse places</h2>
-      <p>Pubs, cafés, shops and history, place by place around the forest.</p>
-      <ul>
-        <li><a href="/places/loughton/">Places in Loughton</a></li>
-        <li><a href="/places/epping/">Places in Epping</a></li>
-        <li><a href="/places/buckhurst-hill/">Places in Buckhurst Hill</a></li>
-        <li><a href="/places/theydon-bois/">Places in Theydon Bois</a></li>
-        <li><a href="/places/chingford/">Places in Chingford</a></li>
-        <li><a href="/places/woodford/">Places in Woodford</a></li>
-        <li><a href="/places/wanstead/">Places in Wanstead</a></li>
-        <li><a href="/places/leytonstone/">Places in Leytonstone</a></li>
-        <li><a href="/places/high-beach/">Places in High Beach</a></li>
-      </ul>
-    </section>
-
     <section class="faq" aria-labelledby="faq-heading">
       <div class="card-head">
         <img class="card-icon" src="assets/home/faq.png" width="44" height="44" alt="">
@@ -402,5 +429,6 @@
   </footer>
 
   <script src="assets/home/home.js"></script>
+  <script src="assets/home/town-map.js" defer></script>
 </body>
 </html>

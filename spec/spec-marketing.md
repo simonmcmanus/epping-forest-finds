@@ -153,7 +153,7 @@ dataset or classification change fails the suite, and the copy is corrected
 in the same change.
 
 Correcting it is `scripts/sync-homepage-counts.js`'s job, not a hand edit. It
-rewrites the inventory total, group totals and subfilter rows in `index.html`,
+rewrites the inventory total, group totals, subfilter rows and per-town counts (`#townCounts`, §6.4) in `index.html`,
 as well as the headline figures in §3.4 and §4 of this document, from the
 current data. `--check` reports drift without changing anything and exits
 non-zero.
@@ -192,8 +192,9 @@ brand icon. These edits preserve the signup consent wording and mailing scope.
 
 `/` is plain, static, server-rendered HTML. **All copy is present without
 JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
-permitted only to enhance the sign-up form (inline validation, async submit) and
-to add motion that never gates content.
+permitted only to enhance the sign-up form (inline validation, async submit), to
+offer the town filter and map in "What's on the map" (§6.4) and to add motion that
+never gates content.
 
 **Motion** stays subtle and professional. The hero copy rises in on load and
 the hero photo fades in (CSS only). Section headings, intros and cards fade up
@@ -218,7 +219,7 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one neutral inventory card (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
+2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one interactive view (§6.4) ending in a neutral inventory (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
    categorisation: a headline total with a 44px map-pin icon
    (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
    Transport, History, Locations and Stories), every subfilter and count, then
@@ -452,9 +453,48 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the nine
-`/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
-`assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
+**One "What's on the map" view.** The section directly after the hero (§5 item 2) is a single interactive teaser
+under one heading, framed like the top of the app: a panel header (a homepage copy of the Epping Forest sign, a title
+and a line under it), town filter pills, the map beside a short panel, then the category inventory. The section
+intro reads "Choose a town, or explore the categories." It uses
+`assets/home/home.css` only (which copies the app's spacing and motion tokens): no app CSS, script or icon.
+
+- **Default: the whole forest.** The header reads "Epping Forest Finds" / "The whole forest and its nine towns", all
+  nine towns are drawn, "Whole forest" is pressed, the panel says "Choose a town for a sneak peek." and links to
+  "Open all places in the app" (`/places/`) and "Already invited? Open the full app" (`/nearby`). That is the only
+  link to an alpha-gated screen, and it says it is for invited people; `/nearby/search` is not linked.
+- **Town filter.** A labelled group of buttons with `aria-pressed`: "Whole forest" and the nine towns. Choosing a town
+  zooms the map to it (the others fade and lose their names), puts its name and tagline in the header (announced
+  politely; nothing is announced until then), lists its veteran-tree count and neighbouring towns, and shows that
+  town's counts in the inventory ("places and features in <Town>"). The links become "Open <Town> in the app"
+  (`/places/<slug>/`) and Nearby (`/places/<slug>/nearby/`). "Whole forest" puts everything back. The address does
+  not change. Walks and Community are not linked: both are for beta testers only. The pressed button keeps a
+  thicker border in forced-colours mode.
+- **Category links.** On the whole forest they are the forest-wide `/nearby/<slug>/` pages, and only categories
+  with nothing anywhere are hidden. In a town, a category or group links to that town's own page
+  (`/places/<town>/<category>/`) where the build writes one (`scripts/lib/town-categories.js`), is plain text where
+  it does not, and is hidden when the town has none of it.
+- **The map** is inline SVG drawn by `assets/home/town-map.js` from `data/towns.json`, the one data file the homepage
+  reads, fetched only as the map nears the screen; it supplies the outlines only. Tapping a town's area or name
+  chooses it, and the panel then says "Tap the town again to open it." (not after a button choice); tapping the chosen
+  town again, or a modified click, opens `/places/<slug>/`. Pointing at either highlights the town; a highlighted or chosen town's name is dark on gold in any palette. Names of two words sit
+  on two lines. Every name sits inside its own town's outline and clear of the others, down to 320px: a narrow town's
+  name is moved or set smaller, and one narrower than its name is hyphenated over two lines on the map only. The map
+  is hidden from assistive technology and has no tab stops: the buttons are the keyboard route. Its space is
+  reserved, with a plain tinted placeholder, while it loads.
+- **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
+  `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
+  border holds it, and takes trees from the town's stored `treeCount`.
+- **Without JavaScript** there are no buttons, map or peek: the section is the header, a plain "Places in <Town>"
+  link list (44px targets) to the nine `/places/<slug>/` hubs (so the town pages keep an inbound link from the site's
+  strongest page; script hides the list when it offers the buttons), the whole-forest links and the inventory.
+- **If the outlines cannot be loaded within 10 seconds,** only the map is lost: its area reads "The map could not
+  load.", and the buttons, the chosen town, its peek, counts and links keep working.
+- **Colours** are the homepage's own tokens, so the view follows the homepage's dark palette when it gains one
+  (PR #1404).
+
+Tests: `test/home-town-links.test.js`, `test/home-town-map.test.js`, `test/home-counts.test.js`,
+`test/e2e/33-homepage-town-map.spec.js`.
 
 ### 6.5 Sitemap and robots
 
@@ -1363,7 +1403,8 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data, on desktop and mobile.
+  `assets/home/`, with no requests for app code or data other than
+  the town map's `data/towns.json`, on desktop and mobile.
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript

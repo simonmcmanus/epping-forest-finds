@@ -22,6 +22,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const { loadMapReach } = require("../lib/map-reach.js");
+const { townForPoint } = require("../../js/towns.js");
+const { townCategories, townCategoryLinks } = require("../lib/town-categories.js");
 
 const APP_ROOT = path.join(__dirname, "..", "..");
 
@@ -108,19 +110,54 @@ function countTrees(root) {
   return full && Array.isArray(full.trees) ? full.trees.length : 0;
 }
 
-function countWater(rules, root) {
+function loadWater(rules, root) {
   const environment = readJsonIfPresent(root, "data/local-environment.geojson");
   // A water feature beyond the map's reach is not on the map (js/loader.js drops it), so it is not counted.
   const withinReach = reachFor(root);
-  return environment ? rules.extractWaterFeatures(environment.features || []).filter((water) => withinReach(water.longitude, water.latitude)).length : 0;
+  return environment ? rules.extractWaterFeatures(environment.features || []).filter((water) => withinReach(water.longitude, water.latitude)) : [];
+}
+
+function countWater(rules, root) {
+  return loadWater(rules, root).length;
 }
 
 function buildInventory(root = APP_ROOT) {
   const rules = loadAppRules();
-  const places = loadPlaces(rules, root);
-  const treeCount = countTrees(root);
-  const waterCount = countWater(rules, root);
+  return inventoryOf(rules, loadPlaces(rules, root), countTrees(root), countWater(rules, root));
+}
 
+/**
+ * Each town's own counts, peek text and category pages, for the homepage's town filter:
+ * { [slug]: { total, groups, keys, always, tagline, neighbours, pages } } in towns.json order.
+ * `pages` is { [category key]: path } for the town category pages the build writes (scripts/lib/town-categories.js).
+ * A place or water feature belongs to the first town whose border holds it (js/towns.js townForPoint, as the app lists it),
+ * and a town's trees are its stored treeCount, the figure its About page shows.
+ */
+function buildTownInventories(root = APP_ROOT) {
+  const rules = loadAppRules();
+  const towns = (readJsonIfPresent(root, "data/towns.json") || readJsonIfPresent(APP_ROOT, "data/towns.json")).towns;
+  const places = loadPlaces(rules, root);
+  const water = loadWater(rules, root);
+  const categories = townCategories(rules);
+  const inTown = (town) => (item) => townForPoint(towns, Number(item.longitude), Number(item.latitude)) === town;
+  return Object.fromEntries(towns.map((town) => {
+    const townPlaces = places.filter(inTown(town));
+    const inventory = inventoryOf(rules, townPlaces, town.treeCount, water.filter(inTown(town)).length);
+    const byKey = {};
+    for (const place of townPlaces) (byKey[rules.placeLabelFilterKey(place)] ||= []).push(place);
+    const pages = Object.fromEntries(townCategoryLinks(town.slug, byKey, categories).map(({ category, href }) => [category.key, href]));
+    const keys = {};
+    const groups = {};
+    for (const group of inventory.groups) {
+      groups[group.key] = group.count;
+      for (const subfilter of group.subfilters) keys[subfilter.key] = subfilter.count;
+    }
+    const neighbours = town.neighbours.map((slug) => towns.find((other) => other.slug === slug).name);
+    return [town.slug, { total: inventory.total, groups, keys, always: inventory.alwaysShown.count, tagline: town.tagline, neighbours, pages }];
+  }));
+}
+
+function inventoryOf(rules, places, treeCount, waterCount) {
   const fixedCounts = { [TREE_KEY]: treeCount, [WATER_KEY]: waterCount };
 
   // A place can satisfy more than one subfilter (a historic pub is both), so
@@ -188,4 +225,4 @@ if (require.main === module) {
   process.stdout.write(JSON.stringify(inventory, null, pretty ? 2 : 0) + "\n");
 }
 
-module.exports = { buildInventory, loadAppRules, loadPlaces };
+module.exports = { buildInventory, buildTownInventories, loadAppRules, loadPlaces };

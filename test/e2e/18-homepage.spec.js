@@ -528,7 +528,9 @@ test.describe("the marketing homepage", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
-    await page.locator(".counts").scrollIntoViewIfNeeded();
+    // The town map only loads as it nears the screen: draw it before the shot, so it cannot race.
+    await page.locator(".map-app-view").scrollIntoViewIfNeeded();
+    await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(require("../../data/towns.json").towns.length);
     await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");
   });
@@ -735,7 +737,8 @@ test.describe("the marketing homepage", () => {
       await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
     }
     await expect.poll(() => page.locator("img:visible").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0))).toBe(true);
-    expect(requests.filter(path => /^\/(js|css|data)\//.test(path))).toEqual([]);
+    // The town map near the foot of the page reads the town outlines, the one data file the homepage uses.
+    expect(requests.filter(path => /^\/(js|css|data)\//.test(path) && path !== "/data/towns.json")).toEqual([]);
   });
 
   test("points search engines at itself and links onward to the app and the ledger", async ({ page }) => {
