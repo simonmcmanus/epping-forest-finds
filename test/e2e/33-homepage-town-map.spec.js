@@ -21,6 +21,9 @@ const bySlug = (slug) => TOWNS.find((town) => town.slug === slug);
 const count = (n) => n.toLocaleString("en-GB");
 const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
 const taste = (page) => section(page).locator("[data-town-taste]");
+const panel = (page) => section(page).locator(".map-app");
+const headIcon = (page) => panel(page).locator(".map-app-head img");
+const FOREST_SIGN = "assets/home/epping-forest-sign.png";
 const row = (page, key) => section(page).locator(`[data-inventory-key="${key}"]`);
 const group = (page, key) => section(page).locator(`[data-inventory-group="${key}"]`);
 const MAP_HINT = "Tap the town again to open it.";
@@ -33,7 +36,7 @@ async function openMap(page) {
   await expect(areas(page)).toHaveCount(TOWNS.length);
 }
 
-const nearMap = (page) => section(page).locator(".map-app-view").scrollIntoViewIfNeeded();
+const nearMap = (page) => section(page).locator("[data-town-map]").scrollIntoViewIfNeeded();
 
 // A point of the screen where this town's own area is what a tap would hit.
 async function pointInTown(page, slug) {
@@ -155,12 +158,73 @@ test("choosing a town gives a sneak peek: its header, trees, neighbours and coun
   await expect(total(page).locator("strong")).not.toHaveText(forestTotal);
   await expect(section(page).locator('[data-inventory-key="trees"] dd')).toHaveText(count(town.treeCount));
   await expect(cta(page, "places")).toHaveAttribute("href", "/places/loughton/");
-  await expect(cta(page, "places")).toHaveText("Open Loughton in the app");
+  await expect(cta(page, "places")).toHaveText("Open Loughton places in the app");
   await expect(cta(page, "nearby")).toHaveAttribute("href", "/places/loughton/nearby/");
   await expect(cta(page, "nearby")).toHaveText("Nearby");
   await expect(section(page).locator('a[href="/nearby/search"]')).toHaveCount(0);
   await expect(taste(page)).not.toContainText(MAP_HINT);
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("the chosen town opens inside the one panel: its badge, name and tagline head it, with its counts and a way into its places", async ({ page }) => {
+  await openMap(page);
+  await expect(headIcon(page)).toHaveAttribute("src", FOREST_SIGN);
+  const town = bySlug("loughton");
+  await chip(page, town.name).click();
+  await expect(headIcon(page)).toHaveAttribute("src", `assets/home/town-badges/${town.slug}-96.png`);
+  await expect.poll(() => headIcon(page).evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(panel(page).locator("[data-map-title]")).toHaveText(town.name);
+  await expect(panel(page).locator("[data-map-sub]")).toHaveText(town.tagline);
+  await expect(panel(page).locator('[data-inventory-key="trees"] dd')).toHaveText(count(town.treeCount));
+  await expect(panel(page).getByRole("link", { name: "Open Loughton places in the app" })).toHaveAttribute("href", "/places/loughton/");
+  await chip(page, "Whole forest").click();
+  await expect(headIcon(page)).toHaveAttribute("src", FOREST_SIGN);
+  await expect(headIcon(page)).not.toHaveAttribute("srcset", /.*/);
+  await expect(panel(page).getByRole("link", { name: "Open all places in the app" })).toHaveAttribute("href", "/places/");
+});
+
+test("map, town list and town view are one panel: list on the right on a wide screen, between map and town view on a phone", async ({ page }) => {
+  await openMap(page);
+  await chip(page, "Loughton").click();
+  for (const width of [320, 390, 759, 760, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const box = (locator) => locator.boundingBox();
+    const view = await box(panel(page).locator(".map-app-view"));
+    const head = await box(panel(page).locator(".map-app-head"));
+    const map = await box(panel(page).locator("[data-town-map]"));
+    const towns = await box(panel(page).locator("[data-town-filter]"));
+    const peek = await box(taste(page));
+    const open = await box(cta(page, "places"));
+    const counts = await box(panel(page).locator(".map-inventory"));
+    // No gap between the header and what it heads.
+    expect(Math.abs(view.y - head.y - head.height), `at ${width}px`).toBeLessThanOrEqual(1);
+    if (width >= 760) {
+      // The list runs the height of the panel down its right side; map and town view share the left.
+      expect(Math.abs(towns.y - view.y), `at ${width}px`).toBeLessThanOrEqual(1);
+      expect(Math.abs(towns.x + towns.width - view.x - view.width), `at ${width}px`).toBeLessThanOrEqual(1);
+      for (const part of [map, peek, open, counts]) expect(part.x + part.width, `left of the list at ${width}px`).toBeLessThanOrEqual(towns.x + 1);
+      expect(Math.abs(counts.x + counts.width - towns.x), `counts meet the list at ${width}px`).toBeLessThanOrEqual(1);
+      expect(peek.y).toBeGreaterThanOrEqual(map.y + map.height);
+    } else {
+      expect(towns.y, `at ${width}px`).toBeGreaterThanOrEqual(map.y + map.height);
+      expect(peek.y, `at ${width}px`).toBeGreaterThanOrEqual(towns.y + towns.height);
+    }
+    expect(open.y).toBeGreaterThan(peek.y);
+    expect(counts.y).toBeGreaterThan(open.y);
+    expect(await panel(page).evaluate((el) => el.scrollWidth - el.clientWidth), `at ${width}px`).toBeLessThanOrEqual(0);
+  }
+});
+
+test("choosing a town on the map brings its row into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await openMap(page);
+  await panel(page).locator("[data-town-map]").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  // Far enough down the list to start off the screen.
+  await expect(chip(page, "High Beach")).not.toBeInViewport();
+  const beach = await pointInTown(page, "high-beach");
+  await page.mouse.click(beach.x, beach.y);
+  await expect(chip(page, "High Beach")).toHaveAttribute("aria-pressed", "true");
+  await expect(chip(page, "High Beach")).toBeInViewport({ ratio: 1 });
 });
 
 test("in a town, a category links only to that town's own page, and empty categories are hidden", async ({ page }) => {
@@ -355,6 +419,9 @@ test("without JavaScript the section is the town links and the categories, with 
     await expect(section(page).getByRole("button")).toHaveCount(0);
     await expect(total(page)).toBeVisible();
     await expect(section(page).locator('[data-inventory-group="food"] summary')).toBeVisible();
+    // Still one panel: the town links lead into the whole-forest summary.
+    await expect(cta(page, "places")).toBeVisible();
+    await expect(panel(page).locator(".map-inventory")).toBeVisible();
     for (const link of await list(page).getByRole("link").all()) {
       expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
     }
@@ -471,6 +538,19 @@ test("snapshot: homepage whats on the map, town with no veteran trees", async ({
   await expect.poll(() => section(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
   await page.mouse.move(0, 0);
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-without-trees.png");
+});
+
+test("snapshot: homepage whats on the map, town panel", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openMap(page);
+  // Chosen on the map, so the panel also says a second tap opens the town.
+  const point = await pointInTown(page, "epping");
+  await page.mouse.click(point.x, point.y);
+  await expect(taste(page)).toContainText(MAP_HINT);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => panel(page).locator("img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
+  await page.mouse.move(0, 0);
+  await expect(panel(page)).toHaveScreenshot("homepage-whats-on-the-map-town-panel.png");
 });
 
 test("snapshot: homepage town map, unavailable", async ({ page }) => {

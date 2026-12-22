@@ -529,7 +529,7 @@ test.describe("the marketing homepage", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "What’s on the map" })).toBeVisible();
     // The town map only loads as it nears the screen: draw it before the shot, so it cannot race.
-    await page.locator(".map-app-view").scrollIntoViewIfNeeded();
+    await page.locator("[data-town-map]").scrollIntoViewIfNeeded();
     await expect(page.locator("[data-town-map] path.town-map-area")).toHaveCount(require("../../data/towns.json").towns.length);
     await expect.poll(() => page.locator(".counts img").evaluateAll((imgs) => imgs.every((i) => i.complete && i.naturalWidth > 0))).toBe(true);
     await expect(page.locator(".counts")).toHaveScreenshot("homepage-map-counts.png");

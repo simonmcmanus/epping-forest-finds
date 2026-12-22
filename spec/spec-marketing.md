@@ -454,30 +454,34 @@ should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
 **One "What's on the map" view.** The section directly after the hero (§5 item 2) is a single interactive teaser
-under one heading, framed like the top of the app: a panel header (a homepage copy of the Epping Forest sign, a title
-and a line under it), the map beside a list of the towns laid out like the app's Places list, then the category inventory. The section
-intro reads "Choose a town, or explore the categories." It uses
+under one heading, built as one panel like the app's (one border, one header, no gaps between its parts): a panel
+header (a homepage copy of the Epping Forest sign, a title and a line under it), the map, a list of the towns laid
+out like the app's Places list, and the panel's town view (the sneak peek, the links into the app and the category
+inventory). The section intro reads "Choose a town, or explore the categories." It uses
 `assets/home/home.css` only (which copies the app's spacing and motion tokens): no app CSS, script or icon;
 the town badges (`assets/home/town-badges/`, byte copies of `data/icons/town-<slug>-badge-96/192.png`) and the row
 styles (copied from the app's Places list in `css/inspector.css` and `css/map-ui.css`) are the homepage's own.
 
-- **Town list.** From 760px wide the map is on the left, with the sneak peek and the links under it, and the list is
-  on the right. Narrower than that the order is map, sneak peek (its room kept, so the rows do not move when a town is
-  chosen), list, links. Each row is a full-width button: the town's painted badge hanging over its left edge at a
+- **Layout.** From 760px wide the town list is a rail on the panel's right, running its full height; the map is on
+  the left with the town view under it (the category groups in one column, two from 900px). Narrower than that the
+  order is map, town list, town view. The map fills its side of the panel edge to edge.
+- **Town list.** Each row is a full-width button: the town's painted badge hanging over its left edge at a
   slight angle (the app's repeating sequence, straightened on hover and keyboard focus), the town's name, its
   tagline and a chevron. The first row, "Whole forest" / "All nine towns", carries the upright forest sign.
+  Choosing a town, by row or on the map, scrolls its row into view if it is not fully visible.
 
 - **Default: the whole forest.** The header reads "Epping Forest Finds" / "The whole forest and its nine towns", all
   nine towns are drawn, "Whole forest" is pressed, the panel says "Choose a town for a sneak peek." and links to
   "Open all places in the app" (`/places/`) and "Already invited? Open the full app" (`/nearby`). That is the only
   link to an alpha-gated screen, and it says it is for invited people; `/nearby/search` is not linked.
-- **Town filter.** The list is a labelled group of buttons with `aria-pressed`: "Whole forest" and the nine towns. Choosing a town
-  zooms the map to it (the others fade and lose their names), puts its name and tagline in the header (announced
-  politely; nothing is announced until then), lists its veteran-tree count and neighbouring towns, and shows that
-  town's counts in the inventory ("places and features in <Town>"). The links become "Open <Town> in the app"
-  (`/places/<slug>/`) and Nearby (`/places/<slug>/nearby/`). "Whole forest" puts everything back. The address does
-  not change. Walks and Community are not linked: both are for beta testers only. The pressed row keeps a
-  thicker border in forced-colours mode.
+- **Town view.** The list is a labelled group of buttons with `aria-pressed`: "Whole forest" and the nine towns.
+  Choosing a town opens it inside the panel: the header takes the town's badge, name and tagline (announced
+  politely; nothing is announced until then), the map zooms to it (the others fade and lose their names), and the
+  town view lists its veteran-tree count and neighbouring towns and shows that town's category counts in the
+  inventory ("places and features in <Town>"). The links become "Open <Town> places in the app" (`/places/<slug>/`)
+  and Nearby (`/places/<slug>/nearby/`). "Whole forest" puts everything back. The address does not change. The
+  homepage carries counts only, never a list of places: the places themselves are in the app. Walks and Community
+  are not linked: both are for beta testers only. The pressed row keeps a thicker border in forced-colours mode.
 - **Category links.** On the whole forest they are the forest-wide `/nearby/<slug>/` pages, and only categories
   with nothing anywhere are hidden. In a town, a category or group links to that town's own page
   (`/places/<town>/<category>/`) where the build writes one (`scripts/lib/town-categories.js`), is plain text where
@@ -493,7 +497,7 @@ styles (copied from the app's Places list in `css/inspector.css` and `css/map-ui
 - **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
   border holds it, and takes trees from the town's stored `treeCount`.
-- **Without JavaScript** there are no town rows, map or peek: the section is the header, a plain "Places in <Town>"
+- **Without JavaScript** there are no town rows, map or peek: the panel is the header, a plain "Places in <Town>"
   link list (44px targets) to the nine `/places/<slug>/` hubs (so the town pages keep an inbound link from the site's
   strongest page; script hides the list when it offers the rows), the whole-forest links and the inventory.
 - **If the outlines cannot be loaded within 10 seconds,** only the map is lost: its area reads "The map could not

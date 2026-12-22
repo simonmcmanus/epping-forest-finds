@@ -1,8 +1,8 @@
 /*
- * Marketing homepage only: the interactive part of "What's on the map". It starts on the whole forest; choosing a
- * town (its row, or the map) zooms the map, fills the header and panel with a sneak peek of that town,
- * shows its counts and links its category pages (all from the generated #townCounts block). Anything more is a link
- * into the app. The map is a pointer extra, hidden from assistive technology: the rows are the keyboard route.
+ * Marketing homepage only: the interactive part of "What's on the map", one panel like the app's. It starts on the
+ * whole forest; choosing a town (its row, or the map) zooms the map and opens that town in the panel: its badge, name
+ * and tagline in the header, a sneak peek, its counts and its category pages (all from the generated #townCounts
+ * block). The places themselves are in the app, so anything more is a link into it. The map is a pointer extra, hidden from assistive technology: the rows are the keyboard route.
  * Without JavaScript the page stays as written: the town links and the whole-forest counts. If the outlines cannot
  * be loaded, only the map is lost.
  */
@@ -86,6 +86,7 @@
   var list = find("[data-town-list]");
   var title = find("[data-map-title]");
   var sub = find("[data-map-sub]");
+  var sign = find(".map-app-head img");
   var taste = find("[data-town-taste]");
   var placesLink = find('[data-cta="places"]');
   var nearbyLink = find('[data-cta="nearby"]');
@@ -94,7 +95,7 @@
   var inventory = find(".map-inventory");
   var townCounts = JSON.parse(countsBlock.textContent);
   var towns = null, selected = "", fromMap = false, map = null, layer = null;
-  var forest = { title: title.textContent, sub: sub.textContent, places: placesLink.textContent };
+  var forest = { title: title.textContent, sub: sub.textContent, sign: sign.getAttribute("src"), places: placesLink.textContent };
 
   // Every figure in the category inventory, with the whole-forest text it started with.
   var figures = [];
@@ -175,13 +176,28 @@
     layer.parentNode.classList.toggle("is-filtered", !!selected);
   }
 
+  // The header wears the chosen town's badge, from its row; the whole forest has its sign.
+  function showSign(button) {
+    var badge = button.querySelector("img");
+    var src = selected ? badge.getAttribute("src") : forest.sign;
+    if (sign.getAttribute("src") === src) return;
+    if (selected) sign.setAttribute("srcset", badge.getAttribute("srcset"));
+    else sign.removeAttribute("srcset");
+    sign.setAttribute("src", src);
+  }
+
+  function chosenButton() {
+    return buttons.filter(function (b) { return b.getAttribute("data-town") === selected; })[0];
+  }
+
   function render() {
-    var button = buttons.filter(function (b) { return b.getAttribute("data-town") === selected; })[0];
+    var button = chosenButton();
     var name = selected ? button.querySelector(".town-row-name").textContent : "";
     buttons.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     setText(title, selected ? name : forest.title);
     setText(sub, selected ? townCounts[selected].tagline : forest.sub);
-    placesLink.textContent = selected ? "Open " + name + " in the app" : forest.places;
+    showSign(button);
+    placesLink.textContent = selected ? "Open " + name + " places in the app" : forest.places;
     placesLink.setAttribute("href", selected ? "/places/" + selected + "/" : "/places/");
     nearbyLink.textContent = selected ? "Nearby" : intoApp.text;
     nearbyLink.setAttribute("href", selected ? "/places/" + selected + "/nearby/" : intoApp.href);
@@ -254,6 +270,7 @@
       selected = target.getAttribute("data-town");
       fromMap = true;
       render();
+      chosenButton().scrollIntoView({ block: "nearest" });
     });
     container.appendChild(root);
   }
@@ -264,6 +281,7 @@
     selected = button.getAttribute("data-town");
     fromMap = false;
     render();
+    button.scrollIntoView({ block: "nearest" });
   });
 
   // Only the map is lost: the rows, peek and links all work from what the page already carries.
