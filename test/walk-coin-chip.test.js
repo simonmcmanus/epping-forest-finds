@@ -30,3 +30,14 @@ test("a tree checkpoint worth one coin shows +1 with the coin, the same chip as 
 test("no coin chip when the total is zero", () => {
   assert.equal(walks.walkCoinChipHtml({ total: 0, coinIconHtml: coin }), "");
 });
+
+test("with the figures row the coin chip is its last tile and the walk has no separate chips row for it", () => {
+  const walk = { id: "w", name: "W", title: "W", stops: [{ name: "A" }], difficulty: "" };
+  const prog = { status: "in-progress", reached: [] };
+  const stats = [{ label: "Stops", value: "5" }, { label: "Distance", value: "1.2 km" }, { label: "Time", value: "20 min" }];
+  const page = walks.walkDetailMarkup({ walk, progress: prog, summary: "s", startLine: "", coinIconHtml: coin, checkpointCoinTotal: 2, checkpointCoinsEarned: 1, stats }, esc);
+  const row = page.match(/<ul class="walk-stats"[^]*?<\/ul>/)[0];
+  assert.equal((row.match(/<li /g) || []).length, 4);
+  assert.match(row, /<li class="walk-chip[^"]*walk-coins-badge[^"]*">[^]*1 of 2[^]*<\/li><\/ul>$/);
+  assert.doesNotMatch(page, /walk-detail-chips/);
+});

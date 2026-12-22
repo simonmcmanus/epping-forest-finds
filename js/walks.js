@@ -640,12 +640,12 @@ function walkEarnHtml(n, coinIconHtml = "", options = {}) {
  * Looks the same everywhere; `total` is what it is worth, `earned` what the walker already has. Nothing when total is 0.
  * `className` only adds a hook for the caller's tests and layout, never styling.
  */
-function walkCoinChipHtml({ total = 0, earned = 0, coinIconHtml = "", className = "" } = {}) {
+function walkCoinChipHtml({ total = 0, earned = 0, coinIconHtml = "", className = "", tag = "span" } = {}) {
   const n = Math.max(0, Math.floor(Number(total) || 0));
   if (n === 0) return "";
   const got = Math.max(0, Math.min(Math.floor(Number(earned) || 0), n));
   const text = got > 0 ? `${got} of ${n}` : `+${n}`;
-  return `<span class="walk-chip walk-chip--ready walk-coin-chip${className ? ` ${className}` : ""}"><span class="walk-chip-values">${walkCoinStateMarkup(got >= n ? "earned" : "pending", coinIconHtml)}<span class="walk-coin-total-text">${text}</span></span></span>`;
+  return `<${tag} class="walk-chip walk-chip--ready walk-coin-chip${className ? ` ${className}` : ""}"><span class="walk-chip-values">${walkCoinStateMarkup(got >= n ? "earned" : "pending", coinIconHtml)}<span class="walk-coin-total-text">${text}</span></span></${tag}>`;
 }
 
 function walkCoinIconMarkup(coinIconHtml) {
@@ -751,8 +751,13 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
   // The difficulty and the coin figure are the place page's square-cornered stat chip (.walk-chip), side by side in one row.
-  const difficultyChip = walk.difficulty ? `<span class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></span>` : "";
-  badge = walkCoinChipHtml({ total: checkpointCoinTotal, earned: coinsEarned, coinIconHtml, className: "walk-coins-badge" });
+  const hasStats = Array.isArray(stats) && stats.length;
+  const difficultyTag = hasStats ? "li" : "span";
+  const difficultyChip = walk.difficulty ? `<${difficultyTag} class="walk-chip walk-chip--ready walk-difficulty-chip">${walkDifficultyIconSvg()}<span class="walk-chip-values">${escape(walk.difficulty)}</span></${difficultyTag}>` : "";
+  // With the figures row the coin chip is its last tile (one row of chips); without it the chip keeps the difficulty row.
+  const coinChipOptions = { total: checkpointCoinTotal, earned: coinsEarned, coinIconHtml, className: "walk-coins-badge" };
+  const statsCoinTile = hasStats ? walkCoinChipHtml({ ...coinChipOptions, tag: "li" }) : "";
+  badge = hasStats ? "" : walkCoinChipHtml(coinChipOptions);
   const stopRow = (index, number, position) => {
     const stop = walk.stops[index];
     const reached = progress.reached.includes(index);
@@ -777,10 +782,10 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and every chip (difficulty, coins) follows them, with Start
   // directly below the chips (a little more space above it).
   const figures = Array.isArray(stats) && stats.length
-    ? `<ul class="walk-stats" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}</ul>`
+    ? `<ul class="walk-stats${walk.difficulty ? " walk-stats--tight" : ""}" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}${hasStats ? difficultyChip : ""}${statsCoinTile}</ul>`
     : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
-    `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
+    `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}${otherWalksHtml || ""}</article>`;

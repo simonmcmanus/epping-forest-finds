@@ -214,18 +214,39 @@ test.describe("walks as quests", () => {
     expect(box.y).toBeGreaterThanOrEqual(frame.y);
   });
 
-  test("a walk with a coin chip still has Start reachable on a 360 by 640 phone", async ({ page }) => {
+  test("a walk with a coin chip keeps it in the figures row, with all four chips on one row and Start in view on a 360 by 640 phone", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await openForestWalk(page);
+    const coin = page.locator(".walk-stats .walk-coins-badge");
+    await expect(coin).toHaveText("+2");
+    await expect(page.locator(".walk-detail-chips")).toHaveCount(0);
+    const chips = page.locator(".walk-stats > li");
+    await expect(chips).toHaveCount(4);
+    const rects = await chips.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), right: r.right, left: r.left }; }));
+    expect(new Set(rects.map((r) => r.top)).size, "the four chips share one row").toBe(1);
+    const row = await page.locator(".walk-stats").boundingBox();
+    expect(Math.max(...rects.map((r) => r.right)), "no chip is clipped by the row").toBeLessThanOrEqual(row.x + row.width + 0.5);
     const start = page.getByRole("button", { name: "Start the walk" });
     await expect(start).toBeVisible();
-    // TODO owner decision: Start sits below the fold on a 360x640 phone for walks with a coin chip
-    // (Save the forest's "+2" chip wraps to its own row: Start bottom measured at 580px against a 543.5px limit).
-    await start.scrollIntoViewIfNeeded();
     const box = await start.boundingBox();
     const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
-    expect(box.y + box.height).toBeLessThanOrEqual(frame.y + frame.height + 0.5);
+    expect(box.y + box.height, "Start is inside the sheet's visible area, not below the fold").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
     expect(box.y).toBeGreaterThanOrEqual(frame.y);
+  });
+
+  test("a trail walk keeps its distance, time, difficulty and coin chips on one row with Start in view on a 360 by 640 phone", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openForestWalk(page, undefined, "golden-hill-trail");
+    const chips = page.locator(".walk-stats > li");
+    await expect(chips).toHaveCount(4);
+    await expect(page.locator(".walk-stats .walk-difficulty-chip")).toBeVisible();
+    await expect(page.locator(".walk-stats .walk-coins-badge")).toBeVisible();
+    const rects = await chips.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+    expect(new Set(rects).size, "the four chips share one row").toBe(1);
+    const start = page.getByRole("button", { name: "Start the walk" });
+    const box = await start.boundingBox();
+    const frame = await page.locator("#inspector .inspector-scroll").boundingBox();
+    expect(box.y + box.height, "Start is not below the fold").toBeLessThanOrEqual(frame.y + frame.height + 0.5);
   });
 
   test("a walk card opens the walk screen: its title, route stops and trees in one list, the tree coins badge and Start, and Back returns to the list", async ({ page }) => {
