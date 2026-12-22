@@ -62,12 +62,12 @@ test.describe("walk stop screen", () => {
 test.describe("walk checkpoint coin and automatic tick", () => {
   async function openTree(page, context) {
     await open(page, context, "/walks/golden-hill-trail");
-    await page.locator("[data-walk-checkpoint='3']").first().click();
+    await page.locator("[data-walk-checkpoint='4']").first().click();
     await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
     await waitForUiToSettle(page);
   }
   const fixAt = (page, metresNorth) => page.evaluate((metres) => {
-    const cp = checkpointsFor("golden-hill-trail", walkCheckpointsData).find((item) => item.order === 3);
+    const cp = checkpointsFor("golden-hill-trail", walkCheckpointsData).find((item) => item.order === 4);
     const lat = cp.lat + metres / 111320;
     state.rawUserLocation = { accuracy: 5, receivedAt: Date.now(), latitude: lat, longitude: cp.lon };
     tickOpenWalkCheckpoints(lat, cp.lon);
@@ -94,7 +94,7 @@ test.describe("walk checkpoint coin and automatic tick", () => {
     await expect(marker).not.toHaveClass(/is-just-reached/, { timeout: 5000 }); // the celebration ends
     await fixAt(page, 3);
     await expect(marker, "the same checkpoint does not celebrate again").not.toHaveClass(/is-just-reached/);
-    expect(await page.evaluate(() => (readWalkCheckpoints()["golden-hill-trail"] || []).filter((id) => id === "golden-hill-trail#3").length)).toBe(1);
+    expect(await page.evaluate(() => (readWalkCheckpoints()["golden-hill-trail"] || []).filter((id) => id === "golden-hill-trail#4").length)).toBe(1);
   });
 
   test("under reduced motion the tick shows at once with no animation", async ({ page, context }) => {

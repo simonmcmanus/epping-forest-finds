@@ -41,57 +41,40 @@
   {
    "walk": "royal-hunting-forest",
    "order": 1,
-   "lat": 51.6322,
-   "lon": 0.018151,
-   "alongM": 1246,
+   "lat": 51.631532,
+   "lon": 0.018885,
+   "alongM": 1339,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "English Oak",
     "latin": "Quercus robur",
-    "recordNumber": 19861,
+    "recordNumber": 18752,
     "named": null,
-    "treeOffsetM": 5,
-    "girthMetres": 4.4
+    "treeOffsetM": 3,
+    "girthMetres": 4.35
    }
   },
   {
    "walk": "turpins-trail",
    "order": 1,
-   "lat": 51.658811,
-   "lon": 0.049168,
-   "alongM": 1629,
+   "lat": 51.661474,
+   "lon": 0.041333,
+   "alongM": 820,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "Common Beech",
     "latin": "Fagus sylvatica",
-    "recordNumber": 17379,
+    "recordNumber": 7861,
     "named": null,
-    "treeOffsetM": 2,
-    "girthMetres": 0
+    "treeOffsetM": 12,
+    "girthMetres": 3.96
    }
   },
   {
    "walk": "haunted-forest",
    "order": 1,
-   "lat": 51.66629,
-   "lon": 0.04202,
-   "alongM": 1641,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Common Beech",
-    "latin": "Fagus sylvatica",
-    "recordNumber": 8886,
-    "named": null,
-    "treeOffsetM": 11,
-    "girthMetres": 6
-   }
-  },
-  {
-   "walk": "haunted-forest",
-   "order": 2,
    "lat": 51.667182,
    "lon": 0.046797,
    "alongM": 2021,
@@ -107,8 +90,42 @@
    }
   },
   {
+   "walk": "haunted-forest",
+   "order": 2,
+   "lat": 51.67209,
+   "lon": 0.056923,
+   "alongM": 3065,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 3136,
+    "named": null,
+    "treeOffsetM": 0,
+    "girthMetres": 4.45
+   }
+  },
+  {
    "walk": "boudica-and-the-hillforts",
    "order": 1,
+   "lat": 51.6601,
+   "lon": 0.052684,
+   "alongM": 427,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 18197,
+    "named": null,
+    "treeOffsetM": 5,
+    "girthMetres": 4
+   }
+  },
+  {
+   "walk": "boudica-and-the-hillforts",
+   "order": 2,
    "lat": 51.666384,
    "lon": 0.062607,
    "alongM": 1528,
@@ -125,70 +142,70 @@
   },
   {
    "walk": "boudica-and-the-hillforts",
-   "order": 2,
-   "lat": 51.682421,
-   "lon": 0.075395,
-   "alongM": 3728,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 10052,
-    "named": null,
-    "treeOffsetM": 2,
-    "girthMetres": 3.05
-   }
-  },
-  {
-   "walk": "forest-at-war",
-   "order": 1,
-   "lat": 51.655203,
-   "lon": 0.040719,
-   "alongM": 1199,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 13408,
-    "named": null,
-    "treeOffsetM": 10,
-    "girthMetres": 2.65
-   }
-  },
-  {
-   "walk": "forest-at-war",
-   "order": 2,
-   "lat": 51.664424,
-   "lon": 0.04371,
-   "alongM": 2368,
+   "order": 3,
+   "lat": 51.670804,
+   "lon": 0.070436,
+   "alongM": 2294,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "Common Beech",
     "latin": "Fagus sylvatica",
-    "recordNumber": 1923,
+    "recordNumber": 12756,
     "named": null,
-    "treeOffsetM": 3,
-    "girthMetres": 3.77
+    "treeOffsetM": 15,
+    "girthMetres": 4.15
+   }
+  },
+  {
+   "walk": "boudica-and-the-hillforts",
+   "order": 4,
+   "lat": 51.675424,
+   "lon": 0.073373,
+   "alongM": 2872,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 14429,
+    "named": null,
+    "treeOffsetM": 7,
+    "girthMetres": 3.23
+   }
+  },
+  {
+   "walk": "forest-at-war",
+   "order": 1,
+   "lat": 51.662977,
+   "lon": 0.044052,
+   "alongM": 2195,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 7919,
+    "named": null,
+    "treeOffsetM": 15,
+    "girthMetres": 4
    }
   },
   {
    "walk": "chingford-pub-crawl",
    "order": 1,
-   "lat": 51.632,
-   "lon": 0.017206,
-   "alongM": 1387,
+   "lat": 51.633242,
+   "lon": 0.018098,
+   "alongM": 1235,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "English Oak",
     "latin": "Quercus robur",
-    "recordNumber": 18741,
+    "recordNumber": 19108,
     "named": null,
-    "treeOffsetM": 14,
-    "girthMetres": 5.2
+    "treeOffsetM": 5,
+    "girthMetres": 3.64
    }
   },
   {
@@ -279,69 +296,52 @@
   {
    "walk": "pollard-trees-trail",
    "order": 2,
-   "lat": 51.658441,
-   "lon": 0.045858,
-   "alongM": 1774,
+   "lat": 51.65142,
+   "lon": 0.043851,
+   "alongM": 2918,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "Common Beech",
     "latin": "Fagus sylvatica",
-    "recordNumber": 18276,
+    "recordNumber": 23907,
     "named": null,
-    "treeOffsetM": 1,
-    "girthMetres": 2.6
+    "treeOffsetM": 2,
+    "girthMetres": 3.3
    }
   },
   {
    "walk": "pollard-trees-trail",
    "order": 3,
-   "lat": 51.656689,
-   "lon": 0.0459,
-   "alongM": 2077,
+   "lat": 51.642553,
+   "lon": 0.032201,
+   "alongM": 4297,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "English Oak",
     "latin": "Quercus robur",
-    "recordNumber": 20595,
+    "recordNumber": 20235,
     "named": null,
-    "treeOffsetM": 14,
-    "girthMetres": 3.8
+    "treeOffsetM": 19,
+    "girthMetres": 0
    }
   },
   {
    "walk": "pollard-trees-trail",
    "order": 4,
-   "lat": 51.65339,
-   "lon": 0.04562,
-   "alongM": 2642,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "Common Beech",
-    "latin": "Fagus sylvatica",
-    "recordNumber": 2110,
-    "named": null,
-    "treeOffsetM": 5,
-    "girthMetres": 3.5
-   }
-  },
-  {
-   "walk": "pollard-trees-trail",
-   "order": 5,
-   "lat": 51.633023,
-   "lon": 0.017984,
-   "alongM": 5921,
+   "lat": 51.632,
+   "lon": 0.017206,
+   "alongM": 6048,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
     "name": "English Oak",
     "latin": "Quercus robur",
-    "recordNumber": 19107,
+    "recordNumber": 18741,
     "named": null,
-    "treeOffsetM": 15,
-    "girthMetres": 4.3
+    "treeOffsetM": 14,
+    "girthMetres": 5.2
    }
   },
   {
@@ -375,6 +375,23 @@
   {
    "walk": "golden-hill-trail",
    "order": 2,
+   "lat": 51.660518,
+   "lon": 0.062212,
+   "alongM": 449,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 1921,
+    "named": null,
+    "treeOffsetM": 11,
+    "girthMetres": 4.62
+   }
+  },
+  {
+   "walk": "golden-hill-trail",
+   "order": 3,
    "lat": 51.65965,
    "lon": 0.06104,
    "alongM": 577,
@@ -385,7 +402,7 @@
   },
   {
    "walk": "golden-hill-trail",
-   "order": 3,
+   "order": 4,
    "lat": 51.66266,
    "lon": 0.05569,
    "alongM": 1229,
@@ -401,19 +418,19 @@
   },
   {
    "walk": "golden-hill-trail",
-   "order": 4,
-   "lat": 51.662767,
-   "lon": 0.059276,
-   "alongM": 1540,
+   "order": 5,
+   "lat": 51.666162,
+   "lon": 0.062602,
+   "alongM": 2049,
    "coinStop": true,
    "feature": {
     "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 11643,
+    "name": "Common Beech",
+    "latin": "Fagus sylvatica",
+    "recordNumber": 10566,
     "named": null,
-    "treeOffsetM": 0,
-    "girthMetres": 2.9
+    "treeOffsetM": 6,
+    "girthMetres": 5.92
    }
   },
   {
@@ -579,6 +596,23 @@
   {
    "walk": "holly-trail",
    "order": 4,
+   "lat": 51.642981,
+   "lon": 0.025097,
+   "alongM": 3135,
+   "coinStop": true,
+   "feature": {
+    "type": "veteran-tree",
+    "name": "English Oak",
+    "latin": "Quercus robur",
+    "recordNumber": 17584,
+    "named": null,
+    "treeOffsetM": 4,
+    "girthMetres": 0
+   }
+  },
+  {
+   "walk": "holly-trail",
+   "order": 5,
    "lat": 51.63856,
    "lon": 0.01792,
    "alongM": 3901,
@@ -1209,23 +1243,6 @@
   {
    "walk": "london-loop-section-19",
    "order": 3,
-   "lat": 51.634677,
-   "lon": 0.031253,
-   "alongM": 1487,
-   "coinStop": true,
-   "feature": {
-    "type": "veteran-tree",
-    "name": "English Oak",
-    "latin": "Quercus robur",
-    "recordNumber": 18840,
-    "named": null,
-    "treeOffsetM": 13,
-    "girthMetres": 4.8
-   }
-  },
-  {
-   "walk": "london-loop-section-19",
-   "order": 4,
    "lat": 51.63264,
    "lon": 0.03426,
    "alongM": 1799,
@@ -1241,7 +1258,7 @@
   },
   {
    "walk": "london-loop-section-19",
-   "order": 5,
+   "order": 4,
    "lat": 51.63315,
    "lon": 0.05389,
    "alongM": 3520,
@@ -1253,14 +1270,14 @@
   },
   {
    "walk": "london-loop-section-19",
-   "order": 6,
+   "order": 5,
    "lat": 51.62814,
    "lon": 0.0661,
    "alongM": 4996,
    "feature": {
     "type": "corner",
     "turnDeg": 86,
-    "name": "Checkpoint 6"
+    "name": "Checkpoint 5"
    }
   },
   {

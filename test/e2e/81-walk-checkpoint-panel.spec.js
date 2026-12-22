@@ -29,14 +29,14 @@ async function openCheckpoint(page, walkId, order, { reached = null, verified = 
 
 test.describe("walk checkpoint panel", () => {
   test("checkpoint rows on a trail walk carry no town badge", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await page.locator(".walk-checkpoint-panel [data-walk-all-checkpoints], .walk-checkpoint-panel button", { hasText: "All checkpoints" }).first().click();
     await expect(page.locator(".walk-checkpoints .walk-stop-row").first()).toBeVisible();
     await expect(page.locator(".walk-checkpoints .walk-stop-town")).toHaveCount(0);
   });
 
   test("a checkpoint panel has no header shield and ends with the town shield links", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await expect(page.locator(".walk-checkpoint-panel .walk-stop-head").getByRole("link")).toHaveCount(0);
     await expect(page.locator(".walk-checkpoint-panel .walk-places").getByRole("link").first()).toHaveAttribute("href", /\/places\/[a-z-]+\/?$/);
     const last = await page.evaluate(() => document.querySelector(".walk-checkpoint-panel .walk-stop-body").lastElementChild.classList.contains("walk-places"));
@@ -44,7 +44,7 @@ test.describe("walk checkpoint panel", () => {
   });
 
   test("snapshot: checkpoint panel with the town shields pinned at the bottom", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await expect(page.locator(".walk-checkpoint-panel .walk-places")).toBeVisible();
     await expect(page.locator(".walk-checkpoint-panel .tree-facts")).toBeVisible();
     await settleMapIconsAndDraw(page);
@@ -125,7 +125,7 @@ test.describe("walk checkpoint panel", () => {
   });
 
   test("a veteran tree checkpoint shows the tree page's facts: tag, status, girth, age and the monarch history badge", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     const facts = page.locator(".walk-checkpoint-panel .tree-facts");
     await expect(facts).toContainText("Tag number");
     await expect(facts).toContainText("Status");
@@ -138,7 +138,7 @@ test.describe("walk checkpoint panel", () => {
   });
 
   test("snapshot: checkpoint panel, a veteran tree with its technical data open", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await expect(page.locator(".walk-checkpoint-panel .technical-details summary")).toBeVisible();
     await page.locator(".walk-checkpoint-panel .technical-details summary").click();
     await page.locator(".walk-checkpoint-panel .technical-details").scrollIntoViewIfNeeded();
@@ -147,10 +147,10 @@ test.describe("walk checkpoint panel", () => {
   });
 
   test("a newly reached checkpoint keeps its live number and plays the Forest Reward marker treatment", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
-      const checkpoint = checkpointsFor("golden-hill-trail", walkCheckpointsData).find((item) => item.order === 3);
+      const checkpoint = checkpointsFor("golden-hill-trail", walkCheckpointsData).find((item) => item.order === 4);
       state.rawUserLocation = { accuracy: 5, receivedAt: Date.now(), latitude: checkpoint.lat, longitude: checkpoint.lon };
       tickOpenWalkCheckpoints(checkpoint.lat, checkpoint.lon);
     });
@@ -190,7 +190,7 @@ test.describe("walk checkpoint panel", () => {
   });
 
   test("snapshot: checkpoint panel, a veteran tree with the tree page's facts", async ({ page }) => {
-    await openCheckpoint(page, "golden-hill-trail", 3);
+    await openCheckpoint(page, "golden-hill-trail", 4);
     await expect(page.locator(".walk-checkpoint-panel .tree-facts")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walk-checkpoint-tree.png");
@@ -226,7 +226,7 @@ test.describe("walk checkpoint panel", () => {
     test.describe("near the tree", () => {
       test.use({ geolocation: metresNorth(4), permissions: ["geolocation"] });
       test("snapshot: walk page, tree checkpoint with Verify card (near)", async ({ page }) => {
-        await openCheckpoint(page, "golden-hill-trail", 3);
+        await openCheckpoint(page, "golden-hill-trail", 4);
         await expect(page.locator(".walk-checkpoint-panel .community-verify")).toHaveCount(1);
         await expect(page.locator('.walk-checkpoint-panel [data-community-target="tree:20828"]')).toHaveCount(1);
         await expect(page.locator(".walk-checkpoint-panel .community-verify")).toBeVisible();
@@ -239,7 +239,7 @@ test.describe("walk checkpoint panel", () => {
     test.describe("on the route, away from the tree", () => {
       test.use({ geolocation: metresNorth(30), permissions: ["geolocation"] });
       test("snapshot: walk page, tree checkpoint with Verify card (far, walk within 10m)", async ({ page }) => {
-        await openCheckpoint(page, "golden-hill-trail", 3);
+        await openCheckpoint(page, "golden-hill-trail", 4);
         const panel = page.locator(".walk-checkpoint-panel");
         await expect(panel.locator(".community-verify")).toHaveCount(1);
         await expect(panel.locator("[data-community-target]")).toHaveCount(1);

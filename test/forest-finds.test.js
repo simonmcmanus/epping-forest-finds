@@ -28735,7 +28735,7 @@ test("an open walk's route line is drawn in that walk's own colour, the one its 
   }
 });
 
-test("a curated walk draws a smaller pin per checkpoint beside its numbered stops, ticked once reached; a trail walk draws only its checkpoints", () => {
+test("a curated walk draws one numbered pin per stop and tree in its merged list, ticked once reached; a trail walk draws only its checkpoints", () => {
   const app = loadAppForTests();
   const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
   const checkpoints = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walk-checkpoints.json"), "utf8"));
@@ -28760,13 +28760,14 @@ test("a curated walk draws a smaller pin per checkpoint beside its numbered stop
   try {
     app.localStorage.clear();
     const todo = draw(curatedWalk.id);
-    const numbered = curatedWalk.stops.map((_, i) => String(i + 1));
-    assert.deepEqual(todo.labels, numbered, "the numbered stop pins are kept, and the checkpoint pins carry no number");
-    assert.equal(todo.fills, numbered.length + own.length, "one extra pin per checkpoint beyond the numbered stops");
+    // Stops and trees are one list in order along the route (stop, stop, tree, tree, stop), every pin carrying its merged number.
+    const numbered = Array.from({ length: curatedWalk.stops.length + own.length }, (_, i) => String(i + 1));
+    assert.deepEqual(todo.labels, numbered, "every stop and tree pin is numbered in the one list");
+    assert.equal(todo.fills, numbered.length, "one pin per item of the list, none smaller or unnumbered");
     app.localStorage.setItem("ff-walk-checkpoints-v1", JSON.stringify({ [curatedWalk.id]: [`${curatedWalk.id}#${own[0].order}`] }));
     const ticked = draw(curatedWalk.id);
-    assert.equal(ticked.fills, todo.fills, "a reached checkpoint is still one pin");
-    assert.deepEqual(ticked.labels, [...numbered, "✓"], "the reached checkpoint's pin shows a tick");
+    assert.equal(ticked.fills, todo.fills, "a reached tree is still one pin");
+    assert.deepEqual(ticked.labels, numbered.map((n) => (n === "3" ? "✓" : n)), "the reached tree's pin shows a tick in its own place");
     app.localStorage.clear();
     const trail = draw(trailWalk.id);
     assert.equal(trail.fills, trailCheckpoints.length, "a trail walk draws only its checkpoints, with no extra pins");
@@ -29122,7 +29123,7 @@ test("a veteran-tree checkpoint panel shows the tree page's tag number, age, mon
   const checkpoints = require("../data/walk-checkpoints.json");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = checkpoints.checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const panel = () => walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp) });
@@ -29184,7 +29185,7 @@ test("a checkpoint of a register tree offers Verify this tree when the reader is
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
@@ -29203,7 +29204,7 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const render = (locate) => {

@@ -771,7 +771,7 @@ test.describe("town sheet and walks", () => {
   test("snapshot: walks list with earned coins and Walk progress, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-community-local-v1", JSON.stringify({ "tree:20828": { id: "r1", status: "VERIFIED", ts: 1 } })]);
-    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#3"] })]);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#4"] })]);
     await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
     await coinTileReady(page);
     await expect(page.locator(".walk-score-line")).toContainText("1 coin earned");
