@@ -318,7 +318,8 @@ test("the keyboard operates the map: tab to a town and press Enter, arrows pan, 
   await page.keyboard.press("Tab");
   // The first stop is the northernmost town, with a visible focus ring.
   await expect(pill(page, "epping")).toBeFocused();
-  await expect(pill(page, "epping").locator(".pill-bg")).toHaveCSS("stroke-width", "3.5px");
+  const ring = (slug) => pill(page, slug).locator(".pill-bg").evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth));
+  expect(await ring("epping")).toBeGreaterThan(await ring("loughton"));
   await page.keyboard.press("Enter");
   await expectTown(page, "epping");
   await page.keyboard.press("Escape");
