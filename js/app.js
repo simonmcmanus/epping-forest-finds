@@ -5291,6 +5291,19 @@ let walkAnnouncedZone = null;
 let walkTrustTimer = null;
 const WALK_TRUST_RECHECK_MS = 10_000;
 
+// The distance chip under "Stop N of M" follows each fix too: added, replaced or removed, and none once the stop is reached.
+function refreshWalkStopTravel(walk, stopIndex, metres) {
+  const heading = els.inspectorBody && els.inspectorBody.querySelector(".walk-stop-heading");
+  if (!heading) return;
+  const template = document.createElement("template");
+  template.innerHTML = walkProgressOf(walk).reached.includes(stopIndex) ? "" : walkStopTravelMarkup(metres, escapeHtml);
+  const fresh = template.content.firstElementChild;
+  const chip = heading.querySelector(".walk-travel");
+  if (!fresh) chip?.remove();
+  else if (!chip) heading.append(fresh);
+  else if (chip.textContent !== fresh.textContent) chip.replaceWith(fresh);
+}
+
 // A new fix while a stop is open: the check-in control follows how close the reader is (I'm here only within range). The text is
 // not a live region; #walkLive says only when the state changes (in range, out of range, waiting), never for a distance change.
 function refreshWalkReachZone() {
@@ -5298,9 +5311,11 @@ function refreshWalkReachZone() {
   if (!screen || !Number.isInteger(screen.stopIndex) || screen.complete) return;
   const walk = loadedWalkById(screen.walkId);
   const zone = els.inspectorBody && els.inspectorBody.querySelector("[data-walk-here]");
-  if (!walk || !zone) return;
-  const stop = walk.stops[screen.stopIndex];
+  if (!walk) return;
   const metres = walkStopDistance(walk, screen.stopIndex);
+  refreshWalkStopTravel(walk, screen.stopIndex, metres);
+  if (!zone) return;
+  const stop = walk.stops[screen.stopIndex];
   const trusted = walkFixCurrentlyTrusted();
   const key = `${screen.walkId}:${screen.stopIndex}`;
   const announced = walkAnnouncedZone && walkAnnouncedZone.key === key ? walkAnnouncedZone.state : null;
