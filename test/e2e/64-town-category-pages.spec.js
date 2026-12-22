@@ -615,4 +615,16 @@ test.describe("town category pages", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("town-category-high-beach-shops.png");
   });
+
+  test("snapshot: town category empty, no shops inside the town border", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await emptyHighBeachShops(page);
+    await openLive(page, "/places/high-beach/shops/");
+    await expect(page.locator("#inspectorTitle")).toHaveText("Shops in High Beach");
+    await expect(page.locator(CRUMB)).toBeVisible();
+    await expect(page.locator("#inspectorBody .empty")).toHaveText("No shops found in High Beach.");
+    await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("town-category-none-in-town-shops.png");
+  });
 });
