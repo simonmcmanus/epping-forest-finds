@@ -192,6 +192,9 @@ const PLACE_SINGULAR_LABELS = {
   education: "educational institution",
   medicine: "medical site",
   campsites: "campsite",
+  courts: "court",
+  gyms: "gym",
+  leisure: "leisure attraction",
   plaques: "plaque",
 };
 

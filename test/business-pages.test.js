@@ -355,3 +355,21 @@ test("a generated /nearby/<slug>/ page has exactly one h1 naming the category", 
   const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
   assertOneH1(require("../scripts/generate-find-pages.js").renderPage(pubs, APP_HTML), "Pubs &amp; bars");
 });
+
+test("a /find/ page for the court, the gyms and the farm park shows its own label, not restaurant", () => {
+  const rules = loadAppRules();
+  const index = require("../scripts/regenerate-business-slugs.js").buildIndex().entries;
+  for (const [slug, label, chip] of [
+    ["snaresbrook-crown-court", "court", "Courts"],
+    ["nuffield-health-chingford", "gym", "Gyms"],
+    ["e4-health-and-fitness-club", "gym", "Gyms"],
+    ["lee-valley-farm-park", "leisure attraction", "Leisure"],
+  ]) {
+    const entry = index.find((candidate) => candidate.slug === slug);
+    const html = renderBusinessPage(entry, APP_HTML, rules, index);
+    const title = html.match(/<title>([^<]*)<\/title>/)[1];
+    assert.ok(title.startsWith(`${entry.name.replace("&", "&amp;")} – ${label}`), title);
+    assert.match(html, new RegExp(`<p id="inspectorType" class="type">${label}<`, "i"), slug);
+    assert.ok(html.includes(`>${chip}<`), `${slug} links to ${chip}`);
+  }
+});
