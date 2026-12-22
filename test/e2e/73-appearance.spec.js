@@ -302,11 +302,10 @@ test.describe("Dark appearance snapshots", () => {
   test("snapshot: dark, Settings with the Appearance row", async ({ page }) => {
     await openSettings(page);
     await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
-    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
     await settle(page);
     await expect(page).toHaveScreenshot("dark-settings.png", {
       fullPage: false,
-      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      mask: [page.locator("#appVersionDisplay")],
     });
   });
 
@@ -447,11 +446,10 @@ test.describe("Dark appearance snapshots, Community, Feedback and Settings updat
     });
     await expect(page.locator("#appUpdateButton")).toHaveText("Restart now");
     await page.locator("#appUpdateStatus").scrollIntoViewIfNeeded();
-    await expect(page.locator("#testerIdDisplay")).not.toHaveText("…");
     await settle(page);
     await expect(page).toHaveScreenshot("dark-settings-update-ready.png", {
       fullPage: false,
-      mask: [page.locator("#testerIdDisplay"), page.locator("#appVersionDisplay")],
+      mask: [page.locator("#appVersionDisplay")],
     });
   });
 });

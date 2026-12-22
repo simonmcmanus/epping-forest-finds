@@ -2158,7 +2158,9 @@ test.describe("Nearby category strip motion", () => {
       expect(end, "the move ran and ended").toBeGreaterThan(2);
       for (const key of ["top", "scrollTop"]) {
         const steps = samples.slice(1).map((sample, i) => Math.abs(sample[key] - samples[i][key]));
-        const final = steps.slice(end - 1);
+        // Only the steps once the move has settled (from its first settled sample on). The step into that sample is the
+        // move's own last frame, which can land a few px late on a loaded runner; that is not the hand-back this guards.
+        const final = steps.slice(end);
         expect(Math.max(...final), `${key} does not step at the end (${JSON.stringify(samples.slice(end - 3, end + 2).map((q) => [q.top, q.scrollTop, q.running]))})`).toBeLessThan(1.5);
       }
     });

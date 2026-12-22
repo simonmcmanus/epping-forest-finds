@@ -667,7 +667,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     `${difficultyChip || badge ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
-    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${otherWalksHtml || ""}${credit}</article>`;
+    `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${credit}${otherWalksHtml || ""}</article>`;
 }
 
 // The "Did you know" line of a checkpoint's panel: only real content, never filler. A veteran tree gives its Latin name and its
@@ -703,10 +703,24 @@ function checkpointEarnsCoin(cp) {
   return !!(cp && cp.feature && cp.feature.type === "veteran-tree" && cp.feature.recordNumber);
 }
 
-// The coins a walker has earned from checkpoints on this walk: one per reached checkpoint that earns a coin.
-function checkpointCoinsEarned(checkpoints, reachedIds, walkId) {
+/**
+ * A checkpoint's coin is paid by the server for verifying its tree, not for standing at the checkpoint (the register tree can be
+ * further than the 10 m tick). So it counts as earned only when this device's community log holds a near, unfailed VERIFIED report
+ * for tree:<recordNumber>. `local` is that log (communityReadLocal()); returns the ids ("walk#order") of the checkpoints it covers.
+ */
+function checkpointEarnedIds(checkpoints, local) {
+  if (!Array.isArray(checkpoints) || !local || typeof local !== "object") return [];
+  return checkpoints.filter((cp) => {
+    if (!checkpointEarnsCoin(cp)) return false;
+    const entry = local[`tree:${cp.feature.recordNumber}`];
+    return !!entry && entry.status === "VERIFIED" && !entry.far && !entry.failed;
+  }).map((cp) => `${cp.walk}#${cp.order}`);
+}
+
+// The coins a walker has earned from checkpoints on this walk: one per coin checkpoint whose tree they verified (`earnedIds`, see checkpointEarnedIds).
+function checkpointCoinsEarned(checkpoints, earnedIds, walkId) {
   if (!Array.isArray(checkpoints)) return 0;
-  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (reachedIds || []).includes(walkId + "#" + cp.order)).length;
+  return checkpoints.filter((cp) => checkpointEarnsCoin(cp) && (earnedIds || []).includes(walkId + "#" + cp.order)).length;
 }
 
 /** How many coins a walk's checkpoints can pay in all (the most checkpointCoinsEarned can count): the tile and the stage page both show this one number. */
@@ -724,9 +738,9 @@ function walkCoinStateMarkup(state, coinIconHtml = "") {
   return `<span class="walk-coin-state is-${state}" role="img" aria-label="${state === "earned" ? "Coin earned" : "Coin pending"}">${walkCoinIconMarkup(coinIconHtml)}${tick}</span>`;
 }
 
-/** The coin state of one checkpoint: "none" when it cannot earn a coin, else "earned" once reached, otherwise "pending". */
-function checkpointCoinState(cp, reached) {
-  return !checkpointEarnsCoin(cp) ? "none" : reached ? "earned" : "pending";
+/** The coin state of one checkpoint: "none" when it cannot earn a coin, else "earned" once its tree is verified, otherwise "pending" (reaching it alone pays nothing). */
+function checkpointCoinState(cp, earned) {
+  return !checkpointEarnsCoin(cp) ? "none" : earned ? "earned" : "pending";
 }
 
 // The marker beside a reached checkpoint: a coin for a tree that earns one, otherwise the plain Reached word.
@@ -736,7 +750,8 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
 // tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "" } = {}) {
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], earnedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "" } = {}) {
+  const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
   const list = checkpoints.length ? checkpoints : [cp];
   const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
   const reachedCount = list.filter(isReached).length;
@@ -756,7 +771,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     title: checkpointTitleText(cp),
     sub: `Checkpoint ${cp.order}`,
     // The one coin convention (walkCoinStateMarkup): a coin with a tick once earned, a plain coin while pending, nothing for a bend.
-    headExtra: checkpointCoinState(cp, reached) === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml),
+    headExtra: coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(coinState, coinIconHtml),
     back: { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
     body: `${verifyHtml || ""}${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
@@ -793,18 +808,19 @@ function walkPanelMarkup({ cls = "", segments, badge, title, sub, headExtra = ""
  * press: the app ticks them as the walker passes. `checkpoints` is [{ order, feature }] for this walk; `reachedIds` lists the
  * ids ("walk#order") already ticked. Empty when the walk has none.
  */
-function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "", { justReachedIds = [] } = {}) {
+function walkCheckpointsMarkup(walk, checkpoints, reachedIds, escape, coinIconHtml = "", { justReachedIds = [], earnedIds = [] } = {}) {
   if (!Array.isArray(checkpoints) || !checkpoints.length) return "";
   const items = checkpoints.map((cp) => {
     const reached = reachedIds.includes(`${walk.id}#${cp.order}`);
     const justReached = justReachedIds.includes(`${walk.id}#${cp.order}`);
     const feature = checkpointTitleText(cp);
+    const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
     // The same row as a stop on a numbered walk: the numbered badge, the name, and a tap that opens the checkpoint's panel.
     return `<li class="walk-stop-item"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
       `${walkStopBadgeMarkup(cp.order, reached, escape, "walk-stop-num", "lazy", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(feature)}</span>` +
       `${checkpointSublineText(cp) ? `<span class="walk-stop-fact nearest-meta">${escape(checkpointSublineText(cp))}</span>` : ""}` +
-      `${checkpointCoinState(cp, reached) === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(checkpointCoinState(cp, reached), coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
+      `${coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(coinState, coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
   }).join("");
   return `<section class="walk-checkpoints" aria-labelledby="walk-checkpoints-heading"><h3 class="detail-section-heading" id="walk-checkpoints-heading">Checkpoints</h3>` +
     `<ol class="nearest-list related-cards walk-stops">${items}</ol></section>`;
@@ -1055,6 +1071,7 @@ if (typeof module !== "undefined" && module.exports) {
   walkCoinStateMarkup,
   walkCoinChipHtml,
   checkpointCoinState,
+  checkpointEarnedIds,
     walksRegistry,
     walkStopBadgeMarkup,
     setLoadedWalks,
@@ -1096,6 +1113,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkCheckpointsMarkup,
     walkCheckpointPanelMarkup,
     checkpointCoinsEarned,
+    checkpointEarnedIds,
     walkCheckpointCoinTotal,
     checkpointFactText,
     walkStatTiles,

@@ -44,14 +44,15 @@ test("a not-here report made from far away earns no register reward when the reg
   const near = report({ id: "reg-near-0001", status: "NOT_HERE", target: "tree:77", ts: 10 });
   const far = report({ id: "reg-far-00001", deviceId: dev(2), status: "NOT_HERE", target: "tree:77", lat: 51.7, lon: 0.1, ts: 10 });
   const noLocation = report({ id: "reg-none-0001", deviceId: dev(3), status: "NOT_HERE", target: "tree:77", lat: undefined, lon: undefined, ts: 10 });
-  const items = validation.validateAgainstRegister([near, far, noLocation], register, 100);
+  const items = validation.validateAgainstRegister([near, far, noLocation], register, 100, { hasRecord: () => true, record: () => null, hasTag: () => false });
   assert.deepEqual(items.map((i) => i.deviceId), [dev(1)], "only the report from beside the tree is rewarded");
 });
 
 test("a moved report made with a poor GPS fix earns no register reward", () => {
   const registerNow = { hasRecord: () => true, record: () => ({ lat: 51.6401, lon: 0.0101 }), hasTag: () => false };
   const moved = (id, device, accuracy) => report({ id, deviceId: device, status: "MOVED", target: "tree:78", targetLat: 51.64, targetLon: 0.01, lat: 51.6401, lon: 0.0101, newLat: 51.6401, newLon: 0.0101, accuracy, ts: 10 });
-  const items = validation.validateAgainstRegister([moved("reg-mv-good001", dev(1), 10), moved("reg-mv-bad0001", dev(2), 80)], registerNow, 100);
+  const registerBefore = { hasRecord: () => true, record: () => ({ lat: 51.64, lon: 0.01 }), hasTag: () => false };
+  const items = validation.validateAgainstRegister([moved("reg-mv-good001", dev(1), 10), moved("reg-mv-bad0001", dev(2), 80)], registerNow, 100, registerBefore);
   assert.deepEqual(items.map((i) => i.deviceId), [dev(1)]);
 });
 

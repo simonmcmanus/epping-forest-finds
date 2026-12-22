@@ -128,6 +128,13 @@ function openStore(event) {
 // the whole log, so it stays bounded (about 250 KB at the cap).
 const MINE_LOG_MAX = 1000;
 
+// A read where a storage failure throws instead of reading as "nothing there". Anything that decides what a person
+// has earned (the reward records, the paid-coin ledger, the register snapshot) reads through it: an empty answer
+// that was really a failed read would be written back over their rewards. A store without getStrict is a test fake.
+function readStrict(store, key) {
+  return store.getStrict ? store.getStrict(key) : store.get(key);
+}
+
 // Atomic helpers that use the store's own primitives and, for a store without them (older test fakes),
 // fall back to read-then-write.
 async function putIfNew(store, key, value) {
@@ -144,4 +151,4 @@ async function updateKey(store, key, fn, options) {
   return next;
 }
 
-module.exports = { putIfNew, updateKey, openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };
+module.exports = { readStrict, putIfNew, updateKey, openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };

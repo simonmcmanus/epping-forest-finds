@@ -28,10 +28,8 @@ const SITE_ORIGIN = "https://www.eppingforestfinds.uk";
 const PUBLISHABLE_EXTENSIONS = new Set([".html", ".htm"]);
 
 const INDEX_DESCRIPTION =
-  "A weekly round-up of what has changed in and around Epping Forest: shops, pubs " +
-  "and cafés opening and closing, road closures, events, and where the forest's " +
-  "grazing cattle have moved to — across Loughton, Chingford, Buckhurst Hill, " +
-  "Chigwell, Theydon Bois, Epping, Woodford Green and Waltham Abbey.";
+  "Weekly news from around Epping Forest: shops, pubs and cafés opening and closing, " +
+  "road closures, events, and where the grazing cattle have moved to.";
 
 function isPublishable(name) {
   return PUBLISHABLE_EXTENSIONS.has(path.extname(name).toLowerCase());
@@ -245,8 +243,8 @@ function buildIndexHtml(files) {
     ${body}
   </section>
   <aside class="note">
-    <p>The map is free for everyone. Community features are in beta, so join the waitlist to hear when there’s room for you, plus weekly Ledger updates.</p>
-    <a class="app-cta" href="${SITE_ORIGIN}/#signup">Keep me in the loop →</a>
+    <p>The map is free for everyone. Sign up to get the weekly Ledger by email.</p>
+    <a class="app-cta" href="${SITE_ORIGIN}/#signup">Get updates →</a>
   </aside>
 </main>
 <footer class="site-foot">

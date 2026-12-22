@@ -768,6 +768,19 @@ test.describe("town sheet and walks", () => {
     await expect(page).toHaveScreenshot("walks-list-progress-loughton.png");
   });
 
+  test("snapshot: walks list with earned coins and Walk progress, Loughton", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-community-local-v1", JSON.stringify({ "tree:20828": { id: "r1", status: "VERIFIED", ts: 1 } })]);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#3"] })]);
+    await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
+    await coinTileReady(page);
+    await expect(page.locator(".walk-score-line")).toContainText("1 coin earned");
+    await expect(page.locator(".walk-score-line")).toContainText("0 of");
+    await expect(page.locator(`${GOLDEN_HILL} .walk-card-coin-line`)).toContainText("1 coin earned");
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-list-coins-earned-loughton.png");
+  });
+
   test("snapshot: walks list empty, Theydon Bois", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     // Every town now has a walk through it: an empty list needs a walks file with only a walk that misses the town.
@@ -1201,18 +1214,13 @@ test.describe("the towns page", () => {
     await walk.click();
     const badge = page.locator(".walk-coins-badge");
     await expect(badge).toContainText("+1");
-    await expect(badge.locator("[aria-label=\"earn 1 coin\"]")).toHaveCount(1);
-    const coin = badge.locator(".walk-coin-icon");
-    await expect(coin.locator("img, svg").first()).toBeVisible();
+    const pending = badge.getByRole("img", { name: "Coin pending" });
+    await expect(pending).toBeVisible();
+    await expect(pending.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
-    const coinBox = await coin.boundingBox();
-    // The earn display reads "coin +N": the coin image, then the figure, together in the chip.
-    const figureLeft = await badge.locator("strong").evaluate((strong) => {
-      const node = [...strong.querySelectorAll("*"), strong].flatMap((el) => [...el.childNodes]).find((n) => n.nodeType === 3 && /\+1/.test(n.textContent));
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return range.getBoundingClientRect().left;
-    });
+    const coinBox = await pending.boundingBox();
+    // The chip reads "coin +N": the coin image, then the figure, together in the chip.
+    const figureLeft = (await badge.getByText("+1", { exact: true }).boundingBox()).x;
     expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
     expect(coinBox.x + coinBox.width, "the coin sits before its figure, not past it").toBeLessThanOrEqual(figureLeft + 1);
     expect(figureLeft, "the figure is inside the chip").toBeLessThan(chip.x + chip.width);

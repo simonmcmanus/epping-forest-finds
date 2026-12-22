@@ -298,7 +298,7 @@ for (const behind of [true, false]) {
   const where = behind ? "behind the user" : "ahead of the user";
   test(`a link to a far place ${where} is one move that lands it in the map area, the same way history forward does`, async ({ page }) => {
     await setup(page, "/nearby");
-    await page.evaluate(() => navigateInApp("/find/onest/"));
+    await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
     await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
     await waitForUiToSettle(page);
@@ -322,7 +322,7 @@ for (const behind of [true, false]) {
     expect(await page.evaluate(() => tiltActive()), "3D tilt is on").toBe(true);
 
     await startFrameTrace(page);
-    await page.evaluate(() => navigateInApp("/find/onest/"));
+    await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
     await page.waitForFunction(() => state.selected?.type === "landmark");
     const link = await endState(page);
     const { frames: linkFrames, moves: linkMoves } = await stopFrameTrace(page);
@@ -355,7 +355,7 @@ test("leaving a place back to a browsed spot in 3D is one move that matches the 
   // A filter-plus-browse-point link is the browse-point slide alone: no second tween for the filter.
   expect((await stopFrameTrace(page)).moves, "no separate filter tween").toBe(0);
   const browse = await endState(page);
-  await page.evaluate(() => navigateInApp("/find/onest/"));
+  await page.evaluate(() => navigateInApp("/find/hillside-tandoori/"));
   await page.waitForFunction(() => state.selected?.type === "landmark");
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await waitForUiToSettle(page);

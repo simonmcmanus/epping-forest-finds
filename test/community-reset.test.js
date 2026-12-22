@@ -46,6 +46,8 @@ test("reset removes every Community record and both report-photo namespaces in t
     "computed": { overlay: {} },
     "features-allowlist": { community: [] },
     "community-report-rate/123": { n: 1 },
+    "paid-coins": { entries: [{ d: "device-a_padpadpadpadpadpadpadpad", k: "verify|tree:1", p: 1 }] },
+    "register-snapshot": { signature: "s", tags: [], records: {} },
   });
   const photos = blobMemory({
     "photos/public.jpg": "public",
@@ -55,7 +57,7 @@ test("reset removes every Community record and both report-photo namespaces in t
 
   const summary = await resetCommunityData(store, { photos });
 
-  assert.deepEqual(summary, { records: 4, photos: 2 });
+  assert.deepEqual(summary, { records: 6, photos: 2 });
   assert.deepEqual([...store.data.keys()], []);
   assert.deepEqual([...photos.data.keys()], ["other/keep.txt"]);
 });
