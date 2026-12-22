@@ -957,7 +957,8 @@ moving the real GPS fix:
   When the ring holds nothing — `nearbyRadiusIsEmpty()`, which reads the memoized in-radius scan
   and its `state.overviewOutsideRadiusFallback` flag rather than measuring again — the radius is
   lifted to the current floor, i.e. just past the nearest remaining highlighted location (never while the
-  trees layer is still loading, `treesLoading()`: the nearest chunk may simply not have
+  trees layer is still loading, `treesLoading()`, which lasts until the downloaded trees are in
+  `state.trees`, not just until the download ends: the nearest chunk may simply not have
   arrived, and the ring would stay wider for good once it did; places are not waited for, they land
   too late; the check is re-run once, with the
   same overview refresh as a fix, by `resumeWalkingRadiusGrowBackAfterTrees` once the loaded trees are
