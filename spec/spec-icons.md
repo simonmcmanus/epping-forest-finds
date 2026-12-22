@@ -334,6 +334,8 @@ The remaining map artwork was reviewed: UK rail symbols, the K6 telephone
 box, heritage buildings, local nature and generic facilities retain their
 existing subjects.
 
+Courts, Gyms and Leisure have no artwork of their own: they reuse the museum portico (`landmark-museum`), the walker (`walking-large`) and the picnic table (`landmark-picnic`).
+
 ## App-wide illustration style
 
 Place, filter and screen-heading illustrations share forest-green contours,

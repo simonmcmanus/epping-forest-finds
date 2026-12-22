@@ -382,6 +382,18 @@ class VenueCategoryTests(unittest.TestCase):
         self.assertEqual(master["features"][0]["properties"]["amenity"], "place_of_worship")
 
 
+    def test_a_court_gym_or_leisure_place_can_be_added(self):
+        for category, label in (("court", "Court"), ("gym", "Gym"), ("leisure", "Leisure")):
+            with self.subTest(category=category):
+                master = make_master()
+                changeset = {"add": [{"name": f"New {label}", "category": category, "lon": 0.057, "lat": 51.650}]}
+                log = awc.apply_changeset(master, changeset, self.segments, self.ref_lat_rad)
+                self.assertEqual(len(log["added"]), 1)
+                self.assertEqual(master["features"][0]["properties"]["categoryLabel"], label)
+                self.assertEqual(master["features"][0]["properties"]["amenity"], category)
+                self.assertEqual(awc.file_for_category(category), awc.MISC_FILE)
+
+
 class FileRoutingTests(unittest.TestCase):
     """With no master file to re-split from (the unattended path), each entry
     has to be written to the split file it belongs in."""

@@ -54,6 +54,9 @@ const FILTER_GROUPS = [
       { key: "education", label: "Education", icon: "education", title: "educational institutions" },
       { key: "medicine", label: "Medical sites", icon: "medicine", title: "medical sites" },
       { key: "campsites", label: "Campsites", icon: "campsite", title: "campsites" },
+      { key: "courts", label: "Courts", icon: "landmark-museum", title: "courts" },
+      { key: "gyms", label: "Gyms", icon: "walking-large", title: "gyms" },
+      { key: "leisure", label: "Leisure", icon: "landmark-picnic", title: "leisure attractions" },
     ],
   },
   {
@@ -128,7 +131,7 @@ const PLACE_FILTER_PRIORITY = [
   "pubs", "restaurants", "cafes", "shops",
   "bus", "underground", "national_rail", "parking",
   "blue_plaques", "plaques", "ww2",
-  "churches", "education", "medicine", "campsites",
+  "churches", "education", "medicine", "campsites", "courts", "gyms", "leisure",
   "legends", "literature", "film_tv", "art",
 ];
 
@@ -676,6 +679,9 @@ function filterKindEmoji(kind) {
     case "art": return appIconHtml("art");
     case "churches":
     case "church": return appIconHtml("church");
+    case "courts": return appIconHtml("landmark-museum");
+    case "gyms": return appIconHtml("walking-large");
+    case "leisure": return appIconHtml("landmark-picnic");
     case "legends": return appIconHtml("ghost");
     default: return null;
   }
@@ -725,6 +731,9 @@ function filterKindIconSlug(kind) {
     case "art": return "art";
     case "churches":
     case "church": return "church";
+    case "courts": return "landmark-museum";
+    case "gyms": return "walking-large";
+    case "leisure": return "landmark-picnic";
     case "legends": return "ghost";
     default: return null;
   }
@@ -879,6 +888,9 @@ function filterKindColor(kind) {
     case "art": return "rgba(198, 108, 52, 0.85)";
     case "churches":
     case "church": return "rgba(111, 121, 89, 0.85)";
+    case "courts": return filterKindColor("politics");
+    case "gyms": return filterKindColor("medicine");
+    case "leisure": return filterKindColor("campsites");
     case "legends": return "rgba(111, 77, 140, 0.85)";
     default: return "rgba(118, 112, 47, 0.85)";
   }
@@ -1136,6 +1148,18 @@ function isEventCategory(place) {
   return Boolean(place) && place.dataSource === "event";
 }
 
+function isCourtCategory(place) {
+  return Boolean(place) && place.category === "court";
+}
+
+function isGymCategory(place) {
+  return Boolean(place) && place.category === "gym";
+}
+
+function isLeisureCategory(place) {
+  return Boolean(place) && place.category === "leisure";
+}
+
 function isCampsiteCategory(place) {
   return Boolean(place) && (
     ["camp_site", "caravan_site"].includes(place.category)
@@ -1190,6 +1214,9 @@ function placeFilterMatchBody(place, filterKey) {
     case "monuments": return isMonumentCategory(place);
     case "churches": return isChurchCategory(place);
     case "campsites": return isCampsiteCategory(place);
+    case "courts": return isCourtCategory(place);
+    case "gyms": return isGymCategory(place);
+    case "leisure": return isLeisureCategory(place);
     case "social_history": return isSocialHistoryCategory(place);
     case "celebrity_association": return isCelebrityAssociationCategory(place);
     case "science": return isScienceCategory(place);

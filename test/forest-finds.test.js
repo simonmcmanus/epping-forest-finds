@@ -586,6 +586,7 @@ globalThis.__forestFindsTest = {
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
+  saveFilterState,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
   townCategoryScope,
@@ -6327,6 +6328,17 @@ test("a first visit with no stored filters shows Plaques on the map and in Nearb
   const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
   freshApp.state.landmarks.push(plaque);
   assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
+});
+
+test("Everything saved before Courts, Gyms and Leisure existed still reads as Everything, and switching only those off is kept", () => {
+  const added = ["courts", "gyms", "leisure"];
+  const older = loadAppForTests().everythingFilterKeys().filter((key) => !added.includes(key));
+  const upgraded = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: older }) } });
+  assert.equal(upgraded.loadStoredOverviewFilters().length, upgraded.everythingFilterKeys().length);
+
+  upgraded.state.overviewFilters = older;
+  upgraded.saveFilterState();
+  assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {

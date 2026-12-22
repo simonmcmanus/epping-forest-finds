@@ -832,7 +832,7 @@ branches.
 One crawlable page per individual place, for the two groups where a
 place's own name is itself worth searching: **Food** (pubs, restaurants,
 cafés, shops) and **Locations** (churches, education, medical sites,
-campsites), plus **plaques**, the one place in the History group that gets
+campsites, courts, gyms, leisure), plus **plaques**, the one place in the History group that gets
 a page (at `/plaques/<slug>/`, below). Never trees, transport, stories or the rest of history — scoped out
 deliberately: trees alone are 24,906 records with no individual page of
 their own (an order of magnitude bigger than this whole feature, and far
@@ -1091,12 +1091,13 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   (`test/seo-metadata.test.js`) follows the same rules: `og:title`, where the
   page has one, equals the `<title>`; the description is at most 160 characters
   and never cut mid-word. A Ledger edition's description is whole sentences
-  from its link preview, and a count such as "and 5 more" only closes a list of
-  town names. Category pages say "near Epping Forest", never "in". A place page
-  also carries a `LocalBusiness` JSON-LD block typed per category
+  from its link preview, and a count such as "and four other towns" only closes a
+  list of town names (editions published earlier read "and 4 more"). Category pages say "near Epping Forest", never "in". A place page
+  also carries a schema.org JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
-  `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
-  known.
+  `MedicalClinic`, `Campground`, `Courthouse`, `ExerciseGym`,
+  `TouristAttraction`, falling back to `LocalBusiness`) with
+  address/geo/telephone/sameAs where known.
 - **Output**: `find/<slug>/index.html`, gitignored like `nearby/<slug>/` —
   regenerated fresh on every build by `scripts/generate-business-pages.js`,
   wired into `npm run build` after `generate-find-pages.js` and before
@@ -1297,7 +1298,8 @@ Graph and Twitter image fields at the dedicated 1200×630 longhorn crop.
 - A purpose-built **1200×630** crop of the supplied longhorn photograph (§7).
 - Absolute URL. `og:image:width`, `og:image:height` and `og:image:alt` set.
 - `twitter:image` set explicitly.
-- `og:title`, `og:description` from the phrase bank (§3.3, §3.5).
+- `og:title` is the same as the page `<title>`; `og:description` comes from the
+  phrase bank (§3.3, §3.5).
 - `og:type: website`, `og:site_name`, `og:locale: en_GB` — as `index.html`
   already does correctly.
 

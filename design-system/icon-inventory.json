@@ -5664,6 +5664,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
+        "js/categories.js",
         "js/inspector.js",
         "js/nav.js",
         "js/walks.js"
