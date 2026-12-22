@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="home">
 <head>
   <meta charset="utf-8">
   <!-- Google tag (gtag.js) -->
@@ -13,7 +13,8 @@
   </script>
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#24382f">
+  <meta name="theme-color" content="#24382f" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12160f" media="(prefers-color-scheme: dark)">
   <title>Epping Forest offline map | Trees, walks & cattle</title>
   <!-- The public front door. The map itself lives at /nearby (/app redirects there).
        This page carries the copy from spec/spec-marketing.md; the counts are checked
@@ -25,7 +26,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Epping Forest Finds">
   <meta property="og:locale" content="en_GB">
-  <meta property="og:title" content="Epping Forest Finds | The offline map of Epping Forest">
+  <meta property="og:title" content="Epping Forest offline map | Trees, walks & cattle">
   <meta property="og:description" content="Find Epping Forest’s veteran trees by tag number, navigate to them and discover their estimated ages on an offline map.">
   <meta property="og:url" content="https://www.eppingforestfinds.uk/">
   <meta property="og:image" content="https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg">
@@ -147,8 +148,8 @@
             <details class="inventory-details"><summary>Show nature categories</summary><dl><div data-inventory-key="trees"><dt><a href="/nearby/trees/"><img src="assets/home/map-icons/tree.png" alt="">Trees</a></dt><dd>24,906</dd></div><div data-inventory-key="ponds_streams"><dt><a href="/nearby/ponds-streams/"><img src="assets/home/map-icons/ponds.png" alt="">Ponds &amp; streams</a></dt><dd>101</dd></div></dl></details>
           </section>
           <section class="inventory-group" data-inventory-group="food">
-            <h3><a href="/nearby/food/"><span><img src="assets/home/map-icons/food.png" alt="">Food</span><strong>1,301</strong></a></h3>
-            <details class="inventory-details"><summary>Show food categories</summary><dl><div data-inventory-key="pubs"><dt><a href="/nearby/pubs/"><img src="assets/home/map-icons/beer.png" alt="">Pubs &amp; bars</a></dt><dd>125</dd></div><div data-inventory-key="restaurants"><dt><a href="/nearby/restaurants/"><img src="assets/home/map-icons/restaurant.png" alt="">Restaurants</a></dt><dd>543</dd></div><div data-inventory-key="cafes"><dt><a href="/nearby/cafes/"><img src="assets/home/map-icons/cafe.png" alt="">Cafés</a></dt><dd>200</dd></div><div data-inventory-key="shops"><dt><a href="/nearby/shops/"><img src="assets/home/map-icons/shop.png" alt="">Shops</a></dt><dd>433</dd></div></dl></details>
+            <h3><a href="/nearby/food/"><span><img src="assets/home/map-icons/food.png" alt="">Food</span><strong>1,297</strong></a></h3>
+            <details class="inventory-details"><summary>Show food categories</summary><dl><div data-inventory-key="pubs"><dt><a href="/nearby/pubs/"><img src="assets/home/map-icons/beer.png" alt="">Pubs &amp; bars</a></dt><dd>125</dd></div><div data-inventory-key="restaurants"><dt><a href="/nearby/restaurants/"><img src="assets/home/map-icons/restaurant.png" alt="">Restaurants</a></dt><dd>530</dd></div><div data-inventory-key="cafes"><dt><a href="/nearby/cafes/"><img src="assets/home/map-icons/cafe.png" alt="">Cafés</a></dt><dd>205</dd></div><div data-inventory-key="shops"><dt><a href="/nearby/shops/"><img src="assets/home/map-icons/shop.png" alt="">Shops</a></dt><dd>437</dd></div></dl></details>
           </section>
           <section class="inventory-group" data-inventory-group="transport">
             <h3><a href="/nearby/transport/"><span><img src="assets/home/map-icons/bus.png" alt="">Transport</span><strong>1,863</strong></a></h3>
@@ -159,8 +160,8 @@
             <details class="inventory-details"><summary>Show history categories</summary><dl><div data-inventory-key="historic"><dt><a href="/nearby/historic/"><img src="assets/home/map-icons/historic.png" alt="">Historic sites</a></dt><dd>114</dd></div><div data-inventory-key="plaques"><dt><a href="/nearby/plaques/"><img src="assets/home/map-icons/blue-plaques.png" alt="">Plaques</a></dt><dd>77</dd></div><div data-inventory-key="monuments"><dt><a href="/nearby/monuments/"><img src="assets/home/map-icons/monument.png" alt="">Monuments</a></dt><dd>65</dd></div><div data-inventory-key="ww2"><dt><a href="/nearby/ww2/"><img src="assets/home/map-icons/wwII.png" alt="">WWII sites</a></dt><dd>13</dd></div></dl></details>
           </section>
           <section class="inventory-group" data-inventory-group="locations">
-            <h3><a href="/nearby/locations/"><span><img src="assets/home/map-icons/pin.png" alt="">Locations</span><strong>150</strong></a></h3>
-            <details class="inventory-details"><summary>Show locations categories</summary><dl><div data-inventory-key="churches"><dt><a href="/nearby/churches/"><img src="assets/home/map-icons/church.png" alt="">Churches</a></dt><dd>130</dd></div><div data-inventory-key="education"><dt><a href="/nearby/education/"><img src="assets/home/map-icons/education.png" alt="">Education</a></dt><dd>3</dd></div><div data-inventory-key="medicine" hidden><dt><a href="/nearby/medicine/"><img src="assets/home/map-icons/medicine.png" alt="">Medical sites</a></dt><dd>0</dd></div><div data-inventory-key="campsites"><dt><a href="/nearby/campsites/"><img src="assets/home/map-icons/campsite.png" alt="">Campsites</a></dt><dd>17</dd></div></dl></details>
+            <h3><a href="/nearby/locations/"><span><img src="assets/home/map-icons/pin.png" alt="">Locations</span><strong>154</strong></a></h3>
+            <details class="inventory-details"><summary>Show locations categories</summary><dl><div data-inventory-key="churches"><dt><a href="/nearby/churches/"><img src="assets/home/map-icons/church.png" alt="">Churches</a></dt><dd>130</dd></div><div data-inventory-key="education"><dt><a href="/nearby/education/"><img src="assets/home/map-icons/education.png" alt="">Education</a></dt><dd>3</dd></div><div data-inventory-key="medicine" hidden><dt><a href="/nearby/medicine/"><img src="assets/home/map-icons/medicine.png" alt="">Medical sites</a></dt><dd>0</dd></div><div data-inventory-key="campsites"><dt><a href="/nearby/campsites/"><img src="assets/home/map-icons/campsite.png" alt="">Campsites</a></dt><dd>17</dd></div><div data-inventory-key="courts"><dt><a href="/nearby/courts/"><img src="assets/home/map-icons/court.png" alt="">Courts</a></dt><dd>1</dd></div><div data-inventory-key="gyms"><dt><a href="/nearby/gyms/"><img src="assets/home/map-icons/gym.png" alt="">Gyms</a></dt><dd>2</dd></div><div data-inventory-key="leisure"><dt><a href="/nearby/leisure/"><img src="assets/home/map-icons/leisure.png" alt="">Leisure</a></dt><dd>1</dd></div></dl></details>
           </section>
           <section class="inventory-group" data-inventory-group="stories">
             <h3><a href="/nearby/stories/"><span><img src="assets/home/map-icons/stories.png" alt="">Stories</span><strong>41</strong></a></h3>

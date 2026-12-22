@@ -399,6 +399,73 @@ test.describe("the marketing homepage", () => {
     });
   }
 
+  // WCAG contrast of every piece of visible text against what is painted behind it, plus the email box's edge.
+  const readContrast = (page) => page.evaluate(() => {
+    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+    const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+    const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+    const backdrop = (el) => {
+      const layers = [];
+      for (let n = el; n; n = n.parentElement) {
+        const c = parse(getComputedStyle(n).backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] === 1) break;
+      }
+      return layers.reverse().reduce((under, c) => over(c, under), [255, 255, 255, 1]);
+    };
+    const low = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join("");
+      if (!text || !el.getClientRects().length || el.closest(".hp, .skip-link, script")) continue;
+      const bg = backdrop(el);
+      const value = ratio(over(parse(getComputedStyle(el).color), bg), bg);
+      if (value < 4.5) low.push(`${text.slice(0, 40)}: ${value.toFixed(2)}`);
+    }
+    const field = document.querySelector("#email");
+    return {
+      low,
+      fieldEdge: ratio(parse(getComputedStyle(field).borderTopColor), backdrop(field)),
+      pageLuminance: lum(backdrop(document.body)),
+      scheme: getComputedStyle(document.documentElement).colorScheme,
+    };
+  });
+
+  for (const scheme of ["light", "dark"]) {
+    test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto("/");
+      await page.getByRole("button", { name: "Email me updates" }).click(); // the error message is text too
+      await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
+      await page.locator("#email").blur();
+      const seen = await readContrast(page);
+      expect(seen.scheme).toBe(scheme);
+      if (scheme === "dark") expect(seen.pageLuminance).toBeLessThan(0.05);
+      else expect(seen.pageLuminance).toBeGreaterThan(0.8);
+      expect(seen.low).toEqual([]);
+      if (scheme === "dark") expect(seen.fieldEdge).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  test("the browser chrome colour follows the visitor's colour scheme", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute("content", "#24382f");
+    await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveAttribute("content", "#12160f");
+  });
+
+  test("the first-visit cookie banner is dark for a dark-scheme visitor", async ({ browser }) => {
+    const context = await browser.newContext({ colorScheme: "dark", storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    try {
+      await page.goto("/");
+      const banner = page.getByRole("region", { name: "Cookie consent" });
+      await expect(banner).toBeVisible();
+      const channels = await banner.evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+      expect(Math.max(...channels)).toBeLessThan(80);
+    } finally { await context.close(); }
+  });
+
   test("snapshot: homepage tag story, dark colour scheme", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" });
     await page.goto("/");

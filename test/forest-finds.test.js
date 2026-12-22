@@ -589,6 +589,7 @@ globalThis.__forestFindsTest = {
   releaseStrandedAnimationFrames,
   setOverviewFilters,
   loadStoredOverviewFilters,
+  saveFilterState,
   applyShowFilterFromQuery,
   filterKeysFromFindPath,
   townCategoryScope,
@@ -6318,6 +6319,17 @@ test("a first visit with no stored filters shows Plaques on the map and in Nearb
   const plaque = { ...folkloreBluePlaque("Oriolet Fruitarian Hospital and Dr Josiah Oldfield", "medicine"), ...makePoint(freshApp, 0.001, 0) };
   freshApp.state.landmarks.push(plaque);
   assertShowsText(freshApp.overviewNearestHtml(), "Oriolet", "the nearby plaque is listed with no filter ever chosen");
+});
+
+test("Everything saved before Courts, Gyms and Leisure existed still reads as Everything, and switching only those off is kept", () => {
+  const added = ["courts", "gyms", "leisure"];
+  const older = loadAppForTests().everythingFilterKeys().filter((key) => !added.includes(key));
+  const upgraded = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: older }) } });
+  assert.equal(upgraded.loadStoredOverviewFilters().length, upgraded.everythingFilterKeys().length);
+
+  upgraded.state.overviewFilters = older;
+  upgraded.saveFilterState();
+  assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
@@ -28879,6 +28891,20 @@ test("the Walks tab's panel lists walks only: the category filters draw on the m
   assert.ok(!html.includes("nearby-category-results"), "the Walks tab's panel has no places list (no 'No trees found' or tree rows)");
   assert.ok(html.includes("nearby-walks"), "the Walks tab's panel still lists the walks");
   assert.ok(app.getActivePointFilterKeys().includes("trees"), "the tree filter still applies to the map");
+});
+
+test("the Walks page never shows 'No nearby places found' while its walks filter is out of step with the page", () => {
+  const app = loadAppForTests();
+  resetData(app);
+  useSmallForest(app);
+  app.setLoadedTowns({ towns: TOWN_FIXTURE_TOWNS() });
+  withRealFix(app, 51.6, 0.05);
+  app.state.walksPage = true;
+  // Back from a walk can draw the page while the filters still read Everything (the Walks chip not yet back on).
+  app.setOverviewFilters(app.everythingFilterKeys(), { persist: false, render: false });
+  const html = app.overviewNearestListHtml();
+  assert.doesNotMatch(html, /No nearby/, "the Walks page does not show the empty places state");
+  assert.ok(html.includes("nearby-walks"), "the Walks page lists the walks");
 });
 
 test("a walk's page shows no 'No location selected' line when no filter is picked", () => {
