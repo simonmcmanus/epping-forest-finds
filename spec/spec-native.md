@@ -117,6 +117,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
+- `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you press Submit."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
 - No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
