@@ -173,8 +173,8 @@ Every batch turn ends with the lead evaluating the ready gate and recording exac
 `gh api -X POST repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review` (or `update_pull_request` with
 `draft: false`). Mark ready as soon as the last gate item turns green, including when a CI run that
 was pending finishes green in a later turn; a PR left draft after its gate is satisfied is a
-missed step, not a waiting state. `ready-gate.yml` returns a ready PR to draft when CI on it finishes
-with a required check red or missing, so validate locally before marking ready. (b) gate open:
+missed step, not a waiting state. `ready-gate.yml` leaves a ready PR ready when CI on it finishes
+with a required check red or missing, and reports the outstanding checks in a PR comment (record them in the sticky comment), so validate locally before marking ready. (b) gate open:
 update the sticky Ready gate comment (below) naming the single blocker or waiting state (for
 example "open finding X", "CI pending on <sha>", "CI failed <job>") and leave the PR draft. Never
 leave a PR draft with no stated reason. A waiting state must also name the next action and its owner.
