@@ -225,7 +225,7 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one interactive view (§6.4) ending in a neutral inventory (its outer border and cell dividers use the `--table-line` colour, at least 3:1 on the card in light and dark), matching the Ledger's
+2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one interactive view (§6.4) ending in a neutral inventory, matching the Ledger's
    categorisation: a headline total with a 44px map-pin icon
    (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
    Transport, History, Locations and Stories), every subfilter and count, then
@@ -264,7 +264,7 @@ Sections, in order:
    that routes try to favour scenic forest paths and alleyways, without
    guaranteeing them. The screenshots are interim real captures from the app
    (`app-search.jpg`, `app-nearby-route.png`, `app-tree-age.png`), at
-   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
+   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page itself stays light and does not read the app's theme. Each is framed as a
    phone with a 4px dark-green rounded border and no card around it; its white
    caption card, exactly the phone's width, tucks behind the bottom of the
    phone, and the three caption cards stretch to a common height on wide
@@ -516,7 +516,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   border holds it, and takes trees from the town's stored `treeCount`.
 - **Counts that follow the map's view** come from `assets/home/place-grid.json` (§4), not from `#townCounts`, so
   every sub-category and group total reflects exactly what is inside the visible bounds.
-- **Colours** are the homepage's own tokens, so the view follows the homepage's dark palette.
+- **Colours** are the homepage's own tokens, so the view matches the rest of the homepage.
 
 Tests: `test/home-town-links.test.js`, `test/home-town-map.test.js`, `test/home-counts.test.js`,
 `test/e2e/33-homepage-town-map.spec.js`.
@@ -1394,16 +1394,7 @@ The homepage uses the Ledger's editorial palette and typography:
 | `--tree-deep` | `#1d4a2f` | Hero panel |
 | `--bark` | `#9c6b34` | Offline-step accent |
 
-**Dark scheme.** The homepage (`/` only, `<html class="home">`) follows the visitor's
-`prefers-color-scheme` in CSS alone, with no script and no toggle: a dark token set in
-`assets/home/home.css` replaces the page, card, text, line and accent colours, sets
-`color-scheme: dark` for form controls and scrollbars, and restyles the first-visit cookie
-banner to match. Green still marks actions and links, gold the sign-up card and focus on
-dark panels, bark the access notes. Text is at least 4.5:1 and the email field's edge at
-least 3:1. Screen only, so printing stays light. The other public pages that share the
-stylesheet (`/contribute`, the reports) stay light.
-
-Theme colour is `#24382f` in light and `#12160f` in dark, one `meta` per scheme. The homepage hero headline (`h1`, including its tagline) uses
+Theme colour stays `#24382f`. The homepage hero headline (`h1`, including its tagline) uses
 self-hosted `Fraunces` (`--display-font`, weight 600, then Georgia), preloaded from
 `index.html`; every other heading, the eyebrow, step numbers and the
 ledger headings use `Roboto Slab` (the app's panel-heading face, `--panel-heading-font`:
@@ -1420,7 +1411,7 @@ still never imports app CSS or JS; the Roboto Slab file is a separate copy of th
 app's. The weekly Ledger reports, their `/reports` index and the community tree report use the
 same self-hosted files (see `spec/spec-weekly-report.md`, "Fonts").
 
-No new colours beyond the dark-scheme token set. If the design appears to need one, the answer is a different
+No new colours. If the design appears to need one, the answer is a different
 weight or opacity of an existing token. Known exceptions, kept until a palette
 decision retires them: the cream FAQ target highlight and sign-up card, the
 Ledger's amber and brown type labels, and the `/contribute` rank tiles. No

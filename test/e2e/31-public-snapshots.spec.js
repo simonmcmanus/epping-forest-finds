@@ -85,15 +85,6 @@ for (const snapshot of PUBLIC_SNAPSHOTS) {
   });
 }
 
-test("snapshot: homepage, dark colour scheme", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await pinLedgerPreview(page);
-  await page.goto("/");
-  await expectHomepageSettled(page);
-  await settlePublicPage(page);
-  await expect(page).toHaveScreenshot("homepage-dark.png", { fullPage: true });
-});
-
 for (const snapshot of CATEGORY_SNAPSHOTS) {
   test(`snapshot: ${snapshot.name}`, async ({ page }) => {
     await setup(page, snapshot.path);

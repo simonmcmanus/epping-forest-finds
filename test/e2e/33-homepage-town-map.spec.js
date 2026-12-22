@@ -720,7 +720,7 @@ async function settleMap(page) {
   await expect.poll(async () => { const now = await page.locator(".map-layer").getAttribute("style"); const same = now === last; last = now; return same; }).toBe(true);
 }
 
-for (const scheme of ["light", "dark"]) {
+for (const scheme of ["light"]) {
   test(`snapshot: homepage whats on the map, whole forest, ${scheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await openMap(page);
