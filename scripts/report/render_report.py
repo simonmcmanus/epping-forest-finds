@@ -693,10 +693,12 @@ def meta_description(report_data, findings, coverage_area, date_display):
     listed = list(coverage_area)
 
     def name_towns(shown):
-        towns = oxford_comma_join(listed[:shown])
-        if len(listed) > shown:
-            towns += f" and {len(listed) - shown} more"
-        return towns
+        rest = len(listed) - shown
+        if rest <= 0:
+            return oxford_comma_join(listed)
+        words = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+        count = words[rest - 1] if rest <= len(words) else str(rest)
+        return oxford_comma_join(listed[:shown] + [f"{count} other {'town' if rest == 1 else 'towns'}"])
 
     summary = oxford_comma_join(parts) if parts else "no changes of note"
     lead = f"Epping Forest news for {date_display}: " if date_display else "Epping Forest news: "

@@ -1091,8 +1091,8 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   (`test/seo-metadata.test.js`) follows the same rules: `og:title`, where the
   page has one, equals the `<title>`; the description is at most 160 characters
   and never cut mid-word. A Ledger edition's description is whole sentences
-  from its link preview, and a count such as "and 5 more" only closes a list of
-  town names. Category pages say "near Epping Forest", never "in". A place page
+  from its link preview, and a count such as "and four other towns" only closes a
+  list of town names (editions published earlier read "and 4 more"). Category pages say "near Epping Forest", never "in". A place page
   also carries a `LocalBusiness` JSON-LD block typed per category
   (`BarOrPub`, `Restaurant`, `CafeOrCoffeeShop`, `Store`, `Church`, `School`,
   `MedicalClinic`, `Campground`) with address/geo/telephone/sameAs where
@@ -1304,7 +1304,8 @@ Graph and Twitter image fields at the dedicated 1200×630 longhorn crop.
 - A purpose-built **1200×630** crop of the supplied longhorn photograph (§7).
 - Absolute URL. `og:image:width`, `og:image:height` and `og:image:alt` set.
 - `twitter:image` set explicitly.
-- `og:title`, `og:description` from the phrase bank (§3.3, §3.5).
+- `og:title` is the same as the page `<title>`; `og:description` comes from the
+  phrase bank (§3.3, §3.5).
 - `og:type: website`, `og:site_name`, `og:locale: en_GB` — as `index.html`
   already does correctly.
 

@@ -53,9 +53,8 @@ test("the sitemap check reads /contribute too", () => {
 
 test("a shared link is headed by the same title as the search result", () => {
   for (const { loc, title, html } of site().pages) {
-    if (loc === "/") continue; // the hand-written homepage words its link preview for itself
     const shared = metaOf(html, "og:title");
-    if (/^\/(find|plaques|nearby|places)\//.test(loc)) assert.ok(shared, `${loc} has an og:title`);
+    if (loc === "/" || /^\/(find|plaques|nearby|places)\//.test(loc)) assert.ok(shared, `${loc} has an og:title`);
     if (shared) assert.equal(shared, title, loc);
   }
   const nearby = fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8");

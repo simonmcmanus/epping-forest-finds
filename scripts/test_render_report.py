@@ -474,6 +474,16 @@ class SearchEngineTests(unittest.TestCase):
         self.assertRegex(text, r"(\.|…)$")
         self.assertIn("12 local finds", text)
 
+    def test_description_counts_the_unnamed_towns_in_words(self):
+        towns = ["Loughton", "Chingford", "Buckhurst Hill", "Chigwell", "Theydon Bois", "Epping", "Woodford Green", "Waltham Abbey"]
+        text = rr.meta_description({}, [{"category": "road"}], towns, "Saturday, 10 October 2026")
+        self.assertIn(" around Loughton, Chingford, Buckhurst Hill, Chigwell, and four other towns.", text)
+
+    def test_description_counts_a_single_unnamed_town_in_the_singular(self):
+        towns = ["Loughton", "Chingford", "Buckhurst Hill", "Chigwell", "Epping"]
+        text = rr.meta_description({}, [], towns, "Saturday, 10 October 2026")
+        self.assertIn("Buckhurst Hill, Chigwell, and one other town.", text)
+
     def test_has_a_canonical_address_on_the_official_domain(self):
         self.assertIn(
             '<link rel="canonical" href="https://www.eppingforestfinds.uk/reports/'
