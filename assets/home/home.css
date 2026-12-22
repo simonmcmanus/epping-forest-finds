@@ -596,3 +596,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   :root.home #cookieConsentBanner button[data-action="decline"]:hover { background: var(--surface-alt); }
   :root.home #cookieConsentBanner:focus-visible { outline-color: var(--tree); }
 }
+
+/* The map follows the homepage scheme through the same tokens. Only the bright gold fills are eased on the dark stage. */
+@media screen and (prefers-color-scheme: dark) {
+  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 24%, var(--land)); }
+  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 40%, var(--land)); }
+}

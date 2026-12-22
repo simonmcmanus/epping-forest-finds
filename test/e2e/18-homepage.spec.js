@@ -403,7 +403,11 @@ test.describe("the marketing homepage", () => {
 
   // WCAG contrast of every piece of visible text against what is painted behind it, plus the email box's edge.
   const readContrast = (page) => page.evaluate(() => {
-    const parse = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+    const parse = (css) => {
+      const m = css.match(/[\d.]+/g).map(Number);
+      const k = css.startsWith("color(") ? 255 : 1; // a mixed colour (the map's stage) is serialised as color(srgb 0.9 0.9 0.8), channels 0 to 1
+      return [m[0] * k, m[1] * k, m[2] * k, m.length > 3 ? m[3] : 1];
+    };
     const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
     const lum = (c) => c.slice(0, 3).map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -438,7 +442,7 @@ test.describe("the marketing homepage", () => {
     test(`the homepage is ${scheme}, with readable text, for a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/");
-      await page.getByRole("button", { name: "Email me updates" }).click(); // the error message is text too
+      await page.getByRole("button", { name: "Sign up for updates" }).click(); // the error message is text too
       await expect(page.locator("#formMsg")).toContainText("Please enter your email address.");
       await page.locator("#email").blur();
       const seen = await readContrast(page);

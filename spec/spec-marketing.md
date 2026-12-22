@@ -464,6 +464,7 @@ under one heading; its intro reads "Zoom and pan the map: the counts follow what
 control: there is no list of towns on a working page. It uses `assets/home/home.css` only (which copies the app's
 spacing and motion tokens): no app CSS, script or icon; the town badges (`assets/home/town-badges/`, byte copies of
 `data/icons/town-<slug>-badge-96/192.png`) are the homepage's own.
+- **Colour scheme.** The map and its panel follow the homepage's `prefers-color-scheme` (§11) through the same tokens: the stage, panel, chips, pills, controls and tooltip are dark in the dark scheme, with the forest's woodland tint kept visible and the selected and hovered town fills eased so the bright gold does not glare. Text stays at least 4.5:1.
 
 - **Layout.** From 760px wide the map fills a stage and a fixed-size summary panel floats on it, top right (a quarter
   or so of the width, `min(23rem, 46%)`), as tall as the stage; its breakdown scrolls inside the panel. Narrower than
