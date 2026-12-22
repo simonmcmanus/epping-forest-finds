@@ -354,7 +354,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .steps.steps-four li + li { border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (min-width: 900px) {
-  .is-enhanced .town-taste { min-height: 6rem; }
   .steps.steps-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .steps.steps-four li + li { border-top: 0; border-left: 1px solid var(--line); }
 }

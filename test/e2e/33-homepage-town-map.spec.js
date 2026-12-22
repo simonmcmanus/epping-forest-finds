@@ -564,6 +564,38 @@ test("on a phone the towns are a sideways rail and a town tapped on the map scro
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
+test("the page does not scroll by itself when the town panel first draws", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await expect(filter(page)).toBeVisible();
+  await expect(headTitle(page)).toHaveText("Epping Forest Finds");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await nearMap(page);
+  await expect(areas(page)).toHaveCount(TOWNS.length);
+  const settled = await page.evaluate(() => window.scrollY);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.scrollY)).toBe(settled);
+});
+
+test("on a phone a row tap and a map tap move the rail but never the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMap(page);
+  const rail = filter(page).locator(".town-rows");
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const railX = () => rail.evaluate((el) => el.scrollLeft);
+  await chip(page, "Epping").scrollIntoViewIfNeeded();
+  const point = await pointInTown(page, "high-beach");
+  const start = await scrollY();
+  await page.mouse.click(point.x, point.y);
+  await expect(headTitle(page)).toHaveText("High Beach");
+  await expect.poll(railX).toBeGreaterThan(0);
+  expect(await scrollY()).toBe(start);
+  const rowStart = await scrollY();
+  await chip(page, "Epping").click();
+  await expect(headTitle(page)).toHaveText("Epping");
+  expect(await scrollY()).toBe(rowStart);
+});
+
 test("on a wide screen the primary link is the full width of the town view, under the peek", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openMap(page);
