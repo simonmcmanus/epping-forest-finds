@@ -5167,7 +5167,7 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk), treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
@@ -5234,13 +5234,21 @@ if (typeof window !== "undefined" && window.addEventListener) {
     if (!walkCheckpointsData && walkScreen()) ensureWalkCheckpointsLoaded();
   });
 }
-// Coins from this walk's checkpoints that the walker has reached (a tree checkpoint that can be verified), for the summary.
+// The checkpoints of this walk whose coin is earned: the walker verified the tree (a near VERIFIED report in this device's
+// community log, the one Your Finds lists). Reaching the checkpoint alone pays nothing, so it does not count.
+function walkCheckpointEarnedIds(walk) {
+  if (!walkCheckpointsData || typeof communityReadLocal !== "function") return [];
+  return checkpointEarnedIds(checkpointsFor(walk.id, walkCheckpointsData), communityReadLocal());
+}
+// Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
+function walkCheckpointVerified() {
+  if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
+}
+// Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
   ensureWalkCheckpointsLoaded();
   if (!walkCheckpointsData) return 0;
-  const list = checkpointsFor(walk.id, walkCheckpointsData);
-  const reached = readWalkCheckpoints()[walk.id] || [];
-  return checkpointCoinsEarned(list, reached, walk.id);
+  return checkpointCoinsEarned(checkpointsFor(walk.id, walkCheckpointsData), walkCheckpointEarnedIds(walk), walk.id);
 }
 // The coins this walk's checkpoints can pay in all (0 until checkpoints load): the one figure the tile and the stage page share.
 function walkCheckpointCoinTotalFor(walk) {
@@ -5254,7 +5262,7 @@ function walkCheckpointsScreenHtml(walk) {
   const list = checkpointsFor(walk.id, walkCheckpointsData);
   const reached = readWalkCheckpoints()[walk.id] || [];
   const reward = walkRewardFor(walk);
-  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [] });
+  return walkCheckpointsMarkup(walk, list, reached, escapeHtml, walkCoinIconHtml(), { justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk) });
 }
 // Ticks checkpoints of the walk on screen as the reader comes within reach of them, then redraws the screen if any were ticked.
 function tickOpenWalkCheckpoints(latitude, longitude) {
