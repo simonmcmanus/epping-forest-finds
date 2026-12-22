@@ -476,9 +476,20 @@ test.describe("the marketing homepage", () => {
     await shot.scrollIntoViewIfNeeded();
     await expect(shot).toBeVisible();
     await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
-    // Declared dimensions match the file, so the page does not shift as it loads.
-    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01
-      && Number(img.getAttribute("width")) === img.naturalWidth && Number(img.getAttribute("height")) === img.naturalHeight)).toBe(true);
+    // The reserved box matches the file shown, so the page does not shift or stretch as it loads.
+    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test("on a phone the town picture is close enough to read the town names", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto("/");
+    const shot = page.locator(".counts figure").getByRole("img", { name: /towns/i });
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // Town names are 22px type in the capture; they need at least 9px on screen.
+    expect(await shot.evaluate((img) => 22 * img.width / img.naturalWidth)).toBeGreaterThanOrEqual(9);
+    expect(await shot.evaluate((img) => Math.abs(img.width / img.height - img.naturalWidth / img.naturalHeight) < 0.01)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
@@ -828,7 +839,7 @@ test.describe("the marketing homepage", () => {
       await expect(page.locator("#signupForm")).toBeHidden();
       await expect(page.locator("#confirmationHeading")).toBeFocused();
       await expect(page.locator("#confirmationHeading")).toHaveText("You’re signed up");
-      await expect(confirmation).toContainText("Until we have news, you’ll get the weekly Epping Forest Ledger from Epping Forest Finds.");
+      await expect(confirmation).toContainText("Thanks. You’ll get the weekly Epping Forest Ledger from Epping Forest Finds, and news about the app. You can unsubscribe from any email.");
       await expect(confirmation).toContainText("unsubscribe from any email");
       await expect(confirmation).not.toContainText("Step 2 of 2");
       await expect(confirmation).not.toContainText("Confirm my email");

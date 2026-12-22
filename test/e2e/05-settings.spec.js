@@ -756,6 +756,7 @@ test.describe("Settings Your access", () => {
     await openAccess(page, { community: false });
     const access = page.locator("#settingsAccount");
     await expect(access).toContainText("Community features are in early access");
+    await expect(access).toContainText("Sign up to get news and weekly Ledger updates by email.");
     const link = access.getByRole("link", { name: "Sign up for early access" });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/#signup");

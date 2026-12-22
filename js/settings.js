@@ -353,7 +353,7 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
     <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Community features are in early access. Sign up to get an invite and weekly Ledger updates by email.</p>
+  return `<p class="settings-description">Community features are in early access. Sign up to get news and weekly Ledger updates by email.</p>
     <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for early access</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }

@@ -237,7 +237,7 @@ Sections, in order:
    brand name and Ledger link each kept to one line. The hero starts directly
    with its headline; there is no eyebrow repeating the offline promise.
    Below the card, a lazy-loaded captioned picture of the app's `/places/` town map
-   (`assets/home/town-browse.jpg`, a committed capture) says the map can be browsed by town, names a few towns and links to `/places/`.
+   (`assets/home/town-browse.jpg`, a committed capture; below 700px wide a crop of its map, `town-browse-phone.jpg`, so the town names stay readable) says the map can be browsed by town, names a few towns and links to `/places/`.
 3. **Three feature cards** — offline, veteran trees and cattle (§3.4). White
    cards have rounded borders, shadows and 80px centred independent brand
    icons from `assets/home/`, with centred headings. Use three equal columns
@@ -1154,7 +1154,7 @@ The map is open to everyone, so the homepage shows the open state:
 No public page describes the app as invite-only, waitlisted, on trial or in beta.
 The signup heading is “Be in the know”, the submit button
 is “Email me updates”, and the introduction states news about the app and weekly Ledger updates.
-The confirmation heading is “You’re signed up”; its text thanks the visitor and says that, until we have news, the weekly Ledger arrives.
+The confirmation heading is “You’re signed up”; its text thanks the visitor and says they will get the weekly Ledger and news about the app, and can unsubscribe from any email.
 
 **Cookie banner on the homepage.** Its text says “To see how people use this website. If you accept, the map will still ask you separately.” The app asks one combined usage-analytics question (`terms.html` §8): a homepage Decline carries over (`js/tracker.js` honours it, so the app's analytics stay off), but a homepage Accept covers the website only and the map asks its own question. On phones (max-width 480px) the banner is compact (no logo,
 side-by-side buttons at least 44px tall and 12px apart, `role="region"` with focus handled as in §8) so the hero's “Open the map” button is visible above it on first load. The consent statement retains
