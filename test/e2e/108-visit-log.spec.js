@@ -1,4 +1,4 @@
-// "You've been here before": the passive, local-only visit history (spec/spec.md "Visit history"). Standing within 10 m of a
+// "You've been here": the passive, local-only visit history (spec/spec.md "Visit history"). Standing within 10 metres of a
 // place logs one visit; the place's screen says so in one quiet line; the count rises only for a new stay; Settings → Privacy
 // switches it off and clears it. Nothing is verified and no coins are involved.
 // @ts-check
@@ -41,15 +41,15 @@ async function seed(page, entries, enabled) {
 test.describe("standing at a place", () => {
   test.use({ geolocation: AT_PLACE, permissions: ["geolocation"] });
 
-  test("standing within 10 m of a place shows 'You've been here before' on its screen, and the count rises only for a new stay", async ({ page, context }) => {
+  test("standing within 10 m of a place shows 'You've been here' on its screen, and the count rises only for a new stay", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(1);
 
     // Leaving and straight back is the same outing.
     await moveTo(page, context, 100);
     await moveTo(page, context, 3);
-    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
 
     // The same leave-and-return after the 30 minute gap is a second visit (time passing is stood in for by ageing the last visit).
     await moveTo(page, context, 100);
@@ -59,7 +59,7 @@ test.describe("standing at a place", () => {
       localStorage.setItem(k, JSON.stringify(log));
     }, [LOG_KEY, PLACE_KEY]);
     await moveTo(page, context, 3);
-    await expect(page.locator(LINE)).toHaveText("You've been here 2 times · not verified, no coins");
+    await expect(page.locator(LINE)).toHaveText("You've been here 2 times · not verified, earns nothing");
     expect((await storedLog(page))[PLACE_KEY].count).toBe(2);
   });
 
@@ -73,7 +73,7 @@ test.describe("standing at a place", () => {
     await expect(page.locator(LINE)).toBeHidden();
     expect(await storedLog(page)).toEqual({});
     await moveTo(page, context, 3, 12);
-    await expect(page.locator(LINE)).toHaveText("You've been here before · not verified, no coins");
+    await expect(page.locator(LINE)).toHaveText("You've been here · not verified, earns nothing");
   });
 
   test("with visit history off, standing at a place logs nothing and its screen says nothing", async ({ page }) => {
@@ -110,10 +110,18 @@ test.describe("elsewhere", () => {
     await expect(page.locator("#visitLogToggle")).toHaveText("Turn off visit history");
   });
 
+  test("Clear visit history with nothing saved says so and asks nothing", async ({ page }) => {
+    await seed(page, {});
+    await setup(page, "/settings");
+    await page.locator("#visitLogClear").click();
+    await expect(page.locator("#visitLogNote")).toHaveText("Nothing to clear.");
+    await expect(page.locator("#visitLogConfirm")).toBeHidden();
+  });
+
   test("Clear visit history asks first, then removes the history and the line", async ({ page }) => {
     await seed(page, { [PLACE_KEY]: { count: 20, firstAt: 1000, lastAt: 2000 } });
     await setup(page, PLACE_HASH);
-    await expect(page.locator(LINE)).toHaveText("You've been here 20 times · not verified, no coins");
+    await expect(page.locator(LINE)).toHaveText("You've been here 20 times · not verified, earns nothing");
     await page.locator("#settingsToggle").click();
     await page.locator("#visitLogClear").click();
     await expect(page.locator("#visitLogConfirm")).toBeVisible();
@@ -134,7 +142,7 @@ test.describe("elsewhere", () => {
       await page.clock.setFixedTime(SNAPSHOT_NOW);
       await seed(page, { [PLACE_KEY]: { count, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } });
       await setup(page, PLACE_HASH);
-      await expect(page.locator(LINE)).toContainText(count === 1 ? "You've been here before" : "You've been here 20 times");
+      await expect(page.locator(LINE)).toContainText(count === 1 ? "You've been here ·" : "You've been here 20 times");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot(file, { fullPage: false });
@@ -144,7 +152,7 @@ test.describe("elsewhere", () => {
   for (const [name, off, file] of [["on", false, "visit-log-settings-on.png"], ["off", true, "visit-log-settings-off.png"], ["confirming a clear", false, "visit-log-settings-confirm.png"]]) {
     test(`snapshot: settings privacy, visit history ${name}`, async ({ page }) => {
       await page.clock.setFixedTime(SNAPSHOT_NOW);
-      await seed(page, null, !off);
+      await seed(page, { [PLACE_KEY]: { count: 3, firstAt: SNAPSHOT_NOW.getTime(), lastAt: SNAPSHOT_NOW.getTime() } }, !off);
       await setup(page, "/settings");
       if (name === "confirming a clear") {
         await page.locator("#visitLogClear").click();

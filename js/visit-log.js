@@ -1,4 +1,4 @@
-// Visit history: a passive, local-only log of the places this phone has been within about 10 m of (spec/spec.md "Visit history").
+// Visit history: a passive, local-only log of the places this phone has been within about 10 metres of (spec/spec.md "Visit history").
 // A classic script like the other js/ files, loaded before js/app.js and `require`d by the unit tests. It depends on nothing
 // else in the app on purpose: no points, coins, badges, collections, walk progress, community state, tracker or network. A visit
 // earns nothing and is never verified. The store never throws: an unreadable or hand-edited value reads as "no visits", and a
@@ -117,8 +117,8 @@ function clearVisitLog(storage) {
 /** The quiet line on a place's screen; empty when there is nothing to say. */
 function visitLogLineText(count) {
   if (!Number.isInteger(count) || count < 1) return "";
-  const lead = count === 1 ? "You've been here before" : `You've been here ${count} times`;
-  return `${lead} · not verified, no coins`;
+  const lead = count === 1 ? "You've been here" : `You've been here ${count} times`;
+  return `${lead} · not verified, earns nothing`;
 }
 
 // Metres between two points (equirectangular: exact enough at 30 m, and it keeps this file free of other scripts).
@@ -149,7 +149,8 @@ function visitCell(lat, lon) {
  * session counts as left (the app was closed in between), so only the gap applies.
  */
 function createVisitTracker(storage) {
-  const seen = new Map(); // key -> { latitude, longitude, inside, left }
+  const seen = new Map(); // key -> { latitude, longitude, inside, left, held }
+  let lastExamined = 0;
   let gridPlaces = null;
   let grid = null;
 
@@ -186,7 +187,6 @@ function createVisitTracker(storage) {
     const { latitude, longitude, accuracy } = fix;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return recorded;
     if (!Number.isFinite(accuracy) || accuracy > VISIT_MAX_ACCURACY_METRES) return recorded;
-    if (!visitLogEnabled(storage)) return recorded;
     const keyOf = typeof options.key === "function" ? options.key : (place) => `ll:${place.latitude},${place.longitude}`;
     const now = Number.isFinite(options.now) ? options.now : Date.now();
 
@@ -195,25 +195,30 @@ function createVisitTracker(storage) {
       if (visitDistanceMetres(latitude, longitude, info.latitude, info.longitude) > VISIT_LEAVE_METRES) {
         info.inside = false;
         info.left = true;
+        info.held = false;
       }
     }
+    // Tracking off: leaving is still noticed above (so off, leave, on, return counts), but nothing new is watched or recorded.
+    if (!visitLogEnabled(storage)) return recorded;
 
     let log = null;
-    for (const place of candidates(places, latitude, longitude)) {
+    const near = candidates(places, latitude, longitude);
+    lastExamined = near.length;
+    for (const place of near) {
       if (visitDistanceMetres(latitude, longitude, place.latitude, place.longitude) > VISIT_RADIUS_METRES) continue;
       const key = keyOf(place);
       if (!key) continue;
       let info = seen.get(key);
       if (!info) {
-        info = { latitude: place.latitude, longitude: place.longitude, inside: false, left: true };
+        info = { latitude: place.latitude, longitude: place.longitude, inside: false, left: true, held: false };
         seen.set(key, info);
       }
       log = log || readVisitLog(storage);
       const entry = log[key];
       const sinceLast = entry && entry.lastAt ? now - entry.lastAt : Infinity;
-      const due = !entry
+      const due = !info.held && (!entry
         || sinceLast >= VISIT_LONG_STAY_MS
-        || (!info.inside && info.left && sinceLast >= VISIT_MIN_GAP_MS);
+        || (!info.inside && info.left && sinceLast >= VISIT_MIN_GAP_MS));
       info.inside = true;
       info.left = false;
       if (!due) continue;
@@ -226,7 +231,17 @@ function createVisitTracker(storage) {
     return recorded;
   }
 
-  return { onFix };
+  /**
+   * Deletes the stored history. A place the phone is standing at right now is held: it is not recorded again until the phone
+   * has left it, so clearing while stationary does not instantly log the same stay. Returns false when storage refused.
+   */
+  function clear() {
+    const cleared = clearVisitLog(storage);
+    for (const info of seen.values()) if (info.inside) info.held = true;
+    return cleared;
+  }
+
+  return { onFix, clear, get lastExamined() { return lastExamined; } };
 }
 
 if (typeof module !== "undefined" && module.exports) {

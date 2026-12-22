@@ -8138,7 +8138,7 @@ function discardCompassHeadingFromWorseSource() {
 }
 
 // Visit history (js/visit-log.js, spec/spec.md "Visit history"): a passive, local-only count of the places this phone has been
-// within about 10 m of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
+// within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
 // permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
 const visitTracker = createVisitTracker();
 function recordVisitsForFix(coords) {

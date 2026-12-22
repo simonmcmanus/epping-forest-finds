@@ -143,10 +143,10 @@ test("visit history: corrupt or hand-edited storage reads as no visits and never
   assert.equal(visits.clearVisitLog(refusing), false);
 });
 
-test("visit history: the line says before for one visit and the count for more, and nothing for none", () => {
+test("visit history: the line says been here for one visit and the count for more, and nothing for none", () => {
   assert.equal(visits.visitLogLineText(0), "");
-  assert.equal(visits.visitLogLineText(1), "You've been here before · not verified, no coins");
-  assert.equal(visits.visitLogLineText(20), "You've been here 20 times · not verified, no coins");
+  assert.equal(visits.visitLogLineText(1), "You've been here · not verified, earns nothing");
+  assert.equal(visits.visitLogLineText(20), "You've been here 20 times · not verified, earns nothing");
 });
 
 test("visit history: many visits touch no points, coins, walk progress or community state, and need none of them to run", () => {
@@ -185,9 +185,40 @@ test("visit history: a fix only looks at places near it, so a long list is cheap
   const storage = fakeStorage();
   const tracker = visits.createVisitTracker(storage);
   tracker.onFix({ latitude: 51.7, longitude: 0.3, accuracy: 4 }, many, { key: key, now: 1 });
-  const started = process.hrtime.bigint();
-  for (let i = 0; i < 200; i += 1) tracker.onFix({ latitude: 51.7 + i * 1e-7, longitude: 0.3, accuracy: 4 }, many, { key, now: 2 + i });
-  const ms = Number(process.hrtime.bigint() - started) / 1e6;
   assert.equal(visits.visitCountFor("id:target", storage), 1);
-  assert.ok(ms < 100, `200 fixes over 20,000 places took ${ms}ms`);
+  let worst = 0;
+  for (let i = 0; i < 200; i += 1) {
+    tracker.onFix({ latitude: 51.7 + i * 1e-7, longitude: 0.3, accuracy: 4 }, many, { key, now: 2 + i });
+    worst = Math.max(worst, tracker.lastExamined);
+  }
+  assert.ok(worst >= 1 && worst <= 20, `each fix examined ${worst} places, not the 20,001 in the list`);
+});
+
+test("visit history: clearing while standing at a place does not instantly re-record it until the phone leaves and returns", () => {
+  const t = setup();
+  const tracker = visits.createVisitTracker(t.storage);
+  const at = (f, now) => tracker.onFix(f, PLACES, { key, now: T0 + now });
+  assert.deepEqual(at(fix(PUB, 2), 0), ["id:pub"]);
+  assert.equal(tracker.clear(), true);
+  assert.deepEqual(visits.readVisitLog(t.storage), {});
+  assert.deepEqual(at(fix(PUB, 2), 1000), [], "next fix at the same spot records nothing");
+  assert.deepEqual(at(fix(PUB, 2), 2 * HOUR), [], "still the same stay");
+  at(fix(PUB, 40), 3 * HOUR);
+  assert.deepEqual(at(fix(PUB, 2), 4 * HOUR), ["id:pub"], "leave and return counts");
+});
+
+test("visit history: off, leave, on, then return after 30 minutes counts", () => {
+  const t = setup();
+  t.at(fix(PUB, 2), 0);
+  visits.setVisitLogEnabled(false, t.storage);
+  t.at(fix(PUB, 40), 5 * MIN);
+  visits.setVisitLogEnabled(true, t.storage);
+  t.at(fix(PUB, 2), 40 * MIN);
+  assert.equal(t.count(), 2);
+});
+
+test("visit history: clearing or switching with storage that refuses reports failure", () => {
+  const refusing = { getItem: () => null, setItem() { throw new Error("full"); }, removeItem() { throw new Error("blocked"); } };
+  assert.equal(visits.setVisitLogEnabled(false, refusing), false);
+  assert.equal(visits.createVisitTracker(refusing).clear(), false);
 });
