@@ -77,6 +77,37 @@ async function settled(page) {
 const scaleOf = (page) => page.locator(".map-layer").evaluate((el) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)[1]));
 const shiftOf = (page) => page.locator(".map-layer").evaluate((el) => /translate\(([^)]+)\)/.exec(el.style.transform)[1]);
 
+// A mouse drag on the map: it starts on a town outline clear of pills, controls and the panel, and pulls toward the middle of the map,
+// where there is always room to pan (a drag away from the middle can be clamped at the edge of the forest).
+async function dragMapWithMouse(page) {
+  const plan = await page.evaluate(() => {
+    const host = document.querySelector("[data-town-map]");
+    const r = host.getBoundingClientRect();
+    const panel = document.querySelector("[data-map-panel]").getBoundingClientRect();
+    const right = Math.min(r.right, panel.left) - 100;
+    const cx = (r.left + right) / 2, cy = (r.top + r.bottom) / 2;
+    let best = null;
+    for (let y = r.top + 60; y < r.bottom - 60; y += 12) {
+      for (let x = r.left + 60; x < right; x += 12) {
+        const el = document.elementFromPoint(x, y);
+        if (!el || !el.matches("path.town-map-area") || el.closest(".map-pill, button, [data-map-panel]")) continue;
+        const d = Math.hypot(x - cx, y - cy);
+        if (!best || d > best.d) best = { x, y, d };
+      }
+    }
+    if (!best) return null;
+    const dx = Math.sign(cx - best.x) * 60, dy = Math.sign(cy - best.y) * 40;
+    return { x: best.x, y: best.y, dx, dy };
+  });
+  expect(plan).not.toBeNull();
+  const { x, y, dx, dy } = plan;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx / 3, y + dy / 4, { steps: 4 });
+  await page.mouse.move(x + dx, y + dy, { steps: 6 });
+  await page.mouse.up();
+}
+
 // A point of the screen where this town's own outline is what a click would hit.
 async function pointInTown(page, slug) {
   await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -501,27 +532,8 @@ test("dragging the map with the mouse pans it once zoomed in, and the drag does 
   await zoomIn(page).click(); // the third step leaves any one town behind, so the view is just part of the forest
   await settled(page);
   const before = await shiftOf(page);
-  // Start the drag on a town's outline, so a drag that ends over the town would choose it if it were not swallowed.
-  const start = await page.evaluate(() => {
-    const host = document.querySelector("[data-town-map]");
-    const r = host.getBoundingClientRect();
-    const panel = document.querySelector("[data-map-panel]").getBoundingClientRect();
-    for (let y = r.top + 60; y < r.bottom - 60; y += 12) {
-      for (let x = r.left + 60; x < Math.min(r.right, panel.left) - 100; x += 12) {
-        const el = document.elementFromPoint(x, y);
-        if (el && el.matches("path.town-map-area")) return { x, y };
-      }
-    }
-    return null;
-  });
-  expect(start).not.toBeNull();
-  const { x, y } = start;
-  expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py).matches("path.town-map-area"), [x, y])).toBe(true);
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 20, y + 10, { steps: 4 });
-  await page.mouse.move(x + 60, y + 40, { steps: 6 });
-  await page.mouse.up();
+  // The drag starts on a town's outline, so a drag that ends over the town would choose it if it were not swallowed.
+  await dragMapWithMouse(page);
   expect(await shiftOf(page)).not.toBe(before);
   await expect(back(page)).toBeHidden();
   await expect(label(page)).toHaveText("In view \u00b7 about");
@@ -897,13 +909,7 @@ test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () =>
     await zoomIn(page).click();
     await settled(page);
     const before = await shiftOf(page);
-    const m = await host(page).boundingBox();
-    const x = m.x + m.width / 3, y = m.y + m.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 20, y + 10, { steps: 4 });
-    await page.mouse.move(x + 60, y + 40, { steps: 6 });
-    await page.mouse.up();
+    await dragMapWithMouse(page);
     expect(await shiftOf(page)).not.toBe(before);
   });
 });
