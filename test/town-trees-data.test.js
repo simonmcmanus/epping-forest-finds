@@ -99,6 +99,12 @@ test("both sources carry a licence and attribution to show", () => {
   }
 });
 
+test("the protected trees' source carries the council page its order records document", () => {
+  const orders = readJson("docs/research/tree-data-2026-12-22/waltham-forest-tpo-orders.json");
+  const [documented] = orders.map((order) => order["documentation-url"]);
+  assert.equal(index.sources.find((s) => s.id === "waltham-forest-tpo").orderUrl, documented);
+});
+
 // --- Dedupe and filter rules on small fixtures ---
 
 const square = { slug: "chingford", bounds: [-0.01, 51.62, 0.01, 51.64], border: [[-0.01, 51.62], [0.01, 51.62], [0.01, 51.64], [-0.01, 51.64]] };

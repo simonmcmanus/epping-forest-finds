@@ -22,13 +22,12 @@ const RULES = loadAppRules();
 const TOWNS = loadTowns(ROOT);
 const PLACES = loadPlaces(RULES, ROOT);
 const CATEGORIES = townCategories(RULES);
-// The beta public and protected tree tiles, as the generator reads them from data/town-trees/index.json.
+
+// The notable trees tile counts the veteran trees and the public and protected ones, as the generator reads them.
 const TOWN_TREE_INDEX = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "town-trees", "index.json"), "utf8"));
-function townTreeTiles(slug) {
-  const counts = (TOWN_TREE_INDEX.towns || {})[slug] || {};
-  // A town with public trees and no protected data keeps the protected slot, to say so.
-  return [{ key: "public-trees", count: Number(counts.ordinary) || 0 }, { key: "protected-trees", count: Number(counts.protected) || 0, note: Number(counts.ordinary) > 0 && !counts.protected }]
-    .filter((tile) => tile.count > 0 || tile.note);
+function notableTrees(town) {
+  const counts = (TOWN_TREE_INDEX.towns || {})[town.slug] || {};
+  return (Number(town.treeCount) || 0) + (Number(counts.ordinary) || 0) + (Number(counts.protected) || 0);
 }
 
 // One throwaway site: data (symlinked), the real app.html, then both town generators.
@@ -142,8 +141,7 @@ test("the page's count equals the town page's button and the heading says it", (
     // The town page shows the fixed tiles plus the biggest other categories (selectTownStatTiles), so a category has a tile exactly when it is selected.
     const { selectTownStatTiles } = require("../js/towns.js");
     const selected = selectTownStatTiles(WRITTEN.filter((entry) => entry.town.slug === town.slug).map((entry) => ({ key: entry.category.key, count: entry.count }))
-      .concat([{ key: "trees", count: Number(town.treeCount) || 0 }])
-      .concat(townTreeTiles(town.slug)));
+      .concat([{ key: "trees", count: notableTrees(town) }]));
     assert.equal(Boolean(tile), selected.some((entry) => entry.key === category.key), `${town.slug}/${category.slug}: the tile is there exactly when the category is selected`);
     if (tile) assert.equal(Number(tile[1].replace(/,/g, "")), count, `${town.slug}/${category.slug}: the tile says ${count}`);
     const html = readPage(town, category);

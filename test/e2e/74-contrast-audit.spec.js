@@ -368,17 +368,16 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
   /** The colour the element really sits on: its nearest opaque background (the page behind it is the dark panel). */
   const surfaceBehind = (locator) => locator.evaluate((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\)|transparent/.test(c)) return c; } return "rgb(28, 32, 37)"; });
 
-  test("dark: the closed card, its pill and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
+  test("dark: the closed card, its Explore link and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
     const guide = await openBeech(page);
     await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
     const look = await guide.evaluate((card) => {
       const pill = card.querySelector(".tree-guide-toggle");
       const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
-      return { card: getComputedStyle(card).backgroundColor, pill: getComputedStyle(pill).backgroundColor, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
+      return { card: getComputedStyle(card).backgroundColor, ink: getComputedStyle(pill).color, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
     });
     expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
-    expect(contrastOver(look.pill, look.card), `the Explore pill ${look.pill} stands out from the card ${look.card} (3:1)`).toBeGreaterThanOrEqual(3);
-    expect(contrastOver("rgb(255, 255, 255)", look.pill), "the pill's white word on its fill (4.5:1)").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.ink, look.card), `the Explore link's words ${look.ink} on the card ${look.card} (4.5:1)`).toBeGreaterThanOrEqual(4.5);
     // The photos keep their white print frame in dark too (d4d73edc): a bright border round the photo, not a dark one.
     expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} stays the white print frame`).toBeLessThan(1.1);
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");

@@ -4049,7 +4049,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-on-fill: #fff; /* text on --tree-guide-fill: white in both themes */
   --tree-guide-photo-shadow: 0 2px 8px rgba(27, 65, 43, 0.3);
   --tree-guide-lift-shadow: 0 14px 26px rgba(27, 65, 43, 0.3);
-  --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
+  --tree-guide-fill: var(--forest-deep); /* the viewer's Close button, with white text */
 }
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: var(--tree-guide-card-shadow); overflow: hidden; }
 /* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is three photos --tree-guide-photo-w
@@ -4080,8 +4080,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-summary::-webkit-details-marker { display: none; }
-/* The keyboard focus ring is a quiet one on the Explore/Close pill (the visible control), in the ink colour (at least 3:1 on the card in both
-   themes), not a box round the card or its title row: the pill is the same box open, closed and mid-move, so the ring never changes shape or
+/* The keyboard focus ring is a quiet one on the Explore/Close link (the visible control), in the ink colour (at least 3:1 on the card in both
+   themes), not a box round the card or its title row: the link is the same box open, closed and mid-move, so the ring never changes shape or
    place as a move starts and ends. It shows for keyboard focus only: a press on the summary marks it data-pointer (js/tree-guide.js) until the
    next key press, so a tap never leaves it behind. */
 .tree-guide-summary:focus-visible { outline: none; }
@@ -4125,12 +4125,12 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
   min-height: calc(var(--tree-guide-hook-lines) * var(--tree-guide-hook-leading) * var(--tree-guide-hook-size)); /* the clamp's lines always, so widening the text never changes its height */
 }
-/* The filled pill is not a control of its own (the summary is), but its visible word is part of the summary's accessible name, so a voice user saying "click Explore" or "click Close" reaches it: the word that is hidden (visibility) is not in the name. It sits on the title row at a fixed width: Explore and
+/* The text link is not a control of its own (the summary is), but its visible word is part of the summary's accessible name, so a voice user saying "click Explore" or "click Close" reaches it: the word that is hidden (visibility) is not in the name. It sits on the title row at a fixed width: Explore and
    Close share one grid cell, so it is as wide as the longer word. Its CSS chevron turns over when open. The body's open/close height
    move is run from js/tree-guide.js (Web Animations), so the title row is identical open and closed. */
 .tree-guide-toggle {
-  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
-  background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); font-size: 0.82rem; font-weight: 700; line-height: 1;
+  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: var(--space-1); flex: none; min-height: 36px; box-sizing: border-box; padding: 0 var(--space-1); border-radius: 999px;
+  color: var(--forest-deep); font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
 /* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
 .tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
@@ -4161,7 +4161,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 120ms; }
   .tree-guide-viewer[open] { animation: tree-guide-rise 200ms ease-out both; }
 }
-@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle > span { text-decoration: underline; } }
 @keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
@@ -4243,7 +4243,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-huge-text .tree-guide-summary-text, .tree-guide-huge-text .tree-guide-summary-hook { overflow-wrap: anywhere; }
 /* Under 360px: smaller photos and row thumbnails and three hook lines (set with the variables above), and a tighter pill. */
 @media (max-width: 359px) {
-  .tree-guide-toggle { padding: 0 10px; }
 }
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: var(--surface); border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: 9px; }
@@ -5815,7 +5814,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }
 .town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
-p.town-stat { margin: 0; } /* a tile with nothing to open: words where a count would be */
+.town-stat-note { grid-column: 1 / -1; margin: var(--space-1) 0 0; text-align: center; } /* what a count leaves out, on its own line under it */
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
 /* The landmark picture is an unframed illustration set into the story at its top right, the words wrapping on its left. The story's own padding keeps the text inset. */

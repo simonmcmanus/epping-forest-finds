@@ -16,7 +16,8 @@
       "licence": "Open Government Licence v3.0",
       "attribution": "Contains public sector information licensed under the Open Government Licence v3.0. Crown copyright and database right (2026), London Borough of Waltham Forest via MHCLG Planning Data.",
       "url": "https://www.planning.data.gov.uk/dataset/tree",
-      "retrieved": "2026-12-22"
+      "retrieved": "2026-12-22",
+      "orderUrl": "https://www.walthamforest.gov.uk/neighbourhoods/conservation-and-trees/tree-preservation-orders"
     }
   ],
   "towns": {

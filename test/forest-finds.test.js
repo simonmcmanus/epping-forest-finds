@@ -609,6 +609,7 @@ globalThis.__forestFindsTest = {
   townTreeEntriesWithin,
   townTreeIconSlug,
   showTownTreeDetails,
+  showTreeDetails,
   retryTownTrees,
   resetTownTreeLoad,
   townTreesStatus,
@@ -29222,17 +29223,16 @@ test("a protected tree's page shows its TPO record and source, with no verificat
   });
 });
 
-test("a town's About tiles count public and protected trees apart from veteran trees, without dropping other tiles", () => {
+test("a town's About tab counts veteran, public and protected trees as one notable trees total, without dropping other tiles", () => {
   const town = { slug: "chingford", name: "Chingford", treeCount: 3 };
   const stats = ["pubs", "cafes", "shops", "restaurants", "history"].map((key, i) => ({ key, href: "#", count: 9 - i, label: key, iconHtml: "" }));
   const tiles = (townTrees) => visibleTextOf(app.townAboutMarkup(town, [], 1, app.escapeHtml, () => "", { stats, townTrees }));
   const withTrees = tiles({ ordinary: 1200, protected: 40 });
-  assert.match(withTrees, /3\s+veteran trees/);
-  assert.match(withTrees, /1,200\s+public trees/);
-  assert.match(withTrees, /40\s+protected trees/);
-  assert.match(withTrees, /cafes/);
+  assert.match(withTrees, /1,243\s+notable trees/);
+  assert.doesNotMatch(withTrees, /veteran|public tree|protected tree/i);
   const without = tiles({ ordinary: 0, protected: 0 });
-  assert.doesNotMatch(without, /public tree|protected tree/);
+  assert.match(without, /3\s+notable trees/);
+  for (const label of ["pubs", "cafes", "history", "walk"]) assert.ok(withTrees.includes(label), `${label} tile kept`);
 });
 
 test("a town tree file that fails is not asked for again until Retry, and then its trees appear", async () => {
@@ -29367,19 +29367,88 @@ test("after the town tree index fails, Retry fetches only the latest ring, not e
   });
 });
 
-test("a town with public trees but no protected data says so where the count would be, and keeps its other tiles", () => {
+test("a town with public trees but no protected data says so under its notable trees count, and no other town does", () => {
   const town = { slug: "woodford", name: "Woodford", treeCount: 3 };
-  const stats = ["pubs", "cafes", "shops", "restaurants", "history"].map((key, i) => ({ key, href: "#", count: 9 - i, label: key, iconHtml: "" }));
-  const tiles = (townTrees) => visibleTextOf(app.townAboutMarkup(town, [], 1, app.escapeHtml, () => "", { stats, townTrees }));
-  const without = tiles(undefined);
-  const withTrees = tiles({ ordinary: 12, protected: 0 });
-  assert.match(withTrees, /No protected tree data yet for this town/);
-  assert.match(withTrees, /12\s+public trees/);
-  assert.doesNotMatch(withTrees, /0\s+protected|none/i);
-  for (const label of ["veteran trees", "pubs", "cafes", "shops", "restaurants", "history", "walk"]) {
-    if (without.includes(label)) assert.ok(withTrees.includes(label), `${label} tile kept`);
+  const about = (townTrees) => app.townAboutMarkup(town, [], 0, app.escapeHtml, () => "", { stats: [{ key: "pubs", href: "#", count: 2, label: "pubs", iconHtml: "" }], townTrees });
+  const treeTile = (html) => visibleTextOf(/<a class="town-stat"[^>]*data-town-chip="trees">[\s\S]*?<\/a>/.exec(html)[0]);
+  assert.match(treeTile(about({ ordinary: 12, protected: 0 })), /15\s+notable trees\s+No protected tree data yet for this town/);
+  assert.doesNotMatch(visibleTextOf(about({ ordinary: 12, protected: 5 })), /No protected tree data/);
+  assert.doesNotMatch(visibleTextOf(about(undefined)), /No protected tree data/);
+});
+
+/** The fixture with one public-realm tree that carries the given facts, and the page that opens for it. */
+async function townTreePage(overrides = {}, { index = townTreeFixture.index, kind = "ordinary" } = {}) {
+  const base = townTreeFixture.lat5163_lon0.trees[kind === "ordinary" ? 0 : 1];
+  const fixture = { index, lat5163_lon0: { trees: [{ ...base, ...overrides }] }, lat5156_lon1: { trees: [] } };
+  let html = "";
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200)[0].item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5);
+    html = app.els.inspectorBody.innerHTML;
+    app.state.selected = null;
+  }, fixture);
+  return { html, text: visibleTextOf(html).replace(/\s+/g, " ") };
+}
+
+const maple = { attributes: { maintainer: "LB Waltham Forest", trunkSize: "100 cm", heightM: "12 m", ageCategory: "Veteran (over 150)", location: "Parks" } };
+
+test("a public tree's page works out girth, estimated age and the monarch badge from its recorded trunk size", async () => {
+  const { html, text } = await townTreePage(maple);
+  assert.match(text, /Estimated age ~105 years \(c\.\d{4}\)/);
+  assert.match(text, /Girth \(estimate\) 3\.14m/);
+  assert.match(text, /Trunk diameter \(recorded\) 100 cm/);
+  assert.match(text, /Height 12 m/);
+  assert.match(html, /class="tree-history-badge"/);
+  assert.match(text, /Probably took root in /);
+  assert.doesNotMatch(text, /veteran|verify|coin/i);
+  assert.match(text, /Recorded age band Over 150/);
+});
+
+test("a town tree with no recorded trunk size shows no girth, age or monarch badge", async () => {
+  const { html, text } = await townTreePage({ attributes: { maintainer: "LB Newham" } });
+  assert.doesNotMatch(text, /Girth|Estimated age|Trunk diameter/);
+  assert.doesNotMatch(html, /tree-history/);
+});
+
+test("a town tree's page names who maintains it, with the borough written in full", async () => {
+  for (const [recorded, shown] of [["LB Waltham Forest", "London Borough of Waltham Forest"], ["LB Redbridge", "London Borough of Redbridge"], ["Transport for London", "Transport for London"], ["LB Newham", "LB Newham"]]) {
+    const { text } = await townTreePage({ attributes: { maintainer: recorded } });
+    assert.match(text, new RegExp(`Maintained by ${shown}`), recorded);
   }
-  assert.doesNotMatch(without, /protected tree/);
+  const { text } = await townTreePage({ attributes: {} });
+  assert.doesNotMatch(text, /Maintained by/);
+});
+
+test("a town tree's credit and licence sit in the Sources block at the foot of its page", async () => {
+  const { html } = await townTreePage(maple);
+  const blocks = html.match(/<section class="sources-block">[\s\S]*?<\/section>/g) || [];
+  const last = visibleTextOf(blocks[blocks.length - 1] || "");
+  assert.match(last, /Sources[\s\S]*London public realm trees[\s\S]*Greater London Authority \/ GiGL Open Government Licence v3\.0/);
+  assert.match(html, /<\/section><\/article>$/, "nothing follows the Sources block");
+});
+
+test("a protected tree's page links the council's page for its orders when the source gives one", async () => {
+  const url = "https://example.org/tree-preservation-orders";
+  const index = { ...townTreeFixture.index, sources: townTreeFixture.index.sources.map((source) => (source.id === "waltham-forest-tpo" ? { ...source, orderUrl: url } : source)) };
+  const linked = await townTreePage({}, { index, kind: "protected" });
+  assert.match(linked.html, new RegExp(`href="${url}"`));
+  assert.match(linked.text, /Council TPO page/);
+  const unlinked = await townTreePage({}, { kind: "protected" });
+  assert.doesNotMatch(unlinked.text, /Council TPO page/);
+});
+
+test("a town tree of a species with an identification guide offers it, as a veteran tree does", async () => {
+  const { html, text } = await townTreePage({ species: { latin: "Quercus robur", common: "English Oak" } });
+  assert.match(html, /<details class="tree-guide" data-guide="oak">/);
+  assert.match(text, /How to identify English Oak/);
+});
+
+test("a veteran tree's page says the City of London Corporation maintains it", () => {
+  app.showTreeDetails({ id: "v-9", recordNumber: 9, commonName: "Old Oak", girthMetres: 4, location: { britishNationalGrid: {} }, ...makePoint(app, 51.66, 0.05) }, null, "Tree record");
+  assert.match(visibleTextOf(app.els.inspectorBody.innerHTML).replace(/\s+/g, " "), /Maintained by City of London Corporation/);
 });
 
 runRegisteredTests().catch((error) => {

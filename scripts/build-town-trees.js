@@ -243,10 +243,14 @@ function main() {
   const veterans = readJson(path.join(veteranDir, "index.json")).chunks
     .flatMap((chunk) => readJson(path.join(ROOT, chunk.url)).trees)
     .map((tree) => ({ lat: Number(tree.location.wgs84.latitude), lon: Number(tree.location.wgs84.longitude) }));
+  const orders = readJson(path.join(SOURCE_DIR, "waltham-forest-tpo-orders.json"));
+  // The council's page for its orders, when every order record documents the same one.
+  const orderUrls = [...new Set(orders.map((order) => order["documentation-url"]).filter(Boolean))];
+  const sources = SOURCES.map((source) => (source.id === "waltham-forest-tpo" && orderUrls.length === 1 ? { ...source, orderUrl: orderUrls[0] } : source));
   const { records, stats } = buildTownTrees({
     glaRows: parseCsv(zlib.gunzipSync(fs.readFileSync(path.join(SOURCE_DIR, "gla-redbridge-waltham-forest-2025-11.csv.gz"))).toString("utf8")),
     tpoRecords: readJson(path.join(SOURCE_DIR, "waltham-forest-tpo-tree-records.json")),
-    orders: readJson(path.join(SOURCE_DIR, "waltham-forest-tpo-orders.json")),
+    orders,
     towns: readJson(path.join(ROOT, "data/towns.json")).towns,
     veterans,
   });
@@ -271,7 +275,7 @@ function main() {
     fs.writeFileSync(path.join(OUT_DIR, file), `${JSON.stringify({ chunkKey: key, count: trees.length, bounds, trees: trees.map(publishedRecord) })}\n`);
     return { key, count: trees.length, file };
   });
-  const index = { version: 1, generated: SNAPSHOT_DATE, sources: SOURCES, towns: counts, chunks };
+  const index = { version: 1, generated: SNAPSHOT_DATE, sources, towns: counts, chunks };
   fs.writeFileSync(path.join(OUT_DIR, "index.json"), `${JSON.stringify(index, null, 2)}\n`);
 
   const bytes = fs.readdirSync(OUT_DIR).reduce((sum, file) => sum + fs.statSync(path.join(OUT_DIR, file)).size, 0);

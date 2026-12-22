@@ -563,6 +563,34 @@ function treeFormLabel(treeForm) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
+// The age and girth card with the monarch history badge, from rows of [label, value]. The row labelled "Estimated age" carries the
+// "(c.YYYY)" year the history sentence rests on. Shared by veteran trees and town trees (js/town-trees.js).
+function treeMeasurementStoryHtml(rows) {
+  const measurementRows = rows.filter(([, value]) => value != null && value !== "");
+  if (!measurementRows.length) return "";
+  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+    const age = name === "Estimated age" && String(value).match(/^(.*) (\(c\.-?\d+\))$/);
+    const shown = age
+      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(age[2])}</small>`
+      : escapeHtml(displayValue(value));
+    return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
+  }).join("")}</dl></div>`;
+  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+}
+
+// The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
+function treeRecordRowsHtml(rows) {
+  const present = rows.filter(([, value]) => value != null && value !== "");
+  return present.length ? `<div class="tree-comments">${detailsHtml(present)}</div>` : "";
+}
+
+// Who maintains the veteran register's trees.
+const VETERAN_TREE_MAINTAINER = "City of London Corporation";
+
 // The tree's own facts, built once for the tree page (showTreeDetails) and a veteran-tree checkpoint's panel (walkCheckpointTreeHtml,
 // js/app.js), so a tree reads the same wherever it is opened. `summary` is the tag number and status; `story` the age and girth card with
 // the monarch history badge, then the register's comments; `technical` the Technical data disclosure.
@@ -581,21 +609,8 @@ function treeDetailParts(tree) {
     ? `<div class="row tree-status"><dt>Status</dt><dd><span>${escapeHtml(displayValue(tree.status))}</span>${statusIcon}</dd></div>` : "";
   const commentsHtml = tree.comments
     ? `<div class="tree-comments">${detailsHtml([["Comments", tree.comments]])}</div>` : "";
-  const measurementRows = primaryRows.filter(([, value]) => value != null && value !== "");
-  const measurementsHtml = measurementRows.length ? `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
-    const age = name === "Estimated age" && String(value).match(/^(.*) (\(c\.-?\d+\))$/);
-    const shown = age
-      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(age[2])}</small>`
-      : escapeHtml(displayValue(value));
-    return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>` : "";
-  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  const measurementStoryHtml = measurementRows.length
-    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
-    : "";
+  const measurementStoryHtml = treeMeasurementStoryHtml(primaryRows);
+  const maintainerHtml = treeRecordRowsHtml([["Maintained by", VETERAN_TREE_MAINTAINER]]);
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -607,7 +622,8 @@ function treeDetailParts(tree) {
   ].filter(([, value]) => value != null && value !== "");
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
-    storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    storyHtml: `${measurementStoryHtml}${maintainerHtml}${commentsHtml}`,
+    maintainerHtml,
     commentsHtml,
     measurementStoryHtml,
     technicalHtml: technicalRows.length
@@ -622,7 +638,7 @@ function treeCheckpointDetailsHtml(tree) {
   // No recorded girth (null, empty or 0): no girth line, and the age that rests on it goes too.
   const girth = Number(tree.girthMetres);
   const parts = treeDetailParts(tree.girthMetres != null && tree.girthMetres !== "" && girth > 0 ? tree : { ...tree, girthMetres: null });
-  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}${parts.maintainerHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 
 function showTreeDetails(tree, distance, label) {

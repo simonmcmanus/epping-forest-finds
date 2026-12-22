@@ -396,25 +396,69 @@ function townTreeCountsText(entries, origin) {
   return { text: parts.join(", "), note: !kinds[2][1] && counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "" };
 }
 
-// The record's own facts. The setting is the source's description of where the tree is, not a statement about access.
-function townTreeRows(tree) {
-  const attributes = tree.attributes || {};
+// The source's borough names in full; any other maintainer is shown as recorded.
+const TOWN_TREE_MAINTAINERS = { "LB Waltham Forest": "London Borough of Waltham Forest", "LB Redbridge": "London Borough of Redbridge" };
+
+function townTreeMaintainer(tree) {
+  const recorded = tree.attributes && tree.attributes.maintainer;
+  return recorded ? TOWN_TREE_MAINTAINERS[recorded] || recorded : null;
+}
+
+// The recorded trunk size is in centimetres. The source does not define it (docs/research/tree-data-2026-12-22/README.md); it is
+// read as a diameter, so the girth worked out from it and the age that rests on the girth are estimates and labelled so.
+function townTreeGirthMetres(tree) {
+  const centimetres = parseFloat(tree.attributes && tree.attributes.trunkSize);
+  return centimetres > 0 ? Math.round(centimetres * Math.PI) / 100 : null;
+}
+
+// The age and girth card, worked out as for a veteran tree. No age without a species: the growth rate rests on it.
+function townTreeMeasurementStoryHtml(tree) {
+  const girthMetres = townTreeGirthMetres(tree);
+  if (girthMetres == null) return "";
+  const age = tree.commonName || tree.latinName
+    ? estimateTreeAgeFromGirth({ girthMetres, commonName: tree.commonName, latinName: tree.latinName })
+    : null;
+  const story = treeMeasurementStoryHtml([["Estimated age", age], ["Girth (estimate)", `${girthMetres}m`]]);
+  return `${story}<p class="source-note">Estimated from the recorded trunk size, read as a diameter. The source does not say how it was measured.</p>`;
+}
+
+function townTreeRecordRows(tree, sources) {
   const orderStatus = !tree.tpo ? null
     : tree.tpo.orderStatus === "matched" ? "Order found in the council's order list"
       : "Order not in the downloaded order list";
+  const orderSource = tree.tpo && tree.tpo.orderStatus === "matched" && sources.find((source) => source.orderUrl);
+  const attributes = tree.attributes || {};
   return [
-    ["Latin name", tree.latinName],
+    ["Maintained by", townTreeMaintainer(tree)],
+    ["Trunk diameter (recorded)", attributes.trunkSize],
+    ["Height", attributes.heightM],
     ["TPO reference", tree.tpo && tree.tpo.reference],
     ["TPO order", tree.tpo && tree.tpo.order],
     ["Order status", orderStatus],
-    ["Recorded setting", attributes.location],
-    ["Maintained by", attributes.maintainer],
-    ["Age group", attributes.ageCategory],
-    ["Recorded trunk size", attributes.trunkSize],
-    ["Height", attributes.heightM],
+    ["Council TPO page", orderSource ? orderSource.orderUrl : null],
   ];
 }
 
+// The setting is the source's description of where the tree is, not a statement about access. The source's oldest age band is
+// worded "Veteran (over 150)"; only the age is kept, as these trees are not on the veteran register.
+function townTreeTechnicalHtml(tree) {
+  const attributes = tree.attributes || {};
+  const rows = [
+    ["Latin name", tree.latinName],
+    ["Recorded setting", attributes.location],
+    ["Recorded age band", attributes.ageCategory && attributes.ageCategory.replace(/^Veteran \((.*)\)$/i, (_, band) => band.charAt(0).toUpperCase() + band.slice(1))],
+  ].filter(([, value]) => value);
+  return rows.length ? `<details class="technical-details"><summary>Technical data</summary>${detailsHtml(rows)}</details>` : "";
+}
+
+// The Sources block at the foot of the page, with each source's credit and licence inside it.
+function townTreeSourcesHtml(sources) {
+  const credit = sources.map((source) => `<p class="source-note">${escapeHtml(source.attribution)} ${escapeHtml(source.licence)}.</p>`).join("");
+  return sourcesSectionHtml(sources.map((source) => ({ url: source.url, title: source.name })))
+    .replace("</ul></section>", () => `</ul>${credit}</section>`);
+}
+
+// The veteran tree page's layout (showTreeDetails), with what these records hold and none of its verification or coins.
 function showTownTreeDetails(tree, distance) {
   const icon = appIconHtml(townTreeIconSlug(tree.commonName, tree.latinName), "app-icon title-icon");
   setInspectorSelectionChrome({ emoji: icon, showBack: true });
@@ -422,12 +466,15 @@ function showTownTreeDetails(tree, distance) {
   els.inspectorTitle.textContent = townTreeName(tree);
   els.inspectorType.innerHTML = `${townTreeKindMarkHtml(tree.kind)}${escapeHtml(townTreeKindLabel(tree.kind))}`;
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
-  const topRow = `<div class="detail-top-row">${distancePill}${openInMapsHtml(tree.latitude, tree.longitude, townTreeName(tree))}</div>`;
+  const mapsLink = openInMapsHtml(tree.latitude, tree.longitude, townTreeName(tree));
+  const topRow = `<div class="detail-top-row">${distancePill}<span class="detail-top-actions">${mapsLink}${shareLocationHtml()}</span></div>`;
   const sources = townTreeSources(tree, townTreeIndex() && townTreeIndex().sources);
-  const credit = sources.map((source) => `<p class="source-note">${escapeHtml(source.attribution)} ${escapeHtml(source.licence)}.</p>`).join("");
+  const facts = `${topRow}${townTreeMeasurementStoryHtml(tree)}${treeRecordRowsHtml(townTreeRecordRows(tree, sources))}<p class="source-note">Beta record. Its position does not mean the tree is publicly accessible.</p>`;
+  const guide = typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : "";
   const nearby = nearbySectionsHtml({ latitude: tree.latitude, longitude: tree.longitude, name: townTreeName(tree), subfilterKey: "trees" });
+  const issue = reportIssueHtml({ type: townTreeKindLabel(tree.kind), name: townTreeName(tree), latitude: tree.latitude, longitude: tree.longitude });
   transitionInspectorBody(
-    `<article class="tree-detail">${topRow}<section class="tree-facts" aria-label="Tree facts">${detailsHtml(townTreeRows(tree))}</section><p class="source-note">Beta record. Its position does not mean the tree is publicly accessible.</p>${sourcesSectionHtml(sources.map((source) => ({ url: source.url, title: source.name })), { heading: "Source" })}${credit}<div data-live-nearby>${nearby}</div></article>`,
+    `<article class="tree-detail"><section class="tree-facts" aria-label="Tree facts">${facts}</section>${guide}<div data-live-nearby>${nearby}</div>${issue}${townTreeTechnicalHtml(tree)}${townTreeSourcesHtml(sources)}</article>`,
     routeScreenDirection(),
   );
 }

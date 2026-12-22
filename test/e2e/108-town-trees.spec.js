@@ -18,7 +18,7 @@ const INDEX = {
   generated: "2026-12-22",
   sources: [
     source("gla-public-realm-2025-11", "London public realm trees", "Greater London Authority / GiGL."),
-    source("waltham-forest-tpo", "Waltham Forest tree preservation orders", "London Borough of Waltham Forest via MHCLG Planning Data."),
+    { ...source("waltham-forest-tpo", "Waltham Forest tree preservation orders", "London Borough of Waltham Forest via MHCLG Planning Data."), orderUrl: "https://www.walthamforest.gov.uk/neighbourhoods/conservation-and-trees/tree-preservation-orders" },
   ],
   towns: { chingford: { ordinary: 1, protected: 1 }, woodford: { ordinary: 0, protected: 0 } },
   chunks: [
@@ -57,7 +57,7 @@ async function open(page, urlPath) {
 /** The town's Nearby list with only the Trees chip on, the way the About tile opens it. */
 async function openTreesList(page) {
   await open(page, "/places/chingford/");
-  await page.locator(".town-stat", { hasText: "public tree" }).click();
+  await page.locator(".town-stat", { hasText: "notable tree" }).click();
   await waitForUiToSettle(page);
 }
 
@@ -70,13 +70,12 @@ async function snapshot(page, name) {
 
 const row = (page, text) => page.locator(".nearest-item", { hasText: text }).first();
 
-test("a town's About tab counts public and protected trees and opens them in its Nearby list", async ({ page }) => {
+test("a town's About tab counts its notable trees together and opens them in its Nearby list", async ({ page }) => {
   const asked = await serveTownTrees(page);
   await open(page, "/places/chingford/");
-  await expect(page.locator(".town-stat", { hasText: "public tree" })).toContainText("1");
-  await expect(page.locator(".town-stat", { hasText: "protected tree" })).toContainText("1");
-  await expect(page.locator(".town-stat", { hasText: "veteran tree" })).toBeVisible();
-  await page.locator(".town-stat", { hasText: "public tree" }).click();
+  await expect(page.locator(".town-stat", { hasText: "notable tree" })).toHaveCount(1);
+  await expect(page.locator(".town-stat", { hasText: /veteran|public|protected tree/ })).toHaveCount(0);
+  await page.locator(".town-stat", { hasText: "notable tree" }).click();
   await expect(row(page, "Field Maple")).toContainText("Public-realm tree");
   await expect(row(page, "Protected tree (TPO)")).toBeVisible();
   expect(asked).not.toContain("chunk-lat5156_lon1.json");
@@ -109,26 +108,25 @@ test("a tree file that cannot be fetched is said so, and Retry brings the trees"
   await expect(note).toHaveCount(0);
 });
 
-test("snapshot: town About with public and protected tree counts", async ({ page }) => {
+test("snapshot: town About with its notable trees count", async ({ page }) => {
   await serveTownTrees(page);
   await open(page, "/places/chingford/");
-  await expect(page.locator(".town-stat", { hasText: "protected tree" })).toBeVisible();
+  await expect(page.locator(".town-stat", { hasText: "notable tree" })).toBeVisible();
   await snapshot(page, "town-trees-about.png");
 });
 
 test("snapshot: town About where there are no public or protected trees", async ({ page }) => {
   await serveTownTrees(page);
   await open(page, "/places/woodford/");
-  await expect(page.locator(".town-stat", { hasText: "veteran tree" })).toBeVisible();
-  await expect(page.locator(".town-stat", { hasText: "public tree" })).toHaveCount(0);
+  await expect(page.locator(".town-stat", { hasText: "notable tree" })).toBeVisible();
+  await expect(page.locator(".town-stat-note")).toHaveCount(0);
   await snapshot(page, "town-trees-about-none.png");
 });
 
 test("snapshot: town About where there is no protected tree data", async ({ page }) => {
   await serveTownTrees(page, { index: { ...INDEX, towns: { ...INDEX.towns, woodford: { ordinary: 1, protected: 0 } } } });
   await open(page, "/places/woodford/");
-  await expect(page.locator(".town-stat", { hasText: "No protected tree data yet for this town" })).toBeVisible();
-  await expect(page.locator(".town-stat", { hasText: "public tree" })).toContainText("1");
+  await expect(page.locator(".town-stat", { hasText: "notable tree" })).toContainText("No protected tree data yet for this town");
   await snapshot(page, "town-trees-about-no-protected.png");
 });
 
@@ -182,6 +180,7 @@ test("snapshot: public-realm tree page", async ({ page }) => {
   await serveTownTrees(page);
   await openTreesList(page);
   await row(page, "Field Maple").click();
-  await expect(page.locator("#inspectorBody")).toContainText("Recorded trunk size");
+  await expect(page.locator("#inspectorBody")).toContainText("Trunk diameter (recorded)");
+  await expect(page.locator("#inspectorBody .sources-block").last()).toContainText("Greater London Authority / GiGL.");
   await snapshot(page, "town-tree-public-page.png");
 });

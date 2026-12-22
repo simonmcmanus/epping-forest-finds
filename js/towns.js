@@ -18,36 +18,26 @@ const TOWN_CATEGORY_DEFS = [
   { kind: "group", key: "history", label: "History and plaques", noun: "historic places and plaques", singular: "historic place or plaque", titleNoun: "history sites", titleSingular: "history site" },
 ];
 
-/** The count tiles that always lead a town's About tab, in this order (a tile with nothing to count is left out). The veteran tree count is data/towns.json `treeCount`, kept by scripts/sync-town-tree-counts.js. */
-const TOWN_FIXED_TILE_KEYS = ["trees", "public-trees", "protected-trees", "pubs", "walks", "history"];
-const TOWN_TREE_TILE_KEYS = ["public-trees", "protected-trees"];
-/** Shown where a protected tree count would be, for a town whose public trees are known but whose orders are not. */
+/** The count tiles that always lead a town's About tab, in this order (a tile with nothing to count is left out). The trees tile counts notable trees: data/towns.json `treeCount` (veteran, kept by scripts/sync-town-tree-counts.js) plus the public and protected town trees. */
+const TOWN_FIXED_TILE_KEYS = ["trees", "pubs", "walks", "history"];
+/** Shown under the notable trees count, for a town whose public trees are known but whose orders are not. */
 const NO_PROTECTED_TREE_DATA = "No protected tree data yet for this town";
 /** The tiles under the fixed ones fill the grid up to this many (an even number, so the two-column grid has no orphan). */
 const TOWN_TILE_TOTAL = 6;
 
 /**
- * Which count tiles a town shows, in order: its fixed tiles that have something to count (veteran trees, pubs, walks, history sites),
- * then the categories with the most items, filled up to TOWN_TILE_TOTAL; ties keep the order given. The total is even: when it
- * would be odd the last tile is dropped rather than leaving one on its own. Public and protected tree tiles (a `note` tile counts
- * as something to show) are added to that selection and never cost it a tile: an odd total takes one more category, and stays odd
- * only when there is none. `tiles` is [{ key, count, note, ... }] in any order.
+ * Which count tiles a town shows, in order: its fixed tiles that have something to count (notable trees, pubs, walks, history sites),
+ * then the categories with the most items, filled up to TOWN_TILE_TOTAL; ties keep the order given. The total is always even: when it
+ * would be odd the last tile is dropped rather than leaving one on its own. `tiles` is [{ key, count, ... }] in any order.
  */
 function selectTownStatTiles(tiles) {
-  const present = (tiles || []).filter((tile) => tile && (tile.count > 0 || tile.note));
+  const present = (tiles || []).filter((tile) => tile && tile.count > 0);
   const fixed = TOWN_FIXED_TILE_KEYS.map((key) => present.find((tile) => tile.key === key)).filter(Boolean);
   const others = present.filter((tile) => !TOWN_FIXED_TILE_KEYS.includes(tile.key))
     .map((tile, index) => ({ tile, index })).sort((a, b) => (b.tile.count - a.tile.count) || (a.index - b.index)).map((item) => item.tile);
-  const ordered = fixed.concat(others);
-  const isTreeTile = (tile) => TOWN_TREE_TILE_KEYS.includes(tile.key);
-  const chosen = ordered.filter((tile) => !isTreeTile(tile)).slice(0, TOWN_TILE_TOTAL);
+  const chosen = fixed.concat(others).slice(0, TOWN_TILE_TOTAL);
   if (chosen.length % 2) chosen.pop();
-  const trees = ordered.filter(isTreeTile);
-  if (!trees.length) return chosen;
-  const keep = new Set([...chosen, ...trees]);
-  const next = keep.size % 2 ? ordered.find((tile) => !keep.has(tile)) : null;
-  if (next) keep.add(next);
-  return ordered.filter((tile) => keep.has(tile));
+  return chosen;
 }
 
 const TOWN_CATEGORY_PATH_PATTERN = /^\/places\/([a-z0-9-]+)\/([a-z0-9-]+)\/?$/;
@@ -290,20 +280,18 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   const stats = (explore && explore.stats) || null;
   if (!stats) return "";
   const all = stats.filter((stat) => stat.count > 0);
-  // Veteran trees are not a place category with a page of their own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
-  const trees = Number(town.treeCount) || 0;
-  if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "veteran tree" : "veteran trees", chip: "trees", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
+  // Trees are not a place category with a page of their own: the tile opens the town's Nearby list with the Trees chip on (data-town-chip).
+  // Veteran, public-realm and protected trees are one count here; the build leaves no tree in two of them.
   const townTrees = (explore && explore.townTrees) || {};
-  for (const [kind, key, noun] of [["ordinary", "public-trees", "public tree"], ["protected", "protected-trees", "protected tree"]]) {
-    const count = Number(townTrees[kind]) || 0;
-    if (count > 0) all.push({ key, href: townTabPathFor(town.slug, "nearby"), count, label: count === 1 ? noun : `${noun}s`, chip: "trees", mark: kind, iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
-    else if (kind === "protected" && Number(townTrees.ordinary) > 0) all.push({ key, count: 0, note: NO_PROTECTED_TREE_DATA });
-  }
+  const ordinary = Number(townTrees.ordinary) || 0;
+  const protectedCount = Number(townTrees.protected) || 0;
+  const trees = (Number(town.treeCount) || 0) + ordinary + protectedCount;
+  if (trees > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees, label: trees === 1 ? "notable tree" : "notable trees", chip: "trees", note: ordinary > 0 && !protectedCount ? NO_PROTECTED_TREE_DATA : "", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
   if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
   if (!entries.length) return "";
   const level = headingLevelOf(explore);
-  const tiles = entries.map((stat) => stat.note ? `<li><p class="town-stat"><span class="town-stat-label">${escape(stat.note)}</span></p></li>` : `<li><a class="town-stat" href="${escape(stat.href)}"${stat.chip ? ` data-town-chip="${escape(stat.chip)}"` : ""}>${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(typeof stat.count === "number" ? stat.count.toLocaleString("en-GB") : String(stat.count))}</strong> <span class="town-stat-label">${stat.mark ? `<span class="tree-kind-mark tree-kind-mark--${stat.mark}" aria-hidden="true"></span>` : ""}${escape(stat.label)}</span></a></li>`).join("");
+  const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}"${stat.chip ? ` data-town-chip="${escape(stat.chip)}"` : ""}>${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(typeof stat.count === "number" ? stat.count.toLocaleString("en-GB") : String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span>${stat.note ? ` <span class="source-note town-stat-note">${escape(stat.note)}</span>` : ""}</a></li>`).join("");
   return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading sr-only" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul></section>`;
 }
 
