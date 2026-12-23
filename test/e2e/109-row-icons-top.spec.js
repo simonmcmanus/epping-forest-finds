@@ -63,13 +63,17 @@ test("a place's Everything row carries its walking figure beside the title", asy
 });
 
 test("snapshot: a place's Everything row, its count and walk in one line", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
   await mockCowApi(page);
   await setup(page, "/app.html");
   await expect(page.locator("#inspectorBody .overview-list .nearest-item").first()).toBeVisible();
   await waitForUiToSettle(page);
-  await page.evaluate(() => showLandmarkDetails(state.landmarks.find((l) => /Kings Oak|King's Oak/i.test(l.name)), 120));
+  // The same path a search result takes, so the place is the selection and its walk chip resolves.
+  await page.evaluate(() => openSearchResult("landmark", placeHashKey(state.landmarks.find((l) => /Kings Oak|King's Oak/i.test(l.name)))));
+  await expect.poll(() => page.evaluate(() => state.selected?.type)).toBe("landmark");
   const row = page.locator(".nearest-item--everything");
   await expect(row.locator(".nearest-meta")).toHaveText(/^[\d,]+ locations within \d+ min walk of [^.]+$/);
+  await expect(page.locator("#inspector .walk-chip--pending")).toHaveCount(0);
   await row.scrollIntoViewIfNeeded();
   await waitForUiToSettle(page);
   await settleMapIconsAndDraw(page);
