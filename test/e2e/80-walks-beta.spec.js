@@ -930,7 +930,6 @@ test.describe("the /walks page", () => {
   const GAP_STATES = [
     ["a walk with no walkable route shows its stops and no line", "with no route", (w) => !w.route && !w.routeKind, "walk-no-route.png"],
     ["a walk with one leg undrawn shows the gap, not a straight line", "with a gap inside its route", (w) => w.route && (w.routeGaps || []).some((g) => g < w.route.length - 1), "walk-route-gap.png"],
-    ["a walk whose last leg is undrawn ends where the road does", "with a gap at the end of its route", (w) => w.route && (w.routeGaps || []).includes(w.route.length - 1), "walk-route-end-gap.png"],
   ];
   for (const [label, state, predicate, shot] of GAP_STATES) {
     test(`snapshot: ${label}`, async ({ page }) => {
@@ -943,6 +942,23 @@ test.describe("the /walks page", () => {
       await expect(page).toHaveScreenshot(shot);
     });
   }
+
+  // No walk in today's data ends on an undrawn leg, so one is made: a walk's line is cut short of its end and the last point
+  // kept, with the leg between them marked as a gap. A straight line drawn across it would show.
+  test("snapshot: a walk whose last leg is undrawn ends where the road does", async ({ page }) => {
+    const doc = structuredClone(WALK_DOC);
+    const walk = doc.walks.find((w) => w.id === "pollard-trees-trail");
+    walk.route = [...walk.route.slice(0, -40), walk.route.at(-1)];
+    walk.routeGaps = [walk.route.length - 1];
+    await page.route("**/data/walks.json", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }));
+    await page.clock.setFixedTime(FIXED_NOW);
+    await open(page, `/walks/${walk.id}`, { beta: true });
+    await page.waitForFunction(() => loadedWalks());
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    expect(await page.evaluate((id) => walkRoutePieces(loadedWalkById(id)).map((piece) => piece.length), walk.id)).toEqual([walk.route.length - 1]);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-route-end-gap.png");
+  });
 
   test("snapshot: trail walk, start marker only", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
