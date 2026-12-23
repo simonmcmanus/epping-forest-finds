@@ -221,7 +221,7 @@
     const root = getComputedStyle(document.documentElement);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
-      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, first-run steps, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
+      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"]];
