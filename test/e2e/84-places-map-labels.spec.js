@@ -99,6 +99,24 @@ test.describe("places map town names", () => {
     expect(Math.abs(m.badge.mid - m.pill.mid), `badge spans ${m.badge.top}-${m.badge.bottom}, pill ${m.pill.top}-${m.pill.bottom} at ${m.dpr}x`).toBeLessThanOrEqual(1);
   });
 
+  test("each town's badge keeps its own shape on the map, never stretched", async ({ page }) => {
+    await openPlacesMap(page);
+    await page.evaluate(() => {
+      window.__badgeDraws = {};
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+        const slug = /town-([a-z-]+)-badge-\d+\.png$/.exec(image.src || "");
+        if (slug && args.length === 4) window.__badgeDraws[slug[1]] = (args[2] / args[3]) / (image.naturalWidth / image.naturalHeight);
+        return draw.call(this, image, ...args);
+      };
+      _townLabelSprites.clear();
+      requestDraw();
+    });
+    await page.waitForFunction(() => Object.keys(window.__badgeDraws).length >= 3);
+    const draws = await page.evaluate(() => Object.entries(window.__badgeDraws));
+    for (const [slug, stretch] of draws) expect(Math.abs(stretch - 1), `${slug} is drawn ${stretch.toFixed(3)}x its own shape`).toBeLessThan(0.02);
+  });
+
   test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {
     const expectedPill = testInfo.project.name === "mobile" ? 24 : 31;
     await openPlacesMap(page);

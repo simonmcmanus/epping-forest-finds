@@ -43,6 +43,20 @@ test("town badges keep their canonical source and render three responsive image 
   assert.match(html, /sizes="48px"/);
 });
 
+test("each town badge file is as many pixels wide as its srcset says, so rows are not blurry", () => {
+  const slugs = Object.keys(iconRegistry).filter((slug) => /^town-[a-z-]+-badge$/.test(slug));
+  assert.equal(slugs.length, 9);
+  const wrong = [];
+  for (const slug of slugs) {
+    const candidates = renderIcon(slug, "app-icon").match(/srcset="([^"]+)"/)[1].split(",").map((c) => c.trim().split(" "));
+    for (const [file, descriptor] of candidates) {
+      const width = fs.readFileSync(path.join(APP_ROOT, file)).readUInt32BE(16);
+      if (width !== parseInt(descriptor, 10)) wrong.push(`${file} is ${width}px wide, declared ${descriptor}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test("every registered app icon has a transparent background around its artwork", () => {
   for (const [slug, file] of Object.entries(iconRegistry)) {
     const { width, height, data } = pngPixels(fs.readFileSync(path.join(APP_ROOT, file)));

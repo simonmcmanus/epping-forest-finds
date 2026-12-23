@@ -1943,14 +1943,14 @@ function drawTownChoiceNames(ctx) {
 // Town labels on the places map: each town's name and painted badge are one object, a slim name pill with the badge breaking out of its
 // left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label and is fixed by the screen
 // (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
-const TOWN_BADGE_ASPECT = 63 / 96;
+const TOWN_BADGE_ASPECT = 2 / 3;
 const TOWN_LABEL_TIERS = {
   chip: { pill: 31, font: 17, badge: 52, overlap: 16, padL: 18, padR: 13, reach: 28, blur: 10 },
   compact: { pill: 24, font: 13, badge: 40, overlap: 12, padL: 14, padR: 10, reach: 24, blur: 8 },
 };
 const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
 function townBadgeSrc(town, tier, dpr) {
-  return `./data/icons/town-${town.slug}-badge-${tier.badge * dpr > 96 ? 192 : 96}.png`;
+  return `./data/icons/town-${town.slug}-badge-${tier.badge * TOWN_BADGE_ASPECT * dpr > 96 ? 192 : 96}.png`;
 }
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1986,12 +1986,17 @@ function townLabelSprite(box, spot, tier, dpr) {
   const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
   // A soft white-gold halo lifts the badge off the map in both themes. It is painted first, so the name pill covers it and the halo never
   // tints the pill's fill. It is baked into this cached sprite, so it costs nothing per frame.
+  // Badges differ in shape, so each is fitted inside the badge's box and centred, never stretched to it.
+  let art = null;
   if (image) {
+    const fit = Math.min(box.badgeWidth / image.naturalWidth, h / image.naturalHeight);
+    const drawW = image.naturalWidth * fit, drawH = image.naturalHeight * fit;
+    art = [badgeX + (box.badgeWidth - drawW) / 2, pad + (h - drawH) / 2, drawW, drawH];
     c.save();
     c.shadowColor = MP.townBadgeGlow;
     c.shadowBlur = 12 * dpr;
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, ...art);
+    c.drawImage(image, ...art);
     c.restore();
   }
   if (spot.named) {
@@ -2036,8 +2041,8 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
     c.shadowOffsetY = badgeOnlyHot ? 0 : 1 * dpr;
-    if (badgeOnlyHot) c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    if (badgeOnlyHot) c.drawImage(image, ...art);
+    c.drawImage(image, ...art);
   } else if (badgeOnlyHot) {
     c.beginPath();
     c.roundRect(badgeX, pad, box.badgeWidth, h, box.badgeWidth / 2);
