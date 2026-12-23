@@ -1844,6 +1844,7 @@ ready (see "Nearby loading hold" below), and the skeleton only ever appears wher
   reorders with the existing animation when the trees land. It is spoken through the persistent `#inspectorStatus` (`announceLoadingStatus()`,
   `js/inspector.js`, which lands just after the heading announcer and only while the line is on screen) and has no `role` of its own, because
   the list is rewritten wholesale and a live region inserted with it is not reliably announced. The spoken line is cleared when the trees land. Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
+- **Trees or places failed to download.** The list says so with a Retry button instead of an empty-list line (`spec-data-fetching.md`, "Fallback Strategy").
 - **Walking route not yet possible.** A selected place, tree, street or railway with a routable point and a real on-map fix, asked for before
   the paths and roads have arrived and the routing graph is built (`state.routingGraphReady`), shows the walk chip as "Working out the
   walking route…" (`walkRoutePendingHtml()`, `.walk-chip--pending.walk-chip--route-pending`, a spinner and text, `role="status"`) instead of a
