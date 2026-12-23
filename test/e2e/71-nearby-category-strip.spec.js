@@ -2898,6 +2898,32 @@ test.describe("Nearby rail polish: edge fade, forced colours, badge swap and chi
       await page.mouse.up();
       await expect(target).toHaveCSS("transform", "none");
     });
+
+    test("a finger held on a chip shrinks it slightly, and lifting it restores its size", async ({ page }) => {
+      await setup(page, "/nearby");
+      await waitForUiToSettle(page);
+      await openCardSettled(page, "food");
+      const target = chip(page, "pubs");
+      const box = await target.boundingBox();
+      // A real touch: the browser turns these mouse events into touch input before it recognises gestures, which is what sets
+      // :active. Input.dispatchTouchEvent never does while the finger is down (docs/agents/testing.md).
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
+      await page.evaluate(() => {
+        window.__presses = [];
+        for (const type of ["pointerdown", "touchstart", "touchend"]) document.addEventListener(type, (event) => window.__presses.push(event.pointerType || type), { capture: true });
+      });
+      // Not awaited: the browser swallows the mouse event it converts, so the command never answers.
+      const finger = (type) => { cdp.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }).catch(() => {}); };
+      finger("mousePressed");
+      await expect(target).toHaveCSS("transform", "matrix(0.97, 0, 0, 0.97, 0, 0)");
+      expect(await page.evaluate(() => window.__presses), "a finger is down, not a mouse button").toEqual(["touch", "touchstart"]);
+      finger("mouseReleased");
+      await expect.poll(() => page.evaluate(() => window.__presses.at(-1)), { message: "the finger lifted" }).toBe("touchend");
+      await expect(target).toHaveCSS("transform", "none");
+      expect(await target.evaluate((el) => el.matches(":active")), "nothing is left pressed").toBe(false);
+    });
   });
 
   test("snapshot: Nearby category strip, forced colours, one group narrowed", async ({ page }) => {
