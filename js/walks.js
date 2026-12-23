@@ -652,8 +652,20 @@ function walkCoinIconMarkup(coinIconHtml) {
   return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
 }
 
+// The waymark picture, held decoded in memory once a stop badge has been drawn: a screen that draws its badges again (Back from a stop)
+// then finds it ready the moment its <img> is inserted, instead of re-fetching or re-decoding it on a slow device.
+const WALK_STOP_BADGE_SRC = "data/icons/walk-stops/round-waymark.png";
+let walkStopBadgeKeep = null;
+function keepWalkStopBadgeLoaded() {
+  if (walkStopBadgeKeep || typeof Image !== "function") return;
+  walkStopBadgeKeep = new Image();
+  walkStopBadgeKeep.decoding = "sync";
+  walkStopBadgeKeep.src = WALK_STOP_BADGE_SRC;
+}
+
 /** A compact weathered round waymark. The plaque is image-led; the number stays live text so every stop can be generated. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy", justReached = false) {
+  keepWalkStopBadgeLoaded();
   const number = String(stopNumber);
   const stopIndex = Math.max(1, Number.parseInt(number, 10) || 1) - 1;
   const tilt = (stopIndex % 7) + 1;
@@ -676,7 +688,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
   return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
-    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
+    `<img src="${WALK_STOP_BADGE_SRC}" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
     `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
     `<span class="walk-stop-ground" aria-hidden="true"></span>` +
     (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
