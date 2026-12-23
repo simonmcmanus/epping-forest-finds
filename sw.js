@@ -42,6 +42,7 @@ const RELEASE_QUERY = `?v=${APP_CACHE_VERSION.replace(/^dev-/, "")}`;
 const withRelease = (url) => (/\.(?:js|css)$/.test(url) ? `${url}${RELEASE_QUERY}` : url);
 const APP_SHELL = [
   "./app.html",
+  "./cookie-consent.js",
   "./manifest.webmanifest",
   "./tree-icon.svg",
   "./css/base.css",
@@ -698,7 +699,7 @@ async function storePage(request, response) {
   // A newer release is installing or waiting: this page already references its scripts, which this
   // release's cache must not hold (the page cache is named from this release's version).
   const newerRelease = () => Boolean(self.registration && (self.registration.waiting || self.registration.installing));
-  if (newerRelease()) return;
+  if (newerRelease() || !(await canOpenPage(text))) return;
   const key = pageCacheKey(request.url);
   await inPagesQueue(async () => {
     // Re-checked here: the release may have started installing while this write waited its turn.
@@ -733,10 +734,21 @@ async function storedPage(request) {
   return saved;
 }
 
+// Whether this device holds what a page from the network names. This release's scripts are all here (install is all
+// or nothing). A newer release's page is usable only once that release's own worker has saved its whole shell:
+// showing it earlier, on a weak signal, loads half an app.
+async function canOpenPage(html) {
+  const others = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)\?v=v\d+)"/g)]
+    .map((match) => new URL(match[1], self.location.href).href)
+    .filter((url) => !url.endsWith(RELEASE_QUERY));
+  for (const url of others) if (!(await caches.match(url))) return false;
+  return true;
+}
+
 // A newer release that has finished installing is waiting for the page to ask for it. A navigation that
 // reached the network and got the app's own page is the moment to apply it: that page asks for the new
-// release's URLs, which this older worker's cache cannot answer, so they come from the network and the
-// new worker takes over beside them. (Offline or on a captive portal this is never reached, so the
+// release's URLs, which this older worker answers from the waiting release's saved shell (otherReleaseMatch)
+// until the new worker takes over. (Offline or on a captive portal this is never reached, so the
 // release in use keeps its complete shell.)
 function applyWaitingUpdate(response) {
   const waiting = self.registration && self.registration.waiting;
@@ -754,6 +766,11 @@ function generatedPageResponse(request, cachedShell) {
   const fallback = async () => (await storedPage(request).catch(() => undefined)) || (await cachedShell().catch(() => undefined));
   // A page that answers is remembered, even after the timeout has already shown a stored copy.
   network.then((response) => storePage(request, response)).catch(() => {});
+  // The page has arrived only once its whole body has: a link that drops halfway would leave half an app.
+  const arrived = network.then(async (response) => ({
+    response,
+    html: !IS_DEV && response.status === 200 ? await response.clone().text() : "",
+  }));
   return new Promise((resolve) => {
     let settled = false;
     const settle = (value) => {
@@ -765,11 +782,14 @@ function generatedPageResponse(request, cachedShell) {
       const shell = await fallback();
       if (shell) settle(shell);
     }, GENERATED_PAGE_TIMEOUT_MS);
-    network.then(
-      async (response) => {
+    arrived.then(
+      async ({ response, html }) => {
         clearTimeout(timer);
         // A fast 5xx is as unusable as a rejection: show the cached shell when there is one, else the error as it is.
-        const shell = response.status >= 500 ? await fallback() : undefined;
+        // So is a newer release's page whose shell is not saved yet.
+        const usable = response.status < 500
+          && (!html.includes("js/app-cache-version.js") || (await canOpenPage(html).catch(() => false)));
+        const shell = usable ? undefined : await fallback();
         // Only the page the visitor actually got is a reason to switch releases: a slow answer that arrives
         // after the cached shell was shown must leave that (older) page on the worker that matches it.
         if (!shell && !settled) applyWaitingUpdate(response);
@@ -904,7 +924,13 @@ self.addEventListener("install", (event) => {
     .open(APP_CACHE_NAME)
     .then(async (cache) => {
       const missing = await missingFromCache(cache, APP_SHELL);
-      if (missing.length > 0) await cache.addAll(missing);
+      const files = missing.filter((url) => url !== "./app.html");
+      if (files.length > 0) await cache.addAll(files);
+      if (!missing.includes("./app.html")) return;
+      // A redirect (the alpha gate sending a stranger to the homepage) is not the app, and must not be saved as it.
+      const page = await fetch("./app.html");
+      if (!page.ok || page.redirected) throw new Error("app.html did not arrive as itself");
+      await cache.put("./app.html", page);
     });
     // Deliberately leave this worker waiting. The page only activates a fully downloaded worker
     // after the person asks for the update, so an interrupted release can never replace the
@@ -1317,7 +1343,7 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(
         fetch(event.request)
           .then((response) => {
-            if (response && response.ok) {
+            if (response && response.ok && !response.redirected) {
               const copy = response.clone();
               caches.open(APP_CACHE_NAME).then((cache) => cache.put("./app.html", copy));
             }
@@ -1371,7 +1397,8 @@ self.addEventListener("fetch", (event) => {
   // waiting release's, so an older worker could hand out a newer release's file beside its own.
   event.respondWith(
     caches.open(cacheName).then(async (cache) => {
-      const cached = await cache.match(event.request);
+      const cached = (await cache.match(event.request))
+        || (cacheName === APP_CACHE_NAME ? await otherReleaseMatch(event.request, requestUrl) : undefined);
       if (cached) return cached;
       return fetch(event.request).then((response) => {
         // A failed response goes to the page as it is but is never stored as the file's body.
@@ -1390,6 +1417,18 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+// A newer release's page asks for its own ?v= URLs while this older worker still controls it: that release's saved
+// shell holds exactly those files, so no signal is needed. The URL names its release, so releases are never mixed.
+async function otherReleaseMatch(request, url) {
+  if (!url.searchParams.has("v")) return undefined;
+  for (const name of await caches.keys()) {
+    if (name === APP_CACHE_NAME || !/^forest-finds-app-/.test(name)) continue;
+    const hit = await (await caches.open(name)).match(request);
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 // Offline, a species picture this device never saved is answered with the plain tree picture rather than a blank.
 async function cachedPictureFallback(cache, requestUrl, error) {

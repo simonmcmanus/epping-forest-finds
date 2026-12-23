@@ -364,7 +364,8 @@ test.describe("serving requests", () => {
     // The build stamps the release into every URL (scripts/release-version.js); the page asks for them that way.
     const { readReleaseVersion, stampAssetUrls } = require("../scripts/release-version.js");
     const html = stampAssetUrls(fs.readFileSync(path.join(root, "app.html"), "utf8"), readReleaseVersion(root));
-    const refs = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+    const refs = [...html.matchAll(/(?:src|href)="\/?((?:js|css)\/[^"]+|cookie-consent\.js[^"]*)"/g)].map((m) => m[1]);
+    assert.ok(refs.some((ref) => ref.startsWith("cookie-consent.js")));
     assert.ok(refs.every((ref) => ref.includes("?v=")));
     assert.ok(refs.some((ref) => ref.startsWith("js/")) && refs.some((ref) => ref.startsWith("css/")));
     for (const ref of refs) {
@@ -414,10 +415,76 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ waiting: true, network: () => new Response('<script src="js/app-cache-version.js?v=v999999"></script> new page', { headers: { "content-type": "text/html" } }) });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("old cached shell"));
+    await (await sw.cacheStorage.open("forest-finds-app-v999999")).put("./js/app-cache-version.js?v=v999999", new Response("new version"));
     const { response } = await sw.request("/nearby", { mode: "navigate" });
     assert.match(await body(response), /new page/);
     await sw.settle();
     assert.deepEqual(JSON.parse(JSON.stringify(sw.waitingMessages)), [{ type: "SKIP_WAITING" }], "the waiting release is told to take over");
+  });
+
+  // The release a deploy has just published: its page, and the scripts it names.
+  const NEW_PAGE = '<link rel="stylesheet" href="css/base.css?v=v999999"><script src="js/app-cache-version.js?v=v999999"></script><script src="js/app.js?v=v999999"></script> new page';
+  const newPage = () => new Response(NEW_PAGE, { headers: { "content-type": "text/html" } });
+  const NEW_ASSETS = ["css/base.css?v=v999999", "js/app-cache-version.js?v=v999999", "js/app.js?v=v999999"];
+
+  async function updateOnWeakSignal({ saved, waiting = true }) {
+    // The page arrives, nothing else does.
+    const sw = loadServiceWorker({ waiting, network: (url) => { if (url.endsWith("/nearby") || url.includes("/places/")) return newPage(); throw new TypeError("no signal"); } });
+    await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put("./app.html", new Response("old cached shell"));
+    const next = await sw.cacheStorage.open("forest-finds-app-v999999");
+    for (const file of saved) await next.put(`./${file}`, new Response(`new ${file}`));
+    return sw;
+  }
+
+  test("an update on weak signal opens the new release with every script from its saved shell", async () => {
+    const sw = await updateOnWeakSignal({ saved: NEW_ASSETS });
+    const page = await sw.request("/nearby", { mode: "navigate" });
+    assert.match(await body(page.response), /new page/);
+    for (const file of NEW_ASSETS) {
+      // Asked of the older worker, before the new one has taken control.
+      const { response } = await sw.request(`/${file}`);
+      assert.equal(await body(response), `new ${file}`);
+    }
+  });
+
+  for (const route of ["/nearby", "/places/loughton/"]) {
+    for (const waiting of [true, false]) {
+      test(`a new release that is not wholly saved does not take over: ${route}${waiting ? "" : " before its worker has installed"} opens the release in use`, async (t) => {
+        // With no waiting worker the stable app screens are answered from the cached shell without asking the network.
+        const sw = await updateOnWeakSignal({ saved: NEW_ASSETS.slice(0, 1), waiting });
+        const { response } = await sw.request(route, { mode: "navigate" });
+        assert.equal(await body(response), "old cached shell");
+        await sw.settle();
+        assert.deepEqual(sw.waitingMessages, []);
+      });
+    }
+  }
+
+  test("a page whose download stalls halfway is replaced by the shell in use", async () => {
+    const sw = loadServiceWorker({
+      waiting: true,
+      fastTimers: true,
+      network: () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("<script")); } }), { headers: { "content-type": "text/html" } }),
+    });
+    await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.equal(await body(response), "old cached shell");
+  });
+
+  test("a newer release's page is not stored for offline visits until that release is saved", async () => {
+    const sw = await updateOnWeakSignal({ saved: [], waiting: false });
+    await sw.request("/places/loughton/", { mode: "navigate" });
+    await sw.settle();
+    const pages = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await pages.keys()).length, 0);
+  });
+
+  test("an app page that arrives as a redirect is never saved as the app", async () => {
+    const redirected = () => Object.defineProperty(new Response("the homepage"), "redirected", { value: true });
+    const sw = loadServiceWorker({ update: true, network: (url) => (url.endsWith("/app.html") ? redirected() : new Response(`body of ${url}`)) });
+    await assert.rejects(sw.dispatchLifecycle("install"), "the install fails, so the release in use stays");
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await cache.match("./app.html"), undefined);
   });
 
   test("a waiting update is not applied when the network answers only after the cached shell was shown", async () => {
@@ -1115,7 +1182,7 @@ test.describe("background data sync", () => {
   test("data carried over a data version bump is refreshed even when it was fetched minutes before", async () => {
     const network = (url) => (url.endsWith("/data/events.json")
       ? new Response("new events", { headers: { ETag: '"v2"', Date: justNow() } })
-      : new Response("x", { status: 404 }));
+      : new Response("x", { status: url.includes("/data/") ? 404 : 200 }));
     const sw = loadServiceWorker({ update: true, network });
     const previous = await sw.cacheStorage.open("forest-finds-data-0");
     await previous.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: justNow() } }));
