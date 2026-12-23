@@ -78,9 +78,8 @@ test("a town's About tab counts its notable trees together and opens them in its
   await page.locator(".town-stat", { hasText: "notable tree" }).click();
   await expect(row(page, "Field Maple")).toContainText("Public-realm tree");
   await expect(row(page, "Protected tree (TPO)")).toBeVisible();
-  // Every cell is fetched in the background once the app has loaded (see the background download test), so the far cell is
-  // listed too: opening the town still reads its trees from the cells it needs, and nothing else waits on this list.
-  await expect.poll(() => asked, { timeout: 20000 }).toContain("chunk-lat5156_lon1.json");
+  // Opening the town reads only the cells it needs, so the far cell is not fetched.
+  expect(asked).not.toContain("chunk-lat5156_lon1.json");
 });
 
 test("a protected tree opens its own page, and its link opens it again after a reload", async ({ page }) => {
@@ -211,14 +210,16 @@ test("snapshot: town About when the public and protected trees cannot be loaded"
   await snapshot(page, "town-trees-about-error.png");
 });
 
-test("the town tree cells download in the background once the app has loaded, before any town is opened", async ({ page }) => {
-  // Central London, outside the four towns: nothing the reader's position asks for can fetch a cell, so only the background does.
+test("a visitor outside the four towns downloads no town tree cells in the background", async ({ page }) => {
+  // Central London, outside the four towns: nothing the reader's position asks for can fetch a cell, and the background
+  // download does not fetch one either, so no cell file is requested once the app has loaded.
   await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278, accuracy: 10 });
   await skipOnboarding(page);
   await mockCowApi(page);
   const asked = await serveTownTrees(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-  await expect.poll(() => asked, { timeout: 20000 }).toEqual(expect.arrayContaining(["index.json", "chunk-lat5163_lon0.json"]));
+  await page.waitForTimeout(6000);
+  expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });
 
 test("data saver keeps the background town tree download off", async ({ page }) => {

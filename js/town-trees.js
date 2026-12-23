@@ -383,12 +383,25 @@ function townTreePrefetchAllowed() {
   return !connection.saveData && !/(^|-)2g$|3g/.test(connection.effectiveType || "");
 }
 
+// The beta town the user is standing in, or null. Only that town's cells are fetched in the background: a visitor anywhere
+// else downloads none, and opening a town loads its cells on demand as it always did.
+function townTreePrefetchTown() {
+  const location = typeof state !== "undefined" ? state.userLocation : null;
+  if (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude)) return null;
+  const towns = typeof loadedTowns === "function" ? loadedTowns() : null;
+  if (!towns || typeof townForPoint !== "function") return null;
+  const town = townForPoint(towns, location.longitude, location.latitude);
+  return town && TOWN_TREE_SLUGS.includes(town.slug) ? town : null;
+}
+
 async function prefetchTownTreesInBackground() {
   if (!townTreePrefetchAllowed()) return;
+  const town = townTreePrefetchTown();
+  if (!town) return;
   const response = await fetch(TOWN_TREE_INDEX_URL);
   if (!response.ok) return;
   const index = await response.json();
-  for (const chunk of (index && Array.isArray(index.chunks) ? index.chunks : [])) {
+  for (const chunk of townTreeChunksInBounds(index, town.bounds, Infinity)) {
     if (!townTreePrefetchAllowed()) return;
     try {
       const cell = await fetch(townTreeChunkUrl(chunk));
