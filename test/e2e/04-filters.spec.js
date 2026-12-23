@@ -145,6 +145,62 @@ test.describe("Map setup", () => {
     await expect(page.locator("#inspector")).toContainText("Nearby");
   });
 
+  for (const [how, close] of [
+    ["browser Back", (page) => page.goBack()],
+    ["the close button", (page) => page.getByRole("button", { name: "Close map setup" }).click()],
+  ]) {
+    test(`leaving Map setup from Settings by ${how} saves the change, stays on Settings and shows it on reopening`, async ({ page }) => {
+      await openFromSettings(page);
+      await expect(chip(page, "events")).toHaveAttribute("aria-pressed", "true");
+      await chip(page, "events").click();
+      await close(page);
+      await expect(dialog(page)).toBeHidden();
+      await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+      expect(await page.evaluate(() => loadStoredOverviewFilters())).not.toContain("events");
+
+      await page.getByRole("button", { name: "Map setup" }).click();
+      await expect(dialog(page)).toBeVisible();
+      await expect(chip(page, "events")).toHaveAttribute("aria-pressed", "false");
+      await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "true");
+    });
+  }
+
+  for (const { width, height } of [{ width: 844, height: 390 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
+    test(`at ${width}x${height} with 200% text the list keeps more than one row of categories and Done stays on screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openFromSettings(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+      const fit = await dialog(page).evaluate((overlay) => {
+        const list = overlay.querySelector(".category-list");
+        const card = overlay.querySelector(".onboarding-card");
+        const content = overlay.querySelector(".onboarding-content");
+        // Where the heading scrolls with the list, scroll it away as a reader would.
+        if (getComputedStyle(content).overflowY === "auto") content.scrollTop += list.getBoundingClientRect().top - content.getBoundingClientRect().top;
+        // What is really visible of the list: inside itself and inside every scroller around it.
+        let top = 0, bottom = window.innerHeight;
+        for (let el = list; el !== overlay; el = el.parentElement) {
+          if (getComputedStyle(el).overflowY === "visible") continue;
+          top = Math.max(top, el.getBoundingClientRect().top);
+          bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
+        }
+        const first = list.querySelector(".rail-chip");
+        return {
+          visible: bottom - top,
+          chip: first.getBoundingClientRect().height,
+          sideways: Math.max(...[card, list, content].map((el) => el.scrollWidth - el.clientWidth)),
+        };
+      });
+      expect(fit.visible, "more than one chip row of list is visible").toBeGreaterThan(fit.chip * 2);
+      expect(fit.sideways).toBeLessThanOrEqual(0);
+      const last = chip(page, "events");
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Close map setup" })).toBeInViewport({ ratio: 1 });
+    });
+  }
+
   test("the map stays visible behind the setup dialog", async ({ page }) => {
     await openMapSetup(page);
     await expect(page.locator("#mapCanvas")).toBeVisible();

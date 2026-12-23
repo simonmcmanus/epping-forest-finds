@@ -3587,11 +3587,9 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   }
 }
 
-// Filter setup used to open a second, live panel that duplicated the onboarding controls and
-// also tried to keep a nearby list in sync beneath it. Reuse the guided setup instead: edits stay
-// local to the dialog until it exits, then the current staged set is applied on every exit. Done
-// remains the explicit final-step action, and backing out never leaves a half-configured map
-// behind. The old /nearby/filter path still enters here for bookmarked links.
+// Map setup is a dialog over the screen it was opened from (Nearby or Settings), not a screen of its own:
+// edits stay local to it until it closes, and every way of closing applies the staged set, so backing out
+// never leaves a half-configured map behind. The /nearby/filter path still enters here.
 // After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
 function restoreFocusAfterSetup(opener) {
   const nav = railNavElement();
@@ -3605,7 +3603,7 @@ function restoreFocusAfterSetup(opener) {
 function openFilterSetup() {
   if (typeof showOnboarding !== "function") return;
   const overlay = document.getElementById("onboardingOverlay");
-  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
+  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-content")) return;
   if (overlay._onboardingActive) return;
 
   if (typeof trackGaScreenView === "function") trackGaScreenView("Map setup");
@@ -3622,7 +3620,7 @@ function openFilterSetup() {
   setHashFromSelection(ROUTE_FILTERS);
   const opener = document.activeElement;
 
-  showOnboarding({ mode: "filters" }).then((result) => {
+  showOnboarding().then((result) => {
     state.filterScreenOpen = false;
     // A save that arrives with the dialog opened over another screen (Settings) must not leave that screen
     // on the Nearby address (saveFilterSet rewrites it).

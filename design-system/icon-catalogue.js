@@ -77,7 +77,7 @@
     {
       id: "emoji", title: "Emoji used as icons",
       purpose: "Text characters standing in for a picture, where no art exists yet or the surface is canvas or plain text.",
-      whereUsed: "Map pins for places without art (js/renderer.js, js/app.js landmarkTypeEmoji), the map legend (app.html), walk stop checks, the walking-time line on a place, the onboarding tick and close and clear buttons. A ratchet: the count may only go down (test/icon-inventory.test.js).",
+      whereUsed: "Map pins for places without art (js/renderer.js, js/app.js landmarkTypeEmoji), the map legend (app.html), walk stop checks, the walking-time line on a place, and close and clear buttons. A ratchet: the count may only go down (test/icon-inventory.test.js).",
     },
     {
       id: "source", title: "Source artwork",
@@ -322,7 +322,7 @@
     { id: "emoji-legend-history", name: "Legend: history", glyph: "\u{1F4DC}", group: "emoji", source: "app.html", marker: "\u{1F4DC} History", where: "Map legend (app.html): history." },
     { id: "emoji-legend-legends", name: "Legend: legends", glyph: "✨", group: "emoji", source: "app.html", marker: "✨ Legends", where: "Map legend (app.html): legends." },
     { id: "emoji-legend-events", name: "Legend: events", glyph: "\u{1F4C5}", group: "emoji", source: "app.html", marker: "\u{1F4C5} Events", where: "Map legend (app.html): events." },
-    { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), the stop numeral drawn on the map (renderer.js) and the chip tick in the map-setup onboarding (onboarding.js). A text mark, not counted by the ratchet." },
+    { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
   const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/report.js": 1, "app.html": 16 };

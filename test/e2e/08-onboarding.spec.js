@@ -33,7 +33,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerAccept").click();
       await openMapSetup(page);
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const dialog = page.getByRole("dialog", { name: "Map setup" });
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
       await expect(dialog).toHaveAttribute("aria-modal", "true");
@@ -129,7 +129,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const dialog = page.getByRole("dialog", { name: "Map setup" });
       const title = dialog.getByRole("heading", { name: "What would you like to see?" });
       await expect(title).toBeVisible();
       // The question wraps rather than clipping, and stops short of the close button.
@@ -146,7 +146,7 @@ test.describe("Onboarding", () => {
       await page.goto("/nearby");
       await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const dialog = page.getByRole("dialog", { name: "Map setup" });
       await expect(dialog.locator('.rail-chip[data-key="trees"]')).toBeVisible();
       await expect(dialog.locator('.rail-chip[data-key="walks"]')).toHaveCount(0);
       await expect(dialog.getByText(/^Walks\b/)).toHaveCount(0);
@@ -157,7 +157,7 @@ test.describe("Onboarding", () => {
       await page.locator("#consentBannerDecline").click();
       await expect(page.locator("#consentBanner")).toContainText("Location is off");
       await openMapSetup(page);
-      const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+      const dialog = page.getByRole("dialog", { name: "Map setup" });
       await expect(dialog).toBeVisible();
       await expect(page.locator("#consentBanner")).toBeHidden();
       await dialog.getByRole("button", { name: "Close map setup" }).click();
@@ -263,7 +263,7 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     await page.locator("#inspectorBack").click();
     await page.locator("#nearbyToggle").click();
     await openMapSetup(page);
-    const dialog = page.getByRole("dialog", { name: "Set up Epping Forest Finds" });
+    const dialog = page.getByRole("dialog", { name: "Map setup" });
     await expect(dialog).toBeVisible();
     await dialog.locator('.rail-chip[data-key="legends"]').click();
     await expect(dialog.locator('.rail-chip[data-key="legends"]')).toBeVisible();

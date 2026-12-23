@@ -294,7 +294,6 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
       if (id === "onboardingOverlay") {
         const overlay = elements.get(id);
         const parts = new Map([
-          [".onboarding-progress", createElementStub("onboarding-progress")],
           [".onboarding-content", createElementStub("onboarding-content")],
           [".onboarding-actions", createElementStub("onboarding-actions")],
         ]);
@@ -1047,8 +1046,6 @@ globalThis.__forestFindsTest = {
   railwayHashKey,
   findRoadByHashKey,
   findRailwayByHashKey,
-  ONBOARDING_STEPS,
-  compassStepMarkup,
   compassPermissionRequiresRequest,
   onDeviceOrientation,
   compassTargetDeadbandDeg,
@@ -4257,29 +4254,8 @@ test("the tree form label reads the register's spellings as plain words", () => 
   assert.equal(app.treeFormLabel(null), "");
 });
 
-test("guided onboarding keeps category groups separate and uses useful defaults", () => {
-  const { ONBOARDING_STEPS: steps } = app;
-  const compassStep = steps.findIndex((step) => step.type === "compass");
-  const groupSteps = steps.filter((step) => step.type === "group");
-
-  assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
-  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
-  assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
+test("a new reader starts with the useful default categories", () => {
   assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
-  assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
-});
-
-test("compass onboarding renders permission and fallback states", () => {
-  const { compassStepMarkup: fn } = app;
-
-  const prompt = fn({});
-  assertShowsText(prompt.subtitle, "rotate to match the way you're facing");
-  assertHasElement(prompt.actionsHtml, "button.ob-compass-enable");
-  assertShowsText(prompt.actionsHtml, "Continue without compass");
-
-  const blocked = fn({ blocked: true });
-  assertShowsText(blocked.subtitle, "No compass access");
-  assertHasElement(blocked.actionsHtml, "button.ob-compass-finish");
 });
 
 test("stored compass permission is restored before nearby setup runs", () => {

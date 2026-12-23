@@ -196,7 +196,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await page.goto("/nearby");
   await page.locator("#consentBannerAccept").click();
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
   }
@@ -207,7 +207,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
 test("snapshot: map setup category list over Nearby", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
@@ -230,7 +230,7 @@ test("snapshot: map setup category list over Nearby after Not now", async ({ pag
   await page.locator("#consentBannerDecline").click();
   await expect(page.locator("#consentBanner")).toContainText("Location is off");
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   await expect(page.locator("#consentBanner")).toBeHidden();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
@@ -266,7 +266,7 @@ test("snapshot: map setup category list with chips turned on and off", async ({ 
 test("snapshot: map setup category list opened from Settings", async ({ page }) => {
   await setup(page, "/settings");
   await page.getByRole("button", { name: "Map setup" }).click();
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-from-settings.png", { fullPage: false });
 });

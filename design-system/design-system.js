@@ -504,7 +504,7 @@
       html: frame(`<div class="category-list">${list}</div>`),
       classes: [".category-list", ".category-list-group", ".category-list-chips", ".detail-section-heading", ".rail-chip"],
       source: "js/onboarding.js mapSetupCategoryListMarkup(); css/onboarding.css",
-      note: "The Map setup dialog: the rail's chips wrapping under section headings, inside the onboarding card with one Done button. Only the list scrolls.",
+      note: "The Map setup dialog: the rail's chips wrapping under section headings, inside the onboarding card with one Done button. Only the list scrolls; on a short screen or with large text the heading scrolls with it.",
     });
   }
 
@@ -782,15 +782,14 @@
   }
 
   function onboarding() {
-    const dots = [1, 1, 0, 0].map((d) => `<span class="onboarding-dot${d ? " done" : ""}"></span>`).join("");
-    const card = `<div class="onboarding-overlay" role="presentation"><div class="onboarding-card"><div class="onboarding-progress">${dots}</div><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
-      `<div class="onboarding-content"><h2>Find places near you</h2><p>Epping Forest Finds shows trees, pubs, history and walks around where you are.</p></div>` +
-      `<div class="onboarding-actions"><button class="ob-back" type="button">Back</button><button class="button ob-next" type="button">Next</button></div></div></div>`;
+    const card = `<div class="onboarding-overlay filter-setup" role="presentation"><div class="onboarding-card"><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
+      `<div class="onboarding-content"><div class="onboarding-step-heading"><h2 class="onboarding-step-title">What would you like to see?</h2></div><p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p></div>` +
+      `<div class="onboarding-actions"><button class="button" type="button">Done</button></div></div></div>`;
     demo("onboarding", {
       html: `<div class="ds-modal">${card}</div>`,
-      classes: [".onboarding-card", ".onboarding-progress", ".onboarding-dot", ".onboarding-content", ".onboarding-actions", ".ob-back", ".ob-next", ".onboarding-chip", ".onboarding-permission-option"],
-      source: "js/onboarding.js (steps), css/onboarding.css",
-      note: "One step shown with the real shell. The first-run steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here; Map setup is the category list under Filter chips.",
+      classes: [".onboarding-card", ".onboarding-close", ".onboarding-content", ".onboarding-step-heading", ".onboarding-step-title", ".onboarding-step-subtitle", ".onboarding-actions"],
+      source: "js/onboarding.js, css/onboarding.css",
+      note: "The Map setup shell. Its content is the category list under Filter chips.",
       bare: true,
     });
   }

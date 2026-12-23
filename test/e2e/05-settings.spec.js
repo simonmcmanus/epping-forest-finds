@@ -651,7 +651,7 @@ test.describe("Settings screen", () => {
   test("the Settings Map setup row opens the guided setup and closing it keeps Settings on screen", async ({ page }) => {
     await page.evaluate(() => { window.__gaScreens = []; const orig = trackGaScreenView; trackGaScreenView = (name) => { window.__gaScreens.push(name); return orig(name); }; });
     await page.getByRole("button", { name: "Map setup" }).click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
     expect(await page.evaluate(() => window.__gaScreens)).toContain("Map setup");
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();

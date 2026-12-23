@@ -588,10 +588,10 @@ test.describe("Community tab face and points total", () => {
       await check("a place");
       await page.click("#nearbyToggle");
       await openMapSetup(page);
-      await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
       await check("Filters (the map setup dialog)", { dialog: true });
       await page.getByRole("button", { name: "Close map setup" }).click();
-      await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeHidden();
+      await expect(page.getByRole("dialog", { name: "Map setup" })).toBeHidden();
       await page.click("#settingsToggle");
       await expect(page.locator("#settingsAccount")).toBeVisible();
       await check("Settings");

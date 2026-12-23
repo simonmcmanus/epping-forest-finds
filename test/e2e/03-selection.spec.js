@@ -274,7 +274,7 @@ test.describe("Selection and Inspector", () => {
       await page.click("#nearbyToggle");
       await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
       await openMapSetup(page);
-      await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
       // The dialog is its own card: it fits the screen whatever height the panel underneath holds.
       await expect(setupCard).toBeInViewport({ ratio: 1 });

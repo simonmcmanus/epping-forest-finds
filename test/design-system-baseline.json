@@ -25,9 +25,9 @@
     "motion": 9
   },
   "onboarding.css": {
-    "colour": 21,
-    "spacing": 28,
-    "motion": 33
+    "colour": 18,
+    "spacing": 19,
+    "motion": 23
   },
   "tracking.css": {
     "colour": 0,

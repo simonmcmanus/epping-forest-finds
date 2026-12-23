@@ -170,7 +170,7 @@ test.describe("Overview / Nearby screen", () => {
 
     // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
     await openMapSetup(page);
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
     await page.locator('#onboardingOverlay .rail-chip[data-key="trees"]').click();

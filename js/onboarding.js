@@ -1,6 +1,6 @@
-// First-visit onboarding: a short guided filter setup.
-// The same dialog, in `filters` mode (Settings "Map setup", /nearby/filter), is one list of every category with Done.
-// Runs while map data loads in the background.
+// Map setup: the dialog opened by the Settings "Map setup" row and by /nearby/filter, one list of every
+// category with Done, over Nearby or Settings. This file also holds the first-visit flag; the first-run ask
+// itself is the floating card in js/permission-asks.js, which opens no category setup.
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
 
@@ -11,31 +11,6 @@ const ONBOARDING_FILTER_GROUPS = FILTER_GROUPS.map((group) => {
   const subfilters = group.subfilters.filter((subfilter) => !WALK_FILTER_KEYS.has(subfilter.key));
   return { ...group, label: subfilters.length < group.subfilters.length && group.key === "events" ? "Events" : group.label, subfilters };
 });
-
-const ONBOARDING_STEPS = [
-  { type: "welcome" },
-  ...ONBOARDING_FILTER_GROUPS.map((g) => ({ type: "group", group: g })),
-];
-
-if (typeof globalThis !== "undefined") {
-  globalThis.ONBOARDING_STEPS = ONBOARDING_STEPS;
-}
-
-function compassStepMarkup({ blocked = false }) {
-  if (blocked) {
-    return {
-      subtitle: "No compass access. The map works fine without it.",
-      actionsHtml: `<button class="button ob-compass-finish" type="button">Continue</button>`,
-    };
-  }
-  return {
-    subtitle: "Turn on the compass and the map will rotate to match the way you're facing.",
-    actionsHtml: `
-      <button class="button ob-compass-enable" type="button">Enable compass</button>
-      <button class="onboarding-skip-btn ob-compass-skip" type="button">Continue without compass</button>
-    `,
-  };
-}
 
 function hasCompletedOnboarding() {
   // Safari private browsing and browsers with storage blocked can throw even for a read.
@@ -74,13 +49,11 @@ function onboardingReducedMotion() {
 }
 
 // Returns a Promise resolving to { filters: string[] }. Every exit path resolves with the current
-// staged selection, including the close button, Escape, and backdrop dismissal; the caller decides
+// staged selection, including Done, the close button, Escape and backdrop dismissal; the caller decides
 // whether that selection changed anything worth saving.
-function showOnboarding({ mode = "first-run" } = {}) {
+function showOnboarding() {
   return new Promise((resolve) => {
-    const filterSetupMode = mode === "filters";
     const overlay = document.getElementById("onboardingOverlay");
-    const progressEl = overlay.querySelector(".onboarding-progress");
     const contentEl = overlay.querySelector(".onboarding-content");
     const actionsEl = overlay.querySelector(".onboarding-actions");
     const cardEl = overlay.querySelector(".onboarding-card");
@@ -97,226 +70,67 @@ function showOnboarding({ mode = "first-run" } = {}) {
       clearTimeout(overlay._onboardingHideTimer);
       overlay._onboardingHideTimer = null;
     }
-    if (typeof overlay._onboardingResizeCleanup === "function") {
-      overlay._onboardingResizeCleanup();
-      overlay._onboardingResizeCleanup = null;
-    }
     if (overlay._onboardingCloseHandler && closeButton) {
       closeButton.removeEventListener("click", overlay._onboardingCloseHandler);
       overlay._onboardingCloseHandler = null;
     }
     overlay.classList.remove("fading-out", "opening");
 
-    const steps = filterSetupMode ? [{ type: "category-list" }] : ONBOARDING_STEPS;
-    let stepIndex = 0;
-    const total = steps.length;
-    let hasRenderedStep = false;
-    let cardResizeFrame = null;
-    let cardResizeEnd = null;
     // Map setup edits the saved set, never a landing's or other view's own set on screen.
-    const startingFilters = filterSetupMode ? loadStoredOverviewFilters() : DEFAULT_OVERVIEW_FILTER_KEYS;
-    const selected = new Set(sanitizeOverviewFilters(startingFilters));
+    const selected = new Set(sanitizeOverviewFilters(loadStoredOverviewFilters()));
     let finished = false;
 
-    function clearCardResize() {
-      if (!cardEl) return;
-      if (cardResizeFrame !== null) {
-        cancelAnimationFrame(cardResizeFrame);
-        cardResizeFrame = null;
-      }
-      if (cardResizeEnd) {
-        cardEl.removeEventListener("transitionend", cardResizeEnd);
-        cardResizeEnd = null;
-      }
-      cardEl.style.removeProperty("height");
-    }
-
-    function animateCardResize(previousHeight) {
-      if (!cardEl) {
-        hasRenderedStep = true;
-        return;
-      }
-      const targetHeight = cardEl.getBoundingClientRect().height;
-      if (!hasRenderedStep || onboardingReducedMotion() || Math.abs(targetHeight - previousHeight) < 1) {
-        cardEl.style.removeProperty("height");
-        hasRenderedStep = true;
-        return;
-      }
-
-      cardEl.style.height = `${previousHeight}px`;
-      cardResizeFrame = requestAnimationFrame(() => {
-        cardResizeFrame = null;
-        cardResizeEnd = (event) => {
-          if (event.target !== cardEl || event.propertyName !== "height") return;
-          cardEl.removeEventListener("transitionend", cardResizeEnd);
-          cardResizeEnd = null;
-          cardEl.style.removeProperty("height");
-        };
-        cardEl.addEventListener("transitionend", cardResizeEnd);
-        cardEl.style.height = `${targetHeight}px`;
-      });
-      hasRenderedStep = true;
-    }
-    overlay._onboardingResizeCleanup = clearCardResize;
-
     const onOverlayClick = (event) => {
-      if (filterSetupMode && event.target === overlay) finish();
+      if (event.target === overlay) finish();
     };
     overlay.addEventListener("click", onOverlayClick);
     overlay.hidden = false;
-    overlay.classList.toggle("filter-setup", filterSetupMode);
-    if (closeButton) closeButton.hidden = !filterSetupMode;
+    overlay.classList.add("filter-setup");
+    if (closeButton) closeButton.hidden = false;
     overlay.classList.remove("opening");
     void overlay.offsetWidth;
     overlay.classList.add("opening");
     overlay._onboardingActive = true;
     const deactivateFocus = typeof activateModalFocus === "function"
-      ? activateModalFocus(overlay, filterSetupMode
-        ? { onEscape: () => finish() }
-        : {})
+      ? activateModalFocus(overlay, { onEscape: () => finish() })
       : null;
 
-    function renderProgress() {
-      // The category list is one screen: no steps to count.
-      progressEl.innerHTML = filterSetupMode ? "" : steps.map((_, i) => {
-        const cls = i === stepIndex ? "active" : i < stepIndex ? "done" : "";
-        return `<span class="onboarding-dot ${cls}"></span>`;
-      }).join("");
-    }
-
-    function preloadStepImages(idx) {
-      if (idx < 0 || idx >= steps.length) return;
-      const s = steps[idx];
-      const srcs = [];
-      if (s.type === "welcome") srcs.push("data/icons/trees/logo.png");
-      if (s.type === "group") {
-        srcs.push(`data/icons/${s.group.icon}.png`);
-        s.group.subfilters.forEach((sf) => srcs.push(`data/icons/${sf.icon}.png`));
-      }
-      srcs.forEach((src) => { const img = new Image(); img.src = src; });
-    }
-
-    function renderStep(direction) {
-      const step = steps[stepIndex];
-      const previousCardHeight = hasRenderedStep && cardEl ? cardEl.getBoundingClientRect().height : null;
-      preloadStepImages(stepIndex + 1);
-
-      contentEl.classList.remove("entering-forward", "entering-backward");
+    function render() {
+      contentEl.classList.remove("entering");
       void contentEl.offsetWidth;
-      contentEl.classList.add(direction === "back" ? "entering-backward" : "entering-forward");
+      contentEl.classList.add("entering");
+      contentEl.innerHTML = `
+        <div class="onboarding-step-heading">
+          ${mapSetupIconMarkup()}
+          <h2 class="onboarding-step-title">What would you like to see?</h2>
+        </div>
+        <p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p>
+        ${mapSetupCategoryListMarkup(selected)}
+      `;
+      actionsEl.innerHTML = `<button class="button ob-primary" type="button">Done</button>`;
 
-      if (step.type === "category-list") {
-        contentEl.innerHTML = `
-          <div class="onboarding-step-heading">
-            ${mapSetupIconMarkup()}
-            <h2 class="onboarding-step-title">What would you like to see?</h2>
-          </div>
-          <p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p>
-          ${mapSetupCategoryListMarkup(selected)}
-        `;
-        actionsEl.innerHTML = `
-          <button class="button ob-primary" type="button">Done</button>
-        `;
-      } else if (step.type === "welcome") {
-        contentEl.innerHTML = `
-          <img class="onboarding-step-icon" src="data/icons/trees/logo.png" alt="">
-          <h2 class="onboarding-step-title">Choose what you see</h2>
-          <p class="onboarding-step-subtitle">Pick the kinds of places you want to see. It takes about 20 seconds, and you can change it anytime.</p>
-        `;
-        actionsEl.innerHTML = `
-          <button class="button ob-primary">Choose what I see</button>
-          <button class="onboarding-skip-btn ob-skip">Explore first</button>
-        `;
-      } else if (step.type === "group") {
-        const { group } = step;
-        const chips = group.subfilters.map((sf) => {
-          const on = selected.has(sf.key);
-          return `<button class="onboarding-chip${on ? "" : " off"}" data-key="${sf.key}" type="button" aria-pressed="${on}">
-            <img src="data/icons/${sf.icon}.png" alt="" onerror="this.style.display='none'">
-            <span>${sf.label}</span>
-            <span class="chip-tick" aria-hidden="true">✓</span>
-          </button>`;
-        }).join("");
-        const isLast = stepIndex === total - 1;
-        const secondaryAction = !isLast
-          ? `<button class="onboarding-skip-btn ob-skip" type="button">Skip the rest</button>`
-          : "";
-        contentEl.innerHTML = `
-          <div class="onboarding-step-heading">
-            <img class="onboarding-step-icon" src="data/icons/${group.icon}.png" alt="">
-            <h2 class="onboarding-step-title">${group.label}</h2>
-          </div>
-          <p class="onboarding-step-subtitle">Tap to show or hide on the map and in Nearby.</p>
-          <div class="onboarding-chips">${chips}</div>
-        `;
-        actionsEl.innerHTML = `
-          <div class="onboarding-nav">
-            <button class="button ob-back" type="button">← Back</button>
-            <button class="button ob-next" type="button">${isLast ? "Done" : "Next"}</button>
-          </div>
-          ${secondaryAction}
-        `;
-      }
-
-      // Chip toggles: the first-run steps mark a chip that is off, the category list's rail chips one that is on.
-      contentEl.querySelectorAll(".onboarding-chip, .rail-chip").forEach((chip) => {
+      contentEl.querySelectorAll(".rail-chip").forEach((chip) => {
         chip.addEventListener("click", () => {
           const key = chip.dataset.key;
           const on = !selected.has(key);
           if (on) selected.add(key);
           else selected.delete(key);
-          if (chip.classList.contains("rail-chip")) chip.classList.toggle("is-on", on);
-          else chip.classList.toggle("off", !on);
+          chip.classList.toggle("is-on", on);
           chip.setAttribute("aria-pressed", String(on));
         });
       });
-
-      // Done on the one-screen list, "Choose what I see" on the first-run welcome: goNext finishes on a last step.
-      actionsEl.querySelector(".ob-primary")?.addEventListener("click", goNext);
-      actionsEl.querySelector(".ob-next")?.addEventListener("click", () => {
-        if (stepIndex >= total - 1) finish();
-        else goNext();
-      });
-      actionsEl.querySelector(".ob-back")?.addEventListener("click", goBack);
-      actionsEl.querySelector(".ob-skip")?.addEventListener("click", () => finish());
-      // Each step replaces contentEl/actionsEl wholesale, which drops focus back to <body> for
-      // a keyboard user — move it to the step's heading so screen readers announce the new step
-      // and Tab resumes from a sane place, without stealing focus on the very first render
-      // (activateModalFocus already placed it on the first control that time).
-      if (direction) {
-        const heading = contentEl.querySelector("h2");
-        if (heading) {
-          heading.setAttribute("tabindex", "-1");
-          heading.focus({ preventScroll: true });
-        }
+      actionsEl.querySelector(".ob-primary")?.addEventListener("click", () => finish());
+      // Open on the heading, so screen readers announce the question and Tab moves on into the list.
+      const heading = contentEl.querySelector("h2");
+      if (heading) {
+        heading.setAttribute("tabindex", "-1");
+        heading.focus({ preventScroll: true });
       }
-      if (previousCardHeight !== null) animateCardResize(previousCardHeight);
-      else hasRenderedStep = true;
-    }
-
-    function goNext() {
-      if (stepIndex >= total - 1) {
-        finish();
-        return;
-      }
-      stepIndex++;
-      renderProgress();
-      renderStep("forward");
-    }
-
-    function goBack() {
-      if (stepIndex <= 0) return;
-      stepIndex--;
-      renderProgress();
-      renderStep("back");
     }
 
     function finish() {
       if (finished) return;
       finished = true;
-      if (!filterSetupMode) {
-        try { localStorage.setItem(ONBOARDING_KEY, "1"); } catch {}
-      }
       if (deactivateFocus) deactivateFocus();
       overlay.removeEventListener("click", onOverlayClick);
       if (closeButton && overlay._onboardingCloseHandler) {
@@ -351,8 +165,6 @@ function showOnboarding({ mode = "first-run" } = {}) {
       };
       const hide = () => {
         if (hideTimer) clearTimeout(hideTimer);
-        clearCardResize();
-        overlay._onboardingResizeCleanup = null;
         overlay.removeEventListener("transitionend", onTransitionEnd);
         if (cardEl) cardEl.removeEventListener("transitionend", onCardTransitionEnd);
         overlay.hidden = true;
@@ -366,7 +178,7 @@ function showOnboarding({ mode = "first-run" } = {}) {
         overlay.classList.remove("filter-setup");
         overlay.classList.remove("opening");
         overlay.classList.remove("fading-out");
-        // A beta welcome held back while first-run onboarding ran shows now, once the card is gone.
+        // A beta welcome or card held back while this dialog was open (a cold /nearby/filter load) shows now.
         if (typeof betaWelcomeAfterFirstRun === "function") betaWelcomeAfterFirstRun();
       };
       overlay._onboardingHideHandler = onTransitionEnd;
@@ -384,14 +196,13 @@ function showOnboarding({ mode = "first-run" } = {}) {
       resolve({ filters: Array.from(selected) });
     }
 
-    overlay._onboardingCancel = filterSetupMode ? () => finish() : null;
+    overlay._onboardingCancel = () => finish();
     if (closeButton) {
       const onClose = () => finish();
       closeButton.addEventListener("click", onClose);
       overlay._onboardingCloseHandler = onClose;
     }
-    renderProgress();
-    renderStep("forward");
+    render();
   });
 }
 
