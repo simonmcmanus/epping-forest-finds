@@ -475,7 +475,9 @@ test.describe("the monarch badge arrives once, and only with motion allowed", ()
     await expect(page.locator(LINE)).toHaveText("You've arrived");
     await waitForFrames(page, 3);
     await expect(page.locator(STORY)).toHaveAttribute("data-same-node", "yes");
-    expect(await animationLog(page)).toEqual(before);
+    // The visit stamp's own slam (a visit recorded as the walker arrives) is not the badge's entrance.
+    const badgeOnly = (log) => ({ started: log.started.filter((n) => n.startsWith("tree-history-")), ended: log.ended.filter((n) => n.startsWith("tree-history-")) });
+    expect(badgeOnly(await animationLog(page))).toEqual(badgeOnly(before));
   });
 
   test("with reduced motion the card has no animation at all, so the badge is simply there", async ({ page }) => {
