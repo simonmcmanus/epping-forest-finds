@@ -107,6 +107,18 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-account-card-signed-out-in-frame.png", { fullPage: false });
   });
 
+  test("snapshot: community screen, no reports yet", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 0, reports: 0, verified: 0, confirmed: 0 } });
+    await setup(page, "/community");
+    const empty = page.locator("#communityLog .empty-state");
+    await expect(empty).toContainText("No reports yet");
+    await empty.scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(empty).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("community-no-reports.png", { fullPage: false });
+  });
+
   test("a Community screen with no coins shows the hero coin muted, and in full colour once there are coins", async ({ page }) => {
     const look = () => page.locator(".community-points-big-coin").evaluate((el) => { const c = getComputedStyle(el); return { filter: c.filter, opacity: c.opacity }; });
     await page.clock.setFixedTime(FROZEN_NOW);

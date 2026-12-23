@@ -61,11 +61,11 @@ function openWalkShare(opener) {
   overlay.innerHTML = `<div class="walk-share-backdrop" data-walk-share-close></div><div class="walk-share-panel">` +
     walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1), walkJourneyCount(walk)), journey: walkJourneyFor(walk, { fetch: false }) }, escapeHtml) +
     `<div class="walk-share-sheet"><h2 id="walkShareTitle">${escapeHtml(title)}</h2><div class="walk-share-actions">` +
-    `<a class="walk-share-action" href="sms:?&body=${message}">Messages</a>` +
-    `<a class="walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
-    `<button class="walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
-    `${canMore ? `<button class="walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
-    `<button class="walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
+    `<a class="button button-ghost walk-share-action" href="sms:?&body=${message}">Messages</a>` +
+    `<a class="button button-ghost walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
+    `<button class="button button-ghost walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
+    `${canMore ? `<button class="button button-ghost walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
+    `<button class="button button-ghost walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
   document.body.appendChild(overlay);
   walkShareState.overlay = overlay;
   walkShareState.opener = opener || document.activeElement;

@@ -244,11 +244,11 @@ test.describe("town sheet and walks", () => {
     await expect(page.getByRole("button", { name: "Choose another place" })).toBeVisible();
   });
 
-  test("an empty town's walks tab shows the town's signpost and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
+  test("an empty town's walks tab shows the forest sign and a friendly line, and an error sits on the town notice surface", async ({ page }) => {
     await open(page, "/places/theydon-bois/walks/", { onlyWalks: ["loughton-pub-crawl"] });
     const section = page.locator("#inspectorBody .nearby-walks");
     await expect(section.locator("h3")).toHaveText("Walks in Theydon Bois");
-    await expect(section.locator(".walks-empty-icon img, .walks-empty-icon svg").first()).toBeVisible();
+    await expect(section.locator(".walks-empty img")).toHaveAttribute("src", /epping-forest-sign/);
     await expect(section.locator(".walks-empty-hint")).toContainText("Try another place");
   });
 

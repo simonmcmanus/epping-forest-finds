@@ -299,6 +299,11 @@ function appUpdateStatusView() {
   }
 }
 
+// The update row's button is quiet until there is something to restart into, when it is the screen's primary action.
+function appUpdateButtonClass(status) {
+  return `button ${status === "ready" ? "" : "button-ghost "}button-small settings-btn`;
+}
+
 function appUpdateStatusHtml() {
   // No service worker (a native shell, an old browser) means no web update flow to report.
   if (serviceWorkerDisabled || !("serviceWorker" in navigator)) return "";
@@ -306,7 +311,7 @@ function appUpdateStatusHtml() {
   const checkedAt = view.checkedAt ? ` <span id="appUpdateCheckedAt">${escapeHtml(view.checkedAt)}</span>` : "";
   return `<div id="appUpdateStatus" class="settings-update" data-status="${view.status}">
         <p id="appUpdateStatusText" class="settings-description" role="status" aria-live="polite">${escapeHtml(view.text)}${checkedAt}</p>
-        <button id="appUpdateButton" class="settings-btn" type="button"${view.disabled ? " disabled" : ""}>${view.label}</button>
+        <button id="appUpdateButton" class="${appUpdateButtonClass(view.status)}" type="button"${view.disabled ? " disabled" : ""}>${view.label}</button>
       </div>`;
 }
 
@@ -315,6 +320,8 @@ function renderAppUpdateStatus() {
   if (!container) return;
   const view = appUpdateStatusView();
   container.dataset.status = view.status;
+  const action = document.getElementById("appUpdateButton");
+  if (action) action.className = appUpdateButtonClass(view.status);
   const text = document.getElementById("appUpdateStatusText");
   if (text) {
     text.textContent = view.text;

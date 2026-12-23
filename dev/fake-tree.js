@@ -197,7 +197,7 @@
   function button(label, fn, cls) {
     var b = el("button", label, "margin:2px 4px 2px 0;");
     b.type = "button";
-    b.className = cls || "settings-btn";
+    b.className = cls || "button button-ghost button-small";
     b.addEventListener("click", fn);
     return b;
   }

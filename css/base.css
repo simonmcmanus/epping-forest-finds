@@ -26,8 +26,6 @@
   --stat-chip-h: 36px; --stat-chip-radius: 8px; /* the place page's stat chip, shared by walk tiles, search results and the walk page */
   --tap-target: 44px; /* the minimum touch target: compact controls reach it with a ::after hit area, not visible padding */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
-  /* The walk confetti canvas (walkConfettiBurst, js/ui.js). The same in both themes. */
-  --confetti-1: #f0c85a; --confetti-2: #206a45; --confetti-3: #e4572e; --confetti-4: #2e86de; --confetti-5: #fff;
   /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
      colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),
      --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */
@@ -378,6 +376,9 @@ textarea:focus-visible,
   background: var(--cta);
   box-shadow: 0 10px 22px var(--cta-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   white-space: nowrap;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
   transition: transform var(--motion-fast) ease, filter var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 
@@ -389,6 +390,35 @@ textarea:focus-visible,
 
 .button:active {
   transform: translateY(0) scale(0.985);
+}
+
+/* The quiet button: an outline on the surface it sits on. */
+.button-ghost {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+
+.button-ghost:hover {
+  background: var(--hover-surface);
+  box-shadow: none;
+}
+
+/* The size modifier for actions in a list, card or settings row: smaller type, and the label may wrap. */
+.button-small {
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.88rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+  box-shadow: none;
 }
 
 .install {

@@ -423,7 +423,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 function townTreesNoteHtml(status) {
   if (status === "loading") return `<p class="source-note town-trees-note" role="status">Loading public and protected trees…</p>`;
   if (status !== "error") return "";
-  return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
+  return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }
 
 // The Nearby heading's count when the list holds town trees: the one "notable trees" figure, as on a town's About tab

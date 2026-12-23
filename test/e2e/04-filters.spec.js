@@ -198,7 +198,9 @@ test.describe("Map setup", () => {
   });
 
   test("closing Map setup with no change on a category landing keeps the landing, its list and the saved set", async ({ page }) => {
-    await setup(page, "/nearby/food");
+    // The state a visitor without a fix has (the default location), not setup()'s "no location at all", under which the
+    // next redraw of any kind swaps the landing's shipped rows for every place on the map.
+    await gotoAndWaitForMap(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
     // The landing's first rows are the page's own shipped ones; wait until no late data refresh can still replace them.

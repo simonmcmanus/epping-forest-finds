@@ -5020,7 +5020,7 @@ function townNoticeHtml() {
   if (!slug) return "";
   if (!loadedTowns()) {
     if (!townsRegistry.failed) return "";
-    return `<div class="town-notice" role="status"><p>Couldn't load place details. Showing the whole forest.</p><button class="walks-retry" type="button" data-towns-retry>Retry</button></div>`;
+    return `<div class="town-notice" role="status"><p>Couldn't load place details. Showing the whole forest.</p><button class="button button-ghost button-small walks-retry" type="button" data-towns-retry>Retry</button></div>`;
   }
   if (loadedTownBySlug(slug)) return "";
   return `<div class="town-notice" role="status"><p>We don't have a place called that. Showing the whole forest.</p></div>`;
@@ -5041,10 +5041,10 @@ function walksSectionHtml() {
   if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
-    const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
-    if (!sheet) return wrap(walksEmptyHtml({ iconHtml: icon, title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready." }));
+    const hooks = { className: "walks-empty", titleClass: "empty", hintClass: "walks-empty-hint", actionsClass: "walks-empty-links" };
+    if (!sheet) return wrap(uiEmptyStateHtml({ ...hooks, title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready." }));
     const name = escapeHtml(sheet.town.name);
-    return wrap(walksEmptyHtml({ iconHtml: icon, title: `No walks pass through ${name} yet.`, hint: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
+    return wrap(uiEmptyStateHtml({ ...hooks, title: `No walks pass through ${name} yet.`, hintHtml: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
   }
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
@@ -11424,7 +11424,7 @@ async function loadTransportDepartures(place) {
     const stopDirection = type === "bus" && data.stopDirection
       ? `<p class="departures-stop-direction">Buses towards ${escapeHtml(data.stopDirection)}</p>`
       : "";
-    section.innerHTML = `<h3 class="departures-heading">Next departures</h3>${stopLabel}${stopDirection}
+    section.innerHTML = `<h3 class="detail-section-heading departures-heading">Next departures</h3>${stopLabel}${stopDirection}
       <ul class="departures-list">
         ${data.departures.map((d) => `
           <li class="departure-item">

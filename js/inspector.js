@@ -2960,8 +2960,6 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
   setWalkStopClass(false);
-  els.inspector.style.removeProperty("--walk-colour");
-  els.inspector.style.removeProperty("--walk-colour-dark");
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
   // The town breadcrumb above the heading belongs to Nearby alone.
   if (!preserveHeaderAction) syncTownCrumb("");

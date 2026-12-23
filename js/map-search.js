@@ -520,7 +520,7 @@ function searchResultsHtml(query) {
   if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
     if (loading) return loadingHtml;
-    return `<p class="empty">Nothing on the map matches “${escapeHtml(query.trim())}”.</p><p class="search-browse-towns"><a href="/places/" data-explore-forest data-browse-towns>Browse by town</a></p>`;
+    return uiEmptyStateHtml({ title: "No matches", hintHtml: `Nothing on the map matches “${escapeHtml(query.trim())}”.`, actionsClass: "search-browse-towns", actionsHtml: '<a href="/places/" data-explore-forest data-browse-towns>Browse by town</a>' });
   }
 
   const itemsHtml = searchResultItemsHtml(results);
@@ -602,7 +602,7 @@ function renderSearchResults() {
   if (clearButton) clearButton.hidden = !state.searchQuery;
   updateOverviewDirectionArrows();
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
-  const summary = container.querySelector(".nearby-heading strong, p.empty");
+  const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty");
   announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
 }
 

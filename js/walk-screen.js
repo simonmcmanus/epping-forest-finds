@@ -409,10 +409,6 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
   setWalkStopClass((Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
-  // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
-  const walkColour = walkColourFor(walk);
-  els.inspector.style.setProperty("--walk-colour", walkColour.light);
-  els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
   const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments-row, .walk-segments") : null;
   const heldFocus = inPlace ? walkFocusSelector(document.activeElement) : null;
   // An open Technical data stays open, reopened before the scroll position is restored so the height is there for it.
@@ -672,8 +668,8 @@ function walkAskRestart(button) {
   ask.setAttribute("aria-label", "Start this walk again?");
   ask.setAttribute("aria-describedby", "walkConfirmText");
   ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
-    `<button class="walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
-    `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
+    `<button class="button button-ghost walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
+    `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
   actions.appendChild(ask);
   ask.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;

@@ -538,9 +538,9 @@
     });
     demo("filters", {
       title: "Inline chips and pills",
-      html: frame(`<div class="ds-row"><span class="chip">Base chip</span><span class="walk-chip">3 min walk</span><span class="community-points-chip">+1</span><span class="community-pill">Waiting for others</span></div>`),
-      classes: [".chip", ".walk-chip", ".community-points-chip", ".community-pill"], source: "css/inspector.css",
-      note: "<code>.chip</code> is the shared base (inline, centred, heavy type); each variant sets its own shape, size and colour.",
+      html: frame(`<div class="ds-row"><span class="chip">Base chip</span><span class="walk-chip">3 min walk</span><span class="community-points-chip">+1</span><span class="community-pill">Waiting for others</span><span class="walks-count">45 walks</span><span class="report-location-pill">Near the car park</span></div>`),
+      classes: [".chip", ".walk-chip", ".community-points-chip", ".community-pill", ".walks-count", ".report-location-pill"], source: "css/inspector.css",
+      note: "<code>.chip</code> is the shared base (inline, centred, heavy type); each variant sets its own size and colour. Every text chip has the same square corner, <code>--stat-chip-radius</code>; circles are for icon discs and the nav coin count.",
     });
   }
 
@@ -584,17 +584,21 @@
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
       ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
       ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Maybe later</button>`],
-      ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
-      ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
-      ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
-      ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
+      ["Small (ghost)", ".button.button-ghost.button-small", `<button class="button button-ghost button-small" type="button">Retry</button>`],
+      ["Small (gold)", ".button.button-small", `<button class="button button-small" type="button">Restart now</button>`],
+      ["Settings action", ".settings-btn", `<button class="button button-ghost button-small settings-btn" type="button">Map setup</button>`],
+      ["Walk primary", ".walk-btn-primary", `<div class="walk-actions"><button class="button walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
+      ["Walk secondary", ".walk-btn", `<div class="walk-actions"><button class="button button-ghost walk-btn" type="button">Share</button></div>`],
+      ["Share action", ".walk-share-action", `<button class="button button-ghost walk-share-action" type="button">Copy link</button>`],
+      ["Community send", ".community-send", `<button class="button community-send" type="button">Submit tree</button>`],
+      ["I found it", ".community-add", `<button class="button button-ghost button-small community-add" type="button">+ I found it</button>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
     ];
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
-      classes: items.map((i) => i[1]), source: "css/base.css .button; css/inspector.css; css/onboarding.css",
-      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
+      classes: items.map((i) => i[1]), source: "css/base.css .button, .button-ghost, .button-small; css/inspector.css; css/onboarding.css",
+      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
     });
   }
 
@@ -632,9 +636,9 @@
     });
     demo("headings", {
       title: "The shared base and the other headings",
-      html: frame(`<h3 class="section-heading">Base heading</h3><h3 class="departures-heading">Next departures</h3><div class="nearby-heading"><strong>12 results</strong></div><h3 class="walk-start-heading">Getting to the start</h3><div class="community-walks-heading"><h3>Your walks</h3><span class="walks-count">2 started · 1 done</span></div>`),
+      html: frame(`<h3 class="section-heading">Base heading</h3><h3 class="detail-section-heading departures-heading">Next departures</h3><div class="nearby-heading"><strong>12 results</strong></div><h3 class="detail-section-heading walk-start-heading">Getting to the start</h3><div class="community-walks-heading"><h3 class="detail-section-heading">Your walks</h3><span class="walks-count">2 started · 1 done</span></div>`),
       classes: [".section-heading", ".departures-heading", ".nearby-heading", ".walk-start-heading", ".community-walks-heading"], source: "css/inspector.css; js/app.js (departures), js/map-search.js, js/walks.js, js/community.js",
-      note: "<code>.section-heading</code> (muted, heavy capitals) is the base of the section and departures headings. The result-count, walk-start and Your walks headings have their own look.",
+      note: "<code>.section-heading</code> (muted, heavy capitals) is the base of <code>.detail-section-heading</code>, which departures, Getting to the start and Your walks use too. Only the result count has its own look.",
     });
   }
 
@@ -772,19 +776,19 @@
     });
     demo("states", {
       title: "Empty",
-      html: frame(`<p class="empty">No pubs found in this place.</p>${walksEmptyHtml({ iconHtml: icon("walking", "app-icon"), title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="walks-empty-pick" type="button">Choose another place</button>' })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty community-empty-filter">Nothing needs attention.</p>`),
-      classes: [".empty", ".walks-empty", ".walks-empty-hint", ".walks-empty-pick", ".departures-empty", ".community-empty-filter"], source: "js/walks.js walksEmptyHtml(); js/app.js, js/community.js",
-      note: "<code>.empty</code> is the base of every text-only empty line. <code>walksEmptyHtml()</code> is the illustrated one.",
+      html: frame(`<p class="empty">No pubs found in this place.</p>${uiEmptyStateHtml({ className: "walks-empty", title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button">Choose another place</button>' })}${uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: "Open a tree or a place and tap “Help check”." })}${uiEmptyStateHtml({ title: "No matches", hintHtml: "Nothing on the map matches “zzzz”." })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty-filter">Nothing needs attention.</p>`),
+      classes: [".empty", ".empty-state", ".empty-state-icon", ".empty-state-title", ".empty-state-hint", ".empty-state-actions", ".walks-empty", ".departures-empty", ".community-empty-filter"], source: "js/ui.js uiEmptyStateHtml(); js/app.js, js/community.js, js/map-search.js",
+      note: "<code>uiEmptyStateHtml()</code> is the one empty screen (walks, Community reports, search): the forest sign at 64px, a bold title, a muted hint and any action. <code>.empty</code> is the base of a text-only empty line inside a screen.",
     });
     demo("states", {
       title: "Loading: the placeholder",
       html: frame(`<span class="nearby-skel-line skel" style="width:70%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span><span class="community-skel-text"></span>`),
       classes: [".skel", ".nearby-skel-line", ".community-skel-text"], source: "css/inspector.css; js/inspector.js nearbySkeletonHtml(), js/walks.js walksSkeletonHtml(), js/community.js",
-      note: "<code>.skel</code> is the one shimmer (still under reduced motion). <code>--skel-base</code> and <code>--skel-glint</code> set its colours.",
+      note: "<code>.skel</code> is the one shimmer (still under reduced motion). Nearby, Walks and Community use the same default pair; <code>--skel-base</code> and <code>--skel-glint</code> can retune it.",
     });
     demo("states", {
       title: "Error and notice",
-      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
+      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
       classes: [".town-notice", ".walks-retry", ".empty"], source: "js/app.js (walks and towns notices, boot error)",
       note: "A failure says what happened and, where a retry can help, offers it. Errors use <code>--status-error</code> for emphasis only; the text is plain.",
     });
@@ -956,7 +960,7 @@
     }
     demo("celebrations", { html: game.celebrationsHtml(), bare: true });
 
-    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
+    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".button", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
     demo("community-screen", { title: "Hero, actions and Your Finds", html: frame(await game.render("community-screen")), classes: [".community-hero", ".community-rank-card", ".community-progress", ".community-stats", ".community-action-row", ".community-log", ".community-log-item", ".community-pill"], source: "js/community.js communityContributionsHtml(), communityPaintContributions(), communityActionsHtml()" });
     demo("community-screen", { title: "Check card on a tree", html: frame(await game.render("check-card")), classes: [".community-check", ".community-quiet-toggle", ".community-verify"], source: "js/community.js communitySectionHtml()" });
   }

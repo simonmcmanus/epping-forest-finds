@@ -377,7 +377,8 @@ test.describe("town About tab entrance", () => {
     expect(await shimmers(), "no replay when it is seen again").toBe(1);
     // A redraw of the tab (tab change and back) does not play it again for this town.
     await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
-    await waitForUiToSettle(page);
+    // The tab slide holds the outgoing About until it lands: wait for that copy to go, or coming back finds two cards.
+    await expect(page.locator("#inspectorBody .town-royal")).toHaveCount(0);
     await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
     await expect(page.locator("#inspectorBody .town-royal:not([data-tab-slide-layer] *)")).toBeVisible();
     // The redrawn card plays the badge's ordinary load animation; let it finish, then scrolling in must add nothing.
