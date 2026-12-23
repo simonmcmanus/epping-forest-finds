@@ -105,6 +105,7 @@ const mobileTestMatch = [
   "**/65-search-missing.spec.js",
   "**/66-reduced-motion-default.spec.js",
   "**/66-map-free-pan.spec.js",
+  "**/129-recentre-after-walking-on.spec.js",
   "**/67-inspector-title-size.spec.js",
   "**/67-nearby-skeleton.spec.js",
   "**/68-settled-map-render.spec.js",

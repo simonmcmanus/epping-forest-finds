@@ -6339,8 +6339,27 @@ function overviewPlacesListHtml() {
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
+// How many matches of the active filters a radius of `minutes` holds, by the scan the list itself runs. Kept for as long as
+// that scan's inputs hold: the list is rebuilt far more often than they change.
+let _widerRadiusCountCache = null;
+function matchesWithinWiderRadius(minutes) {
+  const origin = stableNearbyOrigin();
+  if (!origin) return 0;
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const key = `${origin.latitude}|${origin.longitude}|${minutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
+  const cache = _widerRadiusCountCache;
+  if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.count;
+  // Counting fetches no town trees; the wider radius itself does once it is taken.
+  const { entries } = scanOverviewItemsAround(origin.latitude, origin.longitude, walkingDistanceToMetres(minutes), { loadTownTrees: false });
+  const count = entries.filter((entry) => !entry.outOfRadius).length;
+  const { trees, townTrees, cows, landmarks, paths, waterFeatures } = state;
+  _widerRadiusCountCache = { key, count, trees, townTrees, cows, landmarks, paths, waterFeatures };
+  return count;
+}
+
 // What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
-// are those out-of-radius matches): it names how far the closest is and offers the smallest radius that reaches it.
+// are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
+// offers that radius. When even the widest radius reaches none there is nothing to count: it says how far the closest is.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
   if (!nearest) return "";
@@ -6348,10 +6367,15 @@ function outsideSearchAreaHtml(entries) {
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
   const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
+  const count = reach > state.walkingDistanceMinutes ? matchesWithinWiderRadius(reach) : 0;
+  const [one, many] = meta ? meta.nouns : ["match", "matches"];
+  const where = count > 0
+    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} just outside your search area.`
+    : `The closest is ${formatDistance(nearest.metres)} away, outside your search area.`;
   const button = reach > state.walkingDistanceMinutes
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
-  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. The closest is ${formatDistance(nearest.metres)} away, outside your search area.</p>${button}</div>`;
+  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -7420,6 +7444,7 @@ function ensureLocationWatch() {
         updateCompassOverlay();
         requestDraw();
       }
+      recentreIfWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {
@@ -9742,6 +9767,7 @@ function dropCompassHeading() {
   const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
     && Number.isFinite(state.compassHeading);
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
+  cancelWalkOnRecentre();
   state.compassHeading = null;
   state.compassHeadingTarget = null;
   state.nearbyListHeading = null;
