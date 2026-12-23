@@ -1523,6 +1523,9 @@ test.describe("Reported clue on Nearby list rows", () => {
     return { lat: Number(tree.latitude), lon: Number(tree.longitude) };
   }, FIXTURE_TREE.recordNumber).then(({ lat, lon }) => standAt(page, lat, lon));
   const treeRow = (page) => page.locator(`.nearest-item[data-overview-type="tree"][data-overview-key="${FIXTURE_TREE.hashKey}"]`);
+  // The mark is a property of the element, not an attribute: a list refresh morphs the row in place and drops attributes it does not know.
+  const markNode = (row) => row.evaluate((el) => { el.sameNodeMark = true; });
+  const isMarkedNode = (row) => row.evaluate((el) => el.sameNodeMark === true);
 
   test("a tree you verified shows a verified clue on its Nearby row, and others show none", async ({ page }) => {
     await seedLocal(page, { [`tree:${FIXTURE_TREE.recordNumber}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
@@ -1630,13 +1633,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
-    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await markNode(row);
     // Ask again: this joins the boot request while it is in flight, and a failed boot request falls back to a fresh one.
     await page.evaluate(() => { communityRefreshFeatures(); });
     await expect.poll(() => held.size).toBeGreaterThan(0);
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
-    await expect(row).toHaveAttribute("data-same-node", "1");
+    expect(await isMarkedNode(row), "the row is still the same element").toBe(true);
   });
 
   test("a tree detail that is already open gets its check block once a cold feature gate answers", async ({ page }) => {
@@ -1695,11 +1698,11 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(row.locator(CLUE)).toHaveText("");
-    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await markNode(row);
     await page.evaluate(() => { communityRefreshFeatures(); });
     release();
     await expect(row.locator(CLUE)).toContainText("Verified by you");
-    await expect(row).toHaveAttribute("data-same-node", "1");
+    expect(await isMarkedNode(row), "the row is still the same element").toBe(true);
   });
 
   test("a failed cold feature request on a first visit is retried by the boot check, and the clue appears once the retry answers", async ({ page }) => {
@@ -1735,13 +1738,13 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(page.locator(".nearest-item .nearest-community-clue"), "with no report there is no clue").toHaveCount(0);
-    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await markNode(row);
     await page.evaluate((rn) => {
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
       communityRefreshStatusSlots();
     }, FIXTURE_TREE.recordNumber);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
-    await expect(row).toHaveAttribute("data-same-node", "1");
+    expect(await isMarkedNode(row), "the row is still the same element").toBe(true);
   });
 
   // The ring marks the user's OWN report only: green for a verify or a confirm, amber for a problem report.
@@ -1812,7 +1815,7 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toHaveClass(/is-verified/);
     await expectRestingRing(row, RESTING_GREEN);
-    await row.evaluate((el) => { el.dataset.sameNode = "1"; });
+    await markNode(row);
     for (const [status, clue, now, gone, expected] of [
       ["NOT_HERE", "Problem reported by you", "is-reported", "is-verified", RESTING_AMBER],
       ["VERIFIED", "Verified by you", "is-verified", "is-reported", RESTING_GREEN],
@@ -1826,7 +1829,7 @@ test.describe("Reported clue on Nearby list rows", () => {
       await expect(row).not.toHaveClass(new RegExp(gone));
       await expectRestingRing(row, expected);
     }
-    await expect(row).toHaveAttribute("data-same-node", "1");
+    expect(await isMarkedNode(row), "the row is still the same element").toBe(true);
   });
 
   test.describe("after a Moved correction from the tree's detail screen", () => {
