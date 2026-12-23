@@ -126,7 +126,7 @@ test.describe("Selection and Inspector", () => {
       await show("11383", 4);
       const rows = page.locator("#inspectorBody .tree-measurements .row");
       await expect(rows).toHaveCount(2);
-      const measurement = rows.filter({ hasText: "Girth" });
+      const measurement = rows.filter({ has: page.locator("dt", { hasText: /^Girth/ }) });
       const card = await measurement.boundingBox();
       const label = await measurement.locator("dt").boundingBox();
       const value = await measurement.locator("dd").boundingBox();
@@ -149,7 +149,8 @@ test.describe("Selection and Inspector", () => {
       await expect(age).toBeVisible();
       const wideAge = await age.boundingBox();
       const wideYear = await year.boundingBox();
-      expect(wideYear.x).toBeGreaterThanOrEqual(wideAge.x + wideAge.width);
+      // The age can now read "at today’s girth", so the year sits beside it when the line has room and under it when it does not.
+      expect(wideYear.x >= wideAge.x + wideAge.width || wideYear.y >= wideAge.y + wideAge.height - 2).toBe(true);
       // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
