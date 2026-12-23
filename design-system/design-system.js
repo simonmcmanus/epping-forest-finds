@@ -417,7 +417,7 @@
   }
 
   function visitStamp() {
-    const replay = '<button type="button" class="settings-btn" data-ds-replay>Replay the arrival</button>';
+    const replay = '<button type="button" class="button button-ghost button-small" data-ds-replay>Replay the arrival</button>';
     demo("visit-stamp", {
       title: "Once, 20 times, 100 times, and the arrival",
       html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`

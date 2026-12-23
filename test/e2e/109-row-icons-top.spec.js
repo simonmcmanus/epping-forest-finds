@@ -250,4 +250,8 @@ test("a Your Finds tile's points chip sits level with its status pill", async ({
     return middle(".community-find-toggle .community-points-chip") - middle(".community-pill");
   });
   expect(Math.abs(off)).toBeLessThanOrEqual(2);
+  // A device font with taller lines (the size of ours, 1.5 line spacing) leaves the tile at that height too.
+  await page.addStyleTag({ content: '@font-face { font-family: "Tall lines"; src: local("Inter"), local("Liberation Sans"), local("Arial"); ascent-override: 115%; descent-override: 35%; line-gap-override: 0%; } :root { font-family: "Tall lines" !important; }' });
+  await expect.poll(() => page.evaluate(() => document.fonts.check('16px "Tall lines"'))).toBe(true);
+  expect((await tile.boundingBox()).height).toBeCloseTo(88, 0);
 });

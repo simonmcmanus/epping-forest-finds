@@ -2748,12 +2748,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: var(--on-fill); }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
-.community-log-name { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); overflow-wrap: anywhere; }
+/* The name and the pill set their own line height, so a tile is exactly its 5.5rem floor whatever font the device draws with. */
+.community-log-name { font-weight: 800; font-size: var(--tile-name-size); line-height: 1.2; color: var(--tile-name-ink); overflow-wrap: anywhere; }
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
   justify-self: start; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2); max-width: 100%; box-sizing: border-box; /* wraps on a narrow phone rather than running under the coin button */
-  border-radius: var(--stat-chip-radius); font-size: 0.74rem; background: #eef1ed; color: #4f5b53;
+  border-radius: var(--stat-chip-radius); font-size: 0.74rem; line-height: 1.2; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; flex: none; }
 .community-outcome-confirmed, .community-outcome-fixed { background: var(--ok-bg); color: var(--ok-ink); }
