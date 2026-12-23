@@ -202,15 +202,24 @@ function useFrameClock(page) {
  * that lands several browser frames after the heading was lost finds the ease already well under way (the cone
  * nearly faded before its second sampled frame). Here the first frames drawn after the loss are always the first
  * 64 ms steps of the ease, however slow the machine. expectSmoothTurn allows a turn in proportion to the time between
- * frames, and expectAlphaSteps a fade, so a test of a short ease asks for shorter steps.
+ * frames, and expectAlphaSteps a fade, so a test that judges the moment a heading returns asks for `fine` steps there:
+ * from the share `fineFrom` of the ease out until five frames into the ease back. The rest keeps the longer step, because
+ * every step is a whole map draw.
  */
-function useDrawClock(page, stepMs = 64) {
-  return page.evaluate((step) => {
+function useDrawClock(page, { fine = 64, fineFrom = 0 } = {}) {
+  return page.evaluate((opts) => {
     let now = performance.now();
     performance.now = () => now;
+    const step = () => {
+      const anim = state.headingUpEntryAnim;
+      if (!anim) return 64;
+      const elapsed = now - anim.startTime;
+      const judged = anim.exit ? elapsed >= opts.fineFrom * anim.duration : elapsed < 5 * opts.fine;
+      return judged ? opts.fine : 64;
+    };
     const drawn = window.draw;
-    window.draw = function (...args) { now += step; return drawn.apply(this, args); };
-  }, stepMs);
+    window.draw = function (...args) { now += step(); return drawn.apply(this, args); };
+  }, { fine, fineFrom });
 }
 
 /**
@@ -222,13 +231,18 @@ function onEaseFrame(page, when, act) {
   return page.evaluate(({ whenSrc, actSrc }) => {
     const reached = (0, eval)(`(${whenSrc})`);
     const run = (0, eval)(`(${actSrc})`);
+    window.__easeActs ??= 0;
     const watch = () => {
       if (state.headingUpEntryAnim == null || !reached()) { requestAnimationFrame(watch); return; }
       run();
+      window.__easeActs += 1;
     };
     requestAnimationFrame(watch);
   }, { whenSrc: when.toString(), actSrc: act.toString() });
 }
+
+/** Resolves once `count` of the onEaseFrame acts have run. */
+const easeActsDone = (page, count = 1) => page.waitForFunction((n) => window.__easeActs >= n, count, { polling: "raf" });
 
 /** The compass comes back reading 40 degrees while the map, eased out from 130, is still drawn short of 100. */
 const headingReturnsPartWay = (page) => onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => {
@@ -341,10 +355,11 @@ test("with reduced motion losing the compass heading turns the map north-up with
 test("a heading returning while the map eases back to north-up carries on from the drawn heading to the new one", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 130 });
-  await useDrawClock(page, 32);
+  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await startTrace(page);
   await headingReturnsPartWay(page);
   await loseHeading(page);
+  await easeActsDone(page);
   await landedHeading(page);
   await waitForFrames(page, 4);
   const { frames } = await stopTrace(page);
@@ -1259,12 +1274,13 @@ for (const selected of [false, true]) {
 
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page, 32);
+  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
   await headingReturnsPartWay(page);
   await loseHeading(page);
+  await easeActsDone(page);
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1330,9 +1346,10 @@ test("in 3D losing the heading turns the radar cone with the map and fades it ou
 
 test("in 3D a heading returning mid-exit carries the radar cone on without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
-  await useDrawClock(page, 32);
+  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await headingReturnsPartWay(page);
   await loseHeading(page);
+  await easeActsDone(page);
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1347,7 +1364,7 @@ test("in 3D a heading returning mid-exit carries the radar cone on without a ste
 
 test("a heading returning within half a degree of the drawn one still brings the cone back without a step", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page, 16);
+  await useDrawClock(page, { fine: 16, fineFrom: 0.4 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1361,6 +1378,7 @@ test("a heading returning within half a degree of the drawn one still brings the
     requestDraw();
   });
   await loseHeading(page);
+  await easeActsDone(page);
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1379,9 +1397,9 @@ const northUpBearingOf = (page, selector) => page.evaluate((sel) => {
 test("a free pan during the ease back to north-up lands the arrows on their north-up bearings with the map", async ({ page }) => {
   await flatHeadingUp(page);
   await useDrawClock(page);
-  await onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => { window.__pannedAt = state.renderedNavigationHeading; beginFreePan(); requestDraw(); });
+  await onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => { beginFreePan(); requestDraw(); });
   await loseHeading(page);
-  await page.waitForFunction(() => window.__pannedAt != null, null, { polling: "raf" });
+  await easeActsDone(page);
   await waitForFrames(page, 3);
   const shown = await page.evaluate(() => {
     const arrow = document.querySelector("#inspectorBody .nearest-arrow[data-item-lat]:not([hidden])");
@@ -1457,7 +1475,7 @@ test("selecting a place during the ease back to north-up settles the arrows and 
     window.__selectedMidEase = Boolean(state.selected) && state.headingUpEntryAnim != null;
   });
   await loseHeading(page);
-  await page.waitForFunction(() => window.__selectedMidEase != null, null, { polling: "raf" });
+  await easeActsDone(page);
   expect(await page.evaluate(() => window.__selectedMidEase), "the place was opened while the map was still easing").toBe(true);
   await backToNorthUp(page);
   await waitForFrames(page, 6);
@@ -1473,13 +1491,14 @@ test("selecting a place during the ease back to north-up settles the arrows and 
 
 test("losing the heading, regaining it and losing it again keeps the cone and arrows continuous", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page, 32);
+  await useDrawClock(page, { fine: 32 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
   await headingReturnsPartWay(page);
   await onEaseFrame(page, () => state.headingUpEntryAnim.fromExit && state.renderedNavigationHeading < 80, dropHeadingInPage);
   await loseHeading(page);
+  await easeActsDone(page, 2);
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
