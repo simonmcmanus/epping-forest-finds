@@ -243,6 +243,24 @@ test.describe("Community screen snapshots", () => {
     await expect(log).toHaveScreenshot("community-your-finds-attention.png");
   });
 
+  test("on a narrow phone the coin button never covers a find's outcome", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(({ now }) => {
+      localStorage.setItem("ff-community-local-v1", JSON.stringify({
+        "tree:1": { id: "snap-pending-01", status: "VERIFIED", ts: now - 60_000 },
+      }));
+    }, { now: FROZEN_NOW.getTime() });
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    const item = page.locator(".community-log-item").first();
+    await expect(item.locator(".community-pill")).toHaveText("Awaiting a second opinion");
+    await item.scrollIntoViewIfNeeded();
+    const pill = await item.locator(".community-pill").boundingBox();
+    const toggle = await item.locator(".community-find-toggle").boundingBox();
+    expect(pill.x + pill.width).toBeLessThanOrEqual(toggle.x);
+  });
+
   test("snapshot: community screen, Your Finds with tree, place and feedback rows", async ({ page }) => {
     const now = FROZEN_NOW.getTime();
     await page.clock.setFixedTime(FROZEN_NOW);
@@ -492,6 +510,11 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
     // The account's score and report list never answer, so the hero and log hold their skeleton for the shot.
     await page.route(MINE_URL, () => new Promise(() => {}));
+    // The app gives up on the skeleton after 6 s, which a slow run can reach before the shot: hold that timer.
+    await page.addInitScript(() => {
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (fn, delay, ...args) => (delay === 6000 ? 0 : realSetTimeout(fn, delay, ...args));
+    });
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityContributions.is-loading")).toBeVisible();

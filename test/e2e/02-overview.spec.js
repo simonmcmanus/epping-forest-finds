@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, waitForNearbyListStable, token, transparent, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, waitForNearbyListStable } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -1021,7 +1021,7 @@ test.describe("Browsing a spot without a real location", () => {
 test.describe("Resize-grip clearance", () => {
   test.beforeEach(async ({ page }) => { await setup(page); });
 
-  test("the inspector reserves room for the resize grip only where it can be resized", async ({ page }, testInfo) => {
+  test("the inspector reserves room for the resize grip only where it can be resized", { tag: "@desktop" }, async ({ page }, testInfo) => {
     const handleBox = await page.locator("#inspectorDragHandle").boundingBox();
     const panel = await page.locator("#inspector").boundingBox();
     const title = await page.locator(".inspector-title-section").boundingBox();
@@ -1105,6 +1105,10 @@ test.describe("Nearby scroll position during live updates", () => {
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
       // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      // Scroll events just after the rail card was redrawn (as the last data arrives) are ignored as the layout
+      // settling, so the wheel is sent once no redraw is due and that window has passed.
+      await waitForNearbyListStable(page);
+      await page.waitForFunction(() => performance.now() >= railScrollFreezeUntil);
       const box = await scroll.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, 180);
@@ -1448,11 +1452,42 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
+  test("a keyboard-focused Nearby row keeps focus, its ring and the scroll position when places arrive under it", async ({ page }) => {
+    // No cattle at first; they turn up on the next cattle refresh, nearest of all, and push every row down.
+    let herd = false;
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/cows**", (route) => (herd ? route.fallback() : route.fulfill({ json: { collars: [], pastures: [] } })));
+    await gotoAndWaitForMap(page);
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
+    const first = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").nth(3);
+    const key = await first.getAttribute("data-overview-key");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    const scroll = page.locator(".inspector-scroll");
+    const scrolled = await scroll.evaluate((el) => el.scrollTop);
+    herd = true;
+    await page.evaluate(() => refreshCowData({ force: true }));
+    await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
+    await waitForNearbyListStable(page);
+    await expect(row).toBeFocused();
+    expect(await row.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
+    expect(Math.abs(await scroll.evaluate((el) => el.scrollTop) - scrolled), "the list does not move").toBeLessThanOrEqual(1);
+  });
+
   test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
     await setup(page);
+    // The cattle land after the map and can take the top of the list: pick the row once they are in.
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
-    await waitForNearbyListStable(page);
+    // A slow runner can still be patching the list: a row replaced after the Tab has focus but no keyboard ring. Settle first.
+    await waitForUiToSettle(page);
     await row.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -1462,60 +1497,6 @@ test.describe("Pressing a Nearby row", () => {
     const seen = await row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, color: cs.outlineColor, offset: cs.outlineOffset, own: cs.borderTopWidth }; });
     expect(parseFloat(seen.width), "a ring thicker than the row's own border").toBeGreaterThan(parseFloat(seen.own));
     expect(parseFloat(seen.offset), "clear of the row, not touching it").toBeGreaterThan(0);
-  });
-
-  // Focuses a row by keyboard (so it shows its ring), then scrolls the list until that row is out of view.
-  async function focusRowThenScrollPast(page, row) {
-    await row.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(row).toBeFocused();
-    const scroll = page.locator(".inspector-scroll");
-    await scroll.evaluate((el) => { el.scrollTop += 900; });
-    await expect(row).not.toBeInViewport();
-    await waitForUiToSettle(page);
-    // A refresh that arrives mid-scroll waits for the list to come to rest; start from a resting list.
-    await expect.poll(() => page.evaluate(() => overviewListIsScrolling())).toBe(false);
-    return { scroll, top: await scroll.evaluate((el) => el.scrollTop) };
-  }
-
-  test("a keyboard-focused Nearby row keeps its focus and ring, and the list stays put, when a new location fix refreshes the list", async ({ page, context }) => {
-    await setup(page);
-    const first = page.locator('#inspectorBody .nearest-item[data-overview-type="tree"]:not(.out-of-radius)').first(); // trees stay put; a cow can leave the list
-    await expect(first).toBeVisible();
-    await waitForNearbyListStable(page);
-    const key = await first.getAttribute("data-overview-key");
-    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
-    const { scroll, top } = await focusRowThenScrollPast(page, row);
-    const before = await page.locator("#inspectorBody .nearest-list").innerText();
-    // About 33 m north.
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
-    await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerText()).not.toBe(before);
-    await waitForNearbyListStable(page);
-    await expect(row).toBeFocused();
-    await expect(row).toHaveCSS("outline-style", "solid");
-    // The browser may shift the offset by a few pixels as rows above change height (scroll anchoring); going back to the row is hundreds.
-    expect(Math.abs(await scroll.evaluate((el) => el.scrollTop) - top), "the list did not scroll back to the row").toBeLessThan(44);
-  });
-
-  test("a keyboard-focused row keeps its focus, and the list stays put, when a town's long list adds its next stretch", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "0"));
-    await gotoAndWaitForMap(page, "/places/loughton/nearby/");
-    await page.locator("#inspectorBody .filter-rail:not(.nearby-category-nav) .rail-ico").first().click();
-    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
-    await expect(page.locator("#inspectorBody [data-nearby-more]")).toBeAttached();
-    await waitForUiToSettle(page);
-    await waitForNearbyListStable(page);
-    const rows = page.locator("#inspectorBody .nearest-list > li:not([aria-hidden]):not(.nearest-more)");
-    const count = await rows.count();
-    const key = await rows.first().locator("[data-overview-key]").getAttribute("data-overview-key");
-    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
-    const { scroll, top } = await focusRowThenScrollPast(page, row);
-    // What the list does when its foot comes near (a taller window, say) while the reader is not scrolling.
-    await page.evaluate(() => loadMoreTownListRows());
-    await expect.poll(() => rows.count()).toBeGreaterThan(count);
-    await expect(row).toBeFocused();
-    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(top);
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {

@@ -27,7 +27,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-  padding: 10px 12px;
+  padding: var(--space-2) 12px;
   border-radius: 8px;
   color: var(--tile-name-ink);
   font-size: 0.78rem;
@@ -40,7 +40,7 @@
 .legend span {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   white-space: nowrap;
   color: var(--ink) !important;
 }
@@ -61,9 +61,8 @@
   height: 10px;
   border-radius: 50%;
   background: currentColor;
-  border: 2px solid #fff;
+  border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px currentColor;
 }
 
 /* Dark theme (tokens in css/base.css). */
-:root[data-theme="dark"] .legend .dot { border-color: var(--surface); }

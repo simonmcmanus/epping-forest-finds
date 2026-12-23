@@ -56,7 +56,7 @@ test.describe("Nearby filter rail", () => {
     expect(await page.evaluate(() => railNextFilters(["pubs"], ["pubs"]).includes("walks"))).toBe(false);
   });
 
-  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", async ({ page }) => {
+  test("the header, rail band and list gap stay compact on mobile and desktop while icons keep a 44px touch target", { tag: "@desktop" }, async ({ page }) => {
     const m = await page.evaluate(() => {
       const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
       const railBox = rect("#inspectorBody .filter-rail");

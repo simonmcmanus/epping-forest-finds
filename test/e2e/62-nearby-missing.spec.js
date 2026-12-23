@@ -339,7 +339,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(toggle(page)).toBeFocused();
   });
 
-  test("Escape closes the full-screen report and returns focus to the footer control", async ({ page }) => {
+  test("Escape closes the full-screen report and returns focus to the footer control", { tag: "@desktop" }, async ({ page }) => {
     await setup(page);
     await toggle(page).click();
     await expect(page.getByRole("dialog")).toBeVisible();

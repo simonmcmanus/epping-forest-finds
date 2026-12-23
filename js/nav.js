@@ -382,14 +382,7 @@ function showUpdateBanner() {
     fillUpdateBannerVersions();
     return;
   }
-  const banner = document.createElement("div");
-  banner.id = "updateBanner";
-  banner.className = "update-banner";
-  banner.setAttribute("role", "status");
-  banner.innerHTML = '<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span>'
-    + `<span class="update-banner-text"><strong>${title}</strong><span>${detail}</span>`
-    + '<small id="updateBannerVersions" class="update-banner-versions" aria-hidden="true"></small></span>'
-    + '<button id="updateBannerButton" type="button">Restart</button>';
+  const banner = updateBannerEl(title, detail);
   banner.inert = true;
   document.body.appendChild(banner);
   fillUpdateBannerVersions();
@@ -989,14 +982,7 @@ function showOfflineSavedToastOnce() {
     if (localStorage.getItem(OFFLINE_SAVED_TOAST_KEY)) return;
     localStorage.setItem(OFFLINE_SAVED_TOAST_KEY, "1");
   } catch { return; }
-  const banner = document.createElement("div");
-  banner.id = "offlineSavedBanner";
-  banner.className = "update-banner";
-  banner.setAttribute("role", "status");
-  banner.setAttribute("aria-live", "polite");
-  banner.innerHTML = '<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>'
-    + '<span class="update-banner-text"><strong>Saved for offline</strong><span>The map now works without signal.</span></span>'
-    + '<button type="button" class="update-banner-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+  const banner = offlineSavedBannerEl();
   document.body.appendChild(banner);
   // Never takes focus and never blocks: it fades out by itself, and the X closes it sooner.
   let autoCloseTimer = null;
@@ -4998,12 +4984,12 @@ if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateM
 // region itself. This visually hidden status carries a short message instead (the new screen's
 // heading, a result count), debounced so a burst of changes is announced once.
 let _inspectorStatusTimer = null;
-function announceInspectorStatus(text, delay = 250) {
+function announceInspectorStatus(text, delay = 250, skip = null) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_inspectorStatusTimer);
   // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
-  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
+  _inspectorStatusTimer = setTimeout(() => { if (!(skip && skip()) && el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
 }
 
 // After a filter change: say how many Nearby results the new filters give, or the empty-state text. Read from the
@@ -5042,7 +5028,15 @@ function watchInspectorBodyForError() {
 function watchInspectorHeadingForStatus() {
   const title = document.getElementById("inspectorTitle");
   if (!title || typeof MutationObserver === "undefined") return;
-  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
-    .observe(title, { childList: true, characterData: true, subtree: true });
+  // A re-render writes the same heading again (the one in app.html included); that must not talk over a loading line.
+  let spoken = title.textContent.trim();
+  new MutationObserver(() => {
+    const next = title.textContent.trim();
+    announceInspectorStatus(next, 250, () => {
+      if (next === spoken && loadingStatusShowing()) return true;
+      spoken = next;
+      return false;
+    });
+  }).observe(title, { childList: true, characterData: true, subtree: true });
   watchInspectorBodyForError();
 }

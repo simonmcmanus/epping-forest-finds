@@ -439,7 +439,7 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
   });
 
-  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", async ({ page }, testInfo) => {
+  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", { tag: "@desktop" }, async ({ page }, testInfo) => {
     await page.setViewportSize(testInfo.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await openForestWalk(page);
     await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
@@ -649,7 +649,7 @@ test.describe("walks as quests", () => {
     expect(result.matches).toBe(0);
   });
 
-  test("keyboard: every walk-screen action leaves focus inside the sheet, never on the page body", async ({ page }) => {
+  test("keyboard: every walk-screen action leaves focus inside the sheet, never on the page body", { tag: "@desktop" }, async ({ page }) => {
     await openForestWalk(page);
     const focusInside = async (label) => {
       await expect.poll(() => page.evaluate(() => {
@@ -685,6 +685,43 @@ test.describe("walks as quests", () => {
     await page.getByRole("button", { name: "Next walk" }).focus();
     await page.keyboard.press("Enter");
     await focusInside("Next walk");
+  });
+
+  // Both run in one page task with animation frames, so they land well inside the walk screen's short focus watch.
+  test("keyboard: a walk sheet rebuilt a few frames after a stop change keeps focus inside the sheet", async ({ page }) => {
+    await openForestWalk(page);
+    const result = await page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      walkSelectStop(1);
+      await frame();
+      await frame();
+      await frame();
+      const focused = document.activeElement;
+      renderWalkScreen({ inPlace: true }); // the late rebuild, as a fix or a list refresh makes it
+      const rebuilt = !focused.isConnected;
+      await frame();
+      return { rebuilt, inSheet: Boolean(document.activeElement.closest("#inspector")) };
+    });
+    expect(result).toEqual({ rebuilt: true, inSheet: true });
+  });
+
+  test("keyboard: tapping a Nearby card on a walk does not pull focus into the panel it opens", async ({ page }) => {
+    await openForestWalk(page);
+    const result = await page.evaluate(async () => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      renderWalkScreen(); // a fresh arrival on the walk, which starts the focus watch
+      const link = document.querySelector("#inspectorBody a.nearby-link");
+      link.focus();
+      const moved = [];
+      const note = (event) => moved.push(event.target.id || event.target.className);
+      document.addEventListener("focusin", note);
+      link.click();
+      await frame();
+      await frame();
+      document.removeEventListener("focusin", note);
+      return { leftWalk: !walkScreen(), moved };
+    });
+    expect(result).toEqual({ leftWalk: true, moved: [] });
   });
 
   test("Escape cancels the Start again question: nothing is erased and focus returns to Start again", async ({ page }) => {

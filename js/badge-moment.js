@@ -252,13 +252,6 @@ function badgeMomentCheck() {
 
 // --- The card ---
 
-function badgeMomentEl(tag, className, attrs = {}) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-  return el;
-}
-
 function badgeMomentReducedMotion() {
   try { return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch { return false; }
 }
@@ -310,7 +303,7 @@ function badgeMomentBurst(overlay) {
   const anchor = { x: viewport.width / 2, y: viewport.height / 2 };
   const plan = badgeMomentConfettiPlan(viewport).slice(0, Math.max(0, POINTS_HUD_MAX_PIECES - hud.pieces));
   if (!plan.length) return () => {};
-  const layer = badgeMomentEl("div", "badge-moment-confetti", { "aria-hidden": "true" });
+  const layer = uiEl("div", "badge-moment-confetti", { "aria-hidden": "true" });
   layer.style.left = `${anchor.x}px`;
   layer.style.top = `${anchor.y}px`;
   const live = new Set();
@@ -321,9 +314,7 @@ function badgeMomentBurst(overlay) {
     if (!live.size) layer.remove();
   };
   for (const piece of plan) {
-    const node = badgeMomentEl("i", "nav-points-piece", { "data-shape": piece.shape, "data-tone": piece.tone });
-    node.style.width = `${piece.width}px`;
-    node.style.height = `${piece.height}px`;
+    const node = confettiPieceEl(piece);
     layer.appendChild(node);
     live.add(node);
     hud.pieces += 1;
@@ -351,27 +342,22 @@ function badgeMomentOpenNext(opener) {
   const content = badgeMomentContent(moment, moment.points);
   if (!content || badgeMomentRecorded(moment)) { badgeMomentOpenNext(opener); return; }
   badgeMomentMark(moment);
-  const overlay = badgeMomentEl("div", "onboarding-overlay badge-moment-overlay", {
-    id: BADGE_MOMENT_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeMomentTitle", "aria-describedby": "badgeMomentBody",
-  });
+  const { overlay, card, close } = uiModalCard({ id: BADGE_MOMENT_ID, overlayClass: "badge-moment-overlay", cardClass: "badge-moment-card", labelledBy: "badgeMomentTitle", describedBy: "badgeMomentBody" });
   overlay.dataset.moment = content.kind;
-  const card = badgeMomentEl("div", "onboarding-card badge-moment-card");
-  const close = badgeMomentEl("button", "onboarding-close", { type: "button", "aria-label": "Close" });
-  close.textContent = "×";
-  const eyebrow = badgeMomentEl("p", "badge-moment-eyebrow");
+  const eyebrow = uiEl("p", "badge-moment-eyebrow");
   eyebrow.textContent = content.eyebrow;
-  const visual = badgeMomentEl("div", "badge-moment-visual");
+  const visual = uiEl("div", "badge-moment-visual");
   visual.innerHTML = content.visualHtml;
-  const title = badgeMomentEl("h2", "badge-moment-title", { id: "badgeMomentTitle" });
+  const title = uiEl("h2", "badge-moment-title", { id: "badgeMomentTitle" });
   title.textContent = content.title;
-  const body = badgeMomentEl("p", "badge-moment-body", { id: "badgeMomentBody" });
+  const body = uiEl("p", "badge-moment-body", { id: "badgeMomentBody" });
   body.textContent = content.body;
-  const actions = badgeMomentEl("div", "badge-moment-actions");
-  const keep = badgeMomentEl("button", "button", { id: "badgeMomentKeep", type: "button" });
+  const actions = uiEl("div", "badge-moment-actions");
+  const keep = uiEl("button", "button", { id: "badgeMomentKeep", type: "button" });
   keep.textContent = "Keep exploring";
   actions.append(keep);
   // The words scroll inside the card; the close button and the actions stay put, so neither is ever clipped.
-  const scroll = badgeMomentEl("div", "badge-moment-scroll");
+  const scroll = uiEl("div", "badge-moment-scroll");
   scroll.append(eyebrow, visual, title, body);
   card.append(close, scroll, actions);
   overlay.append(card);
@@ -393,14 +379,12 @@ function badgeMomentOpenNext(opener) {
     }
   } catch { resizeObserver = null; }
 
-  const onFocusIn = (event) => { if (!overlay.contains(event.target)) keep.focus(); };
+  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => keep });
   const teardown = () => {
-    overlay.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("focusin", onFocusIn);
     window.removeEventListener("resize", fitScroll);
     if (resizeObserver) resizeObserver.disconnect();
     stopBurst();
-    overlay.remove();
+    modal.close();
     state.open = null;
   };
   const dismiss = () => {
@@ -411,22 +395,10 @@ function badgeMomentOpenNext(opener) {
     // A moment that arrived while this one was up (or could not show) is found at the next look.
     badgeMomentSchedule();
   };
-  const onKeydown = (event) => {
-    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
-    if (event.key !== "Tab") return;
-    const focusable = [...overlay.querySelectorAll("button")];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  };
-  overlay.addEventListener("keydown", onKeydown);
   close.addEventListener("click", dismiss);
   keep.addEventListener("click", dismiss);
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
   state.open = overlay;
-  document.body.append(overlay);
-  document.addEventListener("focusin", onFocusIn);
+  modal.open();
   window.addEventListener("resize", fitScroll);
   fitScroll();
   keep.focus();
