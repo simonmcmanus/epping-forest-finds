@@ -48,12 +48,12 @@ const redeemAs = (sub, code) => redeem.handler({ httpMethod: "POST", headers: su
 const communityFor = async (sub) => JSON.parse((await features.handler({ httpMethod: "GET", headers: sub ? { cookie: cookieFor(sub) } : {} })).body).community;
 const create = async (note = "Sam") => JSON.parse((await adminPost({ action: "create", note })).body);
 
-test("an admin creates a five-character beta code that is easy to read aloud", async () => {
+test("an admin creates a ten-character beta code that is easy to read aloud", async () => {
   await withStore(memoryStore(), async () => {
     const response = await adminPost({ action: "create", note: "Sam" });
     assert.equal(response.statusCode, 200);
     const made = JSON.parse(response.body);
-    assert.match(made.code, /^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/);
+    assert.match(made.code, /^[abcdefghjkmnpqrstuvwxyz2-9]{10}$/);
     assert.equal(made.status, "open");
     assert.equal(made.note, "Sam");
   });
@@ -619,4 +619,106 @@ test("a refused redeem never sets the alpha cookie", async () => {
       assert.equal(alphaCookieOf(res), undefined, "storage failure (503)");
     });
   }));
+});
+
+// --- Codes already issued were five characters; new ones are ten ---
+test("a five-character code issued earlier still redeems, lists, names its tester and can be revoked", async () => {
+  const issued = () => memoryStore({ "beta-code/abcde": { note: "Early tester", createdAt: 1 } });
+  // The local development store flattens "/" in listed keys.
+  const flatten = (inner) => ({ ...inner, async list(prefix) { return (await inner.list(prefix)).map((k) => k.replace("/", "_")); } });
+  for (const store of [issued(), flatten(issued())]) {
+    await withStore(store, async () => {
+      const made = await create("New tester");
+      assert.deepEqual((await adminList()).map((r) => r.code).sort(), ["abcde", made.code].sort());
+      assert.equal((await redeemAs("auth0|early", "ABCDE")).statusCode, 200);
+      assert.equal((await redeemAs("auth0|new", made.code)).statusCode, 200);
+      assert.equal(await communityFor("auth0|early"), true);
+      const notes = await beta.loadBetaNotes(store);
+      assert.equal(notes.get(accountKeyOf("auth0|early")), "Early tester");
+      assert.equal(notes.get(accountKeyOf("auth0|new")), "New tester");
+      assert.equal((await adminPost({ action: "revoke", code: "abcde" })).statusCode, 200);
+      assert.equal(await communityFor("auth0|early"), false);
+    });
+  }
+});
+
+// --- Unrecognised links are limited per account and per address ---
+const tryFrom = (sub, code, ip) => redeem.handler({ httpMethod: "POST",
+  headers: { cookie: cookieFor(sub), ...(ip ? { "x-nf-client-connection-ip": ip } : {}) }, body: JSON.stringify({ code }) });
+const unknown = (i) => `zzzzzzzz${"abcdefghjk"[Math.floor(i / 10)]}${"abcdefghjk"[i % 10]}`;
+const HOUR_START = Date.UTC(2026, 11, 25, 10, 0, 0);
+
+test("an account is paused after ten unrecognised links in an hour, and let back in the next hour", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: HOUR_START });
+  await withStore(memoryStore(), async () => {
+    const { code } = await create();
+    for (let i = 0; i < 10; i += 1) assert.equal((await tryFrom("auth0|a", unknown(i), `10.0.0.${i}`)).statusCode, 404);
+    const paused = await tryFrom("auth0|a", code, "10.0.1.1");
+    assert.equal(paused.statusCode, 429);
+    assert.equal(JSON.parse(paused.body).error, "Too many tries. Try again in an hour.");
+    assert.equal(paused.headers["Retry-After"], "3600");
+    assert.equal(await communityFor("auth0|a"), false);
+    t.mock.timers.setTime(HOUR_START + 60 * 60 * 1000);
+    assert.equal((await tryFrom("auth0|a", code, "10.0.1.1")).statusCode, 200);
+  });
+});
+
+test("an address is paused after thirty unrecognised links, without affecting testers elsewhere", async () => {
+  await withStore(memoryStore(), async () => {
+    const first = await create("first");
+    const second = await create("second");
+    for (let i = 0; i < 30; i += 1) assert.equal((await tryFrom(`auth0|x${i}`, unknown(i), "203.0.113.9")).statusCode, 404);
+    assert.equal((await tryFrom("auth0|new", first.code, "203.0.113.9")).statusCode, 429);
+    assert.equal((await tryFrom("auth0|new", first.code, "198.51.100.4")).statusCode, 200);
+    for (let i = 0; i < 12; i += 1) await tryFrom("auth0|x0", unknown(i), "203.0.113.9");
+    assert.equal((await tryFrom("auth0|other", second.code, "198.51.100.5")).statusCode, 200);
+  });
+});
+
+test("opening real links, however often, never pauses anyone", async () => {
+  await withStore(memoryStore(), async () => {
+    const mine = await create("mine");
+    const theirs = await create("theirs");
+    const gone = await create("gone");
+    await adminPost({ action: "revoke", code: gone.code });
+    await tryFrom("auth0|b", theirs.code, "203.0.113.9");
+    assert.equal((await tryFrom("auth0|a", mine.code, "203.0.113.9")).statusCode, 200);
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal((await tryFrom("auth0|a", mine.code, "203.0.113.9")).statusCode, 409);
+      assert.equal((await tryFrom("auth0|a", gone.code, "203.0.113.9")).statusCode, 410);
+      assert.equal((await tryFrom("auth0|a", "nope", "203.0.113.9")).statusCode, 400);
+    }
+    assert.equal((await tryFrom("auth0|a", unknown(0), "203.0.113.9")).statusCode, 404);
+  });
+});
+
+test("unrecognised links sent all at once are held to the same limit", async () => {
+  await withStore(staleStore(), async () => {
+    const results = await Promise.all(Array.from({ length: 25 }, (_, i) => tryFrom("auth0|a", unknown(i), "203.0.113.9")));
+    assert.equal(results.filter((r) => r.statusCode === 404).length, 10);
+    assert.equal(results.filter((r) => r.statusCode === 429).length, 15);
+  });
+});
+
+test("when the limit cannot be recorded, redeeming is a 503 and nothing is claimed", async () => {
+  const inner = memoryStore();
+  await withStore(inner, async () => {
+    const { code } = await create();
+    redeem.setStore({ ...inner, async putIfNew(key, value) { if (key.startsWith("ips/")) throw new Error("down"); return inner.putIfNew(key, value); } });
+    assert.equal((await tryFrom("auth0|a", code, "203.0.113.9")).statusCode, 503);
+    assert.deepEqual(await inner.list("beta-claim/"), []);
+    assert.deepEqual(await inner.list("accounts/"), [], "the failed request is not counted");
+  });
+});
+
+test("the limit's records name neither the account nor the address, and are cleared by the daily tidy-up", async () => {
+  const inner = memoryStore();
+  await withStore(inner, async () => {
+    await tryFrom("auth0|a", unknown(0), "203.0.113.9");
+    const keys = [...(await inner.list("accounts/")), ...(await inner.list("ips/"))];
+    assert.equal(keys.length, 2);
+    for (const key of keys) assert.ok(!key.includes("203.0.113.9") && !key.includes(accountKeyOf("auth0|a")) && !key.includes("auth0"), key);
+    const { pruneDailyCaps } = require("../netlify/functions/lib/report-rate-limit");
+    assert.equal(await pruneDailyCaps(inner, Date.now() + 3 * 24 * 60 * 60 * 1000), 2);
+  });
 });

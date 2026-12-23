@@ -5,15 +5,19 @@
 //                                                  which marks it spent: nothing is ever granted from it again)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
 //   beta-user/<account key> = { code, at }   (its existence is the access)
+//   accounts/beta-try-<hash>-<hour>-<n>-<day>, ips/beta-try-… = { at }   (one hourly try; see takeTry)
 // Codes revoked before beta-revoked existed carry revokedAt on the code record; that still counts as revoked.
 // Beta membership is what shows Community (features.js).
 // The deployed store is eventually consistent: a new key is readable at once, an update to an existing key can take
 // up to 60 seconds. So a claim is its own new key, never something read back from the updated code record.
 const crypto = require("crypto");
 const { putIfNew } = require("./community-store");
+const { dailyKeyHash } = require("./report-rate-limit");
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no i, l, o, 0, 1: easy to read aloud
-const CODE_RE = /^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/;
+// New codes are ten characters; five-character codes already handed out stay valid.
+const CODE_LENGTH = 10;
+const CODE_RE = /^(?:[abcdefghjkmnpqrstuvwxyz2-9]{5}){1,2}$/;
 const CODE_PREFIX = "beta-code/";
 const USER_PREFIX = "beta-user/";
 const REVOKED_PREFIX = "beta-revoked/";
@@ -28,8 +32,37 @@ function normalizeCode(value) {
 
 function generateCode() {
   let code = "";
-  for (let i = 0; i < 5; i += 1) code += ALPHABET[crypto.randomInt(ALPHABET.length)];
+  for (let i = 0; i < CODE_LENGTH; i += 1) code += ALPHABET[crypto.randomInt(ALPHABET.length)];
   return code;
+}
+
+// How many unrecognised codes each account and each address may send in one clock hour. There is no site-wide cap.
+const TRY_LIMITS = { account: 10, ip: 30 };
+
+// Reserves a try for this account and address before the code is looked up. Each try is its own create-only key: the
+// create is atomic and a new key is readable at once, so the cap holds for requests sent together. Resolves a function
+// that gives the try back (for anything but an unrecognised code), or null when either has none left this hour.
+// Throws when the store cannot be written. The keys end in the day, so the daily counter tidy-up removes them.
+async function takeTry(store, { account, ip }, now = Date.now()) {
+  const stamp = new Date(now).toISOString();
+  const taken = [];
+  const giveBack = () => Promise.all(taken.map((key) => store.delete(key).catch(() => {})));
+  const claimSlot = async (prefix, value, limit) => {
+    const hash = dailyKeyHash(value);
+    for (let n = 0; n < limit; n += 1) {
+      const key = `${prefix}/beta-try-${hash}-${stamp.slice(11, 13)}-${n}-${stamp.slice(0, 10)}`;
+      if (await putIfNew(store, key, { at: now })) { taken.push(key); return true; }
+    }
+    return false;
+  };
+  try {
+    if ((await claimSlot("accounts", account, TRY_LIMITS.account)) && (!ip || (await claimSlot("ips", ip, TRY_LIMITS.ip)))) return giveBack;
+  } catch (error) {
+    await giveBack();
+    throw error;
+  }
+  await giveBack();
+  return null;
 }
 
 // When was this code revoked (ms), or 0 if it was not. Reads the revoke record, then the old in-record field.
@@ -76,7 +109,7 @@ async function listCodes(store) {
   const out = [];
   for (const key of await store.list(CODE_PREFIX)) {
     // The local store flattens "/" in keys, so read the code from the end of the key.
-    const code = normalizeCode(String(key).slice(-5));
+    const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
     const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
     if (!record) continue;
     const revokedAt = await revokedAtOf(store, code, record);
@@ -179,7 +212,7 @@ async function loadBetaNotes(store) {
   const { canonicalAccount } = require("./community-account");
   const claims = [];
   for (const key of await store.list(CODE_PREFIX)) {
-    const code = normalizeCode(String(key).slice(-5));
+    const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
     const record = code && (await store.get(`${CODE_PREFIX}${code}`));
     if (!record || !String(record.note || "").trim()) continue;
     const claim = await store.get(`${CLAIM_PREFIX}${code}`);
@@ -194,4 +227,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };
+module.exports = { takeTry, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };
