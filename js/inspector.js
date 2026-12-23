@@ -1637,7 +1637,12 @@ function holdNearbyListFocus() {
   if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
   const focusVisible = focused.matches(":focus-visible");
   return () => {
-    if (focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true, focusVisible });
+    if (!focused.isConnected || document.activeElement !== document.body) return;
+    // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
+    const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+    const at = scroller ? scroller.scrollTop : 0;
+    focused.focus({ preventScroll: true, focusVisible });
+    if (scroller) scroller.scrollTop = at;
   };
 }
 
