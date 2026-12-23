@@ -48,22 +48,15 @@ function signinRetryHref() {
   return `/api/auth/login?return=${encodeURIComponent(path)}`;
 }
 
-function betaNoticeEl(tag, className, attrs = {}) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-  return el;
-}
-
 function showSigninFailedNotice() {
   if (document.getElementById("signinFailedNotice")) return;
-  const notice = betaNoticeEl("div", "beta-notice-toast", { id: "signinFailedNotice", role: "alert" });
-  const text = betaNoticeEl("p", "beta-notice-toast-text");
+  const notice = uiEl("div", "beta-notice-toast", { id: "signinFailedNotice", role: "alert" });
+  const text = uiEl("p", "beta-notice-toast-text");
   text.textContent = SIGNIN_FAILED_COPY;
-  const actions = betaNoticeEl("div", "beta-notice-toast-actions");
-  const retry = betaNoticeEl("a", "button", { id: "signinFailedRetry", href: signinRetryHref() });
+  const actions = uiEl("div", "beta-notice-toast-actions");
+  const retry = uiEl("a", "button", { id: "signinFailedRetry", href: signinRetryHref() });
   retry.textContent = "Try again";
-  const dismiss = betaNoticeEl("button", "onboarding-skip-btn", { id: "signinFailedDismiss", type: "button" });
+  const dismiss = uiEl("button", "onboarding-skip-btn", { id: "signinFailedDismiss", type: "button" });
   dismiss.textContent = "Dismiss";
   dismiss.addEventListener("click", () => notice.remove());
   notice.addEventListener("keydown", (event) => { if (event.key === "Escape") notice.remove(); });
@@ -75,25 +68,20 @@ function showSigninFailedNotice() {
 function showBetaWelcome({ community }) {
   if (document.getElementById("betaWelcomeOverlay")) return;
   const opener = document.activeElement;
-  const overlay = betaNoticeEl("div", "onboarding-overlay beta-welcome-overlay", {
-    id: "betaWelcomeOverlay", role: "dialog", "aria-modal": "true", "aria-labelledby": "betaWelcomeTitle", "aria-describedby": "betaWelcomeBody",
-  });
-  const card = betaNoticeEl("div", "onboarding-card beta-welcome-card");
-  const close = betaNoticeEl("button", "onboarding-close", { type: "button", "aria-label": "Close" });
-  close.textContent = "×";
-  const title = betaNoticeEl("h2", "beta-welcome-title", { id: "betaWelcomeTitle" });
+  const { overlay, card, close } = uiModalCard({ id: "betaWelcomeOverlay", overlayClass: "beta-welcome-overlay", cardClass: "beta-welcome-card", labelledBy: "betaWelcomeTitle", describedBy: "betaWelcomeBody" });
+  const title = uiEl("h2", "beta-welcome-title", { id: "betaWelcomeTitle" });
   title.textContent = "You’re in the beta";
-  const body = betaNoticeEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
+  const body = uiEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
   body.textContent = community
     ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn coins as you explore."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
-  const actions = betaNoticeEl("div", "beta-welcome-actions");
-  const gotIt = betaNoticeEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });
+  const actions = uiEl("div", "beta-welcome-actions");
+  const gotIt = uiEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });
   gotIt.textContent = "Got it";
   let primary = gotIt;
   let openCommunityButton = null;
   if (community) {
-    openCommunityButton = betaNoticeEl("button", "button", { id: "betaWelcomeOpenCommunity", type: "button" });
+    openCommunityButton = uiEl("button", "button", { id: "betaWelcomeOpenCommunity", type: "button" });
     openCommunityButton.textContent = "Open Community";
     primary = openCommunityButton;
     actions.append(openCommunityButton, gotIt);
@@ -103,14 +91,10 @@ function showBetaWelcome({ community }) {
   card.append(close, title, body, actions);
   overlay.append(card);
 
-  // Keeps keyboard focus inside while open, even if something outside took it.
-  const onFocusIn = (event) => {
-    if (!overlay.contains(event.target)) primary.focus();
-  };
+  // Escape, the backdrop, the Tab loop, and focus brought back if something outside took it (js/ui.js).
+  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => primary });
   const teardown = () => {
-    overlay.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("focusin", onFocusIn);
-    overlay.remove();
+    modal.close();
     // The sign-in card and the 3D offer were held back while the welcome was up; the slot is free now (sign-in first).
     nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
   };
@@ -121,27 +105,15 @@ function showBetaWelcome({ community }) {
     const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
     if (target && typeof target.focus === "function") target.focus();
   };
-  const onKeydown = (event) => {
-    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
-    if (event.key !== "Tab") return;
-    const focusable = [...overlay.querySelectorAll("button")];
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-  };
-  overlay.addEventListener("keydown", onKeydown);
   close.addEventListener("click", dismiss);
   gotIt.addEventListener("click", dismiss);
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
   if (openCommunityButton) {
     openCommunityButton.addEventListener("click", () => {
       teardown();
       if (typeof openCommunityOrFeedback === "function") openCommunityOrFeedback();
     });
   }
-  document.body.append(overlay);
-  document.addEventListener("focusin", onFocusIn);
+  modal.open();
   primary.focus();
 }
 
