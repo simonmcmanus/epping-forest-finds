@@ -1,5 +1,5 @@
-// Map setup: the dialog opened by the Settings "Map setup" row and by /nearby/filter, one list of every
-// category with Done, over Nearby or Settings. This file also holds the first-visit flag; the first-run ask
+// Map setup: the dialog opened by the Settings "Map setup" row and by /nearby/filter, a switch for each category
+// group (its types behind an expander) with Done, over Nearby or Settings. This file also holds the first-visit flag; the first-run ask
 // itself is the floating card in js/permission-asks.js, which opens no category setup.
 
 const ONBOARDING_KEY = "forest-finds-onboarding-v1";
@@ -27,19 +27,84 @@ function mapSetupIconMarkup() {
   return `<span class="onboarding-step-icon onboarding-map-setup-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg></span>`;
 }
 
-// Every category at once, under its group's heading, as the rail's own chips.
+// One compact row per group, its types closed underneath. A group with a single type has nothing to open.
 function mapSetupCategoryListMarkup(selected) {
   const groups = ONBOARDING_FILTER_GROUPS.map((group) => {
-    const chips = group.subfilters.map((sf) => {
+    const label = escapeHtml(group.label);
+    const single = group.subfilters.length < 2;
+    const chipsId = `categoryChips-${group.key}`;
+    const summary = `<span class="category-list-icon">${appIconHtml(group.icon)}</span><span class="category-list-text"><span class="category-list-name">${label}</span><span class="category-list-count">${mapSetupGroupCount(group, selected)}</span></span>`;
+    const head = single
+      ? `<div class="category-list-summary">${summary}</div>`
+      : `<button class="category-list-summary category-list-toggle" type="button" aria-expanded="false" aria-controls="${chipsId}">${summary}${RAIL_CHEVRON}</button>`;
+    const chips = single ? "" : group.subfilters.map((sf) => {
       const on = selected.has(sf.key);
       return `<button class="rail-chip${on ? " is-on" : ""}" type="button" data-key="${sf.key}" aria-pressed="${on}">${appIconHtml(sf.icon)}<span>${escapeHtml(sf.label)}</span>${RAIL_CHIP_CHECK}</button>`;
     }).join("");
-    return `<div class="category-list-group" role="group" aria-labelledby="categoryList-${group.key}">
-      <h3 class="detail-section-heading" id="categoryList-${group.key}">${escapeHtml(group.label)}</h3>
-      <div class="category-list-chips">${chips}</div>
+    const checked = group.subfilters.some((sf) => selected.has(sf.key)) ? " checked" : "";
+    return `<div class="category-list-group" role="group" aria-label="${label}" data-group="${group.key}">
+      <div class="category-list-row">${head}<label class="settings-switch"><input type="checkbox" aria-label="Show ${label}"${checked}></label></div>
+      ${single ? "" : `<div class="category-list-chips" id="${chipsId}" hidden>${chips}</div>`}
     </div>`;
   }).join("");
   return `<div class="category-list">${groups}</div>`;
+}
+
+function mapSetupGroupCount(group, selected) {
+  const on = group.subfilters.filter((sf) => selected.has(sf.key)).length;
+  return on ? `${on} of ${group.subfilters.length}` : "Off";
+}
+
+// Wires the rows onto the dialog's staged set. A group's switch is on while any of its types is chosen; turning it on
+// again brings back its last choice from this opening, else its default types, else (no defaults) all of them.
+function bindMapSetupCategoryList(root, selected) {
+  const lastChoice = new Map();
+  root.querySelectorAll(".category-list-group").forEach((groupEl) => {
+    const group = ONBOARDING_FILTER_GROUPS.find((g) => g.key === groupEl.dataset.group);
+    const keys = group.subfilters.map((sf) => sf.key);
+    const count = groupEl.querySelector(".category-list-count");
+    const input = groupEl.querySelector("input");
+    const toggle = groupEl.querySelector(".category-list-toggle");
+    const chips = groupEl.querySelectorAll(".rail-chip");
+
+    function sync() {
+      const chosen = keys.filter((key) => selected.has(key));
+      if (chosen.length) lastChoice.set(group.key, chosen);
+      input.checked = chosen.length > 0;
+      count.textContent = mapSetupGroupCount(group, selected);
+      chips.forEach((chip) => {
+        const on = selected.has(chip.dataset.key);
+        chip.classList.toggle("is-on", on);
+        chip.setAttribute("aria-pressed", String(on));
+      });
+    }
+
+    sync();
+    input.addEventListener("change", () => {
+      if (input.checked) {
+        const usual = keys.filter((key) => DEFAULT_OVERVIEW_FILTER_KEYS.includes(key));
+        (lastChoice.get(group.key) || (usual.length ? usual : keys)).forEach((key) => selected.add(key));
+      } else {
+        keys.forEach((key) => selected.delete(key));
+      }
+      sync();
+    });
+    chips.forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const key = chip.dataset.key;
+        if (selected.has(key)) selected.delete(key);
+        else selected.add(key);
+        sync();
+      });
+    });
+    toggle?.addEventListener("click", () => {
+      const open = toggle.getAttribute("aria-expanded") !== "true";
+      toggle.setAttribute("aria-expanded", String(open));
+      groupEl.querySelector(".category-list-chips").hidden = !open;
+      // A group low in the list opens below the fold: bring as much of it into view as fits.
+      if (open) groupEl.scrollIntoView({ block: "nearest" });
+    });
+  });
 }
 
 function onboardingReducedMotion() {
@@ -111,16 +176,7 @@ function showOnboarding() {
       contentEl.scrollTop = 0;
       actionsEl.innerHTML = `<button class="button ob-primary" type="button">Done</button>`;
 
-      contentEl.querySelectorAll(".rail-chip").forEach((chip) => {
-        chip.addEventListener("click", () => {
-          const key = chip.dataset.key;
-          const on = !selected.has(key);
-          if (on) selected.add(key);
-          else selected.delete(key);
-          chip.classList.toggle("is-on", on);
-          chip.setAttribute("aria-pressed", String(on));
-        });
-      });
+      bindMapSetupCategoryList(contentEl, selected);
       actionsEl.querySelector(".ob-primary")?.addEventListener("click", () => finish());
       // Open on the heading, so screen readers announce the question and Tab moves on into the list.
       const heading = contentEl.querySelector("h2");

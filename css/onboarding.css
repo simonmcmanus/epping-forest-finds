@@ -242,7 +242,7 @@
   animation: ob-content-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Map setup: one list of every category. The card is as tall as the screen allows, the heading and Done stay
+/* Map setup: one row per category group. The card is as tall as the screen allows, the heading and Done stay
    put, and only the list between them scrolls. */
 .onboarding-overlay.filter-setup .onboarding-card {
   cursor: default;
@@ -272,6 +272,7 @@
 }
 
 .category-list {
+  container: category-list / inline-size;
   flex: 0 1 auto;
   min-height: 0;
   /* Room for a chip's focus ring inside the scroller. */
@@ -281,8 +282,93 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.category-list-group:first-child .detail-section-heading {
-  margin-top: 0;
+.category-list-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.category-list-group:last-child {
+  border-bottom: 0;
+}
+
+.category-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Icon, name, count and chevron: one button where the group has types to open. */
+.category-list-summary {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+/* A group with no chevron keeps its count in line with the others. */
+div.category-list-summary {
+  padding-right: calc(var(--space-5) + var(--space-3));
+}
+
+.category-list-toggle {
+  cursor: pointer;
+}
+
+.category-list-toggle:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+  border-radius: var(--space-2);
+}
+
+.category-list-icon .app-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+/* With large text the count drops below the name. */
+.category-list-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.category-list-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.category-list-count {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.category-list .rail-chevron {
+  transform: none;
+  color: var(--muted);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+
+.category-list [aria-expanded="true"] .rail-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-list .rail-chevron {
+    transition: none;
+  }
 }
 
 /* The rail chips, wrapping. The row gap holds each chip's taller tap area (.rail-chip::before) without overlap. */
@@ -290,6 +376,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-2);
+  padding: var(--space-2) 0 var(--space-4);
+}
+
+.category-list-chips[hidden] {
+  display: none;
 }
 
 /* A name too long for one line (large text on a narrow phone) wraps inside its chip. */
@@ -312,6 +403,13 @@
   outline-offset: 2px;
 }
 
+/* Large text on a narrow card: the group icon gives its width to the name. */
+@container category-list (max-width: 15rem) {
+  .category-list-icon {
+    display: none;
+  }
+}
+
 /* A short screen, or large text (rem here follows the text size): pinning the heading would leave the list less
    than a row or two, so heading and list scroll together and only Done (and the close button) stay put. */
 .onboarding-overlay.filter-setup {
@@ -324,7 +422,7 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    /* A chip focused by keyboard stops below the close button, not under it. */
+    /* A control focused by keyboard stops below the close button, not under it. */
     scroll-padding-top: var(--tap-target);
   }
 

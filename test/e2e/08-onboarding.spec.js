@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { installPhoneMotion, mockCowApi, gotoAndWaitForMap, openMapSetup } = require("./helpers");
+const { installPhoneMotion, mockCowApi, gotoAndWaitForMap, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
 
 // The 3D offer is a phone's: touch screen and a motion sensor once access is granted.
 test.beforeEach(async ({ page }) => {
@@ -147,6 +147,7 @@ test.describe("Onboarding", () => {
       await page.locator("#consentBannerDecline").click();
       await openMapSetup(page);
       const dialog = page.getByRole("dialog", { name: "Map setup" });
+      await expandAllCategoryGroups(page);
       await expect(dialog.locator('.rail-chip[data-key="trees"]')).toBeVisible();
       await expect(dialog.locator('.rail-chip[data-key="walks"]')).toHaveCount(0);
       await expect(dialog.getByText(/^Walks\b/)).toHaveCount(0);
@@ -265,6 +266,7 @@ test.describe("Onboarding on a touch laptop-sized screen", () => {
     await openMapSetup(page);
     const dialog = page.getByRole("dialog", { name: "Map setup" });
     await expect(dialog).toBeVisible();
+    await expandCategoryGroup(page, "Stories");
     await dialog.locator('.rail-chip[data-key="legends"]').click();
     await expect(dialog.locator('.rail-chip[data-key="legends"]')).toBeVisible();
     // Nothing outside the dialog's own scroller (the page, body, app shell, map stage, sheet) has moved.

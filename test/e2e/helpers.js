@@ -433,6 +433,18 @@ async function openMapSetup(page) {
   });
 }
 
+/** Opens a Map setup group's types (every group is closed when the dialog opens). */
+async function expandCategoryGroup(page, label) {
+  const toggle = page.locator("#onboardingOverlay").getByRole("button", { name: new RegExp(`^${label}\\b`) });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+}
+
+async function expandAllCategoryGroups(page) {
+  const closed = page.locator('#onboardingOverlay .category-list-toggle[aria-expanded="false"]');
+  // Each click takes its toggle out of the match, so the first one left is always the next.
+  while (await closed.count()) await closed.first().click();
+}
+
 /** Resolves once the map camera has held still for 20 frames with no selection hold or viewport animation. */
 async function waitForCameraStill(page) {
   await page.waitForFunction(() => {
@@ -600,6 +612,8 @@ module.exports = {
   expectDimmedPinHeads,
   DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,
+  expandCategoryGroup,
+  expandAllCategoryGroups,
   openNearby,
   waitForCameraStill,
   renderedColor,

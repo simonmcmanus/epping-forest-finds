@@ -496,15 +496,25 @@
 
   function categoryList() {
     const chip = (label, ico, on) => `<button class="rail-chip${on ? " is-on" : ""}" type="button" aria-pressed="${on}">${icon(ico)}<span>${esc(label)}</span>${typeof RAIL_CHIP_CHECK === "string" ? RAIL_CHIP_CHECK : ""}</button>`;
-    const group = (label, chips) => `<div class="category-list-group" role="group" aria-label="${esc(label)}"><h3 class="detail-section-heading">${esc(label)}</h3><div class="category-list-chips">${chips}</div></div>`;
-    const list = group("Nature", chip("Trees", "tree", true) + chip("Cows", "cow", true) + chip("Ponds & streams", "ponds", false)) +
-      group("Food", chip("Pubs & bars", "beer", true) + chip("Restaurants", "restaurant", false) + chip("Cafés", "cafe", false) + chip("Shops", "shop", false));
+    const chevron = '<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    // A group with chips gets the expander; one without (a single type) is a static summary.
+    const group = (label, ico, count, on, chips = "", open = false) => {
+      const summary = `<span class="category-list-icon">${icon(ico)}</span><span class="category-list-text"><span class="category-list-name">${esc(label)}</span><span class="category-list-count">${count}</span></span>`;
+      const head = chips
+        ? `<button class="category-list-summary category-list-toggle" type="button" aria-expanded="${open}">${summary}${chevron}</button>`
+        : `<div class="category-list-summary">${summary}</div>`;
+      return `<div class="category-list-group" role="group" aria-label="${esc(label)}"><div class="category-list-row">${head}<label class="settings-switch"><input type="checkbox" aria-label="Show ${esc(label)}"${on ? " checked" : ""}></label></div>${chips ? `<div class="category-list-chips"${open ? "" : " hidden"}>${chips}</div>` : ""}</div>`;
+    };
+    const list = group("Nature", "nature", "2 of 3", true, chip("Trees", "tree", true) + chip("Cows", "cow", true) + chip("Ponds & streams", "ponds", false)) +
+      group("Food", "food", "1 of 4", true, chip("Pubs & bars", "beer", true) + chip("Restaurants", "restaurant", false) + chip("Cafés", "cafe", false) + chip("Shops", "shop", false), true) +
+      group("Stories", "stories", "Off", false, chip("Legends", "ghost", false)) +
+      group("Events", "event", "1 of 1", true);
     demo("filters", {
-      title: "Category list (every category, grouped)",
+      title: "Category list (a switch per group, types behind an expander)",
       html: frame(`<div class="category-list">${list}</div>`),
-      classes: [".category-list", ".category-list-group", ".category-list-chips", ".detail-section-heading", ".rail-chip"],
+      classes: [".category-list", ".category-list-group", ".category-list-row", ".category-list-summary", ".category-list-toggle", ".category-list-icon", ".category-list-text", ".category-list-name", ".category-list-count", ".category-list-chips", ".settings-switch", ".rail-chevron", ".rail-chip"],
       source: "js/onboarding.js mapSetupCategoryListMarkup(); css/onboarding.css",
-      note: "The Map setup dialog: the rail's chips wrapping under section headings, inside the onboarding card with one Done button. Only the list scrolls; on a short screen or with large text the heading scrolls with it.",
+      note: "The Map setup dialog: one row per group with the Settings switch, inside the onboarding card with one Done button. The name, count and chevron are one button that opens the group's rail chips; a single-type group has none. Only the list scrolls; on a short screen or with large text the heading scrolls with it.",
     });
   }
 

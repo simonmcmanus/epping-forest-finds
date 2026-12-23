@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -242,25 +242,46 @@ test("snapshot: map setup category list over Nearby after Not now", async ({ pag
 test("snapshot: map setup category list scrolled to the end", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  const last = page.locator('.rail-chip[data-key="events"]');
+  await expandCategoryGroup(page, "Locations");
+  await expandCategoryGroup(page, "Stories");
+  const last = page.getByRole("checkbox", { name: "Show Events" });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-list-end.png", { fullPage: false });
 });
 
-test("snapshot: map setup category list with chips turned on and off", async ({ page }) => {
+test("snapshot: map setup category list with a group open", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  const trees = page.locator('.rail-chip[data-key="trees"]');
-  await trees.click();
-  await expect(trees).toHaveAttribute("aria-pressed", "false");
-  const bus = page.locator('.rail-chip[data-key="bus"]');
-  await bus.click();
-  await expect(bus).toHaveAttribute("aria-pressed", "true");
-  await page.evaluate(() => document.querySelector(".category-list").scrollTo(0, 0));
+  await expandCategoryGroup(page, "Food");
+  const cafes = page.locator('#onboardingOverlay .rail-chip[data-key="cafes"]');
+  await cafes.click();
+  await expect(cafes).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => document.activeElement.blur());
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup-list-chips.png", { fullPage: false });
+});
+
+test("snapshot: map setup category list with a group switched off", async ({ page }) => {
+  await setup(page);
+  await openMapSetup(page);
+  const nature = page.getByRole("checkbox", { name: "Show Nature" });
+  await nature.click();
+  await expect(nature).not.toBeChecked();
+  await page.evaluate(() => document.activeElement.blur());
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-group-off.png", { fullPage: false });
+});
+
+test("snapshot: map setup category list on a short screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 460 });
+  await setup(page);
+  await openMapSetup(page);
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-short-screen.png", { fullPage: false });
 });
 
 test("snapshot: map setup category list opened from Settings", async ({ page }) => {

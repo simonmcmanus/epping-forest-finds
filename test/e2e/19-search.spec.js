@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -508,6 +508,8 @@ test.describe("Searching the map", () => {
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
     await openMapSetup(page);
+    await expandAllCategoryGroups(page);
+    await page.getByRole("checkbox", { name: "Show Events" }).uncheck();
     const chips = page.locator("#onboardingOverlay .rail-chip");
     for (const chip of await chips.all()) {
       const key = await chip.getAttribute("data-key");
