@@ -868,25 +868,41 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
-// Runs `act` in the page and records the camera, what the figures say they are for and the time since `act` on every animation frame until the layer has been still for ten frames.
-const recordCamera = (page, act) => page.evaluate(async (actSrc) => {
+// Runs `act` in the page and records the camera and what the figures say they are for on every animation frame it asks for.
+// The frames are run by hand with their own clock, 20ms apart, so the recording does not depend on how fast the machine renders.
+const recordCamera = (page, act) => page.evaluate((actSrc) => {
   const layer = document.querySelector(".map-layer");
   const label = document.querySelector("[data-map-where]");
   const read = () => {
     const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(layer.style.transform);
     return { k: Number(m[3]), tx: Number(m[1]), ty: Number(m[2]), label: label.textContent };
   };
-  const frames = [{ ...read(), t: 0 }];
-  const started = performance.now();
-  (0, eval)(`(${actSrc})`)();
-  let still = 0;
-  while (still < 10 && frames.length < 400) {
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    const now = { ...read(), t: performance.now() - started }, last = frames[frames.length - 1];
-    still = now.k === last.k && now.tx === last.tx && now.ty === last.ty ? still + 1 : 0;
-    frames.push(now);
+  const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = window;
+  const queue = new Map();
+  let id = 0;
+  window.requestAnimationFrame = (callback) => { queue.set(++id, callback); return id; };
+  window.cancelAnimationFrame = (handle) => { queue.delete(handle); };
+  try {
+    const frames = [read()];
+    let now = performance.now();
+    (0, eval)(`(${actSrc})`)();
+    frames.push(read());
+    while (queue.size && frames.length < 400) {
+      const due = [...queue.keys()];
+      now += 20;
+      // A callback may cancel a later one of the same frame.
+      for (const handle of due) {
+        const callback = queue.get(handle);
+        queue.delete(handle);
+        if (callback) callback(now);
+      }
+      frames.push(read());
+    }
+    return frames;
+  } finally {
+    window.requestAnimationFrame = request;
+    window.cancelAnimationFrame = cancel;
   }
-  return frames;
 }, act.toString());
 
 test("leaving a town eases straight out to the forest: the scale only falls, the view never jumps, and no other town flashes up on the way", { tag: "@desktop" }, async ({ page }) => {
@@ -912,12 +928,14 @@ test("leaving a town eases straight out to the forest: the scale only falls, the
     const progress = (f) => Math.log(start.k / f.k) / Math.log(start.k / end.k);
     const from = middle(start), to = middle(end);
     expect(frames[frames.length - 1].k, `${how}: ends on the whole forest`).toBeLessThan(start.k / 2);
+    const between = frames.filter((f) => progress(f) > 0.01 && progress(f) < 0.99);
+    expect(between.length, `${how}: passes through places between the town and the forest`).toBeGreaterThanOrEqual(10);
     frames.forEach((f, i) => {
       expect(f.k, `${how}: frame ${i} is no closer in than the town view`).toBeLessThanOrEqual(start.k * 1.001);
       if (i > 0) {
         expect(f.k, `${how}: frame ${i} never zooms back in`).toBeLessThanOrEqual(frames[i - 1].k * 1.001);
-        // Never further along than the time gone by allows, so it cannot jump; a frame that comes late may be further along.
-        expect(progress(f), `${how}: ${Math.round(f.t)}ms in, frame ${i} has not jumped ahead`).toBeLessThanOrEqual(f.t / 125 + 0.02);
+        // Each 20ms frame covers only a small part of the way, so the view cannot jump.
+        expect(progress(f) - progress(frames[i - 1]), `${how}: frame ${i} has not jumped ahead`).toBeLessThan(0.25);
         // The middle of the view travels steadily from the town's to the forest's: no lurch sideways, no doubling back.
         const here = middle(f);
         const along = Math.hypot(here[0] - from[0], here[1] - from[1]) / Math.hypot(to[0] - from[0], to[1] - from[1]);
