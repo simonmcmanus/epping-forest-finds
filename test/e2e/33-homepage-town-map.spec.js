@@ -1,6 +1,6 @@
 /**
- * The homepage's "What's on the map": one map that is the control, and one fixed-size panel that always shows counts and
- * highlights for what is in view (the whole forest zoomed out, a part of it as the visitor zooms and pans, one town when
+ * The homepage's "What's on the map": one map that is the control, and one fixed-size panel that always shows counts, by category group, and
+ * its breakdown for what is in view (the whole forest zoomed out, a part of it as the visitor zooms and pans, one town when
  * a town is chosen or fills the view). There is no list of towns. On a phone the page must scroll past the map: gestures
  * switch on with "Explore the map". Without JavaScript it is the whole-forest summary and a list of town links.
  */
@@ -18,7 +18,10 @@ const pills = (page) => page.locator(".map-pill");
 const areas = (page) => page.locator("[data-town-map] svg path.town-map-area");
 const label = (page) => page.locator("[data-total-label]");
 const total = (page) => panel(page).locator(".inventory-total > strong");
-const chips = (page) => panel(page).locator(".map-chip");
+const tiles = (page) => panel(page).locator("[data-inventory-group]");
+const toggleOf = (page, group) => page.locator(`[data-inventory-group="${group}"] .inventory-toggle`);
+// Opens every group tile's breakdown (the tiles start shut).
+const openAll = (page) => panel(page).locator(".inventory-toggle").evaluateAll((buttons) => buttons.forEach((b) => { if (b.getAttribute("aria-expanded") !== "true") b.click(); }));
 const cta = (page, key) => panel(page).locator(`a[data-cta="${key}"]`);
 const sign = (page) => panel(page).locator(".inventory-total > img");
 const list = (page) => section(page).locator("ul.town-browse");
@@ -184,8 +187,16 @@ test("the view starts on the whole forest: its sign, the forest's own figures ex
   }
   // Groups and the always-shown row make up the total.
   expect(Object.values(f.groups).reduce((a, b) => a + b, 0) + f.always).toBe(f.total);
-  await expect(chips(page)).toHaveCount(6);
-  await expect(chips(page).first()).toContainText(count(inventory.groups[0].subfilters[0].count));
+  // One tile per category group (Nature, not Trees), each with its icon, its own count and its name.
+  await expect(tiles(page)).toHaveCount(inventory.groups.length);
+  await expect(panel(page).locator(".map-chip, [data-map-chips], [data-map-more]")).toHaveCount(0);
+  for (const group of inventory.groups) {
+    const tile = page.locator(`[data-inventory-group="${group.key}"]`);
+    await expect(tile.locator("h3 a")).toContainText(count(group.count));
+    await expect(tile.locator("h3 a")).toContainText(new RegExp(`^\\s*${group.label}\\s*[\\d,]+\\s*$`));
+  }
+  await expect(tiles(page).first().locator("h3 a")).toContainText("Nature");
+  await expect(panel(page).getByRole("link", { name: /^\s*Trees\s*[\d,]+\s*$/ })).toHaveCount(0);
   // The map is the control: the nine towns are pills, in the page's tab order from north to south, and nothing lists them.
   await expect(pills(page)).toHaveCount(9);
   await expect(section(page).locator(".town-row, [data-town-filter]")).toHaveCount(0);
@@ -201,34 +212,132 @@ test("the view starts on the whole forest: its sign, the forest's own figures ex
   expect(framed).toEqual([]);
 });
 
-test("the breakdown shows every group and category with icons, linking to the app's pages, and the first group starts open on a wide screen", async ({ page }) => {
-  test.skip(isPhone(), "phones keep the breakdown behind All categories (covered below)");
+test("each group tile shows its sub-category icons and starts shut; its button opens the breakdown of names, counts and links", async ({ page }) => {
   await openMap(page);
   const inventory = buildInventory();
-  await expect(page.locator("[data-inventory-group]")).toHaveCount(inventory.groups.length);
-  await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();
-  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeHidden();
-  await page.locator('[data-inventory-group="food"] summary').click();
-  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+  await expect(tiles(page)).toHaveCount(inventory.groups.length);
   for (const group of inventory.groups) {
-    await expect(page.locator(`[data-inventory-group="${group.key}"] h3 > a`)).toHaveAttribute("href", `/nearby/${group.key}/`);
-    await expect(page.locator(`[data-inventory-group="${group.key}"] h3 img`)).toHaveCount(1);
+    const tile = page.locator(`[data-inventory-group="${group.key}"]`);
+    const toggle = toggleOf(page, group.key);
+    // Under the count and name, one small icon per sub-category that has places: decoration, named by the opened list rather than read twice.
+    const subs = group.subfilters.filter((sub) => sub.count > 0);
+    await expect(tile.locator(".inventory-subicons img:visible")).toHaveCount(subs.length);
+    await expect(tile.locator(".inventory-subicons")).toHaveAttribute("aria-hidden", "true");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAccessibleName(`${group.label} categories`);
+    await expect(tile.locator("dl")).toBeHidden();
+    await expect(tile.locator("h3 > a")).toHaveAttribute("href", `/nearby/${group.key}/`);
   }
+  // The calm default: no sub-category name or count is on show until a tile is opened.
+  await expect(panel(page).getByRole("link", { name: "Trees" })).toBeHidden();
+  await expect(panel(page).getByRole("link", { name: "Pubs & bars" })).toBeHidden();
+  // Opening one tile does not close another, and the lists show the full names with their counts and links.
+  await toggleOf(page, "food").click();
+  await toggleOf(page, "nature").click();
+  await expect(toggleOf(page, "food")).toHaveAttribute("aria-expanded", "true");
+  await expect(toggleOf(page, "nature")).toHaveAttribute("aria-expanded", "true");
+  const food = page.locator('[data-inventory-group="food"]');
+  await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+  await expect(food.getByRole("link", { name: "Pubs & bars" })).toHaveAttribute("href", "/nearby/pubs/");
+  await expect(page.locator('[data-inventory-key="pubs"] dd')).toHaveText(count(inventory.groups.find((g) => g.key === "food").subfilters.find((s) => s.key === "pubs").count));
+  await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toHaveAttribute("href", "/nearby/trees/");
+  // Shutting a tile hides its list again.
+  await toggleOf(page, "food").click();
+  await expect(toggleOf(page, "food")).toHaveAttribute("aria-expanded", "false");
+  await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
   await expect(panel(page).locator(".inventory-always")).toContainText("Gates, benches & other facilities");
-  // The region scrolls inside the panel; the panel itself does not grow.
-  const region = panel(page).locator(".map-inventory");
+});
+
+test("a group tile's button opens and shuts with Enter and Space, one tab stop after the tile's link", async ({ page }) => {
+  await openMap(page);
+  const link = page.locator('[data-inventory-group="history"] h3 a');
+  const toggle = toggleOf(page, "history");
+  await link.focus();
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-inventory-group="history"]').getByRole("link", { name: "Plaques" })).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // The tile's header link and its button are separate controls: nothing interactive is nested in another.
+  expect(await page.locator("[data-inventory-group]").evaluateAll((all) => all.filter((g) => g.querySelector("a button, button a, button button, a a")).length)).toBe(0);
+});
+
+test("a town hides the icons of sub-categories it has none of", async ({ page }) => {
+  await openMap(page);
+  await pill(page, "epping").click();
+  await expectTown(page, "epping");
+  const inventory = buildInventory();
+  const none = Object.entries(JSON.parse(await page.locator("#townCounts").textContent()).epping.keys).filter(([, n]) => n === 0).length;
+  const all = inventory.groups.reduce((sum, g) => sum + g.subfilters.filter((s) => s.count > 0).length, 0);
+  expect(none).toBeGreaterThan(0);
+  const shown = await panel(page).locator(".inventory-subicons img").evaluateAll((imgs) => imgs.filter((i) => i.getClientRects().length).length);
+  expect(shown).toBeLessThan(all);
+  expect(shown).toBeGreaterThan(0);
+});
+
+test("the panel is wider than a narrow card and the map smaller, on a wide screen", async ({ page }) => {
+  test.skip(isPhone(), "the sheet sits under the map on phones");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openMap(page);
+  const stage = await page.locator("[data-map-app]").boundingBox();
   const box = await panel(page).boundingBox();
-  const inner = await region.boundingBox();
-  expect(inner.y + inner.height).toBeLessThanOrEqual(box.y + box.height);
+  const share = box.width / stage.width;
+  expect(share).toBeGreaterThanOrEqual(0.4);
+  expect(share).toBeLessThanOrEqual(0.46);
+  expect(box.width).toBeGreaterThan(23 * 16 + 24); // more than the old 23rem card
+});
+
+// The colour painted at a point of the window, read back from a screenshot.
+async function paintedAt(page, x, y) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, png.toString("base64"));
+}
+
+test("the stage colour runs edge to edge across the window, in light and dark, while the content stays in the page column", async ({ page }) => {
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: isPhone() ? 390 : 1280, height: 900 });
+    await page.goto("/");
+    await nearMap(page);
+    await page.evaluate(() => window.scrollTo(0, document.querySelector(".counts").getBoundingClientRect().top + scrollY - 80));
+    const where = await page.evaluate(() => {
+      const box = document.querySelector(".counts").getBoundingClientRect();
+      const main = document.querySelector("main").getBoundingClientRect();
+      const app = document.querySelector("[data-map-app]").getBoundingClientRect();
+      return { top: box.top, y: Math.round(box.top + 20), mainLeft: main.left, mainRight: main.right, appLeft: app.left, appRight: app.right, vw: innerWidth };
+    });
+    // 20px inside the section's top edge there is only its padding: the stage colour, at the middle and at both window edges.
+    const centre = await paintedAt(page, Math.round(where.vw / 2), where.y);
+    expect(await paintedAt(page, 0, where.y), `${scheme}: the left edge of the window has the stage colour`).toEqual(centre);
+    expect(await paintedAt(page, where.vw - 1, where.y), `${scheme}: the right edge of the window has the stage colour`).toEqual(centre);
+    // It is the section's tint, not the page's: just above the section, at the same edge, the page is another colour.
+    expect(await paintedAt(page, 0, Math.round(where.top - 10)), `${scheme}: the page around the section is another colour`).not.toEqual(centre);
+    expect(await section(page).evaluate((el) => ["Left", "Right"].map((side) => parseFloat(getComputedStyle(el)["border" + side + "Width"])))).toEqual([0, 0]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${scheme}: no sideways scroll`).toBe(true);
+    // The content keeps to the page's column: the map and panel sit inside <main>, the tint does not.
+    expect(where.appLeft).toBeGreaterThanOrEqual(where.mainLeft);
+    expect(where.appRight).toBeLessThanOrEqual(where.mainRight);
+  }
 });
 
 test("on a wide screen the last row of the breakdown, reached by keyboard, is fully visible above the bottom fade", async ({ page }) => {
   test.skip(isPhone(), "the breakdown scrolls inside the panel on a wide screen only");
   await page.setViewportSize({ width: 1280, height: 900 }); // the panel keeps a few rows in view here
   await openMap(page);
+  await openAll(page);
   const region = panel(page).locator(".map-inventory");
   const last = await region.evaluate((el) => {
-    const visible = [...el.querySelectorAll("a, summary")].filter((n) => n.getClientRects().length);
+    const visible = [...el.querySelectorAll("a, button")].filter((n) => n.getClientRects().length);
     const node = visible[visible.length - 1];
     node.setAttribute("data-last-row", "");
     return visible.length;
@@ -267,7 +376,7 @@ test("zooming in changes the counts to what is in view, never above the forest's
     last = (await figures(page)).total;
     await expectConsistent(page, `zoom ${i}`);
   }
-  await expect(chips(page)).toHaveCount(6);
+  await expect(tiles(page)).toHaveCount(6);
   await reset(page).click();
   await expectForest(page);
   await expect.poll(async () => (await figures(page)).total).toBe(forest.total);
@@ -392,8 +501,8 @@ test("at 320px with text doubled the app button wraps instead of clipping and th
   expect(fit.clippedX).toBeLessThanOrEqual(1);
   expect(fit.clippedY).toBeLessThanOrEqual(1);
   expect(fit.past).toBeLessThanOrEqual(0.5);
-  // Nothing in the map's panel spills past the screen (the highlight row scrolls sideways on purpose; the site header is not the map's).
-  const spill = await page.evaluate(() => [...document.querySelectorAll("[data-map-app] *")].filter((n) => !n.closest("svg, .map-chips") && n.getClientRects().length && n.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).map((n) => n.className || n.tagName));
+  // Nothing in the map's panel spills past the screen (the site header is not the map's).
+  const spill = await page.evaluate(() => [...document.querySelectorAll("[data-map-app] *")].filter((n) => !n.closest("svg") && n.getClientRects().length && n.getBoundingClientRect().right > document.documentElement.clientWidth + 0.5).map((n) => n.className || n.tagName));
   expect(spill).toEqual([]);
 });
 
@@ -434,7 +543,7 @@ test("choosing a town on the map shows its badge and its exact figures, and Back
       return m.length > 3 ? m[3] : 1;
     });
     expect(alpha).toBeLessThan(0.4);
-    await expect(chips(page)).toHaveCount(6);
+    await expect(tiles(page).and(page.locator(":visible"))).not.toHaveCount(0);
     await expect(back(page)).toBeVisible();
     // Back to the forest, three ways.
     await back(page).click();
@@ -471,14 +580,13 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
-// Every group, sub-category, highlight chip and the facilities row, as { name, href } (hidden rows included: they keep their link).
+// Every group tile, sub-category and the facilities row, as { name, href } (hidden rows included: they keep their link).
 async function panelLinks(page) {
   return panel(page).evaluate((el) => {
     const read = (a) => ({ href: a.getAttribute("href"), name: a.textContent.replace(/\s+/g, " ").trim() });
     return {
       groups: Object.fromEntries([...el.querySelectorAll("[data-inventory-group]")].map((g) => [g.dataset.inventoryGroup, read(g.querySelector("h3 a"))])),
       keys: Object.fromEntries([...el.querySelectorAll("[data-inventory-key]")].map((r) => [r.dataset.inventoryKey, read(r.querySelector("dt a"))])),
-      chips: [...el.querySelectorAll(".map-chip")].map((li) => ({ count: li.querySelectorAll("a").length, ...read(li.querySelector("a")) })),
       facilities: read(el.querySelector("[data-inventory-always-link]")),
     };
   });
@@ -497,18 +605,11 @@ async function expectEveryCategoryLinks(page, slug) {
   expect(Object.keys(links.groups).sort()).toEqual([...new Set(Object.values(grid.groups))].filter((g) => g !== "always").sort());
   for (const key of Object.keys(links.groups)) expect(links.groups[key].href, `${slug || "forest"} ${key} group`).toBe(expected(key));
   expect(links.facilities.href).toBe(slug ? `/places/${slug}/nearby/` : "/nearby");
-  expect(links.chips).toHaveLength(6);
-  for (const chip of links.chips) {
-    expect(chip.count).toBe(1);
-    const key = gridKeys.find((k) => links.keys[k].name === chip.name.replace(/^[\d,]+ ?/, "").trim());
-    expect(key, `chip "${chip.name}" is a category`).toBeTruthy();
-    expect(chip.href, `${slug || "forest"} chip ${key}`).toBe(expected(key));
-  }
   // Nothing is a dead link.
-  for (const link of [...Object.values(links.groups), ...Object.values(links.keys), ...links.chips, links.facilities]) expect(link.href).toMatch(/^\/(nearby|places)(\/|$)/);
+  for (const link of [...Object.values(links.groups), ...Object.values(links.keys), links.facilities]) expect(link.href).toMatch(/^\/(nearby|places)(\/|$)/);
 }
 
-test("every group, category, highlight and the facilities row is a link into the app, whole forest or one town", async ({ page }) => {
+test("every group, category and the facilities row is a link into the app, whole forest or one town", async ({ page }) => {
   await openMap(page);
   await expectEveryCategoryLinks(page, "");
   await zoomIn(page, 4);
@@ -531,7 +632,7 @@ test("a town's pubs link to its own page, a category without one goes to the for
   await openMap(page);
   await pill(page, "loughton").click();
   await expectTown(page, "loughton");
-  await page.locator("[data-inventory-group]").evaluateAll((all) => all.forEach((g) => g.querySelector("details").open = true));
+  await openAll(page);
   await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/places/loughton/pubs/");
   await expect(page.locator('[data-inventory-group="history"] h3 a')).toHaveAttribute("href", "/places/loughton/history/");
   await expect(page.locator('[data-inventory-key="trees"] dt a')).toHaveAttribute("href", "/nearby/trees/");
@@ -541,18 +642,13 @@ test("a town's pubs link to its own page, a category without one goes to the for
   await expect(page.locator('[data-inventory-key="pubs"] dt a')).toHaveAttribute("href", "/nearby/pubs/");
 });
 
-test("clicking a group, a category, a highlight or the facilities row goes to that app page", async ({ page }) => {
+test("clicking a group, a category or the facilities row goes to that app page", async ({ page }) => {
   // The app is not loaded: any app route is answered with a stub and the address is what is checked.
   await page.route((url) => /^\/(nearby|places)\//.test(url.pathname) || url.pathname === "/nearby", (route) => route.fulfill({ contentType: "text/html", body: "<title>app</title>" }));
   await openMap(page);
-  // The breakdown is open on a wide screen and behind "All categories" on a phone; every group is opened, and again after each reload.
-  const openAll = async () => {
-    const more = page.getByRole("button", { name: "All categories" });
-    if (await more.isVisible() && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
-    await page.locator("[data-inventory-group]").evaluateAll((all) => all.forEach((g) => g.querySelector("details").open = true));
-  };
+  // Every group is opened, and again after each reload.
   const click = async (locator, path) => {
-    await openAll();
+    await openAll(page);
     await locator.click();
     await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, "\\/")}$`));
     await page.goBack();
@@ -561,7 +657,7 @@ test("clicking a group, a category, a highlight or the facilities row goes to th
   };
   await click(panel(page).getByRole("link", { name: /^Nature/ }), "/nearby/nature/");
   await click(panel(page).locator('[data-inventory-key="trees"] dt a'), "/nearby/trees/");
-  await click(chips(page).first().locator("a"), "/nearby/trees/");
+  await click(tiles(page).first().locator("h3 a"), "/nearby/nature/");
   await click(panel(page).locator("[data-inventory-always-link]"), "/nearby");
   await pill(page, "loughton").click();
   await expectTown(page, "loughton");
@@ -683,12 +779,11 @@ test("nothing is announced until the visitor changes the view, then one polite s
 
 test("changing the view never changes the panel's height or wraps a line: figures keep their rows", async ({ page }) => {
   await openMap(page);
-  if (isPhone()) await panel(page).locator("[data-map-more]").click();
-  await panel(page).locator("details.inventory-details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+  await openAll(page);
   // Every row that carries a figure, with its height and the number of text lines it is laid out on.
   const rows = () => panel(page).evaluate((root) => {
     const lines = (node) => { const lh = parseFloat(getComputedStyle(node).lineHeight) || parseFloat(getComputedStyle(node).fontSize) * 1.2; return Math.round(node.getBoundingClientRect().height / lh); };
-    const sel = [".map-count", ".inventory-total", ".inventory-total strong", ".map-count-label", ".map-chip", ".map-chip strong", ".inventory-group h3 > a", ".inventory-group h3 > a > strong", ".inventory-group dl > div", ".inventory-group dd", ".inventory-always"];
+    const sel = [".map-count", ".inventory-total", ".inventory-total strong", ".map-count-label", ".inventory-group", ".inventory-group h3 > a", ".inventory-group h3 > a > strong", ".inventory-group dl > div", ".inventory-group dd", ".inventory-always"];
     const out = { panel: Math.round(root.getBoundingClientRect().height) };
     for (const s of sel) out[s] = [...root.querySelectorAll(s)].filter((n) => n.getClientRects().length).map((n) => [Math.round(n.getBoundingClientRect().height), lines(n)].join("/"));
     return out;
@@ -701,7 +796,7 @@ test("changing the view never changes the panel's height or wraps a line: figure
   const inView = await rows();
   expect(inView.panel).toBe(forest.panel);
   for (const selector of Object.keys(forest)) {
-    if (selector === "panel" || selector === ".map-chip" || selector === ".map-chip strong") continue;
+    if (selector === "panel") continue;
     expect(inView[selector], `${selector} keeps its height and line count in view`).toEqual(forest[selector]);
   }
   await reset(page).click();
@@ -711,8 +806,6 @@ test("changing the view never changes the panel's height or wraps a line: figure
   const town = await rows();
   if (!isPhone()) expect(town.panel).toBe(forest.panel); // the phone sheet flows, and a town hides its empty categories
   for (const selector of [".inventory-total", ".inventory-total strong", ".inventory-always", ".inventory-group h3 > a"]) expect(town[selector], selector).toEqual(forest[selector]);
-  // A chip is one row of the same height whichever categories fill it.
-  for (const state of [forest, inView, town]) expect(new Set(state[".map-chip"].map((h) => h.split("/")[0])).size).toBe(1);
 });
 
 test("the figures settle at the view's own counts, tweened briefly and instantly under reduced motion", async ({ page }) => {
@@ -741,8 +834,9 @@ test("without JavaScript the section is the whole-forest summary, its categories
     await expect(section(page).getByRole("button")).toHaveCount(0);
     await expect(total(page)).toBeVisible();
     await expect(label(page)).toHaveText("Across the forest");
-    await expect(section(page).locator('[data-inventory-group="food"] summary')).toBeVisible();
-    await expect(chips(page)).toHaveCount(0);
+    // Every group is a tile with its breakdown on show (there is no button to open it), and no sub-category icon row.
+    await expect(section(page).locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+    await expect(section(page).locator(".inventory-toggle, .inventory-subicons")).toHaveCount(0);
     await expect(cta(page, "app")).toBeVisible();
     for (const link of await list(page).getByRole("link").all()) {
       expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(44);
@@ -809,7 +903,7 @@ for (const [name, url] of [["town outlines", "**/data/towns.json"], ["place grid
     await expect(list(page)).toBeVisible();
     await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
     await expect(cta(page, "app")).toBeVisible();
-    await expect(chips(page)).toHaveCount(6);
+    await expect(tiles(page)).toHaveCount(6);
   });
 }
 
@@ -970,22 +1064,21 @@ test("phone: tapping a town's pill chooses it without switching gestures on", as
   await expect(host(page)).toHaveCSS("touch-action", "pan-y");
 });
 
-test("phone: All categories opens every group inside the sheet, so the page grows and nothing scrolls inside it", async ({ page }) => {
+test("phone: opening the tiles shows every group's breakdown inside the sheet, so the page grows and nothing scrolls inside it", async ({ page }) => {
   test.skip(!isPhone(), "phone sheet");
   await openMap(page);
-  const more = page.getByRole("button", { name: "All categories" });
-  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(toggleOf(page, "nature")).toHaveAttribute("aria-expanded", "false");
   const closed = await panel(page).boundingBox();
   const pageHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-  await more.scrollIntoViewIfNeeded();
-  await more.click();
-  await expect(page.getByRole("button", { name: "All categories" })).toHaveAttribute("aria-expanded", "true");
+  await toggleOf(page, "nature").scrollIntoViewIfNeeded();
+  await openAll(page);
+  await expect(toggleOf(page, "nature")).toHaveAttribute("aria-expanded", "true");
   for (const group of buildInventory().groups) {
     await expect(page.locator(`[data-inventory-group="${group.key}"]`)).toBeVisible();
     for (const sub of group.subfilters.filter((s) => s.count > 0)) await expect(page.locator(`[data-inventory-key="${sub.key}"]`)).toBeVisible();
   }
-  expect((await panel(page).boundingBox()).height).toBeGreaterThan(closed.height + 300);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(pageHeight + 300);
+  expect((await panel(page).boundingBox()).height).toBeGreaterThan(closed.height + 200);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(pageHeight + 200);
   // No inner scroll area: the breakdown is as tall as its content, and the sheet's figures still add up.
   const inner = await panel(page).locator(".map-inventory").evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, overflow: getComputedStyle(el).overflowY }));
   expect(inner.scroll).toBeLessThanOrEqual(inner.client + 1);
@@ -1008,7 +1101,7 @@ for (const width of [320, 360, 390, 430]) {
       const result = await page.evaluate(() => ({
         doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         spill: [...document.querySelectorAll("[data-map-app] *")].filter((n) => {
-          if (n.closest("svg") || n.closest(".map-chips") || !n.getClientRects().length) return false;
+          if (n.closest("svg") || !n.getClientRects().length) return false;
           const r = n.getBoundingClientRect();
           return r.right > document.documentElement.clientWidth + 0.5;
         }).map((n) => n.className || n.tagName).slice(0, 5)
@@ -1022,10 +1115,8 @@ for (const width of [320, 360, 390, 430]) {
     await page.keyboard.press("Enter");
     await expectTown(page, "buckhurst-hill");
     await noOverflow("town");
-    await page.getByRole("button", { name: "All categories" }).click();
+    await openAll(page);
     await noOverflow("open");
-    // The map has the same room in every state, and the panel the same size with the categories shut.
-    await page.getByRole("button", { name: "All categories" }).click();
     await reset(page).click();
     await expectForest(page);
     await noOverflow("forest again");
@@ -1051,7 +1142,7 @@ for (const scheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme: scheme });
     await openMap(page);
     await expectForest(page);
-    await expect(chips(page)).toHaveCount(6);
+    await expect(tiles(page)).toHaveCount(6);
     await readyToShoot(page);
     await expect(section(page)).toHaveScreenshot(`homepage-whats-on-the-map-forest-${scheme}.png`);
   });
@@ -1089,13 +1180,9 @@ test("snapshot: homepage whats on the map, town with no veteran trees", async ({
 
 test("snapshot: homepage whats on the map, categories expanded", async ({ page }) => {
   await openMap(page);
-  if (isPhone()) {
-    await page.getByRole("button", { name: "All categories" }).click();
-    await expect(page.locator('[data-inventory-group="stories"]')).toBeVisible();
-  } else {
-    await page.locator('[data-inventory-group="food"] summary').click();
-    await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-  }
+  await toggleOf(page, "food").click();
+  await toggleOf(page, "nature").click();
+  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
   await readyToShoot(page);
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-categories-open.png");
 });
@@ -1190,29 +1277,33 @@ test("if the map fails part-way through drawing, the plain town links stay and t
   await expect(list(page).getByRole("link")).toHaveCount(TOWNS.length);
 });
 
-test("the top categories row scrolls sideways on a phone and every chip is a link the keyboard reaches", async ({ page }) => {
-  test.skip(!isPhone(), "the row only scrolls on a phone");
+test("phone: the group tiles sit two to a row under the map and each header link and button is reached by keyboard", async ({ page }) => {
+  test.skip(!isPhone(), "the sheet sits under the map on phones");
   await openMap(page);
-  const row = page.getByRole("list", { name: "Top categories" });
-  await expect(row).not.toHaveAttribute("tabindex", /.*/);
-  const links = row.getByRole("link");
-  await expect(links).toHaveCount(6);
-  await links.first().focus();
-  await expect(links.first()).toBeFocused();
-  for (let i = 0; i < 5; i++) await page.keyboard.press("Tab");
-  await expect(links.last()).toBeFocused();
-  // Focusing the last chip scrolled it into the row's visible part.
-  const inside = await links.last().evaluate((a) => { const r = a.getBoundingClientRect(), box = a.closest("ul").getBoundingClientRect(); return r.right <= box.right + 1 && r.left >= box.left - 1; });
-  expect(inside).toBe(true);
+  const boxes = await tiles(page).evaluateAll((all) => all.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+  expect(boxes.length).toBe(6);
+  expect(new Set(boxes.map((b) => b[0])).size).toBe(2); // two columns
+  const map = await host(page).boundingBox();
+  expect(boxes[0][1]).toBeGreaterThan(map.y + map.height); // under the map
+  await page.locator('[data-inventory-group="nature"] h3 a').focus();
+  await page.keyboard.press("Tab");
+  await expect(toggleOf(page, "nature")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[data-inventory-group="food"] h3 a')).toBeFocused();
 });
 
-test("All categories keeps its name and reports open or shut through aria-expanded", async ({ page }) => {
-  test.skip(!isPhone(), "phone sheet");
+test("a tile's button keeps its name and reports open or shut through aria-expanded", async ({ page }) => {
   await openMap(page);
-  const more = page.getByRole("button", { name: "All categories" });
-  await more.click();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
-  await expect(more).toHaveText("All categories");
+  const button = toggleOf(page, "transport");
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(button).toHaveAccessibleName("Transport categories");
+  await expect(button).toHaveAttribute("aria-controls", "inventory-transport");
+  await expect(page.locator("#inventory-transport")).toBeVisible();
+  await button.click();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+  await expect(button).toHaveAccessibleName("Transport categories");
 });
 
 test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () => {

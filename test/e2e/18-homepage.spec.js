@@ -90,9 +90,9 @@ test.describe("the marketing homepage", () => {
         }
         return { r: 255, g: 255, b: 255, a: 1 };
       };
-      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-details summary"];
+      const targets = [".hero a, .hero button", ".site-head a", ".site-foot a", ".cta-panel a, .cta-panel button", ".inventory-toggle"];
       return targets.map((sel) => {
-        // The first one actually shown (the inventory summaries are hidden on phones until the categories are opened).
+        // The first one actually shown (the tiles' buttons come with script).
         const el = [...document.querySelectorAll(sel)].find((n) => n.getClientRects().length);
         if (!el) return { sel, missing: true };
         el.focus({ focusVisible: true });
@@ -109,8 +109,8 @@ test.describe("the marketing homepage", () => {
       expect(r.ratio, r.sel).toBeGreaterThanOrEqual(3);
     }
     expect(ratios.filter((x) => !x.missing).length).toBeGreaterThanOrEqual(3);
-    // Where the inventory summaries are shown (wide screens; on phones they sit behind "All categories"), they are checked too.
-    if (test.info().project.name === "desktop") expect(ratios.find((x) => x.sel === ".inventory-details summary")?.missing, "summary checked on phones").toBeFalsy();
+    // Every group tile has a button that opens its breakdown, so it is checked on every screen.
+    expect(ratios.find((x) => x.sel === ".inventory-toggle")?.missing, "tile button checked").toBeFalsy();
   });
 
   test("explains tree-data limitations and the feedback to the City of London", async ({ page }) => {
@@ -139,24 +139,23 @@ test.describe("the marketing homepage", () => {
         await expect(page.locator(`[data-inventory-key="${subfilter.key}"] dt > a`)).toHaveAttribute("href", `/nearby/${subfilter.key.replace(/_/g, "-")}/`);
       }
     }
-    // In the panel each group is a row with a disclosure: the first starts open, and opening another shows its categories.
-    await expect(page.getByRole("link", { name: "Trees", exact: true })).toBeVisible();
+    // In the panel each group is a tile with a button: every tile starts shut, and opening one shows its categories.
+    await expect(page.getByRole("link", { name: "Trees", exact: true })).toBeHidden();
     await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toBeHidden();
-    await page.locator('[data-inventory-group="food"] summary').click();
+    await page.locator('[data-inventory-group="food"] .inventory-toggle').click();
     await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Pubs & bars", exact: true })).toHaveAttribute("href", "/nearby/pubs/");
-    await expect(page.locator(".inventory-toggle, .inventory-items")).toHaveCount(0);
   });
 
-  test("on a phone the categories sit behind \"All categories\", which opens every group inside the sheet", async ({ page }) => {
+  test("on a phone each group tile opens and shuts its own categories inside the sheet", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     const food = page.locator('[data-inventory-group="food"]');
     await expect(food.getByRole("link", { name: "Pubs & bars", exact: true })).toBeHidden();
-    await page.getByRole("button", { name: "All categories" }).click();
+    await food.locator(".inventory-toggle").click();
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-    await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeVisible();
-    await page.getByRole("button", { name: "All categories" }).click();
+    await expect(page.locator('[data-inventory-group="nature"]').getByRole("link", { name: "Trees" })).toBeHidden();
+    await food.locator(".inventory-toggle").click();
     await expect(food.getByRole("link", { name: "Pubs & bars" })).toBeHidden();
   });
 
@@ -197,16 +196,14 @@ test.describe("the marketing homepage", () => {
     }
   });
 
-  test("expands categories without JavaScript and hides empty categories", async ({ browser }) => {
+  test("shows every category's breakdown without JavaScript and hides empty categories", async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();
     try {
       await page.goto("/");
       const stories = page.locator('[data-inventory-group="stories"]');
-      await expect(stories.locator('a[href="/nearby/legends/"]')).toBeHidden();
-      await stories.locator("summary").focus();
-      await page.keyboard.press("Enter");
       await expect(stories.locator('a[href="/nearby/legends/"]')).toBeVisible();
+      await expect(page.locator(".inventory-toggle")).toHaveCount(0);
       await expect(stories.locator('[data-inventory-key="literature"]')).toBeHidden();
       await expect(page.locator(".hero .cta-note")).toHaveText("Free to use, with no account needed. Want the weekly Ledger by email? Sign up below.");
     } finally { await context.close(); }
@@ -339,7 +336,7 @@ test.describe("the marketing homepage", () => {
     );
     await expect(page.locator(".inventory-group h3 img")).toHaveCount(inventory.groups.length);
     await expect(page.locator(".inventory-group dt img")).toHaveCount(inventory.groups.reduce((sum, group) => sum + group.subfilters.length, 0));
-    await page.locator(".inventory-details").evaluateAll((all) => all.forEach((d) => { d.open = true; }));
+    await page.locator(".inventory-toggle").evaluateAll((all) => all.forEach((b) => b.click()));
     const iconAlignment = await page.locator(".inventory-group").evaluateAll(groups => groups.map(group => {
       const parent = group.querySelector("h3 img").getBoundingClientRect();
       return [...group.querySelectorAll("[data-inventory-key]:not([hidden]) dt img")].every(icon => {
@@ -358,11 +355,12 @@ test.describe("the marketing homepage", () => {
       for (const width of [760, 1280]) {
         await page.setViewportSize({ width, height: 900 });
         await page.goto("/");
+        await page.locator(".inventory-toggle").evaluateAll((all) => all.forEach((b) => b.click()));
         await expect(page.locator('[data-inventory-key="ponds_streams"]')).toBeVisible();
         const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
           const label = row.querySelector("dt").getBoundingClientRect();
           const count = row.querySelector("dd").getBoundingClientRect();
-          return Math.abs(count.top - label.top) >= 1 || count.left < label.right;
+          return Math.abs((count.top + count.bottom) / 2 - (label.top + label.bottom) / 2) >= 2 || count.left < label.right;
         }).map(row => row.dataset.inventoryKey));
         expect(astray, `${width}px`).toEqual([]);
       }

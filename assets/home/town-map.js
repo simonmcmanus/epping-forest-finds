@@ -1,6 +1,6 @@
 /*
  * Marketing homepage only: "What's on the map". The map is the control: one fixed-size panel beside it (like the
- * app's panel) always shows counts and highlights for what is in view. Zoomed out that is the whole forest; as the
+ * app's panel) always shows the counts, by category, for what is in view. Zoomed out that is the whole forest; as the
  * visitor zooms and pans the figures follow the visible area (counted from the baked place grid,
  * assets/home/place-grid.json, via place-grid-count.js); a town that fills the view, or one that was tapped, gives
  * that town's own summary and badge (exact figures from the generated #townCounts block). There is no list of towns:
@@ -244,8 +244,6 @@
   var panel = find("[data-map-panel]");
   var list = find("[data-town-list]");
   var label = find("[data-total-label]");
-  var chipList = find("[data-map-chips]");
-  var more = find("[data-map-more]");
   var back = find("[data-map-back]");
   var live = find("[data-map-live]");
   var appLink = find('[data-cta="app"]');
@@ -293,11 +291,13 @@
     figure(node, node.textContent, function (c) { return c.keys[key]; });
   });
   figures.forEach(function (f) { f.shown = f.target = Number(f.forest.replace(/,/g, "")); });
+  // The forest's own total, read once from the page as it was served.
+  var forestTotal = figures[0].target, announced = false;
 
   var rafTween = 0;
   function tweenFrame(now) {
     var busy = false;
-    figures.concat(Object.keys(chipFigures).map(function (k) { return chipFigures[k]; })).forEach(function (f) {
+    figures.forEach(function (f) {
       if (f.shown === f.target) return;
       if (f.start === null) f.start = now;
       var p = Math.min(1, (now - f.start) / 300);
@@ -321,7 +321,7 @@
     var isGroup = node.hasAttribute("data-inventory-group");
     var link = node.querySelector(isGroup ? "h3 a" : "dt a");
     return {
-      node: node, link: link, hidden: node.hidden, isGroup: isGroup,
+      node: node, link: link, hidden: node.hidden, isGroup: isGroup, icon: null,
       key: node.getAttribute(isGroup ? "data-inventory-group" : "data-inventory-key")
     };
   });
@@ -334,60 +334,49 @@
     categories.forEach(function (entry) {
       entry.link.setAttribute("href", categoryHref(entry.key, town && town.pages));
       entry.node.hidden = town ? !(entry.isGroup ? counts.groups : counts.keys)[entry.key] : entry.hidden;
+      if (entry.icon) entry.icon.hidden = entry.node.hidden;
     });
   }
 
-  // The six highlights, in order; a category with none tops up from the biggest of the others.
-  var HIGH = ["trees", "pubs", "cafes", "plaques", "historic", "bus"];
-  var MORE = ["restaurants", "shops", "monuments", "churches", "parking", "underground"];
-  var chipSource = {};
-  HIGH.concat(MORE).forEach(function (key) {
-    var link = inventory.querySelector('[data-inventory-key="' + key + '"] dt a');
-    chipSource[key] = { label: link.textContent.trim(), icon: link.querySelector("img").getAttribute("src") };
-  });
-  var chipFigures = {}, chipLinks = {}, chipSignature = "", announced = false;
-  // The forest's own figures, read once from the page as it was served.
-  var forestTotal = figures[0].target;
-  var forestKeys = {};
-  Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-key]"), function (row) {
-    forestKeys[row.getAttribute("data-inventory-key")] = Number(row.querySelector("dd").textContent.replace(/,/g, ""));
-  });
-  function showChips(keys, instant, slug) {
-    var pages = slug && townCounts[slug] ? townCounts[slug].pages : null;
-    var picked = HIGH.filter(function (k) { return keys[k] > 0; });
-    if (picked.length < 6) {
-      MORE.filter(function (k) { return keys[k] > 0; }).sort(function (a, b) { return keys[b] - keys[a]; })
-        .slice(0, 6 - picked.length).forEach(function (k) { picked.push(k); });
-    }
-    var signature = picked.join();
-    var created = signature !== chipSignature;
-    if (created) {
-      chipSignature = signature;
-      chipFigures = {};
-      chipLinks = {};
-      chipList.replaceChildren();
-      picked.forEach(function (key) {
-        var li = document.createElement("li");
-        li.className = "map-chip";
+  // Each group is a tile: its icon, count and name (a link to the group's page). Script adds, under them, a row of the
+  // group's sub-category icons that is also the button which opens the breakdown (the sub-categories with their counts and links).
+  // The icons are decoration: the button is named for the group and the opened list names every sub-category, so nothing is read twice.
+  var chevron = '<svg class="inventory-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function buildTiles() {
+    categories.forEach(function (entry) {
+      if (!entry.isGroup) return;
+      var list = entry.node.querySelector("dl");
+      var name = entry.link.querySelector("span").textContent.trim();
+      list.id = "inventory-" + entry.key;
+      list.hidden = true;
+      var icons = document.createElement("span");
+      icons.className = "inventory-subicons";
+      icons.setAttribute("aria-hidden", "true");
+      Array.prototype.forEach.call(list.querySelectorAll("[data-inventory-key]"), function (row) {
+        var sub = categories.filter(function (c) { return c.node === row; })[0];
         var img = document.createElement("img");
-        img.src = chipSource[key].icon;
+        img.src = row.querySelector("dt img").getAttribute("src");
         img.alt = "";
-        var strong = document.createElement("strong");
-        var name = document.createElement("span");
-        name.textContent = chipSource[key].label;
-        var a = document.createElement("a");
-        a.append(img, strong, name);
-        li.appendChild(a);
-        chipLinks[key] = a;
-        chipList.appendChild(li);
-        var f = { node: strong, shown: keys[key], target: keys[key], from: keys[key], start: null };
-        strong.textContent = fmt(keys[key]);
-        chipFigures[key] = f;
+        img.title = row.querySelector("dt a").textContent.trim();
+        img.hidden = row.hidden;
+        sub.icon = img;
+        icons.appendChild(img);
       });
-    }
-    picked.forEach(function (key) {
-      chipLinks[key].setAttribute("href", categoryHref(key, pages));
-      if (!created) setFigure(chipFigures[key], keys[key], instant);
+      var toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "inventory-toggle";
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-controls", list.id);
+      toggle.setAttribute("aria-label", name + " categories");
+      toggle.appendChild(icons);
+      toggle.insertAdjacentHTML("beforeend", chevron);
+      toggle.addEventListener("click", function () {
+        var open = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", String(open));
+        list.hidden = !open;
+        entry.node.classList.toggle("is-open", open);
+      });
+      entry.node.insertBefore(toggle, list);
     });
   }
 
@@ -431,7 +420,6 @@
       if (info.mode === "view" && f === figures[0]) value = info.headline;
       setFigure(f, value, instant);
     });
-    showChips(data ? data.keys : forestKeys, instant, town ? info.slug : "");
     showCategories(town ? info.slug : "", data);
     // Links.
     // One call to action that follows the view: a town opens that town, anything else opens the whole forest.
@@ -949,32 +937,15 @@
     if (!left || document.activeElement !== left.pill) host.focus({ preventScroll: true });
   });
 
-  /* ----- the phone's sheet: the full breakdown opens inside it, so the page grows and nothing scrolls inside ----- */
-
-  more.addEventListener("click", function () {
-    var open = more.getAttribute("aria-expanded") !== "true";
-    more.setAttribute("aria-expanded", String(open));
-    panel.classList.toggle("is-open", open);
-    if (open) inventory.querySelectorAll("details").forEach(function (d) { d.open = true; });
-  });
-
   /* ----- start-up ----- */
 
   var towns = null;
 
-  // On a phone the chip row scrolls sideways; its links are focusable, so the keyboard reaches (and scrolls to) every chip.
-  function syncChipRow() {
-    chipList.setAttribute("aria-label", phone.matches ? "Top categories" : "Highlights");
-  }
-
-  // The categories, the summary and the map's frame are on the page already; script adds the chips and the map.
+  // The categories, the summary and the map's frame are on the page already; script adds the tiles' buttons and the map.
   function enhance() {
     app.classList.add("is-enhanced");
     host.hidden = false;
-    chipList.hidden = false;
-    syncChipRow();
-    if (phone.addEventListener) phone.addEventListener("change", syncChipRow);
-    more.hidden = false;
+    buildTiles();
     // The plain town links stay until the map has drawn, so a visitor is never left with neither.
     host.setAttribute("aria-busy", "true");
     var loading = document.createElement("p");
@@ -983,9 +954,6 @@
     loading.setAttribute("role", "status");
     loading.textContent = "Loading the map\u2026";
     host.appendChild(loading);
-    var first = inventory.querySelector("details");
-    if (first && !phone.matches) first.open = true;
-    showChips(forestKeys, true);
   }
 
   // Only the map is lost: the summary and links stay, and the plain town links come back.

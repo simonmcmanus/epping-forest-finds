@@ -105,28 +105,43 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-total strong { min-width: 6ch; font-family: var(--heading-font); font-size: 2.6rem; font-weight: 700; letter-spacing: 0; line-height: 1.05; white-space: nowrap; }
 .inventory-total span { min-width: 0; font-size: .94rem; font-weight: 700; }
 .inventory-total img { align-self: center; width: 44px; height: 44px; object-fit: contain; }
-.inventory-groups { display: grid; }
-.inventory-group { position: relative; padding: var(--space-1) 0; border-top: 1px solid var(--line); }
-.inventory-group h3 { margin: 0; font-size: .95rem; }
-.inventory-group h3 > a { display: flex; justify-content: space-between; gap: var(--space-3); align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
-.inventory-group h3 span, .inventory-group dt a, .inventory-always a { display: flex; gap: var(--space-2); align-items: center; }
-.inventory-group h3 img { width: 32px; height: 32px; object-fit: contain; }
-.inventory-group dt a { min-height: 32px; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.inventory-group h3 > a > span, .inventory-always a > span > strong { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.inventory-group h3 > a:focus-visible, .inventory-group dt a:focus-visible, .inventory-always a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-control); }
-.inventory-group dt img { flex: 0 0 32px; width: 32px; height: 23px; object-fit: contain; }
-.inventory-always img { width: 32px; height: 32px; object-fit: contain; }
-.inventory-group h3 > a > strong, .inventory-group dd, .inventory-always > strong { min-width: 6ch; font-family: inherit; font-weight: 700; text-align: right; white-space: nowrap; }
-.inventory-group h3 > a > span, .inventory-group dt a, .inventory-always a > span > strong { min-width: 0; }
-.inventory-group h3 > a > span { white-space: nowrap; }
-.inventory-group dd { font-weight: 600; }
-.inventory-group dl { display: grid; gap: 0; margin: 0; padding-bottom: var(--space-2); color: var(--muted); font-size: .9rem; }
+/* The breakdown is a grid of group tiles (the app's chip box: icon, count, name), each with a row of its sub-category icons that opens its list. */
+.inventory-groups { display: grid; align-content: start; align-items: start; grid-auto-flow: row dense; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--space-2); }
+.inventory-group { position: relative; display: flex; padding: 0; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; }
+.inventory-group h3 { flex: 1; margin: 0; font-size: .95rem; }
+/* Icon to the left of the count and name. The count never wraps (reserved width); the name may wrap, so a larger text size is never clipped. */
+.inventory-group h3 > a { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-3); align-items: center; min-height: 3.25rem; padding: var(--space-2) var(--space-3); border-radius: inherit; color: inherit; text-decoration: none; }
+.inventory-group h3 > a > img { grid-row: 1 / span 2; width: 28px; height: 28px; object-fit: contain; }
+.inventory-group h3 > a > strong { grid-column: 2; grid-row: 1; min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.inventory-group h3 > a > span { grid-column: 2; grid-row: 2; overflow-wrap: anywhere; color: var(--muted); font-size: .75rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.inventory-group h3 > a[href]:hover > span { color: var(--tree-deep); text-decoration-color: currentColor; }
+.inventory-group { transition: border-color var(--motion-base) var(--ease-out); }
+.inventory-group:hover { border-color: var(--tree); }
+.inventory-group.is-open { grid-column: 1 / -1; }
+.inventory-group a:focus-visible, .inventory-group .inventory-toggle:focus-visible, .inventory-always a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-control); }
+.inventory-group dl { display: grid; gap: 0; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--muted); font-size: .9rem; }
+.inventory-group dl[hidden] { display: none; }
 .inventory-group dl div { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0 var(--space-4); align-items: center; }
 .inventory-group dt, .inventory-group dd { margin: 0; }
-.inventory-group h3 > a[href]:hover, .inventory-group dt a[href]:hover, .inventory-always a[href]:hover { color: var(--tree-deep); }
-.inventory-group h3 > a[href]:hover > span, .inventory-group dt a[href]:hover, .inventory-always a[href]:hover > span > strong { text-decoration-color: currentColor; }
-.inventory-always { display: flex; justify-content: space-between; gap: var(--space-4); align-items: center; padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--line); font-size: .95rem; }
-.inventory-always a { gap: var(--space-2); min-height: 44px; color: inherit; text-decoration: none; }
+.inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; min-height: 36px; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.inventory-group dt a[href]:hover { color: var(--tree-deep); text-decoration-color: currentColor; }
+.inventory-group dt img { flex: 0 0 28px; width: 28px; height: 22px; object-fit: contain; }
+.inventory-group dd { min-width: 6ch; font-weight: 700; text-align: right; white-space: nowrap; }
+/* Script's button under the tile's header: the sub-category icons, then a chevron. It is the whole row, so it is a comfortable target. */
+.inventory-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card); background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
+.inventory-toggle:hover { color: var(--tree-deep); }
+.inventory-subicons { display: flex; flex-wrap: wrap; align-content: center; min-height: calc(2 * 18px + var(--space-1)); gap: var(--space-1); align-items: center; min-width: 0; }
+.inventory-subicons img { width: 18px; height: 18px; object-fit: contain; }
+.inventory-subicons img[hidden] { display: none; }
+.inventory-chevron { flex: none; transition: transform var(--motion-base) var(--ease-out); }
+.inventory-toggle[aria-expanded="true"] .inventory-chevron { transform: rotate(180deg); }
+.inventory-always { display: flex; justify-content: space-between; gap: var(--space-4); align-items: center; margin-top: var(--space-2); padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--line); font-size: .95rem; }
+.inventory-always a { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; display: flex; gap: var(--space-2); align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+.inventory-always a > span > strong { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.inventory-always a[href]:hover { color: var(--tree-deep); }
+.inventory-always a[href]:hover > span > strong { text-decoration-color: currentColor; }
+.inventory-always img { width: 32px; height: 32px; object-fit: contain; }
+.inventory-always > strong { flex: none; min-width: 6ch; font-weight: 700; text-align: right; white-space: nowrap; }
 .inventory-always span { display: flex; flex-direction: column; }
 .inventory-always small { margin-top: var(--space-1); color: var(--muted); font-size: .8rem; }
 
@@ -294,9 +309,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-btn { padding-top: 10px; padding-bottom: 10px; }
   .cta-note { font-size: .84rem; line-height: 1.4; }
 }
-.inventory-details summary { cursor: pointer; color: var(--tree-deep); font-size: .85rem; font-weight: 600; }
-.inventory-details summary:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
-.inventory-details[open] summary { margin-bottom: var(--space-2); }
 .map-inventory [hidden] { display: none; }
 .ledger-story h3 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
@@ -416,7 +428,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 /* "What's on the map" (town-map.js). One stage with the map, and one panel with the app's chrome: floating at its right on
    wide screens, a sheet under the map on phones. The panel keeps one fixed skeleton in every state, so nothing jumps
    when the counts or the town change. Without script it is just the panel (the whole forest) and a list of town links. */
-.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); --forest: color-mix(in srgb, var(--tree) 46%, transparent); position: relative; overflow: hidden; overflow: clip; border-radius: var(--radius-panel); background: var(--stage); }
+.counts { --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); border-top: 0; background: var(--stage); box-shadow: 0 0 0 100vmax var(--stage); clip-path: inset(0 -100vmax); }
+.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --forest: color-mix(in srgb, var(--tree) 46%, transparent); position: relative; overflow: hidden; overflow: clip; border-radius: var(--radius-panel); }
 .map-app [hidden] { display: none; }
 .map-app p { margin: 0; }
 /* The app's own type: its system sans for body text and figures, Roboto Slab for headings, and the same smoothing. */
@@ -426,24 +439,10 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-count { display: grid; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper); }
 .map-count-label { min-height: 1.2em; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.2; text-transform: uppercase; }
 .map-panel[data-state="town"] .map-count { padding-right: calc(var(--tap-target) + var(--space-3)); }
-.map-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
-.map-chip { display: flex; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; }
-/* Icon to the left of the count and name. The count never wraps (reserved width); the name may wrap, so a larger text size is never clipped. */
-.map-chip a { display: grid; flex: 1; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-3); align-items: center; min-width: 0; min-height: 3.25rem; padding: var(--space-2) var(--space-3); border-radius: inherit; color: inherit; text-decoration: none; }
-.map-chip a > img { grid-row: 1 / span 2; }
-.map-chip:hover { border-color: var(--tree); }
-.map-chip a:focus-visible { outline: 3px solid var(--tree); outline-offset: 2px; }
-.map-chip a:hover span { color: var(--tree-deep); }
-.map-chip img { width: 28px; height: 28px; object-fit: contain; }
-.map-chip strong { min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; white-space: nowrap; }
-.map-chip span { overflow-wrap: anywhere; color: var(--muted); font-size: .75rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .map-app-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 48px; }
 .map-app-links .cta-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: var(--space-2) var(--space-4); text-align: center; overflow-wrap: anywhere; background: var(--btn-bg); color: var(--btn-ink); }
 .map-app-links .cta-btn:hover { background: var(--btn-hover); }
-.map-more, .map-panel-close { cursor: pointer; font: inherit; }
-.map-more { display: none; align-items: center; justify-content: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: .9rem; font-weight: 700; }
-.map-more::after { content: ""; width: var(--space-2); height: var(--space-2); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--motion-base) var(--ease-out); }
-.map-more[aria-expanded="true"]::after { transform: rotate(-135deg); }
+.map-panel-close { cursor: pointer; font: inherit; }
 .map-panel-close { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 1.5rem; line-height: 1; }
 .map-panel-close:hover { border-color: var(--tree); }
 .town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: var(--space-2) var(--space-5) var(--space-4); list-style: none; }
@@ -505,36 +504,18 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .map-count-label { grid-column: 1 / -1; font-size: .7rem; }
   .is-enhanced .inventory-total strong { font-size: 2rem; }
   .is-enhanced .inventory-total img { width: 28px; height: 28px; }
-  .is-enhanced .map-chips { display: flex; overflow-x: auto; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); scrollbar-width: none; scroll-snap-type: x proximity; }
-  .is-enhanced .map-chips::-webkit-scrollbar { display: none; }
-  .is-enhanced .map-chip { flex: none; border-radius: 999px; scroll-snap-align: start; }
-  .is-enhanced .map-chip a { display: flex; flex-direction: row; justify-content: flex-start; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); }
-  .is-enhanced .map-chip img { width: 24px; height: 24px; }
-  .is-enhanced .map-chip strong { min-width: 0; }
-  /* The row scrolls sideways, so a chip keeps its name on one line and is reached by scrolling. */
-  .is-enhanced .map-chip span { white-space: nowrap; font-size: .76rem; }
-  .is-enhanced .map-more { display: inline-flex; }
-  .is-enhanced .map-panel:not(.is-open) .map-inventory { display: none; }
 }
 
-/* From 760px the map is the stage and the panel floats on it, top right, as tall as the stage. */
+/* From 760px the map is the stage and the panel, about 43% of it, floats on its right, as tall as the stage. */
 @media (min-width: 760px) {
-  .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); background: var(--stage); }
+  .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); }
   .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
-  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: min(23rem, 46%); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
+  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: clamp(20rem, 43%, 30rem); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
   /* The fade is --space-5 tall; the padding below the last row clears it and the focus ring, so a focused last row is never in the faded band. */
   .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
-  .is-enhanced .map-chips, .is-enhanced .map-count { flex: none; }
-  .is-enhanced .map-app-links { flex: none; }
+  .is-enhanced .map-count, .is-enhanced .map-app-links { flex: none; }
   .is-enhanced.is-drawn .town-browse { display: none; }
 }
-
-/* Script adds a chevron to each group's disclosure, so a group is one row: icon, name, total, chevron. */
-.is-enhanced .inventory-details summary { position: absolute; top: var(--space-1); right: 0; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; font-size: 0; list-style: none; color: var(--muted); }
-.is-enhanced .inventory-details summary::-webkit-details-marker { display: none; }
-.is-enhanced .inventory-details summary::after { content: ""; width: var(--space-2); height: var(--space-2); border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); transition: transform var(--motion-base) var(--ease-out); }
-.is-enhanced .inventory-details[open] summary::after { transform: rotate(-135deg); }
-.is-enhanced .inventory-group h3 > a { padding-right: 44px; }
 
 @media (forced-colors: active) { .map-pill.is-selected .pill-bg { stroke-width: 4px; } }
 @media (prefers-reduced-motion: reduce) {
@@ -577,7 +558,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   /* A green number badge would sink into the dark panel behind it. */
   .home .steps li::before { background: var(--btn-bg); color: var(--btn-ink); }
   /* Dark-outlined artwork (the shop trolley, the mortarboard) needs a faint halo to stay visible. */
-  .home .inventory-group dt img, .home .community-icon { filter: drop-shadow(0 0 1px rgba(238, 240, 228, .65)); }
+  .home .inventory-group dt img, .home .inventory-subicons img, .home .inventory-group h3 > a > img, .home .community-icon { filter: drop-shadow(0 0 1px rgba(238, 240, 228, .65)); }
   /* The dark app captures need an edge that shows against the page. */
   .home .tag-story .app-shot img { border-color: var(--line-strong); }
   /* The first-visit banner is styled by /cookie-consent.js; these out-rank it on the homepage. */
