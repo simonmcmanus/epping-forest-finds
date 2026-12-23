@@ -2196,8 +2196,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   min-width: 0;
 }
 
-/* Prototype ?summary=b: the collapsed bar already says the sentence. */
-.filter-rail.is-collapsed + .nearby-summary-unfolded {
+/* Plain Nearby: the folded bar already says the sentence, so the line under it goes, keeping only a note it carries.
+   .is-holding keeps it laid out while the fold moves (syncRailFold, js/inspector.js). */
+.filter-rail.is-collapsed + .nearby-summary-unfolded:not(.has-note, .is-holding),
+.filter-rail.is-collapsed + .nearby-summary-unfolded:not(.is-holding) .nearby-summary-sentence,
+.rail-start-folded .filter-rail.nearby-category-nav + .nearby-summary-unfolded {
   display: none;
 }
 
@@ -2216,7 +2219,33 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   flex: none;
 }
 
-/* Names only, wrapping rather than cutting off. */
+/* Beside the sentence the icons give way first, and only whole ones show: the rest wrap out of the one-icon-high box
+   (the empty first item lets even the first icon wrap). fitRailSummary (js/inspector.js) trims the box to what is kept. */
+.rail-summary-fit {
+  flex: 0 1000000 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0;
+  min-width: 0;
+  height: 20px;
+  margin-right: var(--space-1);
+  overflow: hidden;
+}
+
+.rail-summary-fit::before {
+  content: "";
+  height: 20px;
+}
+
+.rail-summary-fit .app-icon {
+  margin-right: var(--space-1);
+}
+
+.rail-summary-text[data-full] {
+  margin-right: var(--space-2);
+}
+
+/* Words only, wrapping rather than cutting off. */
 .rail-summary-text {
   min-width: 0;
   white-space: normal;

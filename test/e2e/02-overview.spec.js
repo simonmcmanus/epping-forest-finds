@@ -246,7 +246,7 @@ test.describe("Overview / Nearby screen", () => {
       await setup(page);
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
-      // One filter selected: the panel title names the kind and the results heading says "Trees nearby".
+      // One filter selected: the panel title names the kind, the summary sentence says it, and the list keeps "Trees nearby" for screen readers.
       await page.evaluate(() => {
         state.walkingDistanceMinutes = 5;
         setOverviewFilters(["trees"]);
@@ -254,8 +254,10 @@ test.describe("Overview / Nearby screen", () => {
       });
 
       await expect(page.locator("#inspectorTitle")).toHaveText("Trees");
-      await expect(page.locator("#inspectorType")).toContainText("Trees around");
+      await expect(page.locator("#inspectorType")).toHaveText("");
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/^Showing trees within a 5 min walk/);
       await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveText("Trees nearby");
+      await expect(page.locator("#inspectorBody .nearby-category-results h3")).toHaveClass(/sr-only/);
       await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
       await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     });
@@ -292,7 +294,7 @@ test.describe("Overview / Nearby screen", () => {
       await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
       await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
       await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
-      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/^Showing .+ within a 5 min walk/);
     });
 
     test("arrow keys step through the nearby list, and Enter opens the focused row", async ({ page }) => {

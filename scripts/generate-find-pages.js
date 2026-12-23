@@ -113,9 +113,7 @@ const APP_INSPECTOR_TYPE = '<p id="inspectorType" class="type"></p>';
 // and no type line, which a no-JS visitor (or a crawler) saw until JS replaced it a moment later.
 // `heading` is the page-specific half of the title ("Nature", "Pubs & bars") -- null for the
 // plain, unfiltered screen, which this generator never builds a page for, so always passed here.
-// `typeLine` mirrors overviewHeadingText()'s own default-location phrasing (DEFAULT_LOCATION is
-// always the origin at build time), already folding in the "measuring from High Beach, not you"
-// fact that used to be its own separate sentence further down the page.
+// `typeLine` is empty on the category pages: like the live screen, they say what is listed under the filter rail.
 function inspectorHeadingHtml(html, rules, heading, typeLine, titleText = null, typeHtml = null) {
   html = replaceOnce(
     html,
@@ -312,6 +310,20 @@ const RAIL_STATIC_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill=
 const RAIL_COLLAPSED_KEY = "forest-finds-rail-collapsed-v2";
 const RAIL_START_FOLDED_SCRIPT = `<script>try{if(localStorage.getItem("${RAIL_COLLAPSED_KEY}")!=="0")document.documentElement.classList.add("rail-start-folded")}catch(e){document.documentElement.classList.add("rail-start-folded")}</script>`;
 const RAIL_PLACEHOLDER_FOLD = `<span class="rail-fold rail-ph" aria-hidden="true" inert></span>`;
+// The sentence bare /nearby boots into with no fix and the default radius (currentNearbySentence, js/app.js).
+function staticNearbyIndexSentence(rules, keys, { showing }) {
+  return rules.nearbySentence({ what: rules.nearbyPicks([...keys]), showing, minutes: rules.DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES, place: "High Beach" });
+}
+
+// A category page's line: its list is a survey of the whole category, so no radius.
+function categorySummaryHtml(rules, keys) {
+  return staticSummaryHtml(rules.nearbySentence({ what: rules.nearbyPicks(keys), showing: true, radiusOff: true, place: "High Beach" }));
+}
+
+function staticSummaryHtml(text) {
+  return `<p class="source-note nearby-summary nearby-summary-unfolded"><span class="nearby-summary-sentence">${escapeHtml(text)}</span></p>`;
+}
+
 function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
@@ -342,14 +354,13 @@ function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = nul
   // link, and the head script (RAIL_START_FOLDED_SCRIPT) adds .rail-start-folded to <html> before first paint
   // for everyone else; css/inspector.css then draws this stand-in bar, which carries the same summary the live
   // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
+  // Bare /nearby says the live screen's sentence there, without the names (rules.nearbyPicks is "these" for its set).
   let fold = RAIL_PLACEHOLDER_FOLD;
   if (!displayedGroup) {
     const groups = staticRailGroups(rules).filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
-    const names = groups.slice(0, 2).map((group) => group.label).join(", ");
-    const rest = groups.length - 2;
-    const marks = everything ? "" : `<span class="rail-summary-icons" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
-    const text = everything ? "Everything" : (rest > 0 ? `${names} +${rest}` : names);
-    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
+    const marks = everything ? "" : `<span class="rail-summary-icons rail-summary-fit" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
+    const text = staticNearbyIndexSentence(rules, chosen, { showing: false });
+    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text" data-full="${escapeHtml(text)}">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
   }
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
 }
@@ -369,7 +380,7 @@ function staticFilterRailHtml(rules, options) {
 }
 
 function categoryResultsHtml(label, content) {
-  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading">${escapeHtml(label)} nearby</h3>${content}</section>`;
+  return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading"><h3 id="nearbyResultsHeading" class="sr-only">${escapeHtml(label)} nearby</h3>${content}</section>`;
 }
 
 // Same lookup live code's FILTER_SUBFILTERS_BY_KEY does (js/categories.js), rebuilt here since
@@ -585,16 +596,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     ? ""
     : `<p>${escapeHtml(findAll)} near Epping Forest, mapped and ready to walk to.</p>`;
 
-  // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
-  // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
-  // category (categoryLandingSurvey), so it names no within-radius count. A group page names
-  // "selected filters" instead.
-  const capitalizedTitle = page.title.charAt(0).toUpperCase() + page.title.slice(1);
-  const typeLine = page.isGroup
-    ? "Nearest selected filters around High Beach"
-    : `Nearest ${capitalizedTitle} around High Beach`;
-
-  const seoContent = chips + categoryResultsHtml(page.label,
+  const seoContent = chips + categorySummaryHtml(rules, activeKeys) + categoryResultsHtml(page.label,
     summarySentence +
     businessListHtml +
     enrichedListHtml +
@@ -634,7 +636,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     "</head>"
   );
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, page.label, typeLine);
+  html = inspectorHeadingHtml(html, rules, page.label, "");
   html = customizeConsentBannerText(html, `Enable location to get walking directions and see what's near ${escapeHtml(page.title)}`);
   return titleAsH1(html);
 }
@@ -676,6 +678,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
 
   const seoContent =
     staticFilterRailHtml(rules, { activeKeys: ["events"], displayedGroup: groupContainingSubfilter(rules, "events"), currentKey: "events" }) +
+    categorySummaryHtml(rules, ["events"]) +
     categoryResultsHtml("Events", `<p>${escapeHtml(description)}</p>` +
       eventListHtml +
       `<p>See the <a href="/find/events/">full events list</a> with descriptions and source links.</p>`);
@@ -689,7 +692,7 @@ function renderEventsPage(appHtml, events, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Events", "Nearest Events around High Beach");
+  html = inspectorHeadingHtml(html, rules, "Events", "");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
   return titleAsH1(html);
 }
@@ -719,6 +722,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
 
   const seoContent =
     staticFilterRailHtml(rules, { activeKeys: ["cows"], displayedGroup: groupContainingSubfilter(rules, "cows"), currentKey: "cows" }) +
+    categorySummaryHtml(rules, ["cows"]) +
     categoryResultsHtml("Cows", `<p>${escapeHtml(description)} Positions refresh periodically while online; offline, the map shows the last saved positions, which may be out of date.</p>`);
 
   let html = withoutShellNoscript(appHtml);
@@ -730,7 +734,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
-  html = inspectorHeadingHtml(html, rules, "Cows", "Nearest Cows around High Beach");
+  html = inspectorHeadingHtml(html, rules, "Cows", "");
   html = customizeConsentBannerText(html, "Enable location to get walking directions and see what's near you");
   return titleAsH1(html);
 }
@@ -773,12 +777,10 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   };
   // Same list the live Nearby screen shows for trees, with the same radius-or-nearest-3 fallback
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
-  // Matches overviewHeadingText()'s multi-filter branch for the default origin (js/app.js).
-  const typeLine = "Nearest selected filters around High Beach";
   // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
   // the first line of the content (overviewSummaryHtml, js/app.js).
   const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
-    `<p class="source-note nearby-summary">${escapeHtml(typeLine)}</p>` +
+    staticSummaryHtml(staticNearbyIndexSentence(rules, NEARBY_INDEX_FILTERS, { showing: true })) +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
   let html = withoutShellNoscript(appHtml);

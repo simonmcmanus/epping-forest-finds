@@ -523,7 +523,7 @@ test.describe("Location and GPS — happy path", () => {
       expect(origin.lon).toBeCloseTo(0.037454, 4);
       expect(origin.you).toBeCloseTo(51.508, 3);
       await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
-      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("of High Beach");
     });
 
     test("while browsing a spot the bar keeps its wording but offers no 'Use my location' button", async ({ page }) => {
@@ -1036,7 +1036,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
 
     test("while the High Beach stand-in is active the list shows the summary sentence and no radius chip", async ({ page }) => {
       await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
-      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("around High Beach");
+      await expect(page.locator("#inspectorBody .nearby-summary")).toContainText("of High Beach");
     });
 
     test("the walking radius keeps the ordinary 5-minute default while the anchor is temporary", async ({ page }) => {

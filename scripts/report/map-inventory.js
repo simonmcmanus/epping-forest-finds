@@ -43,7 +43,7 @@ function loadAppRules() {
   // scope rather than becoming properties of the context object, so the ones
   // this script needs are read back out with an expression.
   return vm.runInContext(
-    "({ FILTER_GROUPS, ICON_PATHS, RAIL_CHIP_CHECK, placeLabelFilterKey, buildOsmCategoryTags, normalizeFolkloreLocations, reconcileLinkedLandmarks, extractWaterFeatures, waterHashKey, filterKindEmoji, appIconHtml, townButtonIconName, treeSpeciesIconHtml, normalizeTreeNumber, treeHashKey, treeTagLabel, treeDisplayName, DEFAULT_WALKING_DISTANCE_MINUTES, LANDING_PAGE_WALKING_DISTANCE_MINUTES, DEFAULT_LOCATION, DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES, bearingDegrees, distanceMetres, formatDistance, walkingDistanceToMetres, formatWalkingRadius })",
+    "({ FILTER_GROUPS, ICON_PATHS, RAIL_CHIP_CHECK, placeLabelFilterKey, buildOsmCategoryTags, normalizeFolkloreLocations, reconcileLinkedLandmarks, extractWaterFeatures, waterHashKey, filterKindEmoji, appIconHtml, townButtonIconName, treeSpeciesIconHtml, normalizeTreeNumber, treeHashKey, treeTagLabel, treeDisplayName, DEFAULT_WALKING_DISTANCE_MINUTES, LANDING_PAGE_WALKING_DISTANCE_MINUTES, DEFAULT_LOCATION, DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES, bearingDegrees, distanceMetres, formatDistance, walkingDistanceToMetres, formatWalkingRadius, nearbyPicks, nearbySentence })",
     context
   );
 }

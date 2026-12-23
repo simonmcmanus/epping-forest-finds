@@ -183,7 +183,7 @@ test.describe("generated find/nearby pages", () => {
       expect(html).toContain('data-rail-peek="food"');
       expect(html).toContain('<a class="rail-chip is-on" href="/nearby/pubs/" aria-current="page">');
       expect(html).toContain('<a class="rail-chip" href="/nearby/cafes/">');
-      expect(html).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
+      expect(html).toContain('<h3 id="nearbyResultsHeading" class="sr-only">Pubs &amp; bars nearby</h3>');
       expect(html).not.toContain("all-nearby");
     });
 
@@ -236,7 +236,7 @@ test.describe("generated find/nearby pages", () => {
       const staticHtml = await (await request.get("/nearby")).text();
       // Forest-wide top-level screens share one fixed header title, the same one the live app shows.
       expect(staticHtml).toMatch(/<h[12] id="inspectorTitle">Epping Forest Finds<\/h[12]>/);
-      expect(staticHtml).toContain('<p class="source-note nearby-summary">Nearest selected filters around High Beach</p>');
+      expect(staticHtml).toContain('<span class="nearby-summary-sentence">Showing these within a 5 min walk of High Beach</span>');
       // No walking-radius chip exists: the header's action slot ships empty.
       expect(staticHtml).toContain('<span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>');
       const staticKeys = [...staticHtml.matchAll(/href="\/nearby\/trees\/#tree=([^"]+)"/g)].map((m) => decodeURIComponent(m[1]));
@@ -316,11 +316,11 @@ test.describe("generated find/nearby pages", () => {
       expect(staticHtml).not.toMatch(/<p>Find all [\d,]+ pubs/);
       expect(staticHtml).not.toContain("Showing things near High Beach");
       expect(staticHtml).toContain('<h1 id="inspectorTitle">Pubs &amp; bars</h1>');
-      expect(staticHtml).toContain('<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby</h3>');
+      expect(staticHtml).toContain('<h3 id="nearbyResultsHeading" class="sr-only">Pubs &amp; bars nearby</h3>');
       expect(staticHtml).toMatch(/<img class="app-icon title-icon title-sign" src="data\/icons\/epping-forest-sign\.png"/);
-      const staticTypeMatch = staticHtml.match(/<p id="inspectorType" class="type">([^<]*)<\/p>/);
-      expect(staticTypeMatch).not.toBeNull();
-      expect(staticTypeMatch[1]).toBe("Nearest Pubs and bars around High Beach");
+      expect(staticHtml).toContain('<p id="inspectorType" class="type"></p>');
+      const line = "Showing pubs, nearest first to High Beach";
+      expect(staticHtml).toContain(`<span class="nearby-summary-sentence">${line}</span>`);
       expect(staticHtml).toContain(
         "Enable location to get walking directions and see what's near pubs and bars. <a href=\"/terms.html\""
       );
@@ -329,7 +329,8 @@ test.describe("generated find/nearby pages", () => {
       await expect.poll(() => page.evaluate(() => state.dataLoaded === true)).toBe(true);
       await expect(page).toHaveTitle(/<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&amp;/g, "&"));
       await expect(page.locator("#inspectorTitle")).toHaveText("Pubs & bars");
-      await expect(page.locator("#inspectorType")).toHaveText(staticTypeMatch[1]);
+      await expect(page.locator("#inspectorType")).toHaveText("");
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(line);
       await expect(page.locator("#inspectorTitleEmoji img.title-icon")).toBeVisible();
     });
 
@@ -940,9 +941,27 @@ test.describe("bare /nearby static rail handoff", () => {
       await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
       await waitForUiToSettle(page);
       expect(await listTop(page), "the list is where the static page had it").toBe(early);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toHaveCount(1);
+      await expect(page.locator("#inspectorBody .nearby-summary"), "the folded bar says it; the open rail has it on the line below").toBeVisible({ visible: !folded });
+      if (folded) await expect(page.locator(".filter-rail .rail-summary-text")).toHaveText("Within a 5 min walk of High Beach");
       expect(await page.locator(".filter-rail .rail-summary").isVisible(), folded ? "the booted rail starts folded" : "the unfolded rail stays unfolded").toBe(folded);
     });
   }
+
+  test("a category page: the list does not move when the app boots over the static page", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/js/app.js?v=*", (route) => route.abort());
+    await page.goto("/nearby/pubs/");
+    await expect(page.locator(".filter-rail.nearby-category-nav")).toBeVisible();
+    const early = await listTop(page);
+    await page.unroute("**/js/app.js?v=*");
+    await gotoAndWaitForMap(page, "/nearby/pubs/");
+    await expect(page.locator(".filter-rail:not(.nearby-category-nav)")).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await listTop(page), "the list is where the static page had it").toBe(early);
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing pubs, nearest first to High Beach");
+  });
 
   test.describe("JavaScript off", () => {
     test.use({ javaScriptEnabled: false });

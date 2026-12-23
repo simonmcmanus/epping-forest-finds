@@ -521,19 +521,14 @@ function townTreesNoteHtml(status, kind = "list") {
   return `<div class="town-notice town-trees-note" data-town-trees-note="${mark}"><p>${text}</p><button class="button button-ghost button-small walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }
 
-// The Nearby heading's count when the list holds town trees: the one "notable trees" figure, as on a town's About tab
-// (notableTrees, js/towns.js). Null when it holds none, so the veteran-only wording is unchanged. A town with no protected
-// data says so rather than counting none.
-function townTreeCountsText(entries, origin) {
-  const count = (test) => entries.filter((entry) => !entry.outOfRadius && test(entry)).length;
-  const ordinary = count((entry) => entry.type === "town-tree" && entry.item.kind === "ordinary");
-  const protectedCount = count((entry) => entry.type === "town-tree" && entry.item.kind === "protected");
-  if (!ordinary && !protectedCount) return null;
-  const trees = notableTrees({ veteran: count((entry) => entry.type === "tree"), ordinary, protected: protectedCount });
+// What the Nearby Trees summary adds where the list holds town trees from a town with no protected data, or "".
+function townTreeCoverageNote(entries, origin) {
+  if (!entries.some((entry) => !entry.outOfRadius && entry.type === "town-tree")) return "";
+  if (entries.some((entry) => !entry.outOfRadius && entry.type === "town-tree" && entry.item.kind === "protected")) return "";
   const towns = typeof loadedTowns === "function" && loadedTowns();
   const town = towns && townForPoint(towns, origin.longitude, origin.latitude);
   const counts = town && townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug];
-  return { text: `${trees.count.toLocaleString("en-GB")} ${trees.label}`, note: !protectedCount && counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "" };
+  return counts && !counts.protected ? NO_PROTECTED_TREE_DATA : "";
 }
 
 // The source's borough names in full; any other maintainer is shown as recorded.

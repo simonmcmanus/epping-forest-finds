@@ -479,13 +479,13 @@ The homepage also ends its `<main>` with a "Browse places" block (`.town-links`,
 
 **Parity is tested, not just intended.** `test/e2e/30-find-pages.spec.js` loads a
 category page with JS disabled, then forces the live Nearby renderer on the same
-page, and asserts the heading, type line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
+page, and asserts the heading, summary line, server rail's group icons (accessible names and counts), open card and chip labels (links before boot, buttons after),
 each card's name and footer text, and each arrow's starting angle match.
 Nearest-card footers carry the same parts as the live row: passive `.nearest-walk`
 distance-and-walk-time metadata with its
 walking icon, type label, optional tree tag, and direction arrow. The static
 business list is capped at the same 10-item display limit as the live list, while
-the type line's count stays uncapped. The unit suite (`test/find-pages.test.js`)
+the summary line carries no count. The unit suite (`test/find-pages.test.js`)
 covers the card markup directly.
 
 **No JavaScript.** The bare app shell (`app.html`) says it needs JavaScript to show the map and links to `/places/`; its boot placeholder stays hidden until the app runs, so it claims nothing is shown; generated pages drop that notice.
@@ -720,8 +720,8 @@ branches.
   list scoped to a 30-minute walk — the two renders showed genuinely
   different content, not just a different look.
 - **The page's own heading names its real category, not a generic
-  placeholder, and the "measuring from High Beach" note is folded into its
-  type line rather than a separate sentence in the list body.**
+  placeholder, and the "measuring from High Beach" note is folded into the
+  summary line rather than a separate sentence in the list body.**
   `inspectorHeadingHtml` (`scripts/generate-find-pages.js`) templates
   `#inspectorTitleEmoji`/`#inspectorTitle`/`#inspectorType` — the exact same
   three elements `selectOverview()` (`js/inspector.js`) sets live — to read
@@ -729,14 +729,13 @@ branches.
   pin icon, instead of app.html's own pre-boot placeholder ("Epping Forest
   Finds", no icon, no type line). `landingPageCategoryLabel()` (`js/app.js`)
   resolves the live heading the same way from the current `/nearby/<slug>/`
-  path, so the two never show a different heading moments apart. The type
-  line itself is the radius-free "Nearest `<Category>` around High Beach"
-  (a group page: "Nearest selected filters around High Beach"), never a
-  within-radius count: a category landing is a survey, with or without a real location,
-  of the whole category (`categoryLandingSurvey()`, `js/app.js`; spec.md), so
-  the live heading `overviewHeadingText()` (`js/app.js`) shows no count either
-  and says "around High Beach" only
-  while `state.userLocation.isDefault`.
+  path, so the two never show a different heading moments apart. There is no
+  type line: the first thing under the filter rail is the radius-free summary
+  line, "Showing `<category>`, nearest first to High Beach" (the live screen's
+  own wording, `nearbySentence()` in `js/categories.js`), never a within-radius
+  count: a category landing is a survey of the whole category
+  (`categoryLandingSurvey()`, `js/app.js`; spec.md). The list's
+  "`<Category>` nearby" heading is for screen readers only.
 - **The generic "Find all `<count>` `<title>` near Epping Forest, mapped and
   ready to walk to" lead sentence is dropped from the visible body wherever a
   real itemized list already demonstrates the page's content** (businesses,
@@ -760,7 +759,9 @@ branches.
   `/settings` and `/feedback` still rewrite to `app.html`. It lists the
   nearest trees within the 30-minute walk of High Beach, the no-fix origin,
   using the same list and cap as the live screen, under the heading
-  "Nearby" and the type line "Nearest selected filters around High Beach".
+  "Nearby" and, under the filter rail, the summary line "Showing these within a
+  5 min walk of High Beach"; its folded bar reads "Within a 5 min walk of High
+  Beach" and hides that line, as the booted screen does.
   The walking-radius chip no longer exists in the app: no page ships one (the header slot
   stays empty and hidden). The page also carries the location and cookie banner
   (`#consentBanner`), hidden in the static

@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, search = "" } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -344,8 +344,6 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     window.location.pathname = served.path;
     document.title = served.title;
   }
-  // The query string the page was opened with (read once at load by the prototype's ?summary= switch).
-  if (search) window.location.search = search;
 
   const applyUrlToLocation = (url) => {
     if (typeof url !== "string") return;
@@ -449,8 +447,10 @@ globalThis.__forestFindsTest = {
   forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
   setLoadedWalkCheckpointsForTests(data) { walkCheckpointsData = data; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
-  summaryWhat,
-  summarySentence,
+  nearbyPicks,
+  nearbySentence,
+  nearbyTreesNote,
+  overviewSummaryHtml,
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
   setCommunityIdentityForTests({ settled = false, failed = false, confirmed = false } = {}) {
@@ -6098,28 +6098,18 @@ test("the Nearby list has no walking-radius chip row: the heading sentence sits 
   assert.ok(html.indexOf("nearby-summary") < html.indexOf("overview-list"), "the heading sits above the list");
 });
 
-test("a Nearby summary variant says the single category in its sentence, so the list heading is for screen readers only", () => {
-  const withVariant = loadAppForTests({ search: "?summary=a" });
-  resetData(withVariant);
-  addFixtureData(withVariant);
-  withVariant.state.overviewFilters = ["trees"];
-  withVariant.location.pathname = "/nearby/";
-  withVariant.state.userLocation = makePoint(withVariant, 0.12, 0);
-  const variantHeading = queryHtmlAll(withVariant.overviewNearestHtml(), "h3#nearbyResultsHeading");
-  assert.equal(variantHeading.length, 1, "the list still names its category for assistive technology");
-  assert.equal(htmlNodeText(variantHeading[0]), "Trees nearby");
-  assert.ok(variantHeading[0].attrs.get("class")?.split(" ").includes("sr-only"), "and is visually hidden under a variant");
-
-  const plain = loadAppForTests();
-  resetData(plain);
-  addFixtureData(plain);
-  plain.state.overviewFilters = ["trees"];
-  plain.location.pathname = "/nearby/";
-  plain.state.userLocation = makePoint(plain, 0.12, 0);
-  const plainHeading = queryHtmlAll(plain.overviewNearestHtml(), "h3#nearbyResultsHeading");
-  assert.equal(plainHeading.length, 1);
-  assert.equal(htmlNodeText(plainHeading[0]), "Trees nearby");
-  assert.ok(!(plainHeading[0].attrs.get("class") || "").split(" ").includes("sr-only"), "with no variant the heading stays visible");
+test("plain Nearby says the single category in its summary sentence, so the list heading is for screen readers only", () => {
+  resetData(app);
+  addFixtureData(app);
+  app.state.overviewFilters = ["trees"];
+  app.location.pathname = "/nearby/";
+  app.state.userLocation = makePoint(app, 0.12, 0);
+  const heading = queryHtmlAll(app.overviewNearestHtml(), "h3#nearbyResultsHeading");
+  assert.equal(heading.length, 1, "the list still names its category for assistive technology");
+  assert.equal(htmlNodeText(heading[0]), "Trees nearby");
+  assert.ok((heading[0].attrs.get("class") || "").split(" ").includes("sr-only"), "and is visually hidden");
+  app.state.overviewFilters = [];
+  app.location.pathname = "/";
 });
 
 test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
@@ -6254,7 +6244,7 @@ test("the folded bar's button is named for what it does and what it shows, and d
   const fold = queryHtmlAll(html, ".rail-fold")[0];
   const visible = htmlNodeText(queryHtmlAll(html, ".rail-summary-text")[0]);
   assert.equal(fold.attrs.get("aria-label"), `Show categories: ${visible}`, "the name starts with a verb and contains the visible text (WCAG 2.5.3)");
-  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/);
+  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups$/, "with no sentence (no origin yet) the bar names two groups");
   assertHasElement(html, '.rail-fold[aria-expanded="false"][aria-describedby="railFoldHint"]');
   assert.equal(queryHtmlAll(html, ".rail-summary-icons img.app-icon").length, 4, "one decorative icon per chosen group");
   assertHasElement(html, '.rail-summary-icons[aria-hidden="true"]');
@@ -6834,7 +6824,7 @@ test("the Nearby heading's own type line says it is measuring from High Beach wh
   // coordinates -- far outside this fixture tree's synthetic (0,0)-based test coordinates.
   app.state.userLocation = { ...makePoint(app, 0, 0), isDefault: true };
   assert.ok(
-    app.overviewHeadingText().endsWith("around High Beach"),
+    app.overviewHeadingText().endsWith("of High Beach"),
     "explains why the list is centred on High Beach, not just the one-time dismissible gate -- folded into the type line, not a separate sentence in the list body"
   );
   assertLacksText(app.overviewNearestHtml(), "Showing things near High Beach", "no longer a separate sentence in the list body");
@@ -9605,28 +9595,27 @@ test("the nearby heading names the walking radius, not just the filter", () => {
 
   const html = app.overviewHeadingText();
   assert.ok(!app.overviewNearestHtml().includes("nearby-heading"), "the subtitle is not duplicated in the list");
-  assert.equal(html, "1 Trees around you", "the count and category, with no radius in it");
-  assert.ok(!/walk|min/.test(html), "the subtitle does not name the radius");
+  assert.equal(html, "Showing trees within a 5 min walk", "what is listed and how far, in one sentence");
 
-  // On the category landing the radius is off, so the count has nothing to count within and it says nearest.
+  // On the category landing the radius is off, so it says nearest first.
   app.location.pathname = "/nearby/trees/";
   app.location.search = "";
   app.refreshAddress();
   app.state.overviewFiltersEphemeral = true;
-  assert.equal(app.overviewHeadingText(), "Nearest Trees around you");
+  assert.equal(app.overviewHeadingText(), "Showing trees, nearest first");
   app.location.pathname = "/nearby/";
   app.refreshAddress();
   app.state.overviewFiltersEphemeral = false;
 });
 
-test("the nearby heading says 'around this spot' while browsing from an anchor, keeping the radius", () => {
+test("the nearby heading says 'of this spot' while browsing from an anchor, keeping the radius", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.nearbyAnchor = makePoint(app, 0.01, 0);
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = ["trees"];
   app.state.trees.push({ id: "anchor-tree", recordNumber: 912, commonName: "Anchor Oak", ...makePoint(app, 0.0101, 0) });
-  assert.equal(app.overviewHeadingText(), "1 Trees around this spot");
+  assert.equal(app.overviewHeadingText(), "Showing trees within a 5 min walk of this spot");
   assert.equal(app.walkingRadiusOff(), false, "browsing from an anchor keeps the radius");
   app.state.nearbyAnchor = null;
 });
@@ -9659,23 +9648,10 @@ test("the nearby heading explains when Everything is selected", () => {
   app.state.walkingDistanceMinutes = 5;
   app.state.overviewFilters = app.FILTER_SUBFILTERS.map((subfilter) => subfilter.key);
 
-  assert.equal(app.overviewHeadingText(), "Showing everything around you");
+  assert.equal(app.overviewHeadingText(), "Showing everything within a 5 min walk");
 });
 
-test("the nearby heading names the count too, so a /nearby/<slug> page answers 'how many' at a glance", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.walkingDistanceMinutes = 5;
-  app.state.overviewFilters = ["trees"];
-  app.state.trees.push(
-    { id: "near-tree", recordNumber: 910, commonName: "Near Oak", ...makePoint(app, 0.001, 0) },
-    { id: "near-tree-2", recordNumber: 911, commonName: "Near Ash", ...makePoint(app, 0.0015, 0) }
-  );
-
-  assert.equal(app.overviewHeadingText(), "2 Trees around you");
-});
-
-test("the nearby heading excludes distant fallback cows from its within-radius count", () => {
+test("a distant fallback cow is listed as outside the search area, under the sentence that names the radius", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.walkingDistanceMinutes = 30;
@@ -9686,15 +9662,13 @@ test("the nearby heading excludes distant fallback cows from its within-radius c
 
   assert.equal(app.overviewItemsForActiveFilter().length, 3, "distant cows remain available as fallback results");
   assertShowsText(app.overviewNearestHtml(), "No cows found nearby.");
-  assert.equal(app.overviewHeadingText(), "0 Cows around you");
+  assert.equal(app.overviewHeadingText(), "Showing cows within a 30 min walk");
 
-  app.state.walkingDistanceMinutes = 75;
-  assert.equal(app.overviewHeadingText(), "2 Cows around you", "widening the radius counts only reachable cows");
   app.location.pathname = "/nearby/cows/";
   app.location.search = "";
   app.refreshAddress();
   app.state.overviewFiltersEphemeral = true;
-  assert.equal(app.overviewHeadingText(), "Nearest Cows around you");
+  assert.equal(app.overviewHeadingText(), "Showing cows, nearest first");
   app.location.pathname = "/nearby/";
   app.refreshAddress();
   app.state.overviewFiltersEphemeral = false;
@@ -26617,7 +26591,7 @@ test("the Nearby heading names High Beach, not 'you', while far from the forest"
   resetData(app);
   useSmallForest(app);
   withRealFix(app, 51.508, -0.1281);
-  assertShowsText(app.overviewHeadingText(), "around High Beach");
+  assertShowsText(app.overviewHeadingText(), "of High Beach");
   withRealFix(app, 51.6675, 0.0375);
   assertLacksText(app.overviewHeadingText(), "High Beach");
 });
@@ -29830,7 +29804,7 @@ function standBesideTownTrees() {
   app.state.trees.push({ id: "veteran-1", recordNumber: 910, commonName: "Old Oak", ...makePoint(app, 51.6321, 0.0095) });
 }
 
-test("in a town with public and protected trees, the Nearby heading shows one combined notable trees figure", async () => {
+test("in a town with public and protected trees, the Nearby summary names Trees and adds no note", async () => {
   const before = app.loadedTowns();
   app.setLoadedTowns({ towns: [{ slug: "chingford", name: "Chingford", bounds: [0, 51.62, 0.02, 51.64], border: [[0, 51.62], [0.02, 51.62], [0.02, 51.64], [0, 51.64]], centre: [0.01, 51.63] }] });
   try {
@@ -29838,7 +29812,8 @@ test("in a town with public and protected trees, the Nearby heading shows one co
       standBesideTownTrees();
       app.townTreeEntriesWithin(51.632, 0.0095, 200);
       await settleTownTrees();
-      assert.equal(app.overviewHeadingText(), "3 notable trees around you");
+      assert.equal(app.overviewHeadingText(), "Showing trees within a 5 min walk");
+      assert.equal(app.nearbyTreesNote(), "");
     });
   } finally { app.setLoadedTowns(before ? { towns: before } : null); }
 });
@@ -29855,7 +29830,9 @@ test("where a town has no protected tree data, the Nearby heading says so instea
       standBesideTownTrees();
       app.townTreeEntriesWithin(51.632, 0.0095, 200);
       await settleTownTrees();
-      assert.equal(app.overviewHeadingText(), "2 notable trees around you. No protected tree data yet for this town");
+      const line = app.overviewSummaryHtml(false);
+      assert.equal(visibleTextOf(line).trim(), "Showing trees within a 5 min walk. No protected tree data yet for this town");
+      assert.equal(queryHtmlAll(line, "p.nearby-summary.has-note .nearby-summary-note").length, 1, "the note has its own part, kept while the rail is folded");
     }, fixture);
   } finally { app.setLoadedTowns(before ? { towns: before } : null); }
 });
@@ -30083,15 +30060,37 @@ test("town trees from cells still arriving join the list in batches, without hol
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
 });
 
-test("prototype Nearby summary wording names one or two picks and counts places", () => {
-  assert.equal(app.summaryWhat(["trees", "cows", "ponds_streams"]), "nature");
-  assert.equal(app.summaryWhat(["trees", "pubs"]), "trees and pubs");
-  assert.equal(app.summaryWhat(["trees", "pubs", "cafes"]), "these");
-  assert.equal(app.summaryWhat([]), "everything");
-  assert.equal(app.summarySentence({ variant: "a", what: "nature", minutes: 5 }), "Showing nature within a 5 min walk");
-  assert.equal(app.summarySentence({ variant: "b", what: "these", minutes: 8, place: "High Beach" }), "Within an 8 min walk of High Beach");
-  assert.equal(app.summarySentence({ variant: "c", count: 1, minutes: 5 }), "1 place within a 5 min walk");
-  assert.equal(app.summarySentence({ variant: "c", count: 24, radiusOff: true }), "24 places, nearest first");
+test("the Nearby summary names one or two picks, says 'these' for more, and reads as a bar or as a line", () => {
+  assert.equal(app.nearbyPicks(["trees", "cows", "ponds_streams"]), "nature");
+  assert.equal(app.nearbyPicks(["trees", "pubs"]), "trees and pubs");
+  assert.equal(app.nearbyPicks(["underground", "national_rail"]), "Underground and National Rail");
+  assert.equal(app.nearbyPicks(["trees", "pubs", "cafes"]), "these");
+  assert.equal(app.nearbyPicks([]), "everything");
+  assert.equal(app.nearbySentence({ what: "trees", minutes: 5 }), "Trees within a 5 min walk");
+  assert.equal(app.nearbySentence({ what: "these", minutes: 5, showing: true }), "Showing these within a 5 min walk");
+  assert.equal(app.nearbySentence({ what: "these", minutes: 8, place: "High Beach" }), "Within an 8 min walk of High Beach");
+  assert.equal(app.nearbySentence({ what: "pubs", radiusOff: true, place: "this spot" }), "Pubs, nearest first to this spot");
+  assert.equal(app.nearbySentence({ what: "these", radiusOff: true }), "Nearest first");
+});
+
+test("on plain Nearby the folded bar is the summary sentence, and its name contains it and lists every group", () => {
+  resetData(app);
+  app.location.pathname = "/nearby";
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.nearbyRailGroupKey = undefined;
+  app.state.railCollapsed = true;
+  app.state.railVisitUnfold = false;
+  app.state.overviewFilters = ["trees", "pubs", "bus", "plaques"];
+  const html = app.filterRailHtml();
+  assert.equal(htmlNodeText(queryHtmlAll(html, ".rail-summary-text")[0]), "Within a 5 min walk");
+  assert.equal(queryHtmlAll(html, ".rail-fold")[0].attrs.get("aria-label"), "Show categories: Within a 5 min walk");
+  assert.match(htmlNodeText(queryHtmlAll(html, ".rail-fold-hint")[0]), /^Nature: 1 of 3 .*Food: 1 of 4 .*Transport: 1 of \d.*History: 1 of \d categories shown$/);
+  app.state.overviewFilters = ["trees", "pubs"];
+  assert.equal(htmlNodeText(queryHtmlAll(app.filterRailHtml(), ".rail-summary-text")[0]), "Trees and pubs within a 5 min walk");
+  app.state.overviewFilters = [];
+  app.state.railCollapsed = false;
+  app.location.pathname = "/";
 });
 
 runRegisteredTests().catch((error) => {

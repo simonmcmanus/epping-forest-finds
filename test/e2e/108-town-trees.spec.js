@@ -135,13 +135,11 @@ test("snapshot: town About where there is no protected tree data", async ({ page
   await snapshot(page, "town-trees-about-no-protected.png");
 });
 
-test("snapshot: Nearby heading counting notable trees", async ({ page }) => {
+test("snapshot: Nearby Trees summary with town trees", async ({ page }) => {
   await serveTownTrees(page);
   await open(page, "/nearby");
   await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
-  const heading = page.locator("#inspectorType");
-  await expect(heading).toContainText(/\d+ notable trees around you/);
-  await expect(heading).not.toContainText(/veteran|public tree|protected tree/);
+  await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing trees within a 5 min walk");
   await expect(row(page, "Field Maple")).toBeVisible();
   await snapshot(page, "town-trees-nearby-counts.png");
 });
@@ -200,9 +198,15 @@ test("snapshot: Nearby heading where the town has no protected tree data", async
   await serveTownTrees(page, { index, chunk: (route) => route.fulfill({ json: { chunkKey: "lat5160_lon2", trees: [tree] } }) });
   await open(page, "/nearby");
   await page.evaluate(() => setOverviewFilters(["trees"], { persist: false }));
-  await expect(page.locator("#inspectorType")).toContainText("No protected tree data yet for this town");
+  const note = page.locator("#inspectorBody .nearby-summary-note");
+  await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing trees within a 5 min walk. No protected tree data yet for this town");
   await expect(row(page, "Field Maple")).toBeVisible();
   await snapshot(page, "town-trees-nearby-no-protected.png");
+  await page.locator("#inspectorBody .rail-fold").click();
+  await expect(page.locator("#inspectorBody .rail-summary")).toHaveText("Trees within a 5 min walk");
+  await expect(note, "the note stays under the folded bar").toBeVisible();
+  await expect(page.locator("#inspectorBody .nearby-summary-sentence")).toBeHidden();
+  await snapshot(page, "town-trees-nearby-no-protected-folded.png");
 });
 
 test("snapshot: town About when the public and protected trees cannot be loaded", async ({ page }) => {

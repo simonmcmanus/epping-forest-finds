@@ -118,6 +118,35 @@ setWalksFilterAvailable(true);
 const LAYER_FILTER_KEYS = new Set([]);
 // The chips that list walks rather than places, trees, cows or water: never a point filter (no map pins, no nearest entry).
 const WALK_FILTER_KEYS = new Set(["walks"]);
+
+// The Nearby summary sentence, said by the live screen (js/app.js) and the generated /nearby pages alike.
+const MID_SENTENCE_LABELS = { pubs: "pubs", underground: "Underground", national_rail: "National Rail" };
+
+// What the filters pick, in words: a name, "X and Y", "these" (three or more) or "everything". A whole group is one name.
+function nearbyPicks(keys) {
+  const chosen = new Set(keys.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key) && !WALK_FILTER_KEYS.has(key)));
+  if (!chosen.size || FILTER_SUBFILTERS.every((subfilter) => WALK_FILTER_KEYS.has(subfilter.key) || chosen.has(subfilter.key))) return "everything";
+  const midSentence = (label) => label.split(" ").map((word) => /^[A-Z]{2,}$/.test(word) ? word : word.toLowerCase()).join(" ");
+  const names = FILTER_GROUPS.flatMap((group) => {
+    const picked = group.subfilters.filter((subfilter) => chosen.has(subfilter.key));
+    if (picked.length && picked.length === group.subfilters.length) return [midSentence(group.label)];
+    return picked.map((subfilter) => MID_SENTENCE_LABELS[subfilter.key] || midSentence(subfilter.label));
+  });
+  return names.length > 2 ? "these" : names.join(" and ");
+}
+
+// `showing` is the line under the open rail ("Showing these within ..."); without it, the folded bar ("Within ..." for "these").
+// `place` is "" (the reader's own spot), "High Beach" or "this spot". `minutes` is ignored with the walking radius off.
+function nearbySentence({ what, minutes, radiusOff = false, place = "", showing = false }) {
+  const radius = radiusOff ? "" : formatWalkingRadius(minutes);
+  const article = /^(8|11|18)\b/.test(radius) ? "an" : "a";
+  const reach = radiusOff
+    ? `nearest first${place ? ` to ${place}` : ""}`
+    : `within ${article} ${radius} walk${place ? ` of ${place}` : ""}`;
+  const subject = showing ? `Showing ${what}` : (what === "these" ? "" : what);
+  const sentence = subject ? `${subject}${radiusOff ? "," : ""} ${reach}` : reach;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
 const TREE_FILTER_KEYS = new Set(["trees"]);
 const COW_FILTER_KEYS = new Set(["cows"]);
 const PATH_FILTER_KEYS = new Set([]);

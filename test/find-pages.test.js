@@ -130,7 +130,7 @@ test("renderPage replaces the app's initial empty-state message with real, crawl
   assert.doesNotMatch(html, /all-nearby|rail-meta|rail-link/, "the no-JS rail has no Everything link or meta row");
   assert.match(html, /data-rail-peek="food"/, "the landing's group card is open in the first HTML");
   assert.match(html, /<a class="rail-chip is-on" href="\/nearby\/pubs\/" aria-current="page">/);
-  assert.match(html, /<h3 id="nearbyResultsHeading">Pubs &amp; bars nearby<\/h3>/);
+  assert.match(html, /<h3 id="nearbyResultsHeading" class="sr-only">Pubs &amp; bars nearby<\/h3>/);
   assert.match(html, /Find all 42 pubs and bars near Epping Forest/);
   assert.match(html, /href="\/nearby\/cafes\/"/, "a sibling cross-link uses the trailing slash Netlify serves directly");
   assert.match(html, /More in <a href="\/nearby\/food\/">Food<\/a>/, "and links back up to its own group page");
@@ -419,19 +419,21 @@ test("no generated page's rail links to a Nearby path that is not generated, and
   assert.equal([...pubs.matchAll(/data-rail-key="/g)].length, withoutWalks);
 });
 
-test("the generated /nearby/plaques/ page headlines the same radius-free \"Nearest Plaques around High Beach\" the live survey shows", () => {
+test("the generated /nearby/plaques/ page says the same radius-free summary line the live survey shows", () => {
   const rules = loadAppRules();
   const pages = collectPages(rules, { groups: [{ key: "history", label: "History", subfilters: [{ key: "plaques", label: "Plaques", count: 68 }] }] });
   const plaques = pages.find((p) => p.key === "plaques");
   const html = renderPage(plaques, APP_HTML, { rules });
-  assert.match(html, /<p id="inspectorType" class="type">Nearest Plaques around High Beach<\/p>/, "no walking-radius count in the heading");
+  assert.match(html, /<\/nav><p class="source-note nearby-summary nearby-summary-unfolded"><span class="nearby-summary-sentence">Showing plaques, nearest first to High Beach<\/span><\/p>/);
+  assert.match(html, /<p id="inspectorType" class="type"><\/p>/, "nothing under the title");
 });
 
-test("generated single-category pages headline the radius-free \"Nearest <Title> around High Beach\" the live survey shows, never a within-radius count", () => {
+test("generated single-category pages say the radius-free summary under the filters, never a within-radius count", () => {
   const [pubs] = collectPages(FAKE_RULES, FAKE_INVENTORY);
   const html = renderPage(pubs, APP_HTML);
-  assert.match(html, /<p id="inspectorType" class="type">Nearest [^<]+ around High Beach<\/p>/);
-  assert.doesNotMatch(html, /<p id="inspectorType" class="type">\d+ /);
+  assert.match(html, /<span class="nearby-summary-sentence">Showing [^<]+, nearest first to High Beach<\/span>/);
+  assert.match(html, /<h3 id="nearbyResultsHeading" class="sr-only">/, "the line says the category, so the list heading is for screen readers");
+  assert.doesNotMatch(html, /nearby-summary-sentence">\d/);
 });
 
 test("the plaques hub links every plaque page, not only the nearest ten, so each is reachable from a crawlable page", () => {

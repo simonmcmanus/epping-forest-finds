@@ -1423,7 +1423,10 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 function swapStaticChipsForRail() {
   const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
   if (!nav || typeof filterRailHtml !== "function") return;
+  const line = nav.nextElementSibling;
   nav.outerHTML = filterRailHtml();
+  // The static page's summary line was written for the default origin and radius: say what the app now reads.
+  if (line && line.matches(".nearby-summary") && nearbySentenceActive()) line.outerHTML = overviewSummaryHtml(false);
   railAfterInsert();
 }
 
@@ -1605,8 +1608,8 @@ function selectOverview(animate = false) {
   // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
-  // A summary prototype says it under the filters instead (summaryVariantActive, js/app.js).
-  else els.inspectorType.textContent = summaryVariantActive() ? "" : overviewHeadingText();
+  // Plain Nearby says it with the filters instead (nearbySentenceActive, js/app.js).
+  else els.inspectorType.textContent = nearbySentenceActive() ? "" : overviewHeadingText();
   // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
   const listKey = overviewListKeyOf((locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
 
@@ -1960,6 +1963,7 @@ function syncRailFade(nav) {
 // starts in place and fades in.
 // `spot` is a railIndicatorSpot already read in a caller's batched read phase (the strip does not move with the card).
 function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null } = {}) {
+  fitRailSummary(nav);
   syncRailFade(nav);
   const ind = nav.querySelector(".rail-ind");
   if (!ind) return;
@@ -1982,6 +1986,34 @@ function placeRailIndicator(nav, { slide = false, from: seen = null, spot = null
     // fill backwards: a frame that samples it a hair before its start time still shows the origin, not the end.
     ind.animate([{ transform: from }, { transform: next }], { duration: RAIL_SWITCH_MS, easing: RAIL_EASE, fill: "backwards" });
   }
+}
+
+// The folded bar's sentence stays on one line: a sentence with names that would wrap gives way to the one without them, and
+// only whole group icons are kept (all or none beside names). If even the short one wraps (large text), the full one wraps.
+function fitRailSummary(nav) {
+  const text = nav.querySelector(".rail-summary-text[data-full]");
+  if (!text || !text.clientWidth) return;
+  // What was rendered, before fitting changes it: patchRail compares against this.
+  const summary = text.closest(".rail-summary");
+  summary._rendered ??= summary.innerHTML;
+  const icons = summary.querySelector(".rail-summary-fit");
+  if (icons) icons.style.width = "";
+  const wraps = () => text.getBoundingClientRect().height > parseFloat(getComputedStyle(text).lineHeight) * 1.5;
+  const say = (words) => { if (text.textContent !== words) text.textContent = words; };
+  const { full, short } = text.dataset;
+  say(full);
+  if (full !== short && wraps()) {
+    say(short);
+    if (wraps()) say(full);
+  }
+  if (icons) {
+    const icon = icons.firstElementChild;
+    const step = icon.offsetWidth + parseFloat(getComputedStyle(icon).marginRight);
+    let room = Math.min(icons.children.length, Math.floor((icons.clientWidth + 0.5) / step));
+    if (text.textContent === full && full !== short && room < icons.children.length) room = 0;
+    icons.style.width = `${room * step}px`;
+  }
+  nav.querySelector(".rail-fold").setAttribute("aria-label", `Show categories: ${text.textContent}`);
 }
 
 // Called wherever a rail has just been inserted (first render, a rebuilt body, the static swap): the
@@ -2248,19 +2280,23 @@ function patchRail(nav, fresh, { animate = true } = {}) {
     copyAttributes(icon, next, ["aria-pressed", "aria-expanded", "aria-label"]);
     syncRailBadge(icon, next, motion);
   });
-  const read = {};
-  if (folding) syncRailFold(nav, fresh, { animate });
-  // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
-  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate, read });
-  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen, spot: read.spot });
-  // The slim bar's summary follows the selection (a save from Map setup while folded changes it).
+  // The slim bar's summary follows the selection (a save from Map setup while folded changes it). Written before a fold
+  // is measured.
   const fold = nav.querySelector(".rail-fold");
   const nextFold = fresh.querySelector(".rail-fold");
   copyAttributes(fold, nextFold, ["aria-expanded", "aria-label", "title"]);
   setTextIfChanged(fold.querySelector(".rail-fold-hint"), nextFold.querySelector(".rail-fold-hint").textContent);
   const summary = fold.querySelector(".rail-summary");
   const nextSummary = nextFold.querySelector(".rail-summary");
-  if (summary.innerHTML !== nextSummary.innerHTML) summary.innerHTML = nextSummary.innerHTML;
+  if ((summary._rendered ?? summary.innerHTML) !== nextSummary.innerHTML) {
+    summary.innerHTML = nextSummary.innerHTML;
+    summary._rendered = undefined;
+  }
+  const read = {};
+  if (folding) syncRailFold(nav, fresh, { animate });
+  // A folded rail has no card, and its strip is not laid out, so there is nothing to move or place.
+  else if (!fresh.classList.contains("is-collapsed")) syncRailPeek(nav, fresh, { animate, read });
+  placeRailIndicator(nav, { slide: motion && Boolean(wasOpen) && !folding, from: indicatorSeen, spot: read.spot });
   // The live count lives on the nav, outside the (possibly hidden) card, and is edited in place.
   setTextIfChanged(nav.querySelector(".rail-peek-count"), fresh.querySelector(".rail-peek-count").textContent);
   nav._railSignature = signature;
@@ -2306,7 +2342,19 @@ function syncRailFold(nav, fresh, { animate }) {
       });
     }
   }
+  // The summary line under the rail (plain Nearby) comes and goes with the fold, so what is below it moves further than
+  // the rail does. Where that is seen now, before anything changes:
+  const line = nav.nextElementSibling?.classList.contains("nearby-summary-unfolded") ? nav.nextElementSibling : null;
+  const below = line && line.nextElementSibling;
+  const belowTop = () => below.offsetTop - nav.offsetTop;
+  let belowSeen = 0;
+  if (motion && below) {
+    const transform = getComputedStyle(below).transform;
+    belowSeen = belowTop() + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
+  }
   if (live) live.finish();
+  // In the rail's own terms: how much of it would be showing for what is below it to be where it is seen.
+  if (motion && below) from = belowSeen - (belowTop() - nav.offsetHeight);
   const releaseAnchoring = motion ? suspendScrollAnchoring(nav) : () => {};
 
   // Structure first (no frame is painted in between), then one layout read. Folding keeps the open card laid
@@ -2314,12 +2362,16 @@ function syncRailFold(nav, fresh, { animate }) {
   nav.classList.toggle("is-collapsed", folding);
   if (!folding || !motion) applyRailPeekState(card, next);
   if (!folding) card.inert = false;
+  fitRailSummary(nav);
   if (!motion) {
     if (!folding && animate) icons.querySelectorAll(".rail-ico").forEach((icon) => icon.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "backwards" }));
     return;
   }
 
   const natural = nav.offsetHeight;
+  const belowEnd = below ? belowTop() : 0;
+  // Folding keeps the line's sentence laid out until the move ends, as it does the card.
+  if (folding && line) line.classList.add("is-holding");
   const hold = Math.max(natural, from);
   if (hold > natural) nav.style.minHeight = `${hold}px`;
   if (folding) {
@@ -2331,14 +2383,25 @@ function syncRailFold(nav, fresh, { animate }) {
   const x1 = hold - natural;
   const anims = [];
   let rehome = null;
-  if (x0 !== 0 || x1 !== 0) {
+  // Where what is below starts and ends, past where the layout (held until the move ends) has it. The line and the list
+  // travel together; the rail is opaque and above them, so the line slides under its edge.
+  const belowLayout = below ? belowTop() : 0;
+  const y0 = below ? belowSeen - belowLayout : -x0;
+  const y1 = below ? belowEnd - belowLayout : -x1;
+  if (x0 !== 0 || x1 !== 0 || y0 !== 0 || y1 !== 0) {
     const railAnim = nav.animate([{ clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x0}px 0)` }, { clipPath: `inset(${RAIL_CLIP_TOP} 0 ${x1}px 0)` }], timing);
     anims.push(railAnim);
-    rehome = followRailMove(nav, [{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], timing, anims, railAnim);
+    rehome = followRailMove(nav, [{ transform: `translateY(${y0}px)` }, { transform: `translateY(${y1}px)` }], timing, anims, railAnim);
     anims.push(nav.animate([{ transform: `translateY(${-x0}px)` }, { transform: `translateY(${-x1}px)` }], { ...timing, pseudoElement: "::after" }));
   }
   const shown = { opacity: 1, transform: "none" };
   const hidden = { opacity: 0, transform: "translateY(-8px)" };
+  const sentence = line && line.querySelector(".nearby-summary-sentence");
+  if (sentence) {
+    anims.push(folding
+      ? sentence.animate([{ opacity: 1 }, { opacity: 0 }], { duration: RAIL_FADE_MS, easing: "ease-out", fill: "both" })
+      : sentence.animate([{ opacity: 0 }, { opacity: 1 }], { duration: RAIL_FADE_MS, delay: RAIL_FOLD_MS / 3, easing: "ease-out", fill: "backwards" }));
+  }
   if (folding) {
     anims.push(wrap.animate([{ transform: shown.transform }, { transform: hidden.transform }], timing));
     anims.push(wrap.animate([{ opacity: 1 }, { opacity: 0, offset: RAIL_CLOSE_FADE }, { opacity: 0 }], { ...timing, easing: "linear" }));
@@ -2378,6 +2441,7 @@ function syncRailFold(nav, fresh, { animate }) {
       if (ghost) ghost.remove();
       wrap.style.display = "";
       nav.style.minHeight = "";
+      nav.parentElement?.querySelector(":scope > .nearby-summary.is-holding")?.classList.remove("is-holding");
       if (folding) applyRailPeekState(card, next);
       if (_railMotion.get(nav) === record) _railMotion.delete(nav);
       placeRailIndicator(nav);

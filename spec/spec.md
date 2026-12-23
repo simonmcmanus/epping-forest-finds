@@ -356,9 +356,9 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   returning to the same landing frames afresh. A town map the reader has panned or zoomed likewise stays
   where they left it when a new fix arrives: the You marker moves but the map is not slid under it
   (`overviewFollowsUser`). A
-  category with nothing located falls back to the ring. The static heading the generator writes for
-  these pages is therefore the radius-free "Nearest <Title> around High Beach" (a group page: "Nearest
-  selected filters around High Beach"), never a within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view and ring; the plain Nearby
+  category with nothing located falls back to the ring. The static summary line the generator writes
+  under these pages' rail is therefore radius-free ("Showing pubs, nearest first to High Beach"), never a
+  within-radius count. Sharing a real location does not end the survey; changing the filters (or leaving the landing) returns the ordinary radius view and ring; the plain Nearby
   screen, `/find/` pages and the Filter and Settings screens keep their 30-minute (or 5-minute) radius.
 - **"Radius off" is one behaviour.** `radiusOffSurvey()` (`js/app.js`) is `categoryLandingSurvey()` or `walksPageSurvey()`. Either way the camera
   frames every located point of the active filters (same cached fit box, nothing clamped out), draws no ring, and
@@ -400,7 +400,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   quick way to configure it: from Everything a chip narrows to that subcategory, otherwise it toggles within
   the set, and switching the last one off selects Everything rather than an empty set. A `/nearby/<category>`
   landing opens its group's card; on a landing or any other view a save moves the URL to plain `/nearby`.
-  Settings has a **Map setup** row that opens the category group switches and keeps Settings on screen when it closes. A fold chevron ends the strip's row and collapses the icons to a slim summary bar in that same row ("Nature 1/3, Food · 5 more" or "Everything"; a partly shown group carries its count) and opens it again, starting folded on a first visit, with an unfold remembered on the device (`forest-finds-rail-collapsed-v2`); a `/nearby/<category>` landing unfolds it for that visit so its card shows. On a plain Nearby the rail never writes a `?show=` URL or a category landing
+  Settings has a **Map setup** row that opens the category group switches and keeps Settings on screen when it closes. A fold chevron ends the strip's row and collapses the icons to a slim summary bar in that same row and opens it again. On plain Nearby that bar is the one summary sentence ("Trees within a 5 min walk"; "Within a 5 min walk" for three or more picks), and the unfolded rail has it on the line below ("Showing trees within a 5 min walk"), so it is never said twice (`spec-data-rendering.md` "The Nearby summary sentence"). It starts folded on a first visit, with an unfold remembered on the device (`forest-finds-rail-collapsed-v2`); a `/nearby/<category>` landing unfolds it for that visit so its card shows. On a plain Nearby the rail never writes a `?show=` URL or a category landing
   path, and the saved set lives in storage, so a reload keeps it. **On a `/nearby/<category>` landing the rail is the page's own lens**
   (`toggleRailSubfilter`, `pushRailLensUrl`, `nearbyLandingPathForFilters`): a chip pick is saved like any rail pick but stays the page's view (ephemeral: survey and URL semantics), and one pick updates the
   chip's pressed state with the rail badge and summary, the address bar and the map/list together. The URL names the active set: exactly one

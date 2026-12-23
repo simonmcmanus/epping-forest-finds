@@ -1741,14 +1741,15 @@ test.describe("Nearby category strip motion", () => {
       requestAnimationFrame(tick);
     });
     const foldedBefore = await page.evaluate(() => state.railFoldedByScroll);
-    const railHeight = () => page.evaluate(() => document.querySelector("#inspectorBody .filter-rail").offsetHeight);
-    const railBefore = await railHeight();
+    // From the rail's top to the list: the rail, and the summary line the open rail has under it on plain Nearby.
+    const listOffset = () => page.evaluate(() => document.querySelector("#inspectorBody .nearest-list").offsetTop - document.querySelector("#inspectorBody .filter-rail").offsetTop);
+    const offsetBefore = await listOffset();
     await act(page);
     await page.waitForFunction(() => window.__framesDone);
     const frames = await page.evaluate(() => window.__frames);
     const foldedAfter = await page.evaluate(() => state.railFoldedByScroll);
-    // The layout's own answer to which way the list had to go: the rail's height before and after, whatever the frames did.
-    const layoutDelta = (await railHeight()) - railBefore;
+    // The layout's own answer to which way the list had to go, before and after, whatever the frames did.
+    const layoutDelta = (await listOffset()) - offsetBefore;
     return { frames, scrolled, foldedBefore, foldedAfter, layoutDelta };
   }
 
@@ -1976,15 +1977,14 @@ test.describe("Nearby category rail fold", () => {
     await fold(page).click();
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(icon(page, "nature")).toBeHidden();
-    await expect(summary(page)).toHaveText("Nature, Food +2");
-    await expect(summary(page).locator("img.app-icon"), "one icon per chosen group, before the names").toHaveCount(4);
+    await expect(summary(page), "three or more picks: the icons say what, the words say how far").toHaveText("Within a 5 min walk");
+    await expect(summary(page).locator("img.app-icon"), "one icon per chosen group, before the words").toHaveCount(4);
     await expect(summary(page).locator(".rail-summary-icons")).toHaveAttribute("aria-hidden", "true");
     await expect(summary(page).locator("img.app-icon").first()).toHaveAttribute("alt", "");
-    const names = (await fold(page).locator(".rail-summary").innerText()).replace(/ \+\d+$/, "");
-    expect(names, "names only: no counts or fractions").not.toMatch(/[0-9/]/);
+    await expect(page.locator("#inspectorBody .nearby-summary"), "nothing repeats it under the bar").toBeHidden();
     // The name starts with a verb, contains the visible text (WCAG 2.5.3) and its description spells out the fractions.
-    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food +2");
-    await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, 2 more groups");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Within a 5 min walk");
+    await expect(fold(page)).toHaveAccessibleDescription(/^Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown, Transport: 1 of \d categories shown, Events[^:]*: 1 of \d categories shown$/);
     await waitForUiToSettle(page);
     expect(await railHeight(page), "the folded bar is clearly slimmer than the expanded strip").toBeLessThanOrEqual(open - 12);
     const box = await fold(page).boundingBox();
@@ -2021,53 +2021,20 @@ test.describe("Nearby category rail fold", () => {
     await seedFilters(page, ["cafes"]);
     await seedFolded(page);
     await setup(page, "/nearby");
-    await expect(summary(page)).toHaveText("Food");
+    await expect(summary(page)).toHaveText("Cafés within a 5 min walk");
     await fold(page).click();
     await icon(page, "nature").click();
     await chip(page, "trees").click();
     await fold(page).click();
-    await expect(summary(page)).toHaveText("Nature, Food");
-    await expect(fold(page)).toHaveAccessibleName("Show categories: Nature, Food");
+    await expect(summary(page)).toHaveText("Trees and cafés within a 5 min walk");
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Trees and cafés within a 5 min walk");
     await expect(fold(page)).toHaveAccessibleDescription("Nature: 1 of 3 categories shown, Food: 1 of 4 categories shown");
     await fold(page).click();
     await page.evaluate(() => saveFilterSet(Array.from(ALL_OVERVIEW_FILTER_KEYS), { railTap: true }));
     await fold(page).click();
-    await expect(summary(page)).toHaveText("Everything");
+    await expect(summary(page)).toHaveText("Everything within a 5 min walk");
     await expect(summary(page).locator(".app-icon"), "Everything shows no icons").toHaveCount(0);
-    await expect(fold(page)).toHaveAccessibleName("Show categories: Everything");
-  });
-
-  test("a long folded summary stays on one line at a 340px sheet so the skeleton's bar is the same height, and wraps rather than clips at 200% text", async ({ page }) => {
-    await seedFilters(page, ["bus", "plaques", "churches", "legends", "events"]);
-    await seedFolded(page);
-    await page.setViewportSize({ width: 360, height: 800 });
-    await setup(page, "/nearby");
-    await expect(summary(page)).toHaveText("Transport, History +3");
-    await waitForUiToSettle(page);
-    const lines = () => page.evaluate(() => {
-      const text = document.querySelector("#inspectorBody .rail-summary-text");
-      const line = parseFloat(getComputedStyle(text).lineHeight);
-      return { lines: Math.round(text.getBoundingClientRect().height / line), clipped: text.scrollWidth > text.clientWidth + 0.5, sheet: Math.round(document.getElementById("inspector").getBoundingClientRect().width) };
-    });
-    const normal = await lines();
-    expect(normal.sheet).toBeLessThanOrEqual(340);
-    expect(normal.lines, "one line at the default text size").toBe(1);
-    expect(normal.clipped, "this summary fits the sheet whole").toBe(false);
-    const skeleton = await page.evaluate(() => {
-      const body = document.getElementById("inspectorBody");
-      const real = body.innerHTML;
-      const realRail = document.querySelector(".filter-rail").getBoundingClientRect().height;
-      body.innerHTML = nearbySkeletonHtml();
-      const skel = document.querySelector(".nearby-skel-rail").getBoundingClientRect().height;
-      body.innerHTML = real;
-      return { realRail, skel };
-    });
-    expect(skeleton.skel, "the swap from skeleton to rail does not move the list").toBeCloseTo(skeleton.realRail, 0);
-    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
-    await waitForUiToSettle(page);
-    const big = await lines();
-    expect(big.lines, "wraps at 200% text").toBeGreaterThan(1);
-    expect(big.clipped, "nothing is cut off at 200% text").toBe(false);
+    await expect(fold(page)).toHaveAccessibleName("Show categories: Everything within a 5 min walk");
   });
 
   test("the folded state is remembered across a reload and the rail paints folded", async ({ page }) => {
@@ -2225,9 +2192,129 @@ test.describe("Nearby category rail fold", () => {
     expect(await page.evaluate(() => window.__fold === document.querySelector("#inspectorBody .rail-fold"))).toBe(true);
     // A save while folded updates the bar's summary without unfolding it.
     await page.evaluate(() => { saveFilterSet(["pubs"], { railTap: true }); });
-    await expect(summary(page)).toHaveText("Food");
+    await expect(summary(page)).toHaveText("Pubs within a 5 min walk");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
     await expect(fold(page)).toBeFocused();
+  });
+
+
+  test("the folded sentence stays on one line from 320px to 430px, dropping the names before it would wrap", async ({ page }) => {
+    await seedFilters(page, ["ponds_streams", "parking"]);
+    await seedFolded(page);
+    await setup(page, "/nearby");
+    const bar = () => page.evaluate(() => {
+      const text = document.querySelector("#inspectorBody .rail-summary-text");
+      const box = document.querySelector("#inspectorBody .rail-summary-fit");
+      const edges = box.getBoundingClientRect();
+      const icons = [...box.querySelectorAll("img")].map((img) => img.getBoundingClientRect())
+        .filter((r) => r.top < edges.bottom - 1 && r.right <= edges.right + 0.5);
+      return {
+        lines: Math.round(text.getBoundingClientRect().height / parseFloat(getComputedStyle(text).lineHeight)),
+        clipped: text.scrollWidth > text.clientWidth + 0.5,
+        cut: [...box.querySelectorAll("img")].some((img) => { const r = img.getBoundingClientRect(); return r.top < edges.bottom - 1 && r.left < edges.right - 0.5 && r.right > edges.right + 0.5; }),
+        whole: icons.length,
+        words: text.textContent,
+      };
+    });
+    for (const width of [320, 360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      await waitForUiToSettle(page);
+      await expect.poll(async () => (await bar()).lines, `one line at ${width}px`).toBe(1);
+      const seen = await bar();
+      expect(seen.clipped, `no truncation at ${width}px`).toBe(false);
+      expect(seen.cut, `only whole icons at ${width}px`).toBe(false);
+      expect(["Ponds & streams and car parks within a 5 min walk", "Within a 5 min walk"]).toContain(seen.words);
+      // Beside the names the icons are all or none.
+      if (seen.words !== "Within a 5 min walk") expect([0, 2]).toContain(seen.whole);
+      await expect(fold(page)).toHaveAccessibleName(`Show categories: ${seen.words}`);
+    }
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect(summary(page)).toHaveText("Within a 5 min walk");
+    // Large text: wrapping beats cutting, and the names come back since a wrap cannot be avoided.
+    await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+    await waitForUiToSettle(page);
+    await expect.poll(async () => (await bar()).lines, "wraps at 200% text").toBeGreaterThan(1);
+    expect((await bar()).clipped, "nothing is cut off at 200% text").toBe(false);
+  });
+
+  test("the skeleton's folded bar is the height of the real one", async ({ page }) => {
+    await seedFilters(page, ["bus", "plaques", "churches", "legends", "events"]);
+    await seedFolded(page);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await setup(page, "/nearby");
+    await expect(summary(page)).toHaveText("Within a 5 min walk");
+    await waitForUiToSettle(page);
+    const skeleton = await page.evaluate(() => {
+      const body = document.getElementById("inspectorBody");
+      const real = body.innerHTML;
+      const realRail = document.querySelector(".filter-rail").getBoundingClientRect().height;
+      body.innerHTML = nearbySkeletonHtml();
+      const skel = document.querySelector(".nearby-skel-rail").getBoundingClientRect().height;
+      body.innerHTML = real;
+      return { realRail, skel };
+    });
+    expect(skeleton.skel, "the swap from skeleton to rail does not move the list").toBeCloseTo(skeleton.realRail, 0);
+  });
+
+  test("the open rail has the sentence on the line below it", async ({ page }) => {
+    await seedFilters(page, ["trees", "pubs"]);
+    await setup(page, "/nearby");
+    await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing trees and pubs within a 5 min walk");
+    await fold(page).click();
+    await expect(page.locator("#inspectorBody .nearby-summary")).toBeHidden();
+    await expect(summary(page)).toHaveText("Trees and pubs within a 5 min walk");
+  });
+
+  test.describe("with motion", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+    test("folding and unfolding start the list from where it was, the line moving with the rail", async ({ page }) => {
+      await seedFilters(page, ["trees", "pubs"]);
+      await setup(page, "/nearby");
+      await waitForSheetGeometry(page);
+      await listAtTop(page);
+      await expect(page.locator("#inspectorBody .nearby-summary")).toBeVisible();
+      for (const move of ["fold", "unfold"]) {
+        const seen = await page.evaluate(() => {
+          const top = () => document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top;
+          const before = top();
+          document.querySelector("#inspectorBody .rail-fold").click();
+          // Read in the same task: the animation is at its start, so this is what the first frame shows.
+          return { before, start: top() };
+        });
+        expect(Math.abs(seen.start - seen.before), `the ${move} does not jump the list`).toBeLessThanOrEqual(1.5);
+        await waitForUiToSettle(page);
+      }
+    });
+  });
+});
+
+test.describe("Nearby summary snapshots", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+  });
+
+  for (const [state, filters, words] of [
+    ["one pick", ["trees"], "Trees within a 5 min walk"],
+    ["two picks", ["trees", "pubs"], "Trees and pubs within a 5 min walk"],
+    ["many picks", ["trees", "cafes", "bus", "events"], "Within a 5 min walk"],
+  ]) {
+    test(`snapshot: Nearby folded summary bar, ${state}`, async ({ page }) => {
+      await seedFilters(page, filters);
+      await seedFolded(page);
+      await setup(page, "/nearby");
+      await expect(summary(page)).toHaveText(words);
+      await waitForSheetGeometry(page);
+      await expect(page.locator("#inspector")).toHaveScreenshot(`nearby-summary-${state.replace(" ", "-")}.png`);
+    });
+  }
+
+  test("snapshot: Nearby summary line under the open rail", async ({ page }) => {
+    await seedFilters(page, ["trees", "pubs"]);
+    await setup(page, "/nearby");
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing trees and pubs within a 5 min walk");
+    await waitForSheetGeometry(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-summary-open-rail.png");
   });
 
 });
@@ -2274,7 +2361,7 @@ test.describe("Map setup from the Nearby rail", () => {
     await seedFolded(page);
     await setup(page, "/nearby");
     await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
-    await expect(summary(page)).toHaveText("Nature, Food +2");
+    await expect(summary(page)).toHaveText("Within a 5 min walk");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded.png");
   });
@@ -2282,7 +2369,7 @@ test.describe("Map setup from the Nearby rail", () => {
   test("snapshot: Nearby category rail, folded to Everything", async ({ page }) => {
     await seedFolded(page);
     await setup(page, "/nearby?filters=false");
-    await expect(summary(page)).toHaveText("Everything");
+    await expect(summary(page)).toHaveText("Everything within a 5 min walk");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-rail-folded-everything.png");
   });
@@ -2509,7 +2596,7 @@ test.describe("Nearby has no walking-radius chip", () => {
   test("there is no radius chip here or on other screens; the heading sentence sits between the rail and the list", async ({ page }) => {
     await expect(page.locator("[data-action='toggle-radius']")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearby-radius-row")).toHaveCount(0);
-    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/around/);
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText(/within a 5 min walk/);
     const rows = await page.evaluate(() => ({
       rail: document.querySelector("#inspectorBody .filter-rail").getBoundingClientRect().bottom,
       heading: document.querySelector("#inspectorBody .nearby-summary").getBoundingClientRect(),

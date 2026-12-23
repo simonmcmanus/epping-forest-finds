@@ -125,7 +125,7 @@ test.describe("Category landing without a real location", () => {
       return overviewItemsForActiveFilter().filter((entry) => entry.metres > radiusMetres).length;
     });
     expect(farther).toBeGreaterThan(0);
-    await expect(page.locator("#inspectorType")).toHaveText("Nearest Pubs and bars around High Beach");
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing pubs, nearest first to High Beach");
   });
 
   test("data arriving late does not move a camera the reader has panned", async ({ page }) => {
