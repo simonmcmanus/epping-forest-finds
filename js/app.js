@@ -5592,6 +5592,17 @@ function focusWalkScreen() {
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) place();
   });
+  // A rebuild can also land a few frames later (a fix arriving after the stop changed), which the frame above misses. Watch the
+  // sheet for a moment and put focus back whenever a rebuild has left it on the page (the same watch as report.js uses).
+  const sheet = els.inspectorBody;
+  if (sheet && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) place();
+    });
+    watch.observe(sheet, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 1000);
+  }
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
