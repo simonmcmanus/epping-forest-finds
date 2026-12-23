@@ -832,6 +832,7 @@ globalThis.__forestFindsTest = {
   projectCanvasPoint,
   handleMapClick,
   startCameraOriginTransition,
+  toggleWalkPageFilter,
   distanceFromUserToRoad,
   nearbyOrigin,
   isFarFromForest,
@@ -11473,6 +11474,37 @@ test("pins with nothing held arrive in one ease-out reveal once the pause ends",
     assert.ok(back[5] > 0.5, `ease-out: over half back after 50ms (${back[5]})`);
     assert.ok(back[10] > 0.8, `and most of it back after 100ms (${back[10]})`);
   });
+});
+
+test("the town choice leaves no earlier pins to come back during the move to the chosen town", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  assert.ok(app.mapMarkersToPaint(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
+  app.state.townChoosing = true;
+  assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "the towns map shows no pins");
+  app.state.townChoosing = false;
+  setFingers(100);
+  app.startNearbyRadiusPinch();
+  assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "nor do they reappear while the map moves");
+  app.endNearbyRadiusPinch();
+});
+
+test("a walk page's chosen pins stay painted while the map zooms", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
+  app.toggleWalkPageFilter("trees");
+  try {
+    const shown = app.mapMarkersToPaint(app.worldToScreen, false).length;
+    assert.ok(shown > 0, "sanity: the category's pins are on the walk's map");
+    setFingers(100);
+    app.startNearbyRadiusPinch();
+    assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, shown);
+    app.endNearbyRadiusPinch();
+  } finally {
+    app.toggleWalkPageFilter("trees");
+    app.state.selected = null;
+  }
 });
 
 test("while a zoom gesture runs the pins stay painted where the ground is, and are not tappable", () => {

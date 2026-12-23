@@ -521,6 +521,7 @@ const state = {
     mapHeld: false,
     startedAt: null,
     outgoingIconLookup: null,
+    outgoingHeldPins: null,
     outgoingStartOpacity: 1,
   },
   selectionMapTransitionToken: null,
@@ -8873,6 +8874,9 @@ function startCameraOriginTransition() {
     && !state.selectionCluster
     && typeof activeIconLookup === "function"
     ? activeIconLookup()
+    : null;
+  state.selectionTransition.outgoingHeldPins = typeof markerGroupingPaused === "function" && markerGroupingPaused()
+    ? heldPinsSnapshot()
     : null;
   state.selectionTransition.outgoingStartOpacity = currentOpacity;
   // Every way into a selection passes here before anything is fitted. A free-panned map is released

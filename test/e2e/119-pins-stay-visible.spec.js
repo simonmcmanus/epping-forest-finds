@@ -29,9 +29,9 @@ test.describe("Pointers stay visible while the map zooms or moves", () => {
     await expect.poll(() => page.evaluate(() => window.__pins.length)).toBeGreaterThan(0);
   });
 
-  // Waits longer than the old fade-out, then forces a frame and reports what it painted.
+  // Lets any pin fade finish, then forces a frame and reports what it painted.
   async function paintedNow(page) {
-    await page.waitForTimeout(400);
+    await page.waitForFunction(() => !mapPinFadeInProgress());
     await page.evaluate(() => { window.__pins.length = 0; requestDraw(); });
     await waitForFrames(page, 3);
     return page.evaluate(() => window.__pins.slice());
@@ -74,5 +74,41 @@ test.describe("Pointers stay visible while the map zooms or moves", () => {
     expect(await page.evaluate(() => state.viewportAnimationTo != null), "the camera is still moving").toBe(true);
     expect(painted.length, "pointers are painted mid-move").toBeGreaterThan(0);
     expect(Math.max(...painted)).toBe(1);
+  });
+
+  test("picking a place mid-zoom keeps the pointers on screen as they were while they leave", async ({ page }) => {
+    await page.evaluate(() => {
+      stopViewportAnimation();
+      const view = state.viewport;
+      const cx = els.canvas.width / 2;
+      const cy = els.canvas.height / 2;
+      window.__startScale = view.scale;
+      moveCamera({ scale: view.scale * 4, tx: cx - (cx - view.tx) * 4, ty: cy - (cy - view.ty) * 4 }, 8000, undefined, { fixedDuration: true });
+    });
+    await page.waitForFunction(() => state.viewport.scale > window.__startScale * 2);
+    const { before, after } = await page.evaluate(() => {
+      // Where each pin and cluster is painted, and how many places it stands for.
+      let seen = [];
+      const item = window.drawItemPin;
+      const cluster = window.drawClusterMarker;
+      window.drawItemPin = function (ctx, type, place, x, y, size) {
+        seen.push(`1@${Math.round(x)},${Math.round(y)}`);
+        return item.call(this, ctx, type, place, x, y, size);
+      };
+      window.drawClusterMarker = function (ctx, x, y, count, ...rest) {
+        seen.push(`${count}@${Math.round(x)},${Math.round(y)}`);
+        return cluster.call(this, ctx, x, y, count, ...rest);
+      };
+      // One task, so the camera cannot move between the two frames.
+      draw();
+      const before = seen.sort();
+      document.querySelector("#inspectorBody .nearest-item").click();
+      seen = [];
+      draw();
+      return { before, after: seen.sort() };
+    });
+    expect(before.length, "pointers are painted mid-zoom").toBeGreaterThan(0);
+    expect(await page.evaluate(() => Boolean(state.selected)), "the place was picked").toBe(true);
+    expect(after).toEqual(before);
   });
 });

@@ -3872,6 +3872,11 @@ function mapPinsHeld() {
   return Boolean(_lastMarkerBuild && _lastMarkerBuild.length);
 }
 
+// The held pins as their own set, for a selection made during a pause to hand to its exit (drawSelectionExitMarkers).
+function heldPinsSnapshot() {
+  return mapPinsHeld() ? cloneMarkersForReuse(_lastMarkerBuild) : null;
+}
+
 function revealMapPinsAfterZoom() {
   // Merges and splits caused by the zoom itself are not worth animating on top of the reveal.
   settleClusterJoinAnimations();
@@ -3883,14 +3888,17 @@ function revealMapPinsAfterZoom() {
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
-  if (state.townChoosing) return [];
+  // Pins that leave the screen here are forgotten, so a later pause cannot bring them back.
+  if (state.townChoosing) { _lastMarkerBuild = null; return []; }
   // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
   // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
   if (state.selected && state.selected.type === "walk") {
-    if (!walkPageFilterKeys.length) return [];
-    const saved = state.overviewFilters;
-    state.overviewFilters = walkPageFilterKeys.slice();
-    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    if (!walkPageFilterKeys.length) { _lastMarkerBuild = null; return []; }
+    if (!markerGroupingPaused()) {
+      const saved = state.overviewFilters;
+      state.overviewFilters = walkPageFilterKeys.slice();
+      try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    }
   }
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
@@ -6658,8 +6666,15 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const view = state.viewport, rect = bestVisibleCanvasRect();
   const key = [tilted, view.scale, view.tx, view.ty, pixelRatio(), mapEmojiScale(), state.canvasLogicalWidth, state.canvasLogicalHeight,
     rect.x, rect.y, rect.width, rect.height, state.tiltBetaSmoothed, state.renderedNavigationHeading, state.compassHeading, _markerMemoryEpoch].join("|");
-  let markers;
-  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
+  // Picked during a pause: the pins that were held leave as they were, never regrouped.
+  let markers = state.selectionTransition.outgoingHeldPins;
+  if (markers) {
+    for (const marker of markers) {
+      const point = toScreen(marker.worldPt);
+      marker.screenPt.x = point.x;
+      marker.screenPt.y = point.y;
+    }
+  } else if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
     markers = _selectionExitCache.markers;
   } else {
     markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
