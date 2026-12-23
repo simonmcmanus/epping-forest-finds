@@ -9,15 +9,14 @@ const { expectDimmedPinHeads, waitForCameraStill, setup, settleMapIconsAndDraw, 
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
-// The gold edge is the reward gold at the map pin's ring strength: the reward token's own red, green and blue
-// channels, with the same alpha the renderer draws the pin ring with (read back from the app, so a retuned strength
-// moves the pin and the edge together). A different colour family, a solid edge, an invisible one or one that
-// drifts from the pin ring's strength fails.
+// The card's gold edge is the reward token's own red, green and blue channels at its card strength. The map pin's
+// ring is a different, stronger gold (it must read on the forest fill, see 74-contrast-audit), so the two share a
+// family, not a value. A different colour family, a see-through or a fully solid edge fails.
+const CARD_EDGE_ALPHA = 0.7;
 const isGoldEdge = async (page, css) => {
   const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
-  const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
   const [r, g, b, a = 1] = (css.match(/[\d.]+/g) || []).map(Number);
-  return [r, g, b].join(",") === gold && pinRingAlpha > 0 && pinRingAlpha < 1 && Math.abs(a - pinRingAlpha) < 0.01;
+  return [r, g, b].join(",") === gold && Math.abs(a - CARD_EDGE_ALPHA) < 0.01;
 };
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -37,11 +36,11 @@ async function mockOverlay(page, { loads = true } = {}) {
   // a later communityLoadOverlay() joins (it reuses the load in progress), so the overlay would never be applied.
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
-  const overlay = { entries: {}, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
+  const overlay = { entries: {}, conflicts: undefined, get available() { return this.open; }, set available(value) { this.open = value; if (value) release(); }, open: false };
   await page.route(OVERLAY_URL, async (route) => {
     if (!loads) { await route.abort("failed"); return; }
     await gate;
-    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries }));
+    await route.fulfill(json({ generatedAt: 1750000000000, entries: overlay.entries, conflicts: overlay.conflicts }));
   });
   await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
   return overlay;
@@ -548,11 +547,10 @@ test.describe("High-value trees in the Nearby list", () => {
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
       const look = await edge(row);
-      // Quiet beside the category rail: a hairline of the reward gold, lighter than the map pin's ring, and no glow.
+      // Quiet beside the category rail: a see-through hairline of the reward gold, and no glow.
       const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
       const [r, g, b, a = 1] = (look.color.match(/[\d.]+/g) || []).map(Number);
-      const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
-      expect({ gold: [r, g, b].join(",") === gold, lighterThanPin: a > 0.2 && a < pinRingAlpha, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, lighterThanPin: true, hairline: true, glow: false });
+      expect({ gold: [r, g, b].join(",") === gold, quiet: a > 0.2 && a < CARD_EDGE_ALPHA, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, quiet: true, hairline: true, glow: false });
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
@@ -1330,6 +1328,7 @@ test.describe("High-value trees in the Nearby list", () => {
     ["snapshot: tree detail, high-value check card, far opened (not checked yet)", "tree-detail-high-value-far-opened.png", { entries: {} }],
     ["snapshot: tree detail, high-value check card, far opened (needs a second check)", "tree-detail-high-value-far-opened-second.png", { entries: { "tree:17338": { s: "verified", n: 1, t: 1 } } }],
     ["snapshot: tree detail, confirmed check card, far opened (no cue)", "tree-detail-confirmed-far-opened.png", { entries: { "tree:17338": { s: "confirmed", n: 2, t: 1 } }, plain: "Already verified. You can still earn +2." }],
+    ["snapshot: tree detail, check card for a tree with disagreeing reports, far opened (being reviewed, no cue)", "tree-detail-being-reviewed-far-opened.png", { entries: {}, conflicts: ["tree:17338"], plain: "Being reviewed" }],
   ]) {
     test(title, async ({ page }) => {
       await page.clock.setFixedTime(FROZEN_NOW);
@@ -1337,6 +1336,7 @@ test.describe("High-value trees in the Nearby list", () => {
       await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
       const overlay = await mockOverlay(page);
       overlay.entries = build.entries;
+      overlay.conflicts = build.conflicts;
       overlay.available = true;
       await setup(page, "/nearby#tree=r17338");
       const card = page.locator("#inspectorBody .community-check").first();

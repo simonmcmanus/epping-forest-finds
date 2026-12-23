@@ -46,6 +46,7 @@ const mobileTestMatch = [
   "**/94-panel-body-spacing.spec.js",
   "**/08-onboarding.spec.js",
   "**/09-*.spec.js",
+  "**/119-walk-focus-late-rebuild.spec.js",
   "**/10-secondary-screen-camera.spec.js",
   "**/105-places-load-reveal.spec.js",
   "**/107-nearby-radius-gesture.spec.js",
@@ -139,6 +140,7 @@ const mobileTestMatch = [
   "**/99-nearby-settle-once.spec.js",
   "**/102-map-detail-stays-through-moves.spec.js",
   "**/103-install-button.spec.js",
+  "**/119-pins-stay-visible.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It

@@ -532,6 +532,50 @@ test.describe("Map canvas palette contrast", () => {
   }
 });
 
+// The two tree cue rings a map pin can wear (gold: worth checking; green: community-confirmed) carry meaning, so each
+// is held to 3:1 against what it sits on: the bare ground, the forest fill over it (close up and in the overview),
+// and for the gold ring its own halo over those. The colour is the one the pin painter really strokes with.
+test.describe("Map tree cue ring contrast", () => {
+  for (const theme of THEMES) {
+    test(`${theme}: the high-value and confirmed tree rings on the map read at 3:1 on the ground and the forest fill`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page);
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      const { rings, grounds, fills, haloRgb } = await page.evaluate(() => {
+        const ringColour = (cue) => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          const stroke = ctx.stroke.bind(ctx);
+          const used = [];
+          ctx.stroke = () => { used.push(String(ctx.strokeStyle)); stroke(); };
+          drawMapPinShape(ctx, 50, 90, 60, cue);
+          return used[0]; // the cue ring is stroked first, before the pin's own outline
+        };
+        return { rings: { "high-value gold ring": ringColour(true), "confirmed green rim": ringColour("confirmed") }, grounds: [MP.baseFrom, MP.baseTo], fills: [MP.layerMain.fill, MP.forestOverviewFill], haloRgb: highValueGold().halo };
+      });
+      // Layers flattened bottom up into the one opaque colour a ring is seen against.
+      const flatten = (ground, ...layers) => {
+        const under = layers.reduce((u, layer) => {
+          const f = parseColour(layer);
+          return [0, 1, 2].map((i) => f[i] * f[3] + u[i] * (1 - f[3])).concat(1);
+        }, parseColour(ground));
+        return `rgb(${under.slice(0, 3).join(", ")})`;
+      };
+      // The halo sprite's strength where the ring is stroked (half way out from the pin head's centre).
+      const halo = `rgba(${haloRgb}, 0.33)`;
+      for (const [name, colour] of Object.entries(rings)) {
+        for (const ground of grounds) {
+          const backs = { [ground]: ground };
+          for (const fill of fills) backs[`${fill} on ${ground}`] = flatten(ground, fill);
+          if (name === "high-value gold ring") for (const [label, back] of Object.entries({ ...backs })) backs[`halo on ${label}`] = flatten(back, halo);
+          for (const [label, back] of Object.entries(backs)) {
+            expect.soft(contrastOver(colour, back), `${name} ${colour} over ${label}`).toBeGreaterThanOrEqual(3);
+          }
+        }
+      }
+    });
+  }
+});
+
 // What a label or a path is really drawn on: the ground gradient, then a fill (woodland, water, the selected layer or its buffer), then
 // the label's halo or the path's casing. Each label colour must hold 4.5:1 over its halo and each path colour 3:1 over its casing,
 // on every fill and both ground stops, so softening a halo, a casing or a fill cannot pass CI unnoticed.

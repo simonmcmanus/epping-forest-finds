@@ -341,7 +341,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
   });
 
-  test("a drag, and a second one, hide the pins while the map moves and settle on their own new area", async ({ page }) => {
+  test("a drag, and a second one, keep the pins on screen while the map moves and settle on their own new area", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -Math.round(box.width * 0.3), 20, { release: false });
     await waitForFrames(page, 4);
@@ -349,7 +349,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
       paused: markerGroupingPaused(),
       opacity: mapPinFadeOpacity(),
       markers: buildActiveMapMarkers(worldToScreen, false).length,
-    })), "no pins are built or painted while the map moves").toEqual({ paused: true, opacity: 0, markers: 0 });
+    })), "no pins are regrouped while the map moves").toEqual({ paused: true, opacity: 1, markers: 0 });
     await page.mouse.up();
     // Held for the settle after release, not revealed the instant the finger lifts.
     expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);

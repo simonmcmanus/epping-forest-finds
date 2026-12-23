@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, openMapSetup } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -58,8 +58,8 @@ test.describe("Map setup", () => {
     await setup(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
-    // The landing's first rows are the shipped placeholder; the real list replaces them once the places have arrived.
-    await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold);
+    // The landing's first rows are the page's own shipped ones; wait until no late data refresh can still replace them.
+    await waitForNearbyListStable(page);
     const listBefore = await listedNames.allTextContents();
     expect(listBefore.length, "the landing lists places before Map setup opens").toBeGreaterThan(0);
     const urlBefore = page.url();
