@@ -65,6 +65,27 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     await expect(page.locator("#inspectorStatus")).not.toHaveText("Loading veteran trees\u2026");
   });
 
+  test("a heading that really changes is still announced over the loading line", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    try {
+      await settle(page);
+      const status = page.locator("#inspectorStatus");
+      await expect(status).toHaveText("Loading veteran trees\u2026");
+      await page.evaluate(() => {
+        // A queued loading line can overwrite the heading just after it lands, so record every announcement.
+        window.__announced = [];
+        const region = document.getElementById("inspectorStatus");
+        new MutationObserver(() => window.__announced.push(region.textContent))
+          .observe(region, { childList: true, characterData: true, subtree: true });
+        // Stand in for the heading the app writes, so a Nearby re-render cannot put the old one back before this one is announced.
+        const title = document.getElementById("inspectorTitle");
+        els.inspectorTitle = document.createElement("h1");
+        title.textContent = "A different heading";
+      });
+      await expect.poll(() => page.evaluate(() => window.__announced)).toContain("A different heading");
+    } finally { release(); }
+  });
+
   test("the first row does not move when the trees land and the line goes", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
     const summary = page.locator("#inspectorBody .nearby-summary-loading");

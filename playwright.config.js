@@ -1,3 +1,5 @@
+const fs = require("node:fs");
+const path = require("node:path");
 const { defineConfig, devices } = require("@playwright/test");
 
 // Escape hatch for sandboxes that cannot reach Playwright's browser CDN
@@ -25,6 +27,134 @@ const launchOptions = chromiumExecutablePath
       ],
     }
   : {};
+
+// The mobile project's specs.
+// Only run specs that have mobile snapshots or mobile-specific behaviour.
+// 18 covers the independent marketing homepage on phones as well.
+// 13 (3D tilt) is included because tilt is driven by device orientation and only
+// ever happens on a phone — the desktop profile would exercise it at a viewport
+// shape it never actually sees.
+// 10-secondary-screen-camera is included because its pinch and touch camera refit tests are
+// phone behaviour.
+// Every app screen snapshot file must be listed here too, or its phone baseline is never
+// taken: the location-page snapshot was silently skipped on both projects for that reason.
+// One entry per line so concurrent PRs adding a spec do not conflict (#959).
+const mobileTestMatch = [
+  "**/0[12345]-*.spec.js",
+  "**/93-design-system.spec.js",
+  "**/94-places-close-by-tile.spec.js",
+  "**/94-panel-body-spacing.spec.js",
+  "**/08-onboarding.spec.js",
+  "**/09-*.spec.js",
+  "**/10-secondary-screen-camera.spec.js",
+  "**/105-places-load-reveal.spec.js",
+  "**/107-nearby-radius-gesture.spec.js",
+  "**/107-nearby-excluded-row.spec.js",
+  "**/108-nearby-outside-search-area.spec.js",
+  "**/108-map-recentre-community-far.spec.js",
+  "**/109-row-icons-top.spec.js",
+  "**/13-*.spec.js",
+  "**/29-cookie-consent.spec.js",
+  "**/39-permission-asks.spec.js",
+  "**/18-*.spec.js",
+  "**/19-search.spec.js",
+  "**/27-*.spec.js",
+  "**/33-community-verification.spec.js",
+  "**/31-public-snapshots.spec.js",
+  "**/31-location-page-snapshots.spec.js",
+  "**/35-community-snapshots.spec.js",
+  "**/38-screen-snapshots.spec.js",
+  "**/76-category-landing-survey.spec.js",
+  "**/40-nearby-filter-rail.spec.js",
+  "**/41-native-signin.spec.js",
+  "**/42-native-signin-card.spec.js",
+  "**/63-boot-deep-link-nearby.spec.js",
+  "**/64-town-category-pages.spec.js",
+  "**/64-town-category-pub-clusters.spec.js",
+  "**/68-town-sheet-walks.spec.js",
+  "**/45-camera-origin-ease.spec.js",
+  "**/41-nearby-reselect.spec.js",
+  "**/43-plaque-sources.spec.js",
+  "**/30-plaque-pages.spec.js",
+  "**/44-ledger-event-planning.spec.js",
+  "**/47-detail-panel-layout.spec.js",
+  "**/49-check-proximity.spec.js",
+  "**/56-beta-access.spec.js",
+  "**/58-beta-snapshots.spec.js",
+  "**/65-admin-overview.spec.js",
+  "**/66-admin-people-places.spec.js",
+  "**/67-admin-map-insights.spec.js",
+  "**/62-place-survives-reload.spec.js",
+  "**/63-cold-relaunch-place.spec.js",
+  "**/62-nearby-missing.spec.js",
+  "**/65-high-value-trees.spec.js",
+  "**/66-named-tree-story.spec.js",
+  "**/67-moved-tree-reported-spot.spec.js",
+  "**/65-community-points-hud.spec.js",
+  "**/75-nav-bar-motion.spec.js",
+  "**/96-screen-transitions-motion.spec.js",
+  "**/75-badge-moment.spec.js",
+  "**/76-collections.spec.js",
+  "**/77-small-touches.spec.js",
+  "**/77-landing-rail-url-sync.spec.js",
+  "**/65-search-missing.spec.js",
+  "**/66-reduced-motion-default.spec.js",
+  "**/66-map-free-pan.spec.js",
+  "**/67-inspector-title-size.spec.js",
+  "**/67-nearby-skeleton.spec.js",
+  "**/68-settled-map-render.spec.js",
+  "**/69-path-labels.spec.js",
+  "**/69-community-panel-transitions.spec.js",
+  "**/69-beta-handoff.spec.js",
+  "**/68-consent-touch-targets.spec.js",
+  "**/69-consent-stage-snapshots.spec.js",
+  "**/47-slide-out-header.spec.js",
+  "**/71-nearby-category-strip.spec.js",
+  "**/73-arrival-moment.spec.js",
+  "**/71-admin-navigation-snapshots.spec.js",
+  "**/72-tree-identification-guide.spec.js",
+  "**/90-progressive-enhancement-handoff.spec.js",
+  "**/99-loading-states.spec.js",
+  "**/73-appearance.spec.js",
+  "**/74-contrast-audit.spec.js",
+  "**/78-walk-quest.spec.js",
+  "**/101-walk-stop-chip-and-coin.spec.js",
+  "**/100-walk-title-steady-between-stops.spec.js",
+  "**/79-town-tabs.spec.js",
+  "**/96-town-count-tiles.spec.js",
+  "**/80-walks-beta.spec.js",
+  "**/97-map-fills-screen.spec.js",
+  "**/81-walk-checkpoint-panel.spec.js",
+  "**/116-walk-tree-header-static.spec.js",
+  "**/105-walk-other-walks.spec.js",
+  "**/113-place-no-route-chip-steady.spec.js",
+  "**/114-walks-badges-pulse-in-turn.spec.js",
+  "**/81-section-tabs.spec.js",
+  "**/83-panel-header.spec.js",
+  "**/84-places-map-labels.spec.js",
+  "**/83-section-tabs.spec.js",
+  "**/97-top-row-touch-targets.spec.js",
+  "**/101-map-detail-live-compass.spec.js",
+  "**/99-nearby-settle-once.spec.js",
+  "**/102-map-detail-stays-through-moves.spec.js",
+  "**/103-install-button.spec.js",
+];
+
+// The desktop project does not repeat what the phone already runs (this is mainly a phone app). It
+// runs every "snapshot:" test, every spec the phone list leaves out, and the tests in phone specs
+// that are tagged @desktop (skipped on the phone, a desktop branch or width, mouse hover or wheel,
+// the side-panel inspector or top-right nav). E2E_ALL_DESKTOP=1 runs everything on desktop.
+// The CLI's --grep and --grep-invert narrow this selection further; they do not replace it.
+const globToRegExp = (glob) => new RegExp(`^${glob.replace(/^\*\*\//, "").replace(/\./g, "\\.").replace(/\*/g, ".*")}$`);
+const mobileSpecs = mobileTestMatch.map(globToRegExp);
+const desktopOnlySpecs = fs.readdirSync(path.join(__dirname, "test", "e2e"))
+  .filter((name) => name.endsWith(".spec.js") && !mobileSpecs.some((re) => re.test(name)));
+// Playwright greps "<project> <spec file> <titles> <tags>".
+const desktopGrep = [
+  /snapshot:/,
+  /@desktop\b/,
+  new RegExp(` (${desktopOnlySpecs.map((name) => name.replace(/\./g, "\\.")).join("|")}) `),
+];
 
 module.exports = defineConfig({
   testDir: "./test/e2e",
@@ -113,120 +243,12 @@ module.exports = defineConfig({
     {
       name: "desktop",
       use: { ...devices["Desktop Chrome"], launchOptions },
+      ...(process.env.E2E_ALL_DESKTOP ? {} : { grep: desktopGrep }),
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 5"], launchOptions },
-      // Only run specs that have mobile snapshots or mobile-specific behaviour.
-      // 18 covers the independent marketing homepage on phones as well.
-      // 13 (3D tilt) is included because tilt is driven by device orientation and only
-      // ever happens on a phone — the desktop profile would exercise it at a viewport
-      // shape it never actually sees.
-      // 10-secondary-screen-camera is included because its pinch and touch camera refit tests are
-      // phone behaviour.
-      // Every app screen snapshot file must be listed here too, or its phone baseline is never
-      // taken: the location-page snapshot was silently skipped on both projects for that reason.
-      // One entry per line so concurrent PRs adding a spec do not conflict (#959).
-      testMatch: [
-        "**/0[12345]-*.spec.js",
-        "**/93-design-system.spec.js",
-        "**/94-places-close-by-tile.spec.js",
-        "**/94-panel-body-spacing.spec.js",
-        "**/08-onboarding.spec.js",
-        "**/09-*.spec.js",
-        "**/10-secondary-screen-camera.spec.js",
-        "**/105-places-load-reveal.spec.js",
-        "**/107-nearby-radius-gesture.spec.js",
-        "**/107-nearby-excluded-row.spec.js",
-        "**/108-nearby-outside-search-area.spec.js",
-        "**/108-map-recentre-community-far.spec.js",
-        "**/109-row-icons-top.spec.js",
-        "**/13-*.spec.js",
-        "**/29-cookie-consent.spec.js",
-        "**/39-permission-asks.spec.js",
-        "**/18-*.spec.js",
-        "**/19-search.spec.js",
-        "**/27-*.spec.js",
-        "**/33-community-verification.spec.js",
-        "**/31-public-snapshots.spec.js",
-        "**/31-location-page-snapshots.spec.js",
-        "**/35-community-snapshots.spec.js",
-        "**/38-screen-snapshots.spec.js",
-        "**/76-category-landing-survey.spec.js",
-        "**/40-nearby-filter-rail.spec.js",
-        "**/41-native-signin.spec.js",
-        "**/42-native-signin-card.spec.js",
-        "**/63-boot-deep-link-nearby.spec.js",
-        "**/64-town-category-pages.spec.js",
-        "**/64-town-category-pub-clusters.spec.js",
-        "**/68-town-sheet-walks.spec.js",
-        "**/45-camera-origin-ease.spec.js",
-        "**/41-nearby-reselect.spec.js",
-        "**/43-plaque-sources.spec.js",
-        "**/30-plaque-pages.spec.js",
-        "**/44-ledger-event-planning.spec.js",
-        "**/47-detail-panel-layout.spec.js",
-        "**/49-check-proximity.spec.js",
-        "**/56-beta-access.spec.js",
-        "**/58-beta-snapshots.spec.js",
-        "**/65-admin-overview.spec.js",
-        "**/66-admin-people-places.spec.js",
-        "**/67-admin-map-insights.spec.js",
-        "**/62-place-survives-reload.spec.js",
-        "**/63-cold-relaunch-place.spec.js",
-        "**/62-nearby-missing.spec.js",
-        "**/65-high-value-trees.spec.js",
-        "**/66-named-tree-story.spec.js",
-        "**/67-moved-tree-reported-spot.spec.js",
-        "**/65-community-points-hud.spec.js",
-        "**/75-nav-bar-motion.spec.js",
-        "**/96-screen-transitions-motion.spec.js",
-        "**/75-badge-moment.spec.js",
-        "**/76-collections.spec.js",
-        "**/77-small-touches.spec.js",
-        "**/77-landing-rail-url-sync.spec.js",
-        "**/65-search-missing.spec.js",
-        "**/66-reduced-motion-default.spec.js",
-        "**/66-map-free-pan.spec.js",
-        "**/67-inspector-title-size.spec.js",
-        "**/67-nearby-skeleton.spec.js",
-        "**/68-settled-map-render.spec.js",
-        "**/69-path-labels.spec.js",
-        "**/69-community-panel-transitions.spec.js",
-        "**/69-beta-handoff.spec.js",
-        "**/68-consent-touch-targets.spec.js",
-        "**/69-consent-stage-snapshots.spec.js",
-        "**/47-slide-out-header.spec.js",
-        "**/71-nearby-category-strip.spec.js",
-        "**/73-arrival-moment.spec.js",
-        "**/71-admin-navigation-snapshots.spec.js",
-        "**/72-tree-identification-guide.spec.js",
-        "**/90-progressive-enhancement-handoff.spec.js",
-        "**/99-loading-states.spec.js",
-        "**/73-appearance.spec.js",
-        "**/74-contrast-audit.spec.js",
-        "**/78-walk-quest.spec.js",
-        "**/101-walk-stop-chip-and-coin.spec.js",
-        "**/100-walk-title-steady-between-stops.spec.js",
-        "**/79-town-tabs.spec.js",
-        "**/96-town-count-tiles.spec.js",
-        "**/80-walks-beta.spec.js",
-        "**/97-map-fills-screen.spec.js",
-        "**/81-walk-checkpoint-panel.spec.js",
-        "**/116-walk-tree-header-static.spec.js",
-        "**/105-walk-other-walks.spec.js",
-        "**/113-place-no-route-chip-steady.spec.js",
-        "**/114-walks-badges-pulse-in-turn.spec.js",
-        "**/81-section-tabs.spec.js",
-        "**/83-panel-header.spec.js",
-        "**/84-places-map-labels.spec.js",
-        "**/83-section-tabs.spec.js",
-        "**/97-top-row-touch-targets.spec.js",
-        "**/101-map-detail-live-compass.spec.js",
-        "**/99-nearby-settle-once.spec.js",
-        "**/102-map-detail-stays-through-moves.spec.js",
-        "**/103-install-button.spec.js",
-      ],
+      testMatch: mobileTestMatch,
     },
   ],
 

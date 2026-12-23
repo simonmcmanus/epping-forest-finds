@@ -295,7 +295,7 @@ test.describe("A group left in place stays left", () => {
   }
 
   for (const how of ["wheel", "slider", "drag"]) {
-    test(`after a ${how}, Back from a picked place and then Forward onto that entry both show the plain view`, async ({ page }) => {
+    test(`after a ${how}, Back from a picked place and then Forward onto that entry both show the plain view`, { tag: how === "wheel" ? "@desktop" : [] }, async ({ page }) => {
       await setup(page);
       await tapGroupOnMap(page);
       await leaveBy(page, how);

@@ -51,7 +51,7 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Feedback");
   });
 
-  test("is shown on first visit to the homepage, and Accept hides it and persists", async ({ page }) => {
+  test("is shown on first visit to the homepage, and Accept hides it and persists", { tag: "@desktop" }, async ({ page }) => {
     await page.goto("/");
     const banner = page.locator("#cookieConsentBanner");
     await expect(banner).toBeVisible();
@@ -146,7 +146,7 @@ test.describe("Cookie consent banner", () => {
     await expect(page.locator("#cookieConsentBanner")).toBeHidden();
   });
 
-  test("terms.html offers a 'Manage cookie preferences' control that reopens the banner", async ({ page }) => {
+  test("terms.html offers a 'Manage cookie preferences' control that reopens the banner", { tag: "@desktop" }, async ({ page }) => {
     await page.goto("/terms.html");
     await expectOakLogo(page, page.locator("#cookieConsentBanner img.cookie-consent-logo"));
     await page.locator("#cookieConsentBanner [data-action=\"accept\"]").click();
