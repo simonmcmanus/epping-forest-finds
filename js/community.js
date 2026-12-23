@@ -3520,7 +3520,7 @@ function communityAddTreeFormHtml() {
       <p id="communityAddTreeStatus" class="report-note community-status" aria-live="polite"></p>
       <div class="community-note-actions">
         <button class="community-link" type="button" data-action="community-add-cancel">Cancel</button>
-        <button id="communityAddTreeSubmit" class="community-send" type="submit" disabled>Submit tree</button>
+        <button id="communityAddTreeSubmit" class="button community-send" type="submit" disabled>Submit tree</button>
       </div>
     </form>`;
 }
@@ -3644,7 +3644,7 @@ function communityAddPlaceFormHtml() {
       <p id="communityAddPlaceStatus" class="report-note community-status" aria-live="polite"></p>
       <div class="community-note-actions">
         <button class="community-link" type="button" data-action="community-addplace-cancel">Cancel</button>
-        <button id="communityAddPlaceSubmit" class="community-send" type="submit" disabled>Submit place</button>
+        <button id="communityAddPlaceSubmit" class="button community-send" type="submit" disabled>Submit place</button>
       </div>
     </form>`;
 }
@@ -3765,7 +3765,7 @@ function communityPlaceInnerHtml(section) {
         <p class="report-note community-status" aria-live="polite"></p>
         <div class="community-note-actions">
           <button class="community-link" type="button" data-action="community-cancel-note">Cancel</button>
-          <button class="community-send" type="button" data-action="community-send-place">Send report</button>
+          <button class="button community-send" type="button" data-action="community-send-place">Send report</button>
         </div>
       </div>`;
   }
@@ -4163,7 +4163,7 @@ function showAddedTreeDetails(item) {
         <p class="community-new-title">Found this tree too?</p>
         <p class="report-note">Stand next to it and add it from where you are. A second sighting confirms it.</p>
       </div>
-      <button class="community-add" type="button" data-action="community-confirm-added" data-tag="${escapeHtml(item.tag)}">${communityIcon("plus")}<span>I found it</span></button>
+      <button class="button button-ghost button-small community-add" type="button" data-action="community-confirm-added" data-tag="${escapeHtml(item.tag)}">${communityIcon("plus")}<span>I found it</span></button>
     </div>`;
   const nearbyHtml = nearbySectionsHtml({ latitude: item.latitude, longitude: item.longitude, name: item.name || "this tree", subfilterKey: "trees" });
   transitionInspectorBody(`<article class="place-detail place-detail--added-tree">${topRow}${detailsHtml(rows)}${cta}${nearbyHtml}</article>`, routeScreenDirection());
@@ -4374,7 +4374,7 @@ function communityWalksProgressHtml() {
       return `<li data-walk-progress="${escapeHtml(walk.id)}"><a class="place-walk-row community-walk-row" href="/walks/${encodeURIComponent(walk.id)}">${icon}` +
         `<span class="place-walk-text"><span class="place-walk-title">${escapeHtml(walk.title)}</span><span class="place-walk-meta">${text}</span></span>${ring}</a></li>`;
     }).join("");
-    return `<div class="community-walks-heading"><h3 id="communityWalksHeading">Your walks</h3><span class="walks-count">${rows.length} started \u00b7 ${done} done</span></div>` +
+    return `<div class="community-walks-heading"><h3 id="communityWalksHeading" class="detail-section-heading">Your walks</h3><span class="walks-count">${rows.length} started \u00b7 ${done} done</span></div>` +
       `<ul class="community-walks-list" aria-labelledby="communityWalksHeading">${items}</ul>`;
   } catch { return ""; }
 }
@@ -4718,7 +4718,7 @@ function communityPaintContributions(waitingIds) {
   const filters = entries.length >= 3
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
-  const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)} for each tree you check, and another when someone else agrees.</span></p></div>`;
+  const empty = uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: `Open a tree or a place and tap “Help check”. You get ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)} for each tree you check, and another when someone else agrees.` });
   const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="empty community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
   const medalHtml = communityLevelCoinHtml(rank);

@@ -288,7 +288,7 @@ a.nearest-item {
   width: auto;
   padding: 0 var(--space-5);
   border-color: var(--chip-outline);
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--panel);
   font-size: 0.9375rem;
   cursor: pointer;

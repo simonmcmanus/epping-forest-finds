@@ -4996,7 +4996,7 @@ function townNoticeHtml() {
   if (!slug) return "";
   if (!loadedTowns()) {
     if (!townsRegistry.failed) return "";
-    return `<div class="town-notice" role="status"><p>Couldn't load place details. Showing the whole forest.</p><button class="walks-retry" type="button" data-towns-retry>Retry</button></div>`;
+    return `<div class="town-notice" role="status"><p>Couldn't load place details. Showing the whole forest.</p><button class="button button-ghost button-small walks-retry" type="button" data-towns-retry>Retry</button></div>`;
   }
   if (loadedTownBySlug(slug)) return "";
   return `<div class="town-notice" role="status"><p>We don't have a place called that. Showing the whole forest.</p></div>`;
@@ -5017,10 +5017,10 @@ function walksSectionHtml() {
   if (state.walksPage) return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walksPageGroupsHtml(walks)}${listCtaMarkup({ href: "/places/", label: "Explore other places", attrs: "data-explore-forest" })}`);
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
-    const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
-    if (!sheet) return wrap(walksEmptyHtml({ iconHtml: icon, title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready." }));
+    const hooks = { className: "walks-empty", titleClass: "empty", hintClass: "walks-empty-hint", actionsClass: "walks-empty-links" };
+    if (!sheet) return wrap(uiEmptyStateHtml({ ...hooks, title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready." }));
     const name = escapeHtml(sheet.town.name);
-    return wrap(walksEmptyHtml({ iconHtml: icon, title: `No walks pass through ${name} yet.`, hint: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
+    return wrap(uiEmptyStateHtml({ ...hooks, title: `No walks pass through ${name} yet.`, hintHtml: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
   }
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
@@ -5542,10 +5542,6 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // A checkpoint's panel is the same compact card.
   const checkpointOpen = walkHighlightedCheckpoint !== null && !Number.isInteger(screen.stopIndex) && checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).some((item) => item.order === walkHighlightedCheckpoint);
   setWalkStopClass((Number.isInteger(screen.stopIndex) || checkpointOpen) && !screen.complete);
-  // The walk's own colour (the one its card and map line wear) for the panel's accents (css/inspector.css).
-  const walkColour = walkColourFor(walk);
-  els.inspector.style.setProperty("--walk-colour", walkColour.light);
-  els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
   const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments-row, .walk-segments") : null;
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
   if (keptSegments) keepWalkSegments(keptSegments);
@@ -5880,8 +5876,8 @@ function walkAskRestart(button) {
   ask.setAttribute("aria-label", "Start this walk again?");
   ask.setAttribute("aria-describedby", "walkConfirmText");
   ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
-    `<button class="walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
-    `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
+    `<button class="button button-ghost walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
+    `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
   actions.appendChild(ask);
   ask.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -5945,11 +5941,11 @@ function openWalkShare(opener) {
   overlay.innerHTML = `<div class="walk-share-backdrop" data-walk-share-close></div><div class="walk-share-panel">` +
     walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1), walkJourneyCount(walk)), journey: walkJourneyFor(walk, { fetch: false }) }, escapeHtml) +
     `<div class="walk-share-sheet"><h2 id="walkShareTitle">${escapeHtml(title)}</h2><div class="walk-share-actions">` +
-    `<a class="walk-share-action" href="sms:?&body=${message}">Messages</a>` +
-    `<a class="walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
-    `<button class="walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
-    `${canMore ? `<button class="walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
-    `<button class="walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
+    `<a class="button button-ghost walk-share-action" href="sms:?&body=${message}">Messages</a>` +
+    `<a class="button button-ghost walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
+    `<button class="button button-ghost walk-share-action" type="button" data-walk-share-copy>Copy link</button>` +
+    `${canMore ? `<button class="button button-ghost walk-share-action" type="button" data-walk-share-more>More</button>` : ""}` +
+    `<button class="button button-ghost walk-share-action walk-share-close" type="button" data-walk-share-close>Close</button></div></div></div>`;
   document.body.appendChild(overlay);
   walkShareState.overlay = overlay;
   walkShareState.opener = opener || document.activeElement;
@@ -12437,7 +12433,7 @@ async function loadTransportDepartures(place) {
     const stopDirection = type === "bus" && data.stopDirection
       ? `<p class="departures-stop-direction">Buses towards ${escapeHtml(data.stopDirection)}</p>`
       : "";
-    section.innerHTML = `<h3 class="departures-heading">Next departures</h3>${stopLabel}${stopDirection}
+    section.innerHTML = `<h3 class="detail-section-heading departures-heading">Next departures</h3>${stopLabel}${stopDirection}
       <ul class="departures-list">
         ${data.departures.map((d) => `
           <li class="departure-item">
