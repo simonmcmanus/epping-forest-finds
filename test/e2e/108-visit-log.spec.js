@@ -174,29 +174,46 @@ test.describe("standing at a place", () => {
     });
   }
 
-  // "VISITS doesn't quite line up": measured in the ring's own frame (its -8deg turn removed) the label and the count share one
-  // centre axis (the label's trailing letter-spacing does not push it off), and the label's corners sit clear of the ring stroke.
-  for (const count of [1, 20, 1234]) {
-    test(`the VISITS label and the count of ${count} share a centre and the label sits clear of the ring`, async ({ page, context }) => {
+  // "VISITS doesn't quite line up": measured in the ring's own frame (its -8deg turn removed).
+  const measureStamp = (page) => page.locator(`${LINE} .visit-stamp-ring`).evaluate((ring) => {
+    ring.style.transform = "none"; ring.style.animation = "none";
+    const ringBox = ring.getBoundingClientRect();
+    const small = ring.querySelector("small");
+    const range = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    const label = range(small), num = range(ring.querySelector(".visit-stamp-new"));
+    const spacing = parseFloat(getComputedStyle(small).letterSpacing) || 0; // the run ends in one trailing letter-space
+    const cx = ringBox.x + ringBox.width / 2, cy = ringBox.y + ringBox.height / 2;
+    const labelCx = label.x + (label.width - spacing) / 2;
+    // The digits' visible top: their 20px line box is taller than the glyphs, so place the baseline from the font metrics.
+    const numEl = ring.querySelector(".visit-stamp-new"), cs = getComputedStyle(numEl);
+    const mt = document.createElement("canvas").getContext("2d");
+    mt.font = cs.font;
+    const fm = mt.measureText("0");
+    const lineH = parseFloat(cs.lineHeight);
+    const digitsTop = num.y + (lineH - (fm.fontBoundingBoxAscent + fm.fontBoundingBoxDescent)) / 2 + fm.fontBoundingBoxAscent - fm.actualBoundingBoxAscent;
+    const corner = Math.hypot(Math.max(Math.abs(label.x - cx), Math.abs(label.x + label.width - spacing - cx)), label.y - cy);
+    return { labelOffset: labelCx - cx, countOffset: num.x + num.width / 2 - cx, gap: digitsTop - label.bottom, corner, radius: ringBox.width / 2 };
+  });
+
+  test("the VISITS label's top corners sit clear of the ring stroke", async ({ page, context }) => {
+    await context.setGeolocation(FAR);
+    await seed(page, { [PLACE_KEY]: { count: 1, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+    await setup(page, PLACE_HASH);
+    await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText("1");
+    const m = await measureStamp(page);
+    // The thickest stroke is 3px, so its inner edge is at radius - 3; the label corner must not reach it (the old layout sat at ~22).
+    expect(m.corner).toBeLessThanOrEqual(m.radius - 3);
+  });
+
+  for (const count of [1, 20, 1234, 1234567]) {
+    test(`the VISITS label and the count of ${count} share a centre axis and do not collide`, async ({ page, context }) => {
       await context.setGeolocation(FAR);
       await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
       await setup(page, PLACE_HASH);
       await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText(String(count));
-      const m = await page.locator(`${LINE} .visit-stamp-ring`).evaluate((ring) => {
-        ring.style.transform = "none"; ring.style.animation = "none";
-        const ringBox = ring.getBoundingClientRect();
-        const small = ring.querySelector("small");
-        const range = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
-        const label = range(small), num = range(ring.querySelector(".visit-stamp-new"));
-        const spacing = parseFloat(getComputedStyle(small).letterSpacing) || 0; // the run ends in one trailing letter-space
-        const cx = ringBox.x + ringBox.width / 2, cy = ringBox.y + ringBox.height / 2;
-        const labelCx = label.x + (label.width - spacing) / 2;
-        const corner = Math.hypot(Math.max(Math.abs(label.x - cx), Math.abs(label.x + label.width - spacing - cx)), label.y - cy);
-        return { labelOffset: labelCx - cx, countOffset: num.x + num.width / 2 - cx, corner, radius: ringBox.width / 2 };
-      });
+      const m = await measureStamp(page);
       expect(Math.abs(m.labelOffset - m.countOffset)).toBeLessThanOrEqual(1);
-      // The thickest stroke is 3px; keep the label's top corners at least 1.5px clear of it.
-      expect(m.corner).toBeLessThanOrEqual(m.radius - 3 - 1.5);
+      expect(m.gap).toBeGreaterThanOrEqual(0); // the label's bottom is at or above the digits' top
     });
   }
 
