@@ -286,7 +286,7 @@ test.describe("walks as quests", () => {
     await expect(badge).toHaveAttribute("aria-label", "Stop 1");
     await expect(badge.locator("img")).toHaveAttribute("src", "data/icons/walk-stops/round-waymark.png");
     await expect(badge.locator(".walk-stop-number")).toHaveText("1");
-    await expect(badge.locator("img")).toHaveAttribute("loading", "eager");
+    await expect(badge.locator("img")).toHaveAttribute("loading", "lazy");
     await expect(badge.locator("img")).toHaveAttribute("width", "256");
     await expect(badge.locator("img")).toHaveAttribute("height", "256");
     await expect(badge.locator(".walk-stop-ground")).toBeVisible();
