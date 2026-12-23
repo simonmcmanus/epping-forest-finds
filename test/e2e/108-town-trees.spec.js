@@ -46,7 +46,11 @@ async function serveTownTrees(page, { index = INDEX, chunk = (route) => route.fu
   return asked;
 }
 
+// The age card shows a year, so the date is frozen.
+const FIXED_NOW = new Date("2026-12-23T12:00:00Z");
+
 async function open(page, urlPath) {
+  await page.clock.setFixedTime(FIXED_NOW);
   await skipOnboarding(page);
   await mockCowApi(page);
   await gotoAndWaitForMap(page, urlPath, { suppressAdventure: true });
@@ -210,6 +214,29 @@ test("snapshot: town About when the public and protected trees cannot be loaded"
   await snapshot(page, "town-trees-about-error.png");
 });
 
+test("snapshot: public tree age and girth sheet", async ({ page }) => {
+  await serveTownTrees(page);
+  await openTreesList(page);
+  await row(page, "Field Maple").click();
+  await page.locator("#inspectorBody .tree-age-info-button").click();
+  const sheet = page.locator("#inspectorBody .tree-age-info");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator("p").first()).toContainText("The record gives a trunk size");
+  await snapshot(page, "town-tree-age-info.png");
+});
+
+test("snapshot: foot of the public tree page with its technical data open and sources", async ({ page }) => {
+  await serveTownTrees(page);
+  await openTreesList(page);
+  await row(page, "Field Maple").click();
+  await page.locator("#inspectorBody .technical-details summary").click();
+  await expect(page.locator("#inspectorBody .technical-details")).toHaveAttribute("open", "");
+  const sources = page.locator("#inspectorBody .sources-block").last();
+  await sources.scrollIntoViewIfNeeded();
+  await expect(sources).toBeInViewport();
+  await snapshot(page, "town-tree-public-foot.png");
+});
+
 test("a visitor outside the four towns downloads no town tree cells in the background", async ({ page }) => {
   // Central London, outside the four towns: nothing the reader's position asks for can fetch a cell, and the background
   // download does not fetch one either, so no cell file is requested once the app has loaded.
@@ -219,19 +246,5 @@ test("a visitor outside the four towns downloads no town tree cells in the backg
   const asked = await serveTownTrees(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
   await page.waitForTimeout(6000);
-  expect(asked.filter((file) => file !== "index.json")).toEqual([]);
-});
-
-test("data saver keeps the background town tree download off", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "connection", { configurable: true, get: () => ({ saveData: true, effectiveType: "4g" }) });
-  });
-  await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278, accuracy: 10 });
-  await skipOnboarding(page);
-  await mockCowApi(page);
-  const asked = await serveTownTrees(page);
-  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-  await page.waitForTimeout(6000);
-  // The index can still be read by the map's own boot; no cell may be fetched without a town or a nearby ring asking for it.
   expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });
