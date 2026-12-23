@@ -10505,7 +10505,7 @@ test("settings Your account offers email updates only to someone who is not invi
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
-    assertShowsText(html, "Already in the beta? Sign in to get it back on this phone.");
+    assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
     assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
     assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 

@@ -5004,6 +5004,7 @@ function communityNativeAuthChanged(event) {
     };
     Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
       if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+      if (Native.auth.account && typeof settingsRecheckBeta === "function") return settingsRecheckBeta();
     });
     return;
   }

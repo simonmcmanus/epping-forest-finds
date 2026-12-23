@@ -766,7 +766,7 @@ test.describe("Settings Your account", () => {
   }
 
   // Short phone viewports: a 4.7" iPhone, and a current iPhone with Safari's bars showing.
-  for (const [who, community, width, height] of [["someone not known to be invited", false, 375, 667], ["a beta member", true, 390, 664]]) {
+  for (const [who, community, width, height] of [["someone who is not invited", false, 375, 667], ["a beta member", true, 390, 664]]) {
     test(`on a short phone screen ${who} sees a prominent Sign in as soon as Settings opens`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openAccess(page, { community });
@@ -788,7 +788,7 @@ test.describe("Settings Your account", () => {
   test("someone who is not invited is offered Sign in first, then email updates", async ({ page }) => {
     await openAccess(page, { community: false });
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("Already in the beta? Sign in to get it back on this phone.");
+    await expect(access).toContainText("Already in the beta? Sign in with the same account you used to join.");
     await expect(access).toContainText("Not in the beta yet? Get news and weekly Ledger updates by email.");
     await expect(access).not.toContainText("early access");
     const link = access.getByRole("link", { name: "Sign up for updates" });
@@ -825,6 +825,76 @@ test.describe("Settings Your account", () => {
     await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
     await expect(access.getByRole("link", { name: "Sign up for updates" })).toHaveCount(0);
   });
+
+  const NOT_IN_BETA = "This account is not in the beta. If you joined with a different one, sign out and sign in with that one.";
+  const OFFLINE_SIGN_IN = "You're offline. Signing in needs an internet connection.";
+
+  test("a signed-in person whose account is not in the beta is told so once the feature answer has arrived", async ({ page }) => {
+    let releaseFeatures;
+    const gate = new Promise((resolve) => { releaseFeatures = resolve; });
+    // A stored "off" answer from earlier: it must not be what the person is told from.
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", async (route) => {
+      await gate;
+      try { await route.fulfill(json({ community: false })); } catch {} // a request the client already gave up on
+    });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/nearby");
+    await page.click("#settingsToggle");
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Signed in as Sam");
+    await expect(access).not.toContainText(NOT_IN_BETA);
+    releaseFeatures();
+    await expect(access).toContainText(NOT_IN_BETA);
+    await expect(access.getByRole("link", { name: "Sign out" })).toBeVisible();
+  });
+
+  for (const [when, fail] of [
+    ["the feature request fails", (page) => page.route("**/api/features**", (route) => route.abort())],
+    ["the server answers with an error", (page) => page.route("**/api/features**", (route) => route.fulfill({ status: 503 }))],
+  ]) {
+    test(`a signed-in person is not told they are outside the beta from a stored answer when ${when}`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+      await fail(page);
+      await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" })));
+      await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+      await setup(page, "/settings");
+      const access = page.locator("#settingsAccount");
+      await expect(access).toContainText("Signed in as Sam");
+      await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 0)));
+      await expect(access).not.toContainText(NOT_IN_BETA);
+    });
+  }
+
+  test("a signed-in beta member is not told their account is outside the beta", async ({ page }) => {
+    await openAccess(page, { community: true, signedIn: true });
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("You have early access to Community.");
+    await expect.poll(() => page.evaluate(() => communityFeaturesInflight === null)).toBe(true);
+    await expect(access).not.toContainText(NOT_IN_BETA);
+  });
+
+  for (const [control, signedIn] of [["Sign in", false], ["Merge another sign-in", true]]) {
+    test(`offline, tapping ${control} stays in the app and says signing in needs a connection`, async ({ page, context }) => {
+      const logins = [];
+      page.on("request", (req) => { if (req.url().includes("/api/auth/login")) logins.push(req.url()); });
+      await openAccess(page, { community: true, signedIn });
+      const access = page.locator("#settingsAccount");
+      const link = access.getByRole("link", { name: control });
+      await expect(link).toBeVisible();
+      await context.setOffline(true);
+      await link.click();
+      const note = access.getByRole("status").filter({ hasText: OFFLINE_SIGN_IN });
+      await expect(note).toBeVisible();
+      expect(new URL(page.url()).pathname).toBe("/settings");
+      await expect(link).toBeVisible();
+      expect(logins).toEqual([]);
+      await context.setOffline(false);
+      await expect(access).not.toContainText(OFFLINE_SIGN_IN);
+    });
+  }
 
   test("the block updates when the feature answer arrives after Settings opens", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
@@ -940,6 +1010,20 @@ test.describe("Settings Your account", () => {
     await openAccess(page, { community: true, signedIn: true });
     await expect(page.locator("#settingsSignOut")).toBeVisible();
     await snapshotAccess(page, "settings-access-signed-in.png");
+  });
+
+  test("snapshot: settings access signed in not in the beta", async ({ page }) => {
+    await openAccess(page, { community: false, signedIn: true });
+    await expect(page.locator("#settingsAccount")).toContainText(NOT_IN_BETA);
+    await snapshotAccess(page, "settings-access-signed-in-not-in-beta.png");
+  });
+
+  test("snapshot: settings access offline sign in", async ({ page, context }) => {
+    await openAccess(page, { community: false });
+    await context.setOffline(true);
+    await page.locator("#settingsSignIn").click();
+    await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_SIGN_IN);
+    await snapshotAccess(page, "settings-access-offline-sign-in.png");
   });
 
   test("snapshot: settings troubleshooting open", async ({ page }) => {

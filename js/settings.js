@@ -214,6 +214,7 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+      <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
     </section>
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
@@ -372,12 +373,53 @@ function settingsMotionRowHtml() {
       </div>`;
 }
 
+const SETTINGS_OFFLINE_SIGNIN_NOTE = "You're offline. Signing in needs an internet connection.";
+
+// True only for a "not in the beta" answer received since `since`: a stored one, or one left standing because
+// the request failed or the device is offline, never tells a signed-in person they are outside the beta.
+function settingsNotInBeta(since) {
+  const answer = typeof communityFeatureCache === "function" ? communityFeatureCache() : null;
+  return Boolean(answer && !answer.community && answer.at >= since);
+}
+
+function settingsSetAccountNote(text) {
+  const note = document.getElementById("settingsAccountOfflineNote");
+  if (!note) return;
+  note.textContent = text;
+  note.hidden = !text;
+}
+
+function settingsClearOfflineSigninNote() {
+  settingsSetAccountNote("");
+}
+
+// Unchanged markup is left alone so a keyboard user's focus (and the offline note) survives a repaint.
+function settingsSetAccountBody(body, html) {
+  if (body.innerHTML === html) return;
+  body.innerHTML = html;
+  settingsClearOfflineSigninNote();
+}
+
+// On the web Sign in and Merge leave the app for the provider, which offline would end on a browser error page.
+function setupSettingsAccountRow() {
+  const body = document.getElementById("settingsAccountBody");
+  if (!body || Native.isNative) return;
+  body.addEventListener("click", (event) => {
+    if (navigator.onLine || !event.target.closest("#settingsSignIn, #settingsMerge")) return;
+    event.preventDefault();
+    settingsSetAccountNote(SETTINGS_OFFLINE_SIGNIN_NOTE);
+  });
+  window.removeEventListener("online", settingsClearOfflineSigninNote);
+  window.addEventListener("online", settingsClearOfflineSigninNote);
+}
+
 // The Settings sign-in control. Drawn at once from the last known account (so the screen never flashes an
 // empty section), then corrected once /api/auth/me has answered. A sign-in is a full page load through the
 // provider and comes back to Settings.
-function settingsAccountHtml(account, note = "") {
+function settingsAccountHtml(account, note = "", notInBeta = false) {
   const early = typeof communityEnabled === "function" && communityEnabled();
   const noteHtml = note ? `<p class="report-note" role="status">${escapeHtml(note)}</p>` : "";
+  const notInBetaHtml = notInBeta ? `<p class="settings-description">This account is not in the beta. If you joined with a different one, sign out and sign in with that one.</p>` : "";
   // The app signs in through the system browser and a token (Native.auth, spec-native.md "Native sign-in
   // (client)"); where the shell lacks that support it says so. There is no Merge here: the server refuses it.
   if (Native.isNative && !Native.auth) {
@@ -385,7 +427,7 @@ function settingsAccountHtml(account, note = "") {
   }
   if (Native.auth) {
     if (account && account.signedIn) {
-      return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
+      return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>${notInBetaHtml}
       <button id="settingsSignOut" class="button button-ghost button-small settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
     }
     const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
@@ -393,7 +435,7 @@ function settingsAccountHtml(account, note = "") {
     ${communityNativeSigninButtonHtml("button settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
-    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
+    return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>${notInBetaHtml}
       <a id="settingsSignOut" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/logout?return=/settings">Sign out</a>
       <p class="settings-description">Used a different login on another device? Sign in with it here to bring its coins and devices into this account.</p>
       <a id="settingsMerge" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings&amp;merge=1">Merge another sign-in</a>${noteHtml}`;
@@ -408,7 +450,7 @@ function settingsAccountHtml(account, note = "") {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
     <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Already in the beta? Sign in to get it back on this phone.</p>
+  return `<p class="settings-description">Already in the beta? Sign in with the same account you used to join.</p>
     <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>
     <p class="settings-description">Not in the beta yet? Get news and weekly Ledger updates by email.</p>
     <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>${noteHtml}`;
@@ -426,17 +468,29 @@ function takeMergeOutcome() {
 }
 
 // Redraws the account section from what is known, without asking the network (sign-in progress changed).
-function settingsRepaintAccount() {
+function settingsRepaintAccount(featuresSince = Infinity) {
   const body = document.getElementById("settingsAccountBody");
   if (!body || typeof communityReadAccount !== "function") return;
-  const html = settingsAccountHtml(Native.auth ? Native.auth.account : communityReadAccount());
-  if (body.innerHTML !== html) body.innerHTML = html;
+  const account = Native.auth ? Native.auth.account : communityReadAccount();
+  settingsSetAccountBody(body, settingsAccountHtml(account, "", settingsNotInBeta(featuresSince)));
+}
+
+// Native sign-in happens without a page load, so the open screen asks again with the new token, after any
+// request already sent without it.
+async function settingsRecheckBeta() {
+  if (!document.getElementById("settingsAccountBody")) return;
+  await Promise.resolve(communityFeaturesInflight).catch(() => {});
+  const since = Date.now();
+  await communityRefreshFeatures();
+  settingsRepaintAccount(since);
 }
 
 async function fillSettingsAccount() {
   if (!document.getElementById("settingsAccountBody") || typeof communityRefreshAccount !== "function") return;
   const merge = takeMergeOutcome();
   let result = "failed";
+  const openedAt = Date.now();
+  let featuresSince = Infinity; // set once this screen's features request has settled
   const features = typeof communityRefreshFeatures === "function" ? Promise.resolve().then(communityRefreshFeatures).catch(() => {}) : Promise.resolve();
   let full = null;
   try {
@@ -451,13 +505,12 @@ async function fillSettingsAccount() {
     const account = communityReadAccount();
     let note = result === "failed" && account && account.signedIn ? "Couldn't check who is signed in just now." : "";
     if (merge) note = SETTINGS_MERGE_MESSAGES[merge];
-    const html = settingsAccountHtml(account, note);
-    // Unchanged markup is left alone so a keyboard user's focus survives the feature answer settling.
-    if (body.innerHTML !== html) body.innerHTML = html;
+    // A failed account check leaves who is signed in unconfirmed, so nothing is said about their beta access.
+    settingsSetAccountBody(body, settingsAccountHtml(account, note, result !== "failed" && settingsNotInBeta(featuresSince)));
     return true;
   };
   if (!render()) return;
-  features.then(render);
+  features.then(() => { featuresSince = openedAt; render(); });
   // The device link finishes after the name is shown; it only matters if the refresh ends up failing or changing the account.
   if (full) full.then((final) => { result = final; render(); }, () => {});
   // Merged devices change the points: bring this device's score and log up to date.
@@ -534,6 +587,7 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsAccountRow();
   setupSettingsVisitLogRow();
   setupSettingsAppearanceRow();
   setupSettingsLocationRow();
