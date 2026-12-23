@@ -80,7 +80,7 @@ test("a town's About tab counts its notable trees together and opens them in its
   await expect(row(page, "Protected tree (TPO)")).toBeVisible();
   // Every cell is fetched in the background once the app has loaded (see the background download test), so the far cell is
   // listed too: opening the town still reads its trees from the cells it needs, and nothing else waits on this list.
-  expect(asked).toContain("chunk-lat5156_lon1.json");
+  await expect.poll(() => asked, { timeout: 20000 }).toContain("chunk-lat5156_lon1.json");
 });
 
 test("a protected tree opens its own page, and its link opens it again after a reload", async ({ page }) => {
