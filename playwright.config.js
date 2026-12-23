@@ -59,6 +59,7 @@ const mobileTestMatch = [
   "**/109-row-icons-top.spec.js",
   "**/127-settings-ring-centred.spec.js",
   "**/128-nearby-ahead-view.spec.js",
+  "**/129-nearby-ahead-hint.spec.js",
   "**/13-*.spec.js",
   "**/29-cookie-consent.spec.js",
   "**/39-permission-asks.spec.js",

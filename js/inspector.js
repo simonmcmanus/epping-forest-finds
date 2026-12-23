@@ -1618,6 +1618,7 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
+  const keepPlace = preserveScroll ? holdListPlaceForNudge() : null;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1632,7 +1633,7 @@ function selectOverview(animate = false) {
       hydrateOverviewBusStopDirections();
       armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
-    }, { preserveScroll });
+    }, { preserveScroll, keepPlace });
   }
   restoreListFocus?.();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
@@ -1749,7 +1750,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
   // The excluded-results line is kept like a row, so a data refresh rewords it in place instead of replacing it.
-  const keyOf = (li) => li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+  const keyOf = (li) => li.classList.contains("nearest-hidden-near") ? "hidden-near" : li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
@@ -2830,10 +2831,16 @@ function restoreStashedOverviewRows() {
   mergeNearestList(list, _stashedOverviewRows, overviewRowKey, { animate: false });
 }
 
-function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
+function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false, keepPlace = null } = {}) {
   _lastPlaceDrawnKey = null;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-  const scrollTop = scroll ? scroll.scrollTop : 0;
+  let scrollTop = scroll ? scroll.scrollTop : 0;
+  // Before onDone, which measures where the rows are to animate them from where they were.
+  const settleScroll = () => {
+    if (!keepPlace) return;
+    scrollTop += keepPlace();
+    if (scroll) scroll.scrollTop = scrollTop;
+  };
   // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
   // rebuilt) so an open card and the focus inside it survive. Only screen entry starts at the top.
   if (preserveScroll && patchOverviewBody(newHtml, null, { motion: false })) {
@@ -2842,6 +2849,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     _transitionSnapshot = null;
     _pendingSnapshotScreen = null;
+    settleScroll();
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
     return;
@@ -2861,6 +2869,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   if (preserveScroll) {
     // Restore after hydration/reordering too, since replacing rows can clamp the offset.
     _transitionSnapshot = null;
+    settleScroll();
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
   } else {

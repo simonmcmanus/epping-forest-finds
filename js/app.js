@@ -5640,22 +5640,30 @@ function renderNearestItemsHtml(entries) {
   return entries.map((entry, index) => `<li>${nearestEntryTileHtml(entry, { index, hideTypeLabel })}</li>`).join("");
 }
 
+// What a Nearby entry is called, and the key its row opens it by (focusOverviewItem). Shared with the pill beside the dot
+// (js/ahead-hint.js), so both say and open the same thing.
+function nearestEntryName({ type, item }) {
+  if (type === "town-tree") return townTreeName(item);
+  if (type === "tree") return treeDisplayName(item);
+  if (type === "cow") return "Cow";
+  if (type === "path") return displayValue(item.name || item.ref || "Waymarked trail");
+  return type === "water" ? item.name : placeTitle(item);
+}
+
+function nearestEntryKey({ type, item }) {
+  if (type === "tree") return treeHashKey(item);
+  if (type === "cow") return cowKey(item);
+  if (type === "path") return pathHashKey(item);
+  if (type === "water") return waterHashKey(item);
+  return type === "town-tree" ? townTreeHashKey(item) : placeHashKey(item);
+}
+
 // One entry ({ type, kind, item, metres, ... }) as the shared place tile (nearestTileHtml, js/shared.js). The Nearby rows and a
 // place's "Places close by" both draw through here, so a place reads the same wherever it is listed. `href` makes it a link (the
 // place panel's neighbours open in place with no location needed); `cues: false` leaves out the Nearby-only first-row cue.
 function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = "", cues = true } = {}) {
   const townTree = entry.type === "town-tree" ? entry.item : null;
-  const name = townTree
-    ? townTreeName(townTree)
-    : entry.type === "tree"
-    ? treeDisplayName(entry.item)
-    : entry.type === "cow"
-      ? "Cow"
-      : entry.type === "path"
-        ? displayValue(entry.item.name || entry.item.ref || "Waymarked trail")
-    : entry.type === "water"
-      ? entry.item.name
-    : placeTitle(entry.item);
+  const name = nearestEntryName(entry);
   // A place takes its icon from landmarkEmoji (placeIconSlug), the same
   // resolver the map pin uses, so the two always agree. Only the types with
   // no per-place artwork -- cows, trails, water -- are drawn from the kind.
@@ -5666,7 +5674,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
     : entry.type === "landmark"
       ? landmarkEmoji(entry.item)
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : townTree ? townTreeHashKey(townTree) : placeHashKey(entry.item);
+  const key = nearestEntryKey(entry);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
   const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
   const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
@@ -6243,7 +6251,11 @@ function nearbyExcludedRowHtml(townScope, townShown = 0) {
   if (hidden < 1) return "";
   const count = formatCount(hidden);
   const noun = hidden === 1 ? "result" : "results";
-  return `<li class="nearest-more nearest-excluded"><p class="source-note">Excluded ${count} ${noun} that didn't match your filters.</p><button type="button" class="nearest-more-btn" data-nearby-show-everything aria-label="Show everything, including ${count} excluded ${noun}"><svg class="nearest-more-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>Show everything</button></li>`;
+  return `<li class="nearest-more nearest-excluded"><p class="source-note">Excluded ${count} ${noun} that didn't match your filters.</p>${showEverythingButtonHtml(`Show everything, including ${count} excluded ${noun}`)}</li>`;
+}
+
+function showEverythingButtonHtml(label = "") {
+  return `<button type="button" class="nearest-more-btn" data-nearby-show-everything${label ? ` aria-label="${label}"` : ""}><svg class="nearest-more-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>Show everything</button>`;
 }
 
 // "Show everything": every category back on (the saved set, as the rail's own picks are) and the list back at its top.
@@ -6337,16 +6349,19 @@ function overviewPlacesListHtml() {
     if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No ${escapeHtml(emptyNoun)} found in ${escapeHtml(townScope.town.name)}.</p>`)}`;
   }
+  // Something hidden by the filters is a lot closer than anything listed: said first, in place of the count at the foot.
+  const nudgeHtml = filterNudgeRowHtml();
   if (!allEntries.length) {
+    const nudgeListHtml = nudgeHtml ? `<ul class="nearest-list overview-list">${nudgeHtml}</ul>` : "";
     // "None found" would be untrue while the trees are still on their way.
     const treesNote = nearbyTreesLoadingHtml();
     if (treesNote) return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${overviewSummaryHtml(false)}${overviewCategoryContentHtml(treesNote)}`;
     if (nearbyTownTreesStatus()) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
     if (activePointFilters.length === 1) {
       const meta = filterMeta(activePointFilters[0]);
-      return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
+      return `${navigationHtml}${overviewCategoryContentHtml(`${nudgeListHtml}<p class="empty">No nearby ${escapeHtml(meta ? meta.title : "items")} found.</p>`)}`;
     }
-    return `${navigationHtml}${overviewCategoryContentHtml(`<p class="empty">No nearby places found.</p>`)}`;
+    return `${navigationHtml}${overviewCategoryContentHtml(`${nudgeListHtml}<p class="empty">No nearby places found.</p>`)}`;
   }
 
 
@@ -6357,7 +6372,8 @@ function overviewPlacesListHtml() {
   const moreHtml = moreLeft > 0
     ? `<li class="nearest-more"><button type="button" class="nearest-more-btn" data-nearby-more>Show ${Math.min(moreLeft, TOWN_LIST_CHUNK)} more (${moreLeft} to go)</button></li>`
     : "";
-  const itemsHtml = renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml + nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length);
+  const itemsHtml = nudgeHtml + renderNearestItemsWithBeyondLabel(shownEntries) + moreHtml
+    + (nudgeHtml ? "" : nearbyExcludedRowHtml(townScope, allEntries.filter((entry) => entry.type === "landmark").length));
 
   const fallbackNotice = state.overviewOutsideRadiusFallback ? outsideSearchAreaHtml(allEntries) : "";
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
@@ -7181,6 +7197,7 @@ function startCompassSmoothing() {
       if (!chromeFollowsDrawnHeading()) {
         updateOverviewDirectionArrows();
         updateCompassOverlay();
+        syncAheadHint();
       }
       if (hasHeading) refreshNearbyListForHeading();
     }
@@ -7234,6 +7251,7 @@ function startCompassSmoothing() {
       updateOverviewDirectionArrows();
       refreshNearbyListForHeading();
       updateCompassOverlay();
+      syncAheadHint();
       // REVERTED (was: animate this settle call to ease in the zoom that
       // resolveHeadingUpTargetScale deferred while the sensor was live). Animating here puts
       // a viewport animation in flight just as the smoothing loop exits, and every later
@@ -10022,6 +10040,7 @@ function prepareCanvasForDraw() {
     updateCompassOverlay();
   }
   state.chromeDrivenLastFrame = chromeDriven;
+  syncAheadHint();
 }
 
 function updateHeadingUpCanvasRotationTransform() {
