@@ -133,7 +133,7 @@ const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
   };
   requestAnimationFrame(tick);
 }));
-// The native settle scroll is over in a few frames, less than a loaded machine takes to deliver the pointer and the wheel. This draws the
+// The native settle scroll is over in a few frames, less than a loaded machine takes to deliver a press, a tap or the wheel. This draws the
 // scroller's smooth scroll at one pixel a frame instead; an instant scrollTo (the takeover) stops it, as it stops the native one.
 // With `crawlUntilPress` it moves one pixel only every tenth frame until a touch or press reaches the scroller, so the glide is still
 // running when that arrives (never still for long enough to be given up on), and at one pixel a frame from then on.
@@ -1432,6 +1432,7 @@ test.describe("How to identify card", () => {
     expect(down.onSummary, "the press landed on the summary").toBe(true);
     expect(down.hold, "the spacer was there when the press landed").toBe(true);
     expect(r.mark, "the release landed").toBeGreaterThan(0);
+    expect(r.holdAtClick, "the press did not remove the spacer before the click").toBe(true);
     const after = r.rec.slice(r.mark);
     expect(after.length).toBeGreaterThan(6);
     after.forEach((f) => expect(Math.abs(f.pill - after[0].pill), "pill on screen after the release").toBeLessThanOrEqual(1));

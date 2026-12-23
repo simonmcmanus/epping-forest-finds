@@ -1083,14 +1083,24 @@ let _landingBlurbSnapshot = null;
 // Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
+let _loadingStatusSaid = null;
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.set(text, setTimeout(() => {
     _loadingStatusTimers.delete(text);
-    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
+    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
+      _loadingStatusSaid = { text, stillShown };
+      if (el.textContent !== text) el.textContent = text;
+    }
   }, LOADING_STATUS_DELAY_MS));
+}
+// Whether the status still holds a loading line whose line is on screen.
+function loadingStatusShowing() {
+  const said = _loadingStatusSaid;
+  return Boolean(said && document.getElementById("inspectorStatus")?.textContent === said.text
+    && els.inspectorBody?.querySelector(said.stillShown));
 }
 function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
@@ -1508,6 +1518,7 @@ function selectOverview(animate = false) {
   _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
+  const restoreListFocus = animate ? null : holdNearbyListFocus();
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1524,12 +1535,24 @@ function selectOverview(animate = false) {
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll });
   }
+  restoreListFocus?.();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
   // /nearby/<slug>/ to /nearby?radius=30 and lose the category lens from the address bar.
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
+}
+
+// A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
+// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+function holdNearbyListFocus() {
+  const focused = document.activeElement;
+  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = focused.matches(":focus-visible");
+  return () => {
+    if (focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true, focusVisible });
+  };
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
@@ -1621,12 +1644,17 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
-  const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+  // The excluded-results line is kept like a row, so a data refresh rewords it in place instead of replacing it.
+  const keyOf = (li) => li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
     const key = keyOf(li);
-    if (key) oldItems.set(key, listMotion ? { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth } : { el: li });
+    if (!key) return;
+    if (!listMotion) { oldItems.set(key, { el: li }); return; }
+    const rect = li.getBoundingClientRect();
+    // left is from the list's edge: card rows sit 4px outside it (negative margin), the excluded line does not.
+    oldItems.set(key, { el: li, top: rect.top, left: rect.left - li.parentElement.getBoundingClientRect().left, width: li.offsetWidth });
   });
 
   patchRail(oldRail, newRail, { animate: motion });
@@ -2317,11 +2345,11 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
 
   // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
   // into their final layout without waiting for the fade.
-  oldItems.forEach(({ el, top, width }, key) => {
+  oldItems.forEach(({ el, top, left, width }, key) => {
     if (nextKeys.has(key) || !nearScreen(top)) return;
     const ghost = el.cloneNode(true);
     ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    ghost.style.cssText = `position:absolute;left:${left}px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
     list.appendChild(ghost);
     ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
       .then(() => ghost.remove(), () => ghost.remove());
