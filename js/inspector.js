@@ -2836,7 +2836,7 @@ function materializeScreenSnapshot(newHtml) {
   }
 }
 
-// The walk whose header is on screen (js/app.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
+// The walk whose header is on screen (js/walk-screen.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
 let walkChromeId = null;
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {

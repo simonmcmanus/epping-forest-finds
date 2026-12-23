@@ -1,5 +1,5 @@
 /**
- * A direct /places/ load frames the towns with a gentle push, not a sweep from the forest's dot (js/app.js townsPageLoadReveal).
+ * A direct /places/ load frames the towns with a gentle push, not a sweep from the forest's dot (js/town-sheet.js townsPageLoadReveal).
  */
 
 const { test, expect } = require("@playwright/test");
