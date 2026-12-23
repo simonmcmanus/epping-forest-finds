@@ -1226,9 +1226,11 @@ function walksUnavailableHtml() {
   return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
 }
 
-// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
+// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map
+// block. The one status line is for assistive technology.
 function walksSkeletonHtml() {
-  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line skel"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line skel"></span><span class="walk-skel-lines"><span class="nearby-skel-line skel" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></span></div></li>`;
+  const trail = `<svg class="walk-skel-trail" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" aria-hidden="true" focusable="false"><path d="M36 112C78 118 92 62 134 66S178 118 218 96S244 34 284 40" pathLength="1" fill="none"/></svg>`;
+  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line skel">${trail}</span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line skel"></span><span class="walk-skel-lines"><span class="nearby-skel-line skel" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></span></div></li>`;
   return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
 }
 

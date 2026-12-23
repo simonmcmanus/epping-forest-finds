@@ -4975,13 +4975,97 @@ function walkCardTileHtml(walk) {
   );
 }
 
+// A walk card's entrance ("the walk draws itself": css .walk-list > li.is-waiting / .is-entering) plays once per card per list, when the
+// card is first scrolled into view. Cards are drawn complete; only this script holds one back, so without it (or under reduced motion)
+// every card is simply readable. A re-render mid-entrance carries on from where it was rather than starting again.
+const walkEntrances = new Map(); // "list/walk id" -> when it started (performance.now()), or "done"
+const WALK_ENTRANCE_MS = 1500; // longer than the whole entrance
+let walkEntranceMutations = null;
+let walkEntranceObserver = null;
+let walkEntranceMasks = 0;
+
+// The route is revealed through a mask: its own strokes are non-scaling, so dashes on them would measure in screen pixels.
+function maskWalkRoute(card) {
+  const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
+  if (!lines.length) return;
+  const svg = lines[0].ownerSVGElement;
+  const make = (tag, attrs) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const id = `walk-draw-${++walkEntranceMasks}`;
+  const box = svg.viewBox.baseVal;
+  const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
+  mask.append(make("path", { class: "walk-map-draw", d: lines[0].getAttribute("d"), pathLength: 1, fill: "none", stroke: "white", "stroke-width": 14, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  svg.append(mask);
+  for (const line of lines) line.setAttribute("mask", `url(#${id})`);
+}
+
+function settleWalkCard(card) {
+  walkEntrances.set(card.dataset.walkEnter, "done");
+  card.classList.remove("is-waiting", "is-entering");
+  card.querySelector(".walk-map-svg mask")?.remove();
+  card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
+}
+
+function playWalkCard(card, order, elapsed) {
+  card.style.setProperty("--walk-order", order);
+  card.style.setProperty("--walk-elapsed", `${Math.round(elapsed)}ms`);
+  card.classList.remove("is-waiting");
+  card.classList.add("is-entering");
+}
+
+function armWalkEntrances() {
+  const body = els.inspectorBody;
+  const fresh = [...body.querySelectorAll("li[data-walk-enter]:not([data-walk-armed])")];
+  if (!fresh.length && body.querySelector("li.is-waiting")) return;
+  walkEntranceObserver?.disconnect();
+  walkEntranceObserver = null;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const card of fresh) {
+    card.setAttribute("data-walk-armed", "");
+    const started = walkEntrances.get(card.dataset.walkEnter);
+    if (still || started === "done" || performance.now() - started > WALK_ENTRANCE_MS) continue;
+    maskWalkRoute(card);
+    if (started === undefined) card.classList.add("is-waiting");
+    else playWalkCard(card, 0, performance.now() - started);
+  }
+  const waiting = body.querySelectorAll("li.is-waiting");
+  if (!waiting.length) return;
+  walkEntranceObserver = new IntersectionObserver((entries) => {
+    let order = 0;
+    for (const entry of entries) {
+      const card = entry.target.closest("li");
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !card.classList.contains("is-waiting")) continue;
+      walkEntranceObserver.unobserve(entry.target);
+      walkEntrances.set(card.dataset.walkEnter, performance.now());
+      playWalkCard(card, order++, 0);
+    }
+  }, { threshold: 0.25 });
+  waiting.forEach((card) => walkEntranceObserver.observe(card.querySelector(".walk-card-map")));
+}
+
+// Watches the panel, so every path that puts walk cards in it (full render, patch, slide) arms them before they are painted.
+function watchWalkEntrances() {
+  if (walkEntranceMutations || typeof IntersectionObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
+  walkEntranceMutations = new MutationObserver(armWalkEntrances);
+  walkEntranceMutations.observe(els.inspectorBody, { childList: true, subtree: true });
+  els.inspectorBody.addEventListener("animationend", (event) => {
+    // The text is the last thing to settle.
+    const card = event.animationName === "walk-text-in" && event.target.closest("li.is-entering");
+    if (card) settleWalkCard(card);
+  });
+}
+
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
 function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
   const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
   const enter = townEntranceAttrs("walks", listKey);
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
+  watchWalkEntrances();
+  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}" style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
   return cards;
 }
 
