@@ -765,9 +765,10 @@ test.describe("Settings Your account", () => {
     });
   }
 
-  for (const [who, community] of [["someone not known to be invited", false], ["a beta member", true]]) {
-    test(`on a small phone ${who} sees a prominent Sign in as soon as Settings opens`, async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 667 });
+  // Short phone viewports: a 4.7" iPhone, and a current iPhone with Safari's bars showing.
+  for (const [who, community, width, height] of [["someone not known to be invited", false, 375, 667], ["a beta member", true, 390, 664]]) {
+    test(`on a short phone screen ${who} sees a prominent Sign in as soon as Settings opens`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
       await openAccess(page, { community });
       await waitForUiToSettle(page);
       const signIn = page.locator("#settingsSignIn");
@@ -779,7 +780,8 @@ test.describe("Settings Your account", () => {
       })).toBe(true);
       expect((await signIn.boundingBox())?.height || 0).toBeGreaterThanOrEqual(44);
       // Filled, not the outlined quiet button.
-      expect(await signIn.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+      const fill = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(await fill(signIn)).not.toBe(await fill(page.locator("#settingsMapSetupButton")));
     });
   }
 
