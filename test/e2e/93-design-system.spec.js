@@ -233,6 +233,17 @@ test.describe("Design system page", () => {
     await expect(page.locator("[data-ds-failed]")).toHaveCount(0);
   });
 
+  test("the Nearby loading demos draw their shimmering placeholder lines", async ({ page }) => {
+    await open(page, "light");
+    await page.getByRole("button", { name: "Expand all" }).click();
+    for (const name of ["Loading: Nearby skeleton", "Loading: finding your location", "Loading: finding your location, still looking"]) {
+      const demo = page.locator("#states .ds-demo", { has: page.getByRole("heading", { level: 3, name, exact: true }) });
+      const lines = demo.locator(".nearby-skel-list .nearby-skel-line");
+      expect(await lines.count(), name).toBeGreaterThan(0);
+      for (const line of await lines.all()) await expect(line, name).toHaveCSS("background-image", /linear-gradient/);
+    }
+  });
+
   test("playing every celebration runs it and leaves storage untouched and the server uncalled", async ({ page }) => {
     test.setTimeout(120000);
     // A walker's real record, there before the guide is opened: neither opening it nor playing may add to or change it.

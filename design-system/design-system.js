@@ -687,14 +687,13 @@
   }
 
   function states() {
-    const skeleton = `<div class="nearby-skeleton" aria-hidden="true"><ul class="nearest-list nearby-skel-list">${[74, 58, 66].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("")}</ul></div>`;
     demo("states", {
       title: "Loading: Nearby skeleton",
-      html: frame(skeleton),
-      classes: [".nearby-skeleton", ".nearby-skel-row", ".nearby-skel-icon", ".nearby-skel-line"], source: "js/inspector.js nearbySkeletonHtml()",
+      html: frame(uiNearbySkeletonHtml()),
+      classes: [".nearby-skeleton", ".nearby-skel-rail", ".nearby-skel-row", ".nearby-skel-icon", ".nearby-skel-line", ".skel"], source: "js/ui.js uiNearbySkeletonHtml(), used by js/inspector.js nearbySkeletonHtml()",
       note: "Rows shimmer until position and data settle (still under reduced motion).",
     });
-    const rows = `<ul class="nearest-list nearby-skel-list">${[74, 58].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("")}</ul>`;
+    const rows = uiNearbySkelListHtml([74, 58]);
     demo("states", {
       title: "Loading: finding your location",
       html: frame(`<p class="nearby-locating-inline" role="status">Finding your location…</p>${rows}`),

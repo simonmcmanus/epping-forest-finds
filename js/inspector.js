@@ -1099,12 +1099,6 @@ function clearLoadingStatus(text) {
   if (el && el.textContent === text) el.textContent = "";
 }
 function nearbySkeletonHtml() {
-  // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
-  // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
-  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico skel"></span></span>`).join("");
-  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon skel"></span><span class="nearby-skel-lines"><span class="nearby-skel-line skel" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></div></li>`).join("");
-  const bar = `<span class="nearby-skel-line nearby-skel-summary skel"></span>`;
-  const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();
   // The shared tab strip sits above the real rail, so it is drawn for real (outside the hidden placeholder) and the swap moves nothing.
@@ -1112,7 +1106,7 @@ function nearbySkeletonHtml() {
   try { tabs = typeof townTabsHtml === "function" ? townTabsHtml() : ""; } catch { tabs = ""; }
   // The shapes are decoration; the one status line is what a screen reader gets.
   announceLoadingStatus("Loading places\u2026", ".nearby-skeleton");
-  return `${tabs}<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div><ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul></div>`;
+  return `${tabs}${uiNearbySkeletonHtml({ folded })}`;
 }
 
 function nearbySkeletonShowing() {

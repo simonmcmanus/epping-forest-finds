@@ -128,8 +128,8 @@
   gap: var(--space-2);
 }
 
-/* The one loading placeholder: a shimmering block (.skel). Used by the Nearby skeleton (nearbySkeletonHtml,
-   js/inspector.js), the walk cards' (walksSkeletonHtml, js/walks.js) and the Community screen's. A placeholder on a
+/* The one loading placeholder: a shimmering block (.skel). Used by the Nearby skeleton (uiNearbySkeletonHtml,
+   js/ui.js), the walk cards' (walksSkeletonHtml, js/walks.js) and the Community screen's. A placeholder on a
    card sets --skel-base and --skel-glint; the shape and size are the element's own class. */
 @keyframes skel-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 .skel,

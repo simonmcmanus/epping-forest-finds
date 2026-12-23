@@ -1,5 +1,5 @@
 // Shared UI builders, one copy of each pattern the app repeats: the element helper, the banner card, the modal card
-// (overlay, card, cross and keyboard behaviour) and confetti. The design-system guide calls these too (spec/spec.md
+// (overlay, card, cross and keyboard behaviour), the Nearby skeleton and confetti. The design-system guide calls these too (spec/spec.md
 // "Design system page"). Loaded after shared.js, before every script that draws with them.
 
 /** An element with a class and attributes. */
@@ -8,6 +8,26 @@ function uiEl(tag, className, attrs = {}) {
   if (className) el.className = className;
   for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
   return el;
+}
+
+// --- Nearby loading skeleton (.nearby-skeleton) ---------------------------------------------------------------------
+
+/** The skeleton's placeholder rows, one per title width in per cent. Shapes only, so hidden from screen readers. */
+function uiNearbySkelListHtml(widths = [74, 58, 66, 52, 70, 60]) {
+  const rows = widths.map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon skel"></span><span class="nearby-skel-lines"><span class="nearby-skel-line skel" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></div></li>`).join("");
+  return `<ul class="nearest-list nearby-skel-list" aria-hidden="true">${rows}</ul>`;
+}
+
+/**
+ * The whole skeleton (nearbySkeletonHtml in js/inspector.js draws it): the rail at rest, one row of seven round group
+ * icons and the fold chevron, or, when the reader has folded the rail, the slim bar alone (a summary line and the
+ * chevron) in that same row; then the rows.
+ */
+function uiNearbySkeletonHtml({ folded = false } = {}) {
+  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico skel"></span></span>`).join("");
+  const bar = `<span class="nearby-skel-line nearby-skel-summary skel"></span>`;
+  const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
+  return `<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div>${uiNearbySkelListHtml()}</div>`;
 }
 
 // --- Banner card (.update-banner) -----------------------------------------------------------------------------------
