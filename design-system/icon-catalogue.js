@@ -162,7 +162,7 @@
       where: "The magnifier inside the Search screen's text field (map-search.js).",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
     { id: "rail-chevron", name: "Rail chevron (RAIL_CHEVRON)", group: glyph, size: "24 x 24", source: "js/app.js", marker: "const RAIL_CHEVRON =",
-      where: "The chevron on the category rail's fold button, and on each Map setup row that opens a group's types.",
+      where: "The down chevron that folds the Nearby category chip rail, and that opens a group's types on each Map setup row.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' },
     { id: "rail-chip-check", name: "Rail chip tick (RAIL_CHIP_CHECK)", group: glyph, size: "16 x 16", source: "js/categories.js", marker: "const RAIL_CHIP_CHECK =",
       where: "The ringed tick that draws itself on a selected filter chip in the Nearby rail.",
