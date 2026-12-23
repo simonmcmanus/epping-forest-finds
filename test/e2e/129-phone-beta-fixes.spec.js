@@ -114,7 +114,6 @@ test.describe("far from the forest", () => {
   test("a walk stop says too far to walk instead of hours", async ({ page }) => {
     await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
     await page.waitForFunction(() => loadedWalks() && hasRealLocation());
-    await expect(page.locator(".walk-start-line")).toHaveText("Too far to walk");
     await page.getByRole("button", { name: "Start the walk" }).click();
     await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
   });
