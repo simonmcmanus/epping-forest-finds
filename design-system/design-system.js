@@ -448,10 +448,10 @@
     });
     demo("stats", {
       title: "Coin chip",
-      html: frame(`<div class="detail-top-row">${walkCoinChipHtml({ total: 1, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, earned: 2, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, earned: 5, coinIconHtml: coinIcon() })}</div>`, { cls: "" }),
-      classes: [".walk-chip", ".walk-coin-chip", ".walk-coin-state", ".walk-coin-total-text"],
+      html: frame(`<div class="detail-top-row">${walkCoinChipHtml({ total: 1, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, earned: 2, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 5, earned: 5, coinIconHtml: coinIcon() })}${walkCoinChipHtml({ total: 1, coinIconHtml: coinIcon(), className: "walk-coin-chip--bare" })}</div>`, { cls: "" }),
+      classes: [".walk-chip", ".walk-coin-chip", ".walk-coin-chip--bare", ".walk-coin-state", ".walk-coin-total-text"],
       source: "js/walks.js walkCoinChipHtml({ total, earned, coinIconHtml })",
-      note: "The one coin chip, always the same: the coin then \"+N\" for what a walk or a tree checkpoint can earn (+1 on a tree stop), or \"E of N\" once some is earned, with a ticked coin when all of it is. The caller passes only the total and the amount earned; the title width sets its size and the gap is <code>--space-1</code>. Nothing is drawn when the total is 0. Used on the walk tile, the walk page and each checkpoint.",
+      note: "The one coin chip, always the same: the coin then \"+N\" for what a walk or a tree checkpoint can earn (+1 on a tree stop), or \"E of N\" once some is earned, with a ticked coin when all of it is. The caller passes only the total and the amount earned; the title width sets its size and the gap is <code>--space-1</code>. Nothing is drawn when the total is 0. Used on the walk tile, the walk page and each checkpoint. In a stop or checkpoint row add <code>.walk-coin-chip--bare</code>: no fill, border or padding, just the coin and \"+1\" (the row is the tap target, so a bordered chip would read as a button inside a button).",
     });
     demo("stats", {
       title: "Place action row",

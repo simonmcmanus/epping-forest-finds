@@ -1182,9 +1182,7 @@ globalThis.__forestFindsTest = {
   collectionProgress,
   collectionsComplete,
   collectionsSticky,
-  collectionProgressLines,
   patchClearedDecision,
-  collectionsProgressHtml,
   collectionsSeed,
   collectionsNoteReport,
   collectionsPendingPatches,
@@ -25259,12 +25257,6 @@ test("an earned collection stays earned when the set grows or the log slot is re
   assert.deepEqual(plain(app.collectionsSticky(null, [])), []);
 });
 
-test("the Community progress lines show per collection and stay hidden until a plaque is checked", () => {
-  assert.deepEqual(plain(app.collectionProgressLines({ "loughton-plaque-hunter": { done: 0, total: 52 }, "epping-plaque-hunter": { done: 0, total: 11 }, "plaque-completist": { done: 0, total: 66 } })), []);
-  const lines = app.collectionProgressLines({ "loughton-plaque-hunter": { done: 12, total: 52 }, "epping-plaque-hunter": { done: 3, total: 11 }, "plaque-completist": { done: 15, total: 66 } });
-  assert.deepEqual(plain(lines.map((l) => l.text)), ["Loughton plaques 12 of 52", "Epping plaques 3 of 11", "Forest plaques 15 of 66"]);
-});
-
 test("a patch is cleared when the verified tree and every tree within 200 m are verified from nearby, with at least five", () => {
   const trees = [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
   const far = { recordNumber: 999, latitude: 51.7, longitude: 0.05 };
@@ -25299,7 +25291,6 @@ const verifiedLog = (trees) => Object.fromEntries(trees.map((t) => [`tree:${t.re
 
 test("with no places or trees loaded, the collection and patch entry points do nothing and do not throw", () => {
   withCollectionData(() => {
-    assert.equal(app.collectionsProgressHtml(), "");
     app.collectionsSeed();
     assert.equal(app.collectionsRead(), null, "no record is written before the plaque data is loaded");
     app.collectionsNoteReport("tree:100", { id: "r", status: "VERIFIED", ts: 1 });
@@ -25313,7 +25304,6 @@ test("a partial plaque set does not complete a collection, and a complete one is
     app.collectionsSeed();
     assert.deepEqual(plain(app.collectionsRead()), { earned: [] });
     assert.deepEqual(plain(app.collectionsEarned()), []);
-    assert.match(app.collectionsProgressHtml(), /Loughton plaques 1 of 2/);
   }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
   withCollectionData(() => {
     app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
