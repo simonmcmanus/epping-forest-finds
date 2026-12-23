@@ -66,7 +66,7 @@ test.describe("Radius gesture with no location fix", () => {
     expect(await page.evaluate(() => state.userLocation)).toBeNull();
   });
 
-  test("a trackpad pinch with no fix resizes the ring and shows its minutes", async ({ page }) => {
+  test("a trackpad pinch with no fix resizes the ring and shows its minutes", { tag: "@desktop" }, async ({ page }) => {
     const before = await minutes(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
@@ -97,7 +97,7 @@ test.describe("Radius gesture with a location fix", () => {
     await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
   });
 
-  test("a trackpad pinch with a fix resizes the ring and shows its minutes", async ({ page }) => {
+  test("a trackpad pinch with a fix resizes the ring and shows its minutes", { tag: "@desktop" }, async ({ page }) => {
     const before = await minutes(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();

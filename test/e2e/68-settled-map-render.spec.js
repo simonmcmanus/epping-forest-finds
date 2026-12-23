@@ -60,7 +60,7 @@ test.describe("Settled map render", () => {
 // The route to a selected place is worked out from a routing graph that loads lazily. A map frozen before it
 // lands shows the straight-line walk and no route line, and the camera refit it triggers would be frozen
 // mid-move, so the settled picture must wait for it.
-test.describe("Settled map render, selected place", () => {
+test.describe("Settled map render, selected place", { tag: "@desktop" }, () => {
   test.skip(({ isMobile }) => isMobile, "desktop only");
 
   test("the settled map of a selected place shows its worked-out walking route", async ({ page }) => {
