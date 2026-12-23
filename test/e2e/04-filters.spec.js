@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, openMapSetup } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -55,11 +55,13 @@ test.describe("Map setup", () => {
   });
 
   test("closing Map setup with no change on a category landing keeps the landing, its list and the saved set", async ({ page }) => {
-    await setup(page, "/nearby/food");
+    // The state a visitor without a fix has (the default location), not setup()'s "no location at all", under which the
+    // next redraw of any kind swaps the landing's shipped rows for every place on the map.
+    await gotoAndWaitForMap(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
-    // The landing's first rows are the shipped placeholder; the real list replaces them once the places have arrived.
-    await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold);
+    // Late datasets queue one more redraw after boot: let it land before the list is read.
+    await waitForNearbyListStable(page);
     const listBefore = await listedNames.allTextContents();
     expect(listBefore.length, "the landing lists places before Map setup opens").toBeGreaterThan(0);
     const urlBefore = page.url();
