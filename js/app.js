@@ -3413,7 +3413,9 @@ function prefersReducedMotion() {
 
 // pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
 // 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
+// view: a set the address chose (a category page or link). Putting the reader's own set back is { persist: false,
+// view: false }: saving it would write the current default as a choice for a reader who never made one.
+function setOverviewFilters(nextFilters, { persist = true, view = !persist, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3436,9 +3438,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   // Marks the current filters as a view (a category landing or an old ?show= link) rather than the saved
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
-  // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
-  state.overviewFiltersEphemeral = !persist;
-  if (persist) railLensActive = false;
+  // a view over to the plain Nearby screen. A save (persist) or a restore clears it: a rail pick is a save.
+  state.overviewFiltersEphemeral = view;
+  if (!view) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -5325,8 +5327,7 @@ function ensureWalkCheckpointsLoaded() {
       replaceUrlWithCurrentScreenRoute();
     }
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
-    // "Your walks" on the Community page counts the merged list once the checkpoints are here. Through the guarded render, not the
-    // paint: nothing is drawn while whose history this is, or the account's own totals, are still being asked for.
+    // "Your walks" on the Community page counts the merged list once the checkpoints are here.
     else if (data && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
     else if (data && document.querySelector(".walk-card")) {
@@ -5594,12 +5595,14 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true } = {}) {
+function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
   if (screen) screen.mapExplored = false;
   syncWalkBackButton();
+  // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
+  if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
 }
@@ -5768,11 +5771,14 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
-  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
-  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  const navigates = Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation();
+  // Start the routing graph now: the framing is the straight-line guess until it is ready, so the sooner it is, the sooner the exact route is used.
+  if (hasRealLocation()) ensureRoutingGraph();
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
+  if (navigates) walkNavigateToStop();
   requestDraw();
 }
 
@@ -7370,7 +7376,7 @@ function outsideSearchAreaHtml(entries) {
   if (!nearest) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
-  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const button = reach > state.walkingDistanceMinutes
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
@@ -10741,6 +10747,9 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    // No ease will drive the direction arrows, so put them on north-up now, without the tilt's smoothing.
+    updateOverviewDirectionArrows({ snap: true });
+    updateCompassOverlay({ snap: true });
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);
@@ -11669,7 +11678,8 @@ function paintArrivalLine() {
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
-function updateCompassOverlay() {
+// `snap` writes the final angle, skipping the tilted arrow's smoothing.
+function updateCompassOverlay({ snap = false } = {}) {
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -11697,7 +11707,7 @@ function updateCompassOverlay() {
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
-  state.compassArrowAngle = tilted
+  state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
@@ -11734,7 +11744,7 @@ function updateCompassOverlay() {
   }
 }
 
-function updateOverviewDirectionArrows() {
+function updateOverviewDirectionArrows({ snap = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11756,7 +11766,7 @@ function updateOverviewDirectionArrows() {
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted
+    const nextAngle = tilted && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);

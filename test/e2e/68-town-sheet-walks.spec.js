@@ -498,6 +498,12 @@ test.describe("town sheet and walks", () => {
     await expect(icon).toBeVisible();
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("walk-fact-bulb-glow");
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("infinite");
+    // The first flash comes half a second after the stop has loaded, then once a minute.
+    const timing = await icon.evaluate((el) => { const c = getComputedStyle(el); return { delay: parseFloat(c.animationDelay) * 1000, period: parseFloat(c.animationDuration) * 1000 }; });
+    expect(timing.delay).toBeGreaterThanOrEqual(400);
+    expect(timing.delay).toBeLessThanOrEqual(700);
+    expect(timing.period).toBeGreaterThanOrEqual(59000);
+    expect(timing.period).toBeLessThanOrEqual(61000);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   });
