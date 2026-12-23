@@ -4235,19 +4235,24 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
    right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
-.tree-measurement-story { position: relative; }
 .tree-measurement-story .tree-measurements { margin: 0; }
-.tree-info { display: inline-block; vertical-align: middle; margin-left: var(--space-1); }
-.tree-info > summary { position: relative; list-style: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); border-radius: 50%; color: var(--muted); cursor: pointer; }
-.tree-info > summary::-webkit-details-marker { display: none; }
-.tree-info > summary::after { content: ""; position: absolute; inset: calc((var(--space-5) - var(--tap-target)) / 2); }
-.tree-info > summary:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
-.tree-info > summary .community-icon { width: 16px; height: 16px; }
-.tree-info[open] > .tree-info-body { position: absolute; z-index: 2; left: var(--tree-inset); right: var(--tree-inset); top: calc(100% + var(--space-2)); box-sizing: border-box; padding: var(--space-3); border: 1px solid var(--tree-rule); border-radius: var(--stat-chip-radius); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-size: 0.85rem; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; }
-.tree-info-body p { margin: 0; }
-.tree-info-body p + p { margin-top: var(--space-2); }
+.tree-age-info-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-5); height: var(--space-5); margin-left: var(--space-1); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tree); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tree-age-info-button::after { content: ""; position: absolute; inset: calc((var(--space-5) - var(--tap-target)) / 2); }
+.tree-age-info-button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tree-age-info-button:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+.tree-age-info { font-weight: 400; text-transform: none; letter-spacing: 0; inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 80vh; overflow: auto; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: var(--tile-radius) var(--tile-radius) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.tree-age-info::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.tree-age-info[open] { animation: tree-age-info-rise var(--motion-base) ease-out both; }
+@keyframes tree-age-info-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+.tree-age-info-grab { width: 40px; height: 4px; margin: var(--space-2) auto 0; border-radius: 2px; background: var(--tree-rule); }
+.tree-age-info-inner { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+.tree-age-info-title { margin: 0; color: var(--ink); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.tree-age-info-inner p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
+.tree-age-info form { display: flex; justify-content: stretch; }
+.tree-age-info-close { min-height: var(--tap-target); width: 100%; padding: 0 var(--space-4); border: 1px solid var(--tree); border-radius: var(--stat-chip-radius); background: var(--surface); color: var(--tree); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.tree-age-info-close:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 .tree-measurement-story .tree-measurements dl { gap: 0; }
-.tree-measurement-story .tree-measurements .row { position: static; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;

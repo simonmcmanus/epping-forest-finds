@@ -463,8 +463,7 @@ function townTreeMeasurementStoryHtml(tree) {
   const age = tree.commonName || tree.latinName
     ? estimateTreeAgeFromGirth({ girthMetres, commonName: tree.commonName, latinName: tree.latinName })
     : null;
-  const infoHtml = `<details class="tree-info" data-tree-info><summary aria-label="How we estimate age and girth">${communityIcon("help")}</summary><div class="tree-info-body"><p>Girth and age are estimates. The recorded trunk size is read as a diameter, so girth is that diameter times pi. The source does not say how the trunk was measured.</p><p>Age is the girth divided by a typical yearly growth rate for the species. Where the source records when the girth was measured, the years since then are added, because the tree keeps growing. Without a measurement date, the age is labelled "at today’s girth".</p></div></details>`;
-  return treeMeasurementStoryHtml([["Estimated age", age], ["Girth (estimate)", `${girthMetres}m`]], { infoHtml });
+  return treeMeasurementStoryHtml([["Estimated age", age], ["Girth (estimate)", `${girthMetres}m`]]);
 }
 
 function townTreeRecordRows(tree, sources) {

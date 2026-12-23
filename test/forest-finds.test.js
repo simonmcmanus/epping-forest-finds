@@ -28060,11 +28060,12 @@ test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or miss
   assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
 });
 
-test("a public tree's age has a question-mark info button that explains girth and age, and no visible text line", async () => {
+test("a public tree's age has an info button that opens a bottom sheet explaining girth and age, and no visible text line", async () => {
   const { html, text } = await townTreePage(maple);
   assert.doesNotMatch(text, /Estimated from the recorded trunk size/, "the note is not a visible line");
   assert.doesNotMatch(text, /How we estimate this/, "no text link is shown");
-  assert.match(html, /<dt>Estimated age<details class="tree-info"[^>]*><summary aria-label="How we estimate age and girth">/);
+  assert.match(html, /<dt>Estimated age<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth"[^>]*>/);
+  assert.match(html, /<dialog class="tree-age-info"[^>]*>/);
   assert.match(text, /girth is that diameter times pi/);
   assert.match(text, /at today’s girth/);
 });
