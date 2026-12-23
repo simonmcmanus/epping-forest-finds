@@ -226,3 +226,72 @@ test.describe("Search while paths and roads are still loading", () => {
     } finally { release(); }
   });
 });
+
+test.describe("when trees or places fail to download", () => {
+  const PLACE_FILES = /data\/(boot-places\.json|local-landmarks-[a-z]+\.geojson|epping_forest_folklore_locations\.json|events\.json)/;
+  const FAILED_CHUNK = "**/data/trees/chunk-lat5164_lon2.json";
+  const notice = (page) => page.locator("#inspectorBody .town-notice");
+  const retry = (page) => page.getByRole("button", { name: "Retry" });
+
+  async function placesFail(page) {
+    await prepare(page);
+    await page.route(PLACE_FILES, (route) => route.abort());
+    await page.route(TREES, (route) => route.abort());
+    await page.goto("/app.html");
+    await expect(notice(page)).toContainText("Couldn't load places and veteran trees. Check your connection.");
+  }
+
+  async function oneChunkFails(page) {
+    await prepare(page);
+    await page.route(FAILED_CHUNK, (route) => route.abort());
+    await page.route("**/Veteran_Tree_Register*.json", (route) => route.abort());
+    await page.goto("/app.html");
+    await expect(notice(page)).toContainText("Couldn't load some veteran trees. Check your connection.", { timeout: 20_000 });
+  }
+
+  test("Nearby says so and offers Retry instead of claiming there is nothing nearby", async ({ page }) => {
+    await placesFail(page);
+    await expect(retry(page)).toBeVisible();
+    await expect(page.locator("#inspectorBody")).not.toContainText(/No nearby .* found/);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await retry(page).click();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20_000 });
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+  });
+
+  test("coming back online tries again by itself", async ({ page }) => {
+    await placesFail(page);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
+  test("one failed tree download keeps the other trees, and Retry brings the rest", async ({ page }) => {
+    await oneChunkFails(page);
+    const kept = await page.evaluate(() => state.trees.length);
+    expect(kept).toBeGreaterThan(1000);
+    await page.unroute(FAILED_CHUNK);
+    await retry(page).click();
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+    expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(kept);
+  });
+
+  test("snapshot: nearby list when places and trees could not be downloaded", async ({ page }) => {
+    await placesFail(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-download-failed.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list while retrying a failed download", async ({ page }) => {
+    await placesFail(page);
+    await page.unroute(TREES);
+    await hold(page, TREES);
+    await retry(page).click();
+    await expect(page.getByRole("button", { name: "Retrying\u2026" })).toBeDisabled();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-download-retrying.png", { fullPage: false });
+  });
+});

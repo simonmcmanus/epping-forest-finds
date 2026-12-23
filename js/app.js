@@ -6104,7 +6104,8 @@ function overviewCategoryContentHtml(content) {
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
 // what the reader gets instead of the place they left open, and the note says why.
 function placeDataNoteHtml() {
-  if (!keepLastPlaceKey) return "";
+  const notice = mapDataNoticeHtml(keepLastPlaceKey);
+  if (notice || !keepLastPlaceKey) return notice;
   return `<p class="empty" id="placeDataNote" role="status">Couldn't load all place data. Showing Nearby.</p>`;
 }
 
@@ -6321,6 +6322,8 @@ function overviewPlacesListHtml() {
   // A town category lists every place in the town, as its generated page does; the usual list stops at a handful.
   const entries = townScope ? allEntries : allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
+  // A failed download is not "none found": the notice above says what happened (mapDataNoticeHtml, js/loader.js).
+  if (!allEntries.length && mapDataMissingFor(activePointFilters)) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
   if (!allEntries.length && townScope) {
     // A plain "Places" scope with exactly one chip on (Trees, say) names what that chip lists, not "places".
     const scopeKeys = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));

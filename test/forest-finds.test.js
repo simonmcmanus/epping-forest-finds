@@ -2948,7 +2948,7 @@ test("restoring a recovery code on this tab redraws the Community marks for the 
     const inputValue = input.value;
     input.value = code;
     const drawnAtAdopt = [];
-    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 1; });
     const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
     try {
       assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
@@ -30053,6 +30053,98 @@ test("town trees from cells still arriving join the list in batches, without hol
     assert.equal(app.state.townTrees.length, 4);
     assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
+
+const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
+
+test("a photo report crawling up a slow connection does not hold back the reports made after it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/photo" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.queue("photo-1", "/api/photo", OUTBOX_PHOTO_PAYLOAD); // still uploading: not awaited
+  await outbox.settle();
+  outbox.queue("check-1", "/api/report");
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["check-1"], "sent while the photo is still uploading");
+  assert.deepEqual(await outbox.queuedIds(), ["photo-1"]);
+});
+
+test("a photo report is given longer than a plain one to upload", async () => {
+  const outbox = loadOutboxForTests();
+  let answer;
+  outbox.answerWith(() => new Promise((resolve) => { answer = resolve; }));
+  outbox.queue("photo-2", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  await outbox.settle();
+  await outbox.advance(40000);
+  answer(outbox.reply(200, { ok: true }));
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => [event.id, event.ok]), [["photo-2", true]]);
+  assert.equal(outbox.callsTo("/api/photo"), 1);
+});
+
+test("a photo report that never gets through does not hold back the photo reports behind it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/stuck" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.navigator.onLine = false;
+  await outbox.queue("photo-stuck", "/api/stuck", OUTBOX_PHOTO_PAYLOAD);
+  outbox.clock.now += 1;
+  await outbox.queue("photo-next", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  outbox.navigator.onLine = true;
+  await outbox.fireOnline();
+  await outbox.advance(70000);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["photo-next"]);
+  assert.deepEqual(await outbox.queuedIds(), ["photo-stuck"], "the stuck one stays queued for another try");
+});
+
+// Restoring a recovery code must only change who this device is once the code has been seen to hold something.
+async function restoreAgainst(reply) {
+  const code = "abcdefghij0123456789wxyz";
+  const seen = {};
+  await withLiveCommunityScreen({
+    "ff-community-device-v1": "deviceone",
+    "ff-community-score-v1": { points: 40, verified: 40, confirmed: 0, generatedAt: 1 },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const fetchStub = app.swapGlobalFunction("fetch", reply);
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      await communityGlobal("communityRestore")();
+      seen.device = app.localStorage.getItem("ff-community-device-v1");
+      seen.score = app.localStorage.getItem("ff-community-score-v1");
+      seen.message = app.documentStub.getElementById("communityRecoveryStatus").textContent;
+    } finally {
+      app.swapGlobalFunction("fetch", fetchStub);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+  return { ...seen, code };
+}
+
+test("a mistyped recovery code leaves this device and its coins as they were, and says so", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [] }) }));
+  assert.equal(seen.device, "deviceone");
+  assert.match(seen.score, /"points":40/);
+  assert.equal(seen.message, "No reports found for that code. Check it and try again. Nothing on this device has changed.");
+});
+
+test("a restore the server cannot answer changes nothing and asks to try again", async () => {
+  for (const reply of [async () => ({ ok: false, status: 500, json: async () => ({}) }), async () => ({ ok: true, json: async () => ({ error: "?" }) })]) {
+    const seen = await restoreAgainst(reply);
+    assert.equal(seen.device, "deviceone");
+    assert.match(seen.score, /"points":40/);
+    assert.equal(seen.message, "Couldn't restore right now. Please try again.");
+  }
+});
+
+test("a recovery code that holds reports restores it", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [{ id: "r1", target: "tree:5", status: "VERIFIED", ts: 1 }] }) }));
+  assert.equal(seen.device, seen.code);
+  assert.equal(seen.score, null, "the old identity's score is not carried over");
+  assert.equal(seen.message, "Restored. 1 report found.");
 });
 
 runRegisteredTests().catch((error) => {

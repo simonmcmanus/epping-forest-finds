@@ -95,6 +95,19 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-out-backup-open.png", { fullPage: false });
   });
 
+  test("snapshot: community screen, restore code with no reports", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await page.locator("#communityRestoreInput").fill("abcd-efgh-ij01-2345-6789-wxyz");
+    await page.locator("[data-action='community-restore']").click();
+    await expect(page.locator("#communityRecoveryStatus")).toContainText("No reports found for that code");
+    await page.locator("#communityRecoveryStatus").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-restore-no-reports.png", { fullPage: false });
+  });
+
   test("snapshot: account card, signed out, in frame", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
