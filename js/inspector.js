@@ -1101,9 +1101,9 @@ function clearLoadingStatus(text) {
 function nearbySkeletonHtml() {
   // The rail's resting shape: one row of seven round group icons and the fold chevron, or, when the reader has
   // folded the rail, the slim bar alone (a summary line and the chevron) in that same row.
-  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico"></span></span>`).join("");
-  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon"></span><span class="nearby-skel-lines"><span class="nearby-skel-line" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></div></li>`).join("");
-  const bar = `<span class="nearby-skel-line nearby-skel-summary"></span>`;
+  const icons = Array.from({ length: 7 }, () => `<span class="nearby-skel-cell"><span class="nearby-skel-ico skel"></span></span>`).join("");
+  const rows = [74, 58, 66, 52, 70, 60].map((w) => `<li><div class="nearby-skel-row"><span class="nearby-skel-icon skel"></span><span class="nearby-skel-lines"><span class="nearby-skel-line skel" style="width:${w}%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></div></li>`).join("");
+  const bar = `<span class="nearby-skel-line nearby-skel-summary skel"></span>`;
   const chevron = `<span class="nearby-skel-cell nearby-skel-fold"><span class="nearby-skel-chevron"></span></span>`;
   // A remembered fold paints its slim bar from the first frame, so the real rail does not shift the list.
   const folded = typeof railIsCollapsed === "function" && railIsCollapsed();

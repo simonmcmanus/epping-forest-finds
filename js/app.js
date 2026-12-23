@@ -4985,21 +4985,6 @@ function walkCardsHtml(entries, pulseFrom = 0) {
   return cards;
 }
 
-// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
-// same .town-notice surface the towns pages use for their own errors.
-function walksUnavailableHtml() {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
-  }
-  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
-}
-
-// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
-function walksSkeletonHtml() {
-  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line"></span><span class="walk-skel-lines"><span class="nearby-skel-line" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></span></div></li>`;
-  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
-}
-
 // A town address whose town cannot be shown says so, instead of silently showing plain Nearby: the towns file could not be
 // read (with Retry) or the address names no town we have.
 function townNoticeHtml() {
@@ -5033,9 +5018,9 @@ function walksSectionHtml() {
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
-    if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
+    if (!sheet) return wrap(walksEmptyHtml({ iconHtml: icon, title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready." }));
     const name = escapeHtml(sheet.town.name);
-    return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
+    return wrap(walksEmptyHtml({ iconHtml: icon, title: `No walks pass through ${name} yet.`, hint: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
   }
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
@@ -5802,47 +5787,6 @@ function clearWalkBanner() {
 // Where the reader last touched or clicked: a check-in's confetti bursts from there.
 let lastPointerPoint = null;
 document.addEventListener("pointerdown", (event) => { lastPointerPoint = { x: event.clientX, y: event.clientY }; }, true);
-
-// A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
-function walkConfettiBurst(point) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  // One burst at a time: a quick second check-in replaces the first rather than stacking full-screen canvases.
-  document.querySelectorAll("canvas.walk-confetti").forEach((old) => old.remove());
-  const canvas = document.createElement("canvas");
-  canvas.className = "walk-confetti";
-  canvas.setAttribute("aria-hidden", "true");
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(window.innerWidth * ratio);
-  canvas.height = Math.round(window.innerHeight * ratio);
-  document.body.appendChild(canvas);
-  const context = canvas.getContext("2d");
-  const origin = point || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  const colours = ["#f0c85a", "#206a45", "#e4572e", "#2e86de", "#fff"];
-  const pieces = Array.from({ length: 70 }, (_, index) => {
-    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.4;
-    const speed = 4 + Math.random() * 7;
-    return { x: origin.x, y: origin.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 4 + Math.random() * 4, spin: Math.random() * 6, colour: colours[index % colours.length] };
-  });
-  const started = performance.now();
-  const frame = (now) => {
-    if (!canvas.isConnected) return;
-    const t = now - started;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    for (const piece of pieces) {
-      piece.vy += 0.22; piece.vx *= 0.99;
-      piece.x += piece.vx; piece.y += piece.vy; piece.spin += 0.2;
-      context.save();
-      context.globalAlpha = Math.max(0, 1 - t / 1400);
-      context.translate(piece.x, piece.y); context.rotate(piece.spin);
-      context.fillStyle = piece.colour;
-      context.fillRect(-piece.size / 2, -piece.size / 4, piece.size, piece.size / 2);
-      context.restore();
-    }
-    if (t < 1400) requestAnimationFrame(frame); else canvas.remove();
-  };
-  requestAnimationFrame(frame);
-}
 
 // A stop checked in: the page's one live region says so ("Stop reached +10 coins"), and confetti bursts from the tap.
 function showWalkBanner(walk) {
@@ -12463,7 +12407,7 @@ async function loadTransportDepartures(place) {
     }
 
     if (!data.departures.length) {
-      section.innerHTML = `<p class="departures-empty">No departures in the next few minutes.</p>`;
+      section.innerHTML = `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
       return;
     }
 

@@ -26,6 +26,8 @@
   --stat-chip-h: 36px; --stat-chip-radius: 8px; /* the place page's stat chip, shared by walk tiles, search results and the walk page */
   --tap-target: 44px; /* the minimum touch target: compact controls reach it with a ::after hit area, not visible padding */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  /* The walk confetti canvas (walkConfettiBurst, js/ui.js). The same in both themes. */
+  --confetti-1: #f0c85a; --confetti-2: #206a45; --confetti-3: #e4572e; --confetti-4: #2e86de; --confetti-5: #fff;
   /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
      colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),
      --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */

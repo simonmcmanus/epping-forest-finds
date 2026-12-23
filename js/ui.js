@@ -1,0 +1,156 @@
+// Shared UI builders, one copy of each pattern the app repeats: the element helper, the banner card, the modal card
+// (overlay, card, cross and keyboard behaviour) and confetti. The design-system guide calls these too (spec/spec.md
+// "Design system page"). Loaded after shared.js, before every script that draws with them.
+
+/** An element with a class and attributes. */
+function uiEl(tag, className, attrs = {}) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  return el;
+}
+
+// --- Banner card (.update-banner) -----------------------------------------------------------------------------------
+
+/**
+ * The floating card with a round icon, a title, one line of detail and a button. The caller appends it and adds
+ * `is-visible`. `iconPaths` is the drawing inside the 24-unit icon; `title` and `detail` are trusted app copy.
+ */
+function uiBannerCard({ id, iconPaths, title, detail, textExtraHtml = "", buttonHtml }) {
+  const banner = document.createElement("div");
+  banner.id = id;
+  banner.className = "update-banner";
+  banner.setAttribute("role", "status");
+  banner.innerHTML = `<span class="update-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${iconPaths}</svg></span>`
+    + `<span class="update-banner-text"><strong>${title}</strong><span>${detail}</span>${textExtraHtml}</span>`
+    + buttonHtml;
+  return banner;
+}
+
+// The "Update ready" / "New map data" banner (showUpdateBanner in js/nav.js words and wires it).
+function updateBannerEl(title, detail) {
+  return uiBannerCard({
+    id: "updateBanner", title, detail,
+    iconPaths: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>',
+    textExtraHtml: '<small id="updateBannerVersions" class="update-banner-versions" aria-hidden="true"></small>',
+    buttonHtml: '<button id="updateBannerButton" type="button">Restart</button>',
+  });
+}
+
+// The "Saved for offline" banner (showOfflineSavedToastOnce in js/nav.js shows it once).
+function offlineSavedBannerEl() {
+  const banner = uiBannerCard({
+    id: "offlineSavedBanner", title: "Saved for offline", detail: "The map now works without signal.",
+    iconPaths: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    buttonHtml: '<button type="button" class="update-banner-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>',
+  });
+  banner.setAttribute("aria-live", "polite");
+  return banner;
+}
+
+// --- Modal card (.onboarding-overlay + .onboarding-card) ------------------------------------------------------------
+
+/** The dialog overlay, its card and its cross. The caller fills the card and appends card to overlay. */
+function uiModalCard({ id, overlayClass, cardClass, labelledBy, describedBy, closeLabel = "Close" }) {
+  const overlay = uiEl("div", `onboarding-overlay ${overlayClass}`, {
+    id, role: "dialog", "aria-modal": "true", "aria-labelledby": labelledBy, "aria-describedby": describedBy,
+  });
+  const card = uiEl("div", `onboarding-card ${cardClass}`);
+  const close = uiEl("button", "onboarding-close", { type: "button", "aria-label": closeLabel });
+  close.textContent = "×";
+  return { overlay, card, close };
+}
+
+/**
+ * The keyboard and pointer behaviour of a modal card: Escape and a tap on the backdrop dismiss it, Tab wraps between
+ * the first and last stop, and focus that lands outside is brought back to `home()`.
+ * `stops()` lists the tab stops (every button by default). With `wrapStray`, Tab from anything that is not a stop also
+ * goes to an end; without it the browser moves focus as usual (a scroller inside the card stays reachable).
+ * `open()` appends the overlay to the page and `close()` removes it and every listener it added.
+ */
+function uiModalBehaviour(overlay, { dismiss, home, stops = () => [...overlay.querySelectorAll("button")], wrapStray = false }) {
+  const onKeydown = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
+    if (event.key !== "Tab") return;
+    const list = stops();
+    const first = list[0];
+    const last = list[list.length - 1];
+    const stray = wrapStray && !list.includes(document.activeElement);
+    if (event.shiftKey && (stray || document.activeElement === first)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (stray || document.activeElement === last)) { event.preventDefault(); first.focus(); }
+  };
+  const onFocusIn = (event) => { if (!overlay.contains(event.target)) home().focus(); };
+  overlay.addEventListener("keydown", onKeydown);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
+  return {
+    open() {
+      document.body.append(overlay);
+      document.addEventListener("focusin", onFocusIn);
+    },
+    close() {
+      overlay.removeEventListener("keydown", onKeydown);
+      document.removeEventListener("focusin", onFocusIn);
+      overlay.remove();
+    },
+  };
+}
+
+// --- Confetti -------------------------------------------------------------------------------------------------------
+
+/** One confetti piece of the points HUD and the achievement card (.nav-points-piece), placed by its animation. */
+function confettiPieceEl(piece) {
+  const node = document.createElement("i");
+  node.className = "nav-points-piece";
+  node.setAttribute("data-shape", piece.shape);
+  node.setAttribute("data-tone", piece.tone);
+  node.style.width = `${piece.width}px`;
+  node.style.height = `${piece.height}px`;
+  return node;
+}
+
+/** The walk confetti's colours, the --confetti-* tokens (css/base.css). */
+function confettiColours() {
+  const styles = getComputedStyle(document.documentElement);
+  return [1, 2, 3, 4, 5].map((n) => styles.getPropertyValue(`--confetti-${n}`).trim());
+}
+
+// A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
+function walkConfettiBurst(point) {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // One burst at a time: a quick second check-in replaces the first rather than stacking full-screen canvases.
+  document.querySelectorAll("canvas.walk-confetti").forEach((old) => old.remove());
+  const canvas = document.createElement("canvas");
+  canvas.className = "walk-confetti";
+  canvas.setAttribute("aria-hidden", "true");
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(window.innerWidth * ratio);
+  canvas.height = Math.round(window.innerHeight * ratio);
+  document.body.appendChild(canvas);
+  const context = canvas.getContext("2d");
+  const origin = point || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  const colours = confettiColours();
+  const pieces = Array.from({ length: 70 }, (_, index) => {
+    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.4;
+    const speed = 4 + Math.random() * 7;
+    return { x: origin.x, y: origin.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 4 + Math.random() * 4, spin: Math.random() * 6, colour: colours[index % colours.length] };
+  });
+  const started = performance.now();
+  const frame = (now) => {
+    if (!canvas.isConnected) return;
+    const t = now - started;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    for (const piece of pieces) {
+      piece.vy += 0.22; piece.vx *= 0.99;
+      piece.x += piece.vx; piece.y += piece.vy; piece.spin += 0.2;
+      context.save();
+      context.globalAlpha = Math.max(0, 1 - t / 1400);
+      context.translate(piece.x, piece.y); context.rotate(piece.spin);
+      context.fillStyle = piece.colour;
+      context.fillRect(-piece.size / 2, -piece.size / 4, piece.size, piece.size / 2);
+      context.restore();
+    }
+    if (t < 1400) requestAnimationFrame(frame); else canvas.remove();
+  };
+  requestAnimationFrame(frame);
+}

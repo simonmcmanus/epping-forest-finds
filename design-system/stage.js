@@ -10,21 +10,6 @@
   const TARGET = "tree:1";
   const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // A function that only exists inside a script that boots the whole app (js/app.js, js/nav.js) is read from that file's
-  // own source and run here, so the demo is the shipped code, never a copy.
-  const sources = {};
-  async function appFunction(file, name) {
-    sources[file] = sources[file] || (await (await fetch(file)).text());
-    const source = sources[file];
-    const start = source.indexOf(`\nfunction ${name}(`);
-    const end = start < 0 ? -1 : source.indexOf("\n}\n", start);
-    if (end < 0) throw new Error(`${name} was not found in ${file}`);
-    const script = document.createElement("script");
-    script.textContent = source.slice(start, end + 3);
-    document.head.appendChild(script);
-    return window[name];
-  }
-
   // The app's own main navigation (app.html), needed by the points pill and as the backdrop of a celebration.
   async function appMarkup(selector) {
     sources["app.html"] = sources["app.html"] || (await (await fetch("app.html")).text());
@@ -139,21 +124,19 @@
       communityPlayRowReward(TARGET, true, communityThanksText(TARGET, true));
     },
     async "walk-stop"() {
-      const burst = await appFunction("js/app.js", "walkConfettiBurst");
       await navBar();
       const walk = await sampleWalk();
       panel(`<div class="ds-row">${walk.stops.slice(0, 3).map((stop, i) => walkStopBadgeMarkup(i + 1, i < 2, escapeHtml, "walk-stop-num", "eager", i === 1)).join("")}</div>`);
       appHaptic("reward");
-      burst(null);
+      walkConfettiBurst(null);
     },
     async "walk-complete"() {
-      const burst = await appFunction("js/app.js", "walkConfettiBurst");
       await navBar();
       const walk = await sampleWalk();
       const done = { status: "complete", count: walk.stops.length, total: walk.stops.length, reached: walk.stops.map((s, i) => i) };
       panel(walkCompleteMarkup({ walk, progress: done, summary: walkSummaryText(walk, undefined, 80), next: null, iconHtml: appIconHtml(walk.icon, "app-icon"), checkpointCoins: 2 }, escapeHtml));
       appHaptic("reward");
-      burst(null);
+      walkConfettiBurst(null);
     },
     async arrival() {
       await navBar();
@@ -206,17 +189,11 @@
     "location-issue": () => locationIssueFormHtml(),
     "location-issue-toggle": () => `<div class="report-issue"><button class="report-issue-toggle" type="button">Noticed a problem with this location?</button></div>`,
     "search-empty": () => searchScreenHtml(),
-    async "walks-loading"() { return (await appFunction("js/app.js", "walksSkeletonHtml"))(); },
-    async "walks-failed"() { return (await appFunction("js/app.js", "walksUnavailableHtml"))(); },
     async "walk-share"() {
       const walk = await sampleWalk();
       return walkShareCardMarkup({ walk, summary: walkSummaryText(walk, undefined, 80) }, escapeHtml);
     },
     "signin-failed"() { showSigninFailedNotice(); return document.getElementById("signinFailedNotice").outerHTML; },
-    async "offline-saved"() {
-      (await appFunction("js/nav.js", "showOfflineSavedToastOnce"))();
-      return document.querySelector(".update-banner").outerHTML;
-    },
   };
 
   window.DsStage = {
