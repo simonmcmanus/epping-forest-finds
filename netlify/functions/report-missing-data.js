@@ -226,7 +226,7 @@ exports.handler = async (event) => {
 
   const isFeature = reportType === "feature-request";
   const isLocationIssue = reportType === "location-issue";
-  const titlePrefix = isPlaceCheck ? "Place check" : isFeature ? "Feature request" : isLocationIssue ? "Location issue" : "Missing map data";
+  const titlePrefix = isPlaceCheck ? "Place check" : isFeature ? "Feature request" : isLocationIssue ? "Location issue" : isFeedback ? "Feedback" : "Missing map data";
   const titleSubject = isPlaceCheck
     ? `${placeCheck.name || "Unnamed place"}: `
     : isLocationIssue && locationContext && locationContext.name ? `${locationContext.name}: ` : "";
@@ -271,7 +271,7 @@ exports.handler = async (event) => {
   const issuePayload = {
     title,
     body: issueBodyLines.join("\n"),
-    labels: [isPlaceCheck ? "place-check" : isFeature ? "feature-request" : isLocationIssue ? "location-issue" : "missing-data", "user-report", ...(isPlaceCheck ? [placeLabelName(placeCheck.key)] : [])],
+    labels: [isPlaceCheck ? "place-check" : isFeature ? "feature-request" : isLocationIssue ? "location-issue" : isFeedback ? "feedback" : "missing-data", "user-report", ...(isPlaceCheck ? [placeLabelName(placeCheck.key)] : [])],
   };
 
   const apiHeaders = {
@@ -375,13 +375,16 @@ exports.handler = async (event) => {
       issuePayload.body += `\n\n## Photo\n![Photo attached to report](${photoUrl})`;
     }
 
-    // GitHub drops a label it does not know when an issue is created, so the per-place label has to
-    // exist first. An existing label answers 422, which is fine; any other failure must not stop the report.
-    if (isPlaceCheck) {
+    // GitHub drops a label it does not know when an issue is created, so the per-place and feedback labels
+    // have to exist first. An existing label answers 422, which is fine; any other failure must not stop the report.
+    const newLabel = isPlaceCheck ? { name: placeLabelName(placeCheck.key), color: "c5def5", description: "Reports about one place" }
+      : isFeedback ? { name: "feedback", color: "d4c5f9", description: "General feedback from the app" }
+      : null;
+    if (newLabel) {
       await fetch(`https://api.github.com/repos/${githubRepo}/labels`, {
         method: "POST",
         headers: { ...apiHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: placeLabelName(placeCheck.key), color: "c5def5", description: "Reports about one place" }),
+        body: JSON.stringify(newLabel),
       }).catch(() => {});
     }
 

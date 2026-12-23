@@ -4,8 +4,9 @@ Brings what people report from inside the app into the weekly run.
 
 The app's "report a problem" screen already posts to
 netlify/functions/report-missing-data.js, which opens a GitHub issue
-labelled `user-report` carrying the reporter's own words and, when they had
-granted location, the GPS fix they were standing on. That is the best
+labelled `user-report` carrying the reporter's own words. A report of something
+missing also carries the GPS fix they were standing on, when they had granted
+location; general feedback (labelled `feedback`) never carries a position. That is the best
 accuracy signal this project has -- a person in front of the thing, with
 coordinates -- and until now the weekly run never read a single one of them.
 Reports sat in the issue tracker; the map stayed as it was.
@@ -74,7 +75,7 @@ SOURCE = "report"
 # Matches the "- Reported location: 51.65, 0.05" line the function writes when
 # the reporter had granted location. Everything else in the body is prose.
 LOCATION_RE = re.compile(r"^-\s*Reported location:\s*(-?\d+\.?\d*)\s*,\s*(-?\d+\.?\d*)\s*$", re.MULTILINE)
-TITLE_PREFIX_RE = re.compile(r"^(Missing map data|Feature request):\s*", re.IGNORECASE)
+TITLE_PREFIX_RE = re.compile(r"^(Missing map data|Feedback|Feature request):\s*", re.IGNORECASE)
 
 
 def _auth_headers():

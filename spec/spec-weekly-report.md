@@ -84,8 +84,10 @@ system's:
 - `scripts/user_reports.py` — **what people report from inside the app**, and
   the best evidence this project has. The report screen already posts to
   `netlify/functions/report-missing-data.js`, which opens a GitHub issue
-  labelled `user-report` carrying the reporter's own words and, when they had
-  granted location, the GPS fix they were standing on. A person in front of
+  labelled `user-report` carrying the reporter's own words. A report of something
+  missing also carries the GPS fix they were standing on, when they had granted
+  location; general feedback (title `Feedback:`, label `feedback`) is read the
+  same way but never carries a position. A person in front of
   the thing outranks anything the other two infer, so the weekly run works
   these first. They are never applied automatically — a report is free text,
   not a name, a category and a position — but the run must resolve each one

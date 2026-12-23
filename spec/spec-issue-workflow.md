@@ -73,6 +73,16 @@ The deterministic publisher uses `GITHUB_TOKEN`. GitHub does not start another w
 label event created by that token, so it explicitly dispatches `claude-issue-agent.yml` with the
 validated issue number after labelling. No PAT or ruleset-bypass App credential is introduced.
 
+## App reports
+
+`netlify/functions/report-missing-data.js` files every app report with `user-report` plus a label
+for its kind, which also picks the title prefix: general feedback is `feedback` ("Feedback:"),
+a problem with a listed item `location-issue` ("Location issue:"), something missing from the map
+`missing-data` ("Missing map data:"), and a place check `place-check` ("Place check:"). The
+`feedback` and per-place labels are created before the issue, since GitHub drops unknown ones.
+Feedback, like the others that are not place checks, goes through clarification as before, and
+closing it as completed still credits its reporter.
+
 ## Place checks
 
 Issues labelled `place-check` are structured community reports from

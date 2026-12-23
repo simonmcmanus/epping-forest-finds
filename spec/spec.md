@@ -737,7 +737,7 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 ## Feedback Screen
 
 - Accessible via the generated feedback icon button in the inspector header, and by a direct link to `#report` (see "URL hash / navigation state" above).
-- Welcomes feedback, bug reports, and anything strange users notice, explaining that it helps improve the data for everyone; submissions are tracked as GitHub issues.
+- Welcomes feedback, bug reports, and anything strange users notice, explaining that it helps improve the data for everyone; submissions are tracked as GitHub issues, titled "Feedback: …" and labelled `feedback` and `user-report`.
 - The current app version is displayed in the form so the user can see which version will be reported.
 - The app version, user agent and page URL are included in every submission payload. General feedback never carries a position: no `location` is sent and the page URL has its query and hash removed (either can hold coordinates); `report-missing-data` drops both again for payloads from older cached apps and the outbox. Location issues, place checks and missing-from-nearby reports keep their own positions.
 - Reports may include one optional photo. On phones the photo control prefers the rear camera, making it easy to photograph a tree tag in place; browsers without that camera option offer their usual image picker. The app reduces large camera images before submission, stores the attachment in the report-photo Blob store, and adds its link to the filed GitHub issue.

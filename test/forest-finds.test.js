@@ -22085,6 +22085,34 @@ test("a position an older app still sends with feedback never reaches the public
   );
 });
 
+test("feedback is filed as a feedback issue, not as missing map data", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 10, html_url: "https://github.com/x/y/issues/10" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ requestId: "req-label" }));
+      const posts = calls.filter((c) => c.method === "POST");
+      const created = posts.find((c) => c.url.endsWith("/issues"));
+      assert.equal(created.body.title, "Feedback: The tag is hard to read");
+      assert.deepEqual(created.body.labels, ["feedback", "user-report"]);
+      const label = posts.findIndex((c) => c.url.endsWith("/labels") && c.body.name === "feedback");
+      assert.ok(label >= 0 && label < posts.indexOf(created), "the label exists before the issue names it");
+    }
+  );
+});
+
+test("something reported missing nearby is still filed as missing map data", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 11, html_url: "https://github.com/x/y/issues/11" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ reportType: "missing-from-nearby", requestId: "req-missing" }));
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.match(created.body.title, /^Missing map data: /);
+      assert.deepEqual(created.body.labels, ["missing-data", "user-report"]);
+      assert.match(created.body.body, /Reported location: 51\.66, 0\.04/);
+    }
+  );
+});
+
 test("a location issue keeps the position of the place it is about", async () => {
   await withStubbedGithub(
     (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 9, html_url: "https://github.com/x/y/issues/9" })),
@@ -22137,7 +22165,7 @@ test("a report whose GitHub filing failed can be sent again and is filed", async
   await withStubbedGithub(
     (url) => {
       if (url.includes("/search/issues")) return jsonResponse(200, { items: [] });
-      if (fail) { fail = false; return jsonResponse(500, { message: "boom" }); }
+      if (fail && url.endsWith("/issues")) { fail = false; return jsonResponse(500, { message: "boom" }); }
       return jsonResponse(201, { number: 22, html_url: "https://github.com/x/y/issues/22" });
     },
     async (handler, calls) => {
