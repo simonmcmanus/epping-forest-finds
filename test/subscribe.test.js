@@ -315,3 +315,72 @@ test("Sign-up reports unavailable when Brevo is not configured", async () => {
     assert.equal(calls.length, 0);
   });
 });
+
+// The homepage form before (or without) JavaScript: the browser posts it itself and shows whatever comes back.
+const postForm = (sub, fields, extra = {}) => sub.handler({
+  httpMethod: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+  body: new URLSearchParams(fields).toString(),
+  ...extra,
+}, {});
+
+function assertReadablePage(result, status, heading, text) {
+  assert.equal(result.statusCode, status);
+  assert.equal(result.headers["Content-Type"], "text/html; charset=utf-8");
+  assert.equal(result.headers["Cache-Control"], "no-store");
+  assert.match(result.body, /^<!doctype html>/);
+  assert.ok(result.body.includes(`<h1>${heading}</h1>`), heading);
+  assert.ok(result.body.includes(text), text);
+  assert.match(result.body, /<a [^>]*href="\/(#signup)?"[^>]*>Back to the homepage<\/a>/);
+  assert.ok(!result.body.includes(EMAIL), "the address is not echoed");
+}
+
+test("Sign-up without JavaScript adds the address and answers with a readable confirmation page", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo(201, async (calls) => {
+    const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "" });
+    assertReadablePage(result, 200, "You’re signed up", "Thanks. You’ll get the weekly Epping Forest Ledger from");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.email, EMAIL);
+    assert.equal(calls[0].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
+  });
+});
+
+test("Sign-up without JavaScript reads a base64-encoded body", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo(201, async (calls) => {
+    const body = Buffer.from(new URLSearchParams({ email: EMAIL, consent: "yes" }).toString()).toString("base64");
+    const result = await postForm(sub, {}, { body, isBase64Encoded: true });
+    assert.equal(result.statusCode, 200);
+    assert.equal(calls[0].body.email, EMAIL);
+  });
+});
+
+test("Sign-up without JavaScript explains each refusal on a readable page", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const cases = [
+    [{ email: "nope", consent: "yes" }, 201, 400, "Please enter a valid email address."],
+    [{ email: EMAIL }, 201, 400, "Please use the ‘Sign up for updates’ button to sign up."],
+    [{ email: EMAIL, consent: "yes" }, { status: 400, body: { code: "invalid_parameter" } }, 400, "We could not add that address. Please check it and try again."],
+    [{ email: EMAIL, consent: "yes" }, 500, 502, "Sign-up is temporarily unavailable. Please try again later."],
+  ];
+  for (const [fields, answer, status, message] of cases) {
+    await withBrevo(answer, async () => {
+      assertReadablePage(await postForm(sub, fields), status, "Be in the know", message);
+    });
+  }
+});
+
+test("Sign-up without JavaScript silently accepts a honeypot submission", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo(201, async (calls) => {
+    const result = await postForm(sub, { email: EMAIL, consent: "yes", website: "x" });
+    assertReadablePage(result, 200, "You’re signed up", "Thanks.");
+    assert.equal(calls.length, 0);
+  });
+});
+
+test("the homepage form's own button is what carries consent when the browser posts it", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
+  assert.match(html, /<button [^>]*type="submit" name="consent" value="yes"/);
+});

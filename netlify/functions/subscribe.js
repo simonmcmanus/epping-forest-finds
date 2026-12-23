@@ -9,6 +9,9 @@
  * reveal membership. updateEnabled is false so creating can never overwrite an existing contact; only a sign-up that
  * newly adds one to the list records its consent on the record.
  *
+ * The homepage script posts JSON and gets JSON back. A browser posting the form itself (no script, or before
+ * it has run) sends urlencoded fields and gets a small HTML page with the same answer.
+ *
  * See spec/spec-marketing.md section 9.
  */
 
@@ -49,6 +52,66 @@ function looksAutomated({ website }) {
   return Boolean(website);
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
+// The page shown to a browser that posted the form itself. It reuses the homepage's wording and styles, and never
+// repeats the address.
+function htmlResponse(statusCode, body) {
+  const main = body.ok
+    ? `<div class="inbox-copy">
+        <h1>You’re signed up</h1>
+        <p>Thanks. You’ll get the weekly Epping Forest Ledger from <strong>Epping Forest Finds</strong>, and news about the app. You can unsubscribe from any email.</p>
+        <p><a href="/">Back to the homepage</a></p>
+      </div>`
+    : `<div class="inbox-copy">
+        <h1>Be in the know</h1>
+        <p class="form-msg is-error" role="alert">${escapeHtml(body.error)}</p>
+        <p><a href="/#signup">Back to the homepage</a></p>
+      </div>`;
+  return {
+    statusCode,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+    body: `<!doctype html>
+<html lang="en" class="home">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>${body.ok ? "You’re signed up" : "Sign-up"} | Epping Forest Finds</title>
+  <link rel="icon" href="/assets/home/favicon.png" type="image/png">
+  <link rel="stylesheet" href="/assets/home/home.css">
+</head>
+<body>
+  <header class="site-head">
+    <a class="brand" href="/">
+      <img class="brand-mark" src="/assets/home/map-icons/oak.png" alt="" width="44" height="44">
+      <span>Epping Forest Finds</span>
+    </a>
+  </header>
+  <main>
+    <section class="signup">
+      ${main}
+    </section>
+  </main>
+</body>
+</html>
+`,
+  };
+}
+
+function isFormPost(headers = {}) {
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === "content-type");
+  return Boolean(name) && /^application\/x-www-form-urlencoded\b/i.test(String(headers[name]));
+}
+
+// A posted form carries consent as the value of the "Sign up for updates" button.
+function formPayload(body) {
+  const fields = new URLSearchParams(body);
+  return { email: fields.get("email"), consent: fields.get("consent") === "yes", website: fields.get("website") || "" };
+}
+
 function response(statusCode, body) {
   return {
     statusCode,
@@ -82,7 +145,7 @@ async function recordConsent(email, id) {
   }
 }
 
-exports.handler = async (event, context) => {
+async function signUp(event, context, form) {
   const log = logger(context);
   log(`received ${event.httpMethod || "unknown"} request`);
 
@@ -91,9 +154,10 @@ exports.handler = async (event, context) => {
     return response(405, { error: "Method not allowed" });
   }
 
+  const body = event.isBase64Encoded ? Buffer.from(event.body || "", "base64").toString("utf8") : event.body;
   let payload;
   try {
-    payload = JSON.parse(event.body || "{}");
+    payload = form ? formPayload(body || "") : JSON.parse(body || "{}");
   } catch {
     log("rejected invalid JSON body");
     return response(400, { error: "Invalid request" });
@@ -185,6 +249,12 @@ exports.handler = async (event, context) => {
     console.error(`subscribe [${requestId(context)}]: request to Brevo failed`);
     return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
   }
+};
+
+exports.handler = async (event, context) => {
+  const form = event.httpMethod === "POST" && isFormPost(event.headers);
+  const result = await signUp(event, context, form);
+  return form ? htmlResponse(result.statusCode, JSON.parse(result.body)) : result;
 };
 
 // Exported for tests.
