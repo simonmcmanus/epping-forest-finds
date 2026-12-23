@@ -616,20 +616,49 @@ test("leaving a town eases straight out to the forest: the scale only falls, the
     await expectTown(page, "epping");
     await layerStill(page);
     const frames = await recordCamera(page, act);
-    const start = frames[0];
+    const start = frames[0], end = frames[frames.length - 1];
+    const travel = Math.hypot(end.tx - start.tx, end.ty - start.ty);
+    expect(frames.length, `${how}: is an animation, not a jump`).toBeGreaterThan(4);
     expect(frames[frames.length - 1].k, `${how}: ends on the whole forest`).toBeLessThan(start.k / 2);
     frames.forEach((f, i) => {
       expect(f.k, `${how}: frame ${i} is no closer in than the town view`).toBeLessThanOrEqual(start.k * 1.001);
       if (i > 0) {
         expect(f.k, `${how}: frame ${i} never zooms back in`).toBeLessThanOrEqual(frames[i - 1].k * 1.001);
-        // Even the fastest first frame of the ease moves a fraction of the way, never the whole way.
-        expect(Math.hypot(f.tx - frames[i - 1].tx, f.ty - frames[i - 1].ty), `${how}: frame ${i} moves smoothly`).toBeLessThan(Math.hypot(start.tx, start.ty) + 400);
+        // No single frame covers most of the journey, in position or in zoom (log scale, as the ease travels).
+        expect(Math.hypot(f.tx - frames[i - 1].tx, f.ty - frames[i - 1].ty), `${how}: frame ${i} moves smoothly`).toBeLessThanOrEqual(travel * 0.6 + 1);
+        expect(Math.abs(Math.log(f.k / frames[i - 1].k)), `${how}: frame ${i} zooms smoothly`).toBeLessThanOrEqual(Math.log(start.k / end.k) * 0.6 + 0.001);
       }
       // The view sweeps over other towns on the way out; the panel stays the forest's and never announces one of them.
       expect(["In Epping", "Across the forest"], `${how}: frame ${i} shows no other town (saw ${f.label})`).toContain(f.label);
     });
     await expectForest(page);
   }
+});
+
+test("choosing another town while the exit is still easing lands on that town, with no stuck forest state", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openMap(page, { calm: false });
+  await pill(page, "epping").dispatchEvent("click");
+  await expectTown(page, "epping");
+  await layerStill(page);
+  await page.evaluate(() => document.querySelector("[data-map-panel] [data-map-back]").click());
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await pill(page, "loughton").dispatchEvent("click");
+  await expectTown(page, "loughton");
+  await layerStill(page);
+  await expectTown(page, "loughton");
+  // The panel still follows the view afterwards: leaving again reaches the forest.
+  await reset(page).click();
+  await expectForest(page);
+});
+
+test("with reduced motion, leaving a town shows the forest straight away", async ({ page }) => {
+  await openMap(page);
+  await pill(page, "epping").dispatchEvent("click");
+  await expectTown(page, "epping");
+  await page.evaluate(() => document.querySelector("[data-map-panel] [data-map-back]").click());
+  await expectForest(page);
+  await expect(label(page)).toHaveText("Across the forest");
 });
 
 // Every group tile, sub-category and the facilities row, as { name, href } (hidden rows included: they keep their link).
