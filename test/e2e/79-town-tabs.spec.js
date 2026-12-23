@@ -209,7 +209,7 @@ test.describe("town sheet header", () => {
   }
 
   for (const located of [true, false]) {
-    test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
+    test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, { tag: "@desktop" }, async ({ page, context }) => {
       if (located) {
         await context.grantPermissions(["geolocation"]);
         await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
@@ -337,7 +337,7 @@ test.describe("town sheet header with the category filter rail on the panel", ()
 
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }], ["narrow mobile", { width: 320, height: 640 }]]) {
     for (const scheme of ["light", "dark"]) {
-      test(`the town name and sign are fully visible above the filter rail on Loughton's Nearby tab, ${label}, ${scheme}`, async ({ page }) => {
+      test(`the town name and sign are fully visible above the filter rail on Loughton's Nearby tab, ${label}, ${scheme}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/places/loughton/nearby/");
@@ -398,13 +398,13 @@ async function expectCategoryHeaderClear(page, label) {
 test.describe("category page headers with the filter rail on the panel", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   for (const [label, size] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
-    test(`the town category page's breadcrumb, sign, name and count are whole above the rail, ${label}`, async ({ page }) => {
+    test(`the town category page's breadcrumb, sign, name and count are whole above the rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/pubs/");
       await expect(page.locator(".inspector-title-section .town-crumb")).toBeVisible();
       await expectCategoryHeaderClear(page, `loughton pubs ${label}`);
     });
-    test(`the forest category landing's sign, name and count are whole above the rail, ${label}`, async ({ page }) => {
+    test(`the forest category landing's sign, name and count are whole above the rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/nearby/plaques/");
       await expectCategoryHeaderClear(page, `forest plaques ${label}`);
@@ -430,7 +430,7 @@ test.describe("town sheet header while Nearby is still finding places", () => {
   // page the held places file is fetched around the route, the list fills in and the loading placeholder is gone.
   test.use({ serviceWorkers: "block" });
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, async ({ page }) => {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
       await skipOnboarding(page);
@@ -609,7 +609,7 @@ test.describe("a town's map the reader moves", () => {
     await page.mouse.up();
   };
 
-  test("the wheel zooms the town map in and back out, though the reader's location is known", async ({ page }, testInfo) => {
+  test("the wheel zooms the town map in and back out, though the reader's location is known", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "a wheel is a desktop input; the phone's pinch is the next test");
     await ready(page);
     const spot = await mapSpot(page);

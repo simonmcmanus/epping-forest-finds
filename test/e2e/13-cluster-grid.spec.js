@@ -141,7 +141,7 @@ test.describe("The cluster grid on the real forest", () => {
     expectStrict(await page.evaluate(MEASURE, "tilted"), "tilted and zoomed out");
   });
 
-  test("trees only: clusters placed by spacing keep their footprints apart", async ({ page }, testInfo) => {
+  test("trees only: clusters placed by spacing keep their footprints apart", { tag: "@desktop" }, async ({ page }, testInfo) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
