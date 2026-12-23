@@ -1105,6 +1105,10 @@ test.describe("Nearby scroll position during live updates", () => {
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
       // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      // Scroll events just after the rail card was redrawn (as the last data arrives) are ignored as the layout
+      // settling, so the wheel is sent once no redraw is due and that window has passed.
+      await waitForNearbyListStable(page);
+      await page.waitForFunction(() => performance.now() >= railScrollFreezeUntil);
       const box = await scroll.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, 180);
