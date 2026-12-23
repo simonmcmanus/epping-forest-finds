@@ -570,7 +570,7 @@ function treeFormLabel(treeForm) {
 // How an age is worked out, shown from a question-mark button beside "Estimated age" on every tree that has one. Each button opens its own
 // native modal dialog (the top layer, so no clipping), which closes with its Close button or Escape and returns focus to the button.
 const TREE_AGE_INFO_PARAGRAPHS = [
-  "Girth is measured around the trunk. The record gives a trunk size, which is read as a diameter, so the girth is that diameter times pi. The source does not say how the trunk was measured.",
+  "Girth is the distance around the trunk. The record gives a trunk size, which we treat as the width across it, and the girth is worked out from that width. The source does not say how the trunk was measured.",
   "Age is that girth divided by a typical yearly growth rate for the species, so it is an estimate, not a count of rings.",
   "Where the record says when the girth was measured, the years since then are added, because the tree keeps growing. Without a measurement date, the age is labelled “at today’s girth”.",
 ];
@@ -580,7 +580,7 @@ function treeAgeInfoButtonHtml() {
   const id = `tree-age-info-${++treeAgeInfoCount}`;
   const paragraphs = TREE_AGE_INFO_PARAGRAPHS.map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info="${id}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
-    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3>${paragraphs}<form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog>`;
+    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog>`;
 }
 
 document.addEventListener("click", (event) => {

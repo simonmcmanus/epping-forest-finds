@@ -28066,7 +28066,8 @@ test("a public tree's age has an info button that opens a bottom sheet explainin
   assert.doesNotMatch(text, /How we estimate this/, "no text link is shown");
   assert.match(html, /<dt>Estimated age<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth"[^>]*>/);
   assert.match(html, /<dialog class="tree-age-info"[^>]*>/);
-  assert.match(text, /girth is that diameter times pi/);
+  assert.match(html, /<span class="tree-age-info-icon" aria-hidden="true"><svg/);
+  assert.match(text, /the distance around the trunk/);
   assert.match(text, /at today’s girth/);
 });
 
