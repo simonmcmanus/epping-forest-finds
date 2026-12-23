@@ -1621,7 +1621,8 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
-  const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+  // The excluded-results line is kept like a row, so a data refresh rewords it in place instead of replacing it.
+  const keyOf = (li) => li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {

@@ -120,6 +120,24 @@ test.describe("Nearby excluded-results line", () => {
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
   });
 
+  test("the excluded line stays in place and updates its count when more places arrive", async ({ page }) => {
+    // One places file is held back until the list, line included, is on screen: it arrives under the reader.
+    await useSourcePlaces(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson*", async (route) => { await held; await route.fallback(); });
+    // Not setup(): that waits for every places file.
+    await page.goto("/nearby/nature");
+    const line = page.locator(EXCLUDED);
+    await expect(line).toBeVisible();
+    const shown = await line.elementHandle();
+    const before = await line.innerText();
+    release();
+    await expect.poll(() => line.innerText()).not.toBe(before);
+    // The same line, reworded: not taken out and faded back in.
+    expect(await shown.evaluate((li) => li.isConnected && li.innerText)).toBe(await line.innerText());
+  });
+
   test("a category landing's stated excluded count is what Show everything reveals inside the walk", async ({ page }) => {
     await setup(page, "/nearby/nature");
     await waitForUiToSettle(page);
