@@ -1,0 +1,324 @@
+// @ts-check
+// The ahead view: with a live compass in the forest, Nearby closes in on the (at most five) finds in front of where the phone
+// points, with the blue dot low on the visible map, and holds still until the reader really turns or walks.
+// js/nearby-ahead.js, alignHeadingUpNavigationViewport (js/app.js), buildNearbyIconLookup (js/renderer.js).
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint } = require("./helpers");
+
+// A dense part of the forest: hundreds of finds inside the default five minute walk.
+const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
+test.use({ geolocation: FOREST, permissions: ["geolocation"] });
+test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
+
+const aim = (page, heading, beta = 0) => page.evaluate(([h, b]) => {
+  window.__aim = { heading: h, beta: b };
+  if (window.__aimTimer) return;
+  window.__aimTimer = setInterval(() => {
+    if (!window.__aim) return;
+    window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
+      alpha: (360 - window.__aim.heading) % 360, beta: window.__aim.beta, gamma: 0, absolute: true,
+    }));
+  }, 50);
+}, [heading, beta]);
+
+/** The camera and the map's heading have been still for twenty frames, and no pin is mid-fade. */
+const settled = (page) => page.waitForFunction(() => {
+  const v = state.viewport;
+  const key = [v.scale, v.tx, v.ty, state.compassHeading].map((n) => Number(n).toPrecision(9)).join("|");
+  const busy = state.viewportAnimationTo != null || state.headingUpEntryAnim != null || markerGroupingPaused()
+    || filterPinTransitionActive() || mapPinFadeInProgress();
+  window.__still = key === window.__stillKey && !busy ? (window.__still || 0) + 1 : 0;
+  window.__stillKey = key;
+  return window.__still >= 20;
+}, null, { polling: "raf", timeout: 20_000 });
+
+async function open(page) {
+  await skipOnboarding(page);
+  await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
+  await expect(page.locator("[data-load-step='location']")).toHaveClass(/done/);
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    for (const id of ["adventureBanner", "compassCalibrationBanner", "locationInviteBanner", "consentBanner"]) {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    }
+  });
+}
+
+async function openAhead(page, heading = 90, beta = 0) {
+  await open(page);
+  await aim(page, heading, beta);
+  await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+  await settled(page);
+}
+
+/** What the reader sees: pins as painted, the dot, and the part of the map the sheet leaves, in CSS pixels. */
+const look = (page) => page.evaluate(() => {
+  const dpr = pixelRatio();
+  const toScreen = tiltActive() ? worldToScreenForOverlayTilted : headingUpActive() ? worldToScreenForOverlay : worldToScreen;
+  const css = (p) => ({ x: p.x / dpr, y: p.y / dpr });
+  const rect = bestVisibleCanvasRect();
+  const markers = mapMarkersToPaint(toScreen, true);
+  return {
+    map: { left: rect.x / dpr, top: rect.y / dpr, right: (rect.x + rect.width) / dpr, bottom: (rect.y + rect.height) / dpr },
+    dot: css(toScreen(state.userLocation.point)),
+    pins: markers.flatMap((m) => m.items.map((item) => ({
+      name: String(item.recordNumber || item.id || item.serialNo || item.name), ...css(toScreen(item.point)),
+      metres: Math.hypot(item.point.x - state.userLocation.point.x, item.point.y - state.userLocation.point.y)
+        * metresPerWorldUnit(state.userLocation.latitude),
+    }))),
+    groups: markers.map((m) => m.items.length),
+    names: markers.flatMap((m) => m.items.map((item) => String(item.recordNumber || item.id || item.serialNo || item.name))).sort(),
+    ring: walkingRingOpacity() * walkingRingRadiusOpacity() * walkingRingAheadOpacity(),
+    scale: state.viewport.scale,
+    metresAhead: (rect.height / 2) / state.viewport.scale * metresPerWorldUnit(state.userLocation.latitude),
+  };
+});
+
+function expectAheadView(view) {
+  expect(view.pins.length, "at least one find is shown").toBeGreaterThan(0);
+  expect(view.pins.length, "never more than five finds").toBeLessThanOrEqual(5);
+  const height = view.map.bottom - view.map.top;
+  expect(view.dot.y, "the dot is in the bottom quarter of the visible map").toBeGreaterThan(view.map.top + height * 0.75);
+  // The halo reaches 21px from the dot at this zoom, and stays 12px clear of the sheet.
+  expect(view.map.bottom - view.dot.y, "the dot's halo is clear of the sheet").toBeGreaterThanOrEqual(33 - 0.5);
+  for (const pin of view.pins) {
+    expect(pin.x, `${pin.name} is inside the map`).toBeGreaterThan(view.map.left);
+    expect(pin.x, `${pin.name} is inside the map`).toBeLessThan(view.map.right);
+    expect(pin.y, `${pin.name} is inside the map`).toBeGreaterThan(view.map.top + 44);
+    expect(pin.y, `${pin.name} is inside the map`).toBeLessThan(view.map.bottom);
+  }
+}
+
+/** Records the camera each frame until stopped. */
+const record = (page) => page.evaluate(() => {
+  window.__frames = [];
+  const tick = () => {
+    const at = rawWorldToScreen(state.userLocation.point);
+    window.__frames.push({ t: performance.now(), scale: state.viewport.scale, x: at.x / pixelRatio(), y: at.y / pixelRatio() });
+    window.__recorder = requestAnimationFrame(tick);
+  };
+  tick();
+});
+const recorded = (page) => page.evaluate(() => { cancelAnimationFrame(window.__recorder); return window.__frames; });
+
+/** A cut puts the whole zoom change in one frame. An eased one spreads it: no frame takes more than its time allows. */
+function expectEased(frames, label) {
+  const logs = frames.map((frame) => Math.log(frame.scale));
+  const total = Math.max(...logs) - Math.min(...logs);
+  if (total < 0.05) return;
+  for (let i = 1; i < frames.length; i += 1) {
+    const dt = frames[i].t - frames[i - 1].t;
+    // The quickest move in the app (a browse slide) covers at most a hundredth of its way in a millisecond.
+    expect(Math.abs(logs[i] - logs[i - 1]) / total, `${label}: share of the zoom in one ${dt.toFixed(0)}ms frame`).toBeLessThan(0.25 + dt / 100);
+  }
+}
+
+for (const beta of [0, 30, 60]) {
+  test(`phone pitched at ${beta} degrees: up to five finds ahead, no big clusters, the dot low, no ring`, async ({ page }) => {
+    await open(page);
+    const ring = await look(page);
+    expect(ring.pins.length, "the spot is dense: the ring holds far more than five finds").toBeGreaterThan(100);
+    await record(page);
+    await aim(page, 90, beta);
+    await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+    await settled(page);
+    expectEased(await recorded(page), "the compass arriving");
+    const view = await look(page);
+    expectAheadView(view);
+    expect(view.pins.length).toBe(5);
+    expect(view.scale / ring.scale, "the map has closed in").toBeGreaterThan(2);
+    expect(view.ring, "the walking ring is not drawn").toBe(0);
+  });
+}
+
+test("on a short map the dot's halo still clears the sheet and every find fits", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 560 });
+  await openAhead(page, 180, 40);
+  expectAheadView(await look(page));
+});
+
+test("a jittering compass moves neither the zoom nor the finds", async ({ page }) => {
+  await openAhead(page, 90, 30);
+  const before = await look(page);
+  await page.evaluate(() => {
+    let i = 0;
+    window.__jitter = setInterval(() => { window.__aim.heading = 90 + [3, -3, 2, -2, 0, 3, -1][i % 7]; i += 1; }, 60);
+  });
+  await record(page);
+  await waitForFrames(page, 120);
+  const frames = await recorded(page);
+  await page.evaluate(() => clearInterval(window.__jitter));
+  expect(new Set(frames.map((f) => f.scale)).size, "the zoom never changed").toBe(1);
+  expect((await look(page)).names).toEqual(before.names);
+});
+
+test("turning right round swaps the finds for the ones now ahead, with one eased move", async ({ page }) => {
+  await openAhead(page, 90, 30);
+  const before = await look(page);
+  await record(page);
+  await aim(page, 270, 30);
+  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 270)) < 1);
+  await settled(page);
+  const frames = await recorded(page);
+  expectEased(frames, "turning round");
+  const deltas = frames.slice(1).map((f, i) => f.scale - frames[i].scale).filter((d) => Math.abs(d) > 1e-6);
+  expect(deltas.every((d) => d > 0) || deltas.every((d) => d < 0), "the zoom goes one way only").toBe(true);
+  const after = await look(page);
+  expectAheadView(after);
+  // A find a few steps away is in front of the reader whichever way they face; every other find is a new one.
+  const beyondReach = (view) => view.pins.filter((pin) => pin.metres > 16).map((pin) => pin.name);
+  expect(beyondReach(before).length).toBeGreaterThan(0);
+  expect(beyondReach(after).length).toBeGreaterThan(0);
+  expect(beyondReach(after).filter((name) => before.names.includes(name))).toEqual([]);
+});
+
+test("walking on: the finds follow and the zoom stays eased", async ({ page, context }) => {
+  await openAhead(page, 0, 30);
+  await record(page);
+  for (let i = 1; i <= 4; i += 1) {
+    await context.setGeolocation({ ...FOREST, latitude: FOREST.latitude + i * 0.00015 });
+    await page.waitForFunction((lat) => Math.abs(state.userLocation.latitude - lat) < 0.00006, FOREST.latitude + i * 0.00015);
+  }
+  await settled(page);
+  expectEased(await recorded(page), "walking");
+  expectAheadView(await look(page));
+});
+
+test("tapping a find opens it, and coming back returns to the finds ahead", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const lone = await page.evaluate(() => {
+    const marker = mapMarkersToPaint(worldToScreenForOverlay, true).find((m) => m.items.length === 1);
+    const p = worldToScreenForOverlay(marker.items[0].point);
+    return { x: p.x, y: p.y - 20 * pixelRatio(), type: marker.itemType };
+  });
+  await tapCanvasPoint(page, { x: lone.x, y: lone.y });
+  await expect.poll(() => page.evaluate(() => state.selected && state.selected.type)).toBe(lone.type);
+  await page.click("#nearbyToggle");
+  await settled(page);
+  expectAheadView(await look(page));
+});
+
+test("a wheel or drag looks around freely, leaves the walking radius alone, and Recentre comes back", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const home = await look(page);
+  const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 300);
+  const recentre = page.getByRole("button", { name: "Recentre map" });
+  await expect(recentre).toBeVisible();
+  await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeLessThan(home.scale * 0.5);
+  await expect.poll(async () => (await look(page)).pins.length, { message: "zoomed out, the map shows everything around" }).toBeGreaterThan(5);
+  expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
+  await recentre.click();
+  await settled(page);
+  await expect(recentre).toBeHidden();
+  const back = await look(page);
+  expectAheadView(back);
+  expect(back.names).toEqual(home.names);
+  expect(Math.abs(back.scale / home.scale - 1)).toBeLessThan(0.02);
+});
+
+test("a two-finger pinch zooms the map, not the walking radius", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const home = await look(page);
+  const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
+  await page.evaluate(() => {
+    const canvas = document.getElementById("mapCanvas");
+    const box = canvas.getBoundingClientRect();
+    const send = (type, id, x) => canvas.dispatchEvent(new PointerEvent(type, {
+      pointerId: id, pointerType: "touch", isPrimary: id === 31, bubbles: true, cancelable: true, clientX: box.left + x, clientY: box.top + 120,
+    }));
+    send("pointerdown", 31, 60);
+    send("pointerdown", 32, 260);
+    for (let i = 1; i <= 8; i += 1) { send("pointermove", 31, 60 + i * 9); send("pointermove", 32, 260 - i * 9); }
+    send("pointerup", 31, 132);
+    send("pointerup", 32, 188);
+  });
+  expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(minutes);
+  expect(await page.evaluate(() => state.viewport.scale)).toBeLessThan(home.scale * 0.5);
+  await page.getByRole("button", { name: "Recentre map" }).click();
+  await settled(page);
+  expect((await look(page)).names).toEqual(home.names);
+});
+
+test("tapping open ground browses that spot with its ring, and Use my location returns to the finds ahead", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const ground = await page.evaluate(() => {
+    const rect = bestVisibleCanvasRect();
+    for (let y = 0.15; y < 0.8; y += 0.05) for (let x = 0.1; x < 0.95; x += 0.05) {
+      const p = { x: rect.x + rect.width * x, y: rect.y + rect.height * y };
+      if (!findClusterHit(p) && findHit(p, screenToWorld(p.x, p.y)).type === "none") return p;
+    }
+    return null;
+  });
+  expect(ground, "there is open ground between the pins").not.toBeNull();
+  await record(page);
+  await tapCanvasPoint(page, ground);
+  await expect.poll(() => page.evaluate(() => Boolean(state.nearbyAnchor))).toBe(true);
+  await settled(page);
+  expectEased(await recorded(page), "browsing away");
+  expect((await look(page)).ring, "the ring is drawn around the browsed spot").toBe(1);
+  await page.getByRole("button", { name: "Use my location" }).click();
+  await settled(page);
+  expectAheadView(await look(page));
+});
+
+test("losing the compass for a moment changes nothing on the map, and it carries on when readings return", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const home = await look(page);
+  await record(page);
+  await page.evaluate(() => {
+    window.__aim = null;
+    // The phone slept in a pocket for a few hundred metres: the sensor is stale and the reader has moved since.
+    state.compassLastEventAt = performance.now() - COMPASS_STALE_MS - 1000;
+    state.orientationLastEventAt = state.compassLastEventAt;
+    state.backgroundedUserLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.003 };
+    recoverStalledCompass();
+  });
+  await waitForFrames(page, 60);
+  const frames = await recorded(page);
+  expect(Math.max(...frames.map((f) => Math.abs(f.scale / home.scale - 1)))).toBeLessThan(1e-6);
+  expect(Math.max(...frames.map((f) => Math.hypot(f.x - home.dot.x, f.y - home.dot.y)))).toBeLessThan(1);
+  expect((await look(page)).names).toEqual(home.names);
+  await aim(page, 200, 0);
+  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 200)) < 1);
+  await settled(page);
+  expectAheadView(await look(page));
+});
+
+test("with nothing ahead inside the walk, the map zooms out to the nearest find beyond it", async ({ page }) => {
+  await open(page);
+  // Pubs only, facing the way whose nearest pub is outside the five minute ring but still on the map.
+  const bearing = await page.evaluate(() => {
+    setOverviewFilters(["pubs"], { persist: false });
+    const { latitude, longitude } = state.userLocation;
+    const pubs = nearestOverviewEntriesForFilter("pubs", latitude, longitude, Infinity)
+      .map((e) => ({ metres: e.metres, bearing: bearingDegrees(latitude, longitude, e.item.latitude, e.item.longitude) }));
+    for (let h = 0; h < 360; h += 15) {
+      const ahead = pubs.filter((p) => Math.abs(shortestCompassDelta(h, p.bearing)) < 70);
+      if (ahead.length && ahead[0].metres > 700 && ahead[0].metres < 4000) return h;
+    }
+    return null;
+  });
+  expect(bearing).not.toBeNull();
+  await aim(page, bearing, 0);
+  await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+  await settled(page);
+  expectAheadView(await look(page));
+});
+
+test("without a compass Nearby keeps its ring view", async ({ page }) => {
+  await open(page);
+  const view = await look(page);
+  expect(view.ring).toBe(1);
+  expect(view.pins.length).toBeGreaterThan(5);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(minutes);
+});

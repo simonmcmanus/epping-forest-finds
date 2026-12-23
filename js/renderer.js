@@ -3121,6 +3121,12 @@ function walkingRingRadiusFadeInProgress(now = performance.now()) {
   return easedRingFadeInProgress(_ringAllFade, now);
 }
 
+// The ahead view (js/nearby-ahead.js) frames the finds in front of the reader, not the radius, so no ring is drawn there.
+const _ringAheadFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+function walkingRingAheadOpacity(now = performance.now()) {
+  return easedRingOpacity(_ringAheadFade, state.aheadView ? 0 : 1, now);
+}
+
 // The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
 // border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
 // (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
@@ -3171,8 +3177,8 @@ function drawWalkingRadius(ctx) {
   // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
   // is back, at the opacity it had, on the next screen.
   if (walkingRingHiddenOnScreen()) return;
-  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity();
-  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress()) requestDraw();
+  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity() * walkingRingAheadOpacity();
+  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress() || easedRingFadeInProgress(_ringAheadFade, performance.now())) requestDraw();
   if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
@@ -3683,6 +3689,7 @@ function markerMemoryKey() {
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
   if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
   if (state.clusterExpanded) return "expanded";
+  if (aheadViewActive()) return "ahead";
   return "main";
 }
 
@@ -3896,6 +3903,22 @@ function mapPinsHeld() {
 // The held pins as their own set, for a selection made during a pause to hand to its exit (drawSelectionExitMarkers).
 function heldPinsSnapshot() {
   return mapPinsHeld() ? cloneMarkersForReuse(_lastMarkerBuild) : null;
+}
+
+// The ahead view is taking over from the ring's pins and clusters, or handing back to them: the set on screen fades out,
+// then the other fades in.
+const AHEAD_PIN_SWAP_MS = 160;
+let _aheadPinSwapAt = null;
+function aheadPinSwapHolds() {
+  return _aheadPinSwapAt != null && performance.now() < _aheadPinSwapAt;
+}
+
+function beginAheadPinSwap() {
+  if (!mapPinsHeld()) return;
+  _aheadPinSwapAt = performance.now() + AHEAD_PIN_SWAP_MS;
+  beginMarkerPause("ahead");
+  fadeMapPinsTo(0, AHEAD_PIN_SWAP_MS);
+  setTimeout(requestDraw, AHEAD_PIN_SWAP_MS + 1);
 }
 
 function revealMapPinsAfterZoom() {
@@ -5945,6 +5968,27 @@ function beginOverviewFilterPinTransition(previousLookup) {
   if (_filterPinAnimations.size && typeof requestDraw === "function") requestDraw();
 }
 
+// The ahead view has chosen again: the finds that come and go use the same marker-level fades, picking up a fade already
+// running rather than restarting it.
+function beginAheadPinTransition(previousLookup, nextLookup) {
+  if (prefersReducedMotion() || markerGroupingPaused()) return;
+  const now = performance.now();
+  for (const type of MARKER_TYPES) {
+    const before = previousLookup[type] || new Set();
+    const after = nextLookup[type] || new Set();
+    const fade = (item, direction) => {
+      const running = filterPinAnimationFor(item, now);
+      _filterPinAnimations.set(item, {
+        startedAt: now, fromScale: 1, toScale: direction === "enter" ? 1 : FILTER_PIN_EXIT_SCALE,
+        fromAlpha: running ? running.alpha : direction === "enter" ? 0 : 1, toAlpha: direction === "enter" ? 1 : 0, direction, type,
+      });
+    };
+    for (const item of after) if (!before.has(item)) fade(item, "enter");
+    for (const item of before) if (!after.has(item)) fade(item, "exit");
+  }
+  requestDraw();
+}
+
 // Removed pins are no longer part of the active lookup, so draw them briefly on the overlay
 // while they shrink. This keeps the normal clustered renderer authoritative for visible pins,
 // and means the outgoing marker never has to be resurrected in the hit-test lookup.
@@ -7161,6 +7205,9 @@ function activeIconLookup() {
 }
 
 function buildNearbyIconLookup() {
+  // The ahead view shows its chosen finds and nothing else.
+  const ahead = aheadViewActive() ? aheadChoice() : null;
+  if (ahead) return ahead.lookup;
   const full = buildFullNearbyIconLookup();
   const group = state.clusterExpanded;
   if (!group) return full;

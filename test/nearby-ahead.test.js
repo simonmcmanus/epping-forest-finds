@@ -1,0 +1,112 @@
+// Which finds the ahead view shows (js/nearby-ahead.js), as pure rules. Offsets are metres: `at(metres, bearing)` from the reader.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { chooseAheadFinds, aheadChoiceStale } = require("../js/nearby-ahead.js");
+
+const at = (name, metres, bearing) => {
+  const r = bearing * Math.PI / 180;
+  return { item: name, x: metres * Math.sin(r), y: -metres * Math.cos(r) };
+};
+
+// A flat phone map, 160px either side of the dot and 240px ahead of it.
+function choose(points, { heading = 0, held = [], ...rest } = {}) {
+  const chosen = chooseAheadFinds(points, {
+    rotationDeg: -heading, metresPerUnit: 1, belowUnits: 6, held: new Set(held),
+    fit: (x, y) => Math.min(x ? 160 / Math.abs(x) : Infinity, y < 0 ? 240 / -y : Infinity), ...rest,
+  });
+  return { ...chosen, names: chosen.finds.map((find) => find.point.item) };
+}
+
+test("shows the five nearest finds ahead and no more", () => {
+  const points = [90, 50, 70, 60, 100, 80, 110].map((metres) => at(`m${metres}`, metres, 5));
+  const { names, scale } = choose(points);
+  assert.deepEqual(names, ["m50", "m60", "m70", "m80", "m90"]);
+  assert.ok(Math.abs(scale - 240 / (90 * Math.cos(5 * Math.PI / 180))) < 1e-9, "as close as showing the fifth allows");
+});
+
+test("only finds in front of where the phone points are shown, and the nearest one elsewhere is named", () => {
+  const points = [at("ahead", 60, 90), at("side", 45, 20), at("behind", 30, 270), at("edge", 70, 160)];
+  const { names, elsewhere } = choose(points, { heading: 90 });
+  assert.deepEqual(names, ["ahead", "side", "edge"]);
+  assert.equal(elsewhere.point.item, "behind");
+  assert.equal(Math.round(elsewhere.metres), 30);
+  assert.deepEqual(choose(points, { heading: 270 }).names, ["behind"]);
+});
+
+test("a find to the side needs more room than one the same distance dead ahead, so it ranks after it", () => {
+  assert.deepEqual(choose([at("wide", 100, 70), at("straight", 110, 0)]).names, ["straight", "wide"]);
+});
+
+test("a fourth or fifth find far past the others is left out, a close fifth is not", () => {
+  const near = [at("a", 50, 0), at("b", 55, 0), at("c", 60, 0)];
+  assert.deepEqual(choose([...near, at("far", 160, 0)]).names, ["a", "b", "c"]);
+  assert.deepEqual(choose([...near, at("d", 140, 0)]).names, ["a", "b", "c", "d"]);
+  assert.deepEqual(choose([at("a", 50, 0), at("far", 300, 0)]).names, ["a", "far"], "with fewer than three it still reaches");
+});
+
+test("the map never closes in past 40 metres of ground ahead", () => {
+  const { scale, names } = choose([at("a", 15, 0), at("b", 20, 0)]);
+  assert.equal(names.length, 2);
+  assert.equal(scale, 240 / 40);
+});
+
+test("a find within a few steps counts as ahead whatever its bearing, unless the map cannot show it", () => {
+  assert.deepEqual(choose([at("beside", 11, 95)]).names, ["beside"]);
+  assert.deepEqual(choose([at("underfoot", 5, 180)]).names, ["underfoot"]);
+  const behind = choose([at("behind", 11, 180)]);
+  assert.deepEqual(behind.names, []);
+  assert.equal(behind.elsewhere.point.item, "behind");
+});
+
+test("with nothing ahead there is no scale to fit, only what lies elsewhere", () => {
+  const { names, scale, elsewhere } = choose([at("behind", 80, 180)]);
+  assert.deepEqual(names, []);
+  assert.equal(scale, null);
+  assert.equal(elsewhere.point.item, "behind");
+});
+
+test("reaching beyond the radius takes the nearest find and only those about as far, never wider than the forest", () => {
+  const points = [at("a", 900, 0), at("b", 1000, 0), at("c", 1600, 0)];
+  assert.deepEqual(choose(points, { keep: 1, straggler: 1.25 }).names, ["a", "b"]);
+  assert.deepEqual(choose(points, { keep: 1, straggler: 1.25, minScale: 240 / 500 }).names, []);
+});
+
+test("the same place listed under two filters is one find", () => {
+  assert.deepEqual(choose([at("pub", 50, 0), at("pub", 50, 0), at("b", 60, 0)]).names, ["pub", "b"]);
+});
+
+test("a jittering heading and GPS fix leave the same finds on the map", () => {
+  const spots = [[50, 74], [60, 0], [65, 10], [70, -20], [80, 30], [81, 5], [82, -5]];
+  const points = spots.map(([metres, bearing], i) => at(`p${i}`, metres, bearing));
+  const first = choose(points).names;
+  for (const [turn, dx, dy] of [[3, 1, 1], [-3, -1, 2], [2, 2, -1], [-4, 0, 1]]) {
+    const moved = points.map((point) => ({ ...point, x: point.x - dx, y: point.y - dy }));
+    assert.deepEqual(choose(moved, { heading: turn, held: first }).names.sort(), [...first].sort(), `turned ${turn}, moved ${dx},${dy}`);
+  }
+});
+
+test("a newcomer takes a held find's place only when it is clearly nearer", () => {
+  const held = [50, 60, 70, 80, 100].map((metres) => at(`m${metres}`, metres, 0));
+  const names = held.map((point) => point.item);
+  assert.ok(choose([...held, at("new", 92, 0)], { held: names }).names.includes("m100"));
+  const swapped = choose([...held, at("new", 82, 0)], { held: names }).names;
+  assert.ok(swapped.includes("new") && !swapped.includes("m100"));
+});
+
+test("a choice is held until the phone turns 10 degrees, the reader walks 4 metres, or the list, map area or tilt changes", () => {
+  const source = [];
+  const was = { source, heading: 355, x: 0, y: 0, metresPerUnit: 1, beta: 30, tilted: true, width: 390, height: 300, rectStep: 4, at: 0 };
+  const stale = (change, turning = false) => aheadChoiceStale(was, { ...was, at: 1000, ...change }, turning);
+  assert.equal(stale({}), false);
+  assert.equal(stale({ heading: 3 }), false);
+  assert.equal(stale({ heading: 6 }), true);
+  assert.equal(stale({ x: 3 }), false);
+  assert.equal(stale({ x: 3, y: 3 }), true);
+  assert.equal(stale({ beta: 33 }), false);
+  assert.equal(stale({ beta: 36 }), true);
+  assert.equal(stale({ height: 260 }), true);
+  assert.equal(stale({ source: [] }), true);
+  assert.equal(aheadChoiceStale(null, was, false), true);
+  assert.equal(stale({ heading: 90, at: 100 }, true), false, "a phone mid-turn is not answered on every reading");
+  assert.equal(stale({ heading: 90, at: 100 }, false), true, "one that has stopped is");
+});

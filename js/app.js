@@ -86,6 +86,8 @@ const MIN_VIEWPORT_ANIMATION_MS = 180; // floor for moveCamera's duration
 // toward the sky and leave the user's position a speck. Past this the camera frames the group and
 // accepts that the old place is off the edge. See alignHeadingUpNavigationViewport().
 const STAGED_WIDE_FRAMING_MIN_SCALE_RATIO = 0.35;
+// The ahead view (js/nearby-ahead.js) starts closer than the ring did, so holding both places can take a longer pull-out.
+const STAGED_WIDE_FRAMING_FROM_AHEAD_MIN_SCALE_RATIO = 0.2;
 const STAGED_WIDE_FRAMING_LEG_SHARE = 0.4; // share of the move given to the pan out to the wide framing; the rest is the zoom in
 const STAGED_WIDE_FRAMING_STEP = 0.93; // geometric step while searching for the tightest framing that shows both places
 const STAGED_WIDE_FRAMING_EDGE_SHARE = 0.08; // margin kept clear of the visible rect's edge, as a share of its shorter side
@@ -479,6 +481,11 @@ const state = {
   headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
   headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
+  aheadView: false, // the ahead view is what the Nearby map shows (js/nearby-ahead.js)
+  aheadTransition: null, // the ease into or out of it
+  aheadRefitDue: false, // the view changed and no fit has been made for it yet
+  aheadAlignedId: null, // the choice of finds the camera was last fitted for
+  compassRecalibrating: false, // the heading on show is held while new readings are checked (holdCompassHeading)
   headingUpAnchorFractionSmoothed: null, // the heading-up navigation anchor actually on screen, as a fraction of the focus rect's height -- see resolveHeadingUpAnchorFraction
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
   headingUpAnchorEasing: false, // latch: the heading-up anchor ease is mid-glide (see resolveHeadingUpAnchorFraction)
@@ -6599,8 +6606,11 @@ function recoverStalledCompass(now = performance.now()) {
   // already had, with no movement to justify it. Left alone, later orientation events still
   // ease the heading toward the truth via the ordinary smoothing tick (startCompassSmoothing),
   // just without the jarring reset in between.
-  if (Number.isFinite(state.compassHeading) && hasMovedSinceBackgrounding()) {
-    dropCompassHeading();
+  //
+  // The ahead view is built on the heading, so there it is held on show (holdCompassHeading) until new readings agree.
+  if (Number.isFinite(state.compassHeading) && !state.compassRecalibrating && hasMovedSinceBackgrounding()) {
+    if (aheadViewWanted()) holdCompassHeading();
+    else dropCompassHeading();
     resetCompassCalibration();
     if (typeof updateCompassOverlay === "function") updateCompassOverlay();
     requestDraw();
@@ -6899,12 +6909,12 @@ function applyCompassReading(heading, { trusted = false } = {}) {
   }
   state.compassLastEventAt = performance.now();
 
-  if (!Number.isFinite(state.compassHeading) && trusted) {
+  if ((!Number.isFinite(state.compassHeading) || state.compassRecalibrating) && trusted) {
     completeCompassCalibration(heading);
     return;
   }
 
-  if (Number.isFinite(state.compassHeading)) {
+  if (Number.isFinite(state.compassHeading) && !state.compassRecalibrating) {
     // Already trust a heading -- keep tracking the live target as before.
     // Deadband: sub-degree sensor wobble is not a turn, so it never moves the target.
     const deadband = compassTargetDeadbandDeg();
@@ -7046,7 +7056,9 @@ function isCompassCalibrationStable() {
 // frame and the existing renderedNavigationHeading entry animation eases the map into
 // its new rotation, so this doesn't itself need to animate anything.
 function completeCompassCalibration(heading) {
-  state.compassHeading = heading;
+  // A held heading (holdCompassHeading) is on screen: the map turns from it at the compass filter's pace.
+  if (!state.compassRecalibrating || !Number.isFinite(state.compassHeading)) state.compassHeading = heading;
+  state.compassRecalibrating = false;
   state.compassHeadingTarget = heading;
   state.compassTargetMovedAt = performance.now();
   state.compassCalibrationSamples = [];
@@ -7324,7 +7336,8 @@ function iosCompassHeadingIsValid(event) {
 // check 15s later. Sending it back through the calibration gate costs a moment north-up.
 function discardCompassHeadingFromWorseSource() {
   const hadHeading = Number.isFinite(state.compassHeading);
-  dropCompassHeading();
+  if (hadHeading && aheadViewWanted()) holdCompassHeading();
+  else dropCompassHeading();
   resetCompassCalibration();
   if (!hadHeading) return;
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
@@ -8413,7 +8426,9 @@ function headingUpCompassSensorActive(now = performance.now()) {
   return (now - state.compassLastEventAt) < HEADING_UP_SENSOR_ACTIVE_MS;
 }
 
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now()) {
+// glide: never snaps, whatever the overshoot and whether or not the compass is live (the ahead view, whose finds change
+// under a still camera); the draw loop then drives the ease (advanceAheadView).
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -8446,7 +8461,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // left the framed area, and easing that over half a second would leave the destination
   // off-screen while it ran. Everything short of that is eased below.
   const urgent = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO;
-  if (force || urgent || !headingUpCompassSensorActive(now)) {
+  if (force || (!glide && (urgent || !headingUpCompassSensorActive(now)))) {
     state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
     state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
@@ -8626,17 +8641,10 @@ function headingUpFitTiltCamera(useFinalBrowseState = false) {
 // limit for a find that close" behaviour legitimately asks for more than this, and capping it
 // there pinned the ring at the ceiling instead (see WALKING_RADIUS_TIGHT_MIN_MINUTES).
 
-// Shared bounding-box scale-fit math for both heading-up modes (selected navigation
-// and nearby survey): the maximum scale at which every point in `points` stays inside
-// the rotated focus rect, honouring the tilt behind-heading exclusion. Returns null when
-// no point constrains the fit (empty input, or every point sits exactly at the focus) so
-// callers can fall back to the current viewport scale exactly as each did before this was
-// factored out. This is pure fit-to-points geometry with no ceiling of its own: a ceiling
-// baked in here (an arbitrary ratio against an unrelated reference scale) caused more bugs
-// than it fixed, and callers now express what they want by choosing the points they pass --
-// see nearbyCameraFitPoints and headingUpZoomCeiling above, where the selected-navigation
-// caller applies its own.
-function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
+// The edges and the tilt camera one fit is solved against, worked out once however many points are tested against it
+// (headingUpOffsetMaxScale). options: projectTilt, useFinalBrowseState, excludeBehindDuringTilt, topRoomPx, and
+// rotationDegrees (the map's own rotation by default).
+function headingUpFitFrame(focus, focusRect, options = {}) {
   // Nearby mode's item cluster is genuinely hidden behind the user during full tilt
   // (isBehindTiltHeading), so excluding those points from the fit is correct there --
   // fitting a hidden point would force a needless zoom-out. The selected navigation
@@ -8645,22 +8653,13 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   // excludeBehindDuringTilt: false to keep the fit actually framing them even when
   // they're behind the user's current heading.
   const excludeBehindDuringTilt = Boolean(state.map3dEnabled) && options.excludeBehindDuringTilt !== false;
-  // The point the camera will place at `focus`, which every constraint below measures its
-  // point offsets from. It has to be the same point alignHeadingUpNavigationViewport
-  // translates to `focus`, or the fit solves one framing and the camera applies another:
-  // with a browse anchor set, this used to stay on the real GPS fix while the camera
-  // centred the anchor, so the ring was measured as if it sat hundreds of metres off to one
-  // side and the scale collapsed to squeeze that into the rect -- each relocation left the
-  // Nearby view a step further zoomed out. Defaults to the real fix, which is what selected
-  // navigation always wants (you have to walk there from where you actually are).
-  const originPoint = options.originPoint || state.userLocation.point;
   const margin = headingUpFitMarginPx(focusRect);
-  const dpr = pixelRatio();
   const left = focusRect.x + margin;
   const right = focusRect.x + focusRect.width - margin;
-  const top = focusRect.y + margin;
+  // topRoomPx: more room above than the plain margin (pin heads stand above their points).
+  const top = focusRect.y + Math.max(margin, options.topRoomPx || 0);
   const bottom = focusRect.y + focusRect.height - margin;
-  const rotation = currentNavigationMapRotationDegrees();
+  const rotation = Number.isFinite(options.rotationDegrees) ? options.rotationDegrees : currentNavigationMapRotationDegrees();
   const radians = toRadians(rotation);
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
@@ -8688,72 +8687,100 @@ function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
   const maxAheadPx = tilt
     ? Math.min(focus.y - top, tilt.horizonPx * (1 - TILT_FIT_MIN_PERSPECTIVE_SCALE))
     : focus.y - top;
-  let maxScale = Number.POSITIVE_INFINITY;
+  return { focus, focusRect, left, right, top, bottom, cos, sin, tiltCos, k, maxAheadPx, excludeBehindDuringTilt };
+}
 
+// The largest scale at which one point, given as its world offset from the camera origin already turned to the screen
+// (rotatedY negative is ahead), stays inside the frame. Infinity when it does not constrain the fit.
+function headingUpOffsetMaxScale(frame, rotatedX, rotatedY) {
+  const { focus, focusRect, left, right, bottom, tiltCos, k, maxAheadPx, excludeBehindDuringTilt } = frame;
+  let maxScale = Number.POSITIVE_INFINITY;
+  // Points behind the user (rotatedY > 0) are only excluded from the fit while tilt
+  // is active, since that's the only time isBehindTiltHeading() actually hides them
+  // from the canvas (see that function) — fitting a hidden point there would force an
+  // unnecessarily wide zoom-out, and under the tilt perspective transform a point that
+  // close behind the camera balloons in size and looms over the view instead of
+  // receding like points ahead do. When tilt is inactive, or when the caller says
+  // these points are exempt from tilt culling (excludeBehindDuringTilt: false),
+  // behind points are still drawn, so they must still constrain the bottom edge or
+  // they end up off-screen.
+  if (rotatedY > 0) {
+    if (tiltActive() && excludeBehindDuringTilt) return Infinity;
+    // For behind points, add extra vertical buffer (20% of focus rect height) to ensure
+    // the route from user to destination has adequate visibility. Without this, points
+    // far behind can be technically "inside" the focus rect but still visually cramped
+    // or partially obscured at extreme tilt angles. Only apply this buffer while tilt
+    // is active AND we're using the default behind-point exclusion behavior (when
+    // excludeBehindDuringTilt is false, behind points are treated like normal points).
+    const behindBuffer = (tiltActive() && excludeBehindDuringTilt) ? focusRect.height * 0.2 : 0;
+    // Behind the pivot the projection magnifies rather than compresses (the point is
+    // closer to the camera), so this is the same bottom-edge inequality with a
+    // denominator that grows with depth -- always bounded, and never anywhere near the
+    // magnification ceiling tiltDepthScale eases onto.
+    const availableBelow = bottom - focus.y - behindBuffer;
+    maxScale = Math.min(maxScale, availableBelow / (rotatedY * (tiltCos + availableBelow * k)));
+    // Deliberately falls through to the horizontal constraint below rather than
+    // `continue`-ing past it: a behind point still has a left/right position, and skipping
+    // it let anything behind-and-to-the-side sail off the side of the screen however far
+    // out it was, constrained only by how far below the pivot it sat. Seen on the Filter
+    // screen, whose fit reaches for the nearest match of each selected filter regardless
+    // of distance: a pub 1.4km behind-right was fitted vertically and then drawn 89px past
+    // the right edge. The x formula below already handles behind points correctly -- its
+    // `availableX * k * rotatedY` term is positive there, which is exactly the perspective
+    // magnification that applies behind the pivot.
+  }
+
+  if (rotatedX !== 0) {
+    // Horizontal: |rotatedX| * scale * perspective <= availableX. The perspective
+    // factor depends on the point's own depth, which is itself proportional to scale,
+    // so the two cancel into a single linear solve. A non-positive denominator means
+    // the point's projected x converges inside the edge however far the scale goes
+    // (only possible ahead of the pivot, where perspective shrinks faster than the
+    // offset grows) -- no constraint, rather than a spurious negative one.
+    const availableX = rotatedX > 0 ? right - focus.x : focus.x - left;
+    const xDenom = Math.abs(rotatedX) + availableX * k * rotatedY;
+    if (xDenom > 0) maxScale = Math.min(maxScale, availableX / xDenom);
+  }
+  if (rotatedY < 0) {
+    const aheadDenom = -rotatedY * (tiltCos - maxAheadPx * k);
+    // tiltCos - maxAheadPx * k is tiltCos * TILT_FIT_MIN_PERSPECTIVE_SCALE whenever the
+    // horizon cap binds, so it is strictly positive there; it only reaches zero or
+    // below when maxAheadPx itself is degenerate (focus above the top margin), which
+    // the old arithmetic reported the same way -- as a non-positive maxScale, i.e. null.
+    if (aheadDenom > 0) maxScale = Math.min(maxScale, maxAheadPx / aheadDenom);
+    else maxScale = Math.min(maxScale, maxAheadPx);
+  }
+  return maxScale;
+}
+
+// Shared bounding-box scale-fit math for both heading-up modes (selected navigation
+// and nearby survey): the maximum scale at which every point in `points` stays inside
+// the rotated focus rect, honouring the tilt behind-heading exclusion. Returns null when
+// no point constrains the fit (empty input, or every point sits exactly at the focus) so
+// callers can fall back to the current viewport scale exactly as each did before this was
+// factored out. This is pure fit-to-points geometry with no ceiling of its own: a ceiling
+// baked in here (an arbitrary ratio against an unrelated reference scale) caused more bugs
+// than it fixed, and callers now express what they want by choosing the points they pass --
+// see nearbyCameraFitPoints and headingUpZoomCeiling above, where the selected-navigation
+// caller applies its own.
+function maxScaleForHeadingUpPoints(points, focus, focusRect, options = {}) {
+  // The point the camera will place at `focus`, which every constraint below measures its
+  // point offsets from. It has to be the same point alignHeadingUpNavigationViewport
+  // translates to `focus`, or the fit solves one framing and the camera applies another:
+  // with a browse anchor set, this used to stay on the real GPS fix while the camera
+  // centred the anchor, so the ring was measured as if it sat hundreds of metres off to one
+  // side and the scale collapsed to squeeze that into the rect -- each relocation left the
+  // Nearby view a step further zoomed out. Defaults to the real fix, which is what selected
+  // navigation always wants (you have to walk there from where you actually are).
+  const originPoint = options.originPoint || state.userLocation.point;
+  const frame = headingUpFitFrame(focus, focusRect, options);
+  let maxScale = Number.POSITIVE_INFINITY;
   for (const point of points) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
     const dx = point.x - originPoint.x;
     const dy = point.y - originPoint.y;
-    const rotatedX = dx * cos - dy * sin;
-    const rotatedY = dx * sin + dy * cos;
-
-    // Points behind the user (rotatedY > 0) are only excluded from the fit while tilt
-    // is active, since that's the only time isBehindTiltHeading() actually hides them
-    // from the canvas (see that function) — fitting a hidden point there would force an
-    // unnecessarily wide zoom-out, and under the tilt perspective transform a point that
-    // close behind the camera balloons in size and looms over the view instead of
-    // receding like points ahead do. When tilt is inactive, or when the caller says
-    // these points are exempt from tilt culling (excludeBehindDuringTilt: false),
-    // behind points are still drawn, so they must still constrain the bottom edge or
-    // they end up off-screen.
-    if (rotatedY > 0) {
-      if (tiltActive() && excludeBehindDuringTilt) continue;
-      // For behind points, add extra vertical buffer (20% of focus rect height) to ensure
-      // the route from user to destination has adequate visibility. Without this, points
-      // far behind can be technically "inside" the focus rect but still visually cramped
-      // or partially obscured at extreme tilt angles. Only apply this buffer while tilt
-      // is active AND we're using the default behind-point exclusion behavior (when
-      // excludeBehindDuringTilt is false, behind points are treated like normal points).
-      const behindBuffer = (tiltActive() && excludeBehindDuringTilt) ? focusRect.height * 0.2 : 0;
-      // Behind the pivot the projection magnifies rather than compresses (the point is
-      // closer to the camera), so this is the same bottom-edge inequality with a
-      // denominator that grows with depth -- always bounded, and never anywhere near the
-      // magnification ceiling tiltDepthScale eases onto.
-      const availableBelow = bottom - focus.y - behindBuffer;
-      maxScale = Math.min(maxScale, availableBelow / (rotatedY * (tiltCos + availableBelow * k)));
-      // Deliberately falls through to the horizontal constraint below rather than
-      // `continue`-ing past it: a behind point still has a left/right position, and skipping
-      // it let anything behind-and-to-the-side sail off the side of the screen however far
-      // out it was, constrained only by how far below the pivot it sat. Seen on the Filter
-      // screen, whose fit reaches for the nearest match of each selected filter regardless
-      // of distance: a pub 1.4km behind-right was fitted vertically and then drawn 89px past
-      // the right edge. The x formula below already handles behind points correctly -- its
-      // `availableX * k * rotatedY` term is positive there, which is exactly the perspective
-      // magnification that applies behind the pivot.
-    }
-
-    if (rotatedX !== 0) {
-      // Horizontal: |rotatedX| * scale * perspective <= availableX. The perspective
-      // factor depends on the point's own depth, which is itself proportional to scale,
-      // so the two cancel into a single linear solve. A non-positive denominator means
-      // the point's projected x converges inside the edge however far the scale goes
-      // (only possible ahead of the pivot, where perspective shrinks faster than the
-      // offset grows) -- no constraint, rather than a spurious negative one.
-      const availableX = rotatedX > 0 ? right - focus.x : focus.x - left;
-      const xDenom = Math.abs(rotatedX) + availableX * k * rotatedY;
-      if (xDenom > 0) maxScale = Math.min(maxScale, availableX / xDenom);
-    }
-    if (rotatedY < 0) {
-      const aheadDenom = -rotatedY * (tiltCos - maxAheadPx * k);
-      // tiltCos - maxAheadPx * k is tiltCos * TILT_FIT_MIN_PERSPECTIVE_SCALE whenever the
-      // horizon cap binds, so it is strictly positive there; it only reaches zero or
-      // below when maxAheadPx itself is degenerate (focus above the top margin), which
-      // the old arithmetic reported the same way -- as a non-positive maxScale, i.e. null.
-      if (aheadDenom > 0) maxScale = Math.min(maxScale, maxAheadPx / aheadDenom);
-      else maxScale = Math.min(maxScale, maxAheadPx);
-    }
+    maxScale = Math.min(maxScale, headingUpOffsetMaxScale(frame, dx * frame.cos - dy * frame.sin, dx * frame.sin + dy * frame.cos));
   }
-
   if (!Number.isFinite(maxScale) || maxScale <= 0) return null;
   return maxScale;
 }
@@ -9324,6 +9351,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // snapped the map out to the ring. A deliberate refit still happens: the radius slider, a filter
   // change and Filters opening (an animated survey fit) all pass `force` or `animate`.
   if (secondaryScreenActive() && !options.force && !options.animate) return false;
+  syncAheadView();
   clearHeadingUpCanvasTransform();
   const previousScale = state.viewport.scale;
   const previousTx = state.viewport.tx;
@@ -9353,7 +9381,10 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // ring is a circle around the user, so this is the same framing at every compass heading.
   // A town frame (the town sheet, a town category) is framed by the town's bounds, never by the walking ring pinned to the
   // bottom edge, so it falls through to the points fit (nearbyCameraFitPoints) like any other fit of points.
-  const plainNearby = !selectedNavigationHeadingUpActive()
+  // The ahead view (js/nearby-ahead.js) frames its chosen finds with the dot low instead, at a scale held between choices.
+  const ahead = !selectedNavigationHeadingUpActive() && state.aheadView ? aheadChoice(focusRect) : null;
+  const plainNearby = !ahead
+    && !selectedNavigationHeadingUpActive()
     && !state.clusterExpanded
     && !secondaryScreenActive()
     && !townFrameScope();
@@ -9363,7 +9394,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   const bottomFrame = flatFrameWeight > 0 ? bottomEdgeRadiusFrame(focusRect) : null;
   const blendedWithTilt = bottomFrame != null && flatFrameWeight < 1;
   const tiltFocus = !bottomFrame || blendedWithTilt ? nearbyNavigationFocusPoint(focusRect, useFinalBrowseState) : null;
-  const focus = bottomFrame
+  const focus = ahead ? aheadFocusPoint(focusRect) : bottomFrame
     ? (blendedWithTilt
       ? {
         x: tiltFocus.x + (bottomFrame.centreX - tiltFocus.x) * flatFrameWeight,
@@ -9374,7 +9405,9 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
       ? navigationFocusPoint(focusRect)
       : tiltFocus;
   let maxScale;
-  if (blendedWithTilt) {
+  if (ahead) {
+    maxScale = ahead.scale;
+  } else if (blendedWithTilt) {
     const tiltScale = maxNearbyHeadingUpScale(tiltFocus, focusRect, useFinalBrowseState);
     maxScale = tiltScale > 0 ? tiltScale + (bottomFrame.scale - tiltScale) * flatFrameWeight : bottomFrame.scale;
   } else {
@@ -9393,7 +9426,13 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // Use maxScale directly: heading-up mode always fits all targets in the
   // rotated focus rect. Math.min would leave scale too low when the map
   // was previously at a wider zoom (e.g. walking-radius level on first load).
-  let targetScale = resolveHeadingUpTargetScale(maxScale, options.landSlide && maxScale > 0 ? 0 : previousScale, Boolean(options.force));
+  // While the ahead view is entered or left the framing it is heading for is solved outright and eased to below.
+  const aheadChange = !options.animate && !selectedNavigationHeadingUpActive() && state.aheadTransition && !state.aheadTransition.anchorOnly
+    ? state.aheadTransition : null;
+  const outright = Boolean(options.force) || Boolean(aheadChange);
+  let targetScale = ahead
+    ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
+    : resolveHeadingUpTargetScale(maxScale, options.landSlide && maxScale > 0 ? 0 : previousScale, outright);
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
@@ -9406,6 +9445,9 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // destination on screen; the camera's own vertical placement is damped separately (see
   // dampedHeadingUpFocusY) so simply rotating on the spot does not bob the user's own marker.
   const focusY = dampedHeadingUpFocusY(focus, focusRect, Boolean(options.force));
+  if (options.animate) handAheadTransitionToTween(options.durationMs || HEADING_UP_NAV_ANIMATION_MS);
+  state.aheadRefitDue = false;
+  state.aheadAlignedId = ahead ? ahead.id : null;
   const targetViewport = {
     scale: targetScale,
     tx: focus.x - userPoint.x * targetScale,
@@ -9470,10 +9512,11 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   if (wideFramingMove) {
     const fromPoint = cameraOriginPoint(false) || userPoint;
     const wideScale = Math.min(previousScale, targetScale);
+    const minRatio = state.aheadTransition ? STAGED_WIDE_FRAMING_FROM_AHEAD_MIN_SCALE_RATIO : STAGED_WIDE_FRAMING_MIN_SCALE_RATIO;
     const wide = wideFramingViewport(
       fromPoint, userPoint, focus, focusY, focusRect,
-      Math.max(wideScale, previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO),
-      previousScale * STAGED_WIDE_FRAMING_MIN_SCALE_RATIO,
+      Math.max(wideScale, previousScale * minRatio),
+      previousScale * minRatio,
     );
     const totalMs = options.durationMs || HEADING_UP_NAV_ANIMATION_MS;
     const outMs = Math.max(MIN_VIEWPORT_ANIMATION_MS, Math.round(totalMs * STAGED_WIDE_FRAMING_LEG_SHARE));
@@ -9519,7 +9562,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     // An un-animated refit writes the viewport itself, so a wheel glide still chasing its own
     // target would overwrite it on its next frame.
     cancelZoomChase();
-    state.viewport.scale = targetScale;
+    if (aheadChange) {
+      const eased = aheadTransitionProgress();
+      // On a browse slide's clock the zoom has already been eased with it (above).
+      if (!aheadChange.withSlide) targetViewport.scale = zoomAlongTween(aheadChange.fromScale, targetScale, eased);
+      targetViewport.tx = aheadChange.fromFocus.x + (focus.x - aheadChange.fromFocus.x) * eased - userPoint.x * targetViewport.scale;
+      targetViewport.ty = aheadChange.fromFocus.y + (focusY - aheadChange.fromFocus.y) * eased - userPoint.y * targetViewport.scale;
+    }
+    state.viewport.scale = targetViewport.scale;
     state.viewport.tx = targetViewport.tx;
     state.viewport.ty = targetViewport.ty;
   }
@@ -9729,6 +9779,13 @@ function headingUpRendered() {
   return headingUpActive() || headingUpEasingOut();
 }
 
+// Stops trusting the heading but leaves it on show: the ahead view keeps its finds, its framing and the way it faces while
+// new readings go through the calibration gate, rather than leaping out to the ring and back.
+function holdCompassHeading() {
+  state.compassRecalibrating = true;
+  state.compassHeadingTarget = state.compassHeading;
+}
+
 // Drops the trusted compass heading. When the map is on screen at a heading it eases back to north-up over the
 // same ease and duration rule as the entry (a snap with reduced motion, or while nobody can see it) instead of
 // turning in a single frame; prepareCanvasForDraw advances it. A heading that returns mid-ease takes it over.
@@ -9744,6 +9801,7 @@ function dropCompassHeading() {
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
   state.compassHeading = null;
   state.compassHeadingTarget = null;
+  state.compassRecalibrating = false;
   state.nearbyListHeading = null;
   state.headingUpEntryFitPending = false;
   const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
@@ -9830,6 +9888,7 @@ function prepareCanvasForDraw() {
   clearHeadingUpCanvasTransform();
   advanceSelectedBasis();
   reconcileFreePan();
+  syncAheadView();
   consumePendingHeadingUpEntryFit();
   // A browse-origin slide is driven from here rather than by moveCamera: the camera
   // is re-derived from the interpolated origin every frame (see nearbyRenderOriginPoint),
@@ -9854,6 +9913,7 @@ function prepareCanvasForDraw() {
       if (fading) requestDraw();
     }
   }
+  advanceAheadView();
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {

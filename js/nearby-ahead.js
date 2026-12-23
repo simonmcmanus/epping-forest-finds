@@ -1,0 +1,328 @@
+// Epping Forest Finds — The ahead view: which finds the Nearby map shows while the phone's compass is live, and the state of
+// that choice. The map sits as close as it can while showing up to five finds in front of the reader, with the blue dot
+// low on the visible map. js/app.js turns the choice into a camera (alignHeadingUpNavigationViewport) and js/renderer.js
+// draws its pins (buildNearbyIconLookup).
+//
+// chooseAheadFinds and what it calls are pure; the rest reads the app's state. A classic script loaded before js/app.js.
+
+const AHEAD_MAX_FINDS = 5;
+// The first few finds are always kept; one after them is left out when reaching it would need the map this many
+// times wider than the ones before it do (a straggler).
+const AHEAD_ALWAYS_KEPT = 3;
+const AHEAD_STRAGGLER_RATIO = 2.5;
+// Nothing ahead inside the walking radius: the nearest find beyond it, and any that need barely more room.
+const AHEAD_BEYOND_RATIO = 1.25;
+const AHEAD_SECTOR_DEG = 75; // either side of where the phone points
+// A find this close has no bearing worth trusting (GPS noise is as big as the distance), so it counts as ahead.
+const AHEAD_CLOSE_METRES = 12;
+const AHEAD_MIN_METRES = 40; // the least ground shown ahead of the dot
+// Hysteresis for a find already on the map: how much further round or away it may be before it goes, and how much
+// nearer a newcomer must be to take its place.
+const AHEAD_HELD_SECTOR_DEG = 8;
+const AHEAD_HELD_CLOSE_METRES = 4;
+const AHEAD_HELD_RATIO = 1.15;
+// When to choose again. Between two choices the finds and the scale are held.
+const AHEAD_TURN_DEG = 10;
+const AHEAD_MOVE_METRES = 4;
+const AHEAD_TILT_STEP_DEG = 4;
+const AHEAD_RECT_STEP_PX = 4;
+const AHEAD_TURN_MIN_MS = 300; // a phone still turning is answered at most this often
+
+// The finds to show, tightest first.
+//   points: [{ x, y, ... }] offsets from the reader in world units (x east, y south).
+//   view:   { rotationDeg: map rotation (minus the heading), metresPerUnit,
+//             fit(rx, ry): the largest map scale at which a rotated offset (ry negative is ahead) is still on screen,
+//             belowUnits: how far behind the reader the map still shows at its tightest,
+//             held: Set of points' `item`s on the map now, keep, straggler, minScale }
+// Returns { finds, scale, elsewhere }: scale is what the finds need (never tighter than AHEAD_MIN_METRES of ground
+// ahead), null with none; elsewhere is the nearest point that is not ahead, whatever was chosen.
+function chooseAheadFinds(points, view) {
+  const radians = view.rotationDeg * Math.PI / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const held = view.held || new Set();
+  const keep = view.keep || AHEAD_ALWAYS_KEPT;
+  const straggler = view.straggler || AHEAD_STRAGGLER_RATIO;
+  const tightest = view.fit(0, -AHEAD_MIN_METRES / view.metresPerUnit);
+  const best = []; // at most AHEAD_MAX_FINDS, best first
+  let elsewhere = null;
+  for (const point of points) {
+    const rx = point.x * cos - point.y * sin;
+    const ry = point.x * sin + point.y * cos;
+    const metres = Math.hypot(rx, ry) * view.metresPerUnit;
+    if (!Number.isFinite(metres)) continue;
+    const isHeld = held.has(point.item);
+    const offAxis = Math.abs(Math.atan2(rx, -ry)) * 180 / Math.PI;
+    const inSector = offAxis <= AHEAD_SECTOR_DEG + (isHeld ? AHEAD_HELD_SECTOR_DEG : 0);
+    // A close find behind the reader only counts while the map shows the ground it stands on.
+    const close = metres <= AHEAD_CLOSE_METRES + (isHeld ? AHEAD_HELD_CLOSE_METRES : 0) && ry <= view.belowUnits;
+    if (!inSector && !close) {
+      if (!elsewhere || metres < elsewhere.metres) elsewhere = { point, metres };
+      continue;
+    }
+    const scale = inSector ? view.fit(rx, ry) : view.fit(0, -metres / view.metresPerUnit);
+    if (!(scale > 0) || (view.minScale > 0 && scale < view.minScale)) continue;
+    const rank = scale * (isHeld ? AHEAD_HELD_RATIO : 1);
+    if (best.length === AHEAD_MAX_FINDS && rank <= best[best.length - 1].rank) continue;
+    const twin = best.findIndex((find) => find.point.item === point.item);
+    if (twin >= 0) {
+      if (best[twin].rank >= rank) continue;
+      best.splice(twin, 1);
+    }
+    let at = best.length;
+    while (at > 0 && best[at - 1].rank < rank) at -= 1;
+    best.splice(at, 0, { point, metres, rank, scale: Math.min(scale, tightest), isHeld });
+    if (best.length > AHEAD_MAX_FINDS) best.pop();
+  }
+  const finds = [];
+  let scale = null;
+  for (const find of best) {
+    const limit = straggler * (find.isHeld ? AHEAD_HELD_RATIO : 1);
+    if (finds.length >= keep && find.scale * limit < scale) break;
+    finds.push(find);
+    scale = scale == null ? find.scale : Math.min(scale, find.scale);
+  }
+  return { finds, scale, elsewhere };
+}
+
+// Whether a held choice no longer describes where the phone is. was/now: { source, heading, x, y, metresPerUnit, beta,
+// tilted, width, height, at }; turning is true while heading readings are still arriving.
+function aheadChoiceStale(was, now, turning) {
+  if (!was || was.source !== now.source || was.tilted !== now.tilted) return true;
+  if (Math.abs(was.width - now.width) > now.rectStep || Math.abs(was.height - now.height) > now.rectStep) return true;
+  if (Math.abs(was.beta - now.beta) > AHEAD_TILT_STEP_DEG) return true;
+  if (Math.hypot(was.x - now.x, was.y - now.y) * now.metresPerUnit > AHEAD_MOVE_METRES) return true;
+  const turned = Math.abs(((now.heading - was.heading) % 360 + 540) % 360 - 180);
+  return turned >= AHEAD_TURN_DEG && (!turning || now.at - was.at >= AHEAD_TURN_MIN_MS);
+}
+
+// --- The app's side ------------------------------------------------------------------------------------------------
+
+// The plain Nearby map of a reader in the forest with a live compass. A free pan suspends the view (aheadViewActive)
+// but does not end it: Recentre comes back here.
+function aheadViewWanted() {
+  return Boolean(
+    state.dataLoaded
+    && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
+    && nearbyHeadingUpActive()
+    && !state.selected && !state.nearbyAnchor && !state.clusterExpanded && !state.clusterZoomed
+    && !secondaryScreenActive() && !walkingRadiusOff()
+  );
+}
+
+// The ahead view is what the map is showing (state.aheadView is set by syncAheadView, js/app.js).
+function aheadViewActive() {
+  return Boolean(state.aheadView && !state.freePan && aheadViewWanted());
+}
+
+// The dot's place down the visible map: low, so nearly all of the map is what is ahead, with the dot's whole halo at
+// least AHEAD_DOT_CLEARANCE_PX clear of the sheet on the shortest map.
+const AHEAD_ANCHOR = 0.88;
+const AHEAD_DOT_CLEARANCE_PX = 12;
+const AHEAD_DOT_HALO_PX = 21; // the halo drawUser paints at close zoom (js/renderer.js)
+
+function aheadAnchorFraction(focusRect = bestVisibleCanvasRect()) {
+  if (!(focusRect.height > 0)) return AHEAD_ANCHOR;
+  return Math.max(0.5, Math.min(AHEAD_ANCHOR, 1 - (AHEAD_DOT_CLEARANCE_PX + AHEAD_DOT_HALO_PX) * pixelRatio() / focusRect.height));
+}
+
+function aheadFocusPoint(focusRect) {
+  return { x: focusRect.x + focusRect.width / 2, y: focusRect.y + focusRect.height * aheadAnchorFraction(focusRect) };
+}
+
+// Entering and leaving the view: the zoom, the dot's place and the 3D camera distance all ease from what is drawn to what
+// the new framing asks for, on one clock (aheadTransitionProgress). The clock waits for a camera move already in flight.
+const AHEAD_VIEW_EASE_MS = 1100; // as long as the longest turn of the map to a new heading (HEADING_UP_ENTRY_ANIMATION_MS)
+
+// Brings the view in line with the app's state; called before every draw and before every Nearby fit.
+function syncAheadView() {
+  if (state.freePan) return;
+  const wanted = aheadViewWanted();
+  if (wanted === Boolean(state.aheadView)) return;
+  const origin = cameraOriginPoint();
+  const at = origin ? rawWorldToScreen(origin) : null;
+  // Read before any slide away from the reader: the slide's own start point is the old pivot, not the low dot.
+  const anchor = state.aheadView && !state.aheadTransition ? aheadAnchorFraction() : tiltRampedAnchor(false);
+  state.aheadView = wanted;
+  dropAheadChoice();
+  state.headingUpScaleEasing = false;
+  state.aheadRefitDue = true;
+  _tiltProjectionCache = undefined;
+  // A map that was not showing the reader's part of the forest has nothing to ease from: the framing lands outright.
+  const { width, height } = visibleCanvasRect();
+  const shown = at && at.x > -width && at.x < 2 * width && at.y > -height && at.y < 2 * height;
+  state.aheadTransition = !shown || prefersReducedMotion() ? null : {
+    fromScale: state.viewport.scale, fromFocus: { x: at.x, y: at.y }, fromAnchor: anchor,
+    // A move to or from a browsed spot runs on that slide's clock, so the map makes one move.
+    withSlide: nearbyOriginTransitionActive(), startedAt: null, durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
+  };
+  // A selection fades its own outgoing pins (drawSelectionExitMarkers).
+  if (state.aheadTransition && !hasRealSelection()) beginAheadPinSwap();
+}
+
+// The zoom for the held choice: kept while the fit is within the usual hold band, then eased, never snapped.
+function resolveAheadTargetScale(maxScale, previousScale, { force = false, animate = false } = {}) {
+  if (!force && (animate || prefersReducedMotion()) && previousScale > 0) {
+    // One move (or, with reduced motion, one step) rather than a glide.
+    const next = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
+    return Math.abs(next / previousScale - 1) <= HEADING_UP_SCALE_HOLD_RATIO ? previousScale : next;
+  }
+  return resolveHeadingUpTargetScale(maxScale, previousScale, force, performance.now(), { glide: true });
+}
+
+// 0 to 1, eased; null when no change of view is running.
+function aheadTransitionProgress(now = performance.now()) {
+  const transition = state.aheadTransition;
+  if (!transition) return null;
+  if (transition.withSlide) {
+    const slide = nearbyOriginTransitionEasedProgress();
+    return slide == null ? 1 : slide;
+  }
+  if (transition.startedAt == null) return 0;
+  const progress = (now - transition.startedAt) / transition.durationMs;
+  return progress >= 1 ? 1 : headingUpEntryEase(Math.max(0, progress));
+}
+
+// A camera tween is taking the zoom and the dot the rest of the way: only the 3D camera distance still eases, inside it.
+function handAheadTransitionToTween(durationMs) {
+  if (!state.aheadTransition) return;
+  const fromAnchor = tiltRampedAnchor(false);
+  // A move to or from a browsed spot has its own clock, and the camera is solved for where that one lands.
+  state.aheadTransition = { fromAnchor, anchorOnly: true, withSlide: nearbyOriginTransitionActive(), startedAt: performance.now(), durationMs };
+}
+
+// Drives the camera from the draw loop while the view is changing or its zoom is still easing, so neither depends on
+// compass readings arriving. Called once per frame by prepareCanvasForDraw.
+function advanceAheadView() {
+  const transition = state.aheadTransition;
+  if (transition && transition.anchorOnly) {
+    if (aheadTransitionProgress() >= 1) state.aheadTransition = null;
+    requestDraw();
+  }
+  if (!(state.aheadView || state.aheadTransition || state.aheadRefitDue) || state.freePan || state.nearbyOriginTransition) return;
+  if (!nearbyNavigationAnchorActive() || secondaryScreenActive() || state.anchoredDragHold || selectionCameraTransitionActive()) return;
+  const moving = state.aheadTransition && !state.aheadTransition.anchorOnly;
+  if (moving) {
+    if (state.aheadTransition.startedAt == null) state.aheadTransition.startedAt = performance.now();
+    // The last frame lands exactly on the framing rather than within its hold band.
+    if (aheadTransitionProgress() >= 1) {
+      state.aheadTransition = null;
+      state.aheadRefitDue = true;
+    }
+  }
+  const choice = state.aheadView ? aheadChoice() : null;
+  if (!moving && !state.aheadRefitDue && !state.headingUpScaleEasing && (!choice || choice.id === state.aheadAlignedId)) return;
+  if (!moving && !state.aheadRefitDue && !state.aheadView) return;
+  alignHeadingUpNavigationViewport(state.aheadRefitDue ? { force: true, animate: false } : {});
+  if (state.aheadTransition || state.headingUpScaleEasing) requestDraw();
+}
+
+let _aheadChoice = null;
+let _aheadChoiceId = 0;
+
+function dropAheadChoice() {
+  _aheadChoice = null;
+}
+
+// What the view shows: { id, finds, scale, elsewhere, beyond, lookup, ... }. Held until aheadChoiceStale says otherwise, so
+// calling this on every frame costs a few comparisons.
+function aheadChoice(focusRect = bestVisibleCanvasRect()) {
+  const point = state.userLocation && state.userLocation.point;
+  // Where the phone points, not the eased heading the map is still turning to: a turn is answered by one choice.
+  const heading = Number.isFinite(state.compassHeadingTarget) ? state.compassHeadingTarget : state.compassHeading;
+  if (!point || !Number.isFinite(heading)) return _aheadChoice;
+  const now = {
+    source: overviewItemsForActiveFilter(), heading, x: point.x, y: point.y,
+    metresPerUnit: metresPerWorldUnit(state.userLocation.latitude),
+    beta: state.tiltBetaSmoothed, tilted: tiltActive(),
+    width: focusRect.width, height: focusRect.height, rectStep: AHEAD_RECT_STEP_PX * pixelRatio(),
+    at: performance.now(),
+  };
+  if (!aheadChoiceStale(_aheadChoice, now, headingUpCompassSensorActive(now.at))) return _aheadChoice;
+  _aheadChoice = makeAheadChoice(now, focusRect, _aheadChoice);
+  return _aheadChoice;
+}
+
+function makeAheadChoice(now, focusRect, previous) {
+  const focus = aheadFocusPoint(focusRect);
+  const frame = headingUpFitFrame(focus, focusRect, {
+    projectTilt: true, useFinalBrowseState: true, rotationDegrees: -normalizeDegrees(now.heading),
+    topRoomPx: Math.min(markerCollisionTop(pixelRatio(), 1), focusRect.height / 4),
+  });
+  const tightest = headingUpOffsetMaxScale(frame, 0, -AHEAD_MIN_METRES / now.metresPerUnit);
+  const belowPx = focusRect.y + focusRect.height - focus.y;
+  const view = {
+    rotationDeg: -normalizeDegrees(now.heading),
+    metresPerUnit: now.metresPerUnit,
+    fit: (rx, ry) => headingUpOffsetMaxScale(frame, rx, ry),
+    belowUnits: belowPx / (tightest * (frame.tiltCos + belowPx * frame.k)),
+    held: new Set(previous ? previous.finds.map((find) => find.point.item) : []),
+  };
+  let choice = chooseAheadFinds(aheadPoints(now.source.filter((entry) => !entry.outOfRadius), now), view);
+  let beyond = false;
+  if (!choice.finds.length) {
+    // The map never needs to be wider than the whole forest to reach something.
+    const reach = chooseAheadFinds(aheadPoints(aheadBeyondEntries(now.source), now), {
+      ...view, keep: 1, straggler: AHEAD_BEYOND_RATIO, minScale: state.baseFitScale > 0 ? state.baseFitScale : 0,
+    });
+    beyond = reach.finds.length > 0;
+    choice = { finds: reach.finds, scale: reach.scale, elsewhere: choice.elsewhere || reach.elsewhere };
+  }
+  let scale = choice.scale;
+  if (scale == null) {
+    // Nothing ahead anywhere: a close view, about as wide as the way to the nearest find behind.
+    const radius = walkingDistanceToMetres(state.walkingDistanceMinutes);
+    const metres = choice.elsewhere ? Math.max(AHEAD_MIN_METRES, Math.min(choice.elsewhere.metres, radius)) : AHEAD_MIN_METRES;
+    scale = headingUpOffsetMaxScale(frame, 0, -metres / now.metresPerUnit);
+  }
+  const same = previous && previous.finds.length === choice.finds.length
+    && choice.finds.every((find) => view.held.has(find.point.item));
+  const lookup = same ? previous.lookup : aheadLookup(choice.finds, beyond);
+  if (previous && !same && typeof beginAheadPinTransition === "function") beginAheadPinTransition(previous.lookup, lookup);
+  _aheadChoiceId += 1;
+  return { ...now, id: _aheadChoiceId, finds: choice.finds, scale, elsewhere: choice.elsewhere, beyond, lookup };
+}
+
+// Entries as offsets from where the reader is now (their `metres` are measured from the steadier list origin).
+function aheadPoints(entries, now) {
+  const origin = { x: now.x, y: now.y };
+  const points = [];
+  for (const entry of entries) {
+    const at = nearestFitPointForEntry(entry, origin);
+    if (at) points.push({ item: entry.item, entry, x: at.x - now.x, y: at.y - now.y });
+  }
+  return points;
+}
+
+// Every match of the filters at any distance. It does not depend on where the reader stands, so it is scanned once per
+// filter set and data (the in-radius scan is a new array whenever either changes, or the reader has moved on).
+let _aheadBeyondCache = null;
+function aheadBeyondEntries(source) {
+  const key = `${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}`;
+  const cache = _aheadBeyondCache;
+  if (cache && cache.key === key && (cache.source === source || overviewItemsDatasetsUnchanged(cache))) return cache.entries;
+  const { latitude, longitude } = state.userLocation;
+  const filters = getActivePointFilterKeys();
+  const entries = state.overviewFilters.length
+    ? filters.flatMap((filter) => nearestOverviewEntriesForFilter(filter, latitude, longitude, Infinity, { townTrees: false }))
+    : overviewItemsUnlimited(latitude, longitude, Infinity);
+  _aheadBeyondCache = {
+    key, source, entries, trees: state.trees, townTrees: state.townTrees, cows: state.cows, landmarks: state.landmarks,
+    paths: state.paths, waterFeatures: state.waterFeatures,
+  };
+  return entries;
+}
+
+// The chosen finds in the shape the marker pass draws from (buildFullNearbyIconLookup, js/renderer.js).
+function aheadLookup(finds, beyond) {
+  const lookup = { tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() };
+  for (const { point } of finds) {
+    const { entry, item } = point;
+    if (!lookup[entry.type] || !item.point) continue;
+    lookup[entry.type].add(item);
+    if (beyond) lookup.outOfRadius.add(item);
+  }
+  return lookup;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadChoiceStale };

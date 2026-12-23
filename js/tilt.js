@@ -283,8 +283,13 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
   // two browsed spots stays put: both ends are the centred pivot.
   // The anchor keeps its normal-pan value through a free pan (the cull below is what free pan turns off):
   // the camera distance is derived from it, and the horizon must not move when a drag begins.
-  const to = nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
+  // The ahead view holds the dot low at every tilt, and eases there and back on its own clock (js/nearby-ahead.js).
+  const to = state.aheadView ? aheadAnchorFraction() : nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
   if (useFinalBrowseState) return to;
+  if (state.aheadTransition) {
+    const from = state.aheadTransition.fromAnchor;
+    return from + (to - from) * aheadTransitionProgress();
+  }
   const progress = nearbyOriginTransitionEasedProgress();
   if (progress == null) return to;
   const slide = state.nearbyOriginTransition;

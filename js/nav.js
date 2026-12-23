@@ -2723,6 +2723,7 @@ function reconcileMarkerPausesNow() {
   if (_markerPauseSources.has("originSlide") && (!nearbyOriginSlideHoldsPause() || selectionOwns)) endMarkerPause("originSlide");
   // A pan pause whose drag and settle timer are both gone (or whose free pan has ended) would leave the pins hidden.
   if (_markerPauseSources.has("pan") && (!panPauseHeld() || selectionOwns)) endMarkerPause("pan");
+  if (_markerPauseSources.has("ahead") && (!aheadPinSwapHolds() || selectionOwns)) endMarkerPause("ahead");
 }
 
 function beginZoomGesture(source) {
@@ -3498,6 +3499,7 @@ function mapGesturePolicyNow() {
     walk: Boolean(walkScreen()) && !navigated,
     selected: Boolean(state.selected) && !secondaryScreenActive() && !state.searchScreenOpen,
     survey: radiusOffSurvey(),
+    ahead: Boolean(state.aheadView || aheadViewWanted()),
   });
 }
 

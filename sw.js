@@ -86,6 +86,7 @@ const APP_SHELL = [
   "./js/tilt.js",
   "./js/event-alert.js",
   "./js/heads-up.js",
+  "./js/nearby-ahead.js",
   "./js/settings.js",
   "./js/beta-notices.js",
   "./js/report.js",
