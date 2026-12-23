@@ -134,6 +134,7 @@ module.exports = defineConfig({
         "**/94-panel-body-spacing.spec.js",
         "**/08-onboarding.spec.js",
         "**/09-*.spec.js",
+        "**/119-walk-focus-late-rebuild.spec.js",
         "**/10-secondary-screen-camera.spec.js",
         "**/105-places-load-reveal.spec.js",
         "**/107-nearby-radius-gesture.spec.js",
