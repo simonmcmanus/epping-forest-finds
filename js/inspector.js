@@ -1181,10 +1181,11 @@ let _landingBlurbSnapshot = null;
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
 let _loadingStatusSaid = null;
-// Every line said since it was last cleared, so one that stays up can be said once however often its screen is redrawn.
+// Every line said since it was last cleared, so one that stays on screen is said once however often it is redrawn (a line
+// that left with its screen is said again when the reader comes back to it).
 const _loadingStatusSpoken = new Set();
 function announceLoadingStatusOnce(text, stillShown) {
-  if (!_loadingStatusSpoken.has(text)) announceLoadingStatus(text, stillShown);
+  if (!_loadingStatusSpoken.has(text) || !els.inspectorBody?.querySelector(stillShown)) announceLoadingStatus(text, stillShown);
 }
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");

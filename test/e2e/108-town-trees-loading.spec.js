@@ -179,6 +179,14 @@ test("Nearby with no filters says the town trees are loading, then that they fai
   gate.release();
   await expect(note(page)).toContainText("Some public and protected trees couldn't be loaded.");
   await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
+  // Coming back to the list says it again, and so does a Retry that fails at once.
+  await page.locator("#settingsToggle").click();
+  await expect(note(page)).toHaveCount(0);
+  await page.locator("#nearbyToggle").click();
+  await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
+  await page.evaluate(() => { document.getElementById("inspectorStatus").textContent = ""; });
+  await note(page).getByRole("button", { name: "Retry" }).click();
+  await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
   failing = false;
   await note(page).getByRole("button", { name: "Retry" }).focus();
   await page.keyboard.press("Enter");
@@ -199,7 +207,7 @@ test("with the Trees filter off, Nearby still says the tree from a link is loadi
       document.getElementById("inspectorStatus").textContent = "3 results";
       invalidateOverviewListKey();
       selectOverview();
-      await new Promise((resolve) => setTimeout(resolve, LOADING_STATUS_DELAY_MS * 2));
+      if (_loadingStatusTimers.size) throw new Error("the note is waiting to be said again");
     });
     await expect(note(page)).toHaveText("Loading the tree from your link…");
     expect(await status(page).textContent()).not.toContain("Loading the tree");

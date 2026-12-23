@@ -391,6 +391,8 @@ function townTreeIndexStatus() {
 }
 
 function retryTownTrees() {
+  // Asked again, so a second failure is news and is said, however quickly it comes.
+  for (const { error } of Object.values(TOWN_TREE_NOTES)) clearLoadingStatus(error);
   if (townTreeLoad.index) {
     for (const chunk of townTreeLoad.index.chunks) {
       if (townTreeLoad.chunks.get(chunk.key)?.state !== "error") continue;
