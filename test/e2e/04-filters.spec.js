@@ -306,6 +306,76 @@ test.describe("Map setup", () => {
     });
   }
 
+  const done = (page) => dialog(page).getByRole("button", { name: "Done" });
+  const savedState = (page) => page.evaluate(() => ({
+    stored: localStorage.getItem("forest-finds-filter-state-v1"),
+    saved: loadStoredOverviewFilters(),
+    shown: state.overviewFilters.slice(),
+  }));
+
+  async function switchEveryGroupOff(page) {
+    const on = dialog(page).locator(".category-list input:checked");
+    while (await on.count()) await on.first().click();
+  }
+
+  test("with everything switched off, Done is disabled and says Pick at least one until something is picked", async ({ page }) => {
+    await openFromSettings(page);
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+
+    await switchEveryGroupOff(page);
+    await expect(done(page)).toBeDisabled();
+    await expect(dialog(page).getByText("Pick at least one")).toBeVisible();
+    await expect(dialog(page).getByRole("status")).toHaveText("Pick at least one");
+    await expect(done(page)).toHaveAccessibleDescription("Pick at least one");
+
+    await expandCategoryGroup(page, "Food");
+    await chip(page, "cafes").click();
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+    await chip(page, "cafes").click();
+    await expect(done(page)).toBeDisabled();
+
+    await groupSwitch(page, "Events").click();
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+    await done(page).click();
+    await expect(dialog(page)).toBeHidden();
+    expect((await savedState(page)).saved).toEqual(["events"]);
+  });
+
+  test("a saved Walks choice does not count as picking something in Map setup", async ({ page }) => {
+    await page.evaluate(() => saveFilterSet(["trees", "walks"]));
+    await openMapSetup(page);
+    await groupSwitch(page, "Nature").click();
+    await expect(done(page)).toBeDisabled();
+    await expect(dialog(page).getByText("Pick at least one")).toBeVisible();
+  });
+
+  for (const [how, close] of [
+    ["the close button", (page) => page.getByRole("button", { name: "Close map setup" }).click()],
+    ["Escape", (page) => page.keyboard.press("Escape")],
+    ["the backdrop", (page) => page.locator("#onboardingOverlay").click({ position: { x: 4, y: 4 } })],
+    ["browser Back", (page) => page.goBack()],
+  ]) {
+    test(`leaving Map setup by ${how} with everything switched off keeps the choices saved before`, async ({ page }) => {
+      await page.evaluate(() => saveFilterSet(["trees", "pubs"]));
+      const before = await savedState(page);
+      await openFromSettings(page);
+      await switchEveryGroupOff(page);
+      await close(page);
+      await expect(dialog(page)).toBeHidden();
+      await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+      expect(await savedState(page)).toEqual(before);
+
+      await page.getByRole("button", { name: "Map setup" }).click();
+      await expect(groupSwitch(page, "Nature")).toBeChecked();
+      await expect(groupSwitch(page, "Food")).toBeChecked();
+      await expect(groupSwitch(page, "Events")).not.toBeChecked();
+      await expect(done(page)).toBeEnabled();
+    });
+  }
+
   test("the map stays visible behind the setup dialog", async ({ page }) => {
     await openMapSetup(page);
     await expect(page.locator("#mapCanvas")).toBeVisible();

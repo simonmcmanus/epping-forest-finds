@@ -206,6 +206,26 @@
   width: 100%;
 }
 
+.onboarding-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+/* Empty, it takes no room but stays a live region. */
+.onboarding-hint:empty {
+  position: absolute;
+}
+
+/* The shared disabled fade (css/base.css), without the gold button's lift or a busy cursor: nothing is loading. */
+.onboarding-actions > .button:disabled {
+  cursor: default;
+  filter: none;
+  transform: none;
+  box-shadow: none;
+}
+
 .onboarding-skip-btn {
   background: none;
   border: 0;

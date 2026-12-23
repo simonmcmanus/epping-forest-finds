@@ -7038,9 +7038,9 @@ function filterKeysEqual(first, second) {
 // Switching every chip off is not a set the reader can keep: an empty set saves every category, the same as
 // un-pressing the last rail pill.
 function applyStagedFilterSet(stagedFilters) {
-  const next = stagedFilters.length > 0 ? stagedFilters : everythingFilterKeys();
-  if (filterKeysEqual(next, loadStoredOverviewFilters())) return false;
-  saveFilterSet(next);
+  // An empty set is never saved: the saved one stays.
+  if (!stagedFilters.length || filterKeysEqual(stagedFilters, loadStoredOverviewFilters())) return false;
+  saveFilterSet(stagedFilters);
   return true;
 }
 

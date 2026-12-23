@@ -274,6 +274,18 @@ test("snapshot: map setup category list with a group switched off", async ({ pag
   await expect(page).toHaveScreenshot("map-setup-group-off.png", { fullPage: false });
 });
 
+test("snapshot: map setup category list with everything switched off", async ({ page }) => {
+  await setup(page);
+  await openMapSetup(page);
+  const on = page.locator("#onboardingOverlay .category-list input:checked");
+  while (await on.count()) await on.first().click();
+  await expect(page.getByRole("button", { name: "Done" })).toBeDisabled();
+  await expect(page.getByText("Pick at least one")).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => document.activeElement.blur());
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-all-off.png", { fullPage: false });
+});
+
 test("snapshot: map setup category list on a short screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 460 });
   await setup(page);

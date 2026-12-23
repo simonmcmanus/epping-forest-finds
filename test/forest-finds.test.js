@@ -6410,16 +6410,15 @@ test("a stored empty filter set loads as every category, so an empty saved set n
   assert.equal(storedApp.loadStoredOverviewFilters().length, storedApp.everythingFilterKeys().length);
 });
 
-test("an empty staged set, with every chip switched off in Map setup, saves every category rather than nothing", () => {
+test("an empty staged set, with every chip switched off in Map setup, leaves the saved set and the screen alone", () => {
   resetData(app);
   app.location.pathname = "/nearby";
   app.location.search = "";
   app.state.overviewFilters = ["trees"];
-  app.applyStagedFilterSet([]);
-  const everything = app.everythingFilterKeys().length;
-  assert.equal(app.state.overviewFilters.length, everything, "the set on screen is every category, not an empty one");
-  assert.equal(JSON.parse(app.localStorage.getItem("forest-finds-filter-state-v1")).filters.length, everything, "the stored set is every category");
-  assert.equal(app.loadStoredOverviewFilters().length, everything, "a reload shows the same set as the screen did");
+  app.localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["pubs"], version: 2 }));
+  assert.equal(app.applyStagedFilterSet([]), false);
+  assert.equal(Array.from(app.state.overviewFilters).join(","), "trees", "the set on screen is unchanged");
+  assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), "pubs", "the saved set is unchanged");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;

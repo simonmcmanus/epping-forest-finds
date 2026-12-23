@@ -794,12 +794,15 @@
   function onboarding() {
     const card = `<div class="onboarding-overlay filter-setup" role="presentation"><div class="onboarding-card"><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
       `<div class="onboarding-content"><div class="onboarding-step-heading"><h2 class="onboarding-step-title">What would you like to see?</h2></div><p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p></div>` +
-      `<div class="onboarding-actions"><button class="button" type="button">Done</button></div></div></div>`;
+      `<div class="onboarding-actions"><p class="onboarding-hint" role="status"></p><button class="button" type="button">Done</button></div></div></div>`;
+    const nothingPicked = card
+      .replace('role="status"></p>', 'role="status">Pick at least one</p>')
+      .replace('type="button">Done', 'type="button" disabled>Done');
     demo("onboarding", {
-      html: `<div class="ds-modal">${card}</div>`,
-      classes: [".onboarding-card", ".onboarding-close", ".onboarding-content", ".onboarding-step-heading", ".onboarding-step-title", ".onboarding-step-subtitle", ".onboarding-actions"],
+      html: `<div class="ds-modal">${card}</div><div class="ds-modal">${nothingPicked}</div>`,
+      classes: [".onboarding-card", ".onboarding-close", ".onboarding-content", ".onboarding-step-heading", ".onboarding-step-title", ".onboarding-step-subtitle", ".onboarding-actions", ".onboarding-hint"],
       source: "js/onboarding.js, css/onboarding.css",
-      note: "The Map setup shell. Its content is the category list under Filter chips.",
+      note: "The Map setup shell. Its content is the category list under Filter chips. With nothing picked (second card) Done is disabled and .onboarding-hint, a polite live region that takes no room while empty, says why.",
       bare: true,
     });
   }

@@ -57,7 +57,7 @@ function mapSetupGroupCount(group, selected) {
 
 // Wires the rows onto the dialog's staged set. A group's switch is on while any of its types is chosen; turning it on
 // again brings back its last choice from this opening, else its default types, else (no defaults) all of them.
-function bindMapSetupCategoryList(root, selected) {
+function bindMapSetupCategoryList(root, selected, onChange) {
   const lastChoice = new Map();
   root.querySelectorAll(".category-list-group").forEach((groupEl) => {
     const group = ONBOARDING_FILTER_GROUPS.find((g) => g.key === groupEl.dataset.group);
@@ -88,6 +88,7 @@ function bindMapSetupCategoryList(root, selected) {
         keys.forEach((key) => selected.delete(key));
       }
       sync();
+      onChange();
     });
     chips.forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -95,6 +96,7 @@ function bindMapSetupCategoryList(root, selected) {
         if (selected.has(key)) selected.delete(key);
         else selected.add(key);
         sync();
+        onChange();
       });
     });
     toggle?.addEventListener("click", () => {
@@ -113,9 +115,15 @@ function onboardingReducedMotion() {
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Only the types the list offers count: a saved Walks choice has no row here, so it is not a pick.
+function mapSetupHasChoice(selected) {
+  return ONBOARDING_FILTER_GROUPS.some((group) => group.subfilters.some((sf) => selected.has(sf.key)));
+}
+
 // Returns a Promise resolving to { filters: string[] }. Every exit path resolves with the current
 // staged selection, including Done, the close button, Escape and backdrop dismissal; the caller decides
-// whether that selection changed anything worth saving.
+// whether that selection changed anything worth saving. With nothing picked, Done is disabled and the other
+// exits resolve with no filters, so the saved set stays as it was.
 function showOnboarding() {
   return new Promise((resolve) => {
     const overlay = document.getElementById("onboardingOverlay");
@@ -174,10 +182,17 @@ function showOnboarding() {
       `;
       // .onboarding-content outlives each opening and scrolls on a short screen: start it at the heading.
       contentEl.scrollTop = 0;
-      actionsEl.innerHTML = `<button class="button ob-primary" type="button">Done</button>`;
+      // The hint is a live region that stays in the dialog, empty, so screen readers hear it being filled.
+      actionsEl.innerHTML = `<p class="onboarding-hint" id="onboardingHint" role="status"></p><button class="button ob-primary" type="button" aria-describedby="onboardingHint">Done</button>`;
+      const done = actionsEl.querySelector(".ob-primary");
+      const hint = actionsEl.querySelector(".onboarding-hint");
 
-      bindMapSetupCategoryList(contentEl, selected);
-      actionsEl.querySelector(".ob-primary")?.addEventListener("click", () => finish());
+      bindMapSetupCategoryList(contentEl, selected, () => {
+        const empty = !mapSetupHasChoice(selected);
+        done.disabled = empty;
+        hint.textContent = empty ? "Pick at least one" : "";
+      });
+      done?.addEventListener("click", () => finish());
       // Open on the heading, so screen readers announce the question and Tab moves on into the list.
       const heading = contentEl.querySelector("h2");
       if (heading) {
@@ -251,7 +266,7 @@ function showOnboarding() {
         hideTimer = setTimeout(hide, 620);
         overlay._onboardingHideTimer = hideTimer;
       }
-      resolve({ filters: Array.from(selected) });
+      resolve({ filters: mapSetupHasChoice(selected) ? Array.from(selected) : [] });
     }
 
     overlay._onboardingCancel = () => finish();
