@@ -878,11 +878,12 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
   // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
   // The entry blend is one step per frame, so after the gesture the camera is at rest only once the scale has held
   // still for several frames (a loaded runner may take many frames to finish it).
-  const waitForScaleAtRest = (page) => page.waitForFunction(async () => {
+  // Polled with expect.poll: waitForFunction takes the promise an async predicate returns as already truthy.
+  const waitForScaleAtRest = (page) => expect.poll(() => page.evaluate(async () => {
     const before = state.viewport.scale;
     for (let i = 0; i < 4; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-    return Math.abs(state.viewport.scale / before - 1) < 1e-6;
-  }, null, { timeout: 30000, polling: 100 });
+    return Math.abs(state.viewport.scale / before - 1);
+  }), { timeout: 30000 }).toBeLessThan(1e-6);
 
   function expectOneDirection(scales, tolerance = 1e-6) {
     let peak = scales[0];
@@ -958,6 +959,24 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await expectCameraAimedOnTheRing(page);
     expectOneDirection(scales, 0.002);
     await waitForScaleAtRest(page);
+    const settled = await readZoom(page);
+    expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("a single wheel notch carries on to the ring's fit after the wheel goes quiet", { tag: "@desktop" }, async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+      }));
+    });
+    await expect.poll(async () => (await readZoom(page)).minutes).toBeLessThan(8);
+    await waitForScaleAtRest(page);
+    expectOneDirection(await stopSampling(page));
     const settled = await readZoom(page);
     expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);

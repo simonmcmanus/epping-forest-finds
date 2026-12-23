@@ -3230,6 +3230,12 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     return;
   }
   const fit = { ...state.viewport };
+  // The fit holds a scale already close to its own (resolveHeadingUpTargetScale): the blend has arrived. Easing
+  // towards that held scale as if it were the target would step the map back out.
+  if (entry.blend && fit.scale === entry.blendedScale) {
+    entry.blend = false;
+    return;
+  }
   if (entry.blend == null) {
     entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
     if (!entry.blend) return;
@@ -3263,6 +3269,7 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     state.viewport.ty = from.ty + (fit.ty - from.ty) * weight;
   }
   state.viewport.scale = scale;
+  entry.blendedScale = scale;
   keepRadiusEntryBlending();
 }
 
@@ -3273,7 +3280,8 @@ function keepRadiusEntryBlending() {
   _radiusEntryFrame = requestAnimationFrame(() => {
     _radiusEntryFrame = null;
     const entry = _radiusEntry;
-    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected || state.viewportAnimationTo != null) return;
+    // Settings and Feedback are pseudo-selections that frame the ring, so the blend carries on there too.
+    if (!entry || !entry.blend || state.freePan || state.dragging || (state.selected && !ringAloneScreenOpen()) || state.viewportAnimationTo != null) return;
     if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
     ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
     blendRadiusEntryView(entry);
