@@ -5088,7 +5088,8 @@ function watchWalkEntrances() {
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
 function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  // Off a town page the key is the walk alone, so a list regrouping under town headings (towns.json landing late) replays nothing.
+  // Off a town page the key is the walk alone, so a list regrouping under town headings (a retried towns.json landing after a
+  // failed first read) replays nothing, and a walk listed under several towns draws once.
   const listKey = state.townSlug || "walks";
   const enter = townEntranceAttrs("walks", listKey);
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
@@ -5120,8 +5121,11 @@ function walksSectionHtml() {
   const heading = state.walksPage ? "Walks in Epping Forest" : sheet ? `Walks in ${sheet.town.name}` : "Walks";
   // The heading is for screen readers on both walks pages: a town's Walks tab and /walks show the walks themselves, with no title or total.
   const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${inner}</section>`;
-  if (!walks) {
-    const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
+  // /walks is grouped by town, so it also waits for the towns read to settle (read, or failed): drawing a flat list first
+  // would move the first map up, then down again under its town heading.
+  const awaitingTowns = state.walksPage && !loadedTowns() && !townsRegistry.failed;
+  if (!walks || awaitingTowns) {
+    const status = !walks && walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);

@@ -148,7 +148,14 @@ test.describe("with motion", () => {
     await mockCowApi(page);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
+    // The first read fails, so the plain list shows; the retry is the one that brings the towns, later.
+    let reads = 0;
+    await page.route("**/data/towns.json", async (route) => {
+      reads += 1;
+      if (reads === 1) return route.abort();
+      await gate;
+      return route.continue();
+    });
     await page.goto("/walks");
     await expect(page.locator(cards).first()).toBeVisible();
     // The first few cards of the plain list are scrolled to and seen.
@@ -221,6 +228,40 @@ test.describe("with motion", () => {
     await waitForUiToSettle(page);
     const after = await page.locator(`${cards} .walk-card-map`).first().boundingBox();
     for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+  });
+
+  test("on /walks the loading cards stay until the towns land, so the first map does not move", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The loader gives up on towns.json after 4s, which a slow machine can spend settling: stretch that bound while it is held here.
+    await page.addInitScript(() => {
+      const real = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 4000 ? 60000 : ms, ...rest);
+    });
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
+    await page.goto("/walks");
+    await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks() && state.dataLoaded);
+    await waitForUiToSettle(page);
+    const map = page.locator(".walks-skeleton .walk-skel-map").first();
+    await expect(map).toBeVisible();
+    await expect(page.locator(cards)).toHaveCount(0);
+    const before = await map.boundingBox();
+    release();
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const after = await page.locator(`${cards} .walk-card-map`).first().boundingBox();
+    for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+  });
+
+  test("on /walks the walks still appear when towns.json cannot be read", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/data/towns.json", (route) => route.abort());
+    await page.goto("/walks");
+    await expect(page.locator(cards).first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .walks-skeleton, #inspectorBody .walks-town-group")).toHaveCount(0);
   });
 
   test.describe("on a short landscape screen", () => {
