@@ -488,6 +488,7 @@ food/shop totals, local finds, closure updates, access changes, events and grazi
 status when available; it wraps to two columns on phones. The location map follows, then
 the individual business, access, event and grazing details; the detailed food breakdown and full app
 inventory are omitted so the newsletter stays focused on forest news.
+The panel's `<h1>` reads “Epping Forest Ledger, <date>”: the publication name is the small line above the date (the comma is for screen readers and search only). The email edition takes the date alone, since it prints the name itself. A shared edition previews the 1200x630 longhorn card (`spec-marketing.md` section 10).
 
 Nothing about how the report is produced goes on the page: not which sources
 the tooling reached, not what it checked or what failed, not how the page is
