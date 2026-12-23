@@ -173,16 +173,16 @@
 .nearby-skel-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--list-gap); }
 .nearby-skel-row {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: flex-start;
+  gap: var(--panel-row-gap);
   box-sizing: border-box;
-  padding: var(--tile-padding);
+  padding: var(--panel-row-padding);
   min-height: 80px;
   border: 1px solid var(--tile-border);
   border-radius: var(--tile-radius);
   background: var(--surface);
 }
-.nearby-skel-icon { flex: none; width: 36px; height: 36px; border-radius: 10px; }
+.nearby-skel-icon { flex: none; width: var(--row-icon); height: var(--row-icon); border-radius: 10px; }
 .nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
@@ -2740,7 +2740,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    (the shared --tile-* tokens, css/base.css), and the same hover, pressed and focus states below. */
 .community-log { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: var(--list-gap); }
 .community-log-item {
-  position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
+  position: relative; display: grid; grid-template-columns: var(--row-icon) minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; align-content: center;
   padding: var(--finds-tile-padding); border: 1px solid var(--tile-border); border-radius: var(--tile-radius);
   background: var(--surface); box-shadow: var(--tile-shadow); transition: var(--tile-transition); min-height: var(--finds-tile-height);
 }
@@ -2749,10 +2749,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
    every tile has the same shape whichever outcome it shows. */
 .community-log-item .community-log-icon { grid-row: 1 / span 2; }
 .community-log-item .community-log-main, .community-log-item .community-pill { grid-column: 2; }
-.community-log-icon { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
+.community-log-icon { width: var(--row-icon); height: var(--row-icon); flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--tree); background: rgba(var(--forest-rgb), 0.1); }
 .community-log-icon:has(.community-log-cat) { position: relative; background: transparent; }
-.community-log-icon .community-log-cat { width: 44px; height: 44px; display: grid; place-items: center; font-size: 2.2rem; line-height: 1; }
-.community-log-icon .community-log-cat-icon { width: 40px; height: 40px; object-fit: contain; }
+.community-log-icon .community-log-cat { width: var(--row-icon); height: var(--row-icon); display: grid; place-items: center; font-size: var(--row-icon); line-height: 1; }
+.community-log-icon .community-log-cat-icon { width: var(--row-icon); height: var(--row-icon); object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
 .community-filter-btn { flex: none; min-height: 36px; padding: 0 14px; border-radius: 999px; border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
@@ -3361,7 +3361,7 @@ dd {
 .community-outcome-far { background: var(--gold-tint, #fbf6e3); color: var(--warn-ink); }
 
 /* A report the server refused: say why, and offer to send it again. */
-.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 12px; color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
+.community-log-error { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: var(--space-4); color: #8a2c0d; font-size: .8rem; line-height: 1.35; }
 .community-outcome-failed { background: #fbe9e4; color: #8a2c0d; }
 
 /* Optional sign-in card on the Community screen: the text and the button sit together in one card. */
@@ -3430,17 +3430,21 @@ dd {
   .community-log-name a:focus-visible { outline: none; }
 }
 .community-issue-link, .community-log-item .community-link { position: relative; z-index: 1; }
-/* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching down into the
-   tile's padding so the tile keeps its height, opening a plain explanation under the text column. */
-.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: center; margin: -4px 0 -16px -6px; }
+/* Points on a find: a 44px-tall disclosure (chip and chevron) at the right of the pill row, its target reaching up no further
+   than the row gap (so it never covers the status line) and down into the tile's padding so the tile keeps its height; the chip
+   sits at the top of the button, level with the pill. It opens a plain explanation under the text column. */
+.community-log-item .community-find-toggle { grid-column: 3; grid-row: 2; align-self: start; align-items: flex-start; padding-top: var(--space-1); margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-5)) -6px; }
+.community-log-item .community-find-toggle > .community-icon { height: 20px; }
 .community-log-item .community-log-main { grid-column: 2 / -1; }
 .community-log-item .community-find-points { grid-column: 2 / -1; min-width: 0; }
-.community-issue-link { grid-column: 2 / -1; margin-top: 12px; }
+.community-issue-link { grid-column: 2 / -1; margin-top: var(--space-4); }
 .community-find-toggle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
 .community-find-toggle > .community-icon { width: 16px; height: 16px; flex: none; transition: transform 160ms ease; }
 .community-find-toggle[aria-expanded="true"] > .community-icon { transform: rotate(90deg); }
-.community-find-toggle:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 8px; }
-.community-find-points { position: relative; z-index: 1; margin-top: 12px; font-size: 0.82rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+/* The 44px target reaches below the tile's edge, so the focus ring is drawn on a box that stops short of it. */
+.community-find-toggle:focus-visible { outline: none; }
+.community-find-toggle:focus-visible::after { content: ""; position: absolute; inset: 0 0 var(--space-3); outline: 2px solid var(--tree); border-radius: 8px; pointer-events: none; }
+.community-find-points { position: relative; z-index: 1; margin-top: var(--space-4); font-size: 0.82rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
 .community-find-total strong { font-size: 0.95rem; }
@@ -3726,12 +3730,13 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
 /* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
 .inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 80px; padding: 4px; margin: -4px; }
-/* One picture size, gap and padding for panel rows: the Nearby rows and the About tab's neighbouring-town rows share these. */
+/* One gap and padding for panel rows (the Nearby rows and the About tab's neighbouring-town rows share these), and the
+   height of a town row's crest well. */
 :root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 12px 10px; }
-/* Tighter Nearby rows: a 38px icon (was 44px), 12px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
+/* Tighter Nearby rows: 12px/10px padding and an 8px icon gap, so more rows fit and the pictures sit closer. */
 .inspector.nearby-overview .nearest-item { padding: var(--panel-row-padding); column-gap: var(--panel-row-gap); }
-.inspector.nearby-overview .nearest-item .nearest-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
-.inspector.nearby-overview .nearest-item .nearest-icon .app-icon { width: var(--panel-row-icon); height: var(--panel-row-icon); }
+.inspector.nearby-overview .nearest-item .nearest-icon { width: var(--row-icon); height: var(--row-icon); }
+.inspector.nearby-overview .nearest-item .nearest-icon .app-icon { width: var(--row-icon); height: var(--row-icon); }
 
 .inspector-title-section {
   background: var(--surface-soft);
@@ -5579,11 +5584,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-fact-text { flex: 1; min-width: 0; }
 .walk-fact-icon { flex: none; width: 40px; height: 40px; color: #806100; }
 :root[data-theme="dark"] .walk-fact-icon { color: #f0c85a; }
-/* The lightbulb glows on a slow loop, so it shows whenever the fact is on screen, not only on a fresh page load. Off under reduced motion. */
-.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 16) var(--ease-in-out) infinite; }
+/* The lightbulb flashes once, half a second after the stop has loaded, then once a minute (the period is 214.3 x --motion-slow, ~60 s;
+   the flash is the first 2.4% of it). Off under reduced motion. */
+.walk-fact-icon { animation: walk-fact-bulb-glow calc(var(--motion-slow) * 214.3) var(--ease-in-out) calc(var(--motion-slow) * 2) infinite; }
 @keyframes walk-fact-bulb-glow {
-  0%, 30%, 100% { filter: drop-shadow(0 0 0 currentColor); }
-  12% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
+  0%, 2.4%, 100% { filter: drop-shadow(0 0 0 currentColor); }
+  1.2% { filter: drop-shadow(0 0 var(--space-2) currentColor); }
 }
 @media (prefers-reduced-motion: reduce) { .walk-fact-icon { animation: none; } }
 .walk-fact-label { display: block; color: #806100; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -5938,7 +5944,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-content { grid-template-columns: minmax(0, 1fr); }
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
-.nearest-item.town-row { cursor: pointer; text-align: left; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
+.nearest-item.town-row { cursor: pointer; text-align: left; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
 .inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
    edges. The art is shifted up and left so it bleeds about 12-15px above the tile's top and 4-6px below its bottom, and off its left edge,

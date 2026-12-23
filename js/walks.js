@@ -652,8 +652,20 @@ function walkCoinIconMarkup(coinIconHtml) {
   return coinIconHtml ? `<span class="walk-coin-icon" aria-hidden="true">${coinIconHtml}</span>` : `<span class="walk-coin-icon walk-coin-dot" aria-hidden="true"></span>`;
 }
 
+// The waymark picture, held decoded in memory once a stop badge has been drawn: a screen that draws its badges again (Back from a stop)
+// then finds it ready the moment its <img> is inserted, instead of re-fetching or re-decoding it on a slow device.
+const WALK_STOP_BADGE_SRC = "data/icons/walk-stops/round-waymark.png";
+let walkStopBadgeKeep = null;
+function keepWalkStopBadgeLoaded() {
+  if (walkStopBadgeKeep || typeof Image !== "function") return;
+  walkStopBadgeKeep = new Image();
+  walkStopBadgeKeep.decoding = "sync";
+  walkStopBadgeKeep.src = WALK_STOP_BADGE_SRC;
+}
+
 /** A compact weathered round waymark. The plaque is image-led; the number stays live text so every stop can be generated. */
 function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "lazy", justReached = false) {
+  keepWalkStopBadgeLoaded();
   const number = String(stopNumber);
   const stopIndex = Math.max(1, Number.parseInt(number, 10) || 1) - 1;
   const tilt = (stopIndex % 7) + 1;
@@ -676,7 +688,7 @@ function walkStopBadgeMarkup(stopNumber, reached, escape, className, loading = "
     ? '<span class="walk-stop-reward-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>'
     : "";
   return `<span class="${classes}" style="${ground}" role="img" aria-label="${escape(label)}">` +
-    `<img src="data/icons/walk-stops/round-waymark.png" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
+    `<img src="${WALK_STOP_BADGE_SRC}" alt="" width="256" height="256" loading="${loading}" decoding="sync">` +
     `<span class="walk-stop-number" aria-hidden="true">${escape(number)}</span>` +
     `<span class="walk-stop-ground" aria-hidden="true"></span>` +
     (reached ? '<span class="walk-stop-check" aria-hidden="true">✓</span>' : "") + rewardBurst + "</span>";
@@ -763,7 +775,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     const reached = progress.reached.includes(index);
     const justReached = justReachedStopIndex === index;
     return `<li class="walk-stop-item" style="--walk-index:${position}"><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-stop="${index}">` +
-      `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "lazy", justReached)}` +
+      `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "eager", justReached)}` +
       `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(stop.name)}</span>` +
       `${stop.fact ? `<span class="walk-stop-fact nearest-meta">${escape(stop.fact)}</span>` : stop.address ? `<span class="walk-stop-fact nearest-meta">${escape(stop.address)}</span>` : ""}` +
       `${walkLabelMarkup(stop, escape)}${reached ? `<span class="walk-stop-done">Reached</span>` : ""}</span></button></li>`;
@@ -937,7 +949,7 @@ function walkCheckpointRowMarkup(walk, cp, number, reachedIds, escape, coinIconH
   const justReached = justReachedIds.includes(`${walk.id}#${cp.order}`);
   const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
   return `<li class="walk-stop-item"${position === null ? "" : ` style="--walk-index:${position}"`}><button class="nearest-item walk-stop-row${reached ? " is-reached" : ""}${justReached ? " is-just-reached" : ""}" type="button" data-walk-checkpoint="${cp.order}">` +
-    `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "lazy", justReached)}` +
+    `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "eager", justReached)}` +
     `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(checkpointTitleText(cp))}</span>` +
     `${checkpointSublineText(cp) ? `<span class="walk-stop-fact nearest-meta">${escape(checkpointSublineText(cp))}</span>` : ""}` +
     `${coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward walk-coin-chip--bare" }) : walkCoinStateMarkup(coinState, coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
