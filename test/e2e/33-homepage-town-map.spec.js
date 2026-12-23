@@ -246,7 +246,11 @@ test("the lit button stays solid green with light text while it is pointed at", 
   await lit.hover();
   await page.waitForTimeout(300); // longer than the button's own transition
   expect(await look()).toEqual(before);
-  expect(before).toEqual(["rgb(29, 74, 47)", "rgb(255, 255, 255)"]);
+  // The same green as the map it lights, and not an unlit button's colours.
+  expect(before[0]).toBe(await host(page).evaluate((el) => getComputedStyle(el).backgroundColor));
+  const unlit = await cat(page, "food").evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+  expect(before[0]).not.toBe(unlit[0]);
+  expect(before[1]).not.toBe(unlit[1]);
 });
 
 test("a sub-category row narrows the figure, words, dots and link to it, and clicking it again widens back", async ({ page }) => {
