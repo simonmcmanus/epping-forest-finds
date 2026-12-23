@@ -570,7 +570,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and typed text,
   the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
   close. Its header shows the short title **Report missing** (the dialog's accessible name) and an icon-only
-  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the footer control; focus starts on
+  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the footer control, where it stays however
+  long after the close the list is rebuilt, unless the reader has moved it; focus starts on
   the first field and Tab stays inside while it is open, wrapping between the first and last control
   that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
   history entry, so browser Back does not close it. It is styled like the other secondary screens: a soft page
