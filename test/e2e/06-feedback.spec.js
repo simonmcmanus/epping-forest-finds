@@ -624,6 +624,26 @@ test.describe("Photos on the missing tree and missing place forms", () => {
     expect(posted.photo.dataUrl).toMatch(/^data:image\/png;base64,/);
   });
 
+  test("tapping Submit tree twice files one tree", async ({ page }) => {
+    const posted = [];
+    await page.route("**/api/community/report", async (route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+
+    await page.selectOption("#reportType", "tree");
+    await page.fill("#communityTagInput", "99902");
+    await expect(page.locator("#communityAddTreeSubmit")).toBeEnabled();
+    // Both taps land before the first submission has had a chance to finish.
+    await page.locator("#communityAddTreeSubmit").evaluate((button) => { button.click(); button.click(); });
+
+    await expect(page.locator("#communityAddBody")).toContainText("Tree 99902 saved");
+    await expect.poll(() => posted.length).toBeGreaterThan(0);
+    // A second report would be queued right behind the first: let the outbox empty before counting.
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(0);
+    expect(posted).toHaveLength(1);
+  });
+
   test("a missing place report can carry a photo of the entrance or sign", async ({ page }) => {
     let posted;
     await page.route("**/.netlify/functions/report-missing-data", async (route) => {

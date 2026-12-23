@@ -2948,7 +2948,7 @@ test("restoring a recovery code on this tab redraws the Community marks for the 
     const inputValue = input.value;
     input.value = code;
     const drawnAtAdopt = [];
-    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 1; });
     const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
     try {
       assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
@@ -30053,6 +30053,58 @@ test("town trees from cells still arriving join the list in batches, without hol
     assert.equal(app.state.townTrees.length, 4);
     assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
+
+// Restoring a recovery code must only change who this device is once the code has been seen to hold something.
+async function restoreAgainst(reply) {
+  const code = "abcdefghij0123456789wxyz";
+  const seen = {};
+  await withLiveCommunityScreen({
+    "ff-community-device-v1": "deviceone",
+    "ff-community-score-v1": { points: 40, verified: 40, confirmed: 0, generatedAt: 1 },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const fetchStub = app.swapGlobalFunction("fetch", reply);
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      await communityGlobal("communityRestore")();
+      seen.device = app.localStorage.getItem("ff-community-device-v1");
+      seen.score = app.localStorage.getItem("ff-community-score-v1");
+      seen.message = app.documentStub.getElementById("communityRecoveryStatus").textContent;
+    } finally {
+      app.swapGlobalFunction("fetch", fetchStub);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+  return { ...seen, code };
+}
+
+test("a mistyped recovery code leaves this device and its coins as they were, and says so", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [] }) }));
+  assert.equal(seen.device, "deviceone");
+  assert.match(seen.score, /"points":40/);
+  assert.equal(seen.message, "No reports found for that code. Check it and try again. Nothing on this device has changed.");
+});
+
+test("a restore the server cannot answer changes nothing and asks to try again", async () => {
+  for (const reply of [async () => ({ ok: false, status: 500, json: async () => ({}) }), async () => ({ ok: true, json: async () => ({ error: "?" }) })]) {
+    const seen = await restoreAgainst(reply);
+    assert.equal(seen.device, "deviceone");
+    assert.match(seen.score, /"points":40/);
+    assert.equal(seen.message, "Couldn't restore right now. Please try again.");
+  }
+});
+
+test("a recovery code that holds reports restores it", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [{ id: "r1", target: "tree:5", status: "VERIFIED", ts: 1 }] }) }));
+  assert.equal(seen.device, seen.code);
+  assert.equal(seen.score, null, "the old identity's score is not carried over");
+  assert.equal(seen.message, "Restored. 1 report found.");
 });
 
 runRegisteredTests().catch((error) => {
