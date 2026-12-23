@@ -208,7 +208,7 @@ test.describe("a phone lying still", () => {
   });
 });
 
-test.describe("pinch and keys", () => {
+test.describe("pinch and keys @desktop", () => {
   test.use({ hasTouch: true });
 
   // Whether the app cancels the browser's own page zoom for this gesture on this element.
@@ -259,4 +259,22 @@ test.describe("pinch and keys", () => {
     await page.keyboard.press("+");
     await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(scale);
   });
+});
+
+test("a departure's line name is shown in full @desktop", async ({ page }) => {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+  // Any open panel will do as the host of the departures block; the answer is a stubbed station board.
+  await page.evaluate(() => {
+    window.fetchTransportDeparturesData = async () => ({ departures: [
+      { line: "Central", direction: "Ealing Broadway via Newbury Park", minutesAway: 4 },
+      { line: "397", direction: "Debden Broadway", due: true },
+    ] });
+    return loadTransportDepartures(state.selected.item);
+  });
+  const lines = page.locator(".departure-line");
+  await expect(lines).toHaveText(["Central", "397"]);
+  expect(await lines.evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent))).toEqual([]);
 });

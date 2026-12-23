@@ -1270,6 +1270,7 @@ The public-realm and protected trees of the four beta towns (data and loading: s
 - Inspector title icon matches the map pin: a place resolves through `placeIconSlug` (via `landmarkEmoji`), other types through `filterKindEmoji`, with a glyph only where no artwork exists
 - OSM attribution (only for OSM-sourced places)
 - Live distance + walking time
+- On a departures board the line column widens to the longest line name, so names such as "Central" are never cut off.
 - Bus stop selections append live departures when online; the departures block also shows a bus-stop direction summary (`Buses towards …`) using TfL stop metadata when available, otherwise a deduplicated summary of upcoming destination names for that stop only.
 - The direction is only ever a place a bus is heading for, or wording such as `northbound`/`via …` from the stop's own flag. A compass bearing is never used: TfL's `bearing`, `CompassPoint` and similar metadata (`225`, `NE`, `north-east`) are discarded rather than shown, because a bearing tells a rider nothing they can act on. A stop with no usable direction shows no direction line, and its Nearby entry keeps its plain name.
 - A place's detail header shows only the working Open in Maps and Share actions. Crawlable
