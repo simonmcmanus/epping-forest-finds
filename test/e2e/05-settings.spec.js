@@ -32,11 +32,9 @@ test.describe("Settings screen", () => {
     expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
   });
 
-  test("the Your access section comes before Reminders", async ({ page }) => {
-    const titles = await page.locator(".settings-section-title").allTextContents();
-    expect(titles).not.toContain("Account");
-    expect(titles.indexOf("Your access")).toBeGreaterThan(-1);
-    expect(titles.indexOf("Your access")).toBeLessThan(titles.indexOf("Reminders"));
+  test("the sections read Walking radius, Map setup, Your access, Appearance, Reminders, Privacy, About", async ({ page }) => {
+    await expect(page.locator("h3.settings-section-title")).toHaveText(
+      ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
   });
 
   test("a beta member who is not signed in is offered Sign in and no sign-up link", async ({ page }) => {

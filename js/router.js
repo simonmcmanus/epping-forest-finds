@@ -186,13 +186,14 @@ function currentScreenRoute() {
   if (selection.type === "report") return ROUTE_REPORT;
   if (selection.type === "community") return ROUTE_COMMUNITY;
   // A walk is a screen with no map item of its own: its address is /walks/<id>, whichever view of it is open.
-  // A stop or the finish card adds to that value (stop=<n>, 1-based, or complete=1), which the address writes as #stop-<n> / #complete.
+  // A stop, a tree checkpoint or the finish card adds to that value (stop=<n>, 1-based, checkpoint=<order>, or complete=1), which the address writes as #stop-<n> / #checkpoint-<order> / #complete.
   if (selection.type === "walk") {
     if (!selection.walkId) return "";
     const params = new URLSearchParams();
     params.set("walk", selection.walkId);
     if (selection.complete) params.set("complete", "1");
     else if (Number.isInteger(selection.stopIndex)) params.set("stop", String(selection.stopIndex + 1));
+    else if (Number.isInteger(selection.checkpoint)) params.set("checkpoint", String(selection.checkpoint));
     return params.toString();
   }
   if (!selection.item) return "";
@@ -241,7 +242,8 @@ function urlPartsForRouteValue(value) {
     if (walkId) {
       const params = new URLSearchParams(value);
       const stop = Number.parseInt(params.get("stop"), 10);
-      const hash = params.get("complete") ? "#complete" : Number.isInteger(stop) && stop > 0 ? `#stop-${stop}` : "";
+      const checkpoint = Number.parseInt(params.get("checkpoint"), 10);
+      const hash = params.get("complete") ? "#complete" : Number.isInteger(stop) && stop > 0 ? `#stop-${stop}` : Number.isInteger(checkpoint) && checkpoint > 0 ? `#checkpoint-${checkpoint}` : "";
       return { pathname: walkPagePathFor(walkId), hash };
     }
   }
@@ -398,6 +400,10 @@ function routeValueFromLocation() {
     const stop = /^stop-(\d+)$/.exec(hash);
     if (stop && Number(stop[1]) > 0) params.set("stop", stop[1]);
     else if (hash === "complete") params.set("complete", "1");
+    else {
+      const checkpoint = /^checkpoint-(\d+)$/.exec(hash);
+      if (checkpoint && Number(checkpoint[1]) > 0) params.set("checkpoint", checkpoint[1]);
+    }
     return params.toString();
   }
   return window.location.hash.replace(/^#/, "").trim();
@@ -760,7 +766,8 @@ function applyRouteToScreen(raw, announceMissing) {
   if (params.has("walk")) {
     if (loadedWalkById(params.get("walk"))) {
       const stop = Number.parseInt(params.get("stop"), 10) - 1;
-      const view = { stopIndex: Number.isInteger(stop) ? stop : null, complete: params.get("complete") === "1" };
+      const checkpoint = Number.parseInt(params.get("checkpoint"), 10);
+      const view = { stopIndex: Number.isInteger(stop) ? stop : null, complete: params.get("complete") === "1", checkpoint: Number.isInteger(checkpoint) ? checkpoint : null };
       const open = typeof walkScreen === "function" ? walkScreen() : null;
       // Back or Forward between the stops of the walk already open is a move inside it, not a fresh open.
       if (open && open.walkId === params.get("walk")) setWalkView(view);
@@ -1216,7 +1223,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // urlMatchesCurrentScreen() reads it as no change and applyRouteFromUrl() returns before
   // applyRoute()/goToInitialView() ever run.
   if (window.location.pathname === NEARBY_PATH && !window.location.hash && state.overviewFiltersEphemeral) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render, pinTransition: false });
+    setOverviewFilters(loadStoredOverviewFilters(), { persist: false, view: false, render, pinTransition: false });
   }
 }
 
