@@ -2058,7 +2058,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   transition: fill var(--motion-fast) ease-out, stroke var(--motion-fast) ease-out;
 }
 
-/* The tick is drawn (pathLength 1 in RAIL_CHIP_CHECK): hidden by a full dash offset off, drawn in over 150ms on. */
+/* The tick is drawn (pathLength 1 in RAIL_CHIP_CHECK): hidden by a full dash offset off, drawn in over --motion-fast (120ms) on. */
 .rail-chip-tick {
   /* Dash 1, gap 2 (not a lone 1): at offset 1 the dash sits wholly before the path, so even a round cap cannot leave a speck. */
   stroke-dasharray: 1 2;

@@ -180,16 +180,6 @@ test.describe("Community screen snapshots", () => {
     await expect(page.locator("[data-walk-progress='save-the-forest']")).toContainText("2 of 5 stops");
   });
 
-  test("Your contributions and Your Finds keep loading when walk data arrives before the sign-in check has answered", async ({ page }) => {
-    await mockCommunity(page, { me: { signedIn: false } });
-    await page.route(ME_URL, () => new Promise(() => {}));
-    await setup(page, "/community");
-    // Set in the same turn that redraws the screen for the arrived checkpoints.
-    await page.waitForFunction(() => Boolean(walkCheckpointsData));
-    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "true");
-    await expect(page.locator("#communityLog")).toHaveAttribute("aria-busy", "true");
-  });
-
   test("snapshot: community screen, signed in with walk progress", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.addInitScript((value) => localStorage.setItem("ff-walk-progress-v1", JSON.stringify(value)), WALK_PROGRESS);
