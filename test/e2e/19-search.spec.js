@@ -10,7 +10,7 @@ const LEDGER_FEATURED_PLACE = "Fishfellas";
 const FIXTURE_ROAD = "Forest Road";
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
-// A walk tile's only pictures are its chips' icons (difficulty, coin): a town shield would be any other one.
+// A walk tile's foot holds only its chips' icons (difficulty, coin): a town shield would be any other picture there.
 async function expectCoinChipAndNoPlaceShields(card) {
   const coins = card.locator(".walk-card-chips .walk-card-coin-total");
   await expect(coins, "the tile says what the walk can earn").toHaveText(/^\+\d+$/);
