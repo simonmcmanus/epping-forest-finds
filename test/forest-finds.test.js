@@ -447,6 +447,8 @@ globalThis.__forestFindsTest = {
   forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
   setLoadedWalkCheckpointsForTests(data) { walkCheckpointsData = data; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
+  summaryWhat,
+  summarySentence,
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
   setCommunityIdentityForTests({ settled = false, failed = false, confirmed = false } = {}) {
@@ -30053,6 +30055,17 @@ test("town trees from cells still arriving join the list in batches, without hol
     assert.equal(app.state.townTrees.length, 4);
     assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
+test("prototype Nearby summary wording names one or two picks and counts places", () => {
+  assert.equal(app.summaryWhat(["trees", "cows", "ponds_streams"]), "nature");
+  assert.equal(app.summaryWhat(["trees", "pubs"]), "trees and pubs");
+  assert.equal(app.summaryWhat(["trees", "pubs", "cafes"]), "these");
+  assert.equal(app.summaryWhat([]), "everything");
+  assert.equal(app.summarySentence({ variant: "a", what: "nature", minutes: 5 }), "Showing nature within a 5 min walk");
+  assert.equal(app.summarySentence({ variant: "b", what: "these", minutes: 8, place: "High Beach" }), "Within an 8 min walk of High Beach");
+  assert.equal(app.summarySentence({ variant: "c", count: 1, minutes: 5 }), "1 place within a 5 min walk");
+  assert.equal(app.summarySentence({ variant: "c", count: 24, radiusOff: true }), "24 places, nearest first");
 });
 
 runRegisteredTests().catch((error) => {

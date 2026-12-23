@@ -1605,7 +1605,8 @@ function selectOverview(animate = false) {
   // The town sheet's header is the sign, the name and the town's one-line tagline; the reader's distance from the town is not shown.
   if (townSheet && !categoryScope) els.inspectorType.innerHTML = townSheetLineHtml(townSheet);
   else if (forestView || forestWideTopLevel) els.inspectorType.innerHTML = forestSheetLineMarkup(escapeHtml);
-  else els.inspectorType.textContent = overviewHeadingText();
+  // A summary prototype says it under the filters instead (summaryVariantActive, js/app.js).
+  else els.inspectorType.textContent = summaryVariantActive() ? "" : overviewHeadingText();
   // The town entrance class dropping once it has played is not content: the About pictures keep their nodes.
   const listKey = overviewListKeyOf((locatingHtml + listHtml + sunsetHtml).replace(/ town-enter| data-enter="[^"]*"/g, ""));
 

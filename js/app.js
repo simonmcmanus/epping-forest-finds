@@ -5833,9 +5833,92 @@ function railSummaryDescription(chosen) {
 
 const RAIL_CHEVRON = `<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 
+// --- PROTOTYPE (throwaway): three Nearby summary treatments behind ?summary=a|b|c, kept for the tab; ?summary=off clears it. ---
+const SUMMARY_VARIANT_KEY = "ff-proto-summary";
+// Read once at load: the router rewrites the query string on the first render.
+const summaryVariant = (() => {
+  let asked = null;
+  try {
+    asked = new URLSearchParams(window.location.search).get("summary");
+    if (asked === "off") window.sessionStorage.removeItem(SUMMARY_VARIANT_KEY);
+    else if (/^[abc]$/.test(asked)) window.sessionStorage.setItem(SUMMARY_VARIANT_KEY, asked);
+    asked = window.sessionStorage.getItem(SUMMARY_VARIANT_KEY);
+  } catch {}
+  return /^[abc]$/.test(asked) ? asked : null;
+})();
+
+// The forest's own Nearby list (plain or a category landing): never a town, a walks page, a walk or the places chooser.
+function summaryVariantActive() {
+  if (!summaryVariant || !state.userLocation || state.selected || state.walksPage || state.townChoosing) return false;
+  if (townCategoryContext() || townCategoryScope() || townCategoryPending()) return false;
+  if (typeof townSheetContext === "function" && townSheetContext()) return false;
+  return getActivePointFilterKeys().length > 0 || !walksListActive();
+}
+
+// What the filters pick, in words. A whole group is one item; "everything" and "these" (3+) name nothing.
+function summaryWhat(keys) {
+  const chosen = new Set(keys.filter((key) => FILTER_SUBFILTERS_BY_KEY.has(key) && !WALK_FILTER_KEYS.has(key)));
+  if (!chosen.size) return "everything";
+  const midSentence = (label) => label === "Pubs & bars" ? "pubs" : label === "National Rail" ? label
+    : label.split(" ").map((word) => /^[A-Z]{2,}$/.test(word) ? word : word.toLowerCase()).join(" ");
+  const names = FILTER_GROUPS.flatMap((group) => {
+    const picked = group.subfilters.filter((subfilter) => chosen.has(subfilter.key));
+    if (picked.length && picked.length === group.subfilters.length) return [midSentence(group.label)];
+    return picked.map((subfilter) => midSentence(subfilter.label));
+  });
+  return names.length > 2 ? "these" : names.join(" and ");
+}
+
+// place: "" (the reader's own spot), "High Beach" or "this spot". minutes is ignored with the radius off.
+function summarySentence({ variant, what, count = 0, minutes, radiusOff = false, place = "" }) {
+  const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+  const radius = radiusOff ? "" : formatWalkingRadius(minutes);
+  const article = /^(8|11|18)\b/.test(radius) ? "an" : "a";
+  const reach = radiusOff
+    ? `nearest first${place ? ` to ${place}` : ""}`
+    : `within ${article} ${radius} walk${place ? ` of ${place}` : ""}`;
+  const then = radiusOff ? `, ${reach}` : ` ${reach}`;
+  if (variant === "c") {
+    if (!count) return radiusOff ? `Nothing found${place ? ` near ${place}` : ""}` : `Nothing ${reach}`;
+    return `${formatCount(count)} ${count === 1 ? "place" : "places"}${then}`;
+  }
+  if (variant === "b") return what === "these" ? capital(reach) : `${capital(what)}${then}`;
+  return `Showing ${what}${then}`;
+}
+
+function currentSummarySentence(variant, what = summaryWhat(railSelection())) {
+  const origin = nearbyOrigin();
+  const radiusOff = walkingRadiusOff();
+  return summarySentence({
+    variant,
+    what,
+    count: variant === "c" ? overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length : 0,
+    minutes: state.walkingDistanceMinutes,
+    radiusOff,
+    place: origin.isDefault ? "High Beach" : state.nearbyAnchor ? "this spot" : "",
+  });
+}
+
+// Variant B's one-row bar, sized for a 360px phone (about 286px of 14px semibold, ~7px a character): names that would wrap give
+// way to the bare distance, whose group icons are capped to what fits. Named picks keep all their icons or none.
+const SUMMARY_BAR_CHARS = 40;
+const SUMMARY_BAR_PX = 280;
+function barSummary(chosen) {
+  const summary = railSummary(chosen);
+  if (summaryVariant !== "b" || !summaryVariantActive()) return summary;
+  let named = !["everything", "these"].includes(summaryWhat(railSelection()));
+  let text = currentSummarySentence("b");
+  if (text.length > SUMMARY_BAR_CHARS) {
+    named = false;
+    text = currentSummarySentence("b", "these");
+  }
+  const fit = Math.max(0, Math.floor((SUMMARY_BAR_PX - text.length * 7) / 24));
+  return { text, icons: named && summary.icons.length > fit ? [] : summary.icons.slice(0, fit) };
+}
+
 function railSummaryHtml(collapsed, chosen) {
   if (!collapsed) return "";
-  const { text, icons } = railSummary(chosen);
+  const { text, icons } = barSummary(chosen);
   const marks = icons.length ? `<span class="rail-summary-icons" aria-hidden="true">${icons.map((icon) => appIconHtml(icon)).join("")}</span>` : "";
   return `${marks}<span class="rail-summary-text">${escapeHtml(text)}</span>`;
 }
@@ -5878,7 +5961,7 @@ function filterRailHtml() {
   // text on open is announced (a live region inside a hidden subtree can miss that first change).
   const count = `<span class="rail-peek-count" aria-live="polite">${open ? railPeekCountText(open, shownInOpen, everything) : ""}</span>`;
   const collapsed = railIsCollapsed();
-  const summary = railSummary(chosen);
+  const summary = barSummary(chosen);
   // The fold button ends the strip row, in both states: a chevron, and, collapsed, the whole slim bar (summary
   // and chevron), so one node keeps focus across a fold and a tap anywhere on the bar unfolds. The name never
   // contradicts aria-expanded and always contains what is visible (WCAG 2.5.3): unfolded the button is a chevron
@@ -6200,7 +6283,8 @@ function nearbyTreesLoadingHtml() {
   return `<p class="source-note nearby-loading-note">${TREES_LOADING_TEXT}</p>`;
 }
 function overviewSummaryHtml(withTreesLoading = true) {
-  if (!forestTopLevelHeader()) return "";
+  const variant = summaryVariantActive();
+  if (!variant && !forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
   if (!text) return "";
   if (withTreesLoading && nearbyTreesStillLoading()) {
@@ -6209,7 +6293,10 @@ function overviewSummaryHtml(withTreesLoading = true) {
     return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
-  return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
+  if (!variant) return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
+  // B says it in the collapsed bar itself, so its line shows only while the rail is open (css/inspector.css).
+  const only = summaryVariant === "b" ? " nearby-summary-unfolded" : "";
+  return `<p class="source-note nearby-summary${only}">${escapeHtml(currentSummarySentence(summaryVariant === "c" ? "c" : "a"))}</p>`;
 }
 // How many places of a town the category filters leave out of its list: everything the Everything set lists in that town
 // (the same town scan, so Show everything reveals exactly this many) minus the places the active filters list. `shown` counts

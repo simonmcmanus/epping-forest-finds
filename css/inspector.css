@@ -2196,6 +2196,11 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   min-width: 0;
 }
 
+/* Prototype ?summary=b: the collapsed bar already says the sentence. */
+.filter-rail.is-collapsed + .nearby-summary-unfolded {
+  display: none;
+}
+
 /* One icon per chosen group, before the names; decorative. */
 .rail-summary-icons {
   display: inline-flex;
