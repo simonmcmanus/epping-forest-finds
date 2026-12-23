@@ -10796,8 +10796,9 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
-    // No ease will drive the list arrows, so turn them to north-up now.
-    updateOverviewDirectionArrows();
+    // No ease will drive the direction arrows, so put them on north-up now, without the tilt's smoothing.
+    updateOverviewDirectionArrows({ snap: true });
+    updateCompassOverlay({ snap: true });
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);
@@ -11726,7 +11727,8 @@ function paintArrivalLine() {
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
-function updateCompassOverlay() {
+// `snap` writes the final angle, skipping the tilted arrow's smoothing.
+function updateCompassOverlay({ snap = false } = {}) {
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -11754,7 +11756,7 @@ function updateCompassOverlay() {
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
-  state.compassArrowAngle = tilted
+  state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
@@ -11791,7 +11793,7 @@ function updateCompassOverlay() {
   }
 }
 
-function updateOverviewDirectionArrows() {
+function updateOverviewDirectionArrows({ snap = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11813,7 +11815,7 @@ function updateOverviewDirectionArrows() {
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted
+    const nextAngle = tilted && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);

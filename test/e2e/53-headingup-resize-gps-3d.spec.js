@@ -1151,6 +1151,43 @@ test("with reduced motion the Nearby list arrows point north-up the moment the h
   expect(Math.max(...offBy), "degrees away from north-up").toBeLessThan(0.5);
 });
 
+for (const selected of [false, true]) {
+  const which = selected ? "the selected place's compass arrow points" : "the Nearby list arrows point";
+  test(`with reduced motion in 3D ${which} north-up the moment the heading is lost`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await setup(page, "/nearby");
+    await enter3d(page, { heading: 130 });
+    if (selected) await selectPlace(page);
+    await waitForUiToSettle(page);
+    // Read in the same task as the loss, so no later redraw can finish turning the arrows for it.
+    const offBy = await page.evaluate((isSelected) => {
+      clearInterval(window.__keepCompassFresh);
+      const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
+      state.compassLastEventAt = staleAt;
+      state.orientationLastEventAt = staleAt;
+      state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+      recoverStalledCompass();
+      const spin = (transform) => Number(/rotate\((-?[\d.]+)deg\)/.exec(transform)[1]);
+      const { latitude, longitude } = state.userLocation;
+      const target = isSelected ? selectedCompassTarget() : null;
+      const arrows = isSelected
+        ? [{ el: document.querySelector(".title-compass-arrow"), lat: target.latitude, lon: target.longitude, point: target.point }]
+        : [...document.querySelectorAll("#inspectorBody .nearest-arrow[data-item-lat]")].map((el) => {
+          const lat = Number(el.dataset.itemLat);
+          const lon = Number(el.dataset.itemLon);
+          return { el, lat, lon, point: projectLonLat(lon, lat) };
+        });
+      return arrows.map(({ el, lat, lon, point }) => {
+        const northUp = directionArrowAngleForWorldPoint(point, bearingDegrees(latitude, longitude, lat, lon));
+        return Math.abs(shortestCompassDelta(spin(el.style.transform), spin(directionArrowTransform(northUp))));
+      });
+    }, selected);
+    expect(await page.evaluate(() => tiltActive()), "still tilted").toBe(true);
+    expect(offBy.length).toBeGreaterThan(0);
+    expect(Math.max(...offBy), "degrees away from north-up").toBeLessThan(0.5);
+  });
+}
+
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
   await startChromeTrace(page);
