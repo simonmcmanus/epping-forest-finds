@@ -295,7 +295,7 @@ test.describe("Design system page", () => {
     const navigated = page.waitForRequest((request) => request.isNavigationRequest(), { timeout: 2000 }).then((request) => request.url(), () => null);
     const nav = stage.locator(".ds-stage-nav");
     await nav.getByText("Settings", { exact: true }).click();
-    await nav.getByText("Nearby", { exact: true }).click();
+    await nav.getByText("Explore", { exact: true }).click();
     // The other ways app code could leave: script navigation, a new window and a form. (Skipped quietly if a tap already left.)
     await frame.evaluate(() => {
       window.open("/community");
