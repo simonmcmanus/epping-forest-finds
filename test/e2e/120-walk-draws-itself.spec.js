@@ -102,6 +102,93 @@ test.describe("with motion", () => {
     await expect(first).toBeVisible();
     expect(await look(first)).toEqual(COMPLETE);
   });
+
+  test("a tab switch part-way through the entrance leaves the card complete, sliding out and on return", async ({ page }) => {
+    await openWalks(page, "/places/loughton/walks/");
+    await expect.poll(() => look(page.locator(cards).first())).toEqual(COMPLETE);
+    // A fresh, slowed entrance, so the tab is certainly pressed while it is still playing.
+    await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
+    await page.evaluate(() => { walkEntrances.clear(); document.querySelector("#inspectorBody").replaceChildren(); selectOverview(); });
+    await expect.poll(() => look(page.locator(cards).first()).then((l) => l.animations.length)).toBeGreaterThan(0);
+    const tabs = page.locator("#inspectorBody .town-tabs");
+    await tabs.getByRole("link", { name: "Nearby" }).click();
+    // The old list, as it slides away.
+    const outgoing = page.locator("#inspectorBody [data-tab-slide-layer] .walk-list > li").first();
+    expect(await look(outgoing)).toEqual(COMPLETE);
+    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
+    await tabs.getByRole("link", { name: "Walks" }).click();
+    expect(await look(page.locator(`#inspectorBody > .nearby-walks ${".walk-list > li"}`).first())).toEqual(COMPLETE);
+  });
+
+  test("minimising the panel part-way through the entrance does not play it again", async ({ page }) => {
+    await openWalks(page, "/places/loughton/walks/");
+    await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
+    await page.evaluate(() => { walkEntrances.clear(); document.querySelector("#inspectorBody").replaceChildren(); selectOverview(); });
+    const first = page.locator(cards).first();
+    await expect.poll(() => look(first).then((l) => l.animations.length)).toBeGreaterThan(0);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await page.evaluate(() => setInspectorMinimized(false));
+    expect(await look(first)).toEqual(COMPLETE);
+  });
+
+  test("on /walks a card already seen does not play again when the town headings arrive late", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
+    await page.goto("/walks");
+    await expect(page.locator(cards).first()).toBeVisible();
+    // The first few cards of the plain list are scrolled to and seen.
+    const seen = [];
+    for (let i = 0; i < 5; i += 1) {
+      const card = page.locator(cards).nth(i);
+      // Retried: the list is redrawn as boot data lands.
+      await expect(async () => {
+        await card.scrollIntoViewIfNeeded({ timeout: 1000 });
+        expect(await look(card)).toEqual(COMPLETE);
+      }).toPass({ timeout: 8000 });
+      seen.push(await card.locator("[data-walk-id]").first().getAttribute("data-walk-id"));
+    }
+    release();
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    // No listing of a walk already seen, under any town, is held back or playing again.
+    expect(await page.locator(cards).evaluateAll((all, ids) => all
+      .filter((li) => ids.includes(li.querySelector("[data-walk-id]").dataset.walkId))
+      .filter((li) => li.querySelector(".walk-map-route[mask]") || getComputedStyle(li.querySelector(".walk-card-foot")).opacity !== "1").length, seen)).toBe(0);
+  });
+
+  test("on /walks the first map does not move when the cards land", async ({ page }) => {
+    const release = await holdWalks(page);
+    await page.goto("/walks");
+    await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+    const map = page.locator(".walks-skeleton .walk-skel-map").first();
+    await expect(map).toBeVisible();
+    await waitForUiToSettle(page);
+    const before = await map.boundingBox();
+    release();
+    await expect(page.locator(cards).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    const after = await page.locator(`${cards} .walk-card-map`).first().boundingBox();
+    for (const side of ["x", "y", "width", "height"]) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(2);
+  });
+
+  test.describe("on a short landscape screen", () => {
+    test.use({ viewport: { width: 740, height: 340 } });
+
+    test("the first walk card in view is shown, not left blank", async ({ page }) => {
+      await openWalks(page, "/places/loughton/walks/");
+      const first = page.locator(cards).first();
+      // As much of the first map as a quarter of the short panel, and less than a quarter of the map where the panel is shorter still.
+      await first.locator(".walk-card-map").evaluate((map) => {
+        const scroller = map.closest(".inspector-scroll");
+        const shown = scroller.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
+        scroller.scrollTop += 0.25 * Math.min(scroller.clientHeight, map.getBoundingClientRect().height) + 2 - shown;
+      });
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+    });
+  });
 });
 
 test("under reduced motion the loading trail is still and every card is complete at once", async ({ page }) => {

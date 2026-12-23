@@ -2825,6 +2825,7 @@ function materializeScreenSnapshot(newHtml) {
   if (sameTabbedPlace) return;
   // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
   if (typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  if (typeof settleWalkEntrances === "function") settleWalkEntrances(screen);
   _transitionSnapshot = screen.cloneNode(true);
   // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
   // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids

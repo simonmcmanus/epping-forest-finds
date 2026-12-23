@@ -5886,6 +5886,8 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .walk-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; }
 .walk-skel-lines { flex: 1; display: grid; gap: 8px; }
 .walks-skeleton .walk-list > li { animation: none; }
+/* The /walks town heading's place: one line of the heading's own height. */
+.walk-skel-heading { width: 30%; height: 1.2em; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: var(--space-2) var(--space-3); }
 /* Start-point-only walks as compact rows. */

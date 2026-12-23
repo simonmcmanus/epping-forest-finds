@@ -1227,11 +1227,11 @@ function walksUnavailableHtml() {
 }
 
 // Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map
-// block. The one status line is for assistive technology.
-function walksSkeletonHtml() {
+// block. `heading` holds the place of the /walks page's first town heading. The one status line is for assistive technology.
+function walksSkeletonHtml({ heading = false } = {}) {
   const trail = `<svg class="walk-skel-trail" viewBox="0 0 ${WALK_PREVIEW_W} ${WALK_PREVIEW_H}" aria-hidden="true" focusable="false"><path d="M36 112C78 118 92 62 134 66S178 118 218 96S244 34 284 40" pathLength="1" fill="none"/></svg>`;
   const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line skel">${trail}</span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line skel"></span><span class="walk-skel-lines"><span class="nearby-skel-line skel" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></span></div></li>`;
-  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
+  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span>${heading ? '<h3 class="detail-section-heading" aria-hidden="true"><span class="walk-skel-heading nearby-skel-line skel"></span></h3>' : ""}<ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
 }
 
 if (typeof module !== "undefined" && module.exports) {

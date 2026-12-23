@@ -5002,11 +5002,21 @@ function maskWalkRoute(card) {
   for (const line of lines) line.setAttribute("mask", `url(#${id})`);
 }
 
-function settleWalkCard(card) {
-  walkEntrances.set(card.dataset.walkEnter, "done");
+function unholdWalkCard(card) {
   card.classList.remove("is-waiting", "is-entering");
   card.querySelector(".walk-map-svg mask")?.remove();
   card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
+}
+
+function settleWalkCard(card) {
+  walkEntrances.set(card.dataset.walkEnter, "done");
+  unholdWalkCard(card);
+}
+
+// Completes every card that has started. Called before the panel's content is moved (tab slide), cloned (screen slide) or hidden
+// (minimise): each of those restarts CSS animations, which would blank the card and play it again. Waiting cards keep waiting.
+function settleWalkEntrances(root = els.inspectorBody) {
+  root?.querySelectorAll("li.is-entering").forEach(settleWalkCard);
 }
 
 function playWalkCard(card, order, elapsed) {
@@ -5033,16 +5043,21 @@ function armWalkEntrances() {
   }
   const waiting = body.querySelectorAll("li.is-waiting");
   if (!waiting.length) return;
+  // A quarter of the map in view, or of the panel where that is less (a short or narrow panel), so a card is never left blank in view.
+  const panel = body.closest(".inspector-scroll") || body;
   walkEntranceObserver = new IntersectionObserver((entries) => {
     let order = 0;
     for (const entry of entries) {
       const card = entry.target.closest("li");
-      if (!entry.isIntersecting || entry.intersectionRatio < 0.25 || !card.classList.contains("is-waiting")) continue;
+      const enough = 0.25 * Math.min(entry.boundingClientRect.height, panel.clientHeight);
+      if (!entry.isIntersecting || entry.intersectionRect.height < enough || !card.classList.contains("is-waiting")) continue;
       walkEntranceObserver.unobserve(entry.target);
       walkEntrances.set(card.dataset.walkEnter, performance.now());
       playWalkCard(card, order++, 0);
+      // /walks lists a walk under each town it passes through: it draws itself once, and its other listings are simply complete.
+      body.querySelectorAll(`li.is-waiting[data-walk-enter="${CSS.escape(card.dataset.walkEnter)}"]`).forEach(unholdWalkCard);
     }
-  }, { threshold: 0.25 });
+  }, { threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25] });
   waiting.forEach((card) => walkEntranceObserver.observe(card.querySelector(".walk-card-map")));
 }
 
@@ -5051,6 +5066,8 @@ function watchWalkEntrances() {
   if (walkEntranceMutations || typeof IntersectionObserver !== "function" || typeof MutationObserver !== "function" || !els.inspectorBody) return;
   walkEntranceMutations = new MutationObserver(armWalkEntrances);
   walkEntranceMutations.observe(els.inspectorBody, { childList: true, subtree: true });
+  new MutationObserver(() => { if (els.inspector.classList.contains("minimized")) settleWalkEntrances(); })
+    .observe(els.inspector, { attributes: true, attributeFilter: ["class"] });
   els.inspectorBody.addEventListener("animationend", (event) => {
     // The text is the last thing to settle.
     const card = event.animationName === "walk-text-in" && event.target.closest("li.is-entering");
@@ -5061,7 +5078,8 @@ function watchWalkEntrances() {
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
 function walkCardsHtml(entries, pulseFrom = 0) {
   const real = entries.filter(({ walk }) => !isStartOnlyWalk(walk));
-  const listKey = state.townSlug || (real.length ? real[0].walk.town : "");
+  // Off a town page the key is the walk alone, so a list regrouping under town headings (towns.json landing late) replays nothing.
+  const listKey = state.townSlug || "walks";
   const enter = townEntranceAttrs("walks", listKey);
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
   watchWalkEntrances();
@@ -5093,7 +5111,7 @@ function walksSectionHtml() {
   // The heading is for screen readers on both walks pages: a town's Walks tab and /walks show the walks themselves, with no title or total.
   const wrap = (inner) => `<section class="nearby-walks" aria-labelledby="nearbyWalksHeading"><div class="nearby-walks-head"><h3 id="nearbyWalksHeading" class="sr-only">${escapeHtml(heading)}</h3></div>${inner}</section>`;
   if (!walks) {
-    const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml();
+    const status = walksRegistry.settled ? walksUnavailableHtml() : walksSkeletonHtml({ heading: state.walksPage });
     // The generated page's own walk cards stay readable until walks.json arrives, and after it fails, with the notice under them.
     const kept = sheet && _serverRenderedTownPage === sheet.town.slug ? _serverWalkCardsHtml : "";
     return wrap(`${kept}${status}`);
