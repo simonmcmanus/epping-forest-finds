@@ -1047,6 +1047,9 @@ Besides positions and taps, `js/tracker.js` queues three first-party navigation 
 
 Every event of one journey carries the same non-null `navId`: the place's id, or, if it has none, its coordinates to five decimal places. `walkedM` sums the straight-line steps between consecutive fresh fixes and ignores any step where the fixes are more than three minutes apart. There is no "Found it?" prompt: arrival is inferred from position only.
 
+### App error events
+With usage-analytics consent only, `js/tracker.js` also sends an `app_error` event for an uncaught script error or an unhandled rejection: a scrubbed message, the script's file name, line and column, a coarse screen name and device family, and the app version. Never a position, full URL, user agent or stack; see spec-admin.md "Errors page" for the exact rules.
+
 ### Walk events
 `js/tracker.js` `trackWalkEvent(kind, walkId, stageIndex, stageCount)` queues three first-party walk events through `trackerSendEvent`, so nothing is stored or sent without usage-analytics consent and they share the existing queue and batching. They are emitted by `walkReachCurrentStop` (`js/walk-screen.js`) when a stop is checked in:
 

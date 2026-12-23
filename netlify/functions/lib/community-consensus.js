@@ -582,8 +582,20 @@ function communityAdminStats(reports, state, now = Date.now()) {
   // Tree figures only: place reports are in the overlay too but are not trees.
   const entries = Object.entries(state.overlay).filter(([key]) => !isPlaceTarget(key)).map(([, entry]) => entry);
   const points = Object.values(state.scores).map((s) => s.points);
+  // Which targets are in conflict, trees and places alike: only the target, the status counts and the latest
+  // date are copied, never a device, account, note, photo or position.
+  const conflictList = (state.conflictDetails || []).map(({ target, counts, t }) => {
+    const tree = !isPlaceTarget(target);
+    return {
+      kind: tree ? "tree" : "place",
+      ref: String(target).replace(tree ? /^tree:/ : /^place:(id:)?/, ""),
+      counts: { ...counts },
+      t,
+    };
+  }).sort((a, b) => b.t - a.t || a.ref.localeCompare(b.ref));
   return {
     reports: valid.length,
+    conflictList,
     devices: devices.size,
     activeDevices7d: activeSince(7),
     activeDevices1d: activeSince(1),

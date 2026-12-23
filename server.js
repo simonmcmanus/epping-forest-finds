@@ -391,6 +391,7 @@ function handleRequest(req, res) {
     "/api/admin/tracks": "track",
     "/api/admin/me": "admin-me",
     "/api/admin/reports": "admin-reports",
+    "/api/admin/feedback": "admin-feedback",
     "/api/admin/logout": "admin-logout",
   };
   // E2E only (set by playwright.config.js, never deployed): the real function answers "off" to everyone but a signed-in

@@ -584,6 +584,152 @@ function trackGaItemSelected(itemType, item, source) {
   });
 }
 
+// --- App errors ---
+//
+// Uncaught script errors and unhandled rejections become "app_error" events so the site owner can see what
+// breaks. They go through trackerSendEvent, so they need usage-analytics consent and are dropped when it is
+// withdrawn. An event carries only the fields trackerErrorEvent builds: never a position, a place name, a
+// full URL, the user agent or a stack. The server applies the same scrub and allow-lists again
+// (netlify/functions/lib/tracking-store.js, which requires this file).
+
+const TRACKER_ERROR_MESSAGE_MAX = 200;
+const TRACKER_ERRORS_PER_PAGE = 10;
+const TRACKER_SCREENS = ["nearby", "places", "walks", "settings", "feedback", "community", "plaques", "find"];
+const TRACKER_DEVICES = ["iOS", "Android", "desktop", "other"];
+const TRACKER_SCRIPT_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,59}\.m?js$/;
+const TRACKER_FILE_NAME = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,59}\.(?:m?js|css|json|geojson|png|jpe?g|svg|webp|gif|html|woff2?)$/;
+const TRACKER_IDENTIFIER = /^[A-Za-z_$][\w$.]{0,39}$/;
+
+function trackerFileNameOnly(url) {
+  const name = url.split(/[?#]/)[0].split("/").pop().replace(/(?::\d+){1,2}$/, "");
+  return TRACKER_FILE_NAME.test(name) ? name : "[url]";
+}
+
+// Takes personal or location detail out of an error message. It is safe to run twice.
+function trackerScrubMessage(value) {
+  if (typeof value !== "string") return "";
+  let text = value.slice(0, 2000).replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  text = text.replace(/\b(?:[a-z][a-z0-9+.-]*:\/\/|blob:|data:)[^\s'"`<>()]*/gi, trackerFileNameOnly);
+  text = text.replace(/(^|[\s'"`(=])((?:\.{0,2}\/)[^\s'"`<>()]+)/g, (m, lead, path) => lead + trackerFileNameOnly(path));
+  text = text.replace(/[?&#][\w.%-]+=[^\s'"`)]*/g, "");
+  text = text.replace(/[^\s'"`<>()@]+@[^\s'"`<>()@]+\.[a-z]{2,}/gi, "[email]");
+  // Quoted text is often what someone typed or a piece of data. Only a plain code name survives.
+  text = text.replace(/`[^`]*(?:`|$)/g, "[text]");
+  const first = text.indexOf('"');
+  if (first !== -1) {
+    const property = /^(.*?\bproperty )"([A-Za-z_$][\w$.]{0,39})"([^"]*)$/.exec(text);
+    if (!property) {
+      const last = text.lastIndexOf('"');
+      text = `${text.slice(0, first)}[text]${last > first ? text.slice(last + 1) : ""}`;
+    }
+  }
+  text = text.replace(/(^|[\s([{:,=])'([^']*)('(?![A-Za-z])|$)/g, (m, lead, quoted, close) => (
+    close && TRACKER_IDENTIFIER.test(quoted) ? m : `${lead}[text]`));
+  // Anything that could be a coordinate, then long ids, tokens and digit runs.
+  text = text.replace(/-?\d+\.\d+/g, "[number]");
+  text = text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]");
+  text = text.replace(/[A-Za-z0-9_+=-]{16,}/g, (token) => (
+    token.length >= 32 || /\d/.test(token) ? "[id]" : token));
+  text = text.replace(/\d{6,}/g, "[id]");
+  return text.slice(0, TRACKER_ERROR_MESSAGE_MAX).trim();
+}
+
+// The script's file name when it is this site's own, else "other": never a path or a query.
+function trackerErrorSource(filename) {
+  try {
+    const url = new URL(filename, window.location.href);
+    if (url.origin !== window.location.origin) return "other";
+    const name = url.pathname.split("/").pop();
+    return TRACKER_SCRIPT_NAME.test(name) ? name : "other";
+  } catch {
+    return "other";
+  }
+}
+
+function trackerErrorScreen() {
+  try {
+    const first = window.location.pathname.split("/")[1];
+    return TRACKER_SCREENS.includes(first) ? first : "other";
+  } catch {
+    return "other";
+  }
+}
+
+// A coarse family only; the user agent itself is never sent.
+function trackerDeviceFamily() {
+  try {
+    const agent = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) return "iOS";
+    if (/Android/.test(agent)) return "Android";
+    return /Windows|Macintosh|Linux|CrOS/.test(agent) ? "desktop" : "other";
+  } catch {
+    return "other";
+  }
+}
+
+const _trackerErrorsSeen = new Set();
+let _trackerRecordingError = false;
+
+// Never throws and never records an error raised while recording one.
+function trackerRecordError(message, filename, line, column) {
+  if (_trackerRecordingError) return;
+  _trackerRecordingError = true;
+  try {
+    if (!hasTrackingConsent()) return;
+    const text = trackerScrubMessage(message);
+    if (!text) return;
+    const source = trackerErrorSource(filename);
+    const at = (n) => (Number.isInteger(n) && n > 0 ? n : null);
+    const key = [text, source, at(line), at(column)].join("|");
+    if (_trackerErrorsSeen.has(key) || _trackerErrorsSeen.size >= TRACKER_ERRORS_PER_PAGE) return;
+    _trackerErrorsSeen.add(key);
+    const event = {
+      type: "app_error",
+      ts: new Date().toISOString(),
+      message: text,
+      source,
+      line: at(line),
+      column: at(column),
+      screen: trackerErrorScreen(),
+      device: trackerDeviceFamily(),
+    };
+    if (typeof APP_CACHE_VERSION === "string") event.appVersion = APP_CACHE_VERSION;
+    trackerSendEvent(event);
+  } catch {
+    // Recording is best effort.
+  } finally {
+    _trackerRecordingError = false;
+  }
+}
+
+// Script errors only: an image or other resource that fails to load has no message and targets the element.
+function trackerOnError(event) {
+  try {
+    if (!event || typeof event.message !== "string" || (event.target && event.target !== window)) return;
+    trackerRecordError(event.message, event.filename, event.lineno, event.colno);
+  } catch {}
+}
+
+// A rejection has no file of its own, so the top stack frame supplies it; the stack itself is not kept.
+// Only an Error's message or a string reason is read: other values are never serialised.
+function trackerOnRejection(event) {
+  try {
+    const reason = event && event.reason;
+    const message = typeof reason === "string" ? reason
+      : reason && typeof reason.message === "string" ? `${reason.name || "Error"}: ${reason.message}`
+        : "Unhandled rejection with no error message";
+    const frame = reason && typeof reason.stack === "string"
+      ? /([a-z][a-z0-9+.-]*:\/\/[^\s()]+?):(\d+):(\d+)/i.exec(reason.stack) : null;
+    trackerRecordError(message, frame ? frame[1] : "", frame ? Number(frame[2]) : null, frame ? Number(frame[3]) : null);
+  } catch {}
+}
+
+// Listening starts as this file loads, so a failure while the app boots is caught too.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("error", trackerOnError);
+  window.addEventListener("unhandledrejection", trackerOnRejection);
+}
+
 // --- Init ---
 
 let _trackerFlushTimer = null;
@@ -597,4 +743,9 @@ function initTracker() {
   });
   if (!_trackerFlushTimer) _trackerFlushTimer = setInterval(trackerFlushQueue, TRACKER_FLUSH_INTERVAL_MS);
   if (hasTrackingConsent()) trackerFlushQueue();
+}
+
+// The server shares the message scrub and the allow-lists.
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { trackerScrubMessage, TRACKER_SCREENS, TRACKER_DEVICES, TRACKER_SCRIPT_NAME };
 }
