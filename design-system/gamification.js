@@ -153,7 +153,7 @@
 
   function celebrationsHtml() {
     return `<ul class="ds-celebrations">${CELEBRATIONS.map((c) => `<li class="ds-celebration"><span class="ds-award-text"><strong>${esc(c.title)}</strong><span>${esc(c.when)}</span><code>${esc(c.source)}</code></span>${playButton(c.title, c.query)}</li>`).join("")}</ul>` +
-      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The pill and card confetti are <code>confettiPieceEl()</code>, the walk burst is <code>walkConfettiBurst()</code> (both <code>js/ui.js</code>), both in the same tones: <code>--c-reward</code>, <code>--forest</code>, <code>--verified-green</code> and <code>--c-reward-tint</code>. The map's own pin ring is drawn on a small canvas, not the live map.</p>`;
+      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The pill and card confetti are <code>confettiPieceEl()</code>, the walk burst is <code>walkConfettiBurst()</code> (both <code>js/ui.js</code>), sharing the tones <code>--c-reward</code>, <code>--forest</code> and <code>--verified-green</code>. The pale piece is <code>--c-reward-tint</code> on the pill and cards, and <code>--on-fill</code> in the walk burst. The map's own pin ring is drawn on a small canvas, not the live map.</p>`;
   }
 
   async function data() {
