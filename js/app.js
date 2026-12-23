@@ -4858,7 +4858,8 @@ function townAboutHtml() {
   // The town's public and protected tree counts come from the small index, not from any tree file.
   if (TOWN_TREE_SLUGS.includes(town.slug) && !townTreeIndex()) ensureTownTreeIndex();
   const townTrees = (townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug]) || null;
-  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees });
+  const countsStatus = TOWN_TREE_SLUGS.includes(town.slug) ? townTreeIndexStatus() : "";
+  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
   const enter = townEntranceAttrs("about", town.slug);
   armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
@@ -6109,13 +6110,22 @@ function overviewNearestHtml() {
 let lastOverviewRailHtml = "";
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function nearbyTownTreesStatus() {
-  if (!getActivePointFilterKeys().includes("trees")) return "";
+  // Town trees are listed with the Trees chip on, and in Everything (no filters).
+  if (activeOverviewFilterSet().size && !getActivePointFilterKeys().includes("trees")) return "";
   const scope = townCategoryScope();
   const origin = stableNearbyOrigin();
   return townTreesStatus(scope ? { town: scope.town } : { latitude: origin?.latitude, longitude: origin?.longitude });
 }
 function overviewNearestListHtml() {
-  const html = overviewPlacesListHtml() + townTreesNoteHtml(nearbyTownTreesStatus());
+  const places = overviewPlacesListHtml();
+  // The About tab lists nothing: its own note is about the counts (townAboutHtml). A #towntree= link still on its way, or
+  // failed, is said whatever the filters.
+  let note = "";
+  if (townPageTab() !== "about") {
+    const link = townTreeLinkStatus();
+    note = link ? townTreesNoteHtml(link, "link") : townTreesNoteHtml(nearbyTownTreesStatus());
+  }
+  const html = places + note;
   // Walks only show on the Walks pages (a town's Walks tab, /walks), never under the Nearby places list.
   return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }

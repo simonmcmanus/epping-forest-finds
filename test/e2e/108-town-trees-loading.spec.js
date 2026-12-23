@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 const AWAY = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
@@ -73,7 +73,7 @@ test("a town tree link whose file fails keeps its address, and Retry opens the t
   await serveTownTrees(page, (route) => (failing ? route.abort() : route.fulfill({ json: { trees: [TREE] } })));
   await open(page, LINK);
   const note = page.locator(".town-trees-note");
-  await expect(note).toContainText("couldn't be loaded");
+  await expect(note).toContainText("Couldn't load the tree from your link.");
   await expect(page).toHaveURL(/#towntree=/);
   failing = false;
   await note.getByRole("button", { name: "Retry" }).click();
@@ -86,7 +86,7 @@ test("a town tree link whose file fails opens the tree when the connection comes
   let failing = true;
   await serveTownTrees(page, (route) => (failing ? route.abort() : route.fulfill({ json: { trees: [TREE] } })));
   await open(page, LINK);
-  await expect(page.locator(".town-trees-note")).toContainText("couldn't be loaded");
+  await expect(page.locator(".town-trees-note")).toContainText("Couldn't load the tree from your link.");
   failing = false;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(title(page)).toHaveText("Field Maple");
@@ -105,7 +105,7 @@ test("a reader who taps Explore while a linked tree is still loading is not pull
   }
   await page.waitForFunction(() => state.townTrees.length === 1);
   // Past the late-data refresh that would have applied the link.
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => !overviewRefreshPending());
   await expect(title(page)).not.toHaveText("Field Maple");
 });
 
@@ -125,8 +125,8 @@ test("a location fix that arrives after the background download was due still st
   await page.context().setGeolocation(AWAY);
   const asked = await serveTownTrees(page);
   await open(page, "/nearby");
-  // Past the 3 s delay, with the reader outside every town.
-  await page.waitForTimeout(4000);
+  // Past the download's delay, with the reader outside every town.
+  await page.waitForFunction(() => townTreePrefetch.due);
   expect(asked).not.toContain(FAR);
   await page.context().setGeolocation(HERE);
   await expect.poll(() => asked, { timeout: 15000 }).toContain(FAR);
@@ -139,7 +139,89 @@ test("data saver keeps the background download off inside Chingford", async ({ p
   const asked = await serveTownTrees(page);
   await open(page, "/nearby");
   await expect.poll(() => asked).toContain("chunk-lat5163_lon0.json");
-  // The download would have been due 3 s after load.
-  await page.waitForTimeout(6000);
+  // Past the download's delay, when it would have started.
+  await page.waitForFunction(() => townTreePrefetch.due);
   expect(asked).not.toContain(FAR);
+});
+
+const note = (page) => page.locator(".town-trees-note");
+const status = (page) => page.locator("#inspectorStatus");
+
+/** A request the test lets go when it likes. */
+function held() {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  return { released, release };
+}
+
+async function snapshot(page, name) {
+  await waitForUiToSettle(page);
+  await settleCamera(page);
+  await settleMapIconsAndDraw(page);
+  await expect(page).toHaveScreenshot(name, { fullPage: false });
+}
+
+test("Nearby with no filters says the town trees are loading, then that they failed, with a Retry that keeps focus", async ({ page }) => {
+  const gate = held();
+  let failing = true;
+  await serveTownTrees(page, async (route) => {
+    await gate.released;
+    return failing ? route.abort() : route.fulfill({ json: { trees: [TREE] } });
+  });
+  await open(page, "/nearby");
+  await expect(note(page)).toHaveText("Loading public and protected trees…");
+  await expect(status(page)).toHaveText("Loading public and protected trees…");
+  gate.release();
+  await expect(note(page)).toContainText("Some public and protected trees couldn't be loaded.");
+  await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
+  failing = false;
+  await note(page).getByRole("button", { name: "Retry" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(note(page)).toHaveCount(0);
+  await expect(page.locator("#inspectorTitle")).toBeFocused();
+});
+
+test("with the Trees filter off, Nearby still says the tree from a link is loading", async ({ page }) => {
+  await page.context().setGeolocation(AWAY);
+  const gate = held();
+  await serveTownTrees(page, async (route) => { await gate.released; await route.fulfill({ json: { trees: [TREE] } }); });
+  try {
+    await open(page, "/nearby/pubs#towntree=lat5163_lon0~gla:1");
+    await expect(note(page)).toHaveText("Loading the tree from your link…");
+    await expect(status(page)).toHaveText("Loading the tree from your link…");
+  } finally {
+    gate.release();
+  }
+  await expect(title(page)).toHaveText("Field Maple");
+});
+
+test("snapshot: a tree link that could not be loaded, with the Trees filter off", async ({ page }) => {
+  await page.context().setGeolocation(AWAY);
+  await serveTownTrees(page, (route) => route.abort());
+  await open(page, "/nearby/pubs#towntree=lat5163_lon0~gla:1");
+  await expect(note(page)).toContainText("Couldn't load the tree from your link.");
+  await note(page).scrollIntoViewIfNeeded();
+  await snapshot(page, "town-tree-link-failed.png");
+});
+
+test("a town's About tab never calls the veteran count its notable trees total while the other counts are missing", async ({ page }) => {
+  const gate = held();
+  let failing = true;
+  await page.route(/\/data\/town-trees\//, async (route) => {
+    if (!route.request().url().endsWith("index.json")) return route.fulfill({ json: { trees: [] } });
+    await gate.released;
+    return failing ? route.abort() : route.fulfill({ json: INDEX });
+  });
+  await open(page, "/places/chingford/");
+  const tile = page.locator('.town-stat[data-town-chip="trees"]');
+  await expect(tile).toContainText("veteran trees");
+  await expect(tile).not.toContainText("notable");
+  await expect(note(page)).toHaveText("Loading public and protected tree counts…");
+  gate.release();
+  await expect(note(page)).toContainText("Public and protected tree counts aren't available.");
+  await expect(tile).toContainText("veteran trees");
+  failing = false;
+  await note(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tile).toContainText("notable trees");
+  await expect(note(page)).toHaveCount(0);
 });

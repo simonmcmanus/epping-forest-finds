@@ -155,7 +155,16 @@ function wireTownPickerEvents() {
   document.addEventListener("click", (event) => {
     if (event.target.closest && event.target.closest("[data-towns-retry]") && typeof retryTownsNow === "function") { retryTownsNow(); return; }
     if (event.target.closest && event.target.closest("[data-walks-retry]") && typeof retryWalksNow === "function") { retryWalksNow(); return; }
-  if (event.target.closest && event.target.closest("[data-town-trees-retry]")) { retryTownTrees(); return; }
+    const treesRetry = event.target.closest && event.target.closest("[data-town-trees-retry]");
+    if (treesRetry) {
+      // The retry rewrites the list and takes the button with it: a keyboard reader is left on the panel's heading, not the page.
+      if (document.activeElement === treesRetry && els.inspectorTitle) {
+        els.inspectorTitle.tabIndex = -1;
+        els.inspectorTitle.focus({ preventScroll: true });
+      }
+      retryTownTrees();
+      return;
+    }
     // The forest-wide Nearby tab does what the Nearby button does (it leaves the places page and any town), never a plain link.
     const forestNearby = event.target.closest && event.target.closest("[data-forest-nearby]");
     if (forestNearby && els.nearbyToggle && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {

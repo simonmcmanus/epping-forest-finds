@@ -29536,7 +29536,8 @@ async function withTownTreeData(fetched, run, fixture = townTreeFixture) {
   });
   try { return await run(); } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.userLocation = location; app.state.dataLoaded = booted; }
 }
-const settleTownTrees = () => new Promise((resolve) => setTimeout(resolve, 30));
+// The fetches here are stubs, so everything they start has settled once the promise queue has drained.
+const settleTownTrees = async () => { for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve)); };
 
 test("walking near town trees fetches only the cells the ring touches, never the whole dataset", async () => {
   const fetched = [];
@@ -29566,6 +29567,19 @@ test("a public-realm row and a protected row each say which kind they are, and a
     assert.match(rows[1], /Protected tree[\s\S]*Protected tree \(TPO\)/);
     for (const row of rows) assert.doesNotMatch(row, /veteran|coin/i);
   });
+});
+
+test("a tree preservation order missing from the council's list is said in those words", async () => {
+  const fixture = { ...townTreeFixture, "lat5163_lon0": { trees: [{ ...townTreeFixture["lat5163_lon0"].trees[1], tpo: { reference: "TPO_point_ref_9", order: "11/02", orderStatus: "unmatched" } }] } };
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200)[0].item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5);
+    assert.match(visibleTextOf(app.els.inspectorBody.innerHTML), /Order not found in the council(?:'|&#39;)s published list/);
+    app.state.selected = null;
+  }, fixture);
 });
 
 test("a protected tree's page shows its TPO record and source, with no verification, coins or veteran wording", async () => {
@@ -29700,9 +29714,24 @@ test("town trees that arrive during a pinch join the Nearby list only after the 
       await settleTownTrees();
       setFingers(100);
       app.startNearbyRadiusPinch();
-      deliver();
-      // Longer than the late-data refresh debounce, so its refresh has been asked for while the fingers are down.
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      // A clock of the test's own: the file lands, then every timer it sets (the late-data refresh and its debounce) is run
+      // while the fingers are down.
+      const armed = new Map();
+      let timerId = 0;
+      const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(++timerId, fn); return timerId; });
+      const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
+      try {
+        deliver();
+        await settleTownTrees();
+        for (let round = 0; armed.size && round < 10; round++) {
+          const due = [...armed.values()];
+          armed.clear();
+          due.forEach((fn) => fn());
+        }
+      } finally {
+        app.swapGlobalFunction("setTimeout", realSet);
+        app.swapGlobalFunction("clearTimeout", realClear);
+      }
       assert.ok(app.state.townTrees.length > 0, "sanity: the file landed mid-pinch");
       assert.doesNotMatch(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/, "the list is left alone during the pinch");
       app.endNearbyRadiusPinch();
