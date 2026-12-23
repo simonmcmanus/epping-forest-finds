@@ -10,6 +10,14 @@ const LEDGER_FEATURED_PLACE = "Fishfellas";
 const FIXTURE_ROAD = "Forest Road";
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
+// A walk tile's only pictures are its chips' icons (difficulty, coin): a town shield would be any other one.
+async function expectCoinChipAndNoPlaceShields(card) {
+  const coins = card.locator(".walk-card-chips .walk-card-coin-total");
+  await expect(coins, "the tile says what the walk can earn").toHaveText(/^\+\d+$/);
+  await expect(coins.locator("img.walk-coin-img")).toHaveCount(1);
+  await expect(card.locator(".walk-card-foot img:not(.walk-coin-img, .walk-difficulty-icon)"), "a search result tile shows no place shields").toHaveCount(0);
+}
+
 test.describe("Searching the map", () => {
   test.beforeEach(async ({ page }) => {
     await setup(page);
@@ -40,7 +48,7 @@ test.describe("Searching the map", () => {
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
       await expect(card.locator(".walk-card-map svg")).toBeVisible();
-      await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+      await expectCoinChipAndNoPlaceShields(card);
       await expect(card).not.toContainText("High Beach");
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
@@ -62,7 +70,7 @@ test.describe("Searching the map", () => {
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+    await expectCoinChipAndNoPlaceShields(card);
     await expect(card).not.toContainText("High Beach");
     await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
     const fit = await page.evaluate(() => {
