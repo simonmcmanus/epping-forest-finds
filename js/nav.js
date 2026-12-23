@@ -5042,7 +5042,13 @@ function watchInspectorBodyForError() {
 function watchInspectorHeadingForStatus() {
   const title = document.getElementById("inspectorTitle");
   if (!title || typeof MutationObserver === "undefined") return;
-  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
-    .observe(title, { childList: true, characterData: true, subtree: true });
+  // A re-render writes the same heading again; announcing that would overwrite a loading line or result count.
+  let heading = title.textContent.trim();
+  new MutationObserver(() => {
+    const next = title.textContent.trim();
+    if (next === heading) return;
+    heading = next;
+    announceInspectorStatus(next);
+  }).observe(title, { childList: true, characterData: true, subtree: true });
   watchInspectorBodyForError();
 }

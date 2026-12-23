@@ -166,6 +166,10 @@ test.describe("Nearby excluded-results line", () => {
     await page.goto("/nearby/nature");
     const line = page.locator(EXCLUDED);
     const button = line.getByRole("button", { name: /^Show everything, including [\d,]+ excluded results?$/ });
+    // The trees land after the line first shows and re-sort the rows above it: measure once they are in, so only the held file arrives.
+    await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/done/);
+    await page.waitForFunction(() => !overviewRefreshPending());
+    await waitForUiToSettle(page);
     await button.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");

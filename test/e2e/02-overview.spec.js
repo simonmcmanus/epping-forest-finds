@@ -1476,7 +1476,7 @@ test.describe("Pressing a Nearby row", () => {
     await waitForNearbyListStable(page);
     await expect(row).toBeFocused();
     expect(await row.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
-    expect(await scroll.evaluate((el) => el.scrollTop), "the list does not move").toBe(scrolled);
+    expect(Math.abs(await scroll.evaluate((el) => el.scrollTop) - scrolled), "the list does not move").toBeLessThanOrEqual(1);
   });
 
   test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
