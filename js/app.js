@@ -5597,6 +5597,8 @@ function focusWalkScreen() {
   const sheet = els.inspectorBody;
   if (sheet && typeof MutationObserver === "function") {
     const watch = new MutationObserver(() => {
+      // Off the walk, the next screen looks after its own focus.
+      if (!walkScreen()) { watch.disconnect(); return; }
       const active = document.activeElement;
       if (!active || active === document.body || !active.isConnected) place();
     });

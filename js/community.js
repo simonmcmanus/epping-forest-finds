@@ -839,12 +839,12 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
         && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
         && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
     : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
-  // A verify of a tree the shared overlay already shows as verified by someone else pays the confirmation point
+  // A verify of a tree the shared overlay already shows as verified by someone else, or as disputed (someone confirmed it), pays the confirmation point
   // straight away on the server (a different person's near verify exists), so remember that for the optimistic
   // score. Not for a repeat report on a tree this device already reported (it earns nothing more).
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
   const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
-    && Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed");
+    && (communityIsConflicted(target) || (Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed")));
   // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
@@ -1457,14 +1457,20 @@ const COMMUNITY_HIGH_VALUE_TEXT = { unchecked: "Not checked yet", second: "Needs
 // `inReach` is the position rule for a pin or row: false means the tree is outside the walker's walking radius (or
 // they have no real location), where "unchecked" is not drawn; "second" is drawn wherever the tree is visible.
 // Left undefined (the check card, which is only open for the tree in hand) it does not apply.
-function communityHighValueKind({ enabled, target, loaded, entry, reported, inReach }) {
-  if (!enabled || !target || !loaded || reported) return "";
+function communityHighValueKind({ enabled, target, loaded, entry, reported, inReach, conflicted }) {
+  if (!enabled || !target || !loaded || reported || conflicted) return "";
   // A tree people say is somewhere else pays the most: a walker standing at the reported spot can confirm it (+10),
   // while places last (MOVED_CONFIRM_PAID_MAX). The cue only exists within COMMUNITY_NEAR_METRES of that spot, so the
   // caller judges `inReach` against the reported spot and that distance, not the register's position or the radius.
   if (communityIsMovedEntry(entry)) return inReach === false || !communityMovedPaysCoins(entry) ? "" : "moved";
   if (entry == null) return inReach === false ? "" : "unchecked";
   return entry.s === "verified" ? "second" : "";
+}
+
+// Near reports disagree about this tree (one confirms it, another questions it). The overlay holds no result for it,
+// only its name, so it must not read as unchecked.
+function communityIsConflicted(target) {
+  return Boolean(communityOverlay.conflicts && communityOverlay.conflicts.has(target));
 }
 
 // What a verify of this tree pays on the server right now, for the points on its card: "second" when another person
@@ -1567,6 +1573,7 @@ function communityHighValueKindForTarget(target, place, openCard = false) {
     entry,
     reported: moved ? Boolean(communityMovedMine(memo.local, target)) : Boolean(memo.local[target]),
     inReach,
+    conflicted: communityIsConflicted(target),
   });
   // A brand-new walker (no points, no reports on this device) would see "Not checked yet" on every row and pin: the cue
   // is held back there until they have taken part. The tree's own card (no place, or the open card) still explains it.
@@ -1845,15 +1852,17 @@ function communityHighValueNoteText(highValue) {
     return `Be the first to check this tree: earn ${communityPointsWords(communityVerifyPoints("first"))}. ${more[0].toUpperCase()}${more.slice(1)} more once another person confirms.`;
   }
   if (highValue === "second") return `Checked by one person. Earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
+  if (highValue === "review") return COMMUNITY_OUTCOME_TEXT.review;
   if (highValue === "confirmed") return `Already verified. You can still earn ${communityPointsWords(communityVerifyPoints("second"))}.`;
   return "";
 }
 
-// Which sentence a tree's card carries: the high-value kind, or "confirmed" for a confirmed tree (it pays but does
-// not glow). Never on the adventure tree or a tree this device has reported on.
+// Which sentence a tree's card carries: the high-value kind, "confirmed" for a confirmed tree (it pays but does
+// not glow), or "review" for one whose reports disagree. Never on the adventure tree or a tree this device has reported on.
 function communityCardNoteKind(target, adventure, local, highValue) {
   if (adventure || (local && local[target])) return "";
   if (highValue) return highValue;
+  if (communityIsConflicted(target)) return "review";
   // Whatever pays the first-check coin says so, even beyond the walking radius or with the gold cue off.
   if (communityPayoutKind(target) === "first") return "unchecked";
   const entry = communityOverlay.generatedAt > 0 && communityOverlay.entries && communityOverlay.entries[target];
@@ -3093,7 +3102,7 @@ let communityOverlayRefreshBound = false;
 
 function communityApplyOverlay(data) {
   if (!data || typeof data.entries !== "object") return;
-  communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries, payouts: data.payouts && typeof data.payouts === "object" ? data.payouts : {} };
+  communityOverlay = { generatedAt: data.generatedAt || 0, entries: data.entries, payouts: data.payouts && typeof data.payouts === "object" ? data.payouts : {}, conflicts: new Set(Array.isArray(data.conflicts) ? data.conflicts : []) };
   communityMarksInvalidate(); // the Community screen's "Reported here" marks come from the overlay
   communityHighValueChanged(); // the cards below read the high-value answers
   communityRefreshSections({ keepOpenForms: true });

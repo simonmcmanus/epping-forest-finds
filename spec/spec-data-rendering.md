@@ -957,7 +957,8 @@ moving the real GPS fix:
   When the ring holds nothing — `nearbyRadiusIsEmpty()`, which reads the memoized in-radius scan
   and its `state.overviewOutsideRadiusFallback` flag rather than measuring again — the radius is
   lifted to the current floor, i.e. just past the nearest remaining highlighted location (never while the
-  trees layer is still loading, `treesLoading()`: the nearest chunk may simply not have
+  trees layer is still loading, `treesLoading()`, which lasts until the downloaded trees are in
+  `state.trees`, not just until the download ends: the nearest chunk may simply not have
   arrived, and the ring would stay wider for good once it did; places are not waited for, they land
   too late; the check is re-run once, with the
   same overview refresh as a fix, by `resumeWalkingRadiusGrowBackAfterTrees` once the loaded trees are
@@ -1793,7 +1794,7 @@ of stops (`data/walks.json`, spec-data-fetching.md) and a quest in one: there is
   - **Share** (the stop's fact, or the walk): a sheet over the app with a card (route, the fact and its tradition label, "<Town> · Epping Forest
     Finds"; no coins), Messages, WhatsApp, Copy link ("Copied") and More (only where the device has a share sheet). The link is the walk's address.
   - **Keyboard and screen readers**: every action replaces the screen's body, so focus moves to the new screen's main action (I'm here, Next,
-    Start, Next walk), or its heading; Back from a walk focuses that walk's card. "Stop reached" is announced through `#walkLive`
+    Start, Next walk), or its heading; if a rebuild in the next second drops focus to the page it is put back, only while still on the walk; Back from a walk focuses that walk's card. "Stop reached" is announced through `#walkLive`
     (`app.html`, an empty polite live region); the banner over the map is decoration. The share sheet makes the page behind inert and
     returns focus to its opener (or the screen's main action). Dark theme retunes the primary button ink, the "Reached" text, the ring and the segments (>= 4.5:1 text, >= 3:1 marks).
   - **Everything** (the Nearby rail) is every point category: the Walks chip is a list and never counts towards it, so a device's saved full list from
