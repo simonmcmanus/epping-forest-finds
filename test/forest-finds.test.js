@@ -30056,6 +30056,46 @@ test("town trees from cells still arriving join the list in batches, without hol
 });
 
 
+const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
+
+test("a photo report crawling up a slow connection does not hold back the reports made after it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/photo" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.queue("photo-1", "/api/photo", OUTBOX_PHOTO_PAYLOAD); // still uploading: not awaited
+  await outbox.settle();
+  outbox.queue("check-1", "/api/report");
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["check-1"], "sent while the photo is still uploading");
+  assert.deepEqual(await outbox.queuedIds(), ["photo-1"]);
+});
+
+test("a photo report is given longer than a plain one to upload", async () => {
+  const outbox = loadOutboxForTests();
+  let answer;
+  outbox.answerWith(() => new Promise((resolve) => { answer = resolve; }));
+  outbox.queue("photo-2", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  await outbox.settle();
+  await outbox.advance(40000);
+  answer(outbox.reply(200, { ok: true }));
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => [event.id, event.ok]), [["photo-2", true]]);
+  assert.equal(outbox.callsTo("/api/photo"), 1);
+});
+
+test("a photo report that never gets through does not hold back the photo reports behind it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/stuck" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.navigator.onLine = false;
+  await outbox.queue("photo-stuck", "/api/stuck", OUTBOX_PHOTO_PAYLOAD);
+  outbox.clock.now += 1;
+  await outbox.queue("photo-next", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  outbox.navigator.onLine = true;
+  await outbox.fireOnline();
+  await outbox.advance(70000);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["photo-next"]);
+  assert.deepEqual(await outbox.queuedIds(), ["photo-stuck"], "the stuck one stays queued for another try");
+});
+
 // Restoring a recovery code must only change who this device is once the code has been seen to hold something.
 async function restoreAgainst(reply) {
   const code = "abcdefghij0123456789wxyz";
