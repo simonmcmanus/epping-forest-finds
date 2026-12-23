@@ -77,7 +77,7 @@
     {
       id: "emoji", title: "Emoji used as icons",
       purpose: "Text characters standing in for a picture, where no art exists yet or the surface is canvas or plain text.",
-      whereUsed: "Map pins for places without art (js/renderer.js, js/app.js landmarkTypeEmoji), the map legend (app.html), walk stop checks, the walking-time line on a place, the onboarding tick and close and clear buttons. A ratchet: the count may only go down (test/icon-inventory.test.js).",
+      whereUsed: "Map pins for places without art (js/renderer.js, js/app.js landmarkTypeEmoji), the map legend (app.html), walk stop checks, the walking-time line on a place, and close and clear buttons. A ratchet: the count may only go down (test/icon-inventory.test.js).",
     },
     {
       id: "source", title: "Source artwork",
@@ -162,7 +162,7 @@
       where: "The magnifier inside the Search screen's text field (map-search.js).",
       svg: `<svg viewBox="0 0 24 24" ${lineAttrs}><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>` },
     { id: "rail-chevron", name: "Rail chevron (RAIL_CHEVRON)", group: glyph, size: "24 x 24", source: "js/app.js", marker: "const RAIL_CHEVRON =",
-      where: "The down chevron on a Nearby category chip that opens its sub-filters (the category rail).",
+      where: "The down chevron that folds the Nearby category chip rail, and that opens a group's types on each Map setup row.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>' },
     { id: "rail-chip-check", name: "Rail chip tick (RAIL_CHIP_CHECK)", group: glyph, size: "16 x 16", source: "js/categories.js", marker: "const RAIL_CHIP_CHECK =",
       where: "The ringed tick that draws itself on a selected filter chip in the Nearby rail.",
@@ -186,7 +186,7 @@
       where: "The X that closes the Saved for offline banner sooner (ui.js, shown by nav.js).",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>' },
     { id: "map-setup-layers", name: "Map setup (layers)", group: glyph, size: "24 x 24", source: "js/onboarding.js", marker: 'class="onboarding-step-icon onboarding-map-setup-icon"',
-      where: "The stacked layers on the first card of the map-setup onboarding, which asks what to show on the map.",
+      where: "The stacked layers beside the Map setup heading, which asks what to show on the map.",
       svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 7 8.5-3.5L20.5 7 12 10.5 3.5 7Z"/><path d="m3.5 12 8.5 3.5 8.5-3.5"/><path d="m3.5 17 8.5 3.5 8.5-3.5"/></svg>' },
     { id: "show-everything-layers", name: "Show everything (layers)", group: glyph, size: "24 x 24 (18px)", source: "js/app.js", marker: 'class="nearest-more-icon"',
       where: "The stacked layers inside the Show everything button at the foot of a filtered Nearby list (nearbyExcludedRowHtml); the same drawing as the map-setup layers.",
@@ -325,7 +325,7 @@
     { id: "emoji-legend-history", name: "Legend: history", glyph: "\u{1F4DC}", group: "emoji", source: "app.html", marker: "\u{1F4DC} History", where: "Map legend (app.html): history." },
     { id: "emoji-legend-legends", name: "Legend: legends", glyph: "✨", group: "emoji", source: "app.html", marker: "✨ Legends", where: "Map legend (app.html): legends." },
     { id: "emoji-legend-events", name: "Legend: events", glyph: "\u{1F4C5}", group: "emoji", source: "app.html", marker: "\u{1F4C5} Events", where: "Map legend (app.html): events." },
-    { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), the stop numeral drawn on the map (renderer.js) and the chip tick in the map-setup onboarding (onboarding.js). A text mark, not counted by the ratchet." },
+    { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
   const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/report.js": 1, "app.html": 16 };

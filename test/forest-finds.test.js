@@ -294,7 +294,6 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
       if (id === "onboardingOverlay") {
         const overlay = elements.get(id);
         const parts = new Map([
-          [".onboarding-progress", createElementStub("onboarding-progress")],
           [".onboarding-content", createElementStub("onboarding-content")],
           [".onboarding-actions", createElementStub("onboarding-actions")],
         ]);
@@ -1049,8 +1048,6 @@ globalThis.__forestFindsTest = {
   railwayHashKey,
   findRoadByHashKey,
   findRailwayByHashKey,
-  ONBOARDING_STEPS,
-  compassStepMarkup,
   compassPermissionRequiresRequest,
   onDeviceOrientation,
   compassTargetDeadbandDeg,
@@ -4257,29 +4254,8 @@ test("the tree form label reads the register's spellings as plain words", () => 
   assert.equal(app.treeFormLabel(null), "");
 });
 
-test("guided onboarding keeps category groups separate and uses useful defaults", () => {
-  const { ONBOARDING_STEPS: steps } = app;
-  const compassStep = steps.findIndex((step) => step.type === "compass");
-  const groupSteps = steps.filter((step) => step.type === "group");
-
-  assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
-  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
-  assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
+test("a new reader starts with the useful default categories", () => {
   assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"]);
-  assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
-});
-
-test("compass onboarding renders permission and fallback states", () => {
-  const { compassStepMarkup: fn } = app;
-
-  const prompt = fn({});
-  assertShowsText(prompt.subtitle, "rotate to match the way you're facing");
-  assertHasElement(prompt.actionsHtml, "button.ob-compass-enable");
-  assertShowsText(prompt.actionsHtml, "Continue without compass");
-
-  const blocked = fn({ blocked: true });
-  assertShowsText(blocked.subtitle, "No compass access");
-  assertHasElement(blocked.actionsHtml, "button.ob-compass-finish");
 });
 
 test("stored compass permission is restored before nearby setup runs", () => {
@@ -6433,16 +6409,15 @@ test("a stored empty filter set loads as every category, so an empty saved set n
   assert.equal(storedApp.loadStoredOverviewFilters().length, storedApp.everythingFilterKeys().length);
 });
 
-test("an empty staged set, with every chip switched off in Map setup, saves every category rather than nothing", () => {
+test("an empty staged set, with every chip switched off in Map setup, leaves the saved set and the screen alone", () => {
   resetData(app);
   app.location.pathname = "/nearby";
   app.location.search = "";
   app.state.overviewFilters = ["trees"];
-  app.applyStagedFilterSet([]);
-  const everything = app.everythingFilterKeys().length;
-  assert.equal(app.state.overviewFilters.length, everything, "the set on screen is every category, not an empty one");
-  assert.equal(JSON.parse(app.localStorage.getItem("forest-finds-filter-state-v1")).filters.length, everything, "the stored set is every category");
-  assert.equal(app.loadStoredOverviewFilters().length, everything, "a reload shows the same set as the screen did");
+  app.localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["pubs"], version: 2 }));
+  assert.equal(app.applyStagedFilterSet([]), false);
+  assert.equal(Array.from(app.state.overviewFilters).join(","), "trees", "the set on screen is unchanged");
+  assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), "pubs", "the saved set is unchanged");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;

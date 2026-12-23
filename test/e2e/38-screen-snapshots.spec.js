@@ -4,7 +4,7 @@
 // baseline on both projects, so a visible change to any of them shows up as a diff in the PR. The
 // functional behaviour of each screen is covered by its journey spec; these only guard what it looks like.
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { useSourcePlaces, expectDimmedPinHeads, setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, mockEventsApi, denyGeolocationUnlessGranted, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSettle, openMapSetup, expandCategoryGroup } = require("./helpers");
 
 // These specs serve their own fixtures for the place source files, so the loader reads those, not the boot file.
 test.beforeEach(async ({ page }) => { await useSourcePlaces(page); });
@@ -196,7 +196,7 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await page.goto("/nearby");
   await page.locator("#consentBannerAccept").click();
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
   }
@@ -204,15 +204,15 @@ test("snapshot: guided onboarding after non-blocking consent", async ({ page }) 
   await expect(page).toHaveScreenshot("onboarding-analytics.png", { fullPage: false });
 });
 
-test("snapshot: map setup modal over Nearby", async ({ page }) => {
+test("snapshot: map setup category list over Nearby", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   await waitForUiToSettle(page);
   await expect(page).toHaveScreenshot("map-setup.png", { fullPage: false });
 });
 
-test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => {
+test("snapshot: map setup category list over Nearby after Not now", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.removeItem("ff-track-v1");
     localStorage.removeItem("ff-cookie-consent");
@@ -230,7 +230,7 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
   await page.locator("#consentBannerDecline").click();
   await expect(page.locator("#consentBanner")).toContainText("Location is off");
   await openMapSetup(page);
-  await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   await expect(page.locator("#consentBanner")).toBeHidden();
   for (const step of ["trees", "places", "paths", "roads", "environment", "forest"]) {
     await expect(page.locator(`[data-load-step="${step}"]`)).toHaveClass(/\b(done|error)\b/);
@@ -239,53 +239,69 @@ test("snapshot: map setup modal over Nearby after Not now", async ({ page }) => 
   await expect(page).toHaveScreenshot("map-setup-after-not-now.png", { fullPage: false });
 });
 
-test("snapshot: map setup category step", async ({ page }) => {
+test("snapshot: map setup category list scrolled to the end", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
+  await expandCategoryGroup(page, "Locations");
+  await expandCategoryGroup(page, "Stories");
+  const last = page.getByRole("checkbox", { name: "Show Events" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-list-end.png", { fullPage: false });
 });
 
-test("snapshot: map setup dense category step", async ({ page }) => {
+test("snapshot: map setup category list with a group open", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
+  await expandCategoryGroup(page, "Food");
+  const cafes = page.locator('#onboardingOverlay .rail-chip[data-key="cafes"]');
+  await cafes.click();
+  await expect(cafes).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => document.activeElement.blur());
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-dense.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-list-chips.png", { fullPage: false });
 });
 
-async function openCategoryStep(page, nextClicks, heading) {
+test("snapshot: map setup category list with a group switched off", async ({ page }) => {
   await setup(page);
   await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  for (let i = 0; i < nextClicks; i += 1) await page.getByRole("button", { name: "Next" }).click();
-  await expect(page.getByRole("heading", { name: heading })).toBeVisible();
-}
-
-test("snapshot: map setup history category step", async ({ page }) => {
-  await openCategoryStep(page, 3, "History");
-  await expect(page.locator('.onboarding-chip[data-key="plaques"]')).toBeVisible();
-  await expect(page.locator('.onboarding-chip[data-key="ww2"]')).toBeVisible();
+  const nature = page.getByRole("checkbox", { name: "Show Nature" });
+  await nature.click();
+  await expect(nature).not.toBeChecked();
+  await page.evaluate(() => document.activeElement.blur());
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-history.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-group-off.png", { fullPage: false });
 });
 
-test("snapshot: map setup locations category step", async ({ page }) => {
-  await openCategoryStep(page, 4, "Locations");
-  await expect(page.locator('.onboarding-chip[data-key="churches"]')).toBeVisible();
+test("snapshot: map setup category list with everything switched off", async ({ page }) => {
+  await setup(page);
+  await openMapSetup(page);
+  const on = page.locator("#onboardingOverlay .category-list input:checked");
+  while (await on.count()) await on.first().click();
+  await expect(page.getByRole("button", { name: "Done" })).toBeDisabled();
+  await expect(page.getByText("Pick at least one")).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => document.activeElement.blur());
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-locations.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-all-off.png", { fullPage: false });
 });
 
-test("snapshot: map setup stories category step", async ({ page }) => {
-  await openCategoryStep(page, 5, "Stories");
-  await expect(page.locator('.onboarding-chip[data-key="legends"]')).toBeVisible();
+test("snapshot: map setup category list on a short screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 460 });
+  await setup(page);
+  await openMapSetup(page);
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-stories.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("map-setup-short-screen.png", { fullPage: false });
+});
+
+test("snapshot: map setup category list opened from Settings", async ({ page }) => {
+  await setup(page, "/settings");
+  await page.getByRole("button", { name: "Map setup" }).click();
+  await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("map-setup-from-settings.png", { fullPage: false });
 });
 
 test("snapshot: usage analytics card on the map", async ({ page }) => {
@@ -602,18 +618,6 @@ test.describe("Free-panned map snapshot", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("map-free-pan-3d.png", { fullPage: false });
   });
-});
-
-test("snapshot: map setup category step with a chip turned off", async ({ page }) => {
-  await setup(page);
-  await openMapSetup(page);
-  await page.getByRole("button", { name: "Review each category" }).click();
-  await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
-  const chip = page.locator('.onboarding-chip[data-key="trees"]');
-  await chip.click();
-  await expect(chip).toHaveAttribute("aria-pressed", "false");
-  await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("map-setup-category-chip-off.png", { fullPage: false });
 });
 
 // Feedback screen after a submit: what the reader is told for each way a report can end. The tone and copy

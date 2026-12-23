@@ -904,7 +904,7 @@ async function boot() {
   // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
   // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
   // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
-  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card, and answering it marks the visit as seen.
   // Category/business landings, selected locations, and secondary screens may still show their own
   // permission card.
   const locationChoice = storedLocationChoice();
@@ -3588,11 +3588,10 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
   }
 }
 
-// Filter setup used to open a second, live panel that duplicated the onboarding controls and
-// also tried to keep a nearby list in sync beneath it. Reuse the guided setup instead: edits stay
-// local to the dialog until it exits, then the current staged set is applied on every exit. Done
-// remains the explicit final-step action, and backing out never leaves a half-configured map
-// behind. The old /nearby/filter path still enters here for bookmarked links.
+// Map setup is a dialog over the screen it was opened from (Nearby or Settings), not a screen of its own:
+// edits stay local to it until it closes, and every way of closing applies the staged set, so backing out
+// never leaves a half-configured map behind. The exception is an empty set, which is discarded and the saved
+// set kept. The /nearby/filter path still enters here.
 // After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
 function restoreFocusAfterSetup(opener) {
   const nav = railNavElement();
@@ -3606,7 +3605,7 @@ function restoreFocusAfterSetup(opener) {
 function openFilterSetup() {
   if (typeof showOnboarding !== "function") return;
   const overlay = document.getElementById("onboardingOverlay");
-  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-progress")) return;
+  if (!overlay || typeof overlay.querySelector !== "function" || !overlay.querySelector(".onboarding-content")) return;
   if (overlay._onboardingActive) return;
 
   if (typeof trackGaScreenView === "function") trackGaScreenView("Map setup");
@@ -3623,7 +3622,7 @@ function openFilterSetup() {
   setHashFromSelection(ROUTE_FILTERS);
   const opener = document.activeElement;
 
-  showOnboarding({ mode: "filters" }).then((result) => {
+  showOnboarding().then((result) => {
     state.filterScreenOpen = false;
     // A save that arrives with the dialog opened over another screen (Settings) must not leave that screen
     // on the Nearby address (saveFilterSet rewrites it).
@@ -5884,12 +5883,11 @@ function filterKeysEqual(first, second) {
 // other view) and the URL stay as they are. Only a real change saves, and a save moves a view to plain
 // /nearby.
 // Returns whether it saved, so a caller can tell a no-change close (the screen stays as it was) from a save.
-// Switching every chip off is not a set the reader can keep: an empty set saves every category, the same as
-// un-pressing the last rail pill.
+// Switching every chip off is not a set the reader can keep: an empty set is discarded and the saved set
+// stays (unlike un-pressing the last rail pill, which selects Everything).
 function applyStagedFilterSet(stagedFilters) {
-  const next = stagedFilters.length > 0 ? stagedFilters : everythingFilterKeys();
-  if (filterKeysEqual(next, loadStoredOverviewFilters())) return false;
-  saveFilterSet(next);
+  if (!stagedFilters.length || filterKeysEqual(stagedFilters, loadStoredOverviewFilters())) return false;
+  saveFilterSet(stagedFilters);
   return true;
 }
 
