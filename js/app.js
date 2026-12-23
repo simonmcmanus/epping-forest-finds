@@ -6477,7 +6477,7 @@ function updateTownUserArrow() {
   const length = Math.hypot(dx, dy);
   dx /= length;
   dy /= length;
-  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const margin = 28 * pixelRatio();
   const reachX = Math.max(1, rect.width / 2 - margin);
   const reachY = Math.max(1, rect.height / 2 - margin);
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
