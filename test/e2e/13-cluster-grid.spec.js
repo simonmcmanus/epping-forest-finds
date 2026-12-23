@@ -141,6 +141,24 @@ test.describe("The cluster grid on the real forest", () => {
     expectStrict(await page.evaluate(MEASURE, "tilted"), "tilted and zoomed out");
   });
 
+  test("trees only: clusters placed by spacing keep their footprints apart", async ({ page }, testInfo) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    // One dense kind in a small view is too few grid cells, so its clusters are spaced by face instead. Which zooms
+    // do that depends on the canvas size; elsewhere the grid lays the trees out and this test would not exercise it.
+    const factors = testInfo.project.name === "mobile" ? [0.4, 0.6, 1] : [0.25];
+    const base = await page.evaluate(() => { state.overviewFilters = ["trees"]; draw(); return state.viewport.scale; });
+    for (const factor of factors) {
+      await page.evaluate((scale) => { state.viewport.scale = scale; draw(); }, base * factor);
+      const spaced = await page.evaluate(() => buildActiveMapMarkers(worldToScreen, false)
+        .filter((m) => m.kind === "tree" && m.items.length > 1 && m.cellWidth === 0).length);
+      expect(spaced, `trees only x${factor}: precondition, the spaced layout ran`).toBeGreaterThanOrEqual(2);
+      expectStrict(await page.evaluate(MEASURE, "flat"), `trees only x${factor}`);
+      expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), `trees only x${factor}`);
+    }
+  });
+
   test("heading-up: a turned map still has no overlapping faces or footprints", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
