@@ -50,6 +50,35 @@ test("Nearby rows carry their icon at the top, beside the title", async ({ page 
   expectBesideTitle((await boxes(rows)).slice(0, 8));
 });
 
+// For each row: how far `selector`'s middle sits from the row's middle (0 when the row's space is even above and below it).
+const offRowMiddle = (locator, selector) => locator.evaluateAll((rows, sel) => rows.map((row) => {
+  const middle = (node) => { const r = node.getBoundingClientRect(); return r.top + r.height / 2; };
+  return middle(row.querySelector(sel)) - middle(row);
+}), selector);
+
+test("walk stop rows keep their signpost badge centred, with even space above and below", async ({ page }) => {
+  await mockCowApi(page);
+  await setup(page, "/places/loughton/walks/");
+  await page.waitForFunction(() => loadedTowns() && loadedWalks());
+  await page.locator('#inspectorBody .walk-card[data-walk-id="save-the-forest"]').click();
+  const rows = page.locator("#inspectorBody .walk-stop-row");
+  await expect(rows.first()).toBeVisible();
+  await waitForUiToSettle(page);
+  for (const off of await offRowMiddle(rows, ".walk-stop-num")) expect(Math.abs(off)).toBeLessThanOrEqual(1);
+});
+
+test("a town in search results keeps its name in the middle of its row", async ({ page }) => {
+  await mockCowApi(page);
+  await setup(page, "/app.html");
+  await page.waitForFunction(() => typeof loadedTowns === "function" && loadedTowns());
+  await page.click("#searchToggle");
+  await page.fill("#mapSearchInput", "lough");
+  const row = page.locator("#mapSearchResults .search-town");
+  await expect(row).toBeVisible();
+  await waitForUiToSettle(page);
+  for (const off of await offRowMiddle(row, ".nearest-name")) expect(Math.abs(off)).toBeLessThanOrEqual(1);
+});
+
 // Opens the place the way a search result does, so it is the selection: a location fix or late data redraws the Nearby
 // list over any panel drawn while nothing is selected.
 async function openKingsOak(page) {
@@ -161,7 +190,8 @@ test("the Nearby loading rows have the icon where the loaded rows put it", async
     const box = (selector) => row.querySelector(selector).getBoundingClientRect();
     const icon = box(".nearby-skel-icon");
     const line = box(".nearby-skel-line");
-    return { off: line.top + line.height / 2 - (icon.top + icon.height / 2), width: icon.width, height: icon.height, left: icon.left - row.getBoundingClientRect().left };
+    const rowBox = row.getBoundingClientRect();
+    return { off: line.top + line.height / 2 - (icon.top + icon.height / 2), width: icon.width, height: icon.height, left: icon.left - rowBox.left, top: icon.top - rowBox.top };
   });
   expect(Math.abs(skeleton.off), "the first placeholder line is centred on the placeholder icon").toBeLessThanOrEqual(1.5);
   await page.evaluate(() => window.__geo[0]({ coords: { latitude: 51.6605, longitude: 0.0535, accuracy: 10 }, timestamp: Date.now() }));
@@ -170,10 +200,12 @@ test("the Nearby loading rows have the icon where the loaded rows put it", async
   await expect(row).toBeVisible();
   const loaded = await row.evaluate((el) => {
     const icon = el.querySelector(".nearest-icon").getBoundingClientRect();
-    return { width: icon.width, height: icon.height, left: icon.left - el.getBoundingClientRect().left };
+    const rowBox = el.getBoundingClientRect();
+    return { width: icon.width, height: icon.height, left: icon.left - rowBox.left, top: icon.top - rowBox.top };
   });
   expect([skeleton.width, skeleton.height]).toEqual([loaded.width, loaded.height]);
   expect(Math.abs(skeleton.left - loaded.left), "and at the same distance from the row's edge").toBeLessThanOrEqual(1);
+  expect(Math.abs(skeleton.top - loaded.top), "and the same distance below the row's top, so it does not jump").toBeLessThanOrEqual(1);
 });
 
 test("Town rows keep their crest centred on the row", async ({ page }) => {
@@ -187,7 +219,7 @@ test("Town rows keep their crest centred on the row", async ({ page }) => {
   expect(Math.abs(off)).toBeLessThanOrEqual(1);
 });
 
-test("a Your Finds tile's points chip sits level with its status pill", async ({ page }) => {
+async function openCommunityWithOneFind(page) {
   await page.addInitScript(() => localStorage.setItem("ff-community-local-v1", JSON.stringify({
     "tree:1": { id: "row-chip-level", kind: "tree", status: "VERIFIED", ts: Date.now() - 60_000 },
   })));
@@ -196,9 +228,23 @@ test("a Your Finds tile's points chip sits level with its status pill", async ({
   await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
   await page.route(/\/api\/community\/overlay\?me=/, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list") ? { generatedAt: 1, reports: [] } : { points: 1, reports: 1, verified: 1, confirmed: 0, validated: 0, fixed: 0, generatedAt: 1 })));
   await setup(page, "/community");
+}
+
+test("the Community check-trees row centres its title on the icon", async ({ page }) => {
+  await openCommunityWithOneFind(page);
+  const row = page.locator(".community-action-row");
+  await expect(row).toBeVisible();
+  await waitForUiToSettle(page);
+  expectCentredOnIcon(await measure(row, ".community-action-icon", ".community-action-text strong"));
+});
+
+test("a Your Finds tile's points chip sits level with its status pill", async ({ page }) => {
+  await openCommunityWithOneFind(page);
   const tile = page.locator(".community-log-item");
   await expect(tile.locator(".community-find-toggle .community-points-chip")).toBeVisible();
   expectCentredOnIcon(await measure(tile, ".community-log-icon", ".community-log-name"));
+  // An ordinary tile is as tall as its loading placeholder (--finds-tile-height, 5.5rem).
+  expect((await tile.boundingBox()).height).toBeCloseTo(88, 0);
   const off = await tile.evaluate((el) => {
     const middle = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return r.top + r.height / 2; };
     return middle(".community-find-toggle .community-points-chip") - middle(".community-pill");

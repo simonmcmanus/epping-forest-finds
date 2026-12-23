@@ -212,6 +212,7 @@
    (1lh is that line's own height). A row with a bigger icon sets --lead-icon. */
 .nearest-item:not(.town-row) .nearest-icon ~ .nearest-content > .nearest-header,
 .community-log-name,
+.community-action-text > strong,
 .place-detail .row--with-icon > :is(dt, dd),
 .place-detail .details-description-copy {
   padding-top: max(0px, calc((var(--lead-icon, var(--row-icon)) - 1lh) / 2));
