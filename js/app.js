@@ -10796,6 +10796,8 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    // No ease will drive the list arrows, so turn them to north-up now.
+    updateOverviewDirectionArrows();
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);

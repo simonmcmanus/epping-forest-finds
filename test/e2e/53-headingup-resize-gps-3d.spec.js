@@ -1128,6 +1128,29 @@ test("with reduced motion losing the heading snaps the arrows and the radar cone
   expect(paintedAfterLoss.every((f) => f.cone == null), "no cone fades out").toBe(true);
 });
 
+test("with reduced motion the Nearby list arrows point north-up the moment the heading is lost", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await flatHeadingUp(page);
+  // Read in the same task as the loss, so no later list redraw or GPS fix can turn the arrows for it.
+  const offBy = await page.evaluate(() => {
+    const arrows = [...document.querySelectorAll("#inspectorBody .nearest-arrow[data-item-lat]")];
+    clearInterval(window.__keepCompassFresh);
+    const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
+    state.compassLastEventAt = staleAt;
+    state.orientationLastEventAt = staleAt;
+    state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
+    recoverStalledCompass();
+    const { latitude, longitude } = state.userLocation;
+    return arrows.map((arrow) => {
+      const drawn = Number(/rotate\((-?[\d.]+)deg\)/.exec(arrow.style.transform)[1]);
+      const bearing = bearingDegrees(latitude, longitude, Number(arrow.dataset.itemLat), Number(arrow.dataset.itemLon));
+      return Math.abs(shortestCompassDelta(drawn, bearing));
+    });
+  });
+  expect(offBy.length).toBeGreaterThan(0);
+  expect(Math.max(...offBy), "degrees away from north-up").toBeLessThan(0.5);
+});
+
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
   await startChromeTrace(page);
