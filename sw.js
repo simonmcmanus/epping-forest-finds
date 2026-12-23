@@ -1330,7 +1330,8 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(async (error) => (await caches.match(event.request))
+          || cachedPictureFallback(await caches.open(cacheName), requestUrl, error))
     );
     return;
   }
