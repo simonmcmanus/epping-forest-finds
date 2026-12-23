@@ -767,8 +767,9 @@ branches.
   a card they cannot answer), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
   until a real location fix arrives, and only while the filters are still
   the default set, so nothing repaints as JS starts. The banner hides again
-  for a visitor who has already answered the cookie question, and on a
-  first visit the onboarding wizard takes its place. The list is trees
+  for a visitor who has already answered the cookie question. A first
+  visit gets the same non-blocking card for whichever of location and cookies
+  is still unanswered; boot does not wait for an answer. The list is trees
   only: cows and events join it only once a real fix rebuilds the list.
 - **The static page carries the Nearby filter rail at the very top of every `/nearby/<slug>/`
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
@@ -988,10 +989,10 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   — so it was removed as dead weight.) The no-JS fallback is the
   server-rendered content itself. `isLandingPageArrival()` (`js/router.js`,
   "Onboarding" in `spec.md`) also recognises a `/find/<slug>/` path, the
-  same as `/nearby/<slug>/` — without it, a genuine first-time visitor
-  (not just a returning one) landed on the first-run onboarding wizard
-  instead of the business, since `boot()` awaits the wizard's own dismissal
-  before reaching the selection step above.
+  same as `/nearby/<slug>/`, so a first-time visit is a landing-page arrival,
+  not a first run: any unanswered location or cookie question is asked in the
+  non-blocking card, answering it does not mark onboarding as seen, and boot
+  reaches the selection step above without waiting for an answer.
 - **Related-content links, both server-rendered and live, as two headed
   sections.** The static page (`scripts/generate-business-pages.js`) renders
   the same inspector panel the live page does, with the same classes: header
