@@ -1620,3 +1620,67 @@ test.describe("Missing place sent snapshot", () => {
     await expect(page).toHaveScreenshot("feedback-add-place-sent.png", { fullPage: false });
   });
 });
+
+// What "Restore" answers under "Back up with a code" (js/community.js communityRestore).
+test.describe("Recovery code restore result snapshots", () => {
+  const OWN_ID = "owndevice0000000000000ab";
+  const CODE = "restoredid1234567890abcd";
+  const RESTORE_URL = new RegExp(`/api/community/overlay\\?me=${CODE}`);
+
+  async function openBackup(page) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript((id) => localStorage.setItem("ff-community-device-v1", id), OWN_ID);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+  }
+
+  async function restore(page, code, message, file) {
+    await page.fill("#communityRestoreInput", code);
+    await page.click("[data-action='community-restore']");
+    const status = page.locator("#communityRecoveryStatus");
+    await expect(status).toHaveText(message);
+    await page.locator("#communityRestoreInput").blur();
+    await settle(page);
+    await status.scrollIntoViewIfNeeded();
+    await expect(status).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  async function mockRestored(page, reports) {
+    await page.route(RESTORE_URL, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list")
+      ? { generatedAt: 1, reports }
+      : { ...SCORE, points: reports.length ? 12 : 0, reports: reports.length, verified: reports.length })));
+  }
+
+  test("snapshot: community screen, recovery code restored", async ({ page }) => {
+    await openBackup(page);
+    await mockRestored(page, [{ id: "r-old-1", kind: "tree", target: "tree:77", status: "VERIFIED", ts: FROZEN_NOW.getTime() - 86_400_000, outcome: "confirmed" }]);
+    await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
+  });
+
+  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
+    await openBackup(page);
+    await mockRestored(page, []);
+    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
+  });
+
+  test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
+    await openBackup(page);
+    await restore(page, "nonsense!", /doesn't look like a recovery code/, "community-restore-bad-code.png");
+  });
+
+  test("snapshot: community screen, recovery code restore offline", async ({ page, context }) => {
+    await openBackup(page);
+    await context.setOffline(true);
+    await restore(page, CODE, "Connect to the internet to restore your progress.", "community-restore-offline.png");
+  });
+
+  test("snapshot: community screen, recovery code restore failed", async ({ page }) => {
+    await openBackup(page);
+    // The request never reaching the server; an error status is not reported as a failure today.
+    await page.route(RESTORE_URL, (route) => route.abort());
+    await restore(page, CODE, "Couldn't restore right now. Please try again.", "community-restore-failed.png");
+  });
+});
