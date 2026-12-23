@@ -1244,6 +1244,7 @@ globalThis.__forestFindsTest = {
   communityReportedHereEntries,
   communityMapMarks,
   communityMarkLocation,
+  communityFindAddedTree,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -25761,6 +25762,18 @@ test("merging remote reports ignores malformed entries and a newer server report
   const newer = app.communityMergeRemoteReports({ "tree:7": { id: "local-old-0007", status: "VERIFIED", ts: 10 } }, [{ id: "remote-kkkk-0011", kind: "tree", target: "tree:7", status: "NOT_HERE", ts: 20 }], new Set());
   assert.equal(newer.local["tree:7"].id, "remote-kkkk-0011", "the account's newer report on another device wins");
   assert.equal(app.communityMergeRemoteReports({}, undefined, new Set()).changed, false);
+});
+
+test("a walker-added tree opens from a tag written with dashes or capitals", () => {
+  setCommunityOverlay(1, { "new:tree:tag:t9001": { s: "new", st: "NEW_TREE", tag: "t9001", lat: 51.66, lon: 0.04, n: 1 } });
+  try {
+    assert.equal(app.communityFindAddedTree("T-9001")?.tag, "t9001", "a shared #addedtree=T-9001 link resolves");
+    const own = app.communityMarkLocation({ key: "new:T-9001", latitude: 51.66, longitude: 0.04 });
+    assert.equal(own?.item.tag, "t9001", "the device's own mark opens the published tree");
+    assert.equal(own.item.people, 1);
+    assert.equal(app.communityFindAddedTree("T-9002"), null);
+    assert.equal(app.communityFindAddedTree(""), null);
+  } finally { setCommunityOverlay(0, {}); }
 });
 
 test("reports merged from the server never add optimistic points or extend the streak", () => {
