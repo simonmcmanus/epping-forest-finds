@@ -5580,6 +5580,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
   const place = () => {
+    // The watch below outlives a tap that leaves the walk (a Nearby card): never pull focus into the panel that opens.
+    if (!walkScreen()) return;
     // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
     const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
     if (!target) return;
