@@ -519,7 +519,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
   label wraps rather than clips, centred, and never causes sideways page scroll at 320px. Walks and Community are not linked.
 - **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
   it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> in the app"
-  button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Zooming or panning onto one town also gives its summary. Names are
+  button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Leaving a town this way eases the map straight out from the town's own view (the scale only falls, with no jump in), and the panel shows the forest's own figures from the first frame: the view sweeps over neighbouring towns on the way, and none of them is announced or highlighted. Zooming or panning onto one town also gives its summary. Names are
   announced politely only after the visitor has changed the view (one summary, never while dragging).
 - **Controls.** One "Show the whole forest" button (44px, named; disabled at the whole forest, which cannot be lost);
   there are no zoom buttons. Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.

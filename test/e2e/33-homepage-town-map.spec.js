@@ -580,6 +580,58 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
+// Runs `act` in the page and records the camera and the panel's label on every animation frame until the layer has been still for ten frames.
+const recordCamera = (page, act) => page.evaluate(async (actSrc) => {
+  const layer = document.querySelector(".map-layer");
+  const label = document.querySelector("[data-total-label]");
+  const read = () => {
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(layer.style.transform);
+    return { k: Number(m[3]), tx: Number(m[1]), ty: Number(m[2]), label: label.textContent };
+  };
+  const frames = [read()];
+  (0, eval)(`(${actSrc})`)();
+  let still = 0;
+  while (still < 10 && frames.length < 400) {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const now = read(), last = frames[frames.length - 1];
+    still = now.k === last.k && now.tx === last.tx && now.ty === last.ty ? still + 1 : 0;
+    frames.push(now);
+  }
+  return frames;
+}, act.toString());
+
+test("leaving a town eases straight out to the forest: the scale only falls, the view never jumps, and no other town flashes up on the way", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openMap(page, { calm: false });
+  const exits = {
+    "tapping the town again": () => document.querySelector('.map-pill[data-town="epping"]').dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    "the panel's Back": () => document.querySelector("[data-map-panel] [data-map-back]").click(),
+    "the recentre button": () => document.querySelector(".map-ctl-btn").click(),
+    "tapping empty map": () => document.querySelector("[data-town-map] svg").dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    "Escape": () => document.querySelector("[data-town-map]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    "the 0 key": () => document.querySelector("[data-town-map]").dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true })),
+  };
+  for (const [how, act] of Object.entries(exits)) {
+    await pill(page, "epping").dispatchEvent("click");
+    await expectTown(page, "epping");
+    await layerStill(page);
+    const frames = await recordCamera(page, act);
+    const start = frames[0];
+    expect(frames[frames.length - 1].k, `${how}: ends on the whole forest`).toBeLessThan(start.k / 2);
+    frames.forEach((f, i) => {
+      expect(f.k, `${how}: frame ${i} is no closer in than the town view`).toBeLessThanOrEqual(start.k * 1.001);
+      if (i > 0) {
+        expect(f.k, `${how}: frame ${i} never zooms back in`).toBeLessThanOrEqual(frames[i - 1].k * 1.001);
+        // Even the fastest first frame of the ease moves a fraction of the way, never the whole way.
+        expect(Math.hypot(f.tx - frames[i - 1].tx, f.ty - frames[i - 1].ty), `${how}: frame ${i} moves smoothly`).toBeLessThan(Math.hypot(start.tx, start.ty) + 400);
+      }
+      // The view sweeps over other towns on the way out; the panel stays the forest's and never announces one of them.
+      expect(["In Epping", "Across the forest"], `${how}: frame ${i} shows no other town (saw ${f.label})`).toContain(f.label);
+    });
+    await expectForest(page);
+  }
+});
+
 // Every group tile, sub-category and the facilities row, as { name, href } (hidden rows included: they keep their link).
 async function panelLinks(page) {
   return panel(page).evaluate((el) => {

@@ -266,7 +266,7 @@
 
   var map = null, grid = null, svgRoot = null, layer = null, tipBox = null, tipText = null;
   var items = {}, view = { k: 1, tx: 0, ty: 0 }, goal = null, limits = null, animation = 0, emitQueued = false;
-  var pinned = "", mode = "forest", shown = "", active = false, liveTimer = 0, hintTimer = 0;
+  var pinned = "", homing = false, mode = "forest", shown = "", active = false, liveTimer = 0, hintTimer = 0;
   var instantNext = false;
 
   function fmt(n) { return Number(n).toLocaleString("en-GB"); }
@@ -552,6 +552,7 @@
     var R = region();
     var rect = visibleRect(view, R);
     var decision = decide(map, rect, { pinned: pinned, previous: mode });
+    if (homing) decision = { mode: "forest", slug: "", frac: decision.frac, towns: decision.towns };
     mode = decision.mode;
     shown = decision.slug;
     var info = summarise(decision, rect);
@@ -574,20 +575,23 @@
 
   /* ----- motion ----- */
 
-  function stopAnimation() { if (animation) { cancelAnimationFrame(animation); animation = 0; } }
+  function stopAnimation() { homing = false; if (animation) { cancelAnimationFrame(animation); animation = 0; } }
 
   // One eased move to the target (instant under reduced motion), travelling in log scale so zooms feel even.
-  function animateTo(target, duration) {
+  // `toForest` marks the way out to the whole forest: the panel is the forest's from the first frame, because the view passes over
+  // other towns on the way and must not flash each of them up as if it had been chosen.
+  function animateTo(target, duration, toForest) {
     target = clamp(target);
     stopAnimation();
     if (!duration || quiet.matches) { apply(target); return; }
+    homing = !!toForest;
     var R = region();
     var from = view, c0 = centreOf(from, R), c1 = centreOf(target, R), t0 = null;
     var l0 = Math.log(from.k), l1 = Math.log(target.k);
     function step(now) {
       if (t0 === null) t0 = now;
       var p = Math.min(1, (now - t0) / duration), e = 1 - Math.pow(1 - p, 3);
-      if (p >= 1) { animation = 0; apply(target); return; }
+      if (p >= 1) { animation = 0; homing = false; apply(target); return; }
       apply(viewAround([c0[0] + (c1[0] - c0[0]) * e, c0[1] + (c1[1] - c0[1]) * e], Math.exp(l0 + (l1 - l0) * e), R));
       animation = requestAnimationFrame(step);
     }
@@ -609,7 +613,7 @@
     pinned = "";
     go({ k: v.k, tx: v.tx - dx, ty: v.ty - dy }, 180);
   }
-  function goHome() { pinned = ""; goal = null; animateTo(limits.home, 520); }
+  function goHome() { pinned = ""; goal = null; animateTo(limits.home, 520, true); }
   function select(slug) {
     if (!items[slug]) { goHome(); return; }
     pinned = slug;
