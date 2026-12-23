@@ -165,7 +165,7 @@ test.describe("Nearby loading hold", () => {
     expect(leaked).toEqual({ skeletonPaint: false, gesture: false, searchOpen: false });
   });
 
-  test("a radius wheel during the skeleton keeps the hold, then one real render and nothing left busy", async ({ page }) => {
+  test("a radius wheel during the skeleton keeps the hold, then one real render and nothing left busy", { tag: "@desktop" }, async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
     await freezeAtPendingLocation(page);
@@ -444,7 +444,7 @@ test.describe("Nearby loading hold on the static index", () => {
     expect(await page.evaluate(() => { railPatchPending = true; selectOverview(false); return railPatchPending; })).toBe(false);
   });
 
-  test("a radius wheel on the held static list rebuilds it once at the new radius", async ({ page }) => {
+  test("a radius wheel on the held static list rebuilds it once at the new radius", { tag: "@desktop" }, async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
     await expectStaticIndex(page);
@@ -498,7 +498,7 @@ test.describe("Nearby loading hold on the static index", () => {
     });
   }
 
-  test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", async ({ page }) => {
+  test("a radius wheel on another screen leaves the hold alone, and Nearby still gets its one held render", { tag: "@desktop" }, async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
     await expectStaticIndex(page);

@@ -1223,7 +1223,7 @@ test.describe("3D view is only offered where it can work", () => {
     }, requestPermission);
   };
 
-  test("a desktop browser that exposes the motion ask but has no sensor is never offered 3D", async ({ page }) => {
+  test("a desktop browser that exposes the motion ask but has no sensor is never offered 3D", { tag: "@desktop" }, async ({ page }) => {
     await returningVisitor(page, { requestPermission: "granted" });
     await page.addInitScript(() => { window.__noTouch = true; window.__noMotionData = true; });
     await gotoAndWaitForMap(page);
