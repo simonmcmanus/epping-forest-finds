@@ -500,3 +500,121 @@ test("boundary-day events older than the cutoff do not use up the size budget", 
   assert.strictEqual(result.partial, false);
   assert.deepStrictEqual(result.locations.map((e) => e.uid).sort(), ["in1", "in2"]);
 });
+
+// ---- Production: the history filed in "tracking-dev" while the live site could not tell it was production ----
+
+const { setDeployStamp } = require("../netlify/functions/lib/deploy-context.js");
+const compactJob = require("../netlify/functions/track-compact-scheduled.js");
+
+// Runs the scheduled job as the live site sees it: the stamp, a live store and the old one.
+async function onLiveSite(fn) {
+  const live = memoryStore();
+  const old = memoryStore();
+  track.setStore(live);
+  track.setStore(old, "tracking-dev");
+  setDeployStamp({ production: true });
+  try {
+    await fn({ live, old, run: () => compactJob.handler({}) });
+  } finally {
+    setDeployStamp(null);
+    track.setStore(null);
+    track.setStore(null, "tracking-dev");
+  }
+}
+
+const uids = (read) => read.locations.map((e) => e.uid).sort();
+
+test("the live dashboard gets back the history filed in the old store, once, and nothing is taken from it", async () => {
+  await onLiveSite(async ({ old, run }) => {
+    const now = Date.now();
+    await tracking.storeBatch(old, [location("compacted", now - 3 * DAY)]);
+    await tracking.compact(old);
+    await tracking.storeBatch(old, [location("still-raw", now - 2 * DAY)]);
+    await run();
+    // From now on the old store only hears from previews.
+    await tracking.storeBatch(old, [location("preview", Date.now() + 1000)]);
+    await run();
+    await run();
+
+    assert.deepStrictEqual(uids(await adminRead(30)), ["compacted", "still-raw"]);
+    const kept = await tracking.readWindow(old, { windowDays: 30, now: Date.now() + 5000 });
+    assert.deepStrictEqual(kept.locations.map((e) => e.uid).sort(), ["compacted", "preview", "still-raw"]);
+
+    await tracking.storeBatch(old, [location("later-preview", now - 4 * DAY)]);
+    await run();
+    await run();
+    assert.deepStrictEqual(uids(await adminRead(30)), ["compacted", "still-raw"], "the copy is over");
+  });
+});
+
+test("the old store keeps having its retention applied on the live site", async () => {
+  await onLiveSite(async ({ old, run }) => {
+    await old.setJSON(tracking.dailyKey("location", tracking.dayOf(Date.now() - 400 * DAY)), tracking.packEvents("location", []));
+    await run();
+    assert.deepStrictEqual(await old.listKeys("daily/"), []);
+  });
+});
+
+test("a day of the old history that cannot be read is copied on a later run, not marked as done", async () => {
+  await onLiveSite(async ({ old, run }) => {
+    const now = Date.now();
+    await tracking.storeBatch(old, [location("fine", now - 3 * DAY), location("flaky", now - 2 * DAY)]);
+    await tracking.compact(old);
+    const flakyKey = tracking.dailyKey("location", tracking.dayOf(now - 2 * DAY));
+    const read = old.getJSON;
+    old.getJSON = async (key) => {
+      if (key === flakyKey) throw new Error("blob hiccup");
+      return read(key);
+    };
+    await run();
+    await run();
+    assert.deepStrictEqual(uids(await adminRead(30)), ["fine"]);
+    old.getJSON = read;
+    await run();
+    assert.deepStrictEqual(uids(await adminRead(30)), ["fine", "flaky"]);
+  });
+});
+
+test("a copy that runs out of time carries on where it stopped", async () => {
+  const source = memoryStore();
+  const target = memoryStore();
+  const now = Date.now();
+  await tracking.storeBatch(source, [1, 2, 3, 4, 5].map((d) => location(`day-${d}`, now - d * DAY)));
+  await tracking.copyHistory(source, target, { now });
+  let ticks = 0;
+  const first = await tracking.copyHistory(source, target, { now, deadline: 2, clock: () => ++ticks });
+  assert.strictEqual(first.complete, false);
+  assert.ok(first.copied > 0 && first.copied < 5, `copied ${first.copied}`);
+  const second = await tracking.copyHistory(source, target, { now });
+  assert.strictEqual(second.copied, 5 - first.copied, "no day is copied twice");
+  assert.strictEqual(second.complete, true);
+  const read = await tracking.readWindow(target, { windowDays: 30, now });
+  assert.strictEqual(read.locations.length, 5);
+});
+
+test("the old one-blob-per-POST layout is moved into days before the history is copied", async () => {
+  await onLiveSite(async ({ old, run }) => {
+    await old.setJSON("location/1_a.json", [location("legacy", Date.now() - 5 * DAY)]);
+    await run();
+    await run();
+    await run();
+    assert.deepStrictEqual(uids(await adminRead(30)), ["legacy"]);
+  });
+});
+
+test("off the live site the compaction job leaves the old store alone", async () => {
+  const store = memoryStore();
+  const old = memoryStore();
+  track.setStore(store);
+  track.setStore(old, "tracking-dev");
+  try {
+    await tracking.storeBatch(old, [location("preview", Date.now() - DAY)]);
+    await compactJob.handler({});
+    await compactJob.handler({});
+    assert.deepStrictEqual(old.listed, []);
+    assert.deepStrictEqual([...store.blobs.keys()], []);
+  } finally {
+    track.setStore(null);
+    track.setStore(null, "tracking-dev");
+  }
+});

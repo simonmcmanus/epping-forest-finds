@@ -460,8 +460,77 @@ async function compact(adapter, { now = Date.now(), budgetMs = 20000, clock = Da
   return summary;
 }
 
+// ---- One-time copy of the history filed in the wrong store (track-compact-scheduled.js) ----
+
+// Outside every prefix the layout uses, so nothing reads or compacts it as events.
+const COPY_MARKER_KEY = "migration/tracking-dev.json";
+
+// Copies `source`'s days into `target`, one day-file at a time, until `deadline`. Additive and resumable:
+// nothing is deleted or changed in `source`, and a day is marked done only once all of it was read and
+// written. Each day is written as one raw batch under a fixed key, so the target's own compaction merges
+// and de-duplicates it and the copy never rewrites a daily file.
+//
+// The first run only fixes the cutoff. Events from then on reached `source` as preview traffic and are
+// never copied; waiting a run also lets the last writes settle before they are read.
+async function copyHistory(source, target, { now = Date.now(), deadline = Infinity, clock = Date.now, retentionDays = null } = {}) {
+  // A failed read of the marker throws: reading it as absent would move the cutoff.
+  const marker = await target.getJSON(COPY_MARKER_KEY);
+  if (!marker) {
+    await target.setJSON(COPY_MARKER_KEY, { cutoffMs: now, done: [], complete: false });
+    return { copied: 0, complete: false };
+  }
+  const summary = { copied: 0, complete: Boolean(marker.complete) };
+  if (marker.complete) return summary;
+
+  // The old one-blob-per-POST layout has to be in daily files first (compact() migrates it a page a run).
+  for (const type of TYPES) {
+    if ((await source.firstPageKeys(legacyPrefix(type))).length) return summary;
+  }
+
+  const oldest = retentionDays ? dayOf(now - retentionDays * DAY_MS) : "";
+  const newest = dayOf(marker.cutoffMs);
+  const done = new Set(marker.done);
+  const pending = [];
+  for (const type of TYPES) {
+    const days = [
+      ...(await source.listKeys(`daily/${type}/`)).map((key) => key.split("/")[2].replace(/\.json$/, "")),
+      ...(await source.listKeys(`raw/${type}/`)).map((key) => key.split("/")[2]),
+    ];
+    for (const day of new Set(days)) {
+      if (day >= oldest && day <= newest && !done.has(`${type}/${day}`)) pending.push({ type, day });
+    }
+  }
+  pending.sort((a, b) => b.day.localeCompare(a.day));
+
+  let left = pending.length;
+  for (const { type, day } of pending) {
+    if (clock() > deadline) break;
+    try {
+      const rawKeys = await source.listKeys(rawPrefix(type, day));
+      const { read } = await readKeysUntil(source, rawKeys, deadline, clock);
+      if (read.length !== rawKeys.length) continue;
+      const daily = unpackEvents(await source.getJSON(dailyKey(type, day)));
+      const events = mergeEvents(daily, ...read.map((r) => r.events)).filter((e) => eventMs(e) < marker.cutoffMs);
+      if (events.length) await target.setJSON(`${rawPrefix(type, day)}copy-tracking-dev.json`, events);
+      done.add(`${type}/${day}`);
+      await target.setJSON(COPY_MARKER_KEY, { ...marker, done: [...done] });
+      summary.copied += 1;
+      left -= 1;
+    } catch (error) {
+      console.warn("track-copy-day-failed", type, day, error && error.message);
+    }
+  }
+  if (!left) {
+    await target.setJSON(COPY_MARKER_KEY, { ...marker, done: [...done], complete: true });
+    summary.complete = true;
+  }
+  return summary;
+}
+
 module.exports = {
   TYPES,
+  COPY_MARKER_KEY,
+  copyHistory,
   DAY_MS,
   dayOf,
   dailyKey,

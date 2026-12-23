@@ -92,3 +92,110 @@ test("resetting a named branch targets preview stores even when the build says p
   assert.equal(target.community, "community-x");
   assert.equal(target.photos, "report-photos-x");
 }));
+
+// Live functions cannot see CONTEXT, so every production-only behaviour has to follow the build stamp.
+
+test("the build stamp files the live site's usage events in the production store", isolated(() => {
+  const track = require("../netlify/functions/track");
+  assert.equal(track.getTrackingStoreName(), "tracking-dev");
+  setDeployStamp({ production: true });
+  assert.equal(track.getTrackingStoreName(), "tracking");
+}));
+
+test("the admin read says production on the live site, so the dashboard badge can", isolated(async () => {
+  process.env.ADMIN_PASSWORD = "stamp-admin";
+  delete require.cache[require.resolve("../netlify/functions/track")];
+  const track = require("../netlify/functions/track");
+  const empty = { async getJSON() { return null; }, async setJSON() {}, async delete() {}, async listKeys() { return []; } };
+  track.setStore(empty);
+  setDeployStamp({ production: true });
+  try {
+    const result = await track.handler({ httpMethod: "GET", headers: { authorization: "Bearer stamp-admin" }, queryStringParameters: { days: "1" } });
+    const { meta } = JSON.parse(result.body);
+    assert.equal(meta.context, "production");
+    assert.equal(meta.storeName, "tracking");
+  } finally {
+    track.setStore(null);
+    delete process.env.ADMIN_PASSWORD;
+  }
+}));
+
+function memoryCommunityStore(initial = {}) {
+  const data = new Map(Object.entries(initial));
+  const get = async (key) => (data.has(key) ? structuredClone(data.get(key)) : null);
+  return {
+    get,
+    getStrict: get,
+    async put(key, value) { data.set(key, structuredClone(value)); },
+    async delete(key) { data.delete(key); },
+    async putIfNew(key, value) { if (data.has(key)) return false; data.set(key, structuredClone(value)); return true; },
+    async update(key, fn) { const next = await fn(await get(key)); data.set(key, structuredClone(next)); return next; },
+    async list(prefix) { return [...data.keys()].filter((key) => key.startsWith(prefix)); },
+  };
+}
+
+// Runs an endpoint against an in-memory community store and a recorded, stubbed GitHub.
+async function withCommunityEndpoint(name, { store, env, stubs = [] }, run) {
+  const communityStore = require("../netlify/functions/lib/community-store");
+  const endpoint = require.resolve(`../netlify/functions/${name}`);
+  const patches = [[communityStore, "openStore", () => store], ...stubs];
+  const originals = patches.map(([target, key]) => target[key]);
+  const originalFetch = global.fetch;
+  const savedEnv = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  const calls = [];
+  Object.assign(process.env, env);
+  patches.forEach(([target, key, value]) => { target[key] = value; });
+  global.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), method: options.method || "GET" });
+    return { ok: true, status: 200, json: async () => ({ number: 1, html_url: "https://github.com/x/y/issues/1" }) };
+  };
+  delete require.cache[endpoint];
+  try {
+    await run(require(endpoint).handler, calls);
+  } finally {
+    patches.forEach(([target, key], i) => { target[key] = originals[i]; });
+    global.fetch = originalFetch;
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    delete require.cache[endpoint];
+  }
+}
+
+test("on the live site a data deletion request redacts the person's public issues", isolated(async () => {
+  setDeployStamp({ production: true });
+  const deviceId = "phone-device-a1_padpadpadpadpadpadpadpad";
+  const store = memoryCommunityStore({ [`issues/${deviceId}/42`]: { ts: 1 } });
+  await withCommunityEndpoint("community-delete", { store, env: { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t" } }, async (handler, calls) => {
+    const result = await handler({ httpMethod: "POST", headers: { authorization: "Bearer stamp-admin" }, body: JSON.stringify({ deviceId, confirm: "delete", redactIssues: true }) });
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body).issues.redacted, [42]);
+    assert.ok(calls.some((call) => call.method === "PATCH" && call.url.endsWith("/issues/42")));
+  });
+}));
+
+for (const name of ["community-rebuild", "community-rebuild-scheduled"]) {
+  test(`on the live site ${name} files an issue for a tree with conflicting reports`, isolated(async () => {
+    setDeployStamp({ production: true });
+    const computedLib = require("../netlify/functions/lib/community-computed");
+    const computed = { reportCount: 2, overlay: {}, conflictDetails: [{ target: "tree:5", counts: {} }] };
+    const store = memoryCommunityStore();
+    await withCommunityEndpoint(name, { store, env: { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t" }, stubs: [[computedLib, "rebuildComputed", async () => computed]] }, async (handler, calls) => {
+      await handler({ httpMethod: "POST", headers: { authorization: "Bearer stamp-admin" } });
+      assert.ok(calls.some((call) => call.method === "POST" && call.url.endsWith("/issues")));
+    });
+  }));
+}
+
+test("on the live site an old community snapshot is served rather than rebuilt inside a request", isolated(async () => {
+  setDeployStamp({ production: true });
+  const { loadComputed } = require("../netlify/functions/lib/community-computed");
+  const store = memoryCommunityStore({ computed: { generatedAt: Date.now() - 6 * 60 * 60 * 1000, overlay: { "tree:1": { s: "verified" } } } });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    assert.deepEqual(Object.keys((await loadComputed(store)).overlay), ["tree:1"]);
+  } finally {
+    console.warn = warn;
+  }
+}));

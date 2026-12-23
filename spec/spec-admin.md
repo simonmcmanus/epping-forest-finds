@@ -422,18 +422,24 @@ The `netlify/functions/track.js` function tries Netlify Blobs first, and automat
 
 ### Environment isolation
 
-The blob store name is derived from the Netlify `CONTEXT` environment variable, which Netlify sets automatically on every deploy:
+Production is recognised by `isProductionDeploy()` (`netlify/functions/lib/deploy-context.js`), not by the runtime `CONTEXT` variable, which live functions cannot see: `npm run build` stamps a flag into the function bundle. A runtime `CONTEXT=production` also counts.
 
-| `CONTEXT` value | Store name |
+| Deploy | Store name |
 |---|---|
-| `production` | `tracking` |
+| production (build stamp or `CONTEXT=production`) | `tracking` |
 | `deploy-preview` | `tracking-<branch>` |
 | `branch-deploy` | `tracking-<branch>` |
-| unset (local) | falls back to NDJSON files; the dashboard hides the environment badge (it only names production and previews) |
+| local | falls back to NDJSON files; the dashboard hides the environment badge (it only names production and previews) |
 
-`<branch>` is the value of the Netlify `BRANCH` env var, lowercased and with non-alphanumeric characters replaced by `-`. This ensures that production data is never mixed with test or preview data, and the production admin dashboard only shows interactions from the production URL.
+`<branch>` is the value of the Netlify `BRANCH` env var, lowercased and with non-alphanumeric characters replaced by `-`; functions that cannot see it resolve to `tracking-dev`. The admin response's `meta.context` is `production` on the live site, so the badge reads "production".
 
-Users cannot switch environments: the store used is determined entirely by the Netlify deploy context, not by any client-side or user-controlled value.
+Users cannot switch environments: the store used is determined entirely by the deploy, not by any client-side or user-controlled value.
+
+**History filed in `tracking-dev`.** Before the live site used the build stamp, its events were stored in `tracking-dev`, which previews may also have written to; that earlier mix cannot be separated. On the production deploy only, the compaction job copies that history into `tracking` once (`copyHistory`, `lib/tracking-store.js`):
+- The first run records a cutoff and copies nothing. Events stamped at or after the cutoff are preview traffic and are never copied.
+- Later runs copy one day and type at a time, newest first, within the job's time budget. Each day is written as one raw batch (`raw/<type>/<day>/copy-tracking-dev.json`), which the ordinary merge and de-duplication folds into the daily file.
+- Progress is kept in `migration/tracking-dev.json` in `tracking`. A day is marked done only once every part of it was read and written; the copy stops when all days are done. Copying waits while `tracking-dev` still has the old flat layout to migrate, and skips days past retention.
+- Nothing is deleted from `tracking-dev` because of the copy. The job still compacts it and applies retention to it.
 
 ### Local NDJSON files
 Path: `data/tracking/` (gitignored), or `TRACKING_DIR` when set (the local-server test points it at a scratch directory)
@@ -451,11 +457,12 @@ The store is laid out by day (`netlify/functions/lib/tracking-store.js`), so a r
 | `raw/<location\|click\|navigation>/<YYYY-MM-DD>/<ms>_<random>.json` | One POSTed batch, filed under its events' own UTC day (a batch that spans midnight, or an offline queue sent days later, becomes one blob per day). Separate blobs, so concurrent writes never conflict. |
 | `daily/<location\|click\|navigation>/<YYYY-MM-DD>.json` | That day's events, packed (same format as the admin response). The `navigation` type holds all three navigation event kinds; events are de-duplicated on merge by type, user, time and `navId`, so a start, arrive and end at the same instant stay separate. |
 | `track-rate/<0–63>` | Per-IP request counters for the current hour. |
+| `migration/tracking-dev.json` | Progress of the one-time history copy (see Environment isolation). |
 | `location/<ms>_<random>.json`, `click/…` | The old flat layout (one blob per POST, forever). No longer written; migrated (below). |
 
 An admin read lists only `raw/<type>/<day>/` for the days in its window and reads one daily file per day and type. For each day it lists and reads the raw batches first and the daily file last: compaction writes the daily file before deleting the batches it absorbed, so a run that lands mid-read never drops events from the response. A daily file that fails to read marks that day incomplete (`partial`, `oldestDayIncomplete`) instead of quietly showing only the day's uncompacted batches.
 
-**Compaction.** `netlify/functions/track-compact-scheduled.js` runs every 10 minutes (`netlify.toml`). It lists every raw batch (cheap, since it runs every 10 minutes and so only ever finds the last few minutes' batches plus any that arrived late from an offline queue), and for each day, newest first, reads that day's batches, merges them into the day's daily file, writes it, and only then deletes the batches it absorbed; a batch filed under a day already past the retention period is deleted instead; events are de-duplicated on merge, so a run that dies between the write and the delete never double-counts. A batch that fails to read is left in place for the next run rather than deleted unseen, and a failure reading a day's existing daily file stops the run instead of overwriting the day with only the new events. It then migrates one listing page of the old flat layout per prefix into daily files (by each event's own date) and deletes those blobs, so a long-lived store converts over successive runs without ever listing the whole of it at once. Each run stops at 20 seconds (scheduled functions get 30) and leaves the rest to the next. Between runs, an admin read also merges any raw batches not yet compacted, so nothing is missing from the dashboard while a day is still open. Until the old layout has been fully migrated, the history it holds appears day by day as it converts, oldest first.
+**Compaction.** `netlify/functions/track-compact-scheduled.js` runs every 10 minutes (`netlify.toml`). It lists every raw batch (cheap, since it runs every 10 minutes and so only ever finds the last few minutes' batches plus any that arrived late from an offline queue), and for each day, newest first, reads that day's batches, merges them into the day's daily file, writes it, and only then deletes the batches it absorbed; a batch filed under a day already past the retention period is deleted instead; events are de-duplicated on merge, so a run that dies between the write and the delete never double-counts. A batch that fails to read is left in place for the next run rather than deleted unseen, and a failure reading a day's existing daily file stops the run instead of overwriting the day with only the new events. It then migrates one listing page of the old flat layout per prefix into daily files (by each event's own date) and deletes those blobs, so a long-lived store converts over successive runs without ever listing the whole of it at once. Each run stops at 20 seconds (scheduled functions get 30) and leaves the rest to the next; on production that total also covers the history copy and the compaction of `tracking-dev` (see Environment isolation). Between runs, an admin read also merges any raw batches not yet compacted, so nothing is missing from the dashboard while a day is still open. Until the old layout has been fully migrated, the history it holds appears day by day as it converts, oldest first.
 
 **Retention.** Daily files, and any raw batch, older than `TRACKING_RETENTION_DAYS` (default **365**) are deleted by the compaction run. `TRACKING_RETENTION_DAYS=0` keeps everything on disk (nothing is deleted); the dashboard's `days=all` read is still capped at a year (see the admin read above). The period is the owner's decision and should match the privacy page; the default exists so the store does not grow without end.
 
