@@ -172,7 +172,7 @@ test("deleting an account's community data removes its daily report counters", w
   assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("accounts/")), [`${other}-2026-12-11`]);
 }));
 
-// A stored report is accepted whatever happens to the bookkeeping written after it.
+// A stored report is accepted when a daily count fails, and asked for again when the device's log misses it.
 const saved = verify("book-report-001", dev(1));
 
 function storeFailingFor(prefix) {
@@ -192,7 +192,7 @@ function storeFailingFor(prefix) {
   return store;
 }
 
-for (const prefix of ["devices/", "ips/", "mine/"]) {
+for (const prefix of ["devices/", "ips/"]) {
   test(`a saved report is accepted when updating ${prefix} fails`, async (t) => {
     const logged = t.mock.method(console, "error", () => {});
     const store = storeFailingFor(prefix);
@@ -207,13 +207,22 @@ for (const prefix of ["devices/", "ips/", "mine/"]) {
   });
 }
 
-test("sending a report again restores a missing entry in the device's own log", async (t) => {
-  t.mock.method(console, "error", () => {});
+test("a report missing from the device's log is asked to be sent again, and the resend adds it without counting twice", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
   const store = storeFailingFor("mine/");
   report.setStore(store);
-  assert.strictEqual((await post(saved)).statusCode, 200);
+  const first = await post(saved);
+  assert.strictEqual(first.statusCode, 503);
+  assert.strictEqual(first.headers["Retry-After"], "30");
+  assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
+  assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+  const counts = () => [...store.data.keys()].filter((k) => /^(devices|ips)\//.test(k)).map((k) => store.data.get(k).n);
+  assert.deepStrictEqual(counts(), [1, 1], "the daily counts are updated");
+  assert.strictEqual((await post(saved)).statusCode, 503, "a resend is asked for again while the log still cannot be written");
   store.broken = false;
   const again = await post(saved);
+  assert.strictEqual(again.statusCode, 200);
   assert.strictEqual(JSON.parse(again.body).duplicate, true);
   assert.deepStrictEqual(store.data.get(`mine/${dev(1)}`).map((m) => m.id), [saved.id]);
+  assert.deepStrictEqual(counts(), [1, 1], "the resend is not counted again");
 });
