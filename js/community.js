@@ -537,7 +537,7 @@ function communityNoteVisitIfScopeChanged() {
   if (communityVisitNotedScope !== null && communityScoped(COMMUNITY_LAST_VISIT_KEY) !== communityVisitNotedScope) communityNoteVisit();
 }
 
-// Brings only the hero's "since" line up to date (an overlay refresh): chips, collections, an open badge detail and the
+// Brings only the hero's "since" line up to date (an overlay refresh): chips, an open badge detail and the
 // log are not rewritten, so nothing a walker is using moves.
 function communityPatchSinceLine() {
   const el = communityHeroEl("since");
@@ -4302,7 +4302,6 @@ function communityContributionsHtml() {
         </div>
         <p class="community-weeks" data-hero="weeks" hidden></p>
         <p class="community-weeks" data-hero="since" hidden></p>
-        <div class="community-collections" data-hero="collections" hidden></div>
         <div class="community-walks" data-hero="walks" hidden></div>
         <div class="community-badges community-hero-badges" data-hero="badges" hidden>
           <div data-hero="chips"></div>
@@ -4402,8 +4401,6 @@ function communityResetHosts(note = "") {
     if (volatile) volatile.innerHTML = "";
     const badgesEl = communityHeroEl("badges");
     if (badgesEl) badgesEl.hidden = true;
-    const collectionsHost = communityHeroEl("collections");
-    if (collectionsHost) { collectionsHost.innerHTML = ""; collectionsHost.hidden = true; }
   }
   const log = document.getElementById("communityLog");
   if (log) {
@@ -4726,11 +4723,10 @@ function communityPaintContributions(waitingIds) {
   const weeksText = communityWeeksWalkedText(communityWeeksWalked(local));
   communityNoteVisitIfScopeChanged();
   const sinceText = communitySinceLastVisitLine(local);
-  const collectionsHtml = typeof collectionsProgressHtml === "function" ? collectionsProgressHtml() : "";
   const walksHtml = communityWalksProgressHtml();
   // Everything this paint would write. Identical to what is on screen (and nothing is still loading): nothing is written.
   communityPatchSinceLine(); // the line is kept out of the signature: it follows the overlay on its own
-  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, collectionsHtml, walksHtml, volatileNote, entries.length, attention, host.id]);
+  const signature = JSON.stringify([score.points, score.verified, score.confirmed, rank.name, progress, toNext, filters, legendHtml, bodyHtml, medalHtml, chipsHtml, weeksText, walksHtml, volatileNote, entries.length, attention, host.id]);
   if (communityPainted.host === host && communityPainted.signature === signature && !host.classList.contains("is-loading")) return;
   communityPainted = { host, signature };
   const setHero = (name, value) => { const el = communityHeroEl(name); if (el) el.textContent = value; };
@@ -4747,8 +4743,6 @@ function communityPaintContributions(waitingIds) {
   if (weeksEl) { weeksEl.textContent = weeksText; weeksEl.hidden = !weeksText; }
   const sinceEl = communityHeroEl("since");
   if (sinceEl) { sinceEl.textContent = sinceText; sinceEl.hidden = !sinceText; }
-  const collectionsEl = communityHeroEl("collections");
-  if (collectionsEl) { collectionsEl.innerHTML = collectionsHtml; collectionsEl.hidden = !collectionsHtml; }
   const walksEl = communityHeroEl("walks");
   if (walksEl) { walksEl.innerHTML = walksHtml; walksEl.hidden = !walksHtml; }
   const chipsEl = communityHeroEl("chips");
