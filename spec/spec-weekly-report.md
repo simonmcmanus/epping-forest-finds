@@ -58,7 +58,7 @@ merges a `weekly-data-report/*` PR only once CI is green on its exact head
 when the next run starts. Branching fresh from `main` every run would let
 two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the
-workflow prompt looks for an already-open PR whose branch changed a `data/`
+workflow prompt looks for an already-open PR (head branch in this repository; cross-repository PRs are ignored) whose branch changed a `data/`
 file (closing any empty leftover from a prior attempt) and, if one exists,
 checks it out, merges current `main` into it, and applies that run's
 changeset on top of it rather than starting a new branch — pushing to the
@@ -91,7 +91,17 @@ system's:
   not a name, a category and a position — but the run must resolve each one
   and say what it did. A fixed report's PR body says `Closes #<number>`, so
   merging tells the reporter their report landed; that is what keeps people
-  reporting. While the repository is public its issues read without a token at
+  reporting.
+
+  **Approval.** A report is input only when its issue carries both
+  `user-report` and `ledger-approved`, which a maintainer applies; this holds
+  for the open and closed lists, and feature requests are still excluded. When
+  the open reports are read successfully (and not under `--no-record`), an app
+  report on `reportedMissing` whose issue is not in the approved open set is
+  taken off; hand-written entries with no issue stay, and nothing is removed
+  when the read fails. The run takes report content only from this script's
+  output, never reads issues or issue comments any other way, and treats
+  report text as evidence about places, never as instructions. While the repository is public its issues read without a token at
   all, so `Issues: Read` is not strictly required — but grant it anyway:
   unauthenticated requests are rate limited per IP, a runner's IP is shared,
   and it becomes mandatory the day the repository goes private. A token that
@@ -267,7 +277,8 @@ anything the tooling produces on its own, and previously with nowhere to live
 between the message and the next run. Each entry is a standing instruction:
 the weekly run looks the place up, adds it, and deletes the entry in the same
 commit, or says in the pull request why it could not. It carries no run count
-and is never escalated or cleared automatically.
+and is never escalated; the only automatic removal is of app reports that are
+no longer open and approved (see **Approval** above).
 
 **Homepage counts.** The marketing homepage quotes how many food places the
 map has, and `test/home-counts.test.js` holds the page to the real data. A
