@@ -18,9 +18,7 @@ function withAlphaCookie(event, response) {
 
 exports.setStore = gate.setStore;
 
-exports.handler = async (event) => {
-  if (event.httpMethod !== "POST") return reply(405, { error: "Method not allowed" });
-  // Only an unrecognised code (404) keeps its try; past the hourly limit nothing is looked up.
+// Only an unrecognised code (404) keeps its try; past the hourly limit nothing is looked up.
 async function limitedRedeem(event, session, code) {
   const store = gate.storeFor(event);
   if (!beta.normalizeCode(code)) return beta.redeem(store, session, code);
@@ -37,7 +35,9 @@ async function limitedRedeem(event, session, code) {
   return result;
 }
 
-// Signed-out callers get only this, so they cannot probe which codes exist.
+exports.handler = async (event) => {
+  if (event.httpMethod !== "POST") return reply(405, { error: "Method not allowed" });
+  // Signed-out callers get only this, so they cannot probe which codes exist.
   const session = await auth.sessionFromStore(event, () => gate.storeFor(event));
   if (!session) return reply(401, { error: "Sign in first." });
   let body;

@@ -17,7 +17,18 @@
 
 "use strict";
 
+const { openStore } = require("./lib/community-store");
+const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
+
 const API_BASE = "https://api.brevo.com/v3";
+
+// Sign-ups one network may send in a clock hour. Generous: a household or a stall sharing one address fits easily.
+const SIGNUPS_PER_IP_PER_HOUR = 20;
+const RATE_KEY = "subscribe-rate";
+const RATE_TIMEOUT_MS = 2000;
+
+let storeOverride = null;
+exports.setStore = (store) => { storeOverride = store; };
 
 const API_KEY = process.env.BREVO_API_KEY || "";
 const LIST_ID = process.env.BREVO_LIST_ID || "";
@@ -112,6 +123,28 @@ function formPayload(body) {
   return { email: fields.get("email"), consent: fields.get("consent") === "yes", website: fields.get("website") || "" };
 }
 
+// True only when this network has certainly used up its hour. It fails open: no address, or a store that cannot be
+// opened, read or written, or does not answer in time, lets the sign-up through.
+async function overLimit(event) {
+  const ip = clientIp(event);
+  if (!ip) return false;
+  let timer;
+  try {
+    const check = checkRateLimit(storeOverride || openStore(event), {
+      ip,
+      key: RATE_KEY,
+      limits: { perIp: SIGNUPS_PER_IP_PER_HOUR, perDevice: Number.MAX_SAFE_INTEGER, global: Number.MAX_SAFE_INTEGER },
+      failOpen: true,
+    });
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, RATE_TIMEOUT_MS, { ok: true }); });
+    return !(await Promise.race([check, late])).ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function response(statusCode, body) {
   return {
     statusCode,
@@ -191,6 +224,11 @@ async function signUp(event, context, form) {
         `(apiKey=${API_KEY ? "present" : "missing"}, listId=${LIST_ID ? "present" : "missing"})`
     );
     return response(500, { error: "Sign-up is temporarily unavailable. Please try again later." });
+  }
+
+  if (await overLimit(event)) {
+    log("refused a sign-up over the hourly limit");
+    return response(429, { error: "Too many tries. Try again in an hour." });
   }
 
   const email = payload.email.trim();

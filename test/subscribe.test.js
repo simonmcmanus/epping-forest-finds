@@ -380,7 +380,66 @@ test("Sign-up without JavaScript silently accepts a honeypot submission", async 
   });
 });
 
-test("the homepage form's own button is what carries consent when the browser posts it", () => {
-  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "../index.html"), "utf8");
-  assert.match(html, /<button [^>]*type="submit" name="consent" value="yes"/);
+// The hourly limit for one network. A memory store stands in for the community store.
+function limitStore() {
+  const data = new Map();
+  return {
+    data,
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+  };
+}
+const from = (ip, form = false) => ({
+  httpMethod: "POST",
+  headers: { "x-nf-client-connection-ip": ip, ...(form ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
+  body: form ? new URLSearchParams({ email: EMAIL, consent: "yes" }).toString() : JSON.stringify({ email: EMAIL, consent: true }),
+});
+const TOO_MANY = "Too many tries. Try again in an hour.";
+
+test("Sign-up refuses the twenty-first try in an hour from one network, on both the script and no-script paths", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const store = limitStore();
+  sub.setStore(store);
+  await withBrevo(201, async (calls, output) => {
+    for (let i = 0; i < 20; i += 1) assert.equal((await sub.handler(from("203.0.113.5"), {})).statusCode, 200, `try ${i + 1}`);
+    const over = await sub.handler(from("203.0.113.5"), {});
+    assert.equal(over.statusCode, 429);
+    assert.deepEqual(JSON.parse(over.body), { error: TOO_MANY });
+    assertReadablePage(await sub.handler(from("203.0.113.5", true), {}), 429, "Be in the know", TOO_MANY);
+    assert.equal(calls.length, 20);
+    assert.equal((await sub.handler(from("198.51.100.7"), {})).statusCode, 200, "another network is unaffected");
+    const kept = JSON.stringify([...store.data]) + output.join("\n");
+    assert.ok(!kept.includes("203.0.113.5"), "the address is not stored or logged");
+    assert.ok(!kept.includes(EMAIL));
+  });
+});
+
+test("Sign-up refused for a mistake does not use up the network's hourly allowance", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const store = limitStore();
+  sub.setStore(store);
+  await withBrevo(201, async () => {
+    await sub.handler({ httpMethod: "POST", headers: from("203.0.113.5").headers, body: JSON.stringify({ email: "nope", consent: true }) }, {});
+    await sub.handler({ httpMethod: "POST", headers: from("203.0.113.5").headers, body: JSON.stringify({ email: EMAIL }) }, {});
+  });
+  assert.equal(store.data.size, 0);
+});
+
+test("Sign-up still goes through when the limit's store cannot be opened, read, written or does not answer", async () => {
+  const down = async () => { throw new Error("store down"); };
+  const stores = {
+    unconfigured: { get get() { throw new Error("not configured"); } },
+    unreadable: { get: down, put: down },
+    unwritable: { get: async () => null, put: down },
+    hanging: { get: () => new Promise(() => {}), put: down },
+  };
+  for (const [name, store] of Object.entries(stores)) {
+    const sub = loadSubscribeWithUpstream();
+    sub.setStore(store);
+    await withBrevo(201, async (calls) => {
+      const result = await sub.handler(from("203.0.113.5"), {});
+      assert.equal(result.statusCode, 200, name);
+      assert.equal(calls.length, 1, name);
+    });
+  }
 });

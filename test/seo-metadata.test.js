@@ -54,8 +54,7 @@ test("the sitemap check reads /contribute too", () => {
 test("a shared link is headed by the same title as the search result", () => {
   for (const { loc, title, html } of site().pages) {
     const shared = metaOf(html, "og:title");
-    if (loc === "/" || /^\/(find|plaques|nearby|places)\//.test(loc)) assert.ok(shared, `${loc} has an og:title`);
-    if (shared) assert.equal(shared, title, loc);
+    assert.equal(shared, title, loc);
   }
   const nearby = fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8");
   assert.equal(metaOf(nearby, "og:title"), titleOf(nearby));
@@ -135,9 +134,8 @@ const SOCIAL_ALT = "GPS-collared English Longhorn cattle grazing in Epping Fores
 
 test("a shared link to any public page previews the wide longhorn photograph, not the square app icon", () => {
   const dir = site().dir;
-  const pages = [...site().pages.filter((page) => metaOf(page.html, "og:title")),
+  const pages = [...site().pages,
     ...["app.html", "nearby-index.html", path.join("reports", "index.html")].map((file) => ({ loc: file, html: fs.readFileSync(path.join(dir, file), "utf8") }))];
-  assert.ok(pages.some(({ loc }) => loc === "/terms.html"), "the terms page has share tags");
   for (const { loc, html } of pages) {
     assert.equal(metaOf(html, "og:image"), SOCIAL_CARD, loc);
     assert.equal((html.match(/<meta property="og:image"/g) || []).length, 1, loc);

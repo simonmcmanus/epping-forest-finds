@@ -1098,12 +1098,14 @@ test.describe("contribute and community icons", () => {
 });
 
 // The form posted by the browser itself (no script): the page it lands on is the endpoint's own HTML.
-for (const [state, status, answer] of [
-  ["signed up", 200, { ok: true }],
-  ["refused", 400, { error: "Please enter a valid email address." }],
+for (const [state, status, answer, colorScheme] of [
+  ["signed up", 200, { ok: true }, "light"],
+  ["signed up", 200, { ok: true }, "dark"],
+  ["refused", 400, { error: "Please enter a valid email address." }, "light"],
 ]) {
-  test(`snapshot: homepage sign-up without JavaScript, ${state}`, async ({ browser, baseURL }) => {
-    const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
+  const dark = colorScheme === "dark";
+  test(`snapshot: homepage sign-up without JavaScript, ${state}${dark ? " (dark)" : ""}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL, colorScheme });
     const page = await context.newPage();
     try {
       // The dev server does not run the sign-up function, so the real handler answers in its place.
@@ -1122,7 +1124,7 @@ for (const [state, status, answer] of [
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re signed up" : "Be in the know");
       if (answer.error) await expect(page.getByRole("alert")).toHaveText(answer.error);
       await expect(page.getByRole("link", { name: "Back to the homepage" })).toBeVisible();
-      await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}.png`, { fullPage: true });
+      await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}${dark ? "-dark" : ""}.png`, { fullPage: true });
     } finally {
       await context.close();
     }

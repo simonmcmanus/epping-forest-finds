@@ -1298,7 +1298,13 @@ A public POST endpoint will be abused. Mitigations, in preference order:
 - Hidden honeypot field, rejected silently if filled.
 - Submission speed is not treated as a bot signal: browser autofill can produce
   a legitimate immediate submission.
-- Per-IP rate limiting in the function.
+- Per-IP rate limiting in the function: 20 sign-ups per network in a clock hour. Only a request that would reach
+  Brevo counts (not a validation failure or a honeypot submission). Over it the answer is `429` "Too many tries. Try
+  again in an hour.", as JSON to the script and as the readable page to a posted form. It fails open: with no client
+  address, or a store that cannot be opened, read or written or does not answer within two seconds, the sign-up goes
+  through. The count is a brake, not an exact meter. It is one document (`subscribe-rate`, a hash of each address and
+  its count) in the community store, which is branch-scoped so deploy previews never share production's; the next
+  sign-up in a later hour replaces it.
 
 The function logs privacy-safe processing stages with the Netlify invocation
 ID, including validation failures, honeypot acceptance, configuration presence

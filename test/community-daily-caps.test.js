@@ -6,6 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const report = require("../netlify/functions/community-report.js");
+const { takeTry } = require("../netlify/functions/lib/beta-access.js");
 
 function memoryStore() {
   const data = new Map();
@@ -170,4 +171,17 @@ test("deleting an account's community data removes its daily report counters", w
   store.data.set(`${other}-2026-12-11`, { n: 3 });
   await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
   assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("accounts/")), [`${other}-2026-12-11`]);
+}));
+
+test("deleting an account's community data removes the record of its beta code tries", withEnv({ COMMUNITY_REF_SECRET: "test-secret-one" }, async () => {
+  const store = memoryStore();
+  store.data.set(`devicelink/${dev(1)}`, { account: "acct-one" });
+  store.data.set(`accountdevices/acct-one/${dev(1)}`, { at: 1 });
+  await takeTry(store, { account: "acct-one", ip: "" });
+  await takeTry(store, { account: "acct-two", ip: "" });
+  const tries = () => [...store.data.keys()].filter((k) => k.startsWith("accounts/beta-try-"));
+  const other = tries().filter((k) => k.includes(dailyKeyHash("acct-two")));
+  assert.strictEqual(tries().length, 2);
+  await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
+  assert.deepStrictEqual(tries(), other);
 }));
