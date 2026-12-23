@@ -238,7 +238,7 @@ jobs:
           fetch-depth: 2
       - name: Trust the checked-out workspace for Git
         if: needs.scope.outputs.code == 'true'
-        # The reporter reads tracked baselines on every event, including main pushes.
+        # The reporter reads tracked baselines on every event this job runs for.
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Show which changed files can move pixels
         if: github.event_name == 'pull_request'
