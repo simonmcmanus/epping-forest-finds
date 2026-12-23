@@ -133,7 +133,7 @@ const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
   };
   requestAnimationFrame(tick);
 }));
-// The native settle scroll is over in a few frames, less than a loaded machine takes to deliver the pointer and the wheel. This draws the
+// The native settle scroll is over in a few frames, less than a loaded machine takes to deliver a press, a tap or the wheel. This draws the
 // scroller's smooth scroll at one pixel a frame instead; an instant scrollTo (the takeover) stops it, as it stops the native one.
 const slowSettle = (page) => page.evaluate(() => {
   const sc = window.__scroller;
@@ -1284,6 +1284,7 @@ test.describe("How to identify card", () => {
   test("a real tap on the summary during the settle scroll reopens the card without a snap: the spacer outlives the press and the pill stays put", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
+    await slowSettle(page);
     const spot = await closeIntoSettle(page);
     expect(spot && spot.ok, "the settle scroll was running with a summary row to press").toBe(true);
     await armPressProbe(page);
@@ -1314,6 +1315,7 @@ test.describe("How to identify card", () => {
     test("reopens the card without a snap: the spacer outlives the tap, and the pill and scroll position stay put", async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
       await startRecorder(page);
+      await slowSettle(page);
       const spot = await closeIntoSettle(page);
       expect(spot && spot.ok, "the settle scroll was running with a summary row to tap").toBe(true);
       await armPressProbe(page);
@@ -1339,6 +1341,7 @@ test.describe("How to identify card", () => {
   test("a slow press on the summary during the settle scroll still reopens the card on release, without a snap", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
+    await slowSettle(page);
     const spot = await closeIntoSettle(page);
     expect(spot && spot.ok, "the settle scroll was running with a summary row to press").toBe(true);
     await armPressProbe(page);

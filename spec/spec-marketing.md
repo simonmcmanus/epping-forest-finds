@@ -774,7 +774,7 @@ branches.
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
   mirrors `filterRailHtml()` (`js/app.js`; `spec-data-rendering.md` "Nearby filter rail") with the same
   `filter-rail` / `rail-strip` / `rail-ico` / `rail-peek` / `rail-chip` structure, classes,
-  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row) is an invisible, inert, `aria-hidden`, untabbable placeholder (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the chip row and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Nearby nav) is the Everything target. Chips are pills with a tick circle at the end; a turned-on chip is a pale green tint with a filled tick.
+  icons, labels, count badges and accessible names, so the rail is the same height before and after boot. The controls that need JavaScript (the fold chevron ending the strip row) is an invisible, inert, `aria-hidden`, untabbable placeholder (`.rail-ph`) of the same size, and the count string is identical, so the strip row, the chip row and its count do not move at boot. The rail has no meta row, caption, Everything link or Map setup link (owner feedback: the expanded area felt too busy); the no-JS page therefore has no Everything link, which is accepted: plain `/nearby` (the logo and the Explore button) is the Everything target. Chips are pills with a tick circle at the end; a turned-on chip is a pale green tint with a filled tick.
   The seven group icons and the group's chips are anchors before JavaScript boots, so
   crawlers and no-JS visitors can still open a category view: a group icon links to `/nearby/<group>/`,
   and a chip to `/nearby/<subcategory>/`. A `/nearby/<group|subcategory>/` landing
@@ -829,6 +829,13 @@ branches.
   group label like "Food" isn't grammatically a plural noun). Both are the
   most concrete, searched-for fact the page has to offer, computed from the
   same live count the page's own content shows.
+- **Counted words read naturally** (`countedPhrases`, `scripts/generate-find-pages.js`,
+  from each category's `nouns`). A subfilter title keeps the category's label when that
+  already reads as the plural, and otherwise names the thing counted; a count of one takes
+  the singular. The meta description (and the visible lead sentence, where there is one)
+  reads "Find all `<count>` `<title>` near Epping Forest, ...": a title that cannot be counted
+  (art, literature) takes the category's noun instead, and a count of one drops "all"
+  ("Find 1 ...").
 
 ## 6.7 Individual business/location pages (`/find/<slug>/`)
 

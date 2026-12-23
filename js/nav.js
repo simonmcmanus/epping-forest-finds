@@ -4893,7 +4893,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // after it, so rendering inside setOverviewFilters as well built the list twice and started a second camera fit.
   let restoredFilters = false;
   if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render: false, pinTransition: false });
+    setOverviewFilters(loadStoredOverviewFilters(), { persist: false, view: false, render: false, pinTransition: false });
     restoredFilters = true;
   }
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
@@ -4998,12 +4998,12 @@ if (typeof globalThis !== "undefined") globalThis.activateModalFocus = activateM
 // region itself. This visually hidden status carries a short message instead (the new screen's
 // heading, a result count), debounced so a burst of changes is announced once.
 let _inspectorStatusTimer = null;
-function announceInspectorStatus(text, delay = 250) {
+function announceInspectorStatus(text, delay = 250, skip = null) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_inspectorStatusTimer);
   // Unchanged text is not rewritten: a re-render that keeps the same title would be read out again.
-  _inspectorStatusTimer = setTimeout(() => { if (el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
+  _inspectorStatusTimer = setTimeout(() => { if (!(skip && skip()) && el.textContent !== (text || "")) el.textContent = text || ""; }, delay);
 }
 
 // After a filter change: say how many Nearby results the new filters give, or the empty-state text. Read from the
@@ -5042,7 +5042,15 @@ function watchInspectorBodyForError() {
 function watchInspectorHeadingForStatus() {
   const title = document.getElementById("inspectorTitle");
   if (!title || typeof MutationObserver === "undefined") return;
-  new MutationObserver(() => announceInspectorStatus(title.textContent.trim()))
-    .observe(title, { childList: true, characterData: true, subtree: true });
+  // A re-render writes the same heading again (the one in app.html included); that must not talk over a loading line.
+  let spoken = title.textContent.trim();
+  new MutationObserver(() => {
+    const next = title.textContent.trim();
+    announceInspectorStatus(next, 250, () => {
+      if (next === spoken && loadingStatusShowing()) return true;
+      spoken = next;
+      return false;
+    });
+  }).observe(title, { childList: true, characterData: true, subtree: true });
   watchInspectorBodyForError();
 }

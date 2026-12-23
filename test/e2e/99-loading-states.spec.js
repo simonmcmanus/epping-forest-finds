@@ -25,9 +25,9 @@ async function stepStatus(page, key) {
   return page.evaluate((k) => document.querySelector(`[data-load-step="${k}"]`)?.className || "", key);
 }
 
-async function settle(page) {
+async function settle(page, options) {
   await waitForUiToSettle(page);
-  await settleMapIconsAndDraw(page);
+  await settleMapIconsAndDraw(page, options);
 }
 
 async function prepare(page) {
@@ -86,6 +86,25 @@ test.describe("Nearby while the veteran trees are still loading", () => {
       await expect(page).toHaveScreenshot("nearby-trees-loading.png", { fullPage: false });
     } finally { release(); }
   });
+});
+
+test("a screen redrawn under the same heading does not talk over a loading line", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/app.html");
+  await settle(page);
+  const said = await page.evaluate(async () => {
+    const status = document.getElementById("inspectorStatus");
+    const title = document.getElementById("inspectorTitle");
+    // Longer than the announcers' debounce, so nothing queued by boot lands after the line.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 600));
+    await pause();
+    announceLoadingStatus("Loading test\u2026", "*");
+    await pause();
+    title.textContent = `${title.textContent}`;
+    await pause();
+    return status.textContent;
+  });
+  expect(said).toBe("Loading test\u2026");
 });
 
 test("clearing one loading line does not cancel another line's pending announcement", async ({ page }) => {
@@ -149,7 +168,7 @@ test.describe("A walking route asked for before paths and roads have arrived", (
   test("snapshot: place panel while the walking route is being worked out", async ({ page }) => {
     const release = await selectTreeWhilePathsLoad(page);
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText("Working out the walking route");
-    await settle(page);
+    await settle(page, { pathsHeld: true });
     try {
       await expect(page).toHaveScreenshot("place-route-working-out.png", { fullPage: false });
     } finally { release(); }

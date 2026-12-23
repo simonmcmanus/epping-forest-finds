@@ -140,6 +140,7 @@ module.exports = defineConfig({
         "**/107-nearby-excluded-row.spec.js",
         "**/108-nearby-outside-search-area.spec.js",
         "**/108-map-recentre-community-far.spec.js",
+        "**/109-row-icons-top.spec.js",
         "**/13-*.spec.js",
         "**/29-cookie-consent.spec.js",
         "**/39-permission-asks.spec.js",

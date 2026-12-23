@@ -1,73 +1,80 @@
 // Filter group definitions and all category/tag classification logic.
 // No DOM or state dependencies — safe to load before the main script.
+// `nouns` is [one, many]: how a counted category reads ("1 church", "4 food places"). Headings use `label`.
 
 const FILTER_GROUPS = [
   {
     key: "nature",
     label: "Nature",
     icon: "nature",
+    nouns: ["nature spot", "nature spots"],
     subfilters: [
-      { key: "trees", label: "Trees", icon: "tree", title: "trees" },
-      { key: "cows", label: "Cows", icon: "cow", title: "cows" },
-      { key: "ponds_streams", label: "Ponds & streams", icon: "ponds", title: "ponds and streams" },
+      { key: "trees", label: "Trees", icon: "tree", title: "trees", nouns: ["tree", "trees"] },
+      { key: "cows", label: "Cows", icon: "cow", title: "cows", nouns: ["cow", "cows"] },
+      { key: "ponds_streams", label: "Ponds & streams", icon: "ponds", title: "ponds and streams", nouns: ["pond or stream", "ponds & streams"] },
     ],
   },
   {
     key: "food",
     label: "Food",
     icon: "food",
+    nouns: ["food place", "food places"],
     subfilters: [
-      { key: "pubs", label: "Pubs & bars", icon: "beer", title: "pubs and bars" },
-      { key: "restaurants", label: "Restaurants", icon: "restaurant", title: "restaurants" },
-      { key: "cafes", label: "Cafés", icon: "cafe", title: "cafés" },
-      { key: "shops", label: "Shops", icon: "shop", title: "shops" },
+      { key: "pubs", label: "Pubs & bars", icon: "beer", title: "pubs and bars", nouns: ["pub or bar", "pubs & bars"] },
+      { key: "restaurants", label: "Restaurants", icon: "restaurant", title: "restaurants", nouns: ["restaurant", "restaurants"] },
+      { key: "cafes", label: "Cafés", icon: "cafe", title: "cafés", nouns: ["café", "cafés"] },
+      { key: "shops", label: "Shops", icon: "shop", title: "shops", nouns: ["shop", "shops"] },
     ],
   },
   {
     key: "transport",
     label: "Transport",
     icon: "bus",
+    nouns: ["transport stop", "transport stops"],
     subfilters: [
-      { key: "bus", label: "Bus stops", icon: "bus", title: "bus stops" },
-      { key: "underground", label: "Underground", icon: "underground", title: "Underground stations" },
-      { key: "national_rail", label: "National Rail", icon: "national-rail", title: "National Rail / overground stations" },
-      { key: "parking", label: "Car parks", icon: "landmark-parking", title: "car parks" },
+      { key: "bus", label: "Bus stops", icon: "bus", title: "bus stops", nouns: ["bus stop", "bus stops"] },
+      { key: "underground", label: "Underground", icon: "underground", title: "Underground stations", nouns: ["Underground station", "Underground stations"] },
+      { key: "national_rail", label: "National Rail", icon: "national-rail", title: "National Rail / overground stations", nouns: ["National Rail station", "National Rail stations"] },
+      { key: "parking", label: "Car parks", icon: "landmark-parking", title: "car parks", nouns: ["car park", "car parks"] },
     ],
   },
   {
     key: "history",
     label: "History",
     icon: "blue-plaques",
+    nouns: ["history site", "history sites"],
     subfilters: [
-      { key: "historic", label: "Historic sites", icon: "historic", title: "historic sites" },
-      { key: "plaques", label: "Plaques", icon: "blue-plaques", title: "plaques" },
-      { key: "monuments", label: "Monuments", icon: "landmark-monument", title: "monuments and memorials" },
-      { key: "ww2", label: "WWII sites", icon: "wwII", title: "WWII sites" },
+      { key: "historic", label: "Historic sites", icon: "historic", title: "historic sites", nouns: ["historic site", "historic sites"] },
+      { key: "plaques", label: "Plaques", icon: "blue-plaques", title: "plaques", nouns: ["plaque", "plaques"] },
+      { key: "monuments", label: "Monuments", icon: "landmark-monument", title: "monuments and memorials", nouns: ["monument", "monuments"] },
+      { key: "ww2", label: "WWII sites", icon: "wwII", title: "WWII sites", nouns: ["WWII site", "WWII sites"] },
     ],
   },
   {
     key: "locations",
     label: "Locations",
     icon: "pin",
+    nouns: ["location", "locations"],
     subfilters: [
-      { key: "churches", label: "Churches", icon: "church", title: "churches" },
-      { key: "education", label: "Education", icon: "education", title: "educational institutions" },
-      { key: "medicine", label: "Medical sites", icon: "medicine", title: "medical sites" },
-      { key: "campsites", label: "Campsites", icon: "campsite", title: "campsites" },
-      { key: "courts", label: "Courts", icon: "landmark-museum", title: "courts" },
-      { key: "gyms", label: "Gyms", icon: "walking-large", title: "gyms" },
-      { key: "leisure", label: "Leisure", icon: "landmark-picnic", title: "leisure attractions" },
+      { key: "churches", label: "Churches", icon: "church", title: "churches", nouns: ["church", "churches"] },
+      { key: "education", label: "Education", icon: "education", title: "educational institutions", nouns: ["educational institution", "educational institutions"] },
+      { key: "medicine", label: "Medical sites", icon: "medicine", title: "medical sites", nouns: ["medical site", "medical sites"] },
+      { key: "campsites", label: "Campsites", icon: "campsite", title: "campsites", nouns: ["campsite", "campsites"] },
+      { key: "courts", label: "Courts", icon: "landmark-museum", title: "courts", nouns: ["court", "courts"] },
+      { key: "gyms", label: "Gyms", icon: "walking-large", title: "gyms", nouns: ["gym", "gyms"] },
+      { key: "leisure", label: "Leisure", icon: "landmark-picnic", title: "leisure attractions", nouns: ["leisure attraction", "leisure attractions"] },
     ],
   },
   {
     key: "stories",
     label: "Stories",
     icon: "stories",
+    nouns: ["story", "stories"],
     subfilters: [
-      { key: "legends", label: "Legends", icon: "ghost", title: "legends and folklore" },
-      { key: "literature", label: "Literature", icon: "literature", title: "literature" },
-      { key: "film_tv", label: "Film & TV", icon: "film", title: "film and TV locations" },
-      { key: "art", label: "Art", icon: "art", title: "art" },
+      { key: "legends", label: "Legends", icon: "ghost", title: "legends and folklore", nouns: ["legend", "legends"] },
+      { key: "literature", label: "Literature", icon: "literature", title: "literature", nouns: ["literary location", "literary locations"] },
+      { key: "film_tv", label: "Film & TV", icon: "film", title: "film and TV locations", nouns: ["film or TV location", "film or TV locations"] },
+      { key: "art", label: "Art", icon: "art", title: "art", nouns: ["art location", "art locations"] },
     ],
   },
   // Events is its own group on the Events icon. Walks are not a category: they are a list (js/walks.js) on the walks page and a
@@ -76,8 +83,9 @@ const FILTER_GROUPS = [
     key: "events",
     label: "Events",
     icon: "event",
+    nouns: ["event", "events"],
     subfilters: [
-      { key: "events", label: "Events", icon: "event", title: "events" },
+      { key: "events", label: "Events", icon: "event", title: "events", nouns: ["event", "events"] },
     ],
   },
 ];
@@ -90,7 +98,7 @@ const FILTER_SUBFILTERS_BY_KEY = new Map(FILTER_SUBFILTERS.map((subfilter) => [s
 const ALL_OVERVIEW_FILTER_KEYS = new Set(FILTER_SUBFILTERS.map((subfilter) => subfilter.key));
 // The internal "walks" filter key (the walks page and a town's Walks tab) is a beta feature: setWalksFilterAvailable(false) takes it
 // out of the key lookups, setWalksFilterAvailable(true) puts it back. It is never listed in a group, so no rail shows it.
-const WALKS_SUBFILTER = { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks" };
+const WALKS_SUBFILTER = { key: "walks", label: "Walks", icon: "walks-waymarked", title: "walks", nouns: ["walk", "walks"] };
 const WALKS_FLAT_SUBFILTER = { ...WALKS_SUBFILTER, groupKey: "events", groupLabel: "Events" };
 function setWalksFilterAvailable(on) {
   const has = FILTER_SUBFILTERS_BY_KEY.has("walks");

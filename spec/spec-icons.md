@@ -543,7 +543,7 @@ To add an icon: drop the file in `data/icons/`, add one line to `ICON_PATHS` in 
 ## Inline UI glyphs
 
 The five main-navigation buttons in `app.html` use consistent inline SVG outline
-glyphs, in nav order: a pin for Nearby, magnifier for Search, cog for Settings,
+glyphs, in nav order: a pin for Explore, magnifier for Search, cog for Settings,
 people for Community (speech bubble for Feedback while Community is off), and
 sliders for Filters (not a tab). They use `currentColor`, 2px strokes
 on a 24px viewBox, and persistent text labels. The navigation row uses 24px
@@ -566,24 +566,6 @@ target beside the title. The Search heading retains `searchIconHtml()` in
 `js/map-search.js`; `app.html` contains markup only. General `.nav-icon` glyphs remain 22px. Screen heading artwork sits in the shared 84px panel slot; small UI glyphs are 42px within it and scale with `--icon-scale`. Title icons are drawn bare: the `.inspector-title-emoji` box has no border, tile or background behind the artwork. Panel heading text uses the shared `--panel-heading-font` Roboto Slab 700 face (see spec-data-rendering.md), with a Times-metric fallback and Georgia behind it if the font file is unavailable. Text emoji headings use the same 42px glyph treatment;
 the main navigation and Back override their glyph sizes as described above.
 
-The Filters screen has its own two sizes, each reusing a size already
-established elsewhere rather than a new number: a `44px` icon
-(`.app-icon.filter-group-icon`, matching `.nearest-icon`'s own "enlarged"
-size, `css/map-ui.css`) beside each group header (Nature, Food, …) and a
-smaller `36px` icon (`.app-icon.filter-chip-icon`, matching `.close`'s size,
-`css/inspector.css`) inside each subfilter chip — the category reads as the
-bigger of the two, its subfilters as the lesser. Both selectors are compound
-(`.app-icon.X`, not bare `.X`) on purpose: `.app-icon`'s own `width/height:
-1em` lives in `css/inspector.css`, which loads after `css/filter.css` in
-`app.html`, so a bare `.filter-group-icon`/`.filter-chip-icon` tied on
-specificity with `.app-icon` and lost on load order — every filter icon
-rendered at its label's own font-size (13–15px) instead, reading as barely
-visible next to the label it sits beside. Matching `.app-icon` onto the
-selector settles it on specificity instead. An earlier pass at 64px/56px
-technically fixed that bug but, being bigger than either row's own compact
-padding expected, dwarfed the header and chip they sit in instead of
-sitting comfortably inside them.
-
 The main navigation row's labels (`.inspector-actions .nav-label`) used to
 overflow at the narrowest tested width (320px): a column-direction flex item
 is sized to its own content on the cross axis regardless of `flex-shrink`
@@ -597,18 +579,13 @@ own column at 320px without truncating any of them; `test/e2e/02-overview.spec.j
 widths" test checks each label stays inside its own button at 320/390/1280px.
 
 The Nearby list's own per-row icon (`.nearest-icon`/`.nearest-icon .app-icon`,
-`css/map-ui.css`) is enlarged instead, to `44px` (up from 20px) — that row has
-no such fixed-width neighbours to overrun. It sits in its own grid column
-(`.nearest-item`'s `grid-template-columns: auto 1fr`) spanning the full
-height of both the name row and the meta/distance row beside it
-(`.nearest-content`, holding `.nearest-header`/`.nearest-footer` stacked),
-rather than being sized to just the first line the way a flex-row icon would
-be. `test/forest-finds.test.js`'s "generated UI icon classes render at the
-enlarged sizes" test locks all four sizes in place; its regexes deliberately
-bound each match inside `[^}]*` rather than `[\s\S]*` so a later, unrelated
-selector's own "width: 44px;" can't vacuously satisfy an assertion about a
-rule higher up the file — an earlier, unbounded version of that regex did
-exactly that and stayed green through a size that had quietly reverted.
+`css/map-ui.css`) is one size, `--row-icon` (32px, `css/base.css`), shared with
+the Your Finds tiles and the loading placeholders. It sits in its own grid column
+(`.nearest-item`'s `grid-template-columns: auto 1fr`) at the top of the row,
+beside the title only, never centred against the meta lines under it
+(`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
+row. The Everything row's walking figure has wide empty margins, so its image is
+drawn at 220% of the box, out of flow and centred on it.
 
 ## Town tree species pictures
 
