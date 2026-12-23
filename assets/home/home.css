@@ -203,6 +203,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inbox-copy h2 { margin: 0 0 12px; color: var(--tree-deep); }
 .inbox-copy h2:focus { outline: none; }
 .inbox-copy > p { margin: 0; }
+/* The sign-up result page a browser gets when it posts the form itself (netlify/functions/subscribe.js). */
+.inbox-copy h1 { margin: 0 0 12px; color: var(--tree-deep); font-size: clamp(1.8rem, 6vw, 2.6rem); }
+.inbox-copy h1 ~ p + p { margin-top: 16px; }
 @media (prefers-reduced-motion: no-preference) {
   .signup-confirmation:not([hidden]) .inbox-emblem img { animation: inbox-arrive .5s cubic-bezier(.2,.7,.2,1) both; }
   .signup-confirmation:not([hidden]) .inbox-copy { animation: rise .42s .07s cubic-bezier(.2,.7,.2,1) both; }
