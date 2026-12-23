@@ -1100,10 +1100,10 @@ function isNearbyCategoryLandingPath() {
 // page's own path, a first-touch ?show= link, or a /find/<slug>/ business page's own path --
 // read straight off the URL rather than off state.overviewFilters/overviewFiltersEphemeral
 // (what activeFiltersShowFullListWithoutLocation() checks): boot() needs this answer before
-// applyShowFilterFromQuery() has run, at the point where it decides whether to show onboarding
+// applyShowFilterFromQuery() has run, at the point where it decides whether this is a first visit
 // at all. A reader arriving this way already has their own category -- or, for /find/, their
-// own exact business -- picked for them; the first-run setup wizard (pick what to see, enable
-// location) doesn't fit that arrival and is saved for a first visit to the plain Nearby screen.
+// own exact business -- picked for them; first-visit handling doesn't fit that arrival and is saved for a
+// first visit to the plain Nearby screen.
 // "events" is the one /find/ path that isn't a business of its own (same carve-out
 // routeValueFromLocation's own placePageFromPath makes) and falls through to the ordinary first-run check.
 function isLandingPageArrival() {

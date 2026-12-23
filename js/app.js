@@ -903,7 +903,7 @@ async function boot() {
   // because the ask needs JS to answer: a no-JS visitor never sees it. Only this boot decides whether
   // it appears: it stays hidden at once when the answer is known now, otherwise it is revealed once the
   // permission state has answered (a millisecond or two), so a returning visitor never sees it flash.
-  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card and offer onboarding from its slot.
+  // Bare /nearby's static index takes the landing-page path here too. First visits use the same card, and answering it marks the visit as seen.
   // Category/business landings, selected locations, and secondary screens may still show their own
   // permission card.
   const locationChoice = storedLocationChoice();

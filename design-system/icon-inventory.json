@@ -3370,8 +3370,7 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "app.html",
-        "js/onboarding.js"
+        "app.html"
       ]
     },
     {

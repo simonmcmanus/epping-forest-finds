@@ -639,7 +639,7 @@ top-left to #e2a13c bottom-right) and writes:
   page has no manifest, so only iOS (via the Apple touch icon) uses the second
   one. The in-page brand marks in `admin.html` still show the app icons.
 - `trees/logo.png` — a bare copy of the oak, used by the loading screen, the
-  onboarding welcome step and the Ledger editions' favicon.
+  first-visit card and the Ledger editions' favicon.
 - `assets/home/favicon.png` and `assets/home/apple-touch-icon.png` —
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.

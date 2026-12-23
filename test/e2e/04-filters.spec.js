@@ -31,7 +31,6 @@ test.describe("Map setup", () => {
     }
     await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport();
     await expect(dialog(page).getByRole("button", { name: /^(Next|Back|← Back|Review each category|Skip the rest)$/ })).toHaveCount(0);
-    await expect(dialog(page).locator(".onboarding-dot")).toHaveCount(0);
   });
 
   test("Done saves the chosen categories, returns to Settings and a reload keeps them", async ({ page }) => {
@@ -76,6 +75,20 @@ test.describe("Map setup", () => {
     await expect(done).toBeInViewport({ ratio: 1 });
     const sideways = await dialog(page).locator(".category-list").evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(sideways).toBeLessThanOrEqual(0);
+  });
+
+  test("on a short screen Map setup reopens at its heading after being scrolled and closed", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openFromSettings(page);
+    const heading = dialog(page).getByRole("heading", { name: "What would you like to see?" });
+    await chip(page, "events").scrollIntoViewIfNeeded();
+    await expect(heading).not.toBeInViewport();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "Map setup" }).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(heading).toBeInViewport({ ratio: 1 });
   });
 
   test("the Nearby rail has no Map setup link, caption or Everything link; Map setup is in Settings", async ({ page }) => {

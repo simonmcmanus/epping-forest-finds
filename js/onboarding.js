@@ -107,6 +107,8 @@ function showOnboarding() {
         <p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p>
         ${mapSetupCategoryListMarkup(selected)}
       `;
+      // .onboarding-content outlives each opening and scrolls on a short screen: start it at the heading.
+      contentEl.scrollTop = 0;
       actionsEl.innerHTML = `<button class="button ob-primary" type="button">Done</button>`;
 
       contentEl.querySelectorAll(".rail-chip").forEach((chip) => {
