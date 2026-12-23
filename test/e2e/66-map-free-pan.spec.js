@@ -1546,7 +1546,6 @@ test.describe("Free pan behind the Search, Settings and Community panels", () =>
       await button.focus();
       await page.keyboard.press("Enter");
       await expect(button).toBeHidden();
-      await expect(button).toBeHidden();
       expect(await page.evaluate(() => state.freePan)).toBe(false);
       const where = () => page.evaluate(() => {
         const el = document.activeElement;
