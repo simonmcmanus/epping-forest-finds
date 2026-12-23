@@ -1040,7 +1040,7 @@ test.describe("walk lines on the map", () => {
   }, at);
   const settleDraw = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))))));
 
-  test("hovering a walk's line fades the other walks, and leaving the line brings them back", async ({ page, isMobile }) => {
+  test("hovering a walk's line fades the other walks, and leaving the line brings them back", { tag: "@desktop" }, async ({ page, isMobile }) => {
     test.skip(isMobile, "the touch twin is the long-press test below");
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);

@@ -1,7 +1,7 @@
 /* Shared minimal disclosure shown next to any "Enable location" button — see
    js/tracker.js (setTrackingConsent) and spec/spec.md "Consent". */
 .privacy-note {
-  margin: 10px auto 0;
+  margin: var(--space-2) auto 0;
   color: var(--muted);
   font-size: 0.75rem;
   line-height: 1.5;

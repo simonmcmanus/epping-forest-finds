@@ -283,7 +283,7 @@ for (const [label, location, inForest] of [
     });
 
     for (const [name, ctrlKey] of [["scroll-wheel", false], ["trackpad pinch", true]]) {
-      test(`${name} zooms the Community map out and back in, leaving the walking radius alone`, async ({ page }) => {
+      test(`${name} zooms the Community map out and back in, leaving the walking radius alone`, { tag: "@desktop" }, async ({ page }) => {
         const start = await readZoom(page);
         await wheelCanvas(page, 40, ctrlKey);
         const out = await readZoom(page);
@@ -296,7 +296,7 @@ for (const [label, location, inForest] of [
       });
     }
 
-    test("wheel and pinch reach the same zoom limits on Community, so either input recovers the other", async ({ page }) => {
+    test("wheel and pinch reach the same zoom limits on Community, so either input recovers the other", { tag: "@desktop" }, async ({ page }) => {
       const start = await readZoom(page);
       // Far past any limit by wheel, then by pinch: both stop at the one floor and one ceiling.
       await wheelCanvas(page, 300, true);
@@ -316,7 +316,7 @@ for (const [label, location, inForest] of [
       expect(recovered.minutes).toBe(start.minutes);
     });
 
-    test("wheel and pinch reach the same zoom-in limit on Community", async ({ page }) => {
+    test("wheel and pinch reach the same zoom-in limit on Community", { tag: "@desktop" }, async ({ page }) => {
       const settleAt = async (move) => {
         let last = (await readZoom(page)).scale;
         for (let i = 0; i < 40; i += 1) {
@@ -335,7 +335,7 @@ for (const [label, location, inForest] of [
       expect((await readZoom(page)).scale).toBeLessThan(pinchCeiling / 2);
     });
 
-    test("Safari's trackpad pinch zooms the Community map and ends cleanly", async ({ page }) => {
+    test("Safari's trackpad pinch zooms the Community map and ends cleanly", { tag: "@desktop" }, async ({ page }) => {
       const start = await readZoom(page);
       await safariPinch(page, 2.5);
       const zoomedIn = await readZoom(page);
@@ -485,7 +485,7 @@ test.describe("Screens that draw the ring still resize the radius", () => {
       await expect(page.locator("#onboardingOverlay")).toBeVisible();
     }],
   ]) {
-    test(`pinch and wheel on ${name} change the walking radius`, async ({ page }) => {
+    test(`pinch and wheel on ${name} change the walking radius`, { tag: "@desktop" }, async ({ page }) => {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
@@ -512,7 +512,7 @@ test.describe("A radius pinch or wheel on Settings and Search zooms the map with
     ["Settings", "#settingsToggle", "#settingsWalkMins"],
     ["Search", "#searchToggle", "#mapSearchInput"],
   ]) {
-    test(`${name}: spreading two fingers zooms in, pinching them together zooms out, and the wheel follows`, async ({ page }) => {
+    test(`${name}: spreading two fingers zooms in, pinching them together zooms out, and the wheel follows`, { tag: "@desktop" }, async ({ page }) => {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
@@ -929,7 +929,7 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
   });
 
-  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", async ({ page }) => {
+  test("a steady scroll on the wheel zooms in steadily and rests on the ring's fit", { tag: "@desktop" }, async ({ page }) => {
     await openSettingsWithFarFilter(page);
     const start = await readZoom(page);
     await startSampling(page);

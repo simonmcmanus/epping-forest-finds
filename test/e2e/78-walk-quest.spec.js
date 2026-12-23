@@ -439,7 +439,7 @@ test.describe("walks as quests", () => {
     await expect(panel.getByRole("button", { name: "Share" })).toHaveCount(0);
   });
 
-  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", async ({ page }, testInfo) => {
+  test("at a stop the primary action is fully visible inside the compact panel without scrolling, and the panel stays compact", { tag: "@desktop" }, async ({ page }, testInfo) => {
     await page.setViewportSize(testInfo.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
     await openForestWalk(page);
     await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
@@ -649,7 +649,7 @@ test.describe("walks as quests", () => {
     expect(result.matches).toBe(0);
   });
 
-  test("keyboard: every walk-screen action leaves focus inside the sheet, never on the page body", async ({ page }) => {
+  test("keyboard: every walk-screen action leaves focus inside the sheet, never on the page body", { tag: "@desktop" }, async ({ page }) => {
     await openForestWalk(page);
     const focusInside = async (label) => {
       await expect.poll(() => page.evaluate(() => {

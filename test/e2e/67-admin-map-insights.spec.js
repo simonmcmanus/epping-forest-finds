@@ -141,7 +141,7 @@ async function bubblePoint(page, n = 0) {
 }
 
 test.describe("Admin map insights", () => {
-  test("the In view card counts people, walks and taps on screen, and the numbers shrink when zoomed into one corner", async ({ page }) => {
+  test("the In view card counts people, walks and taps on screen, and the numbers shrink when zoomed into one corner", { tag: "@desktop" }, async ({ page }) => {
     await openAdmin(page);
     await expect(page.locator("#adminInView h2")).toHaveText("In view");
     const whole = await counts(page);
@@ -244,7 +244,7 @@ test.describe("Admin map insights", () => {
     await expect(page.locator(".pp-name")).toHaveText("Connaught Water");
   });
 
-  test("hovering a bubble names it with its taps and people, and hovering a route names the person, day and duration", async ({ page }) => {
+  test("hovering a bubble names it with its taps and people, and hovering a route names the person, day and duration", { tag: "@desktop" }, async ({ page }) => {
     await openAdmin(page);
     const bubble = await bubblePoint(page);
     await page.mouse.move(bubble.x, bubble.y);
@@ -360,7 +360,7 @@ test.describe("Admin map insights", () => {
     expect(range.head).toBeLessThanOrEqual(range.max);
   });
 
-  test("closing a place sheet opened from an In view place returns focus to that place, and the timeline is back on a phone", async ({ page }) => {
+  test("closing a place sheet opened from an In view place returns focus to that place, and the timeline is back on a phone", { tag: "@desktop" }, async ({ page }) => {
     await openAdmin(page);
     if (page.viewportSize().width <= 720) await page.locator("#adminInViewToggle").click();
     const place = page.locator(".admin-inview-place").first();
@@ -434,7 +434,7 @@ test.describe("Admin map insights snapshots", () => {
     await expect(MAP(page)).toHaveScreenshot("admin-map-replay-paused-midday.png");
   });
 
-  test("tracks view shows the key and place labels", async ({ page }) => {
+  test("tracks view shows the key and place labels", { tag: "@desktop" }, async ({ page }) => {
     await openAdmin(page);
     await settled(page);
     if (page.viewportSize().width <= 720) {
