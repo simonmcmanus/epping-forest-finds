@@ -6180,7 +6180,9 @@ function overviewCategoryContentHtml(content) {
   }
   const categoryLabel = nearbyCategoryLabel();
   if (!categoryLabel) return content;
-  const headingHtml = `<h3 id="nearbyResultsHeading">${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
+  // A summary variant already says the category in its sentence: the heading stays for assistive technology only.
+  const headingClass = summaryVariantActive() ? ' class="sr-only"' : "";
+  const headingHtml = `<h3 id="nearbyResultsHeading"${headingClass}>${escapeHtml(`${categoryLabel} nearby`)}</h3>`;
   return `<section class="nearby-category-results" aria-labelledby="nearbyResultsHeading">${headingHtml}${content}</section>`;
 }
 

@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, search = "" } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -344,6 +344,8 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     window.location.pathname = served.path;
     document.title = served.title;
   }
+  // The query string the page was opened with (read once at load by the prototype's ?summary= switch).
+  if (search) window.location.search = search;
 
   const applyUrlToLocation = (url) => {
     if (typeof url !== "string") return;
@@ -6094,6 +6096,30 @@ test("the Nearby list has no walking-radius chip row: the heading sentence sits 
   assert.equal(queryHtmlAll(html, '[data-action="toggle-radius"]').length, 0, "no radius toggle in the list");
   assertHasElement(html, ".nearby-summary", "the heading sentence shows instead");
   assert.ok(html.indexOf("nearby-summary") < html.indexOf("overview-list"), "the heading sits above the list");
+});
+
+test("a Nearby summary variant says the single category in its sentence, so the list heading is for screen readers only", () => {
+  const withVariant = loadAppForTests({ search: "?summary=a" });
+  resetData(withVariant);
+  addFixtureData(withVariant);
+  withVariant.state.overviewFilters = ["trees"];
+  withVariant.location.pathname = "/nearby/";
+  withVariant.state.userLocation = makePoint(withVariant, 0.12, 0);
+  const variantHeading = queryHtmlAll(withVariant.overviewNearestHtml(), "h3#nearbyResultsHeading");
+  assert.equal(variantHeading.length, 1, "the list still names its category for assistive technology");
+  assert.equal(htmlNodeText(variantHeading[0]), "Trees nearby");
+  assert.ok(variantHeading[0].attrs.get("class")?.split(" ").includes("sr-only"), "and is visually hidden under a variant");
+
+  const plain = loadAppForTests();
+  resetData(plain);
+  addFixtureData(plain);
+  plain.state.overviewFilters = ["trees"];
+  plain.location.pathname = "/nearby/";
+  plain.state.userLocation = makePoint(plain, 0.12, 0);
+  const plainHeading = queryHtmlAll(plain.overviewNearestHtml(), "h3#nearbyResultsHeading");
+  assert.equal(plainHeading.length, 1);
+  assert.equal(htmlNodeText(plainHeading[0]), "Trees nearby");
+  assert.ok(!(plainHeading[0].attrs.get("class") || "").split(" ").includes("sr-only"), "with no variant the heading stays visible");
 });
 
 test("categoryLandingSurvey: a category landing browsing a #near= spot is places around there, not the survey", () => {
