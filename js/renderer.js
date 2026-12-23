@@ -6509,10 +6509,15 @@ const OUT_OF_RING_CLUSTER_ALPHA = 1;
 const _outOfRingMemo = new WeakMap();
 
 // The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
+// While grouping is paused the held pins keep the answer they were last painted with: a radius gesture changes the
+// radius on every frame, and asking the lookup afresh scanned every tree and place each time.
+let _ringOutsideSet = null;
 function ringOutsideSet() {
+  if (typeof markerGroupingPaused === "function" && markerGroupingPaused()) return _ringOutsideSet;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
-  return outside && outside.size ? outside : null;
+  _ringOutsideSet = outside && outside.size ? outside : null;
+  return _ringOutsideSet;
 }
 
 // True when every member of the group is outside the walking ring (`outside`, from ringOutsideSet). A group

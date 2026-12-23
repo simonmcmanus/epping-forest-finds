@@ -712,7 +712,8 @@ moving the real GPS fix:
   pointer rate. While the gesture is live the in-radius item scan, the map-pin lookup rebuild, the
   marker grouping, the nearest-item rescan (`refreshNearestTreeForNearbyOrigin`) and the Nearby list
   re-render (`selectOverview`) do not run, and the list keeps its pre-gesture content untouched (it
-  is not blanked, so the layout does not jump). The walking-radius floor is scanned once per gesture
+  is not blanked, so the layout does not jump). A GPS fix, a turn of the phone or a cow
+  refresh that lands meanwhile leaves the list alone too (`radiusGestureLive`): the rebuild at the gesture's end covers it. The walking-radius floor is scanned once per gesture
   (`zoomGestureFloorMinutes`, on its first tick) and held for the duration of the
   gesture: a GPS fix or the walking glide moving the user mid-gesture never rescans it (that used to
   lift the floor above the radius being pinched to, zooming out against the fingers), while an
@@ -772,7 +773,8 @@ moving the real GPS fix:
   A walk page's chosen categories are held the same way. Pins the towns map or a walk page takes off the screen are forgotten, so no later pause brings them back.
   A held set larger than `MARKER_HELD_LIMIT` (300) keeps only the pins on or near the screen (`MARKER_HELD_NEAR_CSS_PX`, taken on the pause's first painted frame); the set that replaces it brings the rest. A town tree's species picture is worked out once per tree.
   While paused nothing is built or tappable and no allocation is added (the `_frozenPaintView`
-  reuse). A tap that lands on a marker held on screen during a programmatic pause is swallowed
+  reuse). The held pins also keep the inside-or-outside-the-ring answer they were last painted with (`ringOutsideSet`), so a
+  radius gesture, whose radius changes on every frame, never searches the places again until it ends. A tap that lands on a marker held on screen during a programmatic pause is swallowed
   (`tapLandsOnFrozenPaintedMarker`, `handleMapClick`): it is not open ground, so an impatient
   double-tap on a badge cannot move the Nearby anchor. A tap on ground with no
   painted marker is an ordinary open-ground tap; a live zoom gesture is unchanged. The
