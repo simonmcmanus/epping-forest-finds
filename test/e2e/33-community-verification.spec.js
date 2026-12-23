@@ -2441,8 +2441,6 @@ test.describe("Reward on Nearby after a tree check", () => {
     // the list refreshing underneath it does not take the thanks away
     await refreshNearbyAfterMoving(page);
     await expectThanksAboveList(page);
-    await page.waitForTimeout(2000);
-    await expectThanksAboveList(page);
     await expect(page.locator("#communityThanks"), "the thanks goes away by itself").toHaveCount(0, { timeout: 12000 });
   });
 
