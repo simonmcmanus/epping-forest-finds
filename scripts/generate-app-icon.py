@@ -6,7 +6,7 @@ hand-drawn art the tree inspector uses and the homepage shows top left
 (`assets/home/map-icons/oak.png`). That oak is the logo everywhere: it is
 composited onto a gold ground for the home screen icon and the favicon,
 and copied bare to `trees/logo.png` for the loading screen and the
-onboarding welcome step.
+first-visit card.
 """
 
 from PIL import Image, ImageDraw
@@ -225,7 +225,7 @@ if __name__ == "__main__":
         admin.save(path, "PNG", optimize=True)
         print(f"  wrote {path}")
 
-    # The bare oak is the logo on the loading screen and onboarding welcome.
+    # The bare oak is the logo on the loading screen and first-visit card.
     shutil.copyfile(os.path.join(OUT, LEAF), os.path.join(OUT, "trees/logo.png"))
 
     # The homepage keeps independent copies: it never loads app assets.

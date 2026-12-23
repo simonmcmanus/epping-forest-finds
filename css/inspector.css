@@ -1483,6 +1483,63 @@ textarea.report-textarea {
   line-height: 1.4;
 }
 
+/* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
+   lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
+   Reduced motion shows the final state at once. */
+.visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
+  --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
+.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
+.visit-stamp-ring {
+  position: absolute; inset: var(--space-1); display: grid; place-items: center;
+  color: var(--visit-stamp-ink);
+  transform: rotate(-8deg);
+}
+/* The ink impression: a hand-pressed ring (uneven stroke, slightly out of round) whose coverage is thinned by a fixed noise mask
+   (rough edge and a few dropouts). Only coverage varies, never the colour. It sits on a static pseudo-element so the arrival
+   animation merely transforms the ring and the label and count stay clean. */
+.visit-stamp-ring::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: solid var(--visit-stamp-ink); border-width: 2px 2px 3px 2px; border-radius: 50% 47% 51% 49% / 48% 52% 47% 51%;
+  -webkit-mask: var(--visit-stamp-noise) center / 100% 100% no-repeat; mask: var(--visit-stamp-noise) center / 100% 100% no-repeat;
+}
+@media (forced-colors: active) { .visit-stamp-ring::before { -webkit-mask: none; mask: none; border-color: CanvasText; } }
+.visit-stamp-ring small { position: absolute; top: var(--space-3); padding-left: 0.04em; font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
+.visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
+.visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 17px/20px var(--panel-heading-font); }
+.visit-stamp-odo[data-digits="3"] > span { font-size: 14px; }
+.visit-stamp-odo[data-digits="4"] > span { font-size: 11px; }
+.visit-stamp-odo[data-digits="5"] > span, .visit-stamp-odo[data-digits="6"] > span { font-size: 9px; }
+.visit-stamp-odo[data-digits="7"] > span { font-size: 7px; letter-spacing: -0.02em; }
+.visit-stamp-old { display: none; }
+.visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--visit-stamp-ink); border-radius: 50%; opacity: 0; pointer-events: none; }
+.visit-stamp-copy { display: block; min-width: 0; }
+.visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
+.visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+.visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
+.visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
+@media (prefers-reduced-motion: no-preference) {
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out both; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
+}
+@keyframes visit-stamp-slam {
+  0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
+  38% { transform: rotate(-10deg) scale(1.35); opacity: 0.55; filter: blur(1px); }
+  58% { transform: rotate(-8deg) scale(0.88); opacity: 1; filter: none; }
+  78% { transform: rotate(-8deg) scale(1.04); }
+  100% { transform: rotate(-8deg) scale(1); opacity: 1; }
+}
+@keyframes visit-stamp-ripple { 0% { opacity: 0.55; transform: rotate(-8deg) scale(1); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
+@keyframes visit-stamp-thud { 0% { transform: translateY(0); } 40% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes visit-stamp-roll-out { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes visit-stamp-roll-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes visit-stamp-welcome { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
+
 .report-status {
   min-height: 1.3em;
   margin: 0;
@@ -2581,13 +2638,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
 /* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
-   hairline gold edge (the same gold as its map pin's, at a lighter weight and with no glow). A pseudo-element under the row's content, like
+   hairline gold edge (--c-reward-rgb, not the map pin's ring colour, with no glow). A pseudo-element under the row's content, like
    the verified border, so the row's size and its own border never change; static, so reduced motion needs no
    variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  /* The pin's gold ("worth checking") at a lighter weight: a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
+  /* The row's own gold for "worth checking": a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
   border: 1px solid rgba(var(--c-reward-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),

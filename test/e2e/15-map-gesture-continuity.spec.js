@@ -369,22 +369,13 @@ async function liftFingers(page) {
   });
 }
 
-// The sequence of shared pin opacities must go down once and then up once: a fade-out, nothing,
-// a reveal -- never a flicker or a pin popping in mid-gesture.
-function expectOneHideOneReveal(pins) {
-  const fades = pins.map((pin) => pin.fade);
-  let direction = -1;
-  let reversals = 0;
-  for (let i = 1; i < fades.length; i += 1) {
-    const step = fades[i] - fades[i - 1];
-    if (Math.abs(step) < 1e-9) continue;
-    const next = step < 0 ? -1 : 1;
-    if (next !== direction) { reversals += 1; direction = next; }
-  }
-  expect(reversals, `pin opacity ${JSON.stringify(fades.map((f) => +f.toFixed(2)))} should fall once, then rise once`).toBeLessThanOrEqual(1);
+// Every painted pin and every sampled frame is at full strength: nothing faded out, however long it ran.
+function expectAlwaysShown(pins) {
+  expect(pins.length, "pins were painted").toBeGreaterThan(0);
+  expect(pins.every((pin) => pin.fade === 1), "and only ever at full opacity").toBe(true);
 }
 
-test.describe("Zoom gestures hide the pins and bring them back together", () => {
+test.describe("Zoom gestures keep the pins on screen", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
   async function openNearby(page, path = "/nearby") {
@@ -459,7 +450,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     });
   }
 
-  test("a two-finger pinch fades the pins out together, paints none while it runs, and reveals the new set once on release", async ({ page }) => {
+  test("a two-finger pinch keeps the pins painted, regroups nothing while it runs, and swaps in the new set on release", async ({ page }) => {
     const { near, far } = await openBoundaryNearby(page);
     const listBefore = await page.locator("#inspectorBody .nearest-list").innerText();
     await page.evaluate(() => {
@@ -468,14 +459,14 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     });
 
     await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 24 });
-    await expect.poll(() => page.evaluate(() => zoomGestureLive() && mapPinFadeOpacity() === 0)).toBe(true);
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(true);
     await page.evaluate(() => { window.__duringGesture = window.__pins.slice(); window.__pins.length = 0; window.__markerBuilds = 0; });
 
-    // More of the pinch with the pins fully faded: nothing painted, nothing calculated, list untouched.
+    // More of the pinch: the same pins stay painted, nothing is calculated, list untouched.
     await spreadFingersAcrossFrames(page, { startHalfGap: 60, endHalfGap: 30, steps: 12, press: false });
-    const mid = await page.evaluate(() => ({ painted: window.__pins.length, builds: window.__markerBuilds, live: zoomGestureLive() }));
+    const mid = await page.evaluate(() => ({ painted: window.__pins.slice(), builds: window.__markerBuilds, live: zoomGestureLive() }));
     expect(mid.live, "the zoom gesture is still live while the fingers are down").toBe(true);
-    expect(mid.painted, "no pin is painted while the zoom is changing").toBe(0);
+    expectAlwaysShown(mid.painted);
     expect(mid.builds, "no marker layout is calculated while the zoom is changing").toBe(0);
     expect(await page.locator("#inspectorBody .nearest-list").innerText(), "the Nearby list keeps its pre-gesture content").toBe(listBefore);
     expect(await page.evaluate(() => els.inspectorBody.querySelector(".nearest-list") === window.__heldNearbyList),
@@ -489,11 +480,11 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
 
     const pins = await page.evaluate(() => ({ during: window.__duringGesture, after: window.__pins }));
     expect(pins.after.length, "the pins are back after the gesture").toBeGreaterThan(0);
-    expectOneHideOneReveal([...pins.during, ...pins.after]);
+    expectAlwaysShown([...pins.during, ...pins.after]);
     expect(pins.during.every((pin) => pin.fade <= 1) && pins.after.every((pin) => pin.alpha > 0)).toBe(true);
   });
 
-  test("a run of wheel notches reads as one hide and one reveal, with the list updated once at the end", async ({ page }) => {
+  test("a run of wheel notches never hides the pins, and updates the list once at the end", async ({ page }) => {
     const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.003, farInitiallyVisible: true });
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
@@ -517,33 +508,10 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     const result = await page.evaluate(() => ({ pins: window.__pins, listWrites: window.__readListReplacements() }));
     expect(result.listWrites, "the Nearby list is swapped once, when the zoom settles").toBe(1);
     await expect(far).toHaveCount(0);
-    expect(await lowestPinFade(page), "the pins really faded all the way out during the wheel zoom").toBe(0);
+    expect(await lowestPinFade(page), "the pins never fade during the wheel zoom").toBe(1);
     expect(result.pins.filter((pin) => pin.live && pin.fade === 0), "no pin is painted while hidden").toHaveLength(0);
     expect(result.pins.length, "the pins return after the zoom settles").toBeGreaterThan(0);
-    expectOneHideOneReveal(result.pins);
-  });
-
-  test("a pin is never painted in the last instant of the fade-out, however the clock advances during a frame", async ({ page }) => {
-    await openNearby(page);
-    const painted = await page.evaluate(() => {
-      // Drive one frame by hand with a clock that moves 0.5ms every time the app reads it, so the
-      // frame straddles the instant the fade reaches zero.
-      const realNow = performance.now.bind(performance);
-      const fingers = (x) => { els.canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7001 + x, clientX: 100 + x * 50, clientY: 100, bubbles: true, cancelable: true, pointerType: "touch" })); };
-      els.canvas.setPointerCapture = () => {};
-      fingers(0); fingers(1);
-      const startedAt = realNow();
-      let reads = 0;
-      let base = startedAt;
-      performance.now = () => { reads += 1; return base + 117 + reads * 0.5; };
-      window.__pins.length = 0;
-      draw();
-      performance.now = realNow;
-      const seen = window.__pins.map((pin) => ({ fade: pin.fade, alpha: pin.alpha }));
-      for (const id of [7001, 7051]) els.canvas.dispatchEvent(new PointerEvent("pointerup", { pointerId: id, bubbles: true, cancelable: true, pointerType: "touch" }));
-      return seen;
-    });
-    expect(painted.filter((pin) => pin.fade < 1 / 255), "no pin is painted once the fade is effectively zero").toHaveLength(0);
+    expectAlwaysShown(result.pins);
   });
 
   test("the pins return when the wheel glide arrives, not after the settle wait", async ({ page }) => {
@@ -577,7 +545,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.009 });
     await trackListReplacements(page);
     await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 12 });
-    await expect.poll(() => page.evaluate(() => zoomGestureLive() && mapPinFadeOpacity() === 0)).toBe(true);
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(true);
     // The fingers are never lifted and no pointer event follows: the tab goes to the background.
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
@@ -594,7 +562,7 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
       const { far } = await openBoundaryNearby(page, { farLatitudeOffset: 0.009 });
       await trackListReplacements(page);
       await spreadFingersAcrossFrames(page, { startHalfGap: 160, endHalfGap: 60, steps: 12 });
-      await expect.poll(() => page.evaluate(() => zoomGestureLive() && mapPinFadeOpacity() === 0)).toBe(true);
+      await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(true);
       await page.evaluate((type) => {
         for (const id of [5001, 5002]) {
           els.canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, bubbles: true, cancelable: true, pointerType: "touch" }));
@@ -722,12 +690,12 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     expect(await page.evaluate(() => window.__readListReplacements()), "the list is swapped once, at the end").toBe(1);
   });
 
-  test("a pinch is a hard hide and show, with no fades, when the user prefers reduced motion", async ({ page }) => {
+  test("a pinch keeps the pins shown when the user prefers reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openNearby(page);
     await page.evaluate(() => { window.__pins.length = 0; });
     await spreadFingersAcrossFrames(page, { startHalfGap: 20, endHalfGap: 120, steps: 6 });
-    expect(await page.evaluate(() => mapPinFadeOpacity()), "hidden straight away, no fade").toBe(0);
+    expect(await page.evaluate(() => mapPinFadeOpacity()), "still shown").toBe(1);
     await liftFingers(page);
     await expect.poll(() => page.evaluate(() => mapPinFadeOpacity())).toBe(1);
     await waitForFrames(page, 3);
@@ -737,10 +705,10 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
   });
 });
 
-test.describe("The map-scale wheel zoom hides the pins the same way", () => {
+test.describe("The map-scale wheel zoom keeps the pins on screen too", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"], contextOptions: { reducedMotion: "no-preference" } });
 
-  test("with no radius to resize (a category landing) a run of wheel notches is one hide and one reveal", async ({ page }) => {
+  test("with no radius to resize (a category landing) a run of wheel notches never hides the pins", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/nearby/plaques/");
@@ -758,16 +726,16 @@ test.describe("The map-scale wheel zoom hides the pins the same way", () => {
       await waitForFrames(page, 2);
     }
     await expect.poll(() => page.evaluate(() => !zoomGestureLive() && mapPinFadeOpacity() === 1)).toBe(true);
-    expect(await lowestPinFade(page), "the pins faded all the way out while the map zoomed").toBe(0);
+    expect(await lowestPinFade(page), "the pins never fade while the map zooms").toBe(1);
     const pins = await page.evaluate(() => window.__pins);
-    expectOneHideOneReveal(pins);
+    expectAlwaysShown(pins);
   });
 });
 
 test.describe("Panning the map pauses the pins until it settles", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-  test("dragging the map hides the pins without regrouping them, and a fresh set arrives once it settles", async ({ page }) => {
+  test("dragging the map keeps the pins without regrouping them, and a fresh set arrives once it settles", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -782,7 +750,7 @@ test.describe("Panning the map pauses the pins until it settles", () => {
       await page.mouse.move(box.x + box.width * 0.5 - i * 6, box.y + box.height * 0.3 + i * 3);
       await waitForFrames(page, 1);
     }
-    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; });
+    await page.evaluate(() => { window.__markerBuilds = 0; window.__pins.length = 0; requestDraw(); });
     await waitForFrames(page, 4);
     const dragging = await page.evaluate(() => ({
       builds: window.__markerBuilds,
@@ -795,7 +763,7 @@ test.describe("Panning the map pauses the pins until it settles", () => {
 
     expect(dragging.live, "a pan is not a zoom gesture").toBe(false);
     expect(dragging.paused, "but the free-panned map's pins are paused while it moves").toBe(true);
-    expect(dragging.painted, "no pins are painted while the map is dragged").toBe(0);
+    expect(dragging.painted, "the pins stay painted while the map is dragged").toBeGreaterThan(0);
     expect(dragging.builds, "and none are built").toBe(0);
     expect(dragging.markers).toBe(0);
 
@@ -834,7 +802,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     }, { factor, durationMs });
   }
 
-  test("a zooming camera move freezes the pins, builds nothing while it runs, and reveals the new set once it lands", async ({ page }) => {
+  test("a zooming camera move keeps the pins painted, builds nothing while it runs, and swaps in the new set once it lands", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); window.__pins.length = 0; });
     // Start the move and take every mid-flight sample inside this one evaluate, on animation frames,
@@ -853,14 +821,14 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
       let frames = 0;
       let waiting = 0;
       const step = () => {
-        if (!(markerGroupingPaused() && mapPinFadeOpacity() === 0) && waiting++ < 600) { requestAnimationFrame(step); return; }
-        if (frames === 0) { window.__during = window.__pins.slice(); window.__pins.length = 0; window.__markerBuilds = 0; }
+        if (!markerGroupingPaused() && waiting++ < 600) { requestAnimationFrame(step); return; }
+        if (frames === 0) { window.__pins.length = 0; window.__markerBuilds = 0; requestDraw(); }
         frames += 1;
         if (frames <= 8) { requestAnimationFrame(step); return; }
         resolve({
           started,
-          hidden: markerGroupingPaused() && mapPinFadeOpacity() === 0,
-          painted: window.__pins.length,
+          paused: markerGroupingPaused(),
+          painted: window.__pins.slice(),
           builds: window.__markerBuilds,
           moving: state.viewportAnimationTo != null,
           tappable: buildActiveMapMarkers(worldToScreen, false).length,
@@ -869,18 +837,16 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
       requestAnimationFrame(step);
     }));
     expect(mid.started).toBe("started");
-    expect(mid.hidden, "the pins are hidden for the move").toBe(true);
+    expect(mid.paused, "grouping is held for the move").toBe(true);
     expect(mid.moving, "the camera is still moving").toBe(true);
-    expect(mid.painted, "no regrouped pin is painted while the zoom changes").toBe(0);
+    expectAlwaysShown(mid.painted);
     expect(mid.builds, "no marker layout is calculated while the zoom changes").toBe(0);
-    expect(mid.tappable, "nothing hidden is tappable").toBe(0);
+    expect(mid.tappable, "nothing held is tappable").toBe(0);
 
     await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForFrames(page, 3);
-    const pins = await page.evaluate(() => ({ during: window.__during, after: window.__pins }));
-    expect(pins.after.length, "the fresh set is back once the camera lands").toBeGreaterThan(0);
-    expect(await lowestPinFade(page)).toBe(0);
-    expectOneHideOneReveal([...pins.during, ...pins.after]);
+    expectAlwaysShown(await page.evaluate(() => window.__pins));
+    expect(await lowestPinFade(page)).toBe(1);
   });
 
   test("a camera move that only pans keeps the pins visible", async ({ page }) => {
@@ -906,7 +872,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await page.evaluate(() => { stopViewportAnimation(); });
     // Long enough that the move cannot land before the sample, however slow the round trips are.
     expect(await startZoomingMove(page, 0.5, 8000)).toBe("started");
-    await expect.poll(() => page.evaluate(() => markerGroupingPaused() && mapPinFadeOpacity() === 0)).toBe(true);
+    await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(true);
     // A finger on the map takes the camera over mid-move.
     await page.evaluate(() => stopViewportAnimation());
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
@@ -915,11 +881,11 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     expect(await page.evaluate(() => window.__pins.length), "the pins are painted again").toBeGreaterThan(0);
   });
 
-  test("a move overlapping a wheel zoom gesture is one hide and one reveal, fully visible at the end", async ({ page }) => {
+  test("a move overlapping a wheel zoom gesture keeps the pins visible throughout", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); window.__pins.length = 0; window.__fadeSamples.length = 0; });
     expect(await startZoomingMove(page, 0.5, 3500)).toBe("started");
-    await expect.poll(() => page.evaluate(() => markerGroupingPaused() && mapPinFadeOpacity() === 0)).toBe(true);
+    await expect.poll(() => page.evaluate(() => markerGroupingPaused())).toBe(true);
     const box = await page.locator("#mapCanvas").boundingBox();
     await page.mouse.move(box.x + box.width * 0.25, box.y + box.height * 0.25);
     // The wheel does not take the camera over (unlike a finger), so the gesture truly overlaps the tween.
@@ -929,14 +895,10 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await waitForFrames(page, 3);
     const result = await page.evaluate(() => ({ pins: window.__pins, fades: window.__fadeSamples.slice() }));
     expect(result.pins.length, "the fresh set is painted at the end").toBeGreaterThan(0);
-    expectOneHideOneReveal(result.fades.map((fade) => ({ fade })));
-    const rises = result.fades.filter((value, i, all) => i && value > all[i - 1] + 1e-9 && !(all[i - 1] > all[i - 2] + 1e-9)).length;
-    const falls = result.fades.filter((value, i, all) => i && value < all[i - 1] - 1e-9 && !(all[i - 1] < all[i - 2] - 1e-9)).length;
-    expect({ falls, rises }, "exactly one hide and one reveal").toEqual({ falls: 1, rises: 1 });
-    expect(result.fades[result.fades.length - 1]).toBe(1);
+    expect(Math.min(...result.fades), "never faded").toBe(1);
   });
 
-  test("a browse-origin slide overlapping a pure-pan camera move holds one hide until the last leg lands, then reveals once", async ({ page }) => {
+  test("a browse-origin slide overlapping a pure-pan camera move holds one pause until the last leg lands, with the pins visible", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); window.__pins.length = 0; window.__markerBuilds = 0; window.__fadeSamples.length = 0; });
     // The compound shape of a cluster tap's staged pan or Back mid-flight: a slide plus a camera move
@@ -960,11 +922,10 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     expect(frames.slice(landedAt).every((f) => !f.moving && !f.paused), "nothing is still flying once it ends").toBe(true);
     expect(frames[landedAt].builds, "no layout is built while it flies").toBe(frames[0].builds);
     const fades = await page.evaluate(() => window.__fadeSamples.slice());
-    expectOneHideOneReveal(fades.map((fade) => ({ fade })));
-    expect(fades[fades.length - 1]).toBe(1);
+    expect(Math.min(...fades), "never faded").toBe(1);
   });
 
-  test("tapping open ground slides the map to the new browse spot with the pins hidden, then reveals the new set once", async ({ page }) => {
+  test("tapping open ground slides the map to the new browse spot with the pins visible throughout", async ({ page }) => {
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); });
     const point = await page.evaluate(() => {
@@ -991,6 +952,7 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
       const sample = () => {
         window.__slideFrames.push({
           flying: markerGroupingPaused() || nearbyOriginTransitionActive(),
+          paused: markerGroupingPaused(),
           fade: mapPinFadeOpacity(),
           builds: window.__markerBuilds,
           pins: window.__pins.splice(0),
@@ -1005,22 +967,19 @@ test.describe("Programmatic camera moves pause regrouping like a zoom gesture", 
     await waitForUiToSettle(page);
     const frames = await page.evaluate(() => window.__slideFrames);
 
-    // Hidden and still sliding: the pins are fully faded out, and the slide has not yet landed.
-    const hiddenInFlight = frames.filter((frame) => frame.flying && frame.fade === 0);
-    expect(hiddenInFlight.length, "the slide was sampled while the pins were hidden").toBeGreaterThan(0);
-    // A pin painted while it is still fading out (opacity above 0) is the old set leaving, which is
-    // expected; only a pin painted at zero opacity would be a regrouped set showing mid-slide.
-    expect(hiddenInFlight.flatMap((frame) => frame.pins.filter((pin) => pin.fade === 0)), "nothing is painted mid-slide").toEqual([]);
-    expect(new Set(hiddenInFlight.map((frame) => frame.builds)).size, "nothing is regrouped mid-slide").toBe(1);
-    expectOneHideOneReveal(frames.flatMap((frame) => frame.pins));
+    const inFlight = frames.filter((frame) => frame.flying);
+    expect(inFlight.length, "the slide was sampled").toBeGreaterThan(0);
+    expect(frames.every((frame) => frame.fade === 1), "the pins never fade").toBe(true);
+    expectAlwaysShown(inFlight.flatMap((frame) => frame.pins));
+    expect(new Set(inFlight.filter((frame) => frame.paused).map((frame) => frame.builds)).size, "nothing is regrouped mid-slide").toBe(1);
   });
 
-  test("with reduced motion a zooming camera move hides the pins during the move and shows them after, without fades", async ({ page }) => {
+  test("with reduced motion a zooming camera move keeps the pins shown, without fades", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openNearby(page);
     await page.evaluate(() => { stopViewportAnimation(); window.__pins.length = 0; });
     expect(await startZoomingMove(page, 0.5)).toBe("started");
-    expect(await page.evaluate(() => mapPinFadeOpacity()), "hidden straight away").toBe(0);
+    expect(await page.evaluate(() => mapPinFadeOpacity()), "still shown").toBe(1);
     await expect.poll(() => page.evaluate(() => state.viewportAnimationTo == null && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForFrames(page, 3);
     const pins = await page.evaluate(() => window.__pins);

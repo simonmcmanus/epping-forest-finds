@@ -341,7 +341,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
     await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
   });
 
-  test("a drag, and a second one, hide the pins while the map moves and settle on their own new area", async ({ page }) => {
+  test("a drag, and a second one, keep the pins on screen while the map moves and settle on their own new area", async ({ page }) => {
     const box = await openNearby(page);
     await dragMap(page, box, -Math.round(box.width * 0.3), 20, { release: false });
     await waitForFrames(page, 4);
@@ -349,7 +349,7 @@ test.describe("Free pan, repeated drags and the way out", () => {
       paused: markerGroupingPaused(),
       opacity: mapPinFadeOpacity(),
       markers: buildActiveMapMarkers(worldToScreen, false).length,
-    })), "no pins are built or painted while the map moves").toEqual({ paused: true, opacity: 0, markers: 0 });
+    })), "no pins are regrouped while the map moves").toEqual({ paused: true, opacity: 1, markers: 0 });
     await page.mouse.up();
     // Held for the settle after release, not revealed the instant the finger lifts.
     expect(await page.evaluate(() => markerGroupingPaused())).toBe(true);
@@ -2808,6 +2808,9 @@ test.describe("Free pan, limits", () => {
       for (let i = 1; i <= 8; i += 1) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - i * 20);
       await page.mouse.up();
       await waitForSheetHeightStable(page);
+      // Letting go of the handle also glides the camera out to fit the shorter map. A drag begun during the glide stops
+      // it at a closer zoom, where 100 drags do not cross the data, so the drags wait for it to land.
+      await waitForUiToSettle(page);
     }
     const start = await blankAgainstLayout(page);
     expect(start.visibleCssHeight, "the sheet is raised: the visible map is shorter than the screen").toBeGreaterThan(0);

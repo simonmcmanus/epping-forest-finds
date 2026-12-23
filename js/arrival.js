@@ -123,7 +123,16 @@ function arrivalLineShowingForTree() {
   return Boolean(step && step.here) && Boolean(state.selected) && state.selected.type === "tree";
 }
 
-function arrivalLineInnerHtml() {
+// Whether the distance pill shows its "Here" form (the walker is at the selected tree or place). The pill and the
+// visible line share this one condition, so exactly one of them says it: the line is not painted under "Here".
+function arrivalPillShowsHere() {
+  return typeof canGuideToPlaces === "function" && canGuideToPlaces() && Boolean(arrivalLineText(arrivalCurrentStep()));
+}
+
+// `pillPresent` is false only when the open card has no distance pill to say it (a tree opened with no distance
+// yet, then arrived at): the line then stays as the one visible sign, so exactly one of the two shows.
+function arrivalLineInnerHtml(pillPresent = true) {
+  if (pillPresent && arrivalPillShowsHere()) return "";
   const text = arrivalLineText(arrivalCurrentStep());
   return text ? `${typeof communityIcon === "function" ? communityIcon("check", "community-icon arrival-line-icon") : ""}<span>${escapeHtml(text)}</span>` : "";
 }

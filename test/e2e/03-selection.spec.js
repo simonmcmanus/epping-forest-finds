@@ -274,10 +274,10 @@ test.describe("Selection and Inspector", () => {
       await page.click("#nearbyToggle");
       await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
       await openMapSetup(page);
-      await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
-      const setupHeight = await setupCard.evaluate((card) => card.getBoundingClientRect().height);
-      expect(setupHeight).toBeLessThan((await page.evaluate(() => window.innerHeight)) * 0.75);
+      // The dialog is its own card: it fits the screen whatever height the panel underneath holds.
+      await expect(setupCard).toBeInViewport({ ratio: 1 });
     });
   });
 

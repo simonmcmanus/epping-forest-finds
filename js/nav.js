@@ -1945,7 +1945,7 @@ function setupSearchAndNavHandlers() {
     // the link in a new tab.
     // The town picker's openers are handled by the document listener in js/app.js (the header's sit outside this body).
     if (event.target.closest("[data-town-picker-open]")) return;
-    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/app.js).
+    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/walk-screen.js).
     if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
     // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
     const walkRow = event.target.closest("[data-walk-open]");
@@ -2411,8 +2411,8 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // Same slide restoreNearbyAnchorFromHistory/setNearbyAnchor use for any other anchor move --
   // started from wherever the ring is currently drawn so it continues smoothly even if this
   // lands mid an earlier slide, rather than cutting straight to the new centre. The tapped group
-  // grows into the ring, and like every programmatic move the old set fades out once and the fresh
-  // set reveals once after the last leg lands (markerGroupingPaused).
+  // grows into the ring, and like every programmatic move the old set is held and the fresh set
+  // replaces it once the last leg lands (markerGroupingPaused).
   // A selection cleared just before (by the caller or the branch above) slides from where the origin was drawn
   // then, which is not what is read now: the clear dropped any in-flight Nearby slide.
   startNearbyOriginTransition(capturedOrigin || drawnOrigin, capturedOrigin ? capturedOrigin.pivot : drawnPivot);
@@ -2621,9 +2621,9 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 //
 // One notion of "a zoom gesture is live" for every continuous zoom input: the two-finger radius
 // pinch, the radius wheel (including its glide, until the settle timer ends it), Safari's gesture
-// events and the map-scale wheel zoom. While any is live the item pins are faded out and nothing
-// item-related is calculated or drawn (see buildActiveMapMarkers, js/renderer.js); when the last
-// one ends the pins return in one reveal. Each input names itself, so overlapping inputs (a wheel
+// events and the map-scale wheel zoom. While any is live the item pins on screen stay painted
+// and nothing item-related is calculated (see buildActiveMapMarkers, js/renderer.js); when the last one
+// ends the fresh set replaces them. Each input names itself, so overlapping inputs (a wheel
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
 const _zoomGestureSources = new Set();
 // Counts gestures (a run of live zoom inputs): the radius entry blend tells "still the same gesture" from "a new one".
@@ -2640,20 +2640,19 @@ function zoomGestureLive() {
 
 // --- Marker grouping pause ----------------------------------------------------------------------
 //
-// A zoom gesture is one reason item pins and clusters stop being rebuilt and fade out together; a
+// A zoom gesture is one reason item pins and clusters stop being rebuilt; a
 // programmatic transition is the other. While a camera tween that changes the scale (or sweeps a
 // deliberate zoom-out arc) or a browse-origin slide is in flight, the scale and/or the item set
 // changes frame to frame, so rebuilding each frame would visibly merge, split and re-form groups.
-// The two share one state, markerGroupingPaused(): the set that was on screen is frozen and leaves
-// in the shared fade, nothing is built or tappable, and one reveal brings the fresh set back when
-// the last reason ends. A programmatic pan with no scale change never pauses (it never regroups);
+// The two share one state, markerGroupingPaused(): the set that was on screen is frozen and stays
+// painted, nothing is built or tappable, and the fresh set replaces it when the last reason ends. A programmatic pan with no scale change never pauses (it never regroups);
 // a user's free pan (below) does, so the pins for what the map settles on are scanned once.
 //
 // Each reason names itself so overlapping ones count: "camera" (moveCamera, js/app.js) and
 // "originSlide" (startNearbyOriginTransition, js/app.js), "pan" (a free-panned map being dragged
 // or settling, panPauseHeld), plus the gesture sources above. A compound
 // transition (a cluster tap's slide with its staged pan then zoom, Back/forward mid-flight) holds the
-// pause across all of its legs: one hide at the start, one reveal after the last leg lands.
+// pause across all of its legs: one freeze at the start, one swap after the last leg lands.
 const _markerPauseSources = new Set();
 
 function markerGroupingPaused() {
@@ -2670,9 +2669,7 @@ function programmaticMarkerPauseActive() {
 
 function beginMarkerPause(source) {
   if (_markerPauseSources.has(source)) return;
-  const wasHiding = _zoomGestureSources.size > 0 || _markerPauseSources.size > 0;
   _markerPauseSources.add(source);
-  if (!wasHiding) hideMapPinsForZoom();
 }
 
 function endMarkerPause(source) {
@@ -2709,7 +2706,6 @@ function reconcileMarkerPausesNow() {
 function beginZoomGesture(source) {
   if (_zoomGestureSources.has(source)) return;
   const wasLive = zoomGestureLive();
-  const wasHiding = wasLive || _markerPauseSources.size > 0;
   _zoomGestureSources.add(source);
   if (wasLive) return;
   _zoomGestureSerial += 1;
@@ -2717,7 +2713,6 @@ function beginZoomGesture(source) {
   // The sheet's footprint is read afresh now and then held for the gesture (dropFrameOverlapRect, js/app.js).
   _overlapRectCache = undefined;
   _gestureSettledOverlapRect = undefined;
-  if (!wasHiding) hideMapPinsForZoom();
 }
 
 function endZoomGesture(source) {

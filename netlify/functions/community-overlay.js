@@ -103,6 +103,9 @@ exports.handler = async (event) => {
       body: JSON.stringify({ generatedAt: computed.generatedAt, reports }),
     };
   }
+  // Trees whose near reports disagree have no entry (no result is published); they are only named, so the app does
+  // not read them as unchecked.
+  const conflicts = (computed.conflicts || []).filter((key) => !isPlaceTarget(key));
   return {
     statusCode: 200,
     headers: {
@@ -113,6 +116,6 @@ exports.handler = async (event) => {
       "Netlify-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600",
       ETag: `"c${computed.generatedAt}"`,
     },
-    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: publicEntries(computed.overlay), ...(computed.payouts ? { payouts: computed.payouts } : {}) }),
+    body: JSON.stringify({ generatedAt: computed.generatedAt, entries: publicEntries(computed.overlay), ...(conflicts.length ? { conflicts } : {}), ...(computed.payouts ? { payouts: computed.payouts } : {}) }),
   };
 };

@@ -1,39 +1,182 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForNearbyListStable, openMapSetup, expandCategoryGroup, expandAllCategoryGroups } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
     await setup(page);
   });
 
-  test("the Settings Map setup row opens the guided filter setup", async ({ page }) => {
+  const dialog = (page) => page.locator("#onboardingOverlay");
+  const chip = (page, key) => page.locator(`#onboardingOverlay .rail-chip[data-key="${key}"]`);
+
+  async function openFromSettings(page) {
     await page.locator("#settingsToggle").click();
     await page.getByRole("button", { name: "Map setup" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await expect(dialog(page)).toBeVisible();
+  }
+
+  const groupToggle = (page, label) => dialog(page).getByRole("button", { name: new RegExp(`^${label}\\b`) });
+  const groupSwitch = (page, label) => dialog(page).getByRole("checkbox", { name: `Show ${label}`, exact: true });
+
+  test("Settings Map setup opens one closed row per group, each with its count and switch, all on screen on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await openFromSettings(page);
+    for (const [label, count, on] of [["Nature", "2 of 3", true], ["Food", "1 of 4", true], ["Transport", "1 of 4", true],
+      ["History", "1 of 4", true], ["Locations", "2 of 7", true], ["Stories", "Off", false]]) {
+      await expect(groupToggle(page, label)).toContainText(count);
+      await expect(groupToggle(page, label)).toHaveAttribute("aria-expanded", "false");
+      await expect(groupSwitch(page, label)).toBeChecked({ checked: on });
+      await expect(groupSwitch(page, label)).toBeInViewport({ ratio: 1 });
+    }
+    await expect(groupSwitch(page, "Events")).toBeChecked();
+    await expect(groupSwitch(page, "Events")).toBeInViewport({ ratio: 1 });
+    await expect(groupToggle(page, "Events"), "a single-type group has nothing to open").toHaveCount(0);
+    await expect(dialog(page).getByRole("group", { name: "Events", exact: true })).toContainText("1 of 1");
+    await expect(dialog(page).locator(".rail-chip:visible")).toHaveCount(0);
+    await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+    const overflow = await dialog(page).locator(".category-list").evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(overflow, "nothing to scroll on a 390x780 phone").toBeLessThanOrEqual(0);
   });
 
-  test("the first setup step explains what changing filters affects", async ({ page }) => {
-    await openMapSetup(page);
-    await expect(page.locator("#onboardingOverlay")).toContainText("What would you like to see?");
-    await expect(page.locator("#onboardingOverlay")).toContainText("Choose what appears on the map");
-    await expect(page.locator("#onboardingOverlay")).toContainText("Tap a group to change it");
-    await expect(page.locator("#onboardingOverlay")).toContainText("Nearby list");
-    await expect(page.locator("#onboardingOverlay")).toContainText("Nature");
-    await expect(page.locator("#onboardingOverlay")).not.toContainText("Currently set to");
-    await expect(page.locator("#onboardingOverlay").locator(".onboarding-selection-item-group").first()).toHaveText(/^\d+ of \d+ shown$/);
-    const summaryFits = await page.locator(".onboarding-selection-preview").evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-    expect(summaryFits, "all category groups should fit without horizontal scrolling").toBe(true);
+  test("a row opens and closes its group's types, and more than one group can be open", async ({ page }) => {
+    await openFromSettings(page);
+    const groups = await page.evaluate(() => FILTER_GROUPS.filter((group) => group.key !== "events").map((group) => ({
+      label: group.label, categories: group.subfilters.map((sub) => sub.label),
+    })));
+    for (const group of groups) {
+      await groupToggle(page, group.label).click();
+      await expect(groupToggle(page, group.label)).toHaveAttribute("aria-expanded", "true");
+      await expect(dialog(page).getByRole("group", { name: group.label, exact: true }).locator(".rail-chip:visible")).toHaveText(group.categories);
+    }
+    await expect(chip(page, "trees"), "the first group stays open").toBeVisible();
+    await groupToggle(page, "Nature").click();
+    await expect(groupToggle(page, "Nature")).toHaveAttribute("aria-expanded", "false");
+    await expect(chip(page, "trees")).toBeHidden();
+    await expect(chip(page, "pubs")).toBeVisible();
   });
 
-  test("summary categories open their matching filter step", async ({ page }) => {
-    await openMapSetup(page);
-    await page.locator('.onboarding-selection-item[data-group-key="food"]').click();
-    await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
-    await expect(page.locator(".onboarding-chip")).toHaveCount(4);
-    await page.locator(".onboarding-nav .ob-back").click();
-    await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+  test("turning a group off clears its types and turning it back on restores what was chosen", async ({ page }) => {
+    await openFromSettings(page);
+    await expandCategoryGroup(page, "Food");
+    await chip(page, "cafes").click();
+    await expect(groupToggle(page, "Food")).toContainText("2 of 4");
+    await groupSwitch(page, "Food").click();
+    await expect(groupSwitch(page, "Food")).not.toBeChecked();
+    await expect(groupToggle(page, "Food")).toContainText("Off");
+    for (const key of ["pubs", "restaurants", "cafes", "shops"]) await expect(chip(page, key)).toHaveAttribute("aria-pressed", "false");
+    await groupSwitch(page, "Food").click();
+    await expect(groupToggle(page, "Food")).toContainText("2 of 4");
+    await expect(chip(page, "pubs")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "cafes")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "shops")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("turning the last type off turns the group switch off, and any type turns it on", async ({ page }) => {
+    await openFromSettings(page);
+    await expandCategoryGroup(page, "Food");
+    await chip(page, "pubs").click();
+    await expect(groupSwitch(page, "Food")).not.toBeChecked();
+    await expect(groupToggle(page, "Food")).toContainText("Off");
+    await chip(page, "shops").click();
+    await expect(groupSwitch(page, "Food")).toBeChecked();
+    await expect(groupToggle(page, "Food")).toContainText("1 of 4");
+  });
+
+  test("turning on a group that had nothing chosen picks its usual types, or all of them where it has none", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["trees"], version: 2 })));
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await openFromSettings(page);
+    await groupSwitch(page, "Locations").click();
+    await expect(groupToggle(page, "Locations")).toContainText("2 of 7");
+    await groupSwitch(page, "Stories").click();
+    await expect(groupToggle(page, "Stories")).toContainText("4 of 4");
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    expect((await page.evaluate(() => loadStoredOverviewFilters())).sort())
+      .toEqual(["art", "campsites", "churches", "film_tv", "legends", "literature", "trees"]);
+  });
+
+  test("Done saves the chosen categories, returns to Settings and a reload keeps them", async ({ page }) => {
+    await openFromSettings(page);
+    await expect(groupSwitch(page, "Events")).toBeChecked();
+    await expandCategoryGroup(page, "Transport");
+    await expect(chip(page, "parking"), "car parks are on by default").toHaveAttribute("aria-pressed", "true");
+    await groupSwitch(page, "Events").click();
+    await expect(groupSwitch(page, "Events")).not.toBeChecked();
+    await chip(page, "underground").click();
+    await expect(chip(page, "underground")).toHaveAttribute("aria-pressed", "true");
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+    await expect(page.getByRole("button", { name: "Map setup" })).toBeFocused();
+
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
+    await waitForUiToSettle(page);
+    const saved = await page.evaluate(() => loadStoredOverviewFilters());
+    expect(saved).not.toContain("events");
+    expect(saved).toContain("underground");
+  });
+
+  test("groups open, switch and toggle types from the keyboard", async ({ page }) => {
+    await openFromSettings(page);
+    const nature = groupToggle(page, "Nature");
+    await nature.focus();
+    await page.keyboard.press("Enter");
+    await expect(nature).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(groupSwitch(page, "Nature")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(chip(page, "trees")).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(chip(page, "trees")).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("Tab");
+    await expect(chip(page, "cows")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(chip(page, "cows")).toHaveAttribute("aria-pressed", "false");
+    await groupSwitch(page, "Nature").focus();
+    await page.keyboard.press("Space");
+    await expect(groupSwitch(page, "Nature")).toBeChecked();
+    await expect(groupSwitch(page, "Nature")).toBeFocused();
+  });
+
+  test("on a small phone the list scrolls to the last group while Done stays on screen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openFromSettings(page);
+    await expandCategoryGroup(page, "Locations");
+    const done = dialog(page).getByRole("button", { name: "Done" });
+    await expect(done).toBeInViewport({ ratio: 1 });
+    const last = groupSwitch(page, "Events");
+    await expect(last).not.toBeInViewport();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(done).toBeInViewport({ ratio: 1 });
+    const sideways = await dialog(page).locator(".category-list").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(sideways).toBeLessThanOrEqual(0);
+  });
+
+  test("opening a group low in the list brings its types into view", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 });
+    await openFromSettings(page);
+    await expandCategoryGroup(page, "Stories");
+    await expect(chip(page, "art")).toBeInViewport({ ratio: 1 });
+  });
+
+  test("on a short screen Map setup reopens at its heading, closed again, after being scrolled and closed", async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openFromSettings(page);
+    const heading = dialog(page).getByRole("heading", { name: "What would you like to see?" });
+    await expandCategoryGroup(page, "Nature");
+    await groupSwitch(page, "Events").scrollIntoViewIfNeeded();
+    await expect(heading).not.toBeInViewport();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await expect(dialog(page)).toBeHidden();
+
+    await page.getByRole("button", { name: "Map setup" }).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect(groupToggle(page, "Nature")).toHaveAttribute("aria-expanded", "false");
   });
 
   test("the Nearby rail has no Map setup link, caption or Everything link; Map setup is in Settings", async ({ page }) => {
@@ -45,10 +188,10 @@ test.describe("Map setup", () => {
 
   test("the close button preserves staged filter choices", async ({ page }) => {
     await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
-    const key = await chip.getAttribute("data-key");
-    await chip.click();
+    await expandCategoryGroup(page, "Nature");
+    const first = page.locator('#onboardingOverlay .rail-chip[aria-pressed="true"]').first();
+    const key = await first.getAttribute("data-key");
+    await first.click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     expect(await page.evaluate((filterKey) => state.overviewFilters.includes(filterKey), key)).toBe(false);
@@ -58,8 +201,8 @@ test.describe("Map setup", () => {
     await setup(page, "/nearby/food");
     const listedNames = page.locator("#inspectorBody .nearest-item .nearest-name");
     await expect(listedNames.first()).toBeVisible();
-    // The landing's first rows are the shipped placeholder; the real list replaces them once the places have arrived.
-    await page.waitForFunction(() => state.dataLoaded && !document.querySelector(".nearby-skeleton") && !_nearbySkeletonHold);
+    // The landing's first rows are the page's own shipped ones; wait until no late data refresh can still replace them.
+    await waitForNearbyListStable(page);
     const listBefore = await listedNames.allTextContents();
     expect(listBefore.length, "the landing lists places before Map setup opens").toBeGreaterThan(0);
     const urlBefore = page.url();
@@ -78,8 +221,8 @@ test.describe("Map setup", () => {
   test("closing Map setup with a change on a category landing saves it and moves the landing to plain Nearby", async ({ page }) => {
     await setup(page, "/nearby/food");
     await openMapSetup(page);
-    await page.locator('.onboarding-selection-item[data-group-key="food"]').click();
-    await page.locator('.onboarding-chip[data-key="pubs"]').click();
+    await expandCategoryGroup(page, "Food");
+    await chip(page, "pubs").click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
 
@@ -87,40 +230,14 @@ test.describe("Map setup", () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("forest-finds-filter-state-v1")).filters.includes("pubs"))).toBe(false);
   });
 
-  test("filter changes apply when the guided setup is done", async ({ page }) => {
-    await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    // Move through Nature, Food, Transport, History, Locations and Stories to Events.
-    for (let i = 0; i < 6; i += 1) {
-      await page.getByRole("button", { name: "Next" }).click();
-    }
-    await page.locator('.onboarding-chip[data-key="events"]').click();
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-    await expect.poll(() => page.evaluate(() => state.overviewFilters.includes("events"))).toBe(false);
-  });
-
-  test("Done saves the chosen categories, and a reload shows the saved set", async ({ page }) => {
-    await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    for (let i = 0; i < 6; i += 1) {
-      await page.getByRole("button", { name: "Next" }).click();
-    }
-    await page.locator('.onboarding-chip[data-key="events"]').click();
-    await page.getByRole("button", { name: "Done" }).click();
-    await expect(page.locator("#onboardingOverlay")).toBeHidden();
-
-    await page.reload();
-    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded === true);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => state.overviewFilters.includes("events"))).toBe(false);
-    expect(await page.evaluate(() => loadStoredOverviewFilters().includes("events"))).toBe(false);
-  });
-
-  test("the legacy filter URL opens the guided setup", async ({ page }) => {
+  test("the legacy filter URL opens the single category list", async ({ page }) => {
     await page.goto("/nearby/filter");
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
     await expect(page.getByRole("heading", { name: "What would you like to see?" })).toBeVisible();
+    await expect(groupSwitch(page, "Nature")).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page).toHaveURL(/\/nearby(?:\?.*)?$/);
   });
 
   test("browser Back dismisses setup before returning to Nearby", async ({ page }) => {
@@ -131,56 +248,138 @@ test.describe("Map setup", () => {
     await expect(page.locator("#inspector")).toContainText("Nearby");
   });
 
+  for (const [how, close] of [
+    ["browser Back", (page) => page.goBack()],
+    ["the close button", (page) => page.getByRole("button", { name: "Close map setup" }).click()],
+  ]) {
+    test(`leaving Map setup from Settings by ${how} saves the change, stays on Settings and shows it on reopening`, async ({ page }) => {
+      await openFromSettings(page);
+      await expect(groupSwitch(page, "Events")).toBeChecked();
+      await groupSwitch(page, "Events").click();
+      await close(page);
+      await expect(dialog(page)).toBeHidden();
+      await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+      expect(await page.evaluate(() => loadStoredOverviewFilters())).not.toContain("events");
+
+      await page.getByRole("button", { name: "Map setup" }).click();
+      await expect(dialog(page)).toBeVisible();
+      await expect(groupSwitch(page, "Events")).not.toBeChecked();
+      await expect(groupSwitch(page, "Nature")).toBeChecked();
+    });
+  }
+
+  for (const { width, height } of [{ width: 844, height: 390 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
+    test(`at ${width}x${height} with 200% text the list keeps more than one group row and Done stays on screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openFromSettings(page);
+      await page.addStyleTag({ content: "html { font-size: 200%; }" });
+      await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+      const fit = await dialog(page).evaluate((overlay) => {
+        const list = overlay.querySelector(".category-list");
+        const card = overlay.querySelector(".onboarding-card");
+        const content = overlay.querySelector(".onboarding-content");
+        // Where the heading scrolls with the list, scroll it away as a reader would.
+        if (getComputedStyle(content).overflowY === "auto") content.scrollTop += list.getBoundingClientRect().top - content.getBoundingClientRect().top;
+        // What is really visible of the list: inside itself and inside every scroller around it.
+        let top = 0, bottom = window.innerHeight;
+        for (let el = list; el !== overlay; el = el.parentElement) {
+          if (getComputedStyle(el).overflowY === "visible") continue;
+          top = Math.max(top, el.getBoundingClientRect().top);
+          bottom = Math.min(bottom, el.getBoundingClientRect().bottom);
+        }
+        const first = list.querySelector(".category-list-row");
+        return {
+          visible: bottom - top,
+          row: first.getBoundingClientRect().height,
+          sideways: Math.max(...[card, list, content].map((el) => el.scrollWidth - el.clientWidth)),
+        };
+      });
+      expect(fit.visible, "more than one group row of list is visible").toBeGreaterThan(fit.row * 1.5);
+      expect(fit.sideways).toBeLessThanOrEqual(0);
+      await expandAllCategoryGroups(page);
+      expect(await dialog(page).locator(".category-list").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      const last = groupSwitch(page, "Events");
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await expect(dialog(page).getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("button", { name: "Close map setup" })).toBeInViewport({ ratio: 1 });
+    });
+  }
+
+  const done = (page) => dialog(page).getByRole("button", { name: "Done" });
+  const savedState = (page) => page.evaluate(() => ({
+    stored: localStorage.getItem("forest-finds-filter-state-v1"),
+    saved: loadStoredOverviewFilters(),
+    shown: state.overviewFilters.slice(),
+  }));
+
+  async function switchEveryGroupOff(page) {
+    const on = dialog(page).locator(".category-list input:checked");
+    while (await on.count()) await on.first().click();
+  }
+
+  test("with everything switched off, Done is disabled and says Pick at least one until something is picked", async ({ page }) => {
+    await openFromSettings(page);
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+
+    await switchEveryGroupOff(page);
+    await expect(done(page)).toBeDisabled();
+    await expect(dialog(page).getByText("Pick at least one")).toBeVisible();
+    await expect(dialog(page).getByRole("status")).toHaveText("Pick at least one");
+    await expect(done(page)).toHaveAccessibleDescription("Pick at least one");
+
+    await expandCategoryGroup(page, "Food");
+    await chip(page, "cafes").click();
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+    await chip(page, "cafes").click();
+    await expect(done(page)).toBeDisabled();
+
+    await groupSwitch(page, "Events").click();
+    await expect(done(page)).toBeEnabled();
+    await expect(dialog(page).getByText("Pick at least one")).toHaveCount(0);
+    await done(page).click();
+    await expect(dialog(page)).toBeHidden();
+    expect((await savedState(page)).saved).toEqual(["events"]);
+  });
+
+  test("a saved Walks choice does not count as picking something in Map setup", async ({ page }) => {
+    await page.evaluate(() => saveFilterSet(["trees", "walks"]));
+    await openMapSetup(page);
+    await groupSwitch(page, "Nature").click();
+    await expect(done(page)).toBeDisabled();
+    await expect(dialog(page).getByText("Pick at least one")).toBeVisible();
+  });
+
+  for (const [how, close] of [
+    ["the close button", (page) => page.getByRole("button", { name: "Close map setup" }).click()],
+    ["Escape", (page) => page.keyboard.press("Escape")],
+    ["the backdrop", (page) => page.locator("#onboardingOverlay").click({ position: { x: 4, y: 4 } })],
+    ["browser Back", (page) => page.goBack()],
+  ]) {
+    test(`leaving Map setup by ${how} with everything switched off keeps the choices saved before`, async ({ page }) => {
+      await page.evaluate(() => saveFilterSet(["trees", "pubs"]));
+      const before = await savedState(page);
+      await openFromSettings(page);
+      await switchEveryGroupOff(page);
+      await close(page);
+      await expect(dialog(page)).toBeHidden();
+      await expect(page).toHaveURL(/\/settings(?:\?.*)?$/);
+      expect(await savedState(page)).toEqual(before);
+
+      await page.getByRole("button", { name: "Map setup" }).click();
+      await expect(groupSwitch(page, "Nature")).toBeChecked();
+      await expect(groupSwitch(page, "Food")).toBeChecked();
+      await expect(groupSwitch(page, "Events")).not.toBeChecked();
+      await expect(done(page)).toBeEnabled();
+    });
+  }
+
   test("the map stays visible behind the setup dialog", async ({ page }) => {
     await openMapSetup(page);
     await expect(page.locator("#mapCanvas")).toBeVisible();
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
-  });
-
-  test("keeps the category step compact with its actions visible", async ({ page }) => {
-    await openMapSetup(page);
-    const card = page.locator(".onboarding-card");
-    await page.getByRole("button", { name: "Review each category" }).click();
-    await expect(page.getByRole("heading", { name: "Nature" })).toBeVisible();
-    const layout = await card.evaluate((el) => {
-      const cardRect = el.getBoundingClientRect();
-      const nextRect = el.querySelector(".ob-next").getBoundingClientRect();
-      return {
-        height: cardRect.height,
-        actionsVisible: nextRect.bottom <= cardRect.bottom,
-      };
-    });
-    expect(layout.height).toBeLessThanOrEqual(380);
-    expect(layout.actionsVisible).toBe(true);
-  });
-
-  test("centers wrapped subcategories within the category step", async ({ page }) => {
-    await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    await page.getByRole("button", { name: "Next" }).click();
-    await expect(page.getByRole("heading", { name: "Food" })).toBeVisible();
-    const measureRows = () => page.locator(".onboarding-chips").evaluate((el) => {
-      const container = el.getBoundingClientRect();
-      const chips = [...el.querySelectorAll(".onboarding-chip")].map((chip) => chip.getBoundingClientRect());
-      const byTop = new Map();
-      chips.forEach((chip) => {
-        const top = Math.round(chip.top);
-        const row = byTop.get(top) || [];
-        row.push(chip);
-        byTop.set(top, row);
-      });
-      return [...byTop.values()].map((row) => {
-        const left = Math.min(...row.map((chip) => chip.left));
-        const right = Math.max(...row.map((chip) => chip.right));
-        return Math.abs((left + right) / 2 - (container.left + container.right) / 2);
-      });
-    });
-    // The chips animate in, and a single read can land while they are still settling into rows. Wait for
-    // the layout to reach two centred rows; if it never does, this still fails with what it measured.
-    await expect.poll(async () => {
-      const rows = await measureRows();
-      return rows.length === 2 && rows.every((offset) => offset <= 1);
-    }, { message: "the wrapped subcategories settle into two centred rows" }).toBe(true);
   });
 
   test("can reopen setup while the previous modal is fading out", async ({ page }) => {
@@ -219,10 +418,10 @@ test.describe("Map setup", () => {
 
   test("clicking the translucent backdrop returns to the map", async ({ page }) => {
     await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
-    const key = await chip.getAttribute("data-key");
-    await chip.click();
+    await expandCategoryGroup(page, "Nature");
+    const first = page.locator('#onboardingOverlay .rail-chip[aria-pressed="true"]').first();
+    const key = await first.getAttribute("data-key");
+    await first.click();
     await page.locator("#onboardingOverlay").click({ position: { x: 4, y: 4 } });
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
@@ -232,10 +431,10 @@ test.describe("Map setup", () => {
   test("pressing Escape closes the setup modal", async ({ page }) => {
     await openMapSetup(page);
     await expect(page.locator("#onboardingOverlay")).toBeVisible();
-    await page.getByRole("button", { name: "Review each category" }).click();
-    const chip = page.locator('.onboarding-chip[aria-pressed="true"]').first();
-    const key = await chip.getAttribute("data-key");
-    await chip.click();
+    await expandCategoryGroup(page, "Nature");
+    const first = page.locator('#onboardingOverlay .rail-chip[aria-pressed="true"]').first();
+    const key = await first.getAttribute("data-key");
+    await first.click();
     await page.keyboard.press("Escape");
     await expect(page.locator("#onboardingOverlay")).toBeHidden();
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");

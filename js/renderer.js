@@ -20,7 +20,10 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(45, 120, 112, 0.5)", width: 1 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(52, 104, 70, 0.55)", width: 1 },
   forestOverviewFill: "rgba(79, 139, 98, 0.42)",
-  confirmedRim: "rgba(46, 125, 56, 0.55)",
+  // Both tree cue rings are solid: they hold 3:1 over the forest fill, where trees sit, as well as the bare ground.
+  // The shared reward gold is too faint there, so light rings in the darker --current-ink gold.
+  confirmedRim: "rgb(40, 110, 50)",
+  highValueRim: "rgb(128, 97, 0)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
   pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
@@ -63,7 +66,8 @@ const MAP_PALETTE_DARK = Object.freeze({
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 175, 182, 0.5)", width: 1 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(110, 180, 145, 0.5)", width: 1 },
   forestOverviewFill: "rgba(80, 150, 120, 0.36)",
-  confirmedRim: "rgba(96, 184, 129, 0.5)",
+  confirmedRim: "rgb(96, 184, 129)",
+  highValueRim: "rgb(240, 200, 90)", // the lighter --current-ink gold: the reward gold is lost in its own halo here
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
   pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
@@ -279,18 +283,18 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
 }
 
 // The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
-// gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
+// gold edge behind the pin. The Nearby row's edge does not match it: that keeps its own gold (--c-reward-rgb).
 // Static, and well below the first-location highlight's pulsing disc, which still paints over it.
-// The two golds come from the shared tokens in css/inspector.css (read once, with these as the fallback), so the
-// map cue and the Nearby row's ring cannot drift apart.
+// The halo's gold is the shared token in css/inspector.css (read once, with this as the fallback), the same one
+// the tree card's glow uses. The map's ring is the palette's own gold (MP.highValueRim), deeper
+// in light and brighter in dark than the row's edge, because it has to read at 3:1 on the forest fill.
 let _highValueGold = null;
 function highValueGold() {
   if (_highValueGold) return _highValueGold;
   const read = (name, fallback) => {
     try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; }
   };
-  const ring = read("--c-reward-rgb", "197, 139, 0");
-  _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
+  _highValueGold = { halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
 // The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
@@ -336,7 +340,7 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   }
   // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
   const join = ctx.lineJoin;
-  ctx.strokeStyle = highValueGold().ringStyle;
+  ctx.strokeStyle = MP.highValueRim;
   ctx.lineWidth = Math.max(1.75, size * 0.07);
   ctx.lineJoin = "round";
   ctx.stroke();
@@ -1260,7 +1264,7 @@ function drawMovedReports(ctx, toScreen) {
       ctx.beginPath();
       ctx.arc(b.x, b.y, 17 * dpr, 0, Math.PI * 2);
       ctx.lineWidth = 2.5 * dpr;
-      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.strokeStyle = MP.highValueRim;
       ctx.stroke();
     }
     drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
@@ -1368,7 +1372,7 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
 // nearbyOrigin/focusNearbyOnMapPoint) distinctly from the real "You" dot drawn just above, so
 // it's clear the radius/list have pivoted away from the user's actual GPS position without
 // moving it.
-// The open walk's route and numbered stops (js/app.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
+// The open walk's route and numbered stops (js/walk-screen.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
 // once reached, the stop being looked at drawn larger. The world points are worked out once per walk.
 const _walkWorldPoints = new WeakMap();
 function walkWorldPoints(walk) {
@@ -3692,10 +3696,10 @@ function markerMemoryKey() {
 //
 // While marker grouping is paused (a zoom gesture, or a scale-changing camera tween or browse-origin
 // slide: markerGroupingPaused, js/nav.js) nothing is built at all: no in-radius scan, no grouping,
-// and nothing to tap. mapMarkersToPaint draws the frozen set for the short fade-out instead.
+// and nothing to tap. mapMarkersToPaint draws the frozen set instead.
 let _panMarkerCache = null;
 let _lastMarkerBuild = null;
-// The frozen set's reusable re-projection while a zoom gesture fades the pins out.
+// The frozen set's reusable re-projection while grouping is paused.
 let _frozenPaintView = null;
 
 // A copy of a marker array whose screenPt objects belong to the copy, so it can be rewritten in
@@ -3844,16 +3848,13 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
   return (_lastMarkerBuild = markers);
 }
 
-// --- Zoom-gesture and transition pin fade ---------------------------------------------------------------------
+// --- Zoom-gesture and transition pins ----------------------------------------------------------------------------
 //
-// While a zoom gesture is live (zoomGestureLive, js/nav.js) item pins and clusters are neither
-// calculated nor drawn. They leave together in one quick fade over the frozen set (re-projected
-// each frame so they stay on their ground), and the freshly calculated set arrives together in one
-// ease-out reveal once the gesture ends. A gesture that starts mid-reveal fades out from the
-// current opacity, and one that ends mid-fade reveals from it, so opacity never jumps.
+// While marker grouping is paused (markerGroupingPaused, js/nav.js) nothing is calculated, and the set that
+// was on screen stays painted, re-projected each frame so it stays on its ground. The fresh set replaces it
+// when the pause ends. Only a pause with no set to hold reveals the new one with a fade.
 // Below one 8-bit alpha step a pin cannot be seen: it is not painted at all.
 const PIN_ALPHA_VISIBLE_MIN = 1 / 255;
-const ZOOM_PIN_FADE_OUT_MS = 120;
 const ZOOM_PIN_REVEAL_MS = 220;
 const _mapPinFade = { value: 1, from: 1, to: 1, startedAt: 0, duration: 0 };
 
@@ -3865,7 +3866,7 @@ function mapPinFadeOpacity(now = performance.now()) {
   return fade.from + (fade.to - fade.from) * eased;
 }
 
-// Where the shared pin opacity is heading: below 1 while the pins are hidden or leaving.
+// Where the shared pin opacity is heading.
 function mapPinFadeTarget() {
   return _mapPinFade.to;
 }
@@ -3887,28 +3888,38 @@ function fadeMapPinsTo(to, fullDurationMs, now = performance.now()) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-function hideMapPinsForZoom() {
-  fadeMapPinsTo(0, ZOOM_PIN_FADE_OUT_MS);
+// True when the last build has pins in it: what a pause keeps on screen.
+function mapPinsHeld() {
+  return Boolean(_lastMarkerBuild && _lastMarkerBuild.length);
+}
+
+// The held pins as their own set, for a selection made during a pause to hand to its exit (drawSelectionExitMarkers).
+function heldPinsSnapshot() {
+  return mapPinsHeld() ? cloneMarkersForReuse(_lastMarkerBuild) : null;
 }
 
 function revealMapPinsAfterZoom() {
   // Merges and splits caused by the zoom itself are not worth animating on top of the reveal.
   settleClusterJoinAnimations();
+  if (!mapPinsHeld()) fadeMapPinsTo(0, 0);
   fadeMapPinsTo(1, ZOOM_PIN_REVEAL_MS);
 }
 
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
-// frozen last build re-projected through the live camera while it fades out, then nothing.
+// frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
-  if (state.townChoosing) return [];
+  // Pins that leave the screen here are forgotten, so a later pause cannot bring them back.
+  if (state.townChoosing) { _lastMarkerBuild = null; return []; }
   // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
   // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
   if (state.selected && state.selected.type === "walk") {
-    if (!walkPageFilterKeys.length) return [];
-    const saved = state.overviewFilters;
-    state.overviewFilters = walkPageFilterKeys.slice();
-    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    if (!walkPageFilterKeys.length) { _lastMarkerBuild = null; return []; }
+    if (!markerGroupingPaused()) {
+      const saved = state.overviewFilters;
+      state.overviewFilters = walkPageFilterKeys.slice();
+      try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    }
   }
   if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
@@ -3924,11 +3935,11 @@ function mapMarkersToPaint(toScreen, tilted) {
   return painted;
 }
 
-// True when a tap lands on a marker that is still visibly painted while a programmatic transition
-// fades the old set out. Nothing is tappable then (the set is about to be replaced), but the tap
+// True when a tap lands on a marker that is still painted while a programmatic transition
+// holds the old set. Nothing is tappable then (the set is about to be replaced), but the tap
 // must not be read as open ground either: handleMapClick swallows it, so an impatient double-tap on
-// a badge cannot move the Nearby anchor out from under the move already in flight. Once the fade
-// has finished nothing is painted, and a tap on that ground is an ordinary open-ground tap.
+// a badge cannot move the Nearby anchor out from under the move already in flight. A tap on
+// ground with no painted marker is an ordinary open-ground tap.
 function tapLandsOnFrozenPaintedMarker(screen) {
   // The press itself ends the pause (it stops the glide), so a tap whose press began under the pause counts too.
   if (!(programmaticMarkerPauseActive() || (tapStartedWhileMarkersPaused() && !markerGroupingPaused())) || !_frozenPaintView) return false;
@@ -3947,7 +3958,7 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   return false;
 }
 
-// A touch-sized box at the anchor, used only to tap a marker still painted during the zoom fade
+// A touch-sized box at the anchor, used only to tap a marker still painted during a pause
 // (tapLandsOnFrozenPaintedMarker). It plays no part in grouping: merging uses the painted rectangle
 // (markerShapeRect).
 function markerCollisionBox(dpr, scale = 1) {
@@ -6775,8 +6786,15 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const view = state.viewport, rect = bestVisibleCanvasRect();
   const key = [tilted, view.scale, view.tx, view.ty, pixelRatio(), mapEmojiScale(), state.canvasLogicalWidth, state.canvasLogicalHeight,
     rect.x, rect.y, rect.width, rect.height, state.tiltBetaSmoothed, state.renderedNavigationHeading, state.compassHeading, _markerMemoryEpoch].join("|");
-  let markers;
-  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
+  // Picked during a pause: the pins that were held leave as they were, never regrouped.
+  let markers = state.selectionTransition.outgoingHeldPins;
+  if (markers) {
+    for (const marker of markers) {
+      const point = toScreen(marker.worldPt);
+      marker.screenPt.x = point.x;
+      marker.screenPt.y = point.y;
+    }
+  } else if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
     markers = _selectionExitCache.markers;
   } else {
     markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);

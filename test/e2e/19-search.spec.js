@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, FIXTURE_TREE, waitForFrames, openMapSetup, expandAllCategoryGroups } = require("./helpers");
 
 // A real pub and a real street from the shipped datasets. "Forest Road" arrives from
 // OpenStreetMap as 164 separate ways, which is exactly the case the results list has to
@@ -508,19 +508,14 @@ test.describe("Searching the map", () => {
 
   test("the map shows only the matching pin for a search, ignoring the active filters", async ({ page }) => {
     await openMapSetup(page);
-    await page.getByRole("button", { name: "Review each category" }).click();
-    // Keep only Cows selected, then search for the pub -- a Cows-only map would hide it.
-    for (let step = 0; step < 7; step += 1) {
-      const chips = page.locator(".onboarding-chip");
-      const count = await chips.count();
-      for (let i = 0; i < count; i += 1) {
-        const chip = chips.nth(i);
-        const key = await chip.getAttribute("data-key");
-        if (key !== "cows" && await chip.getAttribute("aria-pressed") === "true") await chip.click();
-      }
-      if (step < 6) await page.getByRole("button", { name: "Next" }).click();
-      else await page.getByRole("button", { name: "Done" }).click();
+    await expandAllCategoryGroups(page);
+    await page.getByRole("checkbox", { name: "Show Events" }).uncheck();
+    const chips = page.locator("#onboardingOverlay .rail-chip");
+    for (const chip of await chips.all()) {
+      const key = await chip.getAttribute("data-key");
+      if ((key === "cows") !== (await chip.getAttribute("aria-pressed") === "true")) await chip.click();
     }
+    await page.getByRole("button", { name: "Done" }).click();
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", FIXTURE_PLACE);
     await page.waitForFunction(

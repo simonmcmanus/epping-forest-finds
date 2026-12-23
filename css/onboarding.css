@@ -54,18 +54,9 @@
   cursor: pointer;
 }
 
-.onboarding-overlay.filter-setup .onboarding-progress {
-  margin-bottom: 12px;
-}
-
-.onboarding-overlay.filter-setup .onboarding-content {
-  gap: var(--space-2);
-}
-
 .onboarding-overlay.filter-setup .onboarding-actions {
-  gap: var(--space-2);
-  margin-top: 12px;
-  padding-top: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
 }
 
 .onboarding-card {
@@ -86,8 +77,7 @@
   flex-direction: column;
   gap: 0;
   overflow: hidden;
-  transition: height var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+  transition: opacity 0.42s cubic-bezier(0.16, 1, 0.3, 1),
     transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -121,33 +111,6 @@
   outline-offset: 2px;
 }
 
-.onboarding-progress {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-1);
-  flex-shrink: 0;
-  margin-bottom: 16px;
-}
-
-.onboarding-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--line);
-  transition: background var(--motion-slow) ease, width var(--motion-slow) ease;
-  flex-shrink: 0;
-}
-
-.onboarding-dot.active {
-  background: var(--tree-fill);
-  width: 18px;
-}
-
-.onboarding-dot.done {
-  background: rgba(47, 111, 78, 0.4);
-}
-
 .onboarding-content {
   flex: 1;
   display: flex;
@@ -160,61 +123,6 @@
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;
-}
-
-.onboarding-permissions {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  text-align: left;
-  overflow-y: auto;
-  padding: 2px 2px 4px;
-}
-
-.onboarding-permission-option {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 12px var(--space-3);
-  background: rgba(244, 248, 242, 0.72);
-}
-
-.onboarding-permission-option h3 {
-  margin: 0 0 4px;
-  color: var(--ink);
-  font-size: 0.92rem;
-  font-weight: 900;
-}
-
-.onboarding-permission-option p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
-}
-
-.onboarding-permission-option a {
-  color: var(--tree);
-  font-weight: 700;
-}
-
-.onboarding-permission-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: var(--space-2);
-}
-
-.onboarding-permission-actions .button {
-  flex: 1;
-}
-
-.onboarding-choice-status {
-  min-height: 1.1em;
-  margin-top: var(--space-2) !important;
-  color: var(--tree) !important;
-  font-size: 0.72rem !important;
-  font-weight: 700;
 }
 
 .onboarding-step-icon {
@@ -268,128 +176,6 @@
   text-align: left;
 }
 
-.onboarding-selection-label {
-  color: var(--ink);
-  font-size: 0.78rem;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.onboarding-selection-card {
-  width: 100%;
-  max-width: none;
-  margin-top: 8px;
-}
-
-.onboarding-selection-preview {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  width: 100%;
-}
-
-.onboarding-selection-item {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: var(--space-1) var(--space-2) var(--space-2);
-  border: 1.5px solid rgba(61, 122, 87, 0.28);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 2px 0 rgba(61, 122, 87, 0.16);
-  color: var(--tree);
-  font: inherit;
-  cursor: pointer;
-  text-align: center;
-  transition: opacity var(--motion-base) ease, transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
-}
-
-.onboarding-selection-item:hover {
-  background: rgba(61, 122, 87, 0.06);
-}
-
-.onboarding-selection-item:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
-.onboarding-selection-item:focus-visible {
-  outline: 2px solid var(--tree);
-  outline-offset: 2px;
-}
-
-.onboarding-selection-item.is-empty {
-  opacity: 0.55;
-  background: rgba(0, 0, 0, 0.025);
-  box-shadow: none;
-}
-
-.onboarding-selection-item-top {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.onboarding-selection-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-}
-
-.onboarding-selection-item img {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-}
-
-.onboarding-selection-item-copy {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-direction: column;
-  gap: var(--space-1);
-  align-items: center;
-}
-
-.onboarding-selection-item-label,
-.onboarding-selection-item-group {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.onboarding-selection-item-label {
-  color: var(--tree);
-  font-size: 1rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.onboarding-selection-item-group {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 800;
-  line-height: 1.1;
-}
-
-.onboarding-selection-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-style: italic;
-}
 .onboarding-step-title {
   margin: 0;
   font-size: 1.32rem;
@@ -406,75 +192,6 @@
   max-width: 330px;
 }
 
-.onboarding-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
-  width: 100%;
-  margin-top: var(--space-2);
-}
-
-.onboarding-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: 0 var(--space-2);
-  border-radius: 20px;
-  /* Selected: a solid forest fill with white text and a visible tick (colour is not the only cue). */
-  border: 1px solid var(--verified-green);
-  background: var(--verified-green);
-  color: var(--on-fill);
-  font-size: 0.85rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-fast) ease;
-  user-select: none;
-  font-family: inherit;
-}
-
-.onboarding-chip:active {
-  transform: scale(0.98);
-}
-
-.onboarding-chip img {
-  width: 1.6em;
-  height: 1.6em;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.chip-tick {
-  width: 12px;
-  flex-shrink: 0;
-  font-size: 0.78rem;
-  font-weight: 900;
-  line-height: 1;
-  opacity: 1;
-  transition: opacity var(--motion-fast);
-}
-
-.onboarding-chip.off .chip-tick {
-  opacity: 0;
-}
-
-/* Unselected: plain white with muted text and no tick. The border is a mid grey that clears 3:1 on white
-   (WCAG 1.4.11), so the chip's edge is visible without colour alone. */
-.onboarding-chip.off {
-  --chip-off-border: #7d8891;
-  background: var(--surface);
-  border-color: var(--chip-off-border);
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.onboarding-chip:focus-visible {
-  outline: 3px solid var(--nav);
-  outline-offset: 2px;
-}
-
 .onboarding-actions {
   display: flex;
   flex-direction: column;
@@ -489,27 +206,24 @@
   width: 100%;
 }
 
-.onboarding-nav {
-  display: flex;
-  gap: 8px;
+.onboarding-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
 }
 
-.ob-back {
-  flex: 0 0 auto;
-  width: auto;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--line);
+/* Empty, it takes no room but stays a live region. */
+.onboarding-hint:empty {
+  position: absolute;
+}
+
+/* The shared disabled fade (css/base.css), without the gold button's lift or a busy cursor: nothing is loading. */
+.onboarding-actions > .button:disabled {
+  cursor: default;
+  filter: none;
+  transform: none;
   box-shadow: none;
-  padding: 0 16px;
-}
-
-.ob-back:hover {
-  background: var(--line);
-}
-
-.ob-next {
-  flex: 1;
 }
 
 .onboarding-skip-btn {
@@ -539,151 +253,212 @@
   outline-offset: 2px;
 }
 
-@keyframes ob-content-in-forward {
+@keyframes ob-content-in {
   from { opacity: 0; transform: translateX(28px); }
   to   { opacity: 1; transform: translateX(0); }
 }
 
-@keyframes ob-content-in-backward {
-  from { opacity: 0; transform: translateX(-28px); }
-  to   { opacity: 1; transform: translateX(0); }
+.onboarding-content.entering {
+  animation: ob-content-in var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@keyframes ob-item-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.96); }
-  to   { opacity: 1; transform: none; }
-}
-
-.onboarding-content.entering-forward {
-  animation: ob-content-in-forward var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.onboarding-content.entering-backward {
-  animation: ob-content-in-backward var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Tiles and chips settle in one after another once the step has slid into place. */
-.onboarding-content.entering-forward .onboarding-selection-item,
-.onboarding-content.entering-backward .onboarding-selection-item,
-.onboarding-content.entering-forward .onboarding-chip,
-.onboarding-content.entering-backward .onboarding-chip {
-  animation: ob-item-in var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.onboarding-content .onboarding-selection-item:nth-child(2),
-.onboarding-content .onboarding-chip:nth-child(2) { animation-delay: 50ms; }
-.onboarding-content .onboarding-selection-item:nth-child(3),
-.onboarding-content .onboarding-chip:nth-child(3) { animation-delay: 100ms; }
-.onboarding-content .onboarding-selection-item:nth-child(4),
-.onboarding-content .onboarding-chip:nth-child(4) { animation-delay: 150ms; }
-.onboarding-content .onboarding-selection-item:nth-child(n+5),
-.onboarding-content .onboarding-chip:nth-child(n+5) { animation-delay: 200ms; }
-
+/* Map setup: one row per category group. The card is as tall as the screen allows, the heading and Done stay
+   put, and only the list between them scrolls. */
 .onboarding-overlay.filter-setup .onboarding-card {
   cursor: default;
-  height: min(360px, calc(100vh - 32px));
-  height: min(360px, calc(100dvh - 32px));
-  min-height: 0;
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
-  padding: 20px;
+  max-height: calc(100vh - var(--space-4) * 2 - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(100dvh - var(--space-4) * 2 - var(--safe-top) - var(--safe-bottom));
 }
 
 .onboarding-overlay.filter-setup .onboarding-content {
+  flex: 0 1 auto;
+  min-height: 0;
   align-items: stretch;
+  gap: var(--space-2);
+  overflow: hidden;
   text-align: left;
-  gap: 8px;
 }
 
 .onboarding-overlay.filter-setup .onboarding-step-heading {
-  flex-direction: column;
   justify-content: flex-start;
-  align-items: center;
-  gap: 8px;
-  text-align: center;
+  flex-shrink: 0;
+  /* Clear of the close button in the card's corner. */
+  padding-right: var(--tap-target);
 }
 
 .onboarding-overlay.filter-setup .onboarding-step-subtitle {
+  flex-shrink: 0;
   max-width: none;
-  text-align: center;
 }
 
-.onboarding-overlay.filter-setup .onboarding-step-heading .onboarding-step-title {
-  flex: 0 0 auto;
-  text-align: center;
-}
-
-.onboarding-overlay.filter-setup.filter-intro .onboarding-card {
-  height: auto;
+.category-list {
+  container: category-list / inline-size;
+  flex: 0 1 auto;
   min-height: 0;
+  /* Room for a chip's focus ring inside the scroller. */
+  padding: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading {
-  flex-direction: row;
-  justify-content: center;
+.category-list-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.category-list-group:last-child {
+  border-bottom: 0;
+}
+
+.category-list-row {
+  display: flex;
   align-items: center;
-  gap: 12px;
-  text-align: left;
+  gap: var(--space-3);
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-step-heading .onboarding-step-title {
-  /* Shrinkable (flex-basis auto, min-width 0) so the question wraps beside the icon instead of
-     overflowing the card on a 390px phone. */
-  flex: 0 1 auto;
+/* Icon, name, count and chevron: one button where the group has types to open. */
+.category-list-summary {
+  flex: 1;
   min-width: 0;
+  min-height: var(--tap-target);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
   text-align: left;
 }
 
-.onboarding-overlay.filter-setup.filter-intro .onboarding-content {
-  flex: 0 1 auto;
-  overflow-y: visible;
+/* A group with no chevron keeps its count in line with the others. */
+div.category-list-summary {
+  padding-right: calc(var(--space-5) + var(--space-3));
 }
 
-.onboarding-overlay.filter-setup .onboarding-chips {
-  justify-content: center;
+.category-list-toggle {
+  cursor: pointer;
 }
 
-.onboarding-overlay.filter-setup .onboarding-map-setup-icon {
-  flex: 0 0 50px;
-  width: 50px;
-  height: 50px;
+.category-list-toggle:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+  border-radius: var(--space-2);
 }
 
-.onboarding-overlay.filter-setup .onboarding-map-setup-icon svg {
-  width: 50px;
-  height: 50px;
+.category-list-icon .app-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
 }
 
-@media (max-width: 380px) {
-  .onboarding-selection-preview {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* With large text the count drops below the name. */
+.category-list-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+}
+
+.category-list-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.category-list-count {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.category-list .rail-chevron {
+  transform: none;
+  color: var(--muted);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+
+.category-list [aria-expanded="true"] .rail-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-list .rail-chevron {
+    transition: none;
   }
 }
 
-@media (max-width: 430px) {
-  .onboarding-selection-item {
-    gap: 1px;
-    min-height: 0;
-    padding: var(--space-1) 4px var(--space-1);
+/* The rail chips, wrapping. The row gap holds each chip's taller tap area (.rail-chip::before) without overlap. */
+.category-list-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-2);
+  padding: var(--space-2) 0 var(--space-4);
+}
+
+.category-list-chips[hidden] {
+  display: none;
+}
+
+/* A name too long for one line (large text on a narrow phone) wraps inside its chip. */
+.category-list .rail-chip {
+  max-width: 100%;
+  padding-block: var(--space-1);
+  white-space: normal;
+  text-align: left;
+}
+
+/* Only a single word wider than the chip itself breaks. */
+.category-list .rail-chip span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.category-list .rail-chip:focus-visible {
+  outline: 3px solid var(--nav);
+  outline-offset: 2px;
+}
+
+/* Large text on a narrow card: the group icon gives its width to the name. */
+@container category-list (max-width: 15rem) {
+  .category-list-icon {
+    display: none;
+  }
+}
+
+/* A short screen, or large text (rem here follows the text size): pinning the heading would leave the list less
+   than a row or two, so heading and list scroll together and only Done (and the close button) stay put. */
+.onboarding-overlay.filter-setup {
+  container: map-setup / size;
+}
+
+@container map-setup (max-height: 30rem) {
+  .onboarding-overlay.filter-setup .onboarding-content {
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    /* A control focused by keyboard stops below the close button, not under it. */
+    scroll-padding-top: var(--tap-target);
   }
 
-  .onboarding-selection-icon {
-    flex-basis: 28px;
-    width: 28px;
-    height: 28px;
+  /* The decorative icon gives its width to the heading, so it wraps less and the list starts higher. */
+  .onboarding-overlay.filter-setup .onboarding-map-setup-icon {
+    display: none;
   }
 
-  .onboarding-selection-item img {
-    width: 24px;
-    height: 24px;
+  .onboarding-overlay.filter-setup .category-list {
+    flex: none;
+    overflow: visible;
   }
 
-  .onboarding-selection-item-label {
-    font-size: 0.82rem;
-  }
-
-  .onboarding-selection-item-group {
-    font-size: 0.65rem;
+  /* The list passes beneath the close button, so it needs its own ground. */
+  .onboarding-overlay.filter-setup .onboarding-close {
+    background: var(--surface);
   }
 }
 
@@ -705,10 +480,7 @@
     animation: none;
   }
 
-  .onboarding-content.entering-forward,
-  .onboarding-content.entering-backward,
-  .onboarding-content .onboarding-selection-item,
-  .onboarding-content .onboarding-chip {
+  .onboarding-content.entering {
     animation: none;
   }
 }
@@ -780,13 +552,6 @@
 /* Dark theme (tokens in css/base.css). */
 :root[data-theme="dark"] .onboarding-overlay { background: rgba(0, 0, 0, 0.55); }
 :root[data-theme="dark"] .onboarding-card { border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 6px 18px rgba(0, 0, 0, 0.4); }
-:root[data-theme="dark"] .onboarding-dot.done { background: rgba(96, 184, 129, 0.5); }
-:root[data-theme="dark"] .onboarding-permission-option { background: rgba(255, 255, 255, 0.04); }
-:root[data-theme="dark"] .onboarding-selection-item { border-color: rgba(96, 184, 129, 0.4); box-shadow: 0 2px 0 rgba(96, 184, 129, 0.2); }
-:root[data-theme="dark"] .onboarding-selection-item:hover { background: rgba(96, 184, 129, 0.12); }
-:root[data-theme="dark"] .onboarding-selection-item.is-empty { background: rgba(255, 255, 255, 0.03); }
-:root[data-theme="dark"] .onboarding-chip { border-color: #2f7953; background: #2f7953; }
-:root[data-theme="dark"] .onboarding-chip.off { --chip-off-border: #8a96a2; background: var(--surface); border-color: var(--chip-off-border); }
 
 /* The new-badge and rank-up moment (js/badge-moment.js): reuses the onboarding overlay and card. */
 .badge-moment-card { gap: 8px; align-items: center; text-align: center; }

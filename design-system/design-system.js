@@ -221,7 +221,7 @@
     const root = getComputedStyle(document.documentElement);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
-      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, first-run steps, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
+      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"]];
@@ -281,7 +281,7 @@
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
       classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".title-icon-sm", ".inspector-title-copy", ".type", ".community-signout"],
-      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
+      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/town-sheet.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
     });
@@ -387,7 +387,7 @@
       html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
       classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
       source: "js/walks.js walkStopRowMarkup()",
-      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed badge, never a badge inside a second box.",
     });
   }
 
@@ -404,6 +404,29 @@
       source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
       note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
     });
+  }
+
+  function visitStamp() {
+    const replay = '<button type="button" class="settings-btn" data-ds-replay>Replay the arrival</button>';
+    demo("visit-stamp", {
+      title: "Once, 20 times, 100 times, and the arrival",
+      html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
+      note: "The count of times this phone has been within about 10 metres of a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+    });
+    const arrival = document.querySelector("[data-ds-arrival]");
+    const again = document.querySelector("[data-ds-replay]");
+    if (arrival && again) {
+      again.addEventListener("click", () => {
+        const wrap = arrival.firstElementChild;
+        wrap.classList.remove("is-arriving");
+        void wrap.offsetWidth;
+        wrap.classList.add("is-arriving");
+      });
+    }
   }
 
   function stats(towns, walks) {
@@ -511,6 +534,30 @@
     });
   }
 
+  function categoryList() {
+    const chip = (label, ico, on) => `<button class="rail-chip${on ? " is-on" : ""}" type="button" aria-pressed="${on}">${icon(ico)}<span>${esc(label)}</span>${typeof RAIL_CHIP_CHECK === "string" ? RAIL_CHIP_CHECK : ""}</button>`;
+    const chevron = '<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    // A group with chips gets the expander; one without (a single type) is a static summary.
+    const group = (label, ico, count, on, chips = "", open = false) => {
+      const summary = `<span class="category-list-icon">${icon(ico)}</span><span class="category-list-text"><span class="category-list-name">${esc(label)}</span><span class="category-list-count">${count}</span></span>`;
+      const head = chips
+        ? `<button class="category-list-summary category-list-toggle" type="button" aria-expanded="${open}">${summary}${chevron}</button>`
+        : `<div class="category-list-summary">${summary}</div>`;
+      return `<div class="category-list-group" role="group" aria-label="${esc(label)}"><div class="category-list-row">${head}<label class="settings-switch"><input type="checkbox" aria-label="Show ${esc(label)}"${on ? " checked" : ""}></label></div>${chips ? `<div class="category-list-chips"${open ? "" : " hidden"}>${chips}</div>` : ""}</div>`;
+    };
+    const list = group("Nature", "nature", "2 of 3", true, chip("Trees", "tree", true) + chip("Cows", "cow", true) + chip("Ponds & streams", "ponds", false)) +
+      group("Food", "food", "1 of 4", true, chip("Pubs & bars", "beer", true) + chip("Restaurants", "restaurant", false) + chip("Cafés", "cafe", false) + chip("Shops", "shop", false), true) +
+      group("Stories", "stories", "Off", false, chip("Legends", "ghost", false)) +
+      group("Events", "event", "1 of 1", true);
+    demo("filters", {
+      title: "Category list (a switch per group, types behind an expander)",
+      html: frame(`<div class="category-list">${list}</div>`),
+      classes: [".category-list", ".category-list-group", ".category-list-row", ".category-list-summary", ".category-list-toggle", ".category-list-icon", ".category-list-text", ".category-list-name", ".category-list-count", ".category-list-chips", ".settings-switch", ".rail-chevron", ".rail-chip"],
+      source: "js/onboarding.js mapSetupCategoryListMarkup(); css/onboarding.css",
+      note: "The Map setup dialog: one row per group with the Settings switch, inside the onboarding card with one Done button. The name, count and chevron are one button that opens the group's rail chips; a single-type group has none. Only the list scrolls; on a short screen or with large text the heading scrolls with it.",
+    });
+  }
+
   function listCta() {
     const row = (name, tagline) => `<li>${townRowMarkup({ slug: name.toLowerCase().replace(/ /g, "-"), name, tagline, iconHtml: icon("nearby") }, esc)}</li>`;
     const list = `<ul class="nearest-list">${row("Loughton", "Forest edge town")}${row("Theydon Bois", "Village green and station")}</ul>`;
@@ -561,7 +608,7 @@
       html: `<div class="ds-modal">${card}</div>`,
       classes: [".onboarding-overlay", ".onboarding-card", ".onboarding-close", ".badge-moment-card", ".badge-moment-title", ".badge-moment-actions"],
       source: "js/ui.js uiModalCard(), uiModalBehaviour(); filled by js/badge-moment.js, js/beta-notices.js, js/community.js",
-      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/app.js openTownPicker) and permission asks (js/permission-asks.js).",
+      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/town-sheet.js openTownPicker) and permission asks (js/permission-asks.js).",
       bare: true,
     });
   }
@@ -798,15 +845,17 @@
   }
 
   function onboarding() {
-    const dots = [1, 1, 0, 0].map((d) => `<span class="onboarding-dot${d ? " done" : ""}"></span>`).join("");
-    const card = `<div class="onboarding-overlay" role="presentation"><div class="onboarding-card"><div class="onboarding-progress">${dots}</div><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
-      `<div class="onboarding-content"><h2>Find places near you</h2><p>Epping Forest Finds shows trees, pubs, history and walks around where you are.</p></div>` +
-      `<div class="onboarding-actions"><button class="ob-back" type="button">Back</button><button class="button ob-next" type="button">Next</button></div></div></div>`;
+    const card = `<div class="onboarding-overlay filter-setup" role="presentation"><div class="onboarding-card"><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
+      `<div class="onboarding-content"><div class="onboarding-step-heading"><h2 class="onboarding-step-title">What would you like to see?</h2></div><p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p></div>` +
+      `<div class="onboarding-actions"><p class="onboarding-hint" role="status"></p><button class="button" type="button">Done</button></div></div></div>`;
+    const nothingPicked = card
+      .replace('role="status"></p>', 'role="status">Pick at least one</p>')
+      .replace('type="button">Done', 'type="button" disabled>Done');
     demo("onboarding", {
-      html: `<div class="ds-modal">${card}</div>`,
-      classes: [".onboarding-card", ".onboarding-progress", ".onboarding-dot", ".onboarding-content", ".onboarding-actions", ".ob-back", ".ob-next", ".onboarding-chip", ".onboarding-permission-option"],
-      source: "js/onboarding.js (steps), css/onboarding.css",
-      note: "One step shown with the real shell. The map-setup steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here.",
+      html: `<div class="ds-modal">${card}</div><div class="ds-modal">${nothingPicked}</div>`,
+      classes: [".onboarding-card", ".onboarding-close", ".onboarding-content", ".onboarding-step-heading", ".onboarding-step-title", ".onboarding-step-subtitle", ".onboarding-actions", ".onboarding-hint"],
+      source: "js/onboarding.js, css/onboarding.css",
+      note: "The Map setup shell. Its content is the category list under Filter chips. With nothing picked (second card) Done is disabled and .onboarding-hint, a polite live region that takes no room while empty, says why.",
       bare: true,
     });
   }
@@ -1035,9 +1084,11 @@
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();
+    visitStamp();
     stats(towns, walks);
     detailFields();
     filters();
+    categoryList();
     buttons();
     listCta();
     sheetsModals(towns);
