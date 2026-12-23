@@ -582,8 +582,8 @@ The Nearby list's own per-row icon (`.nearest-icon`/`.nearest-icon .app-icon`,
 `css/map-ui.css`) is one size, `--row-icon` (32px, `css/base.css`), shared with
 the Your Finds tiles and the loading placeholders. It sits in its own grid column
 (`.nearest-item`'s `grid-template-columns: auto 1fr`) at the top of the row,
-beside the title only, never centred against the meta lines under it
-(`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
+never centred against the meta lines under it, and the title (the first line) is
+centred on it (`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
 row. The Everything row's walking figure has wide empty margins, so its image is
 drawn at 220% of the box, out of flow and centred on it.
 

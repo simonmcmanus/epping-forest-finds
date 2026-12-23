@@ -1,23 +1,44 @@
 // @ts-check
-// Panel rows: the icon sits at the top of the row, beside the title, not centred against the text below it.
-// Town rows keep their big centred crest.
+// Panel rows: the icon sits at the top of the row and the first line of text beside it is centred on the icon,
+// not on the whole block of text. Town rows keep their big crest centred on the row.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 test.use({ permissions: ["geolocation"], geolocation: { latitude: 51.6605, longitude: 0.0535 } });
 
-const boxes = (locator) => locator.evaluateAll((rows) => rows.map((row) => {
-  const icon = row.querySelector(".nearest-icon").getBoundingClientRect();
-  const name = row.querySelector(".nearest-name").getBoundingClientRect();
-  return { name: row.querySelector(".nearest-name").textContent, gap: icon.top - name.top, width: icon.width, height: icon.height };
-}));
+// For each row: how far the first line of text sits from the icon's middle, and how far the icon sits below the top of
+// the row's content. A Range rect measures the text line itself, so padding on its box cannot hide an offset.
+const measure = (locator, iconSelector, textSelector) => locator.evaluateAll((rows, [iconSel, textSel]) => rows.map((row) => {
+  const icon = row.querySelector(iconSel).getBoundingClientRect();
+  const text = row.querySelector(textSel);
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  const lines = [...range.getClientRects()].filter((r) => r.width > 1);
+  const style = getComputedStyle(row);
+  const contentTop = row.getBoundingClientRect().top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+  return {
+    name: text.textContent.trim().slice(0, 40),
+    off: lines[0].top + lines[0].height / 2 - (icon.top + icon.height / 2),
+    drop: icon.top - contentTop,
+    lines: new Set(lines.map((r) => Math.round(r.top))).size,
+    width: icon.width,
+    height: icon.height,
+  };
+}), [iconSelector, textSelector]);
 
-function expectBesideTitle(rows) {
+const boxes = (locator) => measure(locator, ".nearest-icon", ".nearest-name");
+
+function expectCentredOnIcon(rows) {
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) {
-    expect(Math.abs(row.gap), `${row.name}: the icon's top lines up with the title's`).toBeLessThanOrEqual(2);
-    expect([row.width, row.height], `${row.name}: icon size`).toEqual([32, 32]);
+    expect(Math.abs(row.off), `${row.name}: the first line is centred on the icon`).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(row.drop), `${row.name}: the icon stays at the top of the row`).toBeLessThanOrEqual(1);
   }
+}
+
+function expectBesideTitle(rows) {
+  expectCentredOnIcon(rows);
+  for (const row of rows) expect([row.width, row.height], `${row.name}: icon size`).toEqual([32, 32]);
 }
 
 test("Nearby rows carry their icon at the top, beside the title", async ({ page }) => {
@@ -61,10 +82,10 @@ test("a place's Everything row carries its walking figure beside the title", asy
     const box = img.getBoundingClientRect();
     const drawn = Math.min(box.width, box.height); // object-fit: contain
     const top = box.top + (box.height - drawn) / 2 + (first / canvas.height) * drawn;
-    return top - el.querySelector(".nearest-name").getBoundingClientRect().top;
+    return top - el.querySelector(".nearest-icon").getBoundingClientRect().top;
   });
-  expect(figure, "the walking figure starts level with the title").toBeGreaterThanOrEqual(-2);
-  expect(figure, "the walking figure starts level with the title").toBeLessThanOrEqual(6);
+  expect(figure, "the walking figure starts at the top of the row").toBeGreaterThanOrEqual(-2);
+  expect(figure, "the walking figure starts at the top of the row").toBeLessThanOrEqual(6);
   await expect(row.locator(".nearest-meta")).toHaveText(/^[\d,]+ locations within \d+ min walk of [^.]+$/);
 });
 
@@ -82,6 +103,49 @@ test("snapshot: a place's Everything row, its count and walk in one line", async
   await expect(page).toHaveScreenshot("row-icons-top-place-everything-row.png");
 });
 
+// Opens the place with the most contact fields (with `described`, among those with a description), preferring a long
+// address so one row wraps on a narrow screen.
+async function openDetailedPlace(page, { described = false } = {}) {
+  await page.evaluate((needsDescription) => {
+    const fields = ["address", "website", "phone", "openingHours"];
+    const score = (l) => fields.filter((f) => l[f]).length * 1000 + String(l.address || "").length;
+    const places = state.landmarks.filter((l) => !needsDescription || l.folkloreSummary || l.description || l.summary);
+    openSearchResult("landmark", placeHashKey(places.sort((a, b) => score(b) - score(a))[0]));
+  }, described);
+  await expect(page.locator(".place-detail > dl > .row--with-icon").first()).toBeVisible();
+  await waitForUiToSettle(page);
+}
+
+test("a place's detail rows centre their first line of text on the icon, one line or several", async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 800 });
+  await mockCowApi(page);
+  await setup(page, "/app.html");
+  await expect(page.locator("#inspectorBody .overview-list .nearest-item").first()).toBeVisible();
+  await waitForUiToSettle(page);
+  await openDetailedPlace(page);
+  const facts = await measure(page.locator(".place-detail > dl > .row--with-icon"), ".detail-field-icon", "dd");
+  expect(facts.length, "address, website, phone and hours").toBeGreaterThanOrEqual(4);
+  expectCentredOnIcon(facts);
+  await openDetailedPlace(page, { described: true });
+  const note = page.locator(".place-detail .details-description--note");
+  await expect(note).toBeVisible();
+  const copy = await measure(note, ".detail-field-icon", ".details-description-copy");
+  expectCentredOnIcon(copy);
+  expect(copy[0].lines, "the description wraps").toBeGreaterThan(1);
+});
+
+test("labelled detail rows centre both the field name and its value on the icon", async ({ page }) => {
+  await mockCowApi(page);
+  await setup(page, "/app.html");
+  await waitForUiToSettle(page);
+  await page.evaluate(() => showRoadDetails(state.roads.find((r) => r.name), 100));
+  const rows = page.locator(".place-detail--road > dl > .row--with-icon");
+  await expect(rows.first()).toBeVisible();
+  await waitForUiToSettle(page);
+  expectCentredOnIcon(await measure(rows, ".detail-field-icon", "dt"));
+  expectCentredOnIcon(await measure(rows, ".detail-field-icon", "dd"));
+});
+
 test("the Nearby loading rows have the icon where the loaded rows put it", async ({ page }) => {
   await page.addInitScript(() => {
     window.__geo = [];
@@ -96,9 +160,10 @@ test("the Nearby loading rows have the icon where the loaded rows put it", async
   const skeleton = await page.locator(".nearby-skel-row").first().evaluate((row) => {
     const box = (selector) => row.querySelector(selector).getBoundingClientRect();
     const icon = box(".nearby-skel-icon");
-    return { gap: icon.top - box(".nearby-skel-line").top, width: icon.width, height: icon.height, left: icon.left - row.getBoundingClientRect().left };
+    const line = box(".nearby-skel-line");
+    return { off: line.top + line.height / 2 - (icon.top + icon.height / 2), width: icon.width, height: icon.height, left: icon.left - row.getBoundingClientRect().left };
   });
-  expect(Math.abs(skeleton.gap), "the placeholder icon lines up with the first placeholder line").toBeLessThanOrEqual(2);
+  expect(Math.abs(skeleton.off), "the first placeholder line is centred on the placeholder icon").toBeLessThanOrEqual(1.5);
   await page.evaluate(() => window.__geo[0]({ coords: { latitude: 51.6605, longitude: 0.0535, accuracy: 10 }, timestamp: Date.now() }));
   await page.clock.runFor(10_000);
   const row = page.locator("#inspectorBody .overview-list .nearest-item").first();
@@ -133,6 +198,7 @@ test("a Your Finds tile's points chip sits level with its status pill", async ({
   await setup(page, "/community");
   const tile = page.locator(".community-log-item");
   await expect(tile.locator(".community-find-toggle .community-points-chip")).toBeVisible();
+  expectCentredOnIcon(await measure(tile, ".community-log-icon", ".community-log-name"));
   const off = await tile.evaluate((el) => {
     const middle = (selector) => { const r = el.querySelector(selector).getBoundingClientRect(); return r.top + r.height / 2; };
     return middle(".community-find-toggle .community-points-chip") - middle(".community-pill");

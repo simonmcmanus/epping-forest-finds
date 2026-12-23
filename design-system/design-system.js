@@ -85,7 +85,7 @@
   function spacing() {
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--panel-pad-top</code> (20px under the header or tab strip, including the gap below <code>.town-tabs</code>) and <code>--panel-pad-bottom</code> (32px, above the sheet's bottom edge, which already clears the device safe area; set once on <code>.inspector-body</code>, so no screen adds its own), <code>--stat-chip-h</code>, <code>--row-icon</code> (32px, the picture of a Nearby or Your Finds row) and <code>--tile-padding</code> (12px 16px; Nearby rows use <code>--panel-row-padding</code>, 12px 10px)." });
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--panel-pad-top</code> (20px under the header or tab strip, including the gap below <code>.town-tabs</code>) and <code>--panel-pad-bottom</code> (32px, above the sheet's bottom edge, which already clears the device safe area; set once on <code>.inspector-body</code>, so no screen adds its own), <code>--stat-chip-h</code>, <code>--row-icon</code> (32px, the picture of a Nearby or Your Finds row), <code>--row-field-icon</code> (36px, the picture of a place detail row) and <code>--tile-padding</code> (12px 16px; Nearby rows use <code>--panel-row-padding</code>, 12px 10px)." });
     const row = (name, meta) => `<li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">${name}</span></span><span class="nearest-footer"><span class="nearest-meta">${meta}</span></span></span></span></li>`;
     demo("spacing", {
       title: "List gap",
@@ -479,7 +479,7 @@
       html: frame(`<article class="place-detail place-detail--landmark">${note}<dl>${labelledRow("address-v1", "Address", "Forest Road, Loughton")}${labelledRow("hours-v1", "Opening hours", "Open today · 09:00–17:00")}${labelledRow("website-v1", "Website", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
       classes: [".place-detail", ".details-description--note", ".detail-field-icon", ".row.row--with-icon"],
       source: "js/inspector.js showLandmarkDetails(), detailsHtml(); css/inspector.css",
-      note: "The 36px field picture shares one first column with the note and facts. Labels, values and multi-line copy all start on the same text grid.",
+      note: "The field picture (<code>--row-field-icon</code>, 36px) shares one first column with the note and facts. It stays at the top of its row, and the first line of each label, value and paragraph is centred on it.",
     });
     demo("detail-fields", {
       title: "Value-only facts",

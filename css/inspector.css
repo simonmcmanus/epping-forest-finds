@@ -186,7 +186,8 @@
   background: var(--surface);
 }
 .nearby-skel-icon { flex: none; width: var(--row-icon); height: var(--row-icon); border-radius: 10px; }
-.nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
+/* The first placeholder line sits where a loaded row's title does: centred on the icon. */
+.nearby-skel-lines { flex: 1; display: grid; gap: 8px; padding-top: calc((var(--row-icon) - 0.9em) / 2); }
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
 @media (prefers-reduced-motion: reduce) {
@@ -3720,7 +3721,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Rows below the fold are not laid out or painted until they near the screen: a full Nearby list is hundreds of rows, and laying
    them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
 /* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
-.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 80px; padding: 4px; margin: -4px; }
+.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 81.5px; padding: 4px; margin: -4px; }
 /* One gap and padding for panel rows (the Nearby rows and the About tab's neighbouring-town rows share these), and the
    height of a town row's crest well. */
 :root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 12px 10px; }
@@ -3728,6 +3729,9 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .inspector.nearby-overview .nearest-item { padding: var(--panel-row-padding); column-gap: var(--panel-row-gap); }
 .inspector.nearby-overview .nearest-item .nearest-icon { width: var(--row-icon); height: var(--row-icon); }
 .inspector.nearby-overview .nearest-item .nearest-icon .app-icon { width: var(--row-icon); height: var(--row-icon); }
+/* The title is centred on the icon (icon rows, css/base.css), which adds space above its text: the tile's own top
+   padding gives that space back, so the row keeps its height and the text stays evenly spaced. */
+.inspector .nearest-item:not(.town-row), .nearest-list .nearest-item:not(.town-row) { padding-top: var(--space-2); }
 
 .inspector-title-section {
   background: var(--surface-soft);
@@ -4404,28 +4408,27 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   background: var(--place-card);
 }
 
+/* The first line beside these pictures is centred on them (icon rows, css/base.css). */
+.place-detail :is(.row--with-icon, .details-description--note) { --lead-icon: var(--row-field-icon); }
+
 .place-detail > dl > .row.row--with-icon {
-  grid-template-columns: 36px minmax(92px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: var(--row-field-icon) minmax(92px, 0.7fr) minmax(0, 1.3fr);
   align-items: start;
 }
 
 .place-detail > dl > .row.row--with-icon.row--value-only {
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
 }
 
 .place-detail .detail-field-icon {
   display: block;
   grid-column: 1;
   grid-row: 1;
-  width: 36px;
-  height: 36px;
+  width: var(--row-field-icon);
+  height: var(--row-field-icon);
   object-fit: contain;
 }
 
-.place-detail > dl > .row.row--with-icon dt,
-.place-detail > dl > .row.row--with-icon dd {
-  padding-top: 4px;
-}
 .place-detail > dl > .row.row--with-icon dt { grid-column: 2; }
 .place-detail > dl > .row.row--with-icon dd { grid-column: 3; }
 .place-detail > dl > .row.row--with-icon.row--value-only dd { grid-column: 2; }
@@ -4484,7 +4487,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .details-description--note {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
   align-items: start;
   gap: 12px;
 }
@@ -4559,11 +4562,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 
   .place-detail > dl > .row.row--with-icon {
-    grid-template-columns: 36px minmax(78px, 0.65fr) minmax(0, 1.35fr);
+    grid-template-columns: var(--row-field-icon) minmax(78px, 0.65fr) minmax(0, 1.35fr);
   }
 
   .place-detail > dl > .row.row--with-icon.row--value-only {
-    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
   }
 }
 
