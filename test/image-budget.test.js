@@ -5,9 +5,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 const ROOT = path.join(__dirname, "..");
 const BUDGETS = require("../scripts/image-budgets.json");
+const MANIFEST = require("../scripts/image-manifest.json");
 const RUN = "run python3 scripts/optimise_images.py";
 
 const excluded = BUDGETS.exclude.map((pattern) => new RegExp(pattern));
@@ -60,4 +62,10 @@ test("large homepage photos have smaller WebP copies for the size they are shown
       assert.ok(bytes.length <= maxBytes, `${file} is ${bytes.length} bytes, over ${maxBytes}`);
     }
   }
+});
+
+test("every served image with a kept original is the file the optimiser wrote from it", () => {
+  const stale = files.filter((file) => fs.existsSync(path.join(ROOT, "image-originals", file))
+    && MANIFEST[file] !== crypto.createHash("sha256").update(fs.readFileSync(path.join(ROOT, file))).digest("hex"));
+  assert.deepEqual(stale, [], `changed since the optimiser ran, so its original is stale: ${RUN}`);
 });

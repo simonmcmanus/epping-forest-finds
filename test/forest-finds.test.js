@@ -27979,12 +27979,18 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
     assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
-    // Each surface serves its own size (scripts/optimise_images.py), so the artwork is compared as delivered.
+    // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The
+    // full-size artwork (image-originals/, or the served file if it was never resized) must be the same,
+    // and the served marketing icon must be the one the optimiser wrote from that artwork.
     const original = (rel) => path.join(root, fs.existsSync(path.join(root, "image-originals", rel)) ? "image-originals" : "", rel);
     assert.ok(
       fs.readFileSync(original(src)).equals(fs.readFileSync(original(`data/icons/${appArt}`))),
       `${label} image matches the app art data/icons/${appArt}`
     );
+    if (fs.existsSync(path.join(root, "image-originals", src))) {
+      const written = require("../scripts/image-manifest.json")[src];
+      assert.equal(require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex"), written, `${label} serves what the optimiser made from that art`);
+    }
   }
 });
 

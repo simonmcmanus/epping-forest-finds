@@ -397,7 +397,7 @@ blob at map size before settling on cross, plinth and poppy.
 
 ## Walk, activity and town icons
 
-Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 transparent PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The five themed-walk illustrations keep their 1254px masters in `data/icons/src/` (`save-forest.png` and so on, 450 to 680 KB each), so `npm run gen:icons` rebuilds them to the same pixels as the committed PNGs; `walks-walking` and `walks-waymarked` have no master, so a redraw replaces those two PNGs directly.
+Seven registry icons serve walks and the town pages (`data/towns.json`, see "Towns" in `spec-data-fetching.md`): `walks-walking`, `walks-waymarked` (the Walks chip; the town page may use either), and one illustration per themed walk, `save-forest`, `pub-crawl`, `turpins-trail`, `boudica-hillforts` and `royal-hunting-forest`. The Haunted forest and Forest at war walks reuse `ghost` and `wwII`; no new art was drawn for them. They are 256x256 transparent PNGs in `data/icons/`, in the house style, with the artwork inside the 0.48 content radius, so the map-icon fit check covers them like any other registered icon. They are page and walk artwork, not map pins. Each is registered in `ICON_PATHS` (`js/categories.js`) and precached by `sw.js`. `walks-walking` and `walks-waymarked` sit beside the older `walking` and `waymarked`, which are unchanged. The five themed-walk illustrations keep their 1254px masters in `data/icons/src/` (`save-forest.png` and so on, 450 to 680 KB each), so `npm run gen:icons` rebuilds them from those masters; the committed PNGs are optimised copies, so run `scripts/optimise_images.py` after it ("Image size budgets"); `walks-walking` and `walks-waymarked` have no master, so a redraw replaces those two PNGs directly.
 
 The walk map "you are here" arrow (`map-you-are-here`, `#townUserArrow`), the external link (`external-link`), difficulty (`difficulty-mountain`), stat (`walk-stat-stops`, `walk-stat-distance`, `walk-stat-time`) and Did you know (`did-you-know`) icons are registry PNGs in `data/icons/` with masters in `data/icons/src/`, listed in `ICON_PATHS` and `sw.js`. They render at the sizes the old inline SVGs had (28, 16, 14, 22 and 24px). Being images, they no longer follow `currentColor`, so the arrow and the stat and fact icons keep their drawn colours in light and dark themes.
 Walk badges in `data/icons/walk-badges/` keep their existing master PNG as the canonical source and also ship 96px, 192px and 384px aspect-preserving derivatives (`<id>-96.png`, `<id>-192.png`, `<id>-384.png`). `appIconHtml()` emits these through `srcset` and a context-specific `sizes` value so a card or panel requests the smallest suitable resource while retaining the same artwork. All three derivatives are listed in `WALK_BADGE_URLS` and are critical install assets: the service worker waits for them during its first install as well as later repairs, independently of the larger map-data hand-over.
@@ -426,10 +426,19 @@ the same names, so some are smaller than the drawing sizes given elsewhere here.
 The full-size originals are kept in `image-originals/<same path>`, which the pages,
 the service worker and the native bundle never load.
 
+The numbered walk stop plaques (`data/icons/walk-stops/stop-NN.png`) are already
+tiny and are out of scope.
+
+`scripts/image-manifest.json` records the sha256 of every in-scope PNG as the
+optimiser left it. A served file that no longer matches is treated as new art: it
+replaces the kept original before anything is rewritten. Commit the manifest with
+the images.
+
 After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`
 (it also refreshes the icon inventory; a second run changes nothing).
-`test/image-budget.test.js` fails until it has been run. The app screenshots, the
+`test/image-budget.test.js` fails until it has been run for an image over budget
+or one that replaces art with a kept original. The app screenshots, the
 homepage hero and the town badges are prepared separately and are out of scope.
 
 ## Optional destination motion

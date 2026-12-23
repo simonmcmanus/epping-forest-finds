@@ -6,7 +6,8 @@
     "^assets/home/icon-sources/",
     "^data/icons/town-[^/]*-badge[^/]*\\.png$",
     "^assets/home/app-",
-    "^assets/home/epping-longhorns"
+    "^assets/home/epping-longhorns",
+    "^data/icons/walk-stops/stop-\\d+\\.png$"
   ],
   "budget": { "bytesPerPixel": 0.85, "overheadBytes": 2048, "paletteRequiredAboveBytes": 8192 },
   "rules": [
