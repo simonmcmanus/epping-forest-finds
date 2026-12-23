@@ -2,7 +2,7 @@
  * One look for buttons, chips, headings, placeholders, empty screens and confetti (spec/spec.md "Design system page").
  */
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, setup } = require("./helpers");
 
 async function open(page, urlPath) {
   await skipOnboarding(page);
@@ -125,6 +125,46 @@ test("Back to the walk has the same square corner as the other chips", async ({ 
     return out;
   });
   expect(radius).toBe(await chipRadius(page));
+});
+
+test.describe("rounded text buttons are square like the chips", () => {
+  const expectSquare = async (page, locator) => expect((await look(locator)).radius).toBe(await chipRadius(page));
+
+  test("Back to route", async ({ page }) => {
+    await open(page, "/app");
+    await page.evaluate(() => { setRecentreMapButtonLabel(true); els.recentreMapButton.hidden = false; });
+    await expectSquare(page, page.getByRole("button", { name: "Back to route" }));
+  });
+
+  test("Something missing from here?", async ({ page }) => {
+    await setup(page);
+    await expectSquare(page, page.getByRole("button", { name: "Something missing from here?" }));
+  });
+
+  test("the tree guide's Explore and Close, and the photo viewer's buttons", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await setup(page, "/nearby#tree=r20647");
+    const guide = page.locator("#inspectorBody .tree-guide");
+    const toggle = guide.locator("> summary .tree-guide-toggle");
+    await expectSquare(page, toggle);
+    await toggle.click();
+    await expect(guide).not.toHaveClass(/tree-guide-moving/);
+    await expectSquare(page, toggle);
+    await guide.locator('.tree-guide-row-btn[data-photo="bark"]').click();
+    const viewer = page.locator(".tree-guide-viewer");
+    await expectSquare(page, viewer.getByRole("button", { name: "Close" }));
+    await expectSquare(page, viewer.locator(".tree-guide-viewer-other:visible").first());
+  });
+});
+
+test("Community's sign-in is the shared gold button, across the panel", async ({ page }) => {
+  await page.route("**/api/auth/me", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ signedIn: false }) }));
+  await open(page, "/community");
+  const signIn = page.getByRole("link", { name: /^Sign in to take your/ });
+  await expectButton(page, signIn, "var(--cta)");
+  await expect(signIn).toHaveCSS("color", await resolved(page, "color", "var(--cta-ink)"));
+  const [button, line] = await Promise.all([signIn.boundingBox(), page.locator("#communityAccount [data-account=line]").boundingBox()]);
+  expect(Math.round(button.width)).toBe(Math.round(line.width));
 });
 
 test("the Getting to the start heading adds no space of its own inside its card", async ({ page }) => {

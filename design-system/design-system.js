@@ -901,7 +901,7 @@
     }
     demo("celebrations", { html: game.celebrationsHtml(), bare: true });
 
-    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
+    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".button", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
     demo("community-screen", { title: "Hero, actions and Your Finds", html: frame(await game.render("community-screen")), classes: [".community-hero", ".community-rank-card", ".community-progress", ".community-stats", ".community-action-row", ".community-log", ".community-log-item", ".community-pill"], source: "js/community.js communityContributionsHtml(), communityPaintContributions(), communityActionsHtml()" });
     demo("community-screen", { title: "Check card on a tree", html: frame(await game.render("check-card")), classes: [".community-check", ".community-quiet-toggle", ".community-verify"], source: "js/community.js communitySectionHtml()" });
   }

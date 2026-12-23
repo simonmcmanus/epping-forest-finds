@@ -2803,7 +2803,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   gap: 8px;
   min-height: 48px;
   padding: 12px 16px;
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   text-decoration: none;
 }
 
@@ -3311,7 +3311,7 @@ dd {
 .community-banner-dismiss .community-icon { width: 16px; height: 16px; }
 .community-banner-dismiss:focus-visible { outline: 2px solid var(--tree); outline-offset: -4px; }
 .community-account-quiet { margin: var(--space-2) 0 0; font-size: 0.82rem; }
-.community-account-quiet a { color: var(--tree); font-weight: 700; }
+.community-account-quiet a:not(.button) { color: var(--tree); font-weight: 700; }
 .community-account-quiet.is-identity-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .community-account-quiet.is-identity-failed .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
 .community-badges-section { padding-top: 0; min-width: 0; max-width: 100%; }
@@ -3406,7 +3406,7 @@ dd {
 .community-account-line { display: flex; align-items: center; gap: 12px; margin: 0 0 var(--space-2); font-size: 0.86rem; color: var(--muted); }
 .community-account-copy { min-width: 0; }
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: var(--space-2); background: rgba(0, 0, 0, 0.06); }
-.community-account-line a { color: var(--tree); font-weight: 700; }
+.community-account-line a:not(.button) { color: var(--tree); font-weight: 700; }
 .community-account-copy + a { margin-left: auto; white-space: nowrap; }
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 var(--space-2); }
@@ -4047,7 +4047,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    Close share one grid cell, so it is as wide as the longer word. Its CSS chevron turns over when open. The body's open/close height
    move is run from js/tree-guide.js (Web Animations), so the title row is identical open and closed. */
 .tree-guide-toggle {
-  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
+  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: var(--stat-chip-radius);
   background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
 /* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
@@ -4141,7 +4141,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: var(--surface); }
 .tree-guide-viewer-title { margin: 0; color: var(--forest-deep); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
 .tree-guide-viewer-close, .tree-guide-viewer-other {
-  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: var(--stat-chip-radius); font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
 }
 .tree-guide-viewer-close { flex: none; border: 1px solid var(--tree-guide-fill); background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); }
 .tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: var(--surface); color: var(--forest-deep); }
@@ -4845,11 +4845,9 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
    secondary (a plain disclosure, no border or box). */
-.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree-fill); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line .community-signin-button { width: 100%; font-size: 0.95rem; white-space: normal; }
 .community-account-line:has(.community-signin-button) { display: block; }
-/* The app's sign-in is a button (the system browser opens), not a link; "Signing in…" greys it and offers Cancel beneath. */
-.community-account-line button.community-signin-button { border: 0; font-family: inherit; cursor: pointer; }
-.community-account-line button.community-signin-button:disabled { opacity: 0.6; cursor: default; }
+/* The app's sign-in is a button (the system browser opens), not a link; "Signing in…" disables it and offers Cancel beneath. */
 .community-account-line .community-signin-cancel { display: block; min-height: 44px; margin: 4px auto 0; }
 .community-account .community-recover { margin: 0 0 var(--space-2); padding: 0; border: 0; border-radius: 0; background: none; }
 .community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }

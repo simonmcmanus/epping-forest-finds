@@ -5094,8 +5094,8 @@ function communityRenderAccount(account, note = "") {
   line.hidden = Boolean(account && account.signedIn);
   line.innerHTML = account && account.signedIn
     ? ""
-    : (Native.auth ? communityNativeSigninButtonHtml("community-signin-button", COMMUNITY_SIGNIN_LABEL)
-      : Native.isNative ? "" : `<a class="community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
+    : (Native.auth ? communityNativeSigninButtonHtml("button community-signin-button", COMMUNITY_SIGNIN_LABEL)
+      : Native.isNative ? "" : `<a class="button community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
 }
 
