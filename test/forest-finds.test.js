@@ -692,6 +692,7 @@ globalThis.__forestFindsTest = {
   pinHeadExtent,
   dropProjectedMarkerCache,
   mapMarkersToPaint,
+  markerItemIconSrc,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
   startFreePanPinch,
@@ -29929,7 +29930,104 @@ test("a veteran tree's page says the City of London Corporation maintains it", (
   assert.match(visibleTextOf(app.els.inspectorBody.innerHTML).replace(/\s+/g, " "), /Maintained by City of London Corporation/);
 });
 
+// --- Performance bounds: town tree pins, held pins and arriving cells ---
+
+test("a town tree pin works out its species picture once, however often it is repainted", () => {
+  const item = { commonName: "Field Maple", latinName: "Acer campestre" };
+  let calls = 0;
+  const original = app.swapGlobalFunction("townTreeIconSlug", (...args) => { calls += 1; return original(...args); });
+  try {
+    const sources = [1, 2, 3].map(() => app.markerItemIconSrc("town-tree", item));
+    assert.match(sources[2], /field-maple\.png$/);
+    assert.equal(calls, 1);
+  } finally { app.swapGlobalFunction("townTreeIconSlug", original); }
+});
+
+function paintHeldPins(total, onScreen) {
+  setUpWheelNearby(app);
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.resetMarkerGroupMemory();
+  // Lone pins 80 apart: the first ones across the screen, the rest far off it.
+  const trees = Array.from({ length: total }, (_, i) => i < onScreen
+    ? markerItem("tree", `t${i}`, 40 + (i % 4) * 80, 100 + Math.floor(i / 4) * 80) : markerItem("tree", `t${i}`, 50000 + i * 80, 100));
+  const lookup = app.swapGlobalFunction("activeIconLookup", () => markerLookup(trees));
+  try {
+    const result = {};
+    withAppClock(({ at }) => {
+      at(0);
+      result.settled = app.buildActiveMapMarkers(app.worldToScreen, false).length;
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      result.held = app.mapMarkersToPaint(app.worldToScreen, false).length;
+      app.endNearbyRadiusPinch();
+    });
+    return result;
+  } finally {
+    app.swapGlobalFunction("activeIconLookup", lookup);
+    app.endAllZoomGestures({ dropPointers: true });
+  }
+}
+
+test("a zoom that starts with thousands of pins holds only those on or near the screen", () => {
+  assert.deepEqual(paintHeldPins(2000, 8), { settled: 2000, held: 8 });
+});
+
+test("a zoom that starts with a few hundred pins or fewer keeps every one painted", () => {
+  assert.deepEqual(paintHeldPins(200, 8), { settled: 200, held: 200 });
+});
+
+test("a town's Trees list tests each town tree against the border once, not again for every batch of cells", async () => {
+  await withTownTreeData([], async () => {
+    withTownCategory(app, () => {
+      app.state.trees = [];
+      const tree = (i) => ({ townTree: true, id: `gla:${i}`, kind: "ordinary", ...makePoint(app, 51.501, 0.5), latitude: 51.501, longitude: 0.5, commonName: "Field Maple", latinName: "", attributes: {} });
+      app.state.townTrees = [tree(1), tree(2)];
+      const scope = { town: TOWN_FIXTURE_TOWNS()[0], def: app.TOWN_PLACES_DEF, filterKeys: ["trees"] };
+      let calls = 0;
+      const original = app.swapGlobalFunction("pointInTown", (...args) => { calls += 1; return original(...args); });
+      try {
+        const first = app.townScopeEntries(scope, 51.5, 0.5);
+        const afterFirst = calls;
+        app.state.townTrees = app.state.townTrees.concat(tree(3));
+        const second = app.townScopeEntries(scope, 51.5, 0.5);
+        assert.equal(second.filter((entry) => entry.type === "town-tree").length, first.filter((entry) => entry.type === "town-tree").length + 1);
+        assert.equal(calls - afterFirst, 1, "only the new tree is tested");
+      } finally { app.swapGlobalFunction("pointInTown", original); }
+    });
+  });
+});
+
+test("town trees from cells still arriving join the list in batches, without holding back the first cell or a linked tree", async () => {
+  app.resetTownTreeLoad();
+  const booted = app.state.dataLoaded;
+  app.state.dataLoaded = false;
+  const keys = [0, 1, 2, 3].map((i) => `lat5163_lon${i}`);
+  const open = {};
+  const original = app.swapGlobalFunction("fetchMapData", async (url) => {
+    if (url.endsWith("index.json")) return { ok: true, status: 200, json: async () => ({ version: 1, sources: [], towns: {}, chunks: keys.map((key) => ({ key, file: `chunk-${key}.json` })) }) };
+    const key = /chunk-(.+)\.json/.exec(url)[1];
+    await new Promise((resolve) => { open[key] = resolve; });
+    return { ok: true, status: 200, json: async () => ({ trees: [{ id: `gla:${key}`, kind: "ordinary", lat: 51.6321, lon: 0.0096, attributes: {} }] }) };
+  });
+  const arrive = async (key) => { open[key](); await settleTownTrees(); };
+  try {
+    app.requestTownTreesForTown({ slug: "chingford", bounds: [0, 51.63, 0.039, 51.639] });
+    await settleTownTrees();
+    await arrive(keys[0]);
+    assert.equal(app.state.townTrees.length, 1, "the first cell shows at once");
+    await arrive(keys[1]);
+    await arrive(keys[2]);
+    assert.equal(app.state.townTrees.length, 1, "later cells wait for the batch while one is still pending");
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "loading");
+    assert.equal(app.findTownTree(`${keys[1]}~gla:${keys[1]}`)?.id, `gla:${keys[1]}`, "a linked tree does not wait");
+    await arrive(keys[3]);
+    assert.equal(app.state.townTrees.length, 4);
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
+  } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+

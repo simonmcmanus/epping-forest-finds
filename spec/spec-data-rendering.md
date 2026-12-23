@@ -763,6 +763,7 @@ moving the real GPS fix:
   `draw`, again inside the frame, and inside `markerGroupingPaused`) drops a pause whose tween
   or slide has gone, so a stale set cannot stay frozen on screen.
   A walk page's chosen categories are held the same way. Pins the towns map or a walk page takes off the screen are forgotten, so no later pause brings them back.
+  A held set larger than `MARKER_HELD_LIMIT` (300) keeps only the pins on or near the screen (`MARKER_HELD_NEAR_CSS_PX`, taken on the pause's first painted frame); the set that replaces it brings the rest. A town tree's species picture is worked out once per tree.
   While paused nothing is built or tappable and no allocation is added (the `_frozenPaintView`
   reuse). A tap that lands on a marker held on screen during a programmatic pause is swallowed
   (`tapLandsOnFrozenPaintedMarker`, `handleMapClick`): it is not open ground, so an impatient

@@ -4715,13 +4715,21 @@ function townScopeEntries(context, latitude, longitude) {
   return places.concat(others).sort((a, b) => a.metres - b.metres || title(a).localeCompare(title(b)));
 }
 
+const _townTreeMembership = new WeakMap();
+
 // Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
 function entryInTown(entry, town) {
   const item = entry.item || {};
   if (entry.type === "path") {
     return (item.segments || []).some((segment) => segment.some((point) => { const ll = unprojectPoint(point); return pointInTown(town, ll.longitude, ll.latitude); }));
   }
-  return pointInTown(town, Number(item.longitude), Number(item.latitude));
+  if (entry.type !== "town-tree") return pointInTown(town, Number(item.longitude), Number(item.latitude));
+  // A town tree never moves, and the list asks again on every batch of cells: each tree is tested once per town.
+  let towns = _townTreeMembership.get(item);
+  if (!towns) _townTreeMembership.set(item, (towns = new Map()));
+  let inside = towns.get(town);
+  if (inside === undefined) towns.set(town, (inside = pointInTown(town, Number(item.longitude), Number(item.latitude))));
+  return inside;
 }
 
 // Per-category counts for the sub-filter chips: the places of each category in this town, the same rule again.

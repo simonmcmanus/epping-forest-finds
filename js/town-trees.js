@@ -15,6 +15,8 @@ const TOWN_TREE_SCAN_MARGIN_METRES = 100;
 const TOWN_TREE_MAX_TOWN_CHUNKS = 60;
 const TOWN_TREE_CONCURRENCY = 4;
 const TOWN_TREE_TIMEOUT_MS = 20000;
+// While cells are still arriving, their trees join state.townTrees at most this often: each change resorts and regroups.
+const TOWN_TREE_PUBLISH_MS = 1000;
 
 const TOWN_TREE_KIND_LABELS = { ordinary: "Public-realm tree", protected: "Protected tree (TPO)" };
 
@@ -181,11 +183,15 @@ const townTreeLoad = {
   indexPromise: null,
   active: 0,
   queue: [],
+  pending: [], // trees of arrived cells not yet in state.townTrees
+  publishedAt: -Infinity,
+  publishTimer: 0,
 };
 
 // Forget everything fetched (the unit tests share one app, each starting from a fresh page).
 function resetTownTreeLoad() {
-  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, wantedScan: [], wantedTown: [], active: 0, queue: [] });
+  clearTimeout(townTreeLoad.publishTimer);
+  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, wantedScan: [], wantedTown: [], active: 0, queue: [], pending: [], publishedAt: -Infinity, publishTimer: 0 });
   townTreeLoad.waiting.clear();
   townTreeLoad.chunks.clear();
   townTreeLoad.ids.clear();
@@ -194,6 +200,29 @@ function resetTownTreeLoad() {
 
 function townTreesChanged() {
   if (typeof scheduleInteractiveDataChange === "function") scheduleInteractiveDataChange();
+}
+
+function publishTownTrees() {
+  clearTimeout(townTreeLoad.publishTimer);
+  townTreeLoad.publishTimer = 0;
+  if (!townTreeLoad.pending.length) return false;
+  // A new array, so the list and pin caches see the change.
+  state.townTrees = state.townTrees.concat(townTreeLoad.pending);
+  townTreeLoad.pending = [];
+  townTreeLoad.publishedAt = Date.now();
+  return true;
+}
+
+// Called as each cell settles: publish at once when nothing else is on the way, when it was the last cell a list was waiting
+// on (the list stops saying "loading", so its trees must be in it), or when the last batch is old enough; otherwise later.
+function publishTownTreesAfter(key) {
+  const completes = [townTreeLoad.wantedScan, townTreeLoad.wantedTown]
+    .some((keys) => keys.includes(key) && keys.every((wanted) => townTreeLoad.chunks.get(wanted)?.state !== "loading"));
+  const wait = townTreeLoad.publishedAt + TOWN_TREE_PUBLISH_MS - Date.now();
+  if (completes || wait <= 0 || (!townTreeLoad.active && !townTreeLoad.queue.length)) publishTownTrees();
+  else if (!townTreeLoad.publishTimer) {
+    townTreeLoad.publishTimer = setTimeout(() => { if (publishTownTrees()) townTreesChanged(); }, wait);
+  }
 }
 
 function townTreeIndex() {
@@ -257,14 +286,14 @@ function loadTownTreeChunk(chunk) {
             townTreeLoad.ids.add(item.id);
             items.push(item);
           }
-          // A new array, so the list and pin caches see the change.
-          state.townTrees = state.townTrees.concat(items);
+          townTreeLoad.pending = townTreeLoad.pending.concat(items);
           entry.state = "done";
         })
         .catch(() => { entry.state = "error"; })
         .then(() => {
           townTreeLoad.active -= 1;
           pumpTownTreeQueue();
+          publishTownTreesAfter(chunk.key);
           townTreesChanged();
           resolve();
         });
@@ -360,7 +389,11 @@ function retryTownTrees() {
 
 function findTownTree(key) {
   const id = String(key).split("~")[1];
-  return (id && state.townTrees.find((tree) => tree.id === id)) || null;
+  if (!id) return null;
+  const match = (tree) => tree.id === id;
+  // A linked tree whose cell is in does not wait for the batch.
+  if (townTreeLoad.pending.some(match)) publishTownTrees();
+  return state.townTrees.find(match) || null;
 }
 
 // A shared #towntree= link names its cell, so it can be fetched before the link is applied.
