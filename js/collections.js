@@ -2,6 +2,7 @@
 // cleared patches"). Loaded after points-hud.js and before badge-moment.js, which shows the cards these produce.
 // "Found" means a Community Verify by this walker; nothing counts by proximity. Everything is kept on this device only
 // (per account, through communityScoped); nothing here is sent anywhere or touches a score or a report.
+// Collections show only once earned (a badge card and a chip); the Community screen lists no plaque counts.
 //
 // Plaque collections: the sets are derived from the loaded places (a folklore entry that has a `plaque`), by the area in
 // its address, so nothing is hard-coded. A plaque counts when this walker's local log holds a place verify
@@ -15,9 +16,9 @@ const PATCH_MIN_TREES = 5;
 
 // `area` is matched against the town in a place's address; null means every plaque.
 const COLLECTIONS = [
-  { id: "loughton-plaque-hunter", art: true, area: "loughton", name: "Loughton plaque hunter", label: "Loughton plaques", how: "You've checked every plaque in Loughton.", icon: "check" },
-  { id: "epping-plaque-hunter", art: true, area: "epping", name: "Epping plaque hunter", label: "Epping plaques", how: "You've checked every plaque in Epping.", icon: "check" },
-  { id: "plaque-completist", art: true, area: null, name: "Plaque completist", label: "Forest plaques", how: "You've checked every plaque in the Forest.", icon: "shield" },
+  { id: "loughton-plaque-hunter", art: true, area: "loughton", name: "Loughton plaque hunter", how: "You've checked every plaque in Loughton.", icon: "check" },
+  { id: "epping-plaque-hunter", art: true, area: "epping", name: "Epping plaque hunter", how: "You've checked every plaque in Epping.", icon: "check" },
+  { id: "plaque-completist", art: true, area: null, name: "Plaque completist", how: "You've checked every plaque in the Forest.", icon: "shield" },
 ];
 
 // --- Pure helpers (no DOM, no storage) ---
@@ -74,12 +75,6 @@ function collectionsSticky(stored, complete) {
 function collectionBadge(id) {
   const c = COLLECTIONS.find((x) => x.id === id);
   return c ? { id: c.id, name: c.name, how: c.how, icon: c.icon, art: c.art === true } : null;
-}
-
-// The progress lines shown on the Community screen, or [] to show nothing: none until at least one plaque is checked.
-function collectionProgressLines(progress, earned = []) {
-  if (!COLLECTIONS.some((c) => progress[c.id] && progress[c.id].total > 0 && (progress[c.id].done > 0 || earned.includes(c.id)))) return [];
-  return COLLECTIONS.filter((c) => progress[c.id] && progress[c.id].total > 0).map((c) => ({ id: c.id, text: `${c.label} ${progress[c.id].done} of ${progress[c.id].total}` }));
 }
 
 // The cleared-patch decision. `tree` is the tree just verified, `trees` the loaded trees ({ recordNumber, latitude,
@@ -169,18 +164,6 @@ function collectionsSeed() {
     const celebrated = badgeMomentRead();
     if (celebrated) badgeMomentWrite({ ...celebrated, badges: [...new Set([...celebrated.badges, ...earned])] });
   }
-}
-
-// The Community screen's lines (HTML), or "" when there is nothing to show.
-function collectionsProgressHtml() {
-  try {
-    if (!communityEnabled()) return "";
-    const { ready, sets } = collectionsLoaded();
-    if (!ready) return "";
-    const lines = collectionProgressLines(collectionProgress(sets, communityReadLocal()), collectionsRead() ? collectionsRead().earned : []);
-    if (!lines.length) return "";
-    return `<ul class="community-collections-list">${lines.map((l) => `<li data-collection="${l.id}">${escapeHtml(l.text)}</li>`).join("")}</ul><p class="community-collections-note">Plaque checks are kept on this device.</p>`;
-  } catch { return ""; }
 }
 
 // --- Cleared patch ---
