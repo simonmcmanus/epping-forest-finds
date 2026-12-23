@@ -604,7 +604,7 @@ test.describe("Nearby category strip", () => {
     await expect(icon(page, "food")).toBeFocused();
   });
 
-  test("the card starts closed again after opening a place and coming Back, and the Nearby tab closes an open card", async ({ page }) => {
+  test("the card starts closed again after opening a place and coming Back", async ({ page }) => {
     await icon(page, "nature").click();
     await expect(card(page)).toBeVisible();
     await page.locator("#inspectorBody .nearest-item").first().evaluate((el) => el.click());
@@ -613,6 +613,9 @@ test.describe("Nearby category strip", () => {
     await expect(rail(page)).toBeVisible();
     await expect(card(page)).toHaveCount(0);
     await expect(page.locator('#inspectorBody .rail-ico[aria-expanded="true"]')).toHaveCount(0);
+  });
+
+  test("the Nearby tab closes an open card", async ({ page }) => {
     await icon(page, "transport").click();
     await expect(card(page)).toBeVisible();
     await page.locator("#nearbyToggle").click();
@@ -1178,8 +1181,11 @@ test.describe("Nearby category strip motion", () => {
     expect(distance, "the card gave its room back").toBeGreaterThan(30);
     // Not front-loaded into a snap (read at half the move's own time, between the frames either side), and no jump at the end.
     const done = all.map((s) => (all[0].top - s.top) / distance);
-    const after = all.findIndex((s) => s.progress >= 0.5);
-    const [p0, p1] = [all[after - 1].progress, all[after].progress];
+    // A sample taken before the click was handled has no animation and reads progress 1: it is the start of the move, not its end.
+    const began = all.findIndex((s) => s.progress < 1);
+    const clock = all.map((s, i) => (i < began ? 0 : s.progress));
+    const after = clock.findIndex((c) => c >= 0.5);
+    const [p0, p1] = [clock[after - 1], clock[after]];
     const halfway = p1 > p0 ? done[after - 1] + (done[after] - done[after - 1]) * ((0.5 - p0) / (p1 - p0)) : done[after];
     expect(halfway, "share of the distance covered at half time").toBeLessThanOrEqual(0.9);
     expect(Math.abs(all[all.length - 1].top - all[all.length - 2].top), "the final frame arrives, it does not jump").toBeLessThanOrEqual(distance / 50);
@@ -1206,6 +1212,7 @@ test.describe("Nearby category strip motion", () => {
       const accel = Math.abs(speeds[i].v - speeds[i - 1].v) / (speeds[i].at - speeds[i - 1].at);
       expect(accel, `frame ${i + 1}: the list's speed does not spike`).toBeLessThanOrEqual(16 * distance);
     }
+    await expect(card(page)).toHaveCount(0);
   });
 
   /**

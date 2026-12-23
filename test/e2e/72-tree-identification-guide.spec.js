@@ -499,41 +499,41 @@ test.describe("How to identify card", () => {
     await expect.poll(() => photos.evaluateAll((imgs) => imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
   });
 
-  test("keyboard focus shows one quiet ring on the Explore pill, and a pointer press leaves no outline in light or dark", async ({ page }) => {
-    await test.step("keyboard focus rings only the Explore pill, and a pointer press clears it", async () => {
-      // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): keyboard focus rings only the Explore pill, in neutral ink; a pointer press clears it.
+  // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): a pointer press leaves no outline.
+  test("a press on the closed stack leaves no outline round the card, its title row or anything in it, in light and dark", async ({ page }) => {
+    for (const theme of ["light", "dark"]) {
+      await page.addInitScript((t) => localStorage.setItem("ff-theme", t), theme);
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
-      const pill = guide.locator("> summary .tree-guide-toggle");
-      const rings = () => guide.evaluate((card) => [card, ...card.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0; }).map((el) => ({ owner: el.className.baseVal ?? el.className, colour: getComputedStyle(el).outlineColor })));
-      await guide.locator("> summary").focus();
-      await page.keyboard.press("Shift"); // keyboard modality
-      const kb = await rings();
-      expect(kb.map((r) => r.owner), "exactly one ring, on the pill").toEqual(["tree-guide-toggle"]);
-      const ink = await pill.evaluate((el) => getComputedStyle(el).outlineColor);
-      expect(ink, "in the neutral ink, not green").toBe(await guide.evaluate((el) => getComputedStyle(el.querySelector(".tree-guide-name")).color));
-      // a press on the summary clears it (a tap never leaves the ring behind) and a key press brings it back
-      await guide.locator("> summary .tree-guide-name").click();
-      expect(await rings(), "no ring after a pointer press").toEqual([]);
-      await page.keyboard.press("Shift");
-      expect((await rings()).map((r) => r.owner), "the ring is back for the keyboard").toEqual(["tree-guide-toggle"]);
-    });
-    await test.step("a press on the closed stack leaves no outline, in light and dark", async () => {
-      const guide = page.locator(".tree-detail .tree-guide");
       await waitForGuidePhotos(guide.locator("> summary"));
+      const outlined = () => guide.evaluate((card) => [card, ...card.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0; }).map((el) => el.className.baseVal ?? el.className));
+      await stackPhoto(guide, "fruit").click({ position: STACK_CLICK.fruit });
+      await expect(guide).toHaveJSProperty("open", true);
+      expect(await outlined(), `${theme}: nothing is outlined after a pointer press`).toEqual([]);
       await guide.locator("> summary .tree-guide-name").click();
       await expect(guide).toHaveJSProperty("open", false);
-      const outlined = () => guide.evaluate((card) => [card, ...card.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0; }).map((el) => el.className.baseVal ?? el.className));
-      for (const theme of ["light", "dark"]) {
-        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
-        await stackPhoto(guide, "fruit").click({ position: STACK_CLICK.fruit });
-        await expect(guide).toHaveJSProperty("open", true);
-        expect(await outlined(), `${theme}: nothing is outlined after a pointer press`).toEqual([]);
-        await guide.locator("> summary .tree-guide-name").click();
-        await expect(guide).toHaveJSProperty("open", false);
-        expect(await outlined(), `${theme}: nor after closing it again`).toEqual([]);
-      }
-    });
+      expect(await outlined(), `${theme}: nor after closing it again`).toEqual([]);
+      await page.goto("about:blank");
+    }
+  });
+
+  // REGRESSION (proved: fails against js/tree-guide.js + css/inspector.css from a2d379d): keyboard focus rings only the Explore pill, in neutral ink; a pointer press clears it.
+  test("keyboard focus on the card shows one quiet ring on the Explore pill, not a box round the card, and a pointer press does not", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    const pill = guide.locator("> summary .tree-guide-toggle");
+    const rings = () => guide.evaluate((card) => [card, ...card.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0; }).map((el) => ({ owner: el.className.baseVal ?? el.className, colour: getComputedStyle(el).outlineColor })));
+    await guide.locator("> summary").focus();
+    await page.keyboard.press("Shift"); // keyboard modality
+    const kb = await rings();
+    expect(kb.map((r) => r.owner), "exactly one ring, on the pill").toEqual(["tree-guide-toggle"]);
+    const ink = await pill.evaluate((el) => getComputedStyle(el).outlineColor);
+    expect(ink, "in the neutral ink, not green").toBe(await guide.evaluate((el) => getComputedStyle(el.querySelector(".tree-guide-name")).color));
+    // a press on the summary clears it (a tap never leaves the ring behind) and a key press brings it back
+    await guide.locator("> summary .tree-guide-name").click();
+    expect(await rings(), "no ring after a pointer press").toEqual([]);
+    await page.keyboard.press("Shift");
+    expect((await rings()).map((r) => r.owner), "the ring is back for the keyboard").toEqual(["tree-guide-toggle"]);
   });
 
   test("a click during a running move reverses it and the card settles with its body in step", async ({ page }) => {
@@ -1855,7 +1855,7 @@ test.describe("How to identify card", () => {
     await expect(viewer.locator(".tree-guide-viewer-live")).toContainText("lime green");
   });
 
-  test("the viewer opens from the keyboard, closes with Escape, Close or a backdrop tap but not a drag, and returns focus", async ({ page }) => {
+  test("the viewer opens from the keyboard, closes with Escape, Close or a backdrop tap, and returns focus", async ({ page }) => {
     await test.step("a row thumbnail opens from the keyboard", async () => {
       await openTree(page, BEECH);
       const guide = page.locator(".tree-detail .tree-guide");
@@ -1893,27 +1893,29 @@ test.describe("How to identify card", () => {
       await expect(viewer).toBeHidden();
       await expect(thumb).toBeFocused();
     });
-    await test.step("a drag between the dialog and the backdrop does not close it, a real backdrop tap does", async () => {
-      const guide = page.locator(".tree-detail .tree-guide");
-      await waitForGuidePhotos(guide.locator("> summary"));
-      await openViewerOnPhoto(guide, "bark");
-      const viewer = viewerOf(page);
-      await viewerShows(page, "Common Beech bark", BARK_TEXT);
-      const text = await viewer.locator(".tree-guide-viewer-text").boundingBox();
-      await page.mouse.move((text?.x ?? 0) + 10, (text?.y ?? 0) + 5);
-      await page.mouse.down();
-      await page.mouse.move(3, 3, { steps: 4 });
-      await page.mouse.up();
-      await expect(viewer).toBeVisible();
-      // A press on the backdrop that is released inside the dialog does not close it either.
-      await page.mouse.move(3, 3);
-      await page.mouse.down();
-      await page.mouse.move((text?.x ?? 0) + 10, (text?.y ?? 0) + 5, { steps: 4 });
-      await page.mouse.up();
-      await expect(viewer).toBeVisible();
-      await page.mouse.click(3, 3);
-      await expect(viewer).toBeHidden();
-    });
+  });
+
+  test("a drag that starts inside the viewer and is released on the backdrop does not close it, a real backdrop tap does", async ({ page }) => {
+    await openTree(page, BEECH);
+    const guide = page.locator(".tree-detail .tree-guide");
+    await waitForGuidePhotos(guide.locator("> summary"));
+    await openViewerOnPhoto(guide, "bark");
+    const viewer = viewerOf(page);
+    await viewerShows(page, "Common Beech bark", BARK_TEXT);
+    const text = await viewer.locator(".tree-guide-viewer-text").boundingBox();
+    await page.mouse.move((text?.x ?? 0) + 10, (text?.y ?? 0) + 5);
+    await page.mouse.down();
+    await page.mouse.move(3, 3, { steps: 4 });
+    await page.mouse.up();
+    await expect(viewer).toBeVisible();
+    // A press on the backdrop that is released inside the dialog does not close it either.
+    await page.mouse.move(3, 3);
+    await page.mouse.down();
+    await page.mouse.move((text?.x ?? 0) + 10, (text?.y ?? 0) + 5, { steps: 4 });
+    await page.mouse.up();
+    await expect(viewer).toBeVisible();
+    await page.mouse.click(3, 3);
+    await expect(viewer).toBeHidden();
   });
 
   test("the viewer announces a swap once through a polite live region, and not when it first opens", async ({ page }) => {
