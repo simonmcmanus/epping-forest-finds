@@ -10180,6 +10180,8 @@ function deferAnimatedNearbyRefit(options) {
     pendingNearbyRefitOptions = null;
     // A queued GPS follow holds still under a secondary screen, as a plain fix does.
     if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
+    // A queued resize refit is dropped if the reader has since left the screen or panned the map.
+    if (next.queuedRingRefit && (!ringAloneScreenOpen() || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
   pendingNearbyRefitFrame = requestAnimationFrame(retry);

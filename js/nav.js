@@ -1391,11 +1391,16 @@ function clearReportKeyboardInset() {
   });
 }
 
+// The width at the last resize: a touch screen's keyboard and browser toolbars change the height alone.
+let lastStageWidth = window.innerWidth;
+
 function setupResizeHandler() {
   window.addEventListener("resize", refreshStageLayout);
 }
 
 function refreshStageLayout() {
+  const widthChanged = window.innerWidth !== lastStageWidth;
+  lastStageWidth = window.innerWidth;
   const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
@@ -1413,11 +1418,16 @@ function refreshStageLayout() {
       ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
     } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
       // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
-      // which left the ring off centre in the resized map. A panned map stays where it was left, and so does the
-      // map behind a focused text field on a touch screen, where the resize is the on-screen keyboard opening.
-      const typing = window.matchMedia?.("(pointer: coarse)").matches
-        && Boolean(document.activeElement?.matches?.("textarea, input[type=text], input[type=email]"));
-      ensureOverviewTargetsVisible({ animate: false, force: ringAloneScreenOpen() && !state.freePan && !typing });
+      // which left the ring off centre in the resized map. A panned map stays where it was left. On a touch screen
+      // only a new width (rotation, split view) refits them, so the on-screen keyboard never moves the map.
+      const keyboardOrToolbar = !widthChanged && window.matchMedia?.("(pointer: coarse)").matches;
+      const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
+      if (refitRing && selectionCameraTransitionActive()) {
+        // A tween in flight was aimed at the old room: refit once it lands rather than snapping part-way.
+        deferAnimatedNearbyRefit({ animate: true, force: true, durationMs: 300, assumeInspectorOpen: true, queuedRingRefit: true });
+      } else {
+        ensureOverviewTargetsVisible({ animate: false, force: refitRing });
+      }
     } else {
       fitToBounds(false);
     }

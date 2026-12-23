@@ -24,6 +24,8 @@ const readRing = (page) => page.evaluate(() => {
   };
 });
 
+const camera = (page) => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round));
+
 async function settle(page) {
   await waitForUiToSettle(page);
   await waitForFrames(page, 6);
@@ -80,30 +82,77 @@ for (const [where, tag, viewport] of [
         });
       }
 
-      test(`resizing the window on ${screen} keeps the walking radius ring centred and whole`, { tag }, async ({ page }) => {
+      test(`resizing the window on ${screen} keeps the walking radius ring centred and whole`, { tag }, async ({ page, isMobile }) => {
         await open(page, `${route}?radius=8`);
         await expect(page.locator(ready)).toBeVisible();
         await expectAFilterBeyondTheRing(page);
         await settle(page);
-        // A window resize, not the on-screen keyboard: no text field is being typed in.
-        await page.evaluate(() => document.activeElement?.blur?.());
+        // A phone is rotated, with Feedback's field still focused; a desktop window can change its height alone.
+        if (screen === "Feedback") await page.locator(ready).focus();
         const size = page.viewportSize();
-        await page.setViewportSize({ width: size.width, height: size.height - 60 });
+        await page.setViewportSize(isMobile
+          ? { width: size.height, height: size.width }
+          : { width: size.width, height: size.height - 60 });
         await expectRingCentred(page);
       });
     }
 
-    test("the on-screen keyboard opening on the Feedback form leaves the map where it is", async ({ page, isMobile }) => {
+    test("free-panned Settings stays where it was left when the window is resized", { tag }, async ({ page }) => {
+      await open(page, "/settings?radius=8");
+      await expectRingCentred(page);
+      const box = await page.locator("#mapCanvas").boundingBox();
+      const from = { x: box.x + box.width * 0.3, y: box.y + box.height * 0.15 };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + 90, from.y + 60, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate(() => state.freePan)).toBe(true);
+      await settle(page);
+      const before = await camera(page);
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: size.width - 40, height: size.height });
+      await settle(page);
+      expect(await camera(page)).toEqual(before);
+    });
+
+    test("a window resized while the map flies to the first fix ends with the ring centred", { tag }, async ({ page }) => {
+      // The fix is held back until the test asks, so the resize can land in the middle of the fly-to.
+      await page.addInitScript(() => {
+        const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+        const held = [];
+        navigator.geolocation.getCurrentPosition = (...args) => held.push(args);
+        window.deliverFix = () => held.splice(0).forEach((args) => real(...args));
+        window.fixRequested = () => held.length > 0;
+      });
+      await skipOnboarding(page);
+      await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+      await mockCowApi(page);
+      // Not gotoAndWaitForMap, which waits for boot to finish and so for the fix to be given up on.
+      await page.goto("/settings?radius=8");
+      // Deliver inside the boot's own wait for the fix, once the High Beach view is up.
+      await page.waitForFunction(() => window.fixRequested() && state.dataLoaded && els.mapStage.classList.contains("map-revealed"));
+      await page.evaluate(() => window.deliverFix());
+      await page.waitForFunction(() => state.viewportAnimationTo != null && state.locationRevealAnimationActive);
+      const size = page.viewportSize();
+      await page.setViewportSize({ width: size.width - 40, height: size.height - 100 });
+      await expectRingCentred(page);
+    });
+
+    test("the on-screen keyboard opening and closing on the Feedback form leaves the map where it is", async ({ page, isMobile }) => {
       test.skip(!isMobile, "only a touch screen has an on-screen keyboard");
       await open(page, "/feedback?radius=8");
       await expectRingCentred(page);
       await page.locator("#reportDetails").focus();
-      const camera = () => page.evaluate(() => [state.viewport.scale, state.viewport.tx, state.viewport.ty].map(Math.round));
-      const before = await camera();
+      const before = await camera(page);
       const size = page.viewportSize();
       await page.setViewportSize({ width: size.width, height: size.height - 300 });
       await settle(page);
-      expect(await camera()).toEqual(before);
+      expect(await camera(page)).toEqual(before);
+      // The field is blurred before the keyboard has finished closing.
+      await page.locator("#reportDetails").blur();
+      await page.setViewportSize({ width: size.width, height: size.height - 100 });
+      await settle(page);
+      expect(await camera(page)).toEqual(before);
     });
   });
 }
