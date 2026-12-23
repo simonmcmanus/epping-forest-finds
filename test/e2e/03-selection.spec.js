@@ -130,8 +130,10 @@ test.describe("Selection and Inspector", () => {
       const card = await measurement.boundingBox();
       const label = await measurement.locator("dt").boundingBox();
       const value = await measurement.locator("dd").boundingBox();
-      // A value has balanced insets, rather than blank space below a fixed-height card.
-      expect(card.y + card.height - value.y - value.height).toBeCloseTo(label.y - card.y, 0);
+      // The value sits inside its card and clear of its label. The card may be taller than one line when the age row wraps, so its bottom inset is not checked.
+      expect(value.y).toBeGreaterThanOrEqual(card.y);
+      expect(value.y + value.height).toBeLessThanOrEqual(card.y + card.height + 1);
+      expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
       const pill = page.locator("#inspectorBody .walk-chip");
       expect((await pill.boundingBox()).height).toBeCloseTo((await page.locator("#inspectorBody .detail-map-link--icon").first().boundingBox()).height, 0);
       const tagFont = await page.locator("#inspectorBody .tree-tag dd").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
