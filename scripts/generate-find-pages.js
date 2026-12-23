@@ -433,6 +433,7 @@ function buildTitleIndex(rules) {
  */
 function collectPages(rules, inventory) {
   const titles = buildTitleIndex(rules);
+  const nouns = new Map(rules.FILTER_GROUPS.flatMap((group) => group.subfilters.map((s) => [s.key, s.nouns])));
   const pages = [];
   for (const group of inventory.groups) {
     const groupSlug = slugFor(group.key);
@@ -449,6 +450,7 @@ function collectPages(rules, inventory) {
         slug: slugFor(subfilter.key),
         label: subfilter.label,
         title: titles.get(subfilter.key) || subfilter.label.toLowerCase(),
+        nouns: nouns.get(subfilter.key),
         count: subfilter.count,
         groupLabel: group.label,
         groupSlug,
@@ -487,6 +489,18 @@ function allPlaquesHtml(plaques, rules) {
   return `<section class="nearby-category-results nearby-all-plaques" aria-labelledby="allPlaquesHeading"><h3 id="allPlaquesHeading" class="detail-section-heading">All plaques</h3><ul class="nearest-list related-cards">${cards.join("")}</ul></section>`;
 }
 
+/** A subfilter page's counted words. The title keeps the category's label when that already reads as the plural
+ * ("129 Pubs & bars"), and otherwise names the thing counted ("13 Underground stations", "1 Art location"). */
+function countedPhrases(page) {
+  if (!page.nouns) return { label: page.label, title: page.title };
+  const [one, many] = page.nouns;
+  const noun = page.count === 1 ? one : many;
+  const label = noun.toLowerCase() === page.label.toLowerCase() ? page.label : noun.charAt(0).toUpperCase() + noun.slice(1);
+  // "art" and "literature" cannot be counted ("40 art"), so those take the noun.
+  const title = page.count === 1 ? one : /s\b/.test(page.title) ? page.title : many;
+  return { label, title };
+}
+
 function renderPage(page, appHtml, enrichment = {}) {
   const { waterFeatures = [], trees = [], rules = loadAppRules() } = enrichment;
   // Trailing slash: Netlify's static hosting serves nearby/<slug>/index.html directly only at
@@ -500,10 +514,12 @@ function renderPage(page, appHtml, enrichment = {}) {
   // instead ("Food in Epping Forest -- 1,359 places"). Either way the title states the page's own
   // real content rather than a generic phrase repeated across every category page.
   // "near", not "in": many of these places are outside the Forest, in the towns and London suburbs around it.
+  const counted = page.isGroup ? page : countedPhrases(page);
+  const findAll = `Find ${page.count === 1 ? "" : "all "}${page.count} ${counted.title}`;
   const titleTag = pageTitle(page.isGroup
     ? `${page.label} near Epping Forest — ${page.count.toLocaleString("en-GB")} places`
-    : `${page.count.toLocaleString("en-GB")} ${page.label} near Epping Forest`);
-  const description = clampDescription(`Find all ${page.count} ${page.title} near Epping Forest, mapped and ready to walk to.`);
+    : `${page.count.toLocaleString("en-GB")} ${counted.label} near Epping Forest`);
+  const description = clampDescription(`${findAll} near Epping Forest, mapped and ready to walk to.`);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -575,7 +591,7 @@ function renderPage(page, appHtml, enrichment = {}) {
   const hasItemizedList = Boolean(businessListHtml || enrichedListHtml);
   const summarySentence = hasItemizedList
     ? ""
-    : `<p>Find all ${page.count} ${escapeHtml(page.title)} near Epping Forest, mapped and ready to walk to.</p>`;
+    : `<p>${escapeHtml(findAll)} near Epping Forest, mapped and ready to walk to.</p>`;
 
   // "Nearest <Title> around High Beach" mirrors overviewHeadingText()'s walking-radius-off phrasing
   // (js/app.js): a /nearby/<slug>/ page with no real location is a survey of every place in the
@@ -728,7 +744,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
 }
 
 /**
- * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites, plaques) for a
+ * Bare /nearby -- the plain Nearby screen, DEFAULT_FILTERS (js/app.js: trees, cows, events, pubs, churches, campsites, plaques, car parks) for a
  * first-time visitor. Written to its own root file rather than nearby/index.html so Netlify's
  * clean-URL resolution cannot 301 /nearby to /nearby/ and serve this file directly, which would
  * bypass the alpha-gate edge function on /nearby (netlify.toml). Routed to it by /nearby alone.
@@ -748,7 +764,7 @@ function renderCowsPage(appHtml, rules = loadAppRules()) {
  */
 const NEARBY_INDEX_FILE_NAME = "nearby-index.html";
 // DEFAULT_FILTERS (js/app.js): the filter set a first-time visitor's Nearby list is built from.
-const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
+const NEARBY_INDEX_FILTERS = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"];
 
 function renderNearbyIndexPage(appHtml, enrichment) {
   const { trees = [], rules = loadAppRules() } = enrichment;

@@ -219,12 +219,12 @@ test("generate writes one index.html per page under nearby/<slug>/, and listFind
   assert.deepEqual(listFindSlugs(dir), ["cafes", "cows", "events", "food", "pubs"]);
 });
 
-test("generated bare Nearby uses the same seven default filters as the app", () => {
+test("generated bare Nearby uses the same eight default filters as the app", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "find-pages-defaults-"));
   fs.copyFileSync(path.join(REPO_ROOT, "app.html"), path.join(dir, "app.html"));
   generate(dir, FAKE_INVENTORY);
 
-  const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
+  const expectedDefaults = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"];
   assert.deepEqual(NEARBY_INDEX_FILTERS, expectedDefaults);
   const html = fs.readFileSync(path.join(dir, "nearby-index.html"), "utf8");
   const rules = loadAppRules();
@@ -457,4 +457,18 @@ test("the plaques hub links every plaque page, not only the nearest ten, so each
 test("only the plaques hub carries the all-plaques list", () => {
   const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /All plaques/);
+});
+
+test("a category page counts things that can be counted", () => {
+  const rules = loadAppRules();
+  const render = (key, count) => {
+    const group = rules.FILTER_GROUPS.find((g) => g.subfilters.some((s) => s.key === key));
+    const inventory = { groups: [{ ...group, subfilters: [{ ...group.subfilters.find((s) => s.key === key), count }] }] };
+    return renderPage(collectPages(rules, inventory)[0], APP_HTML);
+  };
+  assert.match(render("underground", 13), /<title>13 Underground stations near Epping Forest/);
+  assert.match(render("pubs", 125), /<title>125 Pubs &amp; bars near Epping Forest/);
+  assert.match(render("art", 1), /<title>1 Art location near Epping Forest/);
+  assert.match(render("art", 1), /Find 1 art location near Epping Forest/);
+  assert.match(render("literature", 4), /Find all 4 literary locations near Epping Forest/);
 });

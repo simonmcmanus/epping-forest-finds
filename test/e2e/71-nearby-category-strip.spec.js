@@ -530,13 +530,17 @@ test.describe("Nearby category strip", () => {
   });
 
   test("each group icon names its group and how much of it is shown", async ({ page }) => {
-    // The saved set starts as Trees and Cows out of Nature's four, and Pubs out of Food's four.
+    // The saved set starts as Trees and Cows out of Nature's four, Pubs out of Food's four and
+    // Parking out of Transport's four; nothing in Stories is in it.
     await expect(icon(page, "nature")).toHaveAttribute("aria-label", "Nature: 2 of 4 categories shown");
     await expect(icon(page, "nature")).toHaveClass(/is-on/);
     await expect(icon(page, "nature").locator(".rail-ico-n")).toHaveText("2");
     await expect(icon(page, "food")).toHaveAttribute("aria-label", "Food: 1 of 4 categories shown");
-    await expect(icon(page, "transport")).not.toHaveClass(/is-on/);
-    await expect(icon(page, "transport").locator(".rail-ico-n")).toHaveCount(0);
+    await expect(icon(page, "transport")).toHaveAttribute("aria-label", "Transport: 1 of 4 categories shown");
+    await expect(icon(page, "transport")).toHaveClass(/is-on/);
+    await expect(icon(page, "transport").locator(".rail-ico-n")).toHaveText("1");
+    await expect(icon(page, "stories")).not.toHaveClass(/is-on/);
+    await expect(icon(page, "stories").locator(".rail-ico-n")).toHaveCount(0);
   });
 
   test("tapping a group opens its card with an icon on every subcategory and an 'N of M shown' count, without changing what is shown", async ({ page }) => {
@@ -1250,7 +1254,7 @@ test.describe("Nearby category strip", () => {
   });
 
   test("snapshot: Nearby category strip, card open with the group off", async ({ page }) => {
-    await icon(page, "transport").click();
+    await icon(page, "stories").click();
     await expect(cardCount(page)).toHaveText("0 of 4 shown");
     await waitForUiToSettle(page);
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-category-strip-card-group-off.png");
