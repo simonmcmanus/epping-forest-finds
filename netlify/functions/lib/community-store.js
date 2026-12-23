@@ -3,6 +3,7 @@
 // deploys never mix with production.
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { connectLambda, getStore } = require("@netlify/blobs");
 const { isProductionDeploy } = require("./deploy-context");
 
@@ -33,9 +34,30 @@ function useBlobs(event) {
   return Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NETLIFY);
 }
 
+const decodeJson = (encoded) => {
+  try { return JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) || {}; } catch { return {}; }
+};
+
+// A store whose reads are never stale, for read-modify-write. Strong reads need the uncached address (in the event
+// for Lambda-compat functions, else in the environment) and throw without it, so otherwise the given store is used.
+function strongStore(event, fallback) {
+  const fromEvent = event && event.blobs ? decodeJson(event.blobs).url_uncached : undefined;
+  const uncachedEdgeURL = fromEvent || decodeJson(process.env.NETLIFY_BLOBS_CONTEXT || "").uncachedEdgeURL;
+  return uncachedEdgeURL ? getStore({ name: communityStoreName(), consistency: "strong", uncachedEdgeURL }) : fallback;
+}
+
+// Trailing JSON whitespace that differs per write. The etag comes from the content, so two writers saving the same
+// value at once could otherwise both pass their condition.
+const uniquePadding = () => Array.from(crypto.randomBytes(32), (byte) => (byte & 1 ? " " : "\t")).join("");
+
+const backoff = (attempt, baseMs) => new Promise((resolve) => {
+  setTimeout(resolve, Math.min(baseMs * 2 ** attempt, baseMs * 16) * (0.5 + Math.random() / 2));
+});
+
 function openStore(event) {
   if (useBlobs(event)) {
     const store = getStore(communityStoreName());
+    const latest = strongStore(event, store);
     return {
       async get(key) { return store.get(key, { type: "json" }).catch(() => null); },
       // Unlike get, a storage failure throws instead of reading as "nothing there" (used by data deletion).
@@ -48,13 +70,17 @@ function openStore(event) {
         return Boolean(result && result.modified);
       },
       // Compare-and-swap read-modify-write: fn gets the current value (or null) and returns the next one.
-      // A concurrent writer makes the conditional write fail, so fn is re-run on the fresh value.
-      async update(key, fn, { attempts = 5 } = {}) {
+      // A concurrent writer makes the conditional write fail, so fn is re-run on the fresh value. It can also
+      // be re-run on its own result (a write that landed unacknowledged), so it must tolerate that.
+      async update(key, fn, { attempts = 10, baseDelayMs = 50 } = {}) {
         for (let i = 0; i < attempts; i++) {
-          const current = await store.getWithMetadata(key, { type: "json" });
+          if (i) await backoff(i - 1, baseDelayMs);
+          const current = await latest.getWithMetadata(key, { type: "json" });
           const next = await fn(current ? current.data : null);
-          const result = await store.setJSON(key, next, current && current.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
-          if (result && result.modified) return next;
+          // `set`, because `setJSON` does not send the condition. A refusal other than 412 still says
+          // modified, but carries no etag.
+          const result = await latest.set(key, JSON.stringify(next) + uniquePadding(), current && current.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
+          if (result && result.modified && result.etag) return next;
         }
         throw new Error(`could not update ${key}: too much contention`);
       },

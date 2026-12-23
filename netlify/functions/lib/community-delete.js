@@ -102,7 +102,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     await updateKey(store, PAID_COINS_KEY, (stored) => {
       const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
       const keptCoins = entries.filter((entry) => !(entry && devices.has(entry.d)));
-      summary.coins = entries.length - keptCoins.length;
+      // The change can run again on its own saved result, which has nothing left to remove.
+      summary.coins = Math.max(summary.coins, entries.length - keptCoins.length);
       return { ...(stored || {}), entries: keptCoins };
     });
   }

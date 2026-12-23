@@ -141,7 +141,15 @@ exports.handler = async (event) => {
     await ensureMine(store, stored, report.deviceId);
     return respond(200, { ok: true, duplicate: true, ts: stored.ts });
   }
-  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
+  // The report is stored, so a count that cannot be saved must not fail it. The log names only the scope: the key
+  // holds the device id.
+  for (const { key: capKey } of caps) {
+    try {
+      await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
+    } catch {
+      console.warn(`[community] daily count not saved (${capKey.split("/")[0]})`);
+    }
+  }
   await ensureMine(store, report, report.deviceId);
   // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
   // without trusting the phone's clock. `ts` (taken at the start of the request) stays the report's time for the
