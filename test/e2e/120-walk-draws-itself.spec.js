@@ -25,9 +25,18 @@ async function openWalks(page, path = "/walks") {
   await expect(page.locator(cards).first()).toBeVisible();
 }
 
+// The loader gives up on walks.json and towns.json after a real 4s (fetchWalks / fetchTowns, js/loader.js), and a slow machine
+// can spend that booting and settling while a test holds one of them: the loading cards are then gone before they are measured.
+// The give-up is not what these tests cover, so its timer is stretched past the test's own timeout.
+const holdBootReadsOpen = (page) => page.addInitScript(() => {
+  const real = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 4000 ? 60000 : ms, ...rest);
+});
+
 async function holdWalks(page) {
   await skipOnboarding(page);
   await mockCowApi(page);
+  await holdBootReadsOpen(page);
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   await page.route("**/data/walks.json", async (route) => { await gate; await route.continue(); });
@@ -158,6 +167,9 @@ test.describe("with motion", () => {
     });
     await page.goto("/walks");
     await expect(page.locator(cards).first()).toBeVisible();
+    // Boot first: its data work can hold the page for seconds at a time, which would be spent out of a card's own time below.
+    await page.waitForFunction(() => loadedWalks() && state.dataLoaded);
+    await waitForUiToSettle(page);
     // The first few cards of the plain list are scrolled to and seen.
     const seen = [];
     for (let i = 0; i < 5; i += 1) {
@@ -233,11 +245,7 @@ test.describe("with motion", () => {
   test("on /walks the loading cards stay until the towns land, so the first map does not move", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
-    // The loader gives up on towns.json after 4s, which a slow machine can spend settling: stretch that bound while it is held here.
-    await page.addInitScript(() => {
-      const real = window.setTimeout;
-      window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 4000 ? 60000 : ms, ...rest);
-    });
+    await holdBootReadsOpen(page);
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
