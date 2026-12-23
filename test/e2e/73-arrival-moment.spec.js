@@ -64,7 +64,7 @@ async function walkToPlace(page, context, metres, accuracy = 5) {
 test.describe("walking up to a selected tree", () => {
   test.use({ geolocation: FAR_FIX, permissions: ["geolocation"] });
 
-  test("walking to a selected tree shows 'You've arrived' once you are within 10m", async ({ page, context }) => {
+  test("walking to a selected tree turns the pill to 'Here' once you are within 10m", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await expect(page.locator(PILL)).not.toHaveText(HERE);
     await walkTo(page, context, 12);
@@ -134,10 +134,8 @@ test.describe("walking up to a selected tree", () => {
     await expect(pill).toContainText(/\d\s*m\b/);
     await walkTo(page, context, 6);
     await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(pill).toHaveText(HERE);
     await walkTo(page, context, 13); // inside the leave band: the line stays, so does "Here"
     await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(pill).toHaveText(HERE);
     await walkTo(page, context, 20);
     await expect(page.locator(PILL)).not.toHaveText(HERE);
     await expect(pill).toContainText(/\d\s*m\b/);
@@ -147,7 +145,6 @@ test.describe("walking up to a selected tree", () => {
   test("painting the card again while arrived keeps the pill on 'Here' with its accessible name", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 6);
-    await expect(page.locator(PILL)).toHaveText(HERE);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expect(page.getByRole("img", { name: "You are here" })).toHaveCount(1);
     await expect(page.locator(`${PILL} [aria-live], ${PILL} [role='status']`)).toHaveCount(0);
@@ -171,7 +168,6 @@ test.describe("walking up to a selected tree", () => {
     await expect(page.locator(PILL)).toHaveText(HERE);
     await page.evaluate((p) => { window.location.hash = `#place=id:${p}`; }, PLACE.id);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(PILL)).not.toHaveText(HERE);
     await expect(page.locator(PILL)).not.toHaveText(HERE);
   });
 
@@ -241,7 +237,7 @@ test.describe("walking up to a selected tree", () => {
 test.describe("selecting a tree you already stand at", () => {
   test.use({ geolocation: { ...TREE_SPOT, accuracy: 5 }, permissions: ["geolocation"] });
 
-  test("shows 'You're here'", async ({ page }) => {
+  test("a tree you already stand at has its pill on 'Here'", async ({ page }) => {
     await setup(page, TREE_HASH);
     await expect(page.locator(PILL)).toHaveText(HERE);
   });
@@ -249,7 +245,6 @@ test.describe("selecting a tree you already stand at", () => {
   test("snapshot: tree detail, you're here", async ({ page }) => {
     await freezeForSnapshot(page);
     await setup(page, TREE_HASH);
-    await expect(page.locator(PILL)).toHaveText(HERE);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);
@@ -549,7 +544,7 @@ test.describe("arriving at a tree with Community off", () => {
 test.describe("walking up to a selected place", () => {
   test.use({ geolocation: { latitude: PLACE.lat + 150 / 111320, longitude: PLACE.lon, accuracy: 5 }, permissions: ["geolocation"] });
 
-  test("a place says 'You've arrived' within its 40m reach, not before", async ({ page, context }) => {
+  test("a place's pill turns to 'Here' within its 40m reach, not before", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
     await expect(page.locator(PILL)).not.toHaveText(HERE);
     await walkToPlace(page, context, 45);
@@ -559,17 +554,23 @@ test.describe("walking up to a selected place", () => {
   });
 
   test("a place's distance pill says 'Here' while the line shows, including in the leave band", async ({ page, context }) => {
-    const pill = page.locator("#inspectorBody [data-live-field='distance']");
     await setup(page, PLACE_HASH);
     await walkToPlace(page, context, 30);
     await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(pill).toHaveText(HERE);
     await walkToPlace(page, context, 55);
     await expect(page.locator(PILL)).toHaveText(HERE);
-    await expect(pill).toHaveText(HERE);
     await walkToPlace(page, context, 80);
     await expect(page.locator(PILL)).not.toHaveText(HERE);
-    await expect(pill).not.toContainText("Here");
+  });
+
+  test("no banner repeats 'Here' under a place's pill, the slot stays empty and collapsed, and the announcer still speaks", async ({ page, context }) => {
+    await setup(page, PLACE_HASH);
+    await walkToPlace(page, context, 30);
+    await expect(page.locator(PILL)).toHaveText(HERE);
+    await expect(page.locator(ANNOUNCER)).toHaveText("You've arrived");
+    await expect(page.locator(LINE)).toHaveCount(1);
+    await expect(page.locator(LINE)).toBeHidden();
+    await expect(page.locator(LINE)).toHaveText("");
   });
 
   test("snapshot: place detail, you've arrived", async ({ page, context }) => {
@@ -592,7 +593,6 @@ test.describe("selecting a place you already stand at", () => {
     await freezeForSnapshot(page);
     await setup(page, PLACE_HASH);
     await expect(page.locator(".place-detail")).toBeVisible();
-    await expect(page.locator(PILL)).toHaveText(HERE);
     await expect(page.locator(PILL)).toHaveText(HERE);
     await expectNoPulse(page);
     await waitForUiToSettle(page);
