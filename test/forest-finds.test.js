@@ -1224,6 +1224,7 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
   communityPublicNoticeHtml,
+  communityAddPlaceFormHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -12201,6 +12202,31 @@ test("report submission includes the app version", async () => {
   });
 });
 
+test("feedback is sent with no position, even with a real fix, and a page address without its query or hash", async () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.66, 0.04);
+  const details = app.documentStub.getElementById("reportDetails");
+  const href = app.windowStub.location.href;
+  app.windowStub.location.href = "https://forest.example/feedback?show=pubs#near=51.660000,0.040000";
+  try {
+    await withReportNetwork(app, okResponse, async (sent) => {
+      details.value = "The gate is broken";
+      await app.submitReportForm();
+      assert.equal(sent.length, 1);
+      assert.equal("location" in sent[0].body, false, "a public issue must not say where the person is");
+      assert.equal(sent[0].body.pageUrl, "https://forest.example/feedback");
+    });
+  } finally {
+    app.windowStub.location.href = href;
+    app.state.userLocation = null;
+  }
+});
+
+test("only the forms that send a position say so in their public notice", () => {
+  assert.ok(!app.reportFormHtml().includes("a map position"), "the Feedback form sends no position");
+  assert.ok(app.communityAddPlaceFormHtml().includes("a map position"), "a new place still sends one");
+});
+
 test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
   resetData(app);
   const details = app.documentStub.getElementById("reportDetails");
@@ -22042,6 +22068,30 @@ test("a place check is filed as a labelled GitHub issue for manual review, with 
       assert.match(created.body.title, /^Place check: The Test Arms: It's closed/);
       assert.match(created.body.body, /place-key:place:id:123/);
       assert.match(created.body.body, /Reported status: CLOSED/);
+    }
+  );
+});
+
+test("a position an older app still sends with feedback never reaches the public issue", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 8, html_url: "https://github.com/x/y/issues/8" })),
+    async (handler, calls) => {
+      const result = await handler(feedbackEvent({ pageUrl: "https://forest.example/feedback#near=51.660000,0.040000" }));
+      assert.equal(result.statusCode, 200);
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.doesNotMatch(created.body.body, /Reported location|maps\.google|51\.66/);
+      assert.match(created.body.body, /Page URL: https:\/\/forest\.example\/feedback$/m);
+    }
+  );
+});
+
+test("a location issue keeps the position of the place it is about", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 9, html_url: "https://github.com/x/y/issues/9" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ reportType: "location-issue", requestId: "req-loc" }));
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.match(created.body.body, /Reported location: 51\.66, 0\.04/);
     }
   );
 });

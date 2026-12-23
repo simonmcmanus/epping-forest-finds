@@ -160,14 +160,18 @@ exports.handler = async (event) => {
 
   const reportType = String(payload.reportType || "missing-data").trim();
   const details = String(payload.details || "").trim();
-  const location = payload.location && typeof payload.location === "object" ? payload.location : null;
+  // General feedback never carries a position into a public issue. Cached apps and queued outbox items
+  // still send one (and a page URL that can hold one), so both are dropped here as well as in the app.
+  const isFeedback = reportType === "feedback";
+  const location = !isFeedback && payload.location && typeof payload.location === "object" ? payload.location : null;
   const locationContextRaw = payload.locationContext && typeof payload.locationContext === "object" ? payload.locationContext : null;
   const locationContext = locationContextRaw ? {
     type: String(locationContextRaw.type || "").trim().slice(0, 60),
     name: String(locationContextRaw.name || "").trim().slice(0, 120),
   } : null;
   const appVersion = String(payload.appVersion || "unknown").trim();
-  const pageUrl = String(payload.pageUrl || "").trim();
+  const rawPageUrl = String(payload.pageUrl || "").trim();
+  const pageUrl = isFeedback ? rawPageUrl.split(/[?#]/)[0] : rawPageUrl;
   const userAgent = String(payload.userAgent || "").trim();
   const rawDeviceId = String(payload.deviceId || "").trim();
   const deviceId = isDeviceId(rawDeviceId) ? rawDeviceId : "";

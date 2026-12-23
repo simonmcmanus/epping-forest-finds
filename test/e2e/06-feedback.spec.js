@@ -642,3 +642,25 @@ test.describe("Photos on the missing tree and missing place forms", () => {
     expect(posted.photo).toMatchObject({ contentType: "image/png" });
   });
 });
+
+test.describe("Feedback keeps where you are to itself", () => {
+  test.use({ geolocation: { latitude: 51.66, longitude: 0.04 }, permissions: ["geolocation"] });
+
+  test("sends no position, even with location on, and its public notice does not mention one", async ({ page }) => {
+    const posted = [];
+    await page.route("**/.netlify/functions/report-missing-data", async (route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await setup(page, "/feedback?radius=10");
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expect(page.locator("#reportForm .community-public-notice")).toContainText("public GitHub page");
+    await expect(page.locator("#reportForm .community-public-notice")).not.toContainText("map position");
+
+    await page.fill("#reportDetails", "A gate is broken");
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("submitted successfully");
+    expect(posted[0]).not.toHaveProperty("location");
+    expect(posted[0].pageUrl).not.toMatch(/[?#]|51\.66/);
+  });
+});
