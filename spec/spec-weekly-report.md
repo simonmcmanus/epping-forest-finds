@@ -94,7 +94,7 @@ system's:
   reporting.
 
   **Approval.** A report is input only when its issue carries both
-  `user-report` and `ledger-approved`, which a maintainer applies; this holds
+  `user-report` and `ledger-approved`, which a maintainer applies (the run never adds or removes it); this holds
   for the open and closed lists, and feature requests are still excluded. When
   the open reports are read successfully (and not under `--no-record`), an app
   report on `reportedMissing` whose issue is not in the approved open set is
