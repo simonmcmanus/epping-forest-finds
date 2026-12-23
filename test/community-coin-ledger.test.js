@@ -380,10 +380,23 @@ test("a device id that reports again after its data was deleted is paid by the n
   await rebuildComputed(store);
   await deleteCommunityData(store, { deviceId: dev(1) });
   assert.ok(await store.get(`deleted-coins/${dev(1)}`), "a tombstone is left");
-  tick();
+  await store.put(`deleted-coins/${dev(1)}`, { at: Date.now() - 3 * 60 * 1000 }); // some minutes later
   await addReports(store, [report({ target: "tree:3" })]);
   await rebuildComputed(store);
   assert.equal((await loadScore(store, dev(1))).points, 2);
+});
+
+test("a rebuild just after a data deletion does not pay for a deleted report it can still read", async () => {
+  const store = memoryStore();
+  const gone = report({ target: "tree:1" });
+  await addReports(store, [gone, report({ deviceId: dev(2), target: "tree:2" })]);
+  await rebuildComputed(store);
+  await deleteCommunityData(store, { deviceId: dev(1) });
+  tick();
+  await addReports(store, [gone]); // a read that lags the deletion still returns it
+  await rebuildComputed(store);
+  assert.deepEqual([...new Set((await store.get("paid-coins")).entries.map((e) => e.d))], [dev(2)]);
+  assert.equal((await loadScore(store, dev(1))).points, 0);
 });
 
 test("a deletion marker with no usable time is treated as expired and removed", async () => {

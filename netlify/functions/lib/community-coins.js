@@ -11,11 +11,13 @@
 const { readStrict, updateKey } = require("./community-store");
 
 const PAID_COINS_KEY = "paid-coins";
-// Data deletion leaves `deleted-coins/<deviceId>` = { at } behind. A rebuild that began before `at` read its reports
-// before the deletion and must not pay that device again; a rebuild that began after it (new reports from a reused
-// id) is unaffected. A tombstone older than a day can no longer matter to any rebuild and is removed.
+// Data deletion leaves `deleted-coins/<deviceId>` = { at } behind. A rebuild that began before `at`, or within
+// STALE_READ_WINDOW_MS after it (report reads can lag a deletion by up to a minute), may still see the deleted reports
+// and must not pay that device again; a later rebuild (new reports from a reused id) is unaffected. A tombstone older
+// than a day can no longer matter to any rebuild and is removed.
 const TOMBSTONE_PREFIX = "deleted-coins/";
 const TOMBSTONE_TTL_MS = 24 * 60 * 60 * 1000;
+const STALE_READ_WINDOW_MS = 2 * 60 * 1000;
 
 const wholePoints = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0);
 
@@ -37,14 +39,15 @@ async function writeTombstones(store, deviceIds, at = Date.now()) {
   for (const id of deviceIds) await store.put(`${TOMBSTONE_PREFIX}${id}`, { at });
 }
 
-// Devices deleted after `since` (a rebuild's start): anything the rebuild computed for them is ignored. Strict.
+// Devices deleted after `since` (a rebuild's start) or shortly before it: anything the rebuild computed for them is ignored. Strict,
+// and from the latest tombstones where the store offers that (`listLatest`, `getLatest`).
 async function loadIgnoredDevices(store, since) {
   const ignored = new Set();
-  for (const key of await store.list(TOMBSTONE_PREFIX)) {
-    const tomb = await readStrict(store, key);
+  for (const key of await (store.listLatest ? store.listLatest(TOMBSTONE_PREFIX) : store.list(TOMBSTONE_PREFIX))) {
+    const tomb = await (store.getLatest ? store.getLatest(key) : readStrict(store, key));
     if (!tomb) continue;
     const at = Number(tomb.at);
-    if (Number.isFinite(at) && at > since) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
+    if (Number.isFinite(at) && at > since - STALE_READ_WINDOW_MS) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
     else if (!Number.isFinite(at) || at < since - TOMBSTONE_TTL_MS) await store.delete(key); // no usable time counts as expired
   }
   return ignored;
@@ -52,7 +55,7 @@ async function loadIgnoredDevices(store, since) {
 
 // Merges into the stored ledger with the store's compare-and-set, re-running on the fresh value, so a concurrent
 // rebuild or a data deletion between this rebuild's read and its write is never undone. `compute(ignored)` is given the devices
-// whose data was deleted after `since`. Returns { ledger, ignored }.
+// loadIgnoredDevices names for `since`. Returns { ledger, ignored }.
 async function updateLedger(store, since, build) {
   let ignored = new Set();
   const next = await updateKey(store, PAID_COINS_KEY, async (stored) => {

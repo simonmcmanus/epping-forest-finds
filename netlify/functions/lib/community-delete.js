@@ -6,7 +6,7 @@
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
-// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild already under way from paying it again), and the device's entry in its score shard. The snapshot is then
+// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild under way, or started moments later, from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
@@ -95,14 +95,15 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   }
 
   // The paid-coin ledger keeps what each device earned; its entries go too, or the recount would keep their points.
-  // A tombstone first, so a rebuild that began before this deletion cannot pay these devices again; then the entries
+  // A tombstone first, so a rebuild that began before this deletion, or just after it, cannot pay these devices again; then the entries
   // go with the store's compare-and-set, so a rebuild writing at the same moment cannot bring them back.
   await writeTombstones(store, devices);
   if (await strict(store, PAID_COINS_KEY)) {
     await updateKey(store, PAID_COINS_KEY, (stored) => {
       const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
       const keptCoins = entries.filter((entry) => !(entry && devices.has(entry.d)));
-      summary.coins = entries.length - keptCoins.length;
+      // The change can run again on its own saved result, which has nothing left to remove.
+      summary.coins = Math.max(summary.coins, entries.length - keptCoins.length);
       return { ...(stored || {}), entries: keptCoins };
     });
   }

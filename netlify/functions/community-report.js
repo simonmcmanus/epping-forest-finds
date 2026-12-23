@@ -46,8 +46,9 @@ async function logForDevice(store, stored, deviceId) {
   try {
     await ensureMine(store, stored, deviceId);
     return null;
-  } catch (error) {
-    console.error("community-report: could not log the stored report for its device", error);
+  } catch {
+    // Without the error: its message holds the device id.
+    console.warn("[community] report not added to its device's list, a resend was asked for");
     const retry = respond(503, { error: "Your report is saved, but it isn't in your list yet." });
     retry.headers["Retry-After"] = String(MINE_RETRY_AFTER_SECONDS);
     return retry;
@@ -157,8 +158,14 @@ exports.handler = async (event) => {
   // The report is saved from here on. A daily count that cannot be updated is logged and the answer stays 200.
   // A missing log entry can only be restored by the same id arriving again (the duplicate paths above), and a
   // 200 would make the outbox drop it, so that failure asks for a resend. The counts are updated first, once.
-  const logFailure = (error) => console.error("community-report: could not update a daily count after the report was stored", error);
-  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 })).catch(logFailure);
+  // The console line names only the scope: the key, and so the error, holds the device id.
+  for (const { key: capKey } of caps) {
+    try {
+      await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
+    } catch {
+      console.warn(`[community] daily count not saved (${capKey.split("/")[0]})`);
+    }
+  }
   const retry = await logForDevice(store, report, report.deviceId);
   if (retry) return retry;
   // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
