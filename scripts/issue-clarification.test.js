@@ -310,3 +310,34 @@ test("an app report is implemented only when a person asks, not on a bot dispatc
     assert.equal((await prepareImplementation({ ...labelled, outputPath })).run, true);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+const byLogin = permissions => async ({ username }) => ({ data: { permission: permissions[username] } });
+const helper = { login: "helper", type: "User" };
+
+test("automatic handoff needs write access for everyone who commented, not only the author", async () => {
+  for (const [permission, handedOff] of [["read", false], ["write", true]]) {
+    const comments = [comment(3, "Here are some more details", helper)];
+    const fake = fakeGitHub(issue(), comments);
+    fake.github.rest.repos.getCollaboratorPermissionLevel = byLogin({ walker: "write", helper: permission });
+    const outcome = await publish({ ...fake, result: dataReadyResult(), expectedHash: inputHash(issue(), comments) });
+    assert.equal(outcome.published, true);
+    assert.equal(outcome.dispatched, handedOff);
+    assert.equal(fake.calls.some(([kind]) => kind === "addLabels" || kind === "dispatch"), handedOff);
+    const summary = fake.calls.find(([kind]) => kind === "createComment")[1].body;
+    assert.equal(/maintainer must explicitly apply/.test(summary), !handedOff);
+  }
+});
+
+test("a pending handoff is not retried when a commenter lacks write access", async () => {
+  const value = issue();
+  const comments = [comment(3, "Here are some more details", helper)];
+  comments.push(comment(8, `Ready\n<!-- issue-clarification:${JSON.stringify({
+    input_hash: inputHash(value, comments), status: "ready", handoff: "pending", handoff_eligible: true,
+  })} -->`, { login: "github-actions[bot]", type: "Bot" }));
+  const fake = fakeGitHub(value, comments);
+  fake.core = { setOutput() {}, info() {} };
+  fake.github.rest.repos.getCollaboratorPermissionLevel = byLogin({ walker: "write", helper: "read" });
+  const outcome = await prepare({ ...fake, outputPath: "/tmp/unused-clarification.json" });
+  assert.equal(outcome.recoveredHandoff, false);
+  assert.deepEqual(fake.calls, []);
+});
