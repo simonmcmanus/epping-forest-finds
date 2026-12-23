@@ -24,6 +24,7 @@ function memoryStore(initial = {}) {
     async getStrict(key) { return this.get(key); },
     async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
     async delete(key) { data.delete(key); },
+    async putIfNew(key, value) { if (data.has(key)) return false; data.set(key, JSON.parse(JSON.stringify(value))); return true; },
     async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
   };
 }
@@ -241,22 +242,6 @@ test("an admin change that cannot reach storage is a 503", async () => {
   });
 });
 
-test("when two accounts race for one code, only the one that holds the claim is let in", async () => {
-  const inner = memoryStore();
-  await withStore(inner, async () => {
-    const { code } = await create();
-    // The rival's claim lands between our write and our re-read.
-    let rival = false;
-    const racing = { ...inner, async put(key, value) {
-      await inner.put(key, value);
-      if (key === `beta-code/${code}` && !rival) { rival = true; await inner.put(key, { ...value, claimedBy: "someone-else" }); }
-    } };
-    const result = await beta.redeem(racing, { sub: "auth0|a" }, code);
-    assert.equal(result.status, 409);
-    assert.equal(await inner.get(`beta-user/${require("../netlify/functions/lib/community-account").accountKey("auth0|a")}`), null);
-  });
-});
-
 test("an account whose code was revoked has no Community access even if its beta record was left behind", async () => {
   const inner = memoryStore();
   await withStore(inner, async () => {
@@ -274,8 +259,8 @@ test("an account whose beta record names a code it does not hold has no Communit
   await withStore(inner, async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
-    await inner.put(`beta-code/${code}`, { ...(await inner.get(`beta-code/${code}`)), claimedBy: "someone-else" });
-    assert.equal(await communityFor("auth0|a"), false);
+    await inner.put(`beta-user/${require("../netlify/functions/lib/community-account").accountKey("auth0|b")}`, { code, at: 1 });
+    assert.equal(await communityFor("auth0|b"), false);
   });
 });
 
@@ -442,21 +427,99 @@ test("revoking an earlier code does not take away access an account got from a l
   });
 });
 
-test("when a rival's claim overwrites ours before the access is written, the loser is 409 and has no access", async () => {
+// --- The deployed store is eventually consistent: an update to an existing key reaches readers late ---
+const { staleStore } = require("./helpers/stale-store.js");
+
+test("a new tester's first redeem is accepted and Community shows at once, though the store is slow to update", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
+test("when two accounts race for one code, exactly one is let in", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    const results = await Promise.all(["auth0|a", "auth0|b"].map((sub) => redeemAs(sub, code)));
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
+    const access = [await communityFor("auth0|a"), await communityFor("auth0|b")];
+    assert.deepEqual(access, results.map((r) => r.statusCode === 200));
+  });
+});
+
+test("a used code is refused to a second person while the store still shows it as unused", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    await redeemAs("auth0|a", code);
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal(await communityFor("auth0|b"), false);
+    const again = await redeemAs("auth0|a", code);
+    assert.equal(again.statusCode, 409);
+    assert.equal(JSON.parse(again.body).member, true);
+  });
+});
+
+test("the admin list shows a code as claimed as soon as it is redeemed", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await adminList())[0].status, "open");
+    await redeemAs("auth0|a", code);
+    const [row] = await adminList();
+    assert.equal(row.status, "claimed");
+    assert.equal(typeof row.claimedAt, "number");
+  });
+});
+
+test("revoking a just-redeemed code removes access at once", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    await adminPost({ action: "revoke", code });
+    assert.equal(await communityFor("auth0|a"), false);
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 410);
+    assert.equal((await adminList())[0].status, "revoked");
+  });
+});
+
+test("a claimant whose access failed to save can retry at once, and nobody else can take the code", async () => {
+  const inner = staleStore();
+  await withStore(inner, async () => {
+    const { code } = await create();
+    let failed = false;
+    const flaky = { ...inner, async put(key, value) {
+      if (key.startsWith("beta-user/") && !failed) { failed = true; throw new Error("transient"); }
+      return inner.put(key, value);
+    } };
+    await assert.rejects(beta.redeem(flaky, { sub: "auth0|a" }, code));
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
+test("a code claimed before claims had their own record stays claimed by the same person", async () => {
+  const claimant = accountKeyOf("auth0|a");
+  const store = staleStore({ "beta-code/abcde": { note: "old", createdAt: 1, claimedBy: claimant, claimedAt: 2 },
+    [`beta-user/${claimant}`]: { code: "abcde", at: 2 } });
+  await withStore(store, async () => {
+    assert.equal(await communityFor("auth0|a"), true);
+    assert.equal((await redeemAs("auth0|b", "abcde")).statusCode, 409);
+    assert.equal(await communityFor("auth0|b"), false);
+    assert.equal((await adminList())[0].status, "claimed");
+    await adminPost({ action: "revoke", code: "abcde" });
+    assert.equal(await communityFor("auth0|a"), false);
+  });
+});
+
+test("when who holds a code cannot be read, nobody is given access", async () => {
   const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
-    const { accountKey } = require("../netlify/functions/lib/community-account");
-    // The rival's claim lands after our claim was verified, just before our access is written.
-    let rival = false;
-    const racing = { ...inner, async put(key, value) {
-      if (key.startsWith("beta-user/") && !rival) { rival = true; await inner.put(`beta-code/${code}`, { ...(await inner.get(`beta-code/${code}`)), claimedBy: "someone-else" }); }
-      await inner.put(key, value);
-    } };
-    const result = await beta.redeem(racing, { sub: "auth0|a" }, code);
-    assert.equal(result.status, 409);
-    assert.equal(result.error, "That beta link has already been used.");
-    assert.equal(await inner.get(`beta-user/${accountKey("auth0|a")}`), null);
+    await redeemAs("auth0|a", code);
+    const down = { ...inner, async getStrict(key) { if (key.startsWith("beta-claim/")) throw new Error("down"); return inner.get(key); } };
+    assert.equal(await beta.betaMember(down, { sub: "auth0|a" }), false);
+    await assert.rejects(beta.redeem(down, { sub: "auth0|b" }, code));
   });
 });
 

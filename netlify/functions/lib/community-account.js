@@ -58,8 +58,9 @@ const accountOf = (store, session) => canonicalAccount(store, accountKey(session
 // Brings every device of one account under another, and aliases the first to the second. The caller is
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias
 // written before the old markers go, so a failure part-way never leaves a device without an owner.
-// Beta access is a record keyed by the account that redeemed the code, and the code names that account as claimant.
-// A merge moves both to the surviving account. The survivor's own grant always wins (the other is dropped, and
+// Beta access is a record keyed by the account that redeemed the code, and the code's claim names that account.
+// A merge moves the grant to the surviving account. The claim record is never rewritten (beta-access.js follows the
+// alias), so the survivor has access at once; claimedBy on the code record is re-pointed too. The survivor's own grant always wins (the other is dropped, and
 // deleting it leaves its code claimed but granting nothing). A revoked code's grant is never carried over. Each
 // step is safe to repeat, so a retried merge finishes a move that stopped part-way.
 async function moveBetaGrant(store, from, into) {
@@ -67,9 +68,10 @@ async function moveBetaGrant(store, from, into) {
   const read = (key) => (store.getStrict ? store.getStrict(key) : store.get(key));
   const old = await read(`beta-user/${from}`);
   if (!old) return;
-  const { revokedAtOf } = require("./beta-access");
+  const { holderOf, revokedAtOf } = require("./beta-access");
   const record = await read(`beta-code/${old.code}`);
-  const live = record && (record.claimedBy === from || record.claimedBy === into) && !(await revokedAtOf(store, old.code, record));
+  const holder = record && (await holderOf(store, old.code, record));
+  const live = (holder === from || holder === into) && !(await revokedAtOf(store, old.code, record));
   let held = await read(`beta-user/${into}`);
   if (live && !held) {
     await store.put(`beta-user/${into}`, { code: old.code, at: old.at });

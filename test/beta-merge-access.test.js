@@ -24,6 +24,7 @@ const FIRST = { sub: "auth0|first" };   // the signed-in account the merge start
 const SECOND = { sub: "google|second" }; // the login merged in
 const keyOf = (s) => account.accountKey(s.sub);
 const merge = (store) => account.mergeAccounts(store, keyOf(SECOND), keyOf(FIRST));
+const { staleStore } = require("./helpers/stale-store.js");
 const statusOf = async (store, code) => (await beta.listCodes(store)).find((c) => c.code === code).status;
 
 async function redeemed(store, session) {
@@ -100,6 +101,23 @@ test("merging twice changes nothing the second time", async () => {
   const store = memoryStore();
   await redeemed(store, SECOND);
   await merge(store);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+});
+
+test("the surviving account has beta access as soon as the merge ends, and loses it on revoke, though the store is slow", async () => {
+  const store = staleStore();
+  const code = await redeemed(store, SECOND);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  await beta.revokeCode(store, code);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+});
+
+test("merging a login with an older claimed code gives the survivor access at once", async () => {
+  const store = staleStore({ "beta-code/abcde": { note: "old", createdAt: 1, claimedBy: keyOf(SECOND), claimedAt: 2 },
+    [`beta-user/${keyOf(SECOND)}`]: { code: "abcde", at: 2 } });
+  assert.equal(await beta.betaMember(store, SECOND), true);
   await merge(store);
   assert.equal(await beta.betaMember(store, FIRST), true);
 });
