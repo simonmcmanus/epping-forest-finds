@@ -6003,6 +6003,27 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
 }
 
 const _clusterKindsMemo = new WeakMap();
+// A cluster that mixes tree icons (more than one species, or a species beside the generic tree) shows the generic tree
+// icon for all of its trees on its face, so it reads as mixed instead of as the most common species. Other kinds are unchanged.
+function collapseMixedTreeKinds(byCategory) {
+  const isTree = (kind) => kind.itemType === "tree" || kind.itemType === "town-tree";
+  const treeKinds = byCategory.flatMap(category => category.kinds.filter(isTree));
+  if (new Set(treeKinds.map(kind => kind.src)).size <= 1) return byCategory;
+  const count = treeKinds.reduce((sum, kind) => sum + kind.count, 0);
+  const generic = { key: "tree:mixed", src: iconPath("tree"), count, itemType: "tree" };
+  const out = [];
+  let placed = false;
+  for (const category of byCategory) {
+    const others = category.kinds.filter(kind => !isTree(kind));
+    if (!placed && category.kinds.some(isTree)) {
+      out.push({ total: count, kinds: [generic] });
+      placed = true;
+    }
+    if (others.length) out.push({ total: others.reduce((sum, kind) => sum + kind.count, 0), kinds: others });
+  }
+  return out;
+}
+
 function clusterKindsByCategory(marker) {
   // Pure in the members, which a build's markers (and their pan clones, which share itemsByType) never change.
   const memo = marker.itemsByType && _clusterKindsMemo.get(marker.itemsByType);
@@ -6029,7 +6050,7 @@ function clusterKindsByCategoryUncached(marker) {
     byCategory.push({ total: items.length, kinds: Array.from(byKey.values()).sort((a, b) => b.count - a.count) });
   }
   byCategory.sort((a, b) => b.total - a.total);
-  return byCategory;
+  return collapseMixedTreeKinds(byCategory);
 }
 
 // The face previews at most two visual kinds. The remaining kinds feed the small stack behind
