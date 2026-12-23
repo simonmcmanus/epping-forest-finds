@@ -387,7 +387,7 @@
       html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
       classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
       source: "js/walks.js walkStopRowMarkup()",
-      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed badge, never a badge inside a second box.",
     });
   }
 
@@ -404,6 +404,29 @@
       source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
       note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
     });
+  }
+
+  function visitStamp() {
+    const replay = '<button type="button" class="settings-btn" data-ds-replay>Replay the arrival</button>';
+    demo("visit-stamp", {
+      title: "Once, 20 times, 100 times, and the arrival",
+      html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
+      note: "The count of times this phone has been within about 10 metres of a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+    });
+    const arrival = document.querySelector("[data-ds-arrival]");
+    const again = document.querySelector("[data-ds-replay]");
+    if (arrival && again) {
+      again.addEventListener("click", () => {
+        const wrap = arrival.firstElementChild;
+        wrap.classList.remove("is-arriving");
+        void wrap.offsetWidth;
+        wrap.classList.add("is-arriving");
+      });
+    }
   }
 
   function stats(towns, walks) {
@@ -1035,6 +1058,7 @@
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();
+    visitStamp();
     stats(towns, walks);
     detailFields();
     filters();

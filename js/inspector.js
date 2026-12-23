@@ -630,8 +630,11 @@ function showTreeDetails(tree, distance, label) {
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
+  const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
+  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
+  const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
 function placeDetailTitle(place) {
@@ -723,6 +726,9 @@ function showLandmarkDetails(place, distance) {
   const descriptionHtml = description
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
+  const visitEntry = isEvent || !visitLogEnabled() ? null : readVisitLog()[placeHashKey(place)];
+  const visitStamp = visitEntry ? visitStampHtml(visitEntry.count, visitEntry.firstAt) : "";
+  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -746,7 +752,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -760,6 +766,37 @@ function showLandmarkDetails(place, distance) {
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
   }
+}
+
+// The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
+// off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
+// "Welcome back" line stays) and gives one light haptic at the landing.
+function refreshVisitLogLine() {
+  const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
+  const visitKey = field ? visitKeyForSelected(state.selected) : "";
+  if (!visitKey) return;
+  const entry = visitLogEnabled() ? readVisitLog()[visitKey] : null;
+  const count = entry ? entry.count : 0;
+  const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
+  if (count === shown) return;
+  const arrival = count > shown;
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.dataset.visitCount = String(count);
+  field.hidden = !count;
+  // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
+  const announce = els.inspectorBody.querySelector("[data-visit-announce]");
+  if (announce) {
+    announce.textContent = "";
+    if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
+  }
+  if (!arrival) return;
+  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  const ring = field.querySelector(".visit-stamp-ring");
+  const style = ring && getComputedStyle(ring);
+  if (!style || style.animationName === "none") return;
+  const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
+  if (!(duration > 0)) return;
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
 }
 
 function ledgerMentionHtml(place) {
@@ -3174,7 +3211,7 @@ function walkHereHtml() {
 // "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
 // starts consistent with the line instead of waiting for the next fix. Empty otherwise.
 function arrivedPillHtml() {
-  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
+  return typeof arrivalPillShowsHere === "function" && arrivalPillShowsHere() ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {

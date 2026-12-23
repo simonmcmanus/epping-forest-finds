@@ -8372,6 +8372,30 @@ function discardCompassHeadingFromWorseSource() {
   requestDraw();
 }
 
+// Visit history (js/visit-log.js, spec/spec.md "Visit history"): a passive, local-only count of the places this phone has been
+// within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
+// permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
+const visitTracker = createVisitTracker();
+// Veteran trees share the store under a "tree:" namespace so a tree key can never be mistaken for a place key.
+function treeVisitKey(tree) {
+  const key = treeHashKey(tree);
+  return key ? `tree:${key}` : "";
+}
+// The visit-log key of what is open: a place or a veteran tree; "" for anything else.
+function visitKeyForSelected(selected) {
+  if (!selected || !selected.item) return "";
+  if (selected.type === "landmark") return placeHashKey(selected.item);
+  if (selected.type === "tree") return treeVisitKey(selected.item);
+  return "";
+}
+function recordVisitsForFix(coords) {
+  if (!hasRealLocation() || !coords) return;
+  const recorded = [];
+  if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) }));
+  if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
+  if (recorded.length) refreshVisitLogLine();
+}
+
 function ensureLocationWatch() {
   if (!Native.geolocation || state.locationWatchId != null) return;
   startLocationTracking();
@@ -8399,6 +8423,7 @@ function ensureLocationWatch() {
       }
       const recentred = updateFarFromForest(latitude, longitude, previousPoint);
       checkEventProximityAlert(latitude, longitude);
+      recordVisitsForFix(position.coords);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
@@ -11684,7 +11709,7 @@ function arrivalFixAccuracy() {
 // Puts the arrival line into the open detail's slot, and lets the check card stop repeating "you're near".
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
-  if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  if (slot) slot.innerHTML = arrivalLineInnerHtml(Boolean(els.inspectorBody.querySelector('.detail-top-row [data-live-field="distance"]')));
   updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
