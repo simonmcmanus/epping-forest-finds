@@ -5547,6 +5547,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   els.inspector.style.setProperty("--walk-colour", walkColour.light);
   els.inspector.style.setProperty("--walk-colour-dark", walkColour.dark);
   const keptSegments = sameWalkStage ? els.inspectorBody.querySelector(".walk-segments-row, .walk-segments") : null;
+  const heldFocus = inPlace ? walkFocusSelector(document.activeElement) : null;
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), null, { preserveScroll: inPlace });
   if (keptSegments) keepWalkSegments(keptSegments);
   walkAnnouncedZone = null;
@@ -5555,8 +5556,25 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
   else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
-  // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it.
+  // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it: the body's nodes are new,
+  // so it goes to the same control among them.
   if (!inPlace) focusWalkScreen();
+  else if (heldFocus) {
+    const target = els.inspectorBody.querySelector(heldFocus);
+    if (target) {
+      if (!target.matches("button, a[href], [tabindex]")) target.setAttribute("tabindex", "-1");
+      target.focus({ preventScroll: true });
+    }
+  }
+}
+
+// A selector that finds the focused control again in a redrawn walk sheet: its data attributes and link address, else its
+// first class. Null when focus is not in the sheet's body.
+function walkFocusSelector(element) {
+  if (!element || !els.inspectorBody || element === els.inspectorBody || !els.inspectorBody.contains(element)) return null;
+  const names = [...element.attributes].filter((attr) => attr.name.startsWith("data-") || attr.name === "href");
+  if (names.length) return element.localName + names.map((attr) => `[${attr.name}="${CSS.escape(attr.value)}"]`).join("");
+  return element.classList.length ? `.${CSS.escape(element.classList[0])}` : null;
 }
 
 // The screen's body is replaced on every action, which would drop focus to the page. Put it on the new screen's main action

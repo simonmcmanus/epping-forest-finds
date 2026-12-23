@@ -687,6 +687,16 @@ test.describe("walks as quests", () => {
     await focusInside("Next walk");
   });
 
+  test("keyboard: a walk sheet redrawn in place keeps focus on the control the reader was on", async ({ page }) => {
+    await openForestWalk(page);
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await reachStop(page);
+    const next = page.getByRole("button", { name: /^Next:/ });
+    await next.focus();
+    await page.evaluate(() => renderWalkScreen({ inPlace: true })); // as the reward settling, or late data, redraws it
+    await expect(next).toBeFocused();
+  });
+
   // Both run in one page task with animation frames, so they land well inside the walk screen's short focus watch.
   test("keyboard: a walk sheet rebuilt a few frames after a stop change keeps focus inside the sheet", async ({ page }) => {
     await openForestWalk(page);
