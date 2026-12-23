@@ -6,7 +6,8 @@ const crypto = require("crypto");
 const SESSION_COOKIE = "ff_session";
 const STATE_COOKIE = "ff_auth_state";
 const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-const STATE_MS = 10 * 60 * 1000;
+// Long enough for a new person to create an account and password before coming back from the provider.
+const STATE_MS = 60 * 60 * 1000;
 const DEFAULT_RETURN = "/community";
 
 // Null until all four are set, so an unconfigured deploy answers "sign-in isn't set up" instead of failing.

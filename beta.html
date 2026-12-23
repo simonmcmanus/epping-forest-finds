@@ -319,7 +319,7 @@ h1 {
         }
         if (res.status === 409) {
           say((text || "That beta link has already been used.") + NEXT_USED, true);
-          addLink("/api/auth/logout?return=" + encodeURIComponent("/beta/" + code), "Switch account");
+          addLink(LOGIN + "&switch=1", "Switch account");
           return;
         }
         if (res.status === 410) { say((text || "That beta link has been withdrawn.") + NEXT_NEW, true); return; }

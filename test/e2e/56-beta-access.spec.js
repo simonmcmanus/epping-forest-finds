@@ -58,7 +58,7 @@ test.describe("Beta sign-in page", () => {
     const status = page.getByRole("status");
     await expect(status).toContainText("That beta link has already been used.");
     await expect(status).toContainText("It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.");
-    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/logout?return=%2Fbeta%2Fa234e");
+    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e&switch=1");
     await expect(status).not.toContainText("you're in");
     await expect(page.getByRole("link", { name: "Open Community" })).toHaveCount(0);
   });
