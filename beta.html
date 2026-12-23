@@ -174,6 +174,7 @@ h1 {
     <p id="message" role="status" aria-live="polite" tabindex="-1"></p>
     <div class="actions" id="actions"></div>
     <div class="about" id="about" hidden>
+      <p id="inApp" hidden></p>
       <p>Sign in to check trees and earn coins.</p>
       <p><a href="/terms.html">Privacy details</a></p>
     </div>
@@ -186,6 +187,7 @@ h1 {
   var actionsEl = document.getElementById("actions");
   var eyebrowEl = document.getElementById("eyebrow");
   var aboutEl = document.getElementById("about");
+  var inAppEl = document.getElementById("inApp");
   var code = (location.pathname.split("/")[2] || "").toLowerCase();
 
   function say(text, isError) {
@@ -217,6 +219,11 @@ h1 {
     clearActions();
     say("Your invite is ready. Sign in to claim it.", false);
     addLink(LOGIN, "Sign in to join the beta");
+    var platform = phonePlatform();
+    if (platform && inAppBrowser()) {
+      inAppEl.textContent = "Signing in with Google? Open this page in " + (platform === "ios" ? "Safari" : "Chrome") + " first.";
+      inAppEl.hidden = false;
+    }
     aboutEl.hidden = false;
   }
   function showSignInFailed() {
@@ -242,6 +249,11 @@ h1 {
     if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return "ios";
     if (/Android/.test(ua)) return "android";
     return "";
+  }
+  // A browser built into another app, where Google refuses sign-in ("disallowed_useragent"). Kept short:
+  // Facebook and Messenger (FBAN, FBAV, FB_IAB), Instagram, and any Android WebView ("; wv)").
+  function inAppBrowser() {
+    return /FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent || "");
   }
   // The store link for this platform from /app-links.json, or "" when it is missing, empty, not https or cannot be fetched in time.
   function loadAppLink(platform) {

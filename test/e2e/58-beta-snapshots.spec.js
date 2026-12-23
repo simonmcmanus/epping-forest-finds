@@ -43,6 +43,17 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-signed-out.png");
   });
 
+  test.describe("in-app browser", () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 340.0.0.0" });
+
+    test("snapshot: beta page, invite in an in-app browser", async ({ page }) => {
+      await mockMe(page, false);
+      await page.goto("/beta/a234e");
+      await expect(page.getByText("Signing in with Google? Open this page in Safari first.", { exact: true })).toBeVisible();
+      await capture(page, "beta-signed-out-in-app.png");
+    });
+  });
+
   test("snapshot: beta page, joining", async ({ page }) => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", NEVER);

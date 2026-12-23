@@ -461,3 +461,51 @@ test.describe("Beta page: get the app choice on phones", () => {
     });
   });
 });
+
+// Google refuses sign-in inside another app's built-in browser, so the invite says where to open it instead.
+const IN_APP = {
+  "Facebook on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]"), "Safari"],
+  "Instagram on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 Instagram 340.0.0.0"), "Safari"],
+  "Facebook on Android": [UA.android.replace("Pixel 8)", "Pixel 8; wv)") + " [FB_IAB/FB4A;FBAV/470.0.0.0;]", "Chrome"],
+  "an Android WebView": [UA.android.replace("Pixel 8)", "Pixel 8; wv)"), "Chrome"],
+};
+
+test.describe("Beta page: opened inside another app", () => {
+  for (const [where, [userAgent, browser]] of Object.entries(IN_APP)) {
+    test.describe(where, () => {
+      test.use({ userAgent });
+
+      test(`the invite says to open it in ${browser} for Google, and keeps the sign-in button`, async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByText(`Signing in with Google? Open this page in ${browser} first.`, { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+      });
+    });
+  }
+
+  test.describe("an error state", () => {
+    test.use({ userAgent: IN_APP["Instagram on iPhone"][0] });
+
+    test("the line is only on the invite", async ({ page }) => {
+      await mockMe(page, true);
+      trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+      await page.goto("/beta/a234e");
+      await expect(page.getByRole("status")).toContainText("withdrawn");
+      await expect(page.getByText("Signing in with Google?")).toBeHidden();
+    });
+  });
+
+  for (const [where, userAgent] of [["Safari", UA.iphone], ["Chrome", UA.android]]) {
+    test.describe(`in ${where} itself`, () => {
+      test.use({ userAgent });
+
+      test("the invite has no open-elsewhere line", async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+        await expect(page.getByText("Signing in with Google?")).toBeHidden();
+      });
+    });
+  }
+});
