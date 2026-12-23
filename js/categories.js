@@ -842,7 +842,7 @@ function headerUiIconHtml(name, className = "app-icon title-icon title-icon-sm")
 
 // A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
 function townButtonIconName(signpost) {
-  // The UI badge (the no-post sign filling its square) first, then the no-post sign, then the sign itself.
+  // The UI badge (the painted town badge, taller than wide) first, then the no-post sign, then the sign itself.
   const noPost = signpost ? `${signpost}-no-post` : "";
   const badge = signpost ? signpost.replace(/-sign$/, "-badge") : "";
   if (badge !== signpost && iconPath(badge)) return badge;
