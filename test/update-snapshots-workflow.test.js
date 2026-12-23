@@ -39,7 +39,8 @@ test('new baselines reach main although the page build left a tracked file modif
   t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
   // HOME is the temp dir so the step's `git config --global` cannot touch the developer's config.
   const env = {...process.env, HOME: tmp, XDG_CONFIG_HOME: tmp, GIT_CONFIG_NOSYSTEM: '1'};
-  delete env.GIT_CONFIG_GLOBAL;
+  // An exported GIT_DIR, GIT_WORK_TREE and the like would point these commands at a real repository.
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_') && key !== 'GIT_CONFIG_NOSYSTEM') delete env[key];
   const git = (dir, ...args) => execFileSync('git', args, {cwd: dir, env, encoding: 'utf8', stdio: 'pipe'});
   const commit = (dir, message) => {
     git(dir, 'add', '-A');
