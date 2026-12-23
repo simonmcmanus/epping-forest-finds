@@ -1545,14 +1545,23 @@ test.describe("How to identify card", () => {
       const later = await frames(page, 30);
       expect(Math.abs(later - top), "the scroller stood still under the finger").toBeLessThan(0.5);
       expect(await spacerCount(page), "the hold stays while the finger on the scroller is down").toBe(1);
-      await touch("touchEnd", []);
+      // The touch has taken over (the slowed glide is cancelled), so drop slowSettle's own `scrollTo`: what is left to glide
+      // after the lift is native, and does not crawl into the release's time limit.
+      await page.evaluate(() => { delete window.__scroller.scrollTo; });
       // The lift itself restarts the settle, within a few frames. Counted in frames because the bounded release for a lost touch
-      // (about two seconds of them) would also give the hold back in the end.
-      const framesToResume = await page.evaluate(() => new Promise((resolve) => {
-        const sc = window.__scroller; const from = sc.scrollTop; let count = 0;
-        const tick = () => { count += 1; if (count > 300 || !sc.querySelector(".tree-guide-scroll-hold") || Math.abs(sc.scrollTop - from) >= 0.5) resolve(count); else requestAnimationFrame(tick); };
-        requestAnimationFrame(tick);
-      }));
+      // (about two seconds of them) would also give the hold back in the end. The count starts in the page at the touchend, so
+      // the time taken to reach the page is not in it; the frames held before the lift still use up the bounded release, so after
+      // a very long hold it could give the hold back within 40 frames too and hide a lift that was not counted.
+      await page.evaluate(() => {
+        const sc = window.__scroller;
+        window.__framesToResume = new Promise((resolve) => sc.addEventListener("touchend", () => {
+          const from = sc.scrollTop; let count = 0;
+          const tick = () => { count += 1; if (count > 300 || !sc.querySelector(".tree-guide-scroll-hold") || Math.abs(sc.scrollTop - from) >= 0.5) resolve(count); else requestAnimationFrame(tick); };
+          requestAnimationFrame(tick);
+        }, { once: true, passive: true }));
+      });
+      await touch("touchEnd", []);
+      const framesToResume = await page.evaluate(() => window.__framesToResume);
       expect(framesToResume, "frames from the lift until the settle resumes").toBeLessThan(40);
       expect(await page.evaluate(() => window.__scroller.isConnected && !!document.querySelector(".tree-detail")), "the detail is still open under the scroller").toBe(true);
       await expectScrollerReleased(page);
