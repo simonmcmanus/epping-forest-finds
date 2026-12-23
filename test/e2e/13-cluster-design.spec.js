@@ -94,7 +94,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(100 - Math.max(...shapes[1].corners.slice(0, 4).map(p => p.y + p.radius))).toBeLessThanOrEqual(7);
   });
 
-  test('a group previews one chip per category, biggest category first, and counts every member', async ({ page }) => {
+  test('a group of mixed tree species previews one generic tree chip, then its other categories, and counts every member', async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(() => {
       stopViewportAnimation();
@@ -113,8 +113,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       try { drawMapMarkers(ctx, markers, p => p); }
       finally { drawClusterIconChip = chip; }
       return { markers: markers.length, sources, labels, entries: clusterPreviewEntries(markers[0]).length,
-        expected: [treeSpeciesIconPath(beech.commonName, beech.latinName), treeSpeciesIconPath(hornbeam.commonName, hornbeam.latinName),
-          treeSpeciesIconPath(oak.commonName, oak.latinName), iconPath('cafe')] };
+        expected: [iconPath('tree'), iconPath('cafe')] };
     });
     expect(result.markers).toBe(1);
     expect(result.sources).toEqual(result.expected);

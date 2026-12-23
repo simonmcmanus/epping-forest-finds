@@ -1047,8 +1047,11 @@ function renderTownHubPage(appHtml, context) {
     }
     return "";
   };
+  // The same public and protected tree counts the app's About tab shows (data/town-trees/index.json, when published).
+  const townTreeIndexPath = path.join(__dirname, "..", "data", "town-trees", "index.json");
+  const townTrees = fs.existsSync(townTreeIndexPath) ? (JSON.parse(fs.readFileSync(townTreeIndexPath, "utf8")).towns || {})[town.slug] : null;
   const stats = townStatEntries(town, links.map(({ category, count }) => ({ def: category, count, iconHtml: iconFor(category.key) ? rules.appIconHtml(iconFor(category.key)) : "" })));
-  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
+  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, townTrees, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
 
   let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");

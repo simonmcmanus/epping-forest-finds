@@ -69,6 +69,15 @@ Map orientation where the ground is projected in perspective per point as it is 
 **Veteran tree**
 A tree in the Epping Forest Veteran Tree Register. Displayed as a teardrop pin with a species leaf icon on the map.
 
+**Notable trees**
+A town's veteran, public-realm and protected trees counted together on its About tab. Each tree keeps its own kind on the map and on its page.
+
+**Public-realm tree**
+A tree from a published public-realm tree list, not on the veteran register. It says nothing about ownership or access.
+
+**Protected tree (TPO)**
+A tree with a tree preservation order record in the source data. The source is not a definitive register.
+
 **Landmark**
 A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, cafés, bus stops, historic sites, blue plaques, etc.
 

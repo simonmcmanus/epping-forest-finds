@@ -4556,7 +4556,7 @@ function updateMapHoverState(screen) {
   const hit = cluster ? { type: cluster.itemType } : findHit(screen, world);
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
   // The walking lines (the Walks pages only): hovering one fades the others so it stands out; a pin or group under the pointer wins.
-  const pinUnder = Boolean(cluster) || ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const pinUnder = Boolean(cluster) || ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const walk = !pinUnder && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walk) els.canvas.style.cursor = "pointer";
   setWalkFocus(walk ? walk.id : null);

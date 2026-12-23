@@ -269,7 +269,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator("h1")).toHaveText("Your guide to Epping Forest.No Signal Necessary.");
     const trees = formatCount(readCounts(require("node:path").join(__dirname, "..", "..")).trees);
     await expect(page.getByText(trees, { exact: false }).first()).toBeVisible();
-    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.`);
+    await expect(page.locator(".hero-sub")).toHaveText(`A free, offline map of Epping Forest, open to everyone. Find ${trees} notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.`);
     await expect(page.locator("#signupForm")).toBeVisible();
     await expect(page.locator("#find-trees")).toContainText("Search veteran trees by tag, common or Latin name");
     await expect(page.locator(".signup-intro")).toContainText("you agree to receive emails from Epping Forest Finds");
@@ -651,7 +651,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".offline-note img")).toHaveAttribute("src", "assets/home/cow.png");
 
     const faq = page.locator(".faq-list");
-    await expect(faq.locator(".faq-item")).toHaveCount(6);
+    await expect(faq.locator(".faq-item")).toHaveCount(7);
     await expect(faq.locator(".faq-item + .faq-item").first()).toHaveCSS("border-top-style", "solid");
   });
 

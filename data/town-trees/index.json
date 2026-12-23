@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "generated": "2026-12-22",
+  "sources": [
+    {
+      "id": "gla-public-realm-2025-11",
+      "name": "London public realm trees (November 2025)",
+      "licence": "Open Government Licence v3.0",
+      "attribution": "Greater London Authority / Greenspace Information for Greater London (GiGL)",
+      "url": "https://data.london.gov.uk/dataset/london-public-realm-trees-2r45m",
+      "retrieved": "2026-12-22"
+    },
+    {
+      "id": "waltham-forest-tpo",
+      "name": "Waltham Forest tree preservation orders (Planning Data; not a definitive register)",
+      "licence": "Open Government Licence v3.0",
+      "attribution": "Contains public sector information licensed under the Open Government Licence v3.0. Crown copyright and database right (2026), London Borough of Waltham Forest via MHCLG Planning Data.",
+      "url": "https://www.planning.data.gov.uk/dataset/tree",
+      "retrieved": "2026-12-22",
+      "orderUrl": "https://www.walthamforest.gov.uk/neighbourhoods/conservation-and-trees/tree-preservation-orders"
+    }
+  ],
+  "towns": {
+    "chingford": {
+      "ordinary": 15836,
+      "protected": 893
+    },
+    "woodford": {
+      "ordinary": 5309,
+      "protected": 0
+    },
+    "wanstead": {
+      "ordinary": 3919,
+      "protected": 0
+    },
+    "leytonstone": {
+      "ordinary": 4669,
+      "protected": 265
+    }
+  },
+  "chunks": [
+    {
+      "key": "lat5155_lon-1",
+      "count": 499,
+      "file": "chunk-lat5155_lon-1.json"
+    },
+    {
+      "key": "lat5155_lon0",
+      "count": 1074,
+      "file": "chunk-lat5155_lon0.json"
+    },
+    {
+      "key": "lat5155_lon1",
+      "count": 519,
+      "file": "chunk-lat5155_lon1.json"
+    },
+    {
+      "key": "lat5155_lon2",
+      "count": 7,
+      "file": "chunk-lat5155_lon2.json"
+    },
+    {
+      "key": "lat5155_lon3",
+      "count": 2,
+      "file": "chunk-lat5155_lon3.json"
+    },
+    {
+      "key": "lat5155_lon4",
+      "count": 9,
+      "file": "chunk-lat5155_lon4.json"
+    },
+    {
+      "key": "lat5156_lon-1",
+      "count": 761,
+      "file": "chunk-lat5156_lon-1.json"
+    },
+    {
+      "key": "lat5156_lon-2",
+      "count": 16,
+      "file": "chunk-lat5156_lon-2.json"
+    },
+    {
+      "key": "lat5156_lon0",
+      "count": 862,
+      "file": "chunk-lat5156_lon0.json"
+    },
+    {
+      "key": "lat5156_lon1",
+      "count": 673,
+      "file": "chunk-lat5156_lon1.json"
+    },
+    {
+      "key": "lat5156_lon2",
+      "count": 258,
+      "file": "chunk-lat5156_lon2.json"
+    },
+    {
+      "key": "lat5156_lon3",
+      "count": 279,
+      "file": "chunk-lat5156_lon3.json"
+    },
+    {
+      "key": "lat5156_lon4",
+      "count": 326,
+      "file": "chunk-lat5156_lon4.json"
+    },
+    {
+      "key": "lat5156_lon5",
+      "count": 90,
+      "file": "chunk-lat5156_lon5.json"
+    },
+    {
+      "key": "lat5157_lon0",
+      "count": 222,
+      "file": "chunk-lat5157_lon0.json"
+    },
+    {
+      "key": "lat5157_lon1",
+      "count": 424,
+      "file": "chunk-lat5157_lon1.json"
+    },
+    {
+      "key": "lat5157_lon2",
+      "count": 972,
+      "file": "chunk-lat5157_lon2.json"
+    },
+    {
+      "key": "lat5157_lon3",
+      "count": 808,
+      "file": "chunk-lat5157_lon3.json"
+    },
+    {
+      "key": "lat5157_lon4",
+      "count": 258,
+      "file": "chunk-lat5157_lon4.json"
+    },
+    {
+      "key": "lat5157_lon5",
+      "count": 1,
+      "file": "chunk-lat5157_lon5.json"
+    },
+    {
+      "key": "lat5158_lon1",
+      "count": 455,
+      "file": "chunk-lat5158_lon1.json"
+    },
+    {
+      "key": "lat5158_lon2",
+      "count": 577,
+      "file": "chunk-lat5158_lon2.json"
+    },
+    {
+      "key": "lat5158_lon3",
+      "count": 320,
+      "file": "chunk-lat5158_lon3.json"
+    },
+    {
+      "key": "lat5158_lon4",
+      "count": 5,
+      "file": "chunk-lat5158_lon4.json"
+    },
+    {
+      "key": "lat5159_lon0",
+      "count": 3,
+      "file": "chunk-lat5159_lon0.json"
+    },
+    {
+      "key": "lat5159_lon1",
+      "count": 400,
+      "file": "chunk-lat5159_lon1.json"
+    },
+    {
+      "key": "lat5159_lon2",
+      "count": 776,
+      "file": "chunk-lat5159_lon2.json"
+    },
+    {
+      "key": "lat5159_lon3",
+      "count": 540,
+      "file": "chunk-lat5159_lon3.json"
+    },
+    {
+      "key": "lat5159_lon4",
+      "count": 34,
+      "file": "chunk-lat5159_lon4.json"
+    },
+    {
+      "key": "lat5160_lon-1",
+      "count": 816,
+      "file": "chunk-lat5160_lon-1.json"
+    },
+    {
+      "key": "lat5160_lon-2",
+      "count": 374,
+      "file": "chunk-lat5160_lon-2.json"
+    },
+    {
+      "key": "lat5160_lon0",
+      "count": 974,
+      "file": "chunk-lat5160_lon0.json"
+    },
+    {
+      "key": "lat5160_lon1",
+      "count": 1428,
+      "file": "chunk-lat5160_lon1.json"
+    },
+    {
+      "key": "lat5160_lon2",
+      "count": 868,
+      "file": "chunk-lat5160_lon2.json"
+    },
+    {
+      "key": "lat5160_lon3",
+      "count": 418,
+      "file": "chunk-lat5160_lon3.json"
+    },
+    {
+      "key": "lat5160_lon4",
+      "count": 28,
+      "file": "chunk-lat5160_lon4.json"
+    },
+    {
+      "key": "lat5161_lon-1",
+      "count": 4228,
+      "file": "chunk-lat5161_lon-1.json"
+    },
+    {
+      "key": "lat5161_lon-2",
+      "count": 1143,
+      "file": "chunk-lat5161_lon-2.json"
+    },
+    {
+      "key": "lat5161_lon0",
+      "count": 1007,
+      "file": "chunk-lat5161_lon0.json"
+    },
+    {
+      "key": "lat5161_lon1",
+      "count": 499,
+      "file": "chunk-lat5161_lon1.json"
+    },
+    {
+      "key": "lat5161_lon2",
+      "count": 640,
+      "file": "chunk-lat5161_lon2.json"
+    },
+    {
+      "key": "lat5161_lon3",
+      "count": 468,
+      "file": "chunk-lat5161_lon3.json"
+    },
+    {
+      "key": "lat5161_lon4",
+      "count": 1,
+      "file": "chunk-lat5161_lon4.json"
+    },
+    {
+      "key": "lat5162_lon-1",
+      "count": 1345,
+      "file": "chunk-lat5162_lon-1.json"
+    },
+    {
+      "key": "lat5162_lon-2",
+      "count": 1894,
+      "file": "chunk-lat5162_lon-2.json"
+    },
+    {
+      "key": "lat5162_lon-3",
+      "count": 81,
+      "file": "chunk-lat5162_lon-3.json"
+    },
+    {
+      "key": "lat5162_lon0",
+      "count": 1020,
+      "file": "chunk-lat5162_lon0.json"
+    },
+    {
+      "key": "lat5162_lon1",
+      "count": 453,
+      "file": "chunk-lat5162_lon1.json"
+    },
+    {
+      "key": "lat5162_lon2",
+      "count": 240,
+      "file": "chunk-lat5162_lon2.json"
+    },
+    {
+      "key": "lat5162_lon3",
+      "count": 25,
+      "file": "chunk-lat5162_lon3.json"
+    },
+    {
+      "key": "lat5163_lon-1",
+      "count": 490,
+      "file": "chunk-lat5163_lon-1.json"
+    },
+    {
+      "key": "lat5163_lon-2",
+      "count": 390,
+      "file": "chunk-lat5163_lon-2.json"
+    },
+    {
+      "key": "lat5163_lon0",
+      "count": 434,
+      "file": "chunk-lat5163_lon0.json"
+    },
+    {
+      "key": "lat5163_lon1",
+      "count": 128,
+      "file": "chunk-lat5163_lon1.json"
+    },
+    {
+      "key": "lat5164_lon-1",
+      "count": 192,
+      "file": "chunk-lat5164_lon-1.json"
+    },
+    {
+      "key": "lat5164_lon-2",
+      "count": 137,
+      "file": "chunk-lat5164_lon-2.json"
+    }
+  ]
+}

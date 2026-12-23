@@ -215,7 +215,7 @@ function initSelectedIconMotion() {
 function selectedIconMotionFrame() {
   if (!_iconMotionPreference || _iconMotionPreference.matches || document.visibilityState === "hidden") return null;
   const target = selectedCompassTarget();
-  if (!target || target !== state.selected.item || !["tree", "landmark", "cow", "water", "path"].includes(state.selected.type)) return null;
+  if (!target || target !== state.selected.item || !["tree", "town-tree", "landmark", "cow", "water", "path"].includes(state.selected.type)) return null;
   const now = performance.now();
   if (_selectedIconMotionItem !== target) {
     _selectedIconMotionItem = target;
@@ -3528,7 +3528,7 @@ function drawLayer(ctx, layer) {
 //
 // Order of the categories: the tie-break for equal density, and the order a marker lists its
 // items in.
-const MARKER_TYPES = ["tree", "landmark", "cow", "path", "water"];
+const MARKER_TYPES = ["tree", "town-tree", "landmark", "cow", "path", "water"];
 // The Community screen's own marks (js/community.js communityMapMarks) are one more category of this
 // pass. They are kept out of MARKER_TYPES on purpose: that list is the categories a place can be selected
 // as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
@@ -3643,7 +3643,7 @@ const _clusterKindMemo = new WeakMap();
 // restaurants), shops, transport, history (plaques and historic places), nature (cows, paths and ponds), community
 // marks, and "other" for every remaining landmark.
 function clusterKindOf(type, item) {
-  if (type === "tree") return "tree";
+  if (type === "tree" || type === "town-tree") return "tree";
   if (type === "cow" || type === "path" || type === "water") return "nature";
   if (type === COMMUNITY_MARKER_TYPE) return "community";
   let kind = _clusterKindMemo.get(item);
@@ -5912,7 +5912,7 @@ function beginOverviewFilterPinTransition(previousLookup) {
   const nextLookup = buildNearbyIconLookup();
   const now = performance.now();
   _filterPinAnimations.clear();
-  for (const type of ["tree", "landmark", "cow", "path", "water"]) {
+  for (const type of MARKER_TYPES) {
     const before = previousLookup[type] || new Set();
     const after = nextLookup[type] || new Set();
     for (const item of after) {
@@ -6090,6 +6090,8 @@ function markerItemIconSrc(type, item) {
   switch (type) {
     case "tree":
       return clusterTreeIconSrc([item]);
+    case "town-tree":
+      return iconPath(townTreeIconSlug(item.commonName, item.latinName));
     case "cow":
       return iconPath("cow");
     case COMMUNITY_MARKER_TYPE:
@@ -6128,6 +6130,27 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
 }
 
 const _clusterKindsMemo = new WeakMap();
+// A cluster that mixes tree icons (more than one species, or a species beside the generic tree) shows the generic tree
+// icon for all of its trees on its face, so it reads as mixed instead of as the most common species. Other kinds are unchanged.
+function collapseMixedTreeKinds(byCategory) {
+  const isTree = (kind) => kind.itemType === "tree" || kind.itemType === "town-tree";
+  const treeKinds = byCategory.flatMap(category => category.kinds.filter(isTree));
+  if (new Set(treeKinds.map(kind => kind.src)).size <= 1) return byCategory;
+  const count = treeKinds.reduce((sum, kind) => sum + kind.count, 0);
+  const generic = { key: "tree:mixed", src: iconPath("tree"), count, itemType: "tree" };
+  const out = [];
+  let placed = false;
+  for (const category of byCategory) {
+    const others = category.kinds.filter(kind => !isTree(kind));
+    if (!placed && category.kinds.some(isTree)) {
+      out.push({ total: count, kinds: [generic] });
+      placed = true;
+    }
+    if (others.length) out.push({ total: others.reduce((sum, kind) => sum + kind.count, 0), kinds: others });
+  }
+  return out;
+}
+
 function clusterKindsByCategory(marker) {
   // Pure in the members, which a build's markers (and their pan clones, which share itemsByType) never change.
   const memo = marker.itemsByType && _clusterKindsMemo.get(marker.itemsByType);
@@ -6154,7 +6177,7 @@ function clusterKindsByCategoryUncached(marker) {
     byCategory.push({ total: items.length, kinds: Array.from(byKey.values()).sort((a, b) => b.count - a.count) });
   }
   byCategory.sort((a, b) => b.total - a.total);
-  return byCategory;
+  return collapseMixedTreeKinds(byCategory);
 }
 
 // The face previews at most two visual kinds. The remaining kinds feed the small stack behind
@@ -6367,6 +6390,37 @@ function clusterHasHighValueTree(marker) {
   return value;
 }
 
+// The kind mark on a lone public or protected tree pin (the canvas twin of .tree-kind-mark): a ring for a public-realm
+// tree, a diamond for a protected one, on the pin head's top-right corner. Veteran pins carry none.
+let _townTreeMarkColours = { palette: null, ordinary: "", protected: "" };
+function drawTownTreeMark(ctx, kind, x, y, size) {
+  if (_townTreeMarkColours.palette !== MP) {
+    _townTreeMarkColours = { palette: MP, ordinary: motionToken("--forest", MP.confirmedRim), protected: motionToken("--nav", MP.confirmedRim) };
+  }
+  const R = size * 0.32;
+  const r = R * 0.42;
+  const cx = x + R, cy = y - R * 2.1;
+  ctx.save();
+  ctx.lineWidth = Math.max(1.5, R * 0.16);
+  ctx.beginPath();
+  if (kind === "protected") {
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fillStyle = _townTreeMarkColours.protected;
+    ctx.strokeStyle = MP.pinFill;
+  } else {
+    ctx.arc(cx, cy, r * 0.75, 0, Math.PI * 2);
+    ctx.fillStyle = MP.pinFill;
+    ctx.strokeStyle = _townTreeMarkColours.ordinary;
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 // What a lone pin draws for one item, at `size`.
 function drawItemPin(ctx, type, item, x, y, size) {
   // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
@@ -6374,6 +6428,11 @@ function drawItemPin(ctx, type, item, x, y, size) {
     let highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
     if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(item)) highValue = "confirmed";
     return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
+  }
+  if (type === "town-tree") {
+    const drawn = drawPngMapIcon(ctx, markerItemIconSrc(type, item), x, y, size);
+    if (drawn) drawTownTreeMark(ctx, item.kind, x, y, size);
+    return drawn;
   }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
   if (type === "cow") return drawPngMapIcon(ctx, iconPath("cow"), x, y, size);
@@ -6954,6 +7013,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
 // check too).
 function nearbyIconLookupDatasetsUnchanged(cache) {
   return cache.trees === state.trees
+    && cache.townTrees === state.townTrees
     && cache.cows === state.cows
     && cache.landmarks === state.landmarks
     && cache.paths === state.paths
@@ -6982,7 +7042,7 @@ function buildSearchIconLookup() {
     return _searchIconLookupCache.result;
   }
   const result = {
-    tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
+    tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
     outOfRadius: new Set(),
   };
   for (const entry of results) {
@@ -7000,7 +7060,7 @@ function buildSearchIconLookup() {
 // On the Community screen the map shows only what the user has marked (communityIconLookup), so no
 // ordinary pins are drawn or tappable underneath.
 const COMMUNITY_EMPTY_ICON_LOOKUP = Object.freeze({
-  tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
+  tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
 // Marks as an icon lookup, so the one marker pass groups them like any pin. communityMapMarks() makes new
 // objects on every call, but seed memory, the pan cache and join animations are keyed by item identity, so a
@@ -7044,7 +7104,7 @@ function communityIconLookup() {
 }
 
 const SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP = Object.freeze({
-  tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
+  tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
 
 // Once a real location is selected for navigation, the map is a two-point view: the walker's
@@ -7109,6 +7169,7 @@ function buildNearbyIconLookup() {
   }
   const result = {
     tree: new Set(),
+    "town-tree": new Set(),
     landmark: new Set(),
     cow: new Set(),
     path: new Set(),
@@ -7170,6 +7231,7 @@ function buildFullNearbyIconLookup() {
   // the lookup's record of the distinction, which the specs assert against.
   const outOfRadius = new Set();
   const treeCandidates = [];
+  const townTree = new Set();
   // Mirrors overviewNearestHtml's own no-location fallback (js/app.js): without an origin,
   // overviewItemsForActiveFilter() always returns nothing to scan from, which used to mean the
   // map drew no pins at all for a /nearby/<slug> page -- the list showed every match, the map
@@ -7198,6 +7260,7 @@ function buildFullNearbyIconLookup() {
       if (!walkingRadiusOff()) continue;
     }
     if (entry.type === "tree") treeCandidates.push(entry.item);
+    else if (entry.type === "town-tree") townTree.add(entry.item);
     else if (entry.type === "landmark") landmark.add(entry.item);
     else if (entry.type === "cow") cow.add(entry.item);
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
@@ -7206,12 +7269,13 @@ function buildFullNearbyIconLookup() {
   // Every tree in the scan goes to the marker pass: grouping, not sampling, decides how many pointers a screen
   // gets, so no place is ever left out of a cluster's count or coverage.
   const tree = new Set(treeCandidates);
-  const result = { tree, landmark, cow, path, water, outOfRadius };
+  const result = { tree, "town-tree": townTree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
     key: cacheKey,
     result,
     trees: state.trees,
+    townTrees: state.townTrees,
     cows: state.cows,
     landmarks: state.landmarks,
     paths: state.paths,
@@ -7221,7 +7285,7 @@ function buildFullNearbyIconLookup() {
 }
 
 function shouldDrawMapIcon(type, item, nearbyIconLookup) {
-  if (state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type)) return false;
+  if (state.selected && MARKER_TYPES.includes(state.selected.type)) return false;
   const typeSet = nearbyIconLookup && nearbyIconLookup[type];
   return Boolean(typeSet && typeSet.has(item));
 }
@@ -7724,7 +7788,12 @@ function drawSelectedOverlay(ctx, toScreen) {
     return;
   }
 
-  if (state.selected.type === "cow") {
+  if (state.selected.type === "town-tree") {
+    const size = MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale;
+    if (drawDestinationIcon(ctx, markerItemIconSrc("town-tree", state.selected.item), point.x, point.y, size)) {
+      drawTownTreeMark(ctx, state.selected.item.kind, point.x, point.y, size);
+    }
+  } else if (state.selected.type === "cow") {
     drawDestinationIcon(ctx, iconPath("cow"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
   } else if (state.selected.type === "water") {
     drawDestinationIcon(ctx, iconPath("ponds"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);

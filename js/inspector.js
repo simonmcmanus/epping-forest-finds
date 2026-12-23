@@ -103,7 +103,7 @@ function handleMapClick(event) {
 
   const world = screenToWorld(screen.x, screen.y);
   const geometryHit = findHit(screen, world);
-  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  const foregroundPinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark"];
   // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
   // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
   if (!foregroundPinTypes.includes(geometryHit.type)) {
@@ -148,7 +148,7 @@ function handleMapClick(event) {
   // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
   // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
   // ring does not decide what is worth opening: every location on screen is selectable there.
-  const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
@@ -184,6 +184,12 @@ function handleMapClick(event) {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
     showAddedTreeDetails(hit.item);
+    startCompassNavigation();
+    zoomToSelection();
+  } else if (hit.type === "town-tree") {
+    state.selected = { type: "town-tree", item: hit.item };
+    syncHashFromSelection();
+    showTownTreeDetails(hit.item, distanceFromUser(hit.item));
     startCompassNavigation();
     zoomToSelection();
   } else if (hit.type === "cow") {
@@ -350,6 +356,15 @@ function findHit(screen, world) {
     const distance = pinDistance(point, tree);
     if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
       bestTree = { type: "tree", item: tree, distance };
+    }
+  }
+  for (const tree of state.townTrees) {
+    if (!isTappablePin("town-tree", tree)) continue;
+    const point = toScreen(tree.point);
+    if (!isNearCanvas(point, 20 * dpr)) continue;
+    const distance = pinDistance(point, tree);
+    if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
+      bestTree = { type: "town-tree", item: tree, distance };
     }
   }
   if (bestTree) return bestTree;
@@ -550,6 +565,58 @@ function treeFormLabel(treeForm) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
+// The age and girth card with the monarch history badge, from rows of [label, value]. The row labelled "Estimated age" carries the
+// "(c.YYYY)" year the history sentence rests on. Shared by veteran trees and town trees (js/town-trees.js).
+// How an age is worked out, shown from a question-mark button beside "Estimated age" on every tree that has one. Each button opens its own
+// native modal dialog (the top layer, so no clipping), which closes with its Close button or Escape and returns focus to the button.
+const TREE_AGE_INFO_PARAGRAPHS = [
+  "Girth is the distance around the trunk. The record gives a trunk size, which we treat as the width across it, and the girth is worked out from that width. The source does not say how the trunk was measured.",
+  "Age is that girth divided by a typical yearly growth rate for the species, so it is an estimate, not a count of rings.",
+  "Where the record says when the girth was measured, the years since then are added, because the tree keeps growing. Without a measurement date, the age is labelled “at today’s girth”.",
+];
+let treeAgeInfoCount = 0;
+
+function treeAgeInfoButtonHtml() {
+  const id = `tree-age-info-${++treeAgeInfoCount}`;
+  const paragraphs = TREE_AGE_INFO_PARAGRAPHS.map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info="${id}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
+    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog>`;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target && event.target.closest ? event.target.closest("[data-tree-age-info]") : null;
+  if (!button) return;
+  const dialog = document.getElementById(button.dataset.treeAgeInfo);
+  if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+});
+
+function treeMeasurementStoryHtml(rows) {
+  const measurementRows = rows.filter(([, value]) => value != null && value !== "");
+  if (!measurementRows.length) return "";
+  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+    const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
+    const shown = age
+      ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
+      : escapeHtml(displayValue(value));
+    const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml() : "";
+    return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
+  }).join("")}</dl></div>`;
+  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+}
+
+// The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
+function treeRecordRowsHtml(rows) {
+  const present = rows.filter(([, value]) => value != null && value !== "");
+  return present.length ? `<div class="tree-comments">${detailsHtml(present)}</div>` : "";
+}
+
+// Who maintains the veteran register's trees.
+const VETERAN_TREE_MAINTAINER = "City of London Corporation";
+
 // The tree's own facts, built once for the tree page (showTreeDetails) and a veteran-tree checkpoint's panel (walkCheckpointTreeHtml,
 // js/app.js), so a tree reads the same wherever it is opened. `summary` is the tag number and status; `story` the age and girth card with
 // the monarch history badge, then the register's comments; `technical` the Technical data disclosure.
@@ -568,21 +635,8 @@ function treeDetailParts(tree) {
     ? `<div class="row tree-status"><dt>Status</dt><dd><span>${escapeHtml(displayValue(tree.status))}</span>${statusIcon}</dd></div>` : "";
   const commentsHtml = tree.comments
     ? `<div class="tree-comments">${detailsHtml([["Comments", tree.comments]])}</div>` : "";
-  const measurementRows = primaryRows.filter(([, value]) => value != null && value !== "");
-  const measurementsHtml = measurementRows.length ? `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
-    const age = name === "Estimated age" && String(value).match(/^(.*) (\(c\.-?\d+\))$/);
-    const shown = age
-      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(age[2])}</small>`
-      : escapeHtml(displayValue(value));
-    return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>` : "";
-  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  const measurementStoryHtml = measurementRows.length
-    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
-    : "";
+  const measurementStoryHtml = treeMeasurementStoryHtml(primaryRows);
+  const maintainerHtml = treeRecordRowsHtml([["Maintained by", VETERAN_TREE_MAINTAINER]]);
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -594,7 +648,8 @@ function treeDetailParts(tree) {
   ].filter(([, value]) => value != null && value !== "");
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
-    storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    storyHtml: `${measurementStoryHtml}${maintainerHtml}${commentsHtml}`,
+    maintainerHtml,
     commentsHtml,
     measurementStoryHtml,
     technicalHtml: technicalRows.length
@@ -609,7 +664,7 @@ function treeCheckpointDetailsHtml(tree) {
   // No recorded girth (null, empty or 0): no girth line, and the age that rests on it goes too.
   const girth = Number(tree.girthMetres);
   const parts = treeDetailParts(tree.girthMetres != null && tree.girthMetres !== "" && girth > 0 ? tree : { ...tree, girthMetres: null });
-  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}${parts.maintainerHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 
 function showTreeDetails(tree, distance, label) {
@@ -2948,12 +3003,12 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
 }
 
 function markerOpacityFor(kind, item) {
-  if (kind === "tree") return 1;
+  if (kind === "tree" || kind === "town-tree") return 1;
   // Search results are their own set (buildSearchIconLookup, js/renderer.js), shown full
   // strength regardless of which category filters happen to be active -- a search should never
   // come back dimmed just because Map setup was last left on a different category.
   if (state.searchScreenOpen) return 1;
-  const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
+  const locationSelected = state.selected && ["tree", "town-tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
     // The other members of the group the place was picked from are not drawn at all.
@@ -3013,6 +3068,19 @@ function focusOverviewItem(type, key) {
     startCompassNavigation();
     zoomToSelection();
     trackSelectionClick("tree", tree, "overview");
+    requestDraw();
+    return;
+  }
+
+  if (type === "town-tree") {
+    const tree = findTownTree(key);
+    if (!tree) return;
+    springInspectorBack({ reframe: false });
+    state.selected = { type: "town-tree", item: tree };
+    syncHashFromSelection();
+    showTownTreeDetails(tree, distanceFromUser(tree));
+    startCompassNavigation();
+    zoomToSelection();
     requestDraw();
     return;
   }
@@ -3321,7 +3389,7 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
   const seen = new Set();
   let within = 0;
   for (const key of filterKeys) {
-    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) {
+    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity, { townTrees: false })) {
       if (seen.has(entry.item)) continue;
       seen.add(entry.item);
       if (entry.metres <= limit) within += 1;

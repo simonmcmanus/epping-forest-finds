@@ -342,6 +342,16 @@
   }
 
   /** The map's town label as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
+  function treeKinds() {
+    const row = (kind, label) => `<p class="source-note"><span class="tree-kind-mark tree-kind-mark--${kind}" aria-hidden="true"></span>${label}</p>`;
+    demo("tree-kind", {
+      title: "Public-realm and protected",
+      html: frame(row("ordinary", "Public-realm tree") + row("protected", "Protected tree (TPO)")),
+      classes: [".tree-kind-mark", ".tree-kind-mark--protected"], source: "js/town-trees.js townTreeKindMarkHtml(); canvas twin drawTownTreeMark() in js/renderer.js",
+      note: "Shape differs as well as colour.",
+    });
+  }
+
   function townLabels(towns) {
     const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
     const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
@@ -1080,6 +1090,7 @@
     sectionTabs(towns);
     nearbyTiles(towns);
     townLabels(towns);
+    treeKinds();
     radiusGestureLabel();
     walkTiles(walks);
     walkRow(walks);

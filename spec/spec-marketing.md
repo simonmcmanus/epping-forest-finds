@@ -55,7 +55,7 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **24,906 veteran trees.** The complete Veteran Tree Register, searchable by
+1. **55,797 notable trees.** The complete Veteran Tree Register, searchable by
    physical tag number, with navigation to individual trees and estimated ages.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
@@ -78,11 +78,11 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 24,906 veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 55,797 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 24,906 veteran trees in Epping Forest. Find trees by tag number,
+> Explore 55,797 notable trees in Epping Forest. Find trees by tag number,
 > navigate to them and discover their estimated ages with an offline map.
 
 ### 3.4 Pillar headings and bodies
@@ -134,7 +134,7 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
+| 55,797 veteran trees | `data/trees/index.json` → `recordCount` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |

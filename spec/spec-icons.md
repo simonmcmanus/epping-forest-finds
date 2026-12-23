@@ -587,6 +587,10 @@ centred on it (`109-row-icons-top.spec.js`). Town rows keep their larger crest c
 row. The Everything row's walking figure has wide empty margins, so its image is
 drawn at 220% of the box, out of flow and centred on it.
 
+## Town tree species pictures
+
+`data/icons/trees/<name>.png` (from the masters in `data/icons/src/trees/`, registered as `tree-<name>`) are used by public-realm and protected trees only, matched by common or Latin name in `TOWN_TREE_SPECIES_ICONS` (`js/town-trees.js`), falling back to the generic `tree` icon. Veteran trees keep `TREE_SPECIES_ICON_TOKENS`. The new pictures are in the service worker's optional data list.
+
 ## Generated app icon assets
 
 The oak leaf (`trees/oak.png`, byte-identical to the homepage's top-left brand

@@ -280,6 +280,15 @@
     });
   });
 
+  // The "How we work out age and girth" info mark: the button beside Estimated age and the icon in the sheet's heading (same markup, two literals).
+  inlineSvgs.push({
+    svgLiterals: 2,
+    id: "tree-age-info", name: "Age and girth info", group: glyph, size: "24 x 24", source: "js/inspector.js",
+    marker: 'M12 11v5.5',
+    where: "The info button beside Estimated age on every tree with an age, and the icon in the heading of the sheet it opens.",
+    svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg>`,
+  });
+
   // Inline SVG that is deliberately not catalogued, with the reason (the test skips these files).
   const excluded = [
     { source: "js/admin.js", reason: "Data charts and graph marks on the admin dashboard, built from numbers: not icons. The admin page is outside the app's design system." },
