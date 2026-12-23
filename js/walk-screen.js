@@ -179,6 +179,14 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     walkCheckpointsFailures = 0;
+    // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
+    const open = walkScreen();
+    const openWalkData = open && loadedWalkById(open.walkId);
+    if (open && Number.isInteger(open.checkpoint) && openWalkData && !walkCheckpointOrderValid(openWalkData, open.checkpoint)) {
+      open.checkpoint = null;
+      walkHighlightedCheckpoint = null;
+      replaceUrlWithCurrentScreenRoute();
+    }
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     // "Your walks" on the Community page counts the merged list once the checkpoints are here.
     else if (data && communityScreenOpen() && typeof communityPaintContributions === "function") communityPaintContributions(communityOutboxIds);
@@ -477,7 +485,7 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
-function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
+function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
@@ -488,10 +496,15 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
-  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete) };
+  // A tree checkpoint (#checkpoint-<order>) opens its panel; one the walk does not have is dropped once the checkpoints have loaded.
+  const validCheckpoint = validStop === null && !complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = validCheckpoint;
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
   syncHashFromSelection();
+  // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
+  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -503,22 +516,27 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
 // Moving inside the open walk (a stop, back to the walk, the complete card) keeps the walk's address and adds a fragment
 // (#stop-<n>, #complete) with a history entry of its own, so Back and Forward step between the stops and a reload or shared link
 // reopens the same one. Back/Forward arriving here (router applyRoute) writes nothing: the URL already says it.
-function setWalkView({ stopIndex = null, complete = false }) {
+function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
+  const wasFramed = Number.isInteger(screen.stopIndex) || screen.complete;
   // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
   screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
   screen.complete = Boolean(complete);
-  if (Number.isInteger(screen.stopIndex)) walkHighlightedCheckpoint = null;
+  // A tree checkpoint is one more view of the walk (#checkpoint-<order>); a stop or the finish card replaces it.
+  screen.checkpoint = screen.stopIndex === null && !screen.complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = screen.checkpoint;
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
   delete screen.navTarget;
-  clearWalkBanner();
+  // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
+  if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  frameWalk(walk, screen.stopIndex);
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
   if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
@@ -667,19 +685,18 @@ function walkNavigateToStop() {
 let walkPageFilterKeys = [];
 // The checkpoint the reader tapped: its marker on the map is drawn larger, like the stop being looked at.
 let walkHighlightedCheckpoint = null;
+// A checkpoint order the walk can open: any whole number until the checkpoints have loaded (a reloaded #checkpoint-<n> waits for them),
+// then only one the walk has.
+function walkCheckpointOrderValid(walk, order) {
+  if (!Number.isInteger(order)) return false;
+  return !walkCheckpointsData || checkpointsFor(walk.id, walkCheckpointsData).some((item) => item.order === order);
+}
+// Opening or leaving a tree's panel writes its own history entry, like a stop (setWalkView).
 function highlightWalkCheckpoint(order) {
-  walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
-  renderWalkScreen();
-  requestDraw();
+  setWalkView({ checkpoint: order });
 }
 // Opens a tree's panel from anywhere in the walk (its row, a progress bar, a step arrow), leaving an open stop if there is one.
 function walkOpenCheckpoint(order) {
-  const screen = walkScreen();
-  if (screen && Number.isInteger(screen.stopIndex)) {
-    walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
-    setWalkView({});
-    return;
-  }
   highlightWalkCheckpoint(order);
 }
 // The previous (-1) or next (+1) item of the journey from the stop or tree open, in the one numbered list.
