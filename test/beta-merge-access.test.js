@@ -121,3 +121,64 @@ test("merging a login with an older claimed code gives the survivor access at on
   await merge(store);
   assert.equal(await beta.betaMember(store, FIRST), true);
 });
+
+const { deleteCommunityData } = require("../netlify/functions/lib/community-delete.js");
+
+// A device on the survivor, so the account's community data can be deleted afterwards.
+const DEVICE = "0123456789abcdef0123456789abcdef";
+async function deleteSurvivorData(store) {
+  assert.equal((await account.linkDevice(store, keyOf(FIRST), DEVICE)).ok, true);
+  await deleteCommunityData(store, { deviceId: DEVICE, includeAccount: true });
+  assert.equal(await store.get(`accountalias/${keyOf(SECOND)}`), null, "the deletion removed the merge alias");
+}
+// Fails the first write to a key with this prefix.
+function failingOnce(store, prefix) {
+  let failed = false;
+  return { ...store, async put(key, value) {
+    if (key.startsWith(prefix) && !failed) { failed = true; throw new Error("transient"); }
+    return store.put(key, value);
+  } };
+}
+
+test("deleting a merged account's community data leaves its beta access with it, not the merged-away login", async () => {
+  const store = memoryStore();
+  const code = await redeemed(store, SECOND);
+  await merge(store);
+  await deleteSurvivorData(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+  assert.equal((await beta.redeem(store, SECOND, code)).status, 409);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+});
+
+test("a merge that fails before the alias is written still leaves the survivor with beta access", async () => {
+  const store = memoryStore();
+  await redeemed(store, SECOND);
+  await assert.rejects(merge(failingOnce(store, "accountalias/")));
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  await merge(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  assert.equal(await beta.betaMember(store, SECOND), true);
+});
+
+test("a merge that stopped while moving the code's holder finishes it on retry", async () => {
+  const store = memoryStore();
+  await redeemed(store, SECOND);
+  await assert.rejects(merge(failingOnce(store, "beta-code/")));
+  await merge(store);
+  await deleteSurvivorData(store);
+  assert.equal(await beta.betaMember(store, FIRST), true);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+});
+
+test("a code the merge dropped cannot restore access once the survivor's own code is revoked", async () => {
+  const store = memoryStore();
+  const mine = await redeemed(store, FIRST);
+  const theirs = await redeemed(store, SECOND);
+  await merge(store);
+  await beta.revokeCode(store, mine);
+  for (const session of [FIRST, SECOND]) {
+    assert.equal((await beta.redeem(store, session, theirs)).status, 409);
+    assert.equal(await beta.betaMember(store, session), false);
+  }
+});

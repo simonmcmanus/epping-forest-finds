@@ -59,10 +59,11 @@ const accountOf = (store, session) => canonicalAccount(store, accountKey(session
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias
 // written before the old markers go, so a failure part-way never leaves a device without an owner.
 // Beta access is a record keyed by the account that redeemed the code, and the code's claim names that account.
-// A merge moves the grant to the surviving account. The claim record is never rewritten (beta-access.js follows the
-// alias), so the survivor has access at once; claimedBy on the code record is re-pointed too. The survivor's own grant always wins (the other is dropped, and
-// deleting it leaves its code claimed but granting nothing). A revoked code's grant is never carried over. Each
-// step is safe to repeat, so a retried merge finishes a move that stopped part-way.
+// A merge moves the grant to the surviving account, and re-points the claim record and claimedBy to it, so the access
+// does not depend on the alias (which deleting the account removes). A slow read of the old claim still resolves
+// through the alias (beta-access.js). The survivor's own grant always wins (the other is dropped, and deleting it
+// leaves its code claimed but granting nothing). A revoked code's grant is never carried over. Each step is safe to
+// repeat, so a retried merge finishes a move that stopped part-way.
 async function moveBetaGrant(store, from, into) {
   if (!from || from === into) return;
   const read = (key) => (store.getStrict ? store.getStrict(key) : store.get(key));
@@ -77,8 +78,10 @@ async function moveBetaGrant(store, from, into) {
     await store.put(`beta-user/${into}`, { code: old.code, at: old.at });
     held = { code: old.code };
   }
-  if (live && held && held.code === old.code && record.claimedBy === from) {
-    await store.put(`beta-code/${old.code}`, { ...record, claimedBy: into });
+  if (live && held && held.code === old.code) {
+    const claim = await read(`beta-claim/${old.code}`);
+    if (claim && claim.account === from) await store.put(`beta-claim/${old.code}`, { account: into, at: claim.at });
+    if (record.claimedBy === from) await store.put(`beta-code/${old.code}`, { ...record, claimedBy: into });
   }
   await store.delete(`beta-user/${from}`);
 }

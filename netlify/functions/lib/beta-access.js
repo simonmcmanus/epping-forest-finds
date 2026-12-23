@@ -1,7 +1,7 @@
 // Beta access: an admin makes a short code, one signed-in person redeems it, and that account then has every
 // gated feature. Kept in the community store:
 //   beta-code/<code> = { note, createdAt, claimedBy?, claimedAt? }
-//   beta-claim/<code> = { account, at }   (who holds the code; created once and never rewritten)
+//   beta-claim/<code> = { account, at }   (who holds the code; created once, re-pointed only by a merge)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
 //   beta-user/<account key> = { code, at }   (its existence is the access)
 // Codes revoked before beta-revoked existed carry revokedAt on the code record; that still counts as revoked.
@@ -38,11 +38,17 @@ async function revokedAtOf(store, code, record) {
   return (record && record.revokedAt) || 0;
 }
 
-// The account that holds the code now, or null. The claim record decides; codes claimed before it existed only have
-// claimedBy. A claimant that has since been merged is followed to the surviving account, so a merge needs no rewrite.
-async function holderOf(store, code, record) {
+// The account key recorded as having claimed the code, as written, or null. The claim record decides; codes claimed
+// before it existed only have claimedBy.
+async function claimantOf(store, code, record) {
   const claim = await store.getStrict(`${CLAIM_PREFIX}${code}`);
-  const claimant = claim ? claim.account : record && record.claimedBy;
+  return (claim ? claim.account : record && record.claimedBy) || null;
+}
+
+// The account that holds the code now, or null. A claimant that has since been merged is followed to the surviving
+// account, so a merge the claim does not show yet (a slow read, or a dropped code) still resolves.
+async function holderOf(store, code, record) {
+  const claimant = await claimantOf(store, code, record);
   if (!claimant) return null;
   const { canonicalAccount } = require("./community-account");
   return canonicalAccount(store, claimant);
@@ -117,17 +123,18 @@ async function redeem(store, session, value) {
   // A used code is used for everyone, including the account that claimed it; access is left as it is.
   // Anyone who already holds a valid grant (through this code or another) is told so (member: true), so the page
   // can send them on. Grants and writes nothing. The revoke check above stays first, so a revoked code is never member.
-  const holder = await holderOf(store, code, record);
-  if (holder) {
+  const claimant = await claimantOf(store, code, record);
+  if (claimant) {
     if (await betaMember(store, session)) return { ...used, member: true };
-    // The claimant whose grant never finished writing (a store error after the claim) retries the same link.
-    return holder === account ? grant(store, account, code) : used;
+    // The claimant whose grant never finished writing (a store error after the claim) retries the same link. Only the
+    // recorded key counts, not one merged into this account: a code a merge dropped must stay used.
+    return claimant === account ? grant(store, account, code) : used;
   }
   const claim = { account, at: Date.now() };
   if (!(await putIfNew(store, `${CLAIM_PREFIX}${code}`, claim))) {
     if (await revokedAtOf(store, code, record)) return WITHDRAWN;
     // Lost the race, unless the claim is this account's own (a second tap, or a write retried by the store client).
-    return (await holderOf(store, code, record)) === account ? grant(store, account, code) : used;
+    return (await claimantOf(store, code, record)) === account ? grant(store, account, code) : used;
   }
   // For the admin list and leaderboard names. Access never depends on reading this back.
   await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: claim.at });
