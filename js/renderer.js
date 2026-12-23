@@ -671,6 +671,22 @@ function buildStaticDetailStep(ctx, key) {
     _staticDetailBuild = null;
   }
 }
+// While a long camera move runs on the silhouette and ends close enough for detail, the detail bitmap for where it ends is painted
+// ahead, one layer group per frame (the same cost the wait after it spent), by drawing with the destination viewport swapped in for
+// that one step. When the camera settles the cache already matches, so the detail starts fading in at once instead of after the paint.
+function prebuildDestinationDetail(ctx) {
+  const to = state.viewportAnimationTo;
+  if (!to || !(to.scale > 0) || !bigCameraMoveActive() || metresPerPixelAt(to.scale) >= DETAIL_SHOW_METRES_PER_PX) return;
+  const view = state.viewport;
+  const live = { scale: view.scale, tx: view.tx, ty: view.ty };
+  view.scale = to.scale; view.tx = to.tx; view.ty = to.ty;
+  try {
+    const key = staticDetailKey(ctx);
+    if (key && !(_staticDetailCache && sameStaticDetailKey(_staticDetailCache.key, key))) buildStaticDetailStep(ctx, key);
+  } finally {
+    view.scale = live.scale; view.tx = live.tx; view.ty = live.ty;
+  }
+}
 const detailFadeCurve = (t) => 1 - Math.pow(1 - t, 3);
 function overviewDetailMix(ctx) {
   const target = overviewDetailTarget();
@@ -678,6 +694,7 @@ function overviewDetailMix(ctx) {
   const now = performance.now();
   if (!_overviewDetail) _overviewDetail = { value: target, at: now };
   const reduced = typeof prefersReducedMotion === "function" && prefersReducedMotion();
+  if (target === 0 && !reduced) prebuildDestinationDetail(ctx);
   if (target === 1 && _overviewDetail.value === 0 && !reduced && !detailRevealReady(ctx)) {
     _overviewDetail.at = performance.now();
     return 0;
@@ -1620,6 +1637,61 @@ function walkStopAtScreenPoint(screen) {
   return best;
 }
 
+/** The numbered pin of the open curated walk's merged journey under a screen point (a stop or a tree), as its journey item, or null. */
+function walkJourneyPinAtScreenPoint(screen) {
+  const sel = state.selected && state.selected.type === "walk" ? state.selected : null;
+  const walk = sel && typeof loadedWalkById === "function" ? loadedWalkById(sel.walkId) : null;
+  const journey = walk ? curatedWalkJourneyPins(walk) : null;
+  if (!journey) return null;
+  const dpr = pixelRatio();
+  let best = null;
+  let bestDistance = 24 * dpr;
+  journey.items.forEach((item, index) => {
+    const point = worldToScreen(journey.points[index]);
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
+    const d = Math.min(Math.hypot(screen.x - point.x, screen.y - point.y), Math.hypot(screen.x - point.x, screen.y - (point.y - 18 * dpr)));
+    if (d < bestDistance) { bestDistance = d; best = item; }
+  });
+  return best;
+}
+
+// One pin whose tip sits on `point`: gold while to do, green once done, with an optional label in its head.
+function drawWalkPin(ctx, point, radius, done, dpr, fontPx, label) {
+  const cy = point.y - radius * 1.55;
+  ctx.beginPath();
+  ctx.moveTo(point.x, point.y);
+  ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
+  ctx.arc(point.x, cy, radius, Math.PI, 0);
+  ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
+  ctx.closePath();
+  ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
+  ctx.fill();
+  ctx.lineWidth = 2 * dpr;
+  ctx.strokeStyle = MP.walkStopRim;
+  ctx.stroke();
+  if (!label) return;
+  ctx.font = `800 ${fontPx}px system-ui`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = MP.walkStopInk;
+  ctx.fillText(label, point.x, cy + 0.5 * dpr);
+}
+
+// A curated walk's journey (its stops and tree checkpoints as one numbered list: walkJourneyItems) with each item's projected point, kept
+// until the walk or the loaded data changes (drawn every frame). Null until the walk has checkpoint data to merge.
+let curatedJourneyMemo = { walkId: null, data: null, items: null, points: null };
+function curatedWalkJourneyPins(walk) {
+  if (walk.routeKind || typeof walkCheckpointsData === "undefined" || !walkCheckpointsData) return null;
+  if (curatedJourneyMemo.walkId !== walk.id || curatedJourneyMemo.data !== walkCheckpointsData) {
+    const items = walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData)) || [];
+    curatedJourneyMemo = {
+      walkId: walk.id, data: walkCheckpointsData, items,
+      points: items.map((item) => (item.kind === "stop" ? projectLonLat(walk.stops[item.stopIndex].lon, walk.stops[item.stopIndex].lat) : projectLonLat(item.cp.lon, item.cp.lat))),
+    };
+  }
+  return curatedJourneyMemo.items.length ? curatedJourneyMemo : null;
+}
+
 function drawWalkRoute(ctx, toScreen) {
   const screen = state.selected && state.selected.type === "walk" ? state.selected : null;
   const walk = screen && typeof loadedWalkById === "function" ? loadedWalkById(screen.walkId) : null;
@@ -1629,11 +1701,21 @@ function drawWalkRoute(ctx, toScreen) {
   // A trail walk's markers are its checkpoints (data/walk-checkpoints.json), numbered in walking order and ticked when reached.
   const trailCheckpoints = walk.routeKind && typeof walkCheckpointsData !== "undefined" && walkCheckpointsData
     ? checkpointsFor(walk.id, walkCheckpointsData) : null;
-  const markers = trailCheckpoints ? trailCheckpoints.map((cp) => projectLonLat(cp.lon, cp.lat)) : stops;
-  const storeReached = trailCheckpoints ? readWalkCheckpoints()[walk.id] || [] : [];
-  const reached = trailCheckpoints
-    ? trailCheckpoints.map((cp, index) => storeReached.includes(checkpointId(cp)) ? index : -1).filter((index) => index >= 0)
-    : progressFor(walk.id, walk.stops.length).reached;
+  // A curated walk with tree checkpoints draws one numbered pin per item of its journey (stops and trees alike, same style); until that data
+  // loads, or without checkpoints, its own stops.
+  const journey = curatedWalkJourneyPins(walk);
+  const storeReached = trailCheckpoints || journey ? readWalkCheckpoints()[walk.id] || [] : [];
+  const stopsReached = trailCheckpoints ? [] : progressFor(walk.id, walk.stops.length).reached;
+  let pins;
+  if (trailCheckpoints) {
+    pins = trailCheckpoints.map((cp, index) => ({ world: projectLonLat(cp.lon, cp.lat), done: storeReached.includes(checkpointId(cp)), chosen: index + 1 === walkHighlightedCheckpoint, number: index + 1 }));
+  } else if (journey) {
+    pins = journey.items.map((item, index) => (item.kind === "stop"
+      ? { world: journey.points[index], done: stopsReached.includes(item.stopIndex), chosen: item.stopIndex === screen.stopIndex, number: item.number }
+      : { world: journey.points[index], done: storeReached.includes(checkpointId(item.cp)), chosen: !Number.isInteger(screen.stopIndex) && item.cp.order === walkHighlightedCheckpoint, number: item.number }));
+  } else {
+    pins = stops.map((world, index) => ({ world, done: stopsReached.includes(index), chosen: index === screen.stopIndex, number: index + 1 }));
+  }
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -1646,13 +1728,11 @@ function drawWalkRoute(ctx, toScreen) {
   ctx.strokeStyle = walkLineColour(walk);
   ctx.lineWidth = 2.5 * dpr;
   ctx.stroke();
-  // A virtual marker per checkpoint: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
+  // A virtual marker per stop: a pin whose tip sits on the stop, gold with its number while to do, green with a tick once
   // reached, the one being looked at drawn larger. Drawn last so the route never covers one.
-  markers.forEach((world, index) => {
+  pins.forEach(({ world, done, chosen, number }) => {
     const point = toScreen(world);
     if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-    const done = reached.includes(index);
-    const chosen = trailCheckpoints ? index + 1 === walkHighlightedCheckpoint : index === screen.stopIndex;
     // The chosen stop is bigger and pulses (a steady, larger pin with reduced motion).
     const pulse = chosen && !(typeof prefersReducedMotion === "function" && prefersReducedMotion()) ? 0.5 + 0.5 * Math.sin(performance.now() / 260) : 0;
     const radius = (chosen ? 17 + 2 * pulse : 11) * dpr;
@@ -1665,23 +1745,7 @@ function drawWalkRoute(ctx, toScreen) {
       ctx.globalAlpha = 1;
       if (!(typeof prefersReducedMotion === "function" && prefersReducedMotion())) walkPulseWanted = true;
     }
-    const cy = point.y - radius * 1.55;
-    ctx.beginPath();
-    ctx.moveTo(point.x, point.y);
-    ctx.bezierCurveTo(point.x - radius * 0.5, cy + radius * 0.9, point.x - radius, cy + radius * 0.5, point.x - radius, cy);
-    ctx.arc(point.x, cy, radius, Math.PI, 0);
-    ctx.bezierCurveTo(point.x + radius, cy + radius * 0.5, point.x + radius * 0.5, cy + radius * 0.9, point.x, point.y);
-    ctx.closePath();
-    ctx.fillStyle = done ? MP.walkStopDone : MP.walkStopTodo;
-    ctx.fill();
-    ctx.lineWidth = 2 * dpr;
-    ctx.strokeStyle = MP.walkStopRim;
-    ctx.stroke();
-    ctx.font = `800 ${(chosen ? 16 : 12) * dpr}px system-ui`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = MP.walkStopInk;
-    ctx.fillText(done ? "✓" : String(index + 1), point.x, cy + 0.5 * dpr);
+    drawWalkPin(ctx, point, radius, done, dpr, (chosen ? 16 : 12) * dpr, done ? "✓" : String(number));
   });
   ctx.restore();
   walkPulseTick();
@@ -4264,8 +4328,43 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold, budget) {
   return false;
 }
 
+// Shares the places of each kind's spacing-placed clusters out again, every place to the nearest of that kind's faces
+// (straight-line distance in face units). The shares are convex, so no two of those clusters' member hulls cross, even
+// after a merge left one reaching round another. Faces stay where they are.
+function partitionSpacedGroups(nodes, groups, dpr, margin) {
+  const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
+  const byKind = new Map();
+  const out = [];
+  for (const group of groups) {
+    if (group.members.length < 2) { out.push(group); continue; }
+    const kind = clusterDominantKind(nodes, group.members);
+    const list = byKind.get(kind);
+    if (list) list.push(group); else byKind.set(kind, [group]);
+  }
+  for (const list of byKind.values()) {
+    const owned = list.map(() => []);
+    for (const group of list) {
+      for (const i of group.members) {
+        let best = 0, bestDistance = Infinity;
+        list.forEach((other, k) => {
+          const d = Math.hypot((nodes[i].sp.x - nodes[other.seed].sp.x) / faceW, (nodes[i].sp.y - nodes[other.seed].sp.y) / faceH);
+          if (d < bestDistance) { bestDistance = d; best = k; }
+        });
+        owned[best].push(i);
+      }
+    }
+    owned.forEach((members, k) => {
+      if (!members.length) return;
+      members.sort((a, b) => a - b);
+      out.push({ members, seed: list[k].seed, cut: true });
+    });
+  }
+  return out;
+}
+
 // The chains as one cluster per face-sized spot (see groupMapMarkers): per chain and kind, seeds a face apart chosen
-// farthest-first from the member lowest in the world, every member joining its nearest seed. A kind with one member, or
+// farthest-first from the member lowest in the world, every member joining its nearest seed (straight-line distance in
+// face units, so each cluster's share is convex and their hulls stay apart). A kind with one member, or
 // where every member is within a face of the first, stays as it is. Null when no chain has more than one member.
 function spacedClusterGroups(nodes, chains, dpr, margin) {
   const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
@@ -4296,7 +4395,10 @@ function spacedClusterGroups(nodes, chains, dpr, margin) {
       const owned = seeds.map(() => []);
       for (const i of part) {
         let best = 0, bestDistance = Infinity;
-        seeds.forEach((seed, k) => { const d = apart(i, seed); if (d < bestDistance) { bestDistance = d; best = k; } });
+        seeds.forEach((seed, k) => {
+          const d = Math.hypot((nodes[i].sp.x - nodes[seed].sp.x) / faceW, (nodes[i].sp.y - nodes[seed].sp.y) / faceH);
+          if (d < bestDistance) { bestDistance = d; best = k; }
+        });
         owned[best].push(i);
       }
       owned.forEach((list, k) => {
@@ -5002,7 +5104,12 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
     const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
     if (spreadGroups) {
-      const merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      let merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      // Sharing the places out again changes counts (and so chip widths): merge again until the faces stay clear.
+      for (let before = Infinity; merged.length < before;) {
+        before = merged.length;
+        merged = mergeOverlappingGroups(nodes, partitionSpacedGroups(nodes, merged, dpr, margin), threshold, dpr, margin, 0);
+      }
       if (shown({ groups: merged }) > shown({ groups })) {
         groups = merged;
         placedAnchors = new Map();
@@ -5240,6 +5347,32 @@ function footprintConvexHull(points) {
     .filter((p, i, all) => !i || p.x !== all[i - 1].x || p.y !== all[i - 1].y);
   if (sorted.length < 3) return sorted;
   return footprintHullHalf(sorted).slice(0, -1).concat(footprintHullHalf(sorted.slice().reverse()).slice(0, -1));
+}
+
+// The line that parts two convex hulls, as { nx, ny, at }: every point of `a` has nx*x + ny*y < at and every point of
+// `b` has it greater, midway across the widest gap among their edge directions. Null when they touch or cross.
+function footprintSeparator(a, b) {
+  let best = null, bestGap = 1e-6;
+  const tryAxis = (dx, dy) => {
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0)) return;
+    const nx = dx / length, ny = dy / length;
+    let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+    for (const p of a) { const d = p.x * nx + p.y * ny; if (d < minA) minA = d; if (d > maxA) maxA = d; }
+    for (const p of b) { const d = p.x * nx + p.y * ny; if (d < minB) minB = d; if (d > maxB) maxB = d; }
+    if (minB - maxA > bestGap) { bestGap = minB - maxA; best = { nx, ny, at: (maxA + minB) / 2 }; }
+    if (minA - maxB > bestGap) { bestGap = minA - maxB; best = { nx: -nx, ny: -ny, at: -(minA + maxB) / 2 }; }
+  };
+  for (const hull of [a, b]) {
+    for (let i = 0; i < hull.length; i++) {
+      const p = hull[i], q = hull[(i + 1) % hull.length];
+      tryAxis(q.y - p.y, p.x - q.x);
+      // (A capsule or a single place has no area: its own direction parts hulls in one line.)
+      if (hull.length < 3) tryAxis(q.x - p.x, q.y - p.y);
+    }
+  }
+  if (a.length && b.length) tryAxis(b[0].x - a[0].x, b[0].y - a[0].y);
+  return best;
 }
 
 // A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
@@ -5498,6 +5631,32 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     _footprintFaces = { markers, stamp, grid: faces };
     return faces;
   };
+  // Clusters placed by spacing have no cell edges: each pair of one kind is cut along the line between their members.
+  let spaced = null;
+  const spacedHulls = () => spaced || (spaced = markers.filter((m) => m.items.length > 1 && !(m.cellWidth > 0)).map((marker) => {
+    const hull = footprintConvexHull(footprintItems(marker, null, false).map((item) => project(toFlat(item.point))).filter(Boolean));
+    return { marker, hull };
+  }));
+  const clipToNeighbours = (marker, points, cutLines) => {
+    const own = spacedHulls().find((entry) => entry.marker === marker);
+    if (!own) return points;
+    const big = 1e5;
+    for (const other of spaced) {
+      if (other === own || other.marker.kind !== marker.kind || points.length < 3) continue;
+      const line = footprintSeparator(own.hull, other.hull);
+      if (!line) continue;
+      const { nx, ny, at } = line;
+      if (points.every((p) => p.x * nx + p.y * ny <= at)) continue;
+      const on = { x: nx * at, y: ny * at };
+      const side = [
+        { x: on.x - ny * big, y: on.y + nx * big }, { x: on.x + ny * big, y: on.y - nx * big },
+        { x: on.x + ny * big - nx * big, y: on.y - nx * big - ny * big }, { x: on.x - ny * big - nx * big, y: on.y + nx * big - ny * big },
+      ];
+      points = footprintClipConvex(points, side);
+      cutLines.push(side);
+    }
+    return points;
+  };
   const inside = (polygon, p) => {
     let sign = 0;
     for (let i = 0; i < polygon.length; i++) {
@@ -5527,6 +5686,10 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const varied = headOf && tilted && sub.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
       let points = groupFootprintPoints(varied ? footprintCover(sub, toFlat, project, padding, dpr) : footprintItems(sub, headOf, tilted), toFlat, project, padding, headOf);
       if (!points) continue;
+      if (piece.whole) {
+        points = clipToNeighbours(marker, points, cutLines);
+        if (points.length < 3) continue;
+      }
       if (!piece.whole) {
         // Cut only along the edges of this cell that another cluster's cell touches (a diagonal neighbour counts as
         // its vertical edge); where nothing is next door the piece keeps its full padding and heads.

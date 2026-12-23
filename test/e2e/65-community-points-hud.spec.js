@@ -543,7 +543,7 @@ test.describe("Community tab face and points total", () => {
     await expect(page.locator("#reportToggle")).not.toHaveAttribute("aria-describedby", /.+/);
   });
 
-  test("the points badge says what it counts when hovered", async ({ page }) => {
+  test("the points badge says what it counts when hovered", { tag: "@desktop" }, async ({ page }) => {
     await openApp(page, { points: 7 });
     await expectPoints(page, "7", "7 coins");
     await expect(page.locator("#navPoints")).toHaveAttribute("title", "7 coins earned from checking trees and places");
@@ -560,7 +560,7 @@ test.describe("Community tab face and points total", () => {
   });
 
   for (const width of [320, 390, 1280]) {
-    test(`at ${width} px the points pill is on every screen, above the Community tab with a coin, clear of the icon and the labels, and centred on it`, async ({ page }) => {
+    test(`at ${width} px the points pill is on every screen, above the Community tab with a coin, clear of the icon and the labels, and centred on it`, { tag: width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
       await openApp(page, { points: 7 });
       const check = async (label, options = {}) => {
@@ -655,7 +655,7 @@ test.describe("Points total geometry", () => {
 
   for (const zoomed of [false, true]) {
     for (const width of [320, 390, 1280]) {
-      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays on screen above the Community tab, clear of the icon, the labels and the update dot, for totals from 1 to 1,234,567`, async ({ page }) => {
+      test(`at ${width} px${zoomed ? " with the text at 200%" : ""} the pill stays on screen above the Community tab, clear of the icon, the labels and the update dot, for totals from 1 to 1,234,567`, { tag: width === 1280 ? "@desktop" : [] }, async ({ page }) => {
         await page.setViewportSize({ width, height: width < 700 ? 700 : 720 });
         await openApp(page, { points: 1 });
         if (zoomed) await page.addStyleTag({ content: "html { font-size: 200%; }" });
@@ -1590,13 +1590,13 @@ test.describe("Identity retry and the phone sheet", () => {
 test.describe("Without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("the bare /nearby page shows no points total and keeps its four tabs", async ({ page }, testInfo) => {
+  test("the bare /nearby page shows no points total and keeps its four tabs", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "the page's no-JavaScript behaviour is checked once, in the desktop project");
     await page.goto("/nearby");
     await expect(page.locator("#inspectorTitle")).toBeVisible();
     await expect(page.locator("#navPoints")).toBeHidden();
     await expect(page.locator("nav.inspector-actions a")).toHaveCount(4);
-    for (const [id, name] of [["nearbyToggle", "Nearby"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
+    for (const [id, name] of [["nearbyToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
       await expect(page.locator(`#${id}`)).toBeVisible();
       await expect(page.locator(`#${id}`)).toHaveAccessibleName(name);
     }

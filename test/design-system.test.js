@@ -57,7 +57,7 @@ function scan() {
 }
 
 const HINT = "Use a design-system token (--space-1..5, colour, radius or --motion-* tokens at the top of css/base.css) or an existing /design-system/ component. "
-  + "If it is a genuinely new shared token or component, add it to design-system/index.html and design-system/js in the same change.";
+  + "If it is a genuinely new shared token or component, add it to design-system/index.html and design-system/design-system.js in the same change.";
 
 test("design system: CSS hard-coded colours, off-scale spacing and raw motion never increase", () => {
   const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));

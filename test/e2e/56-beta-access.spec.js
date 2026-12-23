@@ -207,7 +207,7 @@ test.describe("Beta sign-in page", () => {
     expect(href).toMatch(/^\/assets\/home\//);
   });
 
-  test("the primary button looks different when hovered", async ({ page }) => {
+  test("the primary button looks different when hovered", { tag: "@desktop" }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await mockMe(page, false);
     await page.goto("/beta/a234e");
@@ -450,7 +450,7 @@ test.describe("Beta page: get the app choice on phones", () => {
     });
   });
 
-  test.describe("desktop", () => {
+  test.describe("desktop", { tag: "@desktop" }, () => {
     test.use({ userAgent: UA.desktop });
 
     test("never fetches the links and keeps the instant redirect", async ({ page }) => {

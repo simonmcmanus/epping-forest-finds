@@ -1910,17 +1910,15 @@ function resizeCanvas() {
   // sub-rect of the bitmap, which left the viewport fit solved against the pre-resize origin
   // (alignHeadingUpNavigationViewport runs before this in the same frame) until the next fit, and
   // spent the label and path culls on the hidden margin.
-  let bitmapWidth = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawWidth * requestedDpr)));
-  let bitmapHeight = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawHeight * requestedDpr)));
-  const cappedPixels = bitmapWidth * bitmapHeight;
-  if (cappedPixels > MAX_CANVAS_PIXEL_COUNT) {
-    const scaleDown = Math.sqrt(MAX_CANVAS_PIXEL_COUNT / cappedPixels);
-    bitmapWidth = Math.max(1, Math.floor(bitmapWidth * scaleDown));
-    bitmapHeight = Math.max(1, Math.floor(bitmapHeight * scaleDown));
-  }
-  // Derive effective DPR from the capped bitmap so bitmap allocation stays within safe limits
-  // while the bitmap still maps exactly onto the stage.
-  const dpr = Math.max(1, Math.min(requestedDpr, bitmapWidth / rawWidth, bitmapHeight / rawHeight));
+  // Both caps (longest side and pixel count) lower the one effective DPR, which scales both axes together. Capping an
+  // axis on its own would leave the other axis' CSS size larger than the stage, with everything framed in the overhang
+  // cut off by the window. The effective DPR may drop below 1 on a very large viewport.
+  const dpr = Math.min(requestedDpr, MAX_CANVAS_DIMENSION / rawWidth, MAX_CANVAS_DIMENSION / rawHeight,
+    Math.sqrt(MAX_CANVAS_PIXEL_COUNT / (rawWidth * rawHeight)));
+  // Capped sizes round down so the bitmap cannot exceed a budget by a rounded-up row or column.
+  const toBitmap = dpr < requestedDpr ? Math.floor : Math.round;
+  const bitmapWidth = Math.max(1, toBitmap(rawWidth * dpr));
+  const bitmapHeight = Math.max(1, toBitmap(rawHeight * dpr));
 
   state.canvasInsetX = 0;
   state.canvasInsetY = 0;
@@ -3413,7 +3411,9 @@ function prefersReducedMotion() {
 
 // pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
 // 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
+// view: a set the address chose (a category page or link). Putting the reader's own set back is { persist: false,
+// view: false }: saving it would write the current default as a choice for a reader who never made one.
+function setOverviewFilters(nextFilters, { persist = true, view = !persist, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3436,9 +3436,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   // Marks the current filters as a view (a category landing or an old ?show= link) rather than the saved
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
-  // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
-  state.overviewFiltersEphemeral = !persist;
-  if (persist) railLensActive = false;
+  // a view over to the plain Nearby screen. A save (persist) or a restore clears it: a rail pick is a save.
+  state.overviewFiltersEphemeral = view;
+  if (!view) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -4959,8 +4959,8 @@ function walkBackdropFor(walk) {
 function walkCardTileHtml(walk) {
   return walkCardMarkupMemoised(
     walk,
-    progressFor(walk.id, walk.stops.length),
-    walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)),
+    walkJourneyProgress(walk, progressFor(walk.id, walk.stops.length)),
+    walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1), walkJourneyCount(walk)),
     escapeHtml,
     {
       iconHtml: appIconHtml(walk.icon, "app-icon walk-card-app-icon"),
@@ -4983,21 +4983,6 @@ function walkCardsHtml(entries, pulseFrom = 0) {
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
   const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
   return cards;
-}
-
-// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
-// same .town-notice surface the towns pages use for their own errors.
-function walksUnavailableHtml() {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
-  }
-  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
-}
-
-// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
-function walksSkeletonHtml() {
-  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line"></span><span class="walk-skel-lines"><span class="nearby-skel-line" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short"></span></span></span></div></li>`;
-  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
 }
 
 // A town address whose town cannot be shown says so, instead of silently showing plain Nearby: the towns file could not be
@@ -5033,9 +5018,9 @@ function walksSectionHtml() {
   const entries = walksByStartDistance(walks, walksOrigin(), distanceMetres, sheet ? sheet.town.slug : null);
   if (!entries.length) {
     const icon = appIconHtml(sheet ? townButtonIconName(sheet.town.signpost) || sheet.town.icon || "walks-waymarked" : "walks-waymarked", "app-icon");
-    if (!sheet) return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p></div>`);
+    if (!sheet) return wrap(walksEmptyHtml({ iconHtml: icon, title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready." }));
     const name = escapeHtml(sheet.town.name);
-    return wrap(`<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon}</span><p class="empty">No walks pass through ${name} yet.</p><p class="walks-empty-hint">Try another place, or see every walk in the forest.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button></p></div>`);
+    return wrap(walksEmptyHtml({ iconHtml: icon, title: `No walks pass through ${name} yet.`, hint: "Try another place, or see every walk in the forest.", actionsHtml: '<button class="walks-empty-pick" type="button" data-town-picker-open>Choose another place</button>' }));
   }
   return wrap(`${walksScoreMarkup(walks, walkProgressOf, escapeHtml, walkCheckpointCoinsNow)}${walkCardsHtml(entries)}${sheet ? listCtaMarkup({ href: "/walks", label: "See all walks", iconHtml: appIconHtml("walks-waymarked", "app-icon"), attrs: "data-all-walks" }) : ""}`);
 }
@@ -5149,7 +5134,7 @@ function placeWalkRowsHtml(place) {
   const pace = walkingDistanceToMetres(1);
   return walksForPlace(walks, place, placeTitle(place), distanceMetres)
     .map(({ walk, stopIndex }) => {
-      return walkStopRowMarkup(walk, stopIndex, walkLengthTimeText(walk, distanceMetres, pace), appIconHtml(walk.icon), escapeHtml);
+      return walkStopRowMarkup(walk, stopIndex, walkLengthTimeText(walk, distanceMetres, pace), appIconHtml(walk.icon), escapeHtml, walkJourneyFor(walk, { fetch: false }));
     }).join("");
 }
 
@@ -5228,10 +5213,43 @@ function walkCheckpointVerifyHtml(cp) {
   return tree && treeIsTagged(tree) ? communityTreeCheckHtml(tree) : "";
 }
 
+// A curated walk's one list (stops and tree checkpoints in order along the route, numbered 1..N: walkJourneyItems), or null while
+// it has no checkpoints to merge (a trail walk, or the data not loaded yet). `fetch: false` never asks for the data.
+// Kept per walk until the walk object or the loaded checkpoint data changes, so the cards and screens do not re-project stops on every render.
+const walkJourneyMemo = new Map();
+function walkJourneyFor(walk, { fetch = true } = {}) {
+  if (!walk || walk.routeKind) return null;
+  if (fetch) ensureWalkCheckpointsLoaded();
+  if (!walkCheckpointsData) return null;
+  const hit = walkJourneyMemo.get(walk.id);
+  if (hit && hit.walk === walk && hit.data === walkCheckpointsData) return hit.journey;
+  const journey = walkJourneyOf(walk, checkpointsFor(walk.id, walkCheckpointsData));
+  walkJourneyMemo.set(walk.id, { walk, data: walkCheckpointsData, journey });
+  return journey;
+}
+// How many stops the walk shows: the merged list's length, else its own stops.
+function walkJourneyCount(walk) {
+  const journey = walkJourneyFor(walk);
+  return journey ? journey.length : walk.stops.length;
+}
+// The walk's progress counted over the merged list (a card's ring): reached stops plus ticked trees. Whether the walk is complete
+// is still the real stops alone.
+function walkJourneyProgress(walk, progress) {
+  const journey = walkJourneyFor(walk);
+  if (!journey) return progress;
+  const reachedIds = readWalkCheckpoints()[walk.id] || [];
+  const trees = journey.filter((item) => item.kind === "checkpoint" && reachedIds.includes(checkpointId(item.cp))).length;
+  return { ...progress, count: progress.count + trees, total: journey.length };
+}
+function walkJourneyDetail(walk, reward) {
+  const journey = walkJourneyFor(walk);
+  return journey ? { items: journey, reachedIds: readWalkCheckpoints()[walk.id] || [], justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk) } : null;
+}
+
 function walkScreenHtml(walk, screen) {
   const progress = walkProgressOf(walk);
   const pace = walkingDistanceToMetres(1);
-  const summary = walkSummaryText(walk, distanceMetres, pace);
+  const summary = walkSummaryText(walk, distanceMetres, pace, walkJourneyCount(walk));
   const iconHtml = appIconHtml(walk.icon, "app-icon walk-panel-icon");
   const reward = walkRewardFor(walk);
   if (screen.complete) {
@@ -5248,13 +5266,13 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk), treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, journey: walkJourneyFor(walk), progress, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk), treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex) }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [] }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -5298,7 +5316,17 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     walkCheckpointsFailures = 0;
+    // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
+    const open = walkScreen();
+    const openWalkData = open && loadedWalkById(open.walkId);
+    if (open && Number.isInteger(open.checkpoint) && openWalkData && !walkCheckpointOrderValid(openWalkData, open.checkpoint)) {
+      open.checkpoint = null;
+      walkHighlightedCheckpoint = null;
+      replaceUrlWithCurrentScreenRoute();
+    }
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
+    // "Your walks" on the Community page counts the merged list once the checkpoints are here.
+    else if (data && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
     else if (data && document.querySelector(".walk-card")) {
       // A whole-screen slide still running (Back to the Walks list) is not cut short by the redraw: the figures fill in as it lands.
@@ -5342,7 +5370,6 @@ function walkCheckpointCoinTotalFor(walk) {
   return walkCheckpointsData ? walkCheckpointCoinTotal(checkpointsFor(walk.id, walkCheckpointsData)) : 0;
 }
 function walkCheckpointsScreenHtml(walk) {
-  if (!isStartOnlyWalk(walk) && !walk.routeKind) return "";
   ensureWalkCheckpointsLoaded();
   if (!walkCheckpointsData) return "";
   const list = checkpointsFor(walk.id, walkCheckpointsData);
@@ -5354,7 +5381,7 @@ function walkCheckpointsScreenHtml(walk) {
 function tickOpenWalkCheckpoints(latitude, longitude) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
-  if (!walk || !walk.routeKind || !walkCheckpointsData) return;
+  if (!walk || !walkCheckpointsData) return;
   // A coarse or stale fix (a network fix several hundred metres off) must not earn a coin: the same fix rule as checking in at a stop.
   if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
@@ -5536,6 +5563,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
   const place = () => {
+    // The watch below outlives a tap that leaves the walk (a Nearby card): never pull focus into the panel that opens.
+    if (!walkScreen()) return;
     // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
     const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
     if (!target) return;
@@ -5548,6 +5577,17 @@ function focusWalkScreen() {
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) place();
   });
+  // A rebuild can also land a few frames later (a fix arriving after the stop changed), which the frame above misses. Watch the
+  // sheet for a moment and put focus back whenever a rebuild has left it on the page (the same watch as report.js uses).
+  const sheet = els.inspectorBody;
+  if (sheet && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) place();
+    });
+    watch.observe(sheet, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 1000);
+  }
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
@@ -5566,12 +5606,14 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true } = {}) {
+function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
   if (screen) screen.mapExplored = false;
   syncWalkBackButton();
+  // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
+  if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
 }
@@ -5690,7 +5732,7 @@ function tiltFlatScreenActive() {
   return Boolean(townFrameScope()) && !placeOpen;
 }
 
-function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
+function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
@@ -5701,10 +5743,15 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
-  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete) };
+  // A tree checkpoint (#checkpoint-<order>) opens its panel; one the walk does not have is dropped once the checkpoints have loaded.
+  const validCheckpoint = validStop === null && !complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = validCheckpoint;
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
   syncHashFromSelection();
+  // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
+  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -5716,24 +5763,33 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
 // Moving inside the open walk (a stop, back to the walk, the complete card) keeps the walk's address and adds a fragment
 // (#stop-<n>, #complete) with a history entry of its own, so Back and Forward step between the stops and a reload or shared link
 // reopens the same one. Back/Forward arriving here (router applyRoute) writes nothing: the URL already says it.
-function setWalkView({ stopIndex = null, complete = false }) {
+function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
+  const wasFramed = Number.isInteger(screen.stopIndex) || screen.complete;
   // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
   screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
   screen.complete = Boolean(complete);
+  // A tree checkpoint is one more view of the walk (#checkpoint-<order>); a stop or the finish card replaces it.
+  screen.checkpoint = screen.stopIndex === null && !screen.complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = screen.checkpoint;
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
   delete screen.navTarget;
-  clearWalkBanner();
+  // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
+  if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
-  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  const navigates = Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation();
+  // Start the routing graph now: the framing is the straight-line guess until it is ready, so the sooner it is, the sooner the exact route is used.
+  if (hasRealLocation()) ensureRoutingGraph();
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
+  if (navigates) walkNavigateToStop();
   requestDraw();
 }
 
@@ -5749,47 +5805,6 @@ function clearWalkBanner() {
 // Where the reader last touched or clicked: a check-in's confetti bursts from there.
 let lastPointerPoint = null;
 document.addEventListener("pointerdown", (event) => { lastPointerPoint = { x: event.clientX, y: event.clientY }; }, true);
-
-// A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
-function walkConfettiBurst(point) {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  // One burst at a time: a quick second check-in replaces the first rather than stacking full-screen canvases.
-  document.querySelectorAll("canvas.walk-confetti").forEach((old) => old.remove());
-  const canvas = document.createElement("canvas");
-  canvas.className = "walk-confetti";
-  canvas.setAttribute("aria-hidden", "true");
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(window.innerWidth * ratio);
-  canvas.height = Math.round(window.innerHeight * ratio);
-  document.body.appendChild(canvas);
-  const context = canvas.getContext("2d");
-  const origin = point || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  const colours = ["#f0c85a", "#206a45", "#e4572e", "#2e86de", "#fff"];
-  const pieces = Array.from({ length: 70 }, (_, index) => {
-    const angle = (-Math.PI / 2) + (Math.random() - 0.5) * Math.PI * 1.4;
-    const speed = 4 + Math.random() * 7;
-    return { x: origin.x, y: origin.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, size: 4 + Math.random() * 4, spin: Math.random() * 6, colour: colours[index % colours.length] };
-  });
-  const started = performance.now();
-  const frame = (now) => {
-    if (!canvas.isConnected) return;
-    const t = now - started;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    for (const piece of pieces) {
-      piece.vy += 0.22; piece.vx *= 0.99;
-      piece.x += piece.vx; piece.y += piece.vy; piece.spin += 0.2;
-      context.save();
-      context.globalAlpha = Math.max(0, 1 - t / 1400);
-      context.translate(piece.x, piece.y); context.rotate(piece.spin);
-      context.fillStyle = piece.colour;
-      context.fillRect(-piece.size / 2, -piece.size / 4, piece.size, piece.size / 2);
-      context.restore();
-    }
-    if (t < 1400) requestAnimationFrame(frame); else canvas.remove();
-  };
-  requestAnimationFrame(frame);
-}
 
 // A stop checked in: the page's one live region says so ("Stop reached +10 coins"), and confetti bursts from the tap.
 function showWalkBanner(walk) {
@@ -5919,7 +5934,7 @@ function openWalkShare(opener) {
   const stopIndex = Number.isInteger(screen.stopIndex) ? screen.stopIndex : null;
   const title = stopIndex == null ? "Share this walk" : "Share this fact";
   const url = walkShareUrl(walk);
-  const text = walkShareText(walk, stopIndex);
+  const text = walkShareText(walk, stopIndex, walkJourneyFor(walk, { fetch: false }));
   const message = encodeURIComponent(`${text} ${url}`);
   const overlay = document.createElement("div");
   overlay.className = "walk-share";
@@ -5928,7 +5943,7 @@ function openWalkShare(opener) {
   overlay.setAttribute("aria-labelledby", "walkShareTitle");
   const canMore = typeof navigator !== "undefined" && (typeof navigator.share === "function" || Native.isNative);
   overlay.innerHTML = `<div class="walk-share-backdrop" data-walk-share-close></div><div class="walk-share-panel">` +
-    walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1)) }, escapeHtml) +
+    walkShareCardMarkup({ walk, stopIndex, townName: walkTownName(walk), iconHtml: appIconHtml(loadedTownBySlug(walk.town)?.icon || walk.icon, "app-icon walk-share-icon"), summary: walkSummaryText(walk, distanceMetres, walkingDistanceToMetres(1), walkJourneyCount(walk)), journey: walkJourneyFor(walk, { fetch: false }) }, escapeHtml) +
     `<div class="walk-share-sheet"><h2 id="walkShareTitle">${escapeHtml(title)}</h2><div class="walk-share-actions">` +
     `<a class="walk-share-action" href="sms:?&body=${message}">Messages</a>` +
     `<a class="walk-share-action" href="https://wa.me/?text=${message}" target="_blank" rel="noreferrer">WhatsApp</a>` +
@@ -6012,10 +6027,32 @@ function walkNavigateToStop() {
 let walkPageFilterKeys = [];
 // The checkpoint the reader tapped: its marker on the map is drawn larger, like the stop being looked at.
 let walkHighlightedCheckpoint = null;
+// A checkpoint order the walk can open: any whole number until the checkpoints have loaded (a reloaded #checkpoint-<n> waits for them),
+// then only one the walk has.
+function walkCheckpointOrderValid(walk, order) {
+  if (!Number.isInteger(order)) return false;
+  return !walkCheckpointsData || checkpointsFor(walk.id, walkCheckpointsData).some((item) => item.order === order);
+}
+// Opening or leaving a tree's panel writes its own history entry, like a stop (setWalkView).
 function highlightWalkCheckpoint(order) {
-  walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
-  renderWalkScreen();
-  requestDraw();
+  setWalkView({ checkpoint: order });
+}
+// Opens a tree's panel from anywhere in the walk (its row, a progress bar, a step arrow), leaving an open stop if there is one.
+function walkOpenCheckpoint(order) {
+  highlightWalkCheckpoint(order);
+}
+// The previous (-1) or next (+1) item of the journey from the stop or tree open, in the one numbered list.
+function walkStepJourney(direction) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walk) return;
+  const journey = walkJourneyFor(walk);
+  if (!journey) { walkSelectStop(screen.stopIndex + direction); return; }
+  const here = journey.findIndex((item) => (Number.isInteger(screen.stopIndex) ? item.kind === "stop" && item.stopIndex === screen.stopIndex : item.kind === "checkpoint" && item.cp.order === walkHighlightedCheckpoint));
+  const target = journey[here + direction];
+  if (here < 0 || !target) return;
+  if (target.kind === "stop") walkSelectStop(target.stopIndex);
+  else walkOpenCheckpoint(target.cp.order);
 }
 
 // The walk page reuses the Nearby category rail. Its pick is the walk's own, kept apart from the overview filters, and empty
@@ -6035,12 +6072,12 @@ function handleWalkScreenClick(event) {
   const stepArrow = open("[data-walk-step]");
   // The body is rebuilt on a step, so put focus back on the same kind of control (the arrow just pressed, the segment picked).
   const refocus = (selector) => { const again = els.inspectorBody && els.inspectorBody.querySelector(`${selector}:not([disabled])`); if (again) again.focus({ preventScroll: true }); };
-  if (stepArrow) { if (!stepArrow.disabled) { const screen = walkScreen(); if (screen) { walkSelectStop(screen.stopIndex + Number(stepArrow.dataset.walkStep)); refocus(`[data-walk-step="${stepArrow.dataset.walkStep}"]`); } } return true; }
+  if (stepArrow) { if (!stepArrow.disabled) { walkStepJourney(Number(stepArrow.dataset.walkStep)); refocus(`[data-walk-step="${stepArrow.dataset.walkStep}"]`); } return true; }
   const stop = open("[data-walk-stop], [data-walk-segment]");
   if (stop) { const index = Number(stop.dataset.walkStop ?? stop.dataset.walkSegment); walkSelectStop(index); if (stop.dataset.walkSegment !== undefined) refocus(`[data-walk-segment="${index}"]`); return true; }
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
-  if (checkpoint) { highlightWalkCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
+  if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
   if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
@@ -6404,7 +6441,7 @@ function updateTownUserArrow() {
   const length = Math.hypot(dx, dy);
   dx /= length;
   dy /= length;
-  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const margin = 28 * pixelRatio();
   const reachX = Math.max(1, rect.width / 2 - margin);
   const reachY = Math.max(1, rect.height / 2 - margin);
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
@@ -7350,7 +7387,7 @@ function outsideSearchAreaHtml(entries) {
   if (!nearest) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
-  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const button = reach > state.walkingDistanceMinutes
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
@@ -10721,6 +10758,9 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    // No ease will drive the direction arrows, so put them on north-up now, without the tilt's smoothing.
+    updateOverviewDirectionArrows({ snap: true });
+    updateCompassOverlay({ snap: true });
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);
@@ -11649,7 +11689,8 @@ function paintArrivalLine() {
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
-function updateCompassOverlay() {
+// `snap` writes the final angle, skipping the tilted arrow's smoothing.
+function updateCompassOverlay({ snap = false } = {}) {
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -11677,7 +11718,7 @@ function updateCompassOverlay() {
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
-  state.compassArrowAngle = tilted
+  state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
@@ -11714,7 +11755,7 @@ function updateCompassOverlay() {
   }
 }
 
-function updateOverviewDirectionArrows() {
+function updateOverviewDirectionArrows({ snap = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11736,7 +11777,7 @@ function updateOverviewDirectionArrows() {
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted
+    const nextAngle = tilted && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);
@@ -12388,7 +12429,7 @@ async function loadTransportDepartures(place) {
     }
 
     if (!data.departures.length) {
-      section.innerHTML = `<p class="departures-empty">No departures in the next few minutes.</p>`;
+      section.innerHTML = `<p class="empty departures-empty">No departures in the next few minutes.</p>`;
       return;
     }
 

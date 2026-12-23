@@ -70,7 +70,7 @@ test.describe("Place detail panel layout", () => {
     expect(detailsBox.y).toBeLessThan(checkBox.y);
   });
 
-  test("every panel on the screen is one shared panel gap below the one above it", async ({ page }) => {
+  test("every panel on the screen is one shared panel gap below the one above it", { tag: "@desktop" }, async ({ page }) => {
     const actions = page.locator("#inspectorBody .place-detail > .detail-top-row");
     const details = page.locator("#inspectorBody .place-detail > dl");
     const check = page.locator("#inspectorBody .community-check-place");

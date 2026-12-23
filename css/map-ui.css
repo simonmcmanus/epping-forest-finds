@@ -17,8 +17,8 @@
   font: inherit;
   display: grid;
   grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 10px;
+  align-items: start;
+  column-gap: var(--space-2);
   transition: var(--tile-transition);
   box-shadow: var(--tile-shadow);
 }
@@ -106,37 +106,37 @@ a.nearest-item {
   min-width: 0;
 }
 
-/* Sits in its own grid column (.nearest-item), spanning the full height of the
-   name row and the meta/distance row beside it, rather than being sized to
-   just the first line -- a bigger icon reads clearly without the row itself
-   growing taller than the two lines of text next to it already are. */
+/* Sits in its own grid column (.nearest-item), at the top of the row beside the title, not centred against the
+   meta lines under it. */
 .nearest-icon {
   flex-shrink: 0;
-  width: 44px;
-  height: 44px;
+  width: var(--row-icon);
+  height: var(--row-icon);
   display: grid;
   place-items: center;
-  font-size: 40px;
+  font-size: var(--row-icon);
   line-height: 1;
 }
 
 .nearest-icon .app-icon {
-  width: 44px;
-  height: 44px;
+  width: var(--row-icon);
+  height: var(--row-icon);
   object-fit: contain;
 }
 
-/* The walking artwork fills only ~34% x 46% of its square (the tree and category art fill ~85%), so on the
-   Everything tile the image is drawn larger than the icon box, centred on the figure, to read as big as its neighbours. */
-.nearest-item--everything .nearest-icon { overflow: visible; }
+/* The walking artwork fills only ~23% x 39% of its square (the tree and category art fill ~85%), so on the
+   Everything tile the image is drawn larger than the icon box, centred on it, to read as big as its neighbours.
+   It is taken out of flow so the percentages resolve against the box: in flow the height followed the width and
+   dropped the figure below the title. */
+.nearest-item--everything .nearest-icon { position: relative; overflow: visible; }
 .nearest-item--everything .nearest-icon .app-icon,
 .inspector.nearby-overview .nearest-item--everything .nearest-icon .app-icon {
+  position: absolute;
+  left: -60%;
+  top: -60%;
   width: 220%;
   height: 220%;
   max-width: none;
-  flex: none;
-  position: relative;
-  top: -10%; /* the figure sits a little below the centre of its square */
 }
 
 .nearest-name {
@@ -183,14 +183,14 @@ a.nearest-item {
   font-weight: 900;
   line-height: 1;
   transform-origin: 50% 50%;
-  transition: transform 40ms linear, background 140ms ease;
+  transition: transform 40ms linear, background var(--motion-fast) ease;
 }
 
 /* In 3D the angle is already eased by the compass loop after perspective projection. Letting
    each frame start another CSS transform transition makes the small list glyph visibly chase
    the camera and stutter, especially near the horizon. */
 .nearest-arrow.nearest-arrow--tilted {
-  transition: background 140ms ease;
+  transition: background var(--motion-fast) ease;
   transform-style: preserve-3d;
 }
 
@@ -329,7 +329,7 @@ a.nearest-item {
 
 .nearest-item small {
   display: block;
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .nearest-address {
@@ -430,7 +430,7 @@ a.nearest-item {
      header does not need. */
   .inspector-scroll { flex-grow: 1; }
 
-  .row { grid-template-columns: 1fr; gap: 3px; }
+  .row { grid-template-columns: 1fr; gap: var(--space-1); }
 }
 
 @media (max-width: 760px) {
@@ -477,7 +477,7 @@ a.nearest-item {
   left: 14px;
   z-index: 3;
   max-width: min(320px, calc(100vw - 84px));
-  transition: opacity 0.32s ease;
+  transition: opacity var(--motion-slow) ease;
 }
 
 .compass-calibration-banner[hidden] {
@@ -492,13 +492,13 @@ a.nearest-item {
 .compass-calibration-banner-card {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   background: var(--panel);
   border: 1px solid var(--edge-hairline);
   box-shadow: var(--shadow);
   backdrop-filter: blur(12px);
   border-radius: 12px;
-  padding: 10px 8px 10px 14px;
+  padding: var(--space-2) 8px var(--space-2) var(--space-3);
 }
 
 .compass-calibration-banner-icon {
@@ -625,7 +625,7 @@ a.nearest-item {
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform 120ms ease, box-shadow 120ms ease, filter 120ms ease;
+  transition: transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease;
 }
 
 .walk-back-button[hidden] {
@@ -638,7 +638,7 @@ a.nearest-item {
 
 .walk-back-button:active {
   transform: scale(0.97);
-  box-shadow: 0 1px 4px rgba(20, 36, 28, 0.25);
+  box-shadow: var(--press-shadow);
 }
 
 .walk-back-button:focus-visible {

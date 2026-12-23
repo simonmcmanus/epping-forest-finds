@@ -676,34 +676,19 @@ function communityOpenBadgeLook(button) {
   if (!badge || document.getElementById(COMMUNITY_BADGE_LOOK_ID)) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, new Set());
-  const make = (tag, className, attrs = {}) => {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-    return el;
-  };
-  const overlay = make("div", "onboarding-overlay badge-look-overlay", { id: COMMUNITY_BADGE_LOOK_ID, role: "dialog", "aria-modal": "true", "aria-labelledby": "badgeLookTitle", "aria-describedby": "badgeLookHow" });
-  const card = make("div", "onboarding-card badge-look-card");
-  const cross = make("button", "onboarding-close", { type: "button", "aria-label": "Close badge" });
-  cross.textContent = "×";
-  const art = make("div", "badge-look-art");
+  const { overlay, card, close: cross } = uiModalCard({ id: COMMUNITY_BADGE_LOOK_ID, overlayClass: "badge-look-overlay", cardClass: "badge-look-card", labelledBy: "badgeLookTitle", describedBy: "badgeLookHow", closeLabel: "Close badge" });
+  const art = uiEl("div", "badge-look-art");
   art.innerHTML = communityBadgeSheenHtml(badge, 320, "badge-look-image");
-  const text = make("p", "badge-look-text");
+  const text = uiEl("p", "badge-look-text");
   text.innerHTML = communityBadgeDetailHtml(badge, communityBadges(score, local).metrics);
   text.firstElementChild.id = "badgeLookTitle";
   text.lastElementChild.id = "badgeLookHow";
-  const close = make("button", "button badge-look-close", { type: "button" });
+  const close = uiEl("button", "button badge-look-close", { type: "button" });
   close.textContent = "Close";
   card.append(cross, art, text, close);
   overlay.append(card);
-  const onKeydown = (event) => {
-    if (event.key === "Escape") { event.preventDefault(); dismiss(); return; }
-    if (event.key !== "Tab") return;
-    const stops = [cross, close];
-    const at = stops.indexOf(document.activeElement);
-    if (event.shiftKey ? at <= 0 : at === stops.length - 1 || at < 0) { event.preventDefault(); stops[event.shiftKey ? stops.length - 1 : 0].focus(); }
-  };
-  const onFocusIn = (event) => { if (!overlay.contains(event.target)) close.focus(); };
+  // Escape, the backdrop, the Tab loop and focus kept inside (js/ui.js). dismiss() is declared below.
+  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => close, stops: () => [cross, close], wrapStray: true });
   // The rest of the page is out of reach (for a screen reader and the keyboard) while the look is open.
   const madeInert = [];
   for (const el of document.body.children) {
@@ -741,9 +726,7 @@ function communityOpenBadgeLook(button) {
     closing = true;
     if (watcher) watcher.disconnect();
     window.removeEventListener("popstate", onPop);
-    overlay.removeEventListener("keydown", onKeydown);
-    document.removeEventListener("focusin", onFocusIn);
-    overlay.remove();
+    modal.close();
     for (const el of madeInert) el.inert = false;
     // The chips may have been redrawn while it was open: go back to the same badge, wherever it is now.
     // If the row was rebuilt without it, the first remaining badge, else the rank line, so focus never falls to the page.
@@ -772,10 +755,7 @@ function communityOpenBadgeLook(button) {
   window.addEventListener("popstate", onPop);
   cross.addEventListener("click", dismiss);
   close.addEventListener("click", dismiss);
-  overlay.addEventListener("click", (event) => { if (event.target === overlay) dismiss(); });
-  overlay.addEventListener("keydown", onKeydown);
-  document.body.append(overlay);
-  document.addEventListener("focusin", onFocusIn);
+  modal.open();
   close.focus();
 }
 
@@ -4384,7 +4364,7 @@ function communityWalksProgressHtml() {
   try {
     const walks = typeof loadedWalks === "function" ? loadedWalks() : null;
     if (!walks || typeof progressFor !== "function") return "";
-    const rows = walks.map((walk) => ({ walk, progress: progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
+    const rows = walks.map((walk) => ({ walk, progress: typeof walkJourneyProgress === "function" ? walkJourneyProgress(walk, progressFor(walk.id, walk.stops.length)) : progressFor(walk.id, walk.stops.length) })).filter(({ progress }) => progress.status !== "not-started");
     if (!rows.length) return "";
     const done = rows.filter(({ progress }) => progress.status === "complete").length;
     const items = rows.map(({ walk, progress }) => {
@@ -4739,7 +4719,7 @@ function communityPaintContributions(waitingIds) {
     ? `<div class="community-filter" role="group" aria-label="Filter your reports">${[["all", "All"], ["attention", `Needs attention${attention ? ` (${attention})` : ""}`], ["done", "Completed"]].map(([id, text]) => `<button type="button" class="community-filter-btn${filter === id ? " is-active" : ""}" data-action="community-log-filter" data-filter="${id}" aria-pressed="${filter === id}">${text}</button>`).join("")}</div>`
     : "";
   const empty = `<div class="community-empty">${typeof appIconHtml === "function" ? appIconHtml("tree", "app-icon community-empty-art") : ""}<p><strong>No reports yet</strong><span>Open a tree or a place and tap “Help check”. You get ${communityEarnInlineHtml(COMMUNITY_POINTS.verify)} for each tree you check, and another when someone else agrees.</span></p></div>`;
-  const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+  const bodyHtml = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="empty community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
   const legendHtml = communityLegendHtml(communityMapMarks());
   const medalHtml = communityLevelCoinHtml(rank);
   const chipsHtml = communityBadgeChipsHtml(score, local);
@@ -4809,7 +4789,7 @@ function communityPaintContributions(waitingIds) {
     logHost.setAttribute("aria-busy", "false");
     logHost.querySelector('[data-log="legend"]').innerHTML = legendHtml;
     logHost.querySelector('[data-log="filters"]').innerHTML = filters;
-    logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
+    logHost.querySelector('[data-log="body"]').innerHTML = rows ? `<ul class="community-log">${rows}</ul>` : entries.length ? `<p class="empty community-empty community-empty-filter">${filter === "attention" ? "Nothing needs attention. Reports that fail to send or wait for review show here." : "No completed reports yet. They appear once others agree or a report is fixed."}</p>` : empty;
     communityRestoreLogFocus(focusToken);
   }
 }

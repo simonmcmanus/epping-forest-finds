@@ -25,9 +25,9 @@ async function stepStatus(page, key) {
   return page.evaluate((k) => document.querySelector(`[data-load-step="${k}"]`)?.className || "", key);
 }
 
-async function settle(page) {
+async function settle(page, options) {
   await waitForUiToSettle(page);
-  await settleMapIconsAndDraw(page);
+  await settleMapIconsAndDraw(page, options);
 }
 
 async function prepare(page) {
@@ -65,6 +65,27 @@ test.describe("Nearby while the veteran trees are still loading", () => {
     await expect(page.locator("#inspectorStatus")).not.toHaveText("Loading veteran trees\u2026");
   });
 
+  test("a heading that really changes is still announced over the loading line", async ({ page }) => {
+    const release = await nearbyWhileTreesLoad(page);
+    try {
+      await settle(page);
+      const status = page.locator("#inspectorStatus");
+      await expect(status).toHaveText("Loading veteran trees\u2026");
+      await page.evaluate(() => {
+        // A queued loading line can overwrite the heading just after it lands, so record every announcement.
+        window.__announced = [];
+        const region = document.getElementById("inspectorStatus");
+        new MutationObserver(() => window.__announced.push(region.textContent))
+          .observe(region, { childList: true, characterData: true, subtree: true });
+        // Stand in for the heading the app writes, so a Nearby re-render cannot put the old one back before this one is announced.
+        const title = document.getElementById("inspectorTitle");
+        els.inspectorTitle = document.createElement("h1");
+        title.textContent = "A different heading";
+      });
+      await expect.poll(() => page.evaluate(() => window.__announced)).toContain("A different heading");
+    } finally { release(); }
+  });
+
   test("the first row does not move when the trees land and the line goes", async ({ page }) => {
     const release = await nearbyWhileTreesLoad(page);
     const summary = page.locator("#inspectorBody .nearby-summary-loading");
@@ -86,6 +107,25 @@ test.describe("Nearby while the veteran trees are still loading", () => {
       await expect(page).toHaveScreenshot("nearby-trees-loading.png", { fullPage: false });
     } finally { release(); }
   });
+});
+
+test("a screen redrawn under the same heading does not talk over a loading line", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/app.html");
+  await settle(page);
+  const said = await page.evaluate(async () => {
+    const status = document.getElementById("inspectorStatus");
+    const title = document.getElementById("inspectorTitle");
+    // Longer than the announcers' debounce, so nothing queued by boot lands after the line.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 600));
+    await pause();
+    announceLoadingStatus("Loading test\u2026", "*");
+    await pause();
+    title.textContent = `${title.textContent}`;
+    await pause();
+    return status.textContent;
+  });
+  expect(said).toBe("Loading test\u2026");
 });
 
 test("clearing one loading line does not cancel another line's pending announcement", async ({ page }) => {
@@ -149,7 +189,7 @@ test.describe("A walking route asked for before paths and roads have arrived", (
   test("snapshot: place panel while the walking route is being worked out", async ({ page }) => {
     const release = await selectTreeWhilePathsLoad(page);
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText("Working out the walking route");
-    await settle(page);
+    await settle(page, { pathsHeld: true });
     try {
       await expect(page).toHaveScreenshot("place-route-working-out.png", { fullPage: false });
     } finally { release(); }

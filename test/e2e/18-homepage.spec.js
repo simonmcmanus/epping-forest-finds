@@ -129,7 +129,7 @@ test.describe("the marketing homepage", () => {
     await expect(answer).toHaveText(question.acceptedAnswer.text);
   });
 
-  test("links every map category and subcategory to its filtered Nearby page", async ({ page }) => {
+  test("links every map category and subcategory to its filtered Nearby page", { tag: "@desktop" }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const inventory = buildInventory();
@@ -310,7 +310,7 @@ test.describe("the marketing homepage", () => {
     }
   });
 
-  test("groups the map inventory like the app filters and uses the oak-leaf brand mark", async ({ page }) => {
+  test("groups the map inventory like the app filters and uses the oak-leaf brand mark", { tag: "@desktop" }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
 
@@ -351,6 +351,23 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".inventory-always")).toContainText("Gates, benches & other facilities");
     await expect(page.locator(".inventory-always")).toContainText(formatCount(inventory.alwaysShown.count));
   });
+
+  for (const colorScheme of ["light", "dark"]) {
+    test(`keeps each inventory count beside its label at tablet and desktop widths (${colorScheme})`, { tag: "@desktop" }, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      for (const width of [760, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/");
+        await expect(page.locator('[data-inventory-key="ponds_streams"]')).toBeVisible();
+        const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
+          const label = row.querySelector("dt").getBoundingClientRect();
+          const count = row.querySelector("dd").getBoundingClientRect();
+          return Math.abs(count.top - label.top) >= 1 || count.left < label.right;
+        }).map(row => row.dataset.inventoryKey));
+        expect(astray, `${width}px`).toEqual([]);
+      }
+    });
+  }
 
   test("explains finding a specific tree by its tag and treating its age as an estimate", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light" });
@@ -484,7 +501,7 @@ test.describe("the marketing homepage", () => {
     await expect(story).toHaveScreenshot("homepage-tag-story-dark.png");
   });
 
-  test("places the circular tag beside the introduction on desktop and above it on mobile", async ({ page }) => {
+  test("places the circular tag beside the introduction on desktop and above it on mobile", { tag: "@desktop" }, async ({ page }) => {
     await page.goto("/");
     const feature = page.locator(".tag-feature");
     const photo = feature.locator("img");
@@ -601,7 +618,7 @@ test.describe("the marketing homepage", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 
-  test("presents the offline steps as one divided card and the questions as one divided card", async ({ page }) => {
+  test("presents the offline steps as one divided card and the questions as one divided card", { tag: "@desktop" }, async ({ page }) => {
     await page.goto("/");
     const panel = page.locator(".offline-how .offline-panel");
     const steps = panel.locator(".steps li");
@@ -626,7 +643,7 @@ test.describe("the marketing homepage", () => {
     await expect(faq.locator(".faq-item + .faq-item").first()).toHaveCSS("border-top-style", "solid");
   });
 
-  test("reveals sections gently as they scroll into view, then hands back to hover", async ({ page }) => {
+  test("reveals sections gently as they scroll into view, then hands back to hover", { tag: "@desktop" }, async ({ page }) => {
     // The scroll reveal is skipped under reduced motion (the suite default).
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");

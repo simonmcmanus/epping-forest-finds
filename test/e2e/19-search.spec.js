@@ -31,7 +31,7 @@ test.describe("Searching the map", () => {
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, async ({ page }) => {
+    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, { tag: size.name === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
       await page.click("#searchToggle");
@@ -40,7 +40,7 @@ test.describe("Searching the map", () => {
       await expect(card).toBeVisible();
       await expect(card.locator(".walk-card-title")).toContainText("Turpin");
       await expect(card.locator(".walk-card-map svg")).toBeVisible();
-      await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+      await expect(card.locator(".walk-card-foot .walk-place-shield"), "a search result tile shows no place shields").toHaveCount(0);
       await expect(card).not.toContainText("High Beach");
       const fit = await page.evaluate(() => {
         const panel = document.querySelector("#mapSearchResults").getBoundingClientRect();
@@ -62,7 +62,7 @@ test.describe("Searching the map", () => {
     const card = page.locator("#mapSearchResults .walk-card").first();
     await expect(card).toBeVisible();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
-    await expect(card.locator(".walk-card-foot img"), "a search result tile shows no place shields").toHaveCount(0);
+    await expect(card.locator(".walk-card-foot .walk-place-shield"), "a search result tile shows no place shields").toHaveCount(0);
     await expect(card).not.toContainText("High Beach");
     await expect(card.locator(".walk-card-map svg")).toHaveCount(1);
     const fit = await page.evaluate(() => {
@@ -303,7 +303,7 @@ test.describe("Searching the map", () => {
     expect(selectedMatches).toBe(true);
   });
 
-  test("keyboard focus stays visible inside the scrollable results list", async ({ page }) => {
+  test("keyboard focus stays visible inside the scrollable results list", { tag: "@desktop" }, async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "oak");
 

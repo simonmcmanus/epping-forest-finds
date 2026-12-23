@@ -151,7 +151,7 @@ test.describe("places map town names", () => {
     await expect.poll(() => page.evaluate(() => state.townSlug)).toBe(target.slug);
   });
 
-  test("hovering a town's name on the map highlights that town and its list row (desktop)", async ({ page }, testInfo) => {
+  test("hovering a town's name on the map highlights that town and its list row (desktop)", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "hover is a desktop pointer behaviour");
     await openPlacesMap(page);
     const target = await pointOnLabelOutsideItsArea(page);
@@ -200,7 +200,7 @@ test.describe("places map town names", () => {
     }
 
     for (const project of ["mobile", "desktop"]) {
-      test(`the places map opens on every town, not on the reader's location (${project})`, async ({ page }, testInfo) => {
+      test(`the places map opens on every town, not on the reader's location (${project})`, { tag: project === "desktop" ? "@desktop" : [] }, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== project, `${project} run`);
         await openWithReader(page);
         const result = await page.evaluate(() => {
@@ -216,7 +216,7 @@ test.describe("places map town names", () => {
         expect(result.peak).toBeLessThanOrEqual(result.settled * 1.2);
       });
 
-      test(`a location update on the places map leaves the camera where it is (${project})`, async ({ page, context }, testInfo) => {
+      test(`a location update on the places map leaves the camera where it is (${project})`, { tag: project === "desktop" ? "@desktop" : [] }, async ({ page, context }, testInfo) => {
         test.skip(testInfo.project.name !== project, `${project} run`);
         await openWithReader(page);
         const before = await page.evaluate(() => ({ ...state.viewport, point: { ...state.userLocation.point } }));
@@ -233,7 +233,7 @@ test.describe("places map town names", () => {
     }
   });
 
-  test.describe("desktop hover", () => {
+  test.describe("desktop hover", { tag: "@desktop" }, () => {
     test.beforeEach(({}, testInfo) => {
       test.skip(testInfo.project.name !== "desktop", "Hover needs a mouse");
     });

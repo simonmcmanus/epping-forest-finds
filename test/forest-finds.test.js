@@ -446,6 +446,7 @@ globalThis.__forestFindsTest = {
   // The account the page last heard from /api/auth/me wins over storage (js/community.js), so a test that
   // seeds the account in storage forgets the last test's answer first.
   forgetCommunityAccountAnswer() { communityAccountMemory = undefined; communityAccountDevicesMemory = {}; },
+  setLoadedWalkCheckpointsForTests(data) { walkCheckpointsData = data; },
   setFindLandingSelectionPending(value) { findLandingSelectionPending = Boolean(value); },
   // Back to "this page has not yet heard from /api/auth/me" (or to the answer a test wants to be in), with the
   // remembered account and device links cleared from memory.
@@ -582,6 +583,8 @@ globalThis.__forestFindsTest = {
   findTreeByHashKey,
   treeDisplayName,
   walkCheckpointTreeHtml,
+  walkCheckpointsScreenHtml,
+  walkCheckpointCoinTotalFor,
   walkCheckpointVerifyHtml,
   releaseStrandedAnimationFrames,
   setOverviewFilters,
@@ -880,6 +883,7 @@ globalThis.__forestFindsTest = {
   nearbyAnchorRouteValue,
   nearbyCardFilterKeys,
   nearbyCountCopy,
+  outsideSearchAreaHtml,
   openInMapsHtml,
   shareLocationHtml,
 
@@ -1271,7 +1275,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -4262,7 +4266,7 @@ test("guided onboarding keeps category groups separate and uses useful defaults"
   assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
   assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
   assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"]);
   assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
 });
 
@@ -5925,14 +5929,49 @@ test("nearbyLandingPathForFilters names the /nearby/<slug>/ page whose category 
 test("nearbyCountCopy reads as a plain count from the place, in the reader's own walking radius", () => {
   const saved = app.state.walkingDistanceMinutes;
   app.state.walkingDistanceMinutes = 30;
-  assert.equal(app.nearbyCountCopy("trees", { within: 43, beyond: 20 }, "The Foresters"), "43 trees within 30 min walk of The Foresters.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 0, beyond: 11 }, "The Foresters"), "No cows within 30 min walk of The Foresters.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 0, beyond: 0 }, "The Foresters"), "No cows nearby.");
-  assert.equal(app.nearbyCountCopy("cows", { within: 1, beyond: 0 }, "The Foresters"), "1 cow within 30 min walk of The Foresters.", "a single match drops the plural");
-  assert.equal(app.nearbyCountCopy("trees", { within: 3032, beyond: 21864 }, "Bald Faced Stag"), "3,032 trees within 30 min walk of Bald Faced Stag.", "large counts get thousands separators");
+  const copy = (key, counts, place = "The Foresters") => app.nearbyCountCopy(app.FILTER_SUBFILTERS_BY_KEY.get(key), counts, place);
+  assert.equal(copy("trees", { within: 43, beyond: 20 }), "43 trees within 30 min walk of The Foresters.");
+  assert.equal(copy("cows", { within: 0, beyond: 11 }), "No cows within 30 min walk of The Foresters.");
+  assert.equal(copy("cows", { within: 0, beyond: 0 }), "No cows nearby.");
+  assert.equal(copy("cows", { within: 1 }), "1 cow within 30 min walk of The Foresters.", "a single match drops the plural");
+  assert.equal(copy("trees", { within: 3032 }, "Bald Faced Stag"), "3,032 trees within 30 min walk of Bald Faced Stag.", "large counts get thousands separators");
   app.state.walkingDistanceMinutes = 30.6;
-  assert.equal(app.nearbyCountCopy("trees", { within: 2 }, "Bald Faced Stag"), "2 trees within 31 min walk of Bald Faced Stag.", "fractional radius values use the rounded display value");
+  assert.equal(copy("trees", { within: 2 }, "Bald Faced Stag"), "2 trees within 31 min walk of Bald Faced Stag.", "fractional radius values use the rounded display value");
   app.state.walkingDistanceMinutes = saved;
+});
+
+test("every category's count reads as natural English for none, one and several", () => {
+  const saved = app.state.walkingDistanceMinutes;
+  app.state.walkingDistanceMinutes = 30;
+  // [none, one, several], by category or group key.
+  const expected = {
+    nature: ["nature spots", "nature spot"], trees: ["trees", "tree"], cows: ["cows", "cow"], ponds_streams: ["ponds & streams", "pond or stream"],
+    food: ["food places", "food place"], pubs: ["pubs & bars", "pub or bar"], restaurants: ["restaurants", "restaurant"], cafes: ["cafés", "café"], shops: ["shops", "shop"],
+    transport: ["transport stops", "transport stop"], bus: ["bus stops", "bus stop"], underground: ["Underground stations", "Underground station"],
+    national_rail: ["National Rail stations", "National Rail station"], parking: ["car parks", "car park"],
+    history: ["history sites", "history site"], historic: ["historic sites", "historic site"], plaques: ["plaques", "plaque"], monuments: ["monuments", "monument"], ww2: ["WWII sites", "WWII site"],
+    locations: ["locations", "location"], churches: ["churches", "church"], education: ["educational institutions", "educational institution"],
+    medicine: ["medical sites", "medical site"], campsites: ["campsites", "campsite"], courts: ["courts", "court"], gyms: ["gyms", "gym"], leisure: ["leisure attractions", "leisure attraction"],
+    stories: ["stories", "story"], legends: ["legends", "legend"], literature: ["literary locations", "literary location"],
+    film_tv: ["film or TV locations", "film or TV location"], art: ["art locations", "art location"], events: ["events", "event"],
+  };
+  const categories = new Map(app.FILTER_GROUPS.flatMap((group) => [group, ...group.subfilters]).map((c) => [c.key, c]));
+  assert.deepEqual([...categories.keys()].filter((key) => key !== "walks").sort(), Object.keys(expected).sort(), "every category is covered");
+  for (const [key, [many, one]] of Object.entries(expected)) {
+    const copy = (within, beyond) => app.nearbyCountCopy(categories.get(key), { within, beyond }, "The Foresters");
+    assert.equal(copy(0, 0), `No ${many} nearby.`);
+    assert.equal(copy(0, 3), `No ${many} within 30 min walk of The Foresters.`);
+    assert.equal(copy(1), `1 ${one} within 30 min walk of The Foresters.`);
+    assert.equal(copy(4), `4 ${many} within 30 min walk of The Foresters.`);
+  }
+  app.state.walkingDistanceMinutes = saved;
+});
+
+test("the outside-your-search-area line keeps a category's capital letters", () => {
+  const saved = app.state.overviewFilters;
+  app.state.overviewFilters = ["ww2"];
+  assert.match(app.outsideSearchAreaHtml([{ metres: 5000 }]), /No WWII sites found nearby\./);
+  app.state.overviewFilters = saved;
 });
 
 test("nearbyCardFilterKeys follows the reader's filters, falling back to trees and cows when none are set", () => {
@@ -6327,6 +6366,61 @@ test("Everything saved before Courts, Gyms and Leisure existed still reads as Ev
   upgraded.state.overviewFilters = older;
   upgraded.saveFilterState();
   assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
+});
+
+test("a first visit with no stored filters shows car parks in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  freshApp.state.landmarks.push({ id: "car-park-1", name: "Hillside Car Park", category: "parking", tags: ["parking"], ...makePoint(freshApp, 0.001, 0) });
+  assertShowsText(freshApp.overviewNearestHtml(), "Hillside Car Park", "the nearby car park is listed with no filter ever chosen");
+});
+
+const LEAVING_A_CATEGORY_VIEW = {
+  "the Explore button": (app) => app.goToInitialView(),
+  "an in-app link to plain Nearby": (app) => {
+    // A selection makes the link a screen change; without it the Explore restore never runs for this route value.
+    app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
+    app.navigateInApp("/nearby");
+  },
+  "Back to plain Nearby": (app) => {
+    app.location.pathname = "/nearby";
+    app.applyShowFilterFromQuery();
+  },
+};
+
+for (const [way, leave] of Object.entries(LEAVING_A_CATEGORY_VIEW)) {
+  // null: never chose. The unmarked set is a real choice saved by an older version: it stays byte for byte.
+  for (const saved of [null, JSON.stringify({ filters: ["cafes"] })]) {
+    test(`leaving a category page by ${way} ${saved ? "keeps the saved choice exactly as written" : "saves no filter choice for a reader who never made one"}`, () => {
+      const visit = loadAppForTests({ localStorage: saved ? { "forest-finds-filter-state-v1": saved } : {} });
+      const own = Array.from(visit.state.overviewFilters);
+      resetData(visit);
+      resetRouter(visit);
+      visit.state.overviewFilters = own;
+      visit.location.pathname = "/nearby/pubs/";
+      visit.applyShowFilterFromQuery();
+      assert.deepEqual(Array.from(visit.state.overviewFilters), ["pubs"], "the category page shows its one category");
+
+      leave(visit);
+
+      assert.deepEqual(Array.from(visit.state.overviewFilters), own, "the reader's own categories are back");
+      assert.equal(visit.state.overviewFiltersEphemeral, false, "Nearby is no longer a category view");
+      assert.equal(visit.localStorage.getItem("forest-finds-filter-state-v1"), saved);
+    });
+  }
+}
+
+test("stored filter choices without car parks are kept, never topped up with the new default", () => {
+  const saved = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
+  for (const version of [undefined, 2]) {
+    const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: saved, version }) } });
+    assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), saved);
+    assert.ok(!storedApp.state.overviewFilters.includes("parking"));
+  }
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
@@ -9113,6 +9207,31 @@ test("resize limits effective pixel ratio so the map canvas bitmap stays within 
   }
 });
 
+test("the map covers exactly the window on large high-density, tall and very wide screens", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  const originalDpr = app.windowStub.devicePixelRatio;
+  try {
+    for (const [width, height, ratio] of [[1710, 980, 2], [820, 1700, 2], [3840, 1200, 1]]) {
+      app.windowStub.devicePixelRatio = ratio;
+      app.els.mapStage.clientWidth = width;
+      app.els.mapStage.clientHeight = height;
+      app.resizeCanvas();
+      for (const [name, canvas] of [["map", app.els.canvas], ["overlay", app.els.overlayCanvas]]) {
+        const size = `${name} canvas at ${width}x${height} @${ratio}`;
+        assert.ok(Math.abs(parseFloat(canvas.style.width) - width) <= 2, `${size}: width ${canvas.style.width}`);
+        assert.ok(Math.abs(parseFloat(canvas.style.height) - height) <= 2, `${size}: height ${canvas.style.height}`);
+        assert.ok(canvas.width <= 3072 && canvas.height <= 3072 && canvas.width * canvas.height <= 9437184, `${size}: bitmap ${canvas.width}x${canvas.height} over budget`);
+      }
+    }
+  } finally {
+    app.windowStub.devicePixelRatio = originalDpr;
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
+  }
+});
+
 test("tilt never grows the canvas, and under full tilt the canvas is exactly the visible map", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -10327,15 +10446,9 @@ test("bus stop titles keep explicit directional wording", () => {
   );
 });
 
-test("settings form puts About (and its refresh buttons) before Privacy, not last", () => {
-  const html = app.settingsFormHtml();
-  const aboutIndex = html.indexOf('<h3 class="settings-section-title">About</h3>');
-  const privacyIndex = html.indexOf('<h3 class="settings-section-title">Privacy</h3>');
-  assert.ok(aboutIndex > -1 && privacyIndex > -1, "both sections should be present");
-  assert.ok(
-    aboutIndex < privacyIndex,
-    "About (with the Refresh buttons people open Settings for) should render before Privacy, so it isn't the last thing scrolled to"
-  );
+test("settings form lists its sections in order, with About and its refresh buttons last", () => {
+  const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
+  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
@@ -17228,6 +17341,14 @@ test("nearbyWithinWalkHtml renders a Nearby-list-styled card carrying the exact 
   assertHasElement(html, 'li > button.nearest-item[data-action="walk-radius"][data-lat="51.65"][data-lon="0.05"]');
   assertShowsText(html, `within ${app.state.walkingDistanceMinutes} min walk`, "copy names the reader's own walking radius, not a fixed 15");
   assertLacksElement(html, ".detail-map-link", "shares the Nearby list's own card styling, not the unrelated pill");
+  const savedLocation = app.state.userLocation;
+  app.state.userLocation = null;
+  assertShowsText(app.nearbyWithinWalkHtml(51.65, 0.05), "Use your location to list them", "without a fix the card says how to see them");
+  app.state.userLocation = { latitude: 51.65, longitude: 0.05 };
+  const located = app.nearbyWithinWalkHtml(51.65, 0.05, "Bald Faced Stag");
+  app.state.userLocation = savedLocation;
+  assertShowsText(located, "walk of Bald Faced Stag", "with a fix the card is the plain count from the place");
+  assert.doesNotMatch(located, /every category|saved filters|Use your location/, "and nothing more");
   assert.equal(app.nearbyWithinWalkHtml(null, null), "", "no card when there are no coordinates to browse from");
   const originalEntries = app.state.trees.splice(0);
   try {
@@ -19787,6 +19908,18 @@ test("a live event outside the walking radius or behind a disabled Events filter
   app.selectOverview();
   app.checkEventProximityAlert(0, 0, EVENT_NOW);
   assert.equal(cueRows().length, 0, "Events filter turned off -- no cue");
+});
+
+test("a walk's tree checkpoint is addressed as /walks/<id>#checkpoint-<order>, like a stop is #stop-<n>", () => {
+  resetData(app);
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: null, complete: false, checkpoint: 7 };
+  const route = app.currentScreenRoute();
+  assert.deepEqual({ ...app.urlPartsForRouteValue(route) }, { pathname: "/walks/save-the-forest", hash: "#checkpoint-7" });
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: 1, complete: false, checkpoint: null };
+  assert.equal(app.urlPartsForRouteValue(app.currentScreenRoute()).hash, "#stop-2");
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: null, complete: false, checkpoint: null };
+  assert.equal(app.urlPartsForRouteValue(app.currentScreenRoute()).hash, "");
+  app.state.selected = null;
 });
 
 test("urlPartsForRouteValue routes a selected place to its own /find/<slug>/ page when it has one", () => {
@@ -28755,6 +28888,50 @@ test("an open walk's route line is drawn in that walk's own colour, the one its 
   }
 });
 
+test("a curated walk draws one numbered pin per stop and tree in its merged list, ticked once reached; a trail walk draws only its checkpoints", () => {
+  const app = loadAppForTests();
+  const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walks.json"), "utf8"));
+  const checkpoints = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", "walk-checkpoints.json"), "utf8"));
+  const curatedWalk = doc.walks.find((w) => w.id === "save-the-forest");
+  const own = checkpoints.checkpoints.filter((cp) => cp.walk === curatedWalk.id).sort((a, b) => a.order - b.order);
+  assert.ok(own.length >= 2, "fixture: the curated walk has checkpoints");
+  const trailWalk = { ...curatedWalk, id: "trail-fixture", routeKind: "official", stops: [curatedWalk.stops[0]] };
+  const trailCheckpoints = own.slice(0, 2).map((cp) => ({ ...cp, walk: trailWalk.id }));
+  app.setLoadedWalks({ walks: [...doc.walks, trailWalk] });
+  app.setLoadedWalkCheckpointsForTests({ ...checkpoints, checkpoints: [...checkpoints.checkpoints, ...trailCheckpoints] });
+  const realEnabled = app.swapGlobalFunction("walksEnabled", () => true);
+  const draw = (walkId) => {
+    app.state.selected = { type: "walk", walkId };
+    const pins = { fills: 0, labels: [] };
+    const ctx = new Proxy({}, {
+      get: (t, k) => (k === "fill" ? () => { pins.fills += 1; } : k === "fillText" ? (label) => pins.labels.push(label) : k in t ? t[k] : () => {}),
+      set: (t, k, v) => { t[k] = v; return true; },
+    });
+    app.drawWalkRoute(ctx, (p) => ({ x: p.x * 1e3, y: p.y * 1e3, scale: 1 }));
+    return pins;
+  };
+  try {
+    app.localStorage.clear();
+    const todo = draw(curatedWalk.id);
+    // Stops and trees are one list in order along the route (stop, stop, tree, tree, stop), every pin carrying its merged number.
+    const numbered = Array.from({ length: curatedWalk.stops.length + own.length }, (_, i) => String(i + 1));
+    assert.deepEqual(todo.labels, numbered, "every stop and tree pin is numbered in the one list");
+    assert.equal(todo.fills, numbered.length, "one pin per item of the list, none smaller or unnumbered");
+    app.localStorage.setItem("ff-walk-checkpoints-v1", JSON.stringify({ [curatedWalk.id]: [`${curatedWalk.id}#${own[0].order}`] }));
+    const ticked = draw(curatedWalk.id);
+    assert.equal(ticked.fills, todo.fills, "a reached tree is still one pin");
+    assert.deepEqual(ticked.labels, numbered.map((n) => (n === "3" ? "✓" : n)), "the reached tree's pin shows a tick in its own place");
+    app.localStorage.clear();
+    const trail = draw(trailWalk.id);
+    assert.equal(trail.fills, trailCheckpoints.length, "a trail walk draws only its checkpoints, with no extra pins");
+    assert.deepEqual(trail.labels, ["1", "2"]);
+  } finally {
+    app.swapGlobalFunction("walksEnabled", realEnabled);
+    app.state.selected = null;
+    app.setLoadedWalkCheckpointsForTests(null);
+  }
+});
+
 function farVisitorOnNearby(app, { towns = true, pathname = "/nearby" } = {}) {
   resetData(app);
   useSmallForest(app);
@@ -29094,13 +29271,50 @@ test("a checkpoint's Verify card comes before the tree facts and a tree with no 
   }
 });
 
+test("a curated walk shows its Checkpoints with coins on its page and its list card once the checkpoints load", async () => {
+  const phone = loadAppForTests();
+  const walk = require("../data/walks.json").walks.find((w) => w.id === "save-the-forest");
+  const data = require("../data/walk-checkpoints.json");
+  const previous = phone.swapGlobalFunction("fetch", async () => ({ ok: true, json: async () => data }));
+  try {
+    assert.equal(phone.walkCheckpointsScreenHtml(walk), "", "nothing until the checkpoints arrive");
+    let html = "";
+    for (let tries = 0; tries < 200 && !html; tries += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      html = phone.walkCheckpointsScreenHtml(walk);
+    }
+    assert.match(html, /id="walk-checkpoints-heading">Checkpoints</);
+    assert.equal((html.match(/data-walk-checkpoint="/g) || []).length, 2, "both tree checkpoints are listed");
+    assert.match(html, /walk-checkpoint-reward/, "each tree shows its coin chip");
+    assert.equal(phone.walkCheckpointCoinTotalFor(walk), 2, "the card and page coin total");
+  } finally {
+    phone.swapGlobalFunction("fetch", previous);
+  }
+});
+
+test("walking up to a coin checkpoint on a curated walk ticks it and earns its coin", () => {
+  const { tickWalkCheckpoints, checkpointId, checkpointsFor } = require("../js/walk-checkpoints.js");
+  const { checkpointCoinsEarned } = require("../js/walks.js");
+  const data = require("../data/walk-checkpoints.json");
+  const list = checkpointsFor("save-the-forest", data);
+  assert.ok(list.length >= 1, "the curated walk has coin checkpoints");
+  const store = new Map();
+  const storage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const cp = list[0];
+  assert.deepEqual(tickWalkCheckpoints("save-the-forest", { lat: cp.lat + 0.01, lon: cp.lon }, data, storage), [], "far away: nothing ticks");
+  const fresh = tickWalkCheckpoints("save-the-forest", { lat: cp.lat, lon: cp.lon }, data, storage);
+  assert.ok(fresh.includes(checkpointId(cp)), "the checkpoint ticks at its position");
+  const reached = JSON.parse(store.get(require("../js/walk-checkpoints.js").WALK_CHECKPOINTS_KEY))["save-the-forest"];
+  assert.equal(checkpointCoinsEarned(list, reached, "save-the-forest"), 1, "one coin counted");
+});
+
 // Keep this call last: a test() registered below it would be too late to run.
 test("a veteran-tree checkpoint panel shows the tree page's tag number, age, monarch history badge and technical data", () => {
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const checkpoints = require("../data/walk-checkpoints.json");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = checkpoints.checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const panel = () => walkCheckpointPanelMarkup(walk, cp, false, (v) => String(v), "", { checkpoints: list, reachedIds: [], treeDetailsHtml: phone.walkCheckpointTreeHtml(cp) });
@@ -29162,7 +29376,7 @@ test("a checkpoint of a register tree offers Verify this tree when the reader is
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const phone = loadAppForTests();
   const tree = { ...record, latitude: record.location.wgs84.latitude, longitude: record.location.wgs84.longitude };
@@ -29181,7 +29395,7 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const { walkCheckpointPanelMarkup } = require("../js/walks.js");
   const walk = require("../data/walks-trails.json").walks.find((w) => w.id === "golden-hill-trail");
   const list = require("../data/walk-checkpoints.json").checkpoints.filter((cp) => cp.walk === walk.id);
-  const cp = list.find((item) => item.order === 3);
+  const cp = list.find((item) => item.feature.type === "veteran-tree" && !item.coinStop);
   const record = require("../data/trees/chunk-lat5166_lon5.json").trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
   const text = (html) => html.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const render = (locate) => {

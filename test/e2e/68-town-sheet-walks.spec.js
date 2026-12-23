@@ -124,7 +124,7 @@ test.describe("town sheet and walks", () => {
   });
 
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1280, height: 900 }]) {
-    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, async ({ page }) => {
+    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const hit = await page.evaluate(() => {
@@ -441,7 +441,8 @@ test.describe("town sheet and walks", () => {
     const body = await page.locator("#inspectorBody .walk-detail").boundingBox();
     const row = await stats.boundingBox();
     const first = await items.first().boundingBox();
-    const last = await items.last().boundingBox();
+    // The coin tile is the row's last tile (a sibling of the figure tiles), so the row's last tile closes the right edge.
+    const last = await stats.locator("> li").last().boundingBox();
     expect(row.width).toBeGreaterThan(body.width - 2);
     expect(first.x).toBeLessThan(body.x + 4);
     expect(last.x + last.width).toBeGreaterThan(body.x + body.width - 4);
@@ -497,6 +498,12 @@ test.describe("town sheet and walks", () => {
     await expect(icon).toBeVisible();
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("walk-fact-bulb-glow");
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationIterationCount)).toBe("infinite");
+    // The first flash comes half a second after the stop has loaded, then once a minute.
+    const timing = await icon.evaluate((el) => { const c = getComputedStyle(el); return { delay: parseFloat(c.animationDelay) * 1000, period: parseFloat(c.animationDuration) * 1000 }; });
+    expect(timing.delay).toBeGreaterThanOrEqual(400);
+    expect(timing.delay).toBeLessThanOrEqual(700);
+    expect(timing.period).toBeGreaterThanOrEqual(59000);
+    expect(timing.period).toBeLessThanOrEqual(61000);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   });
@@ -553,16 +560,17 @@ test.describe("town sheet and walks", () => {
     await card.scrollIntoViewIfNeeded();
     await expect(card.locator(".walk-card-title")).toContainText("Turpin");
     await expect(card.locator(".walk-card-meta")).toBeVisible();
-    await expect(card.locator(".walk-card-foot img"), "no shield images in the card foot").toHaveCount(0);
+    // The card foot carries only the walk's coin chip (coin image and its +N); no place shield images or names.
+    await expect(card.locator(".walk-card-foot img:not(.walk-coin-img)"), "no shield images in the card foot").toHaveCount(0);
     await expect(card).not.toContainText("High Beach");
     await expect(card).not.toContainText("Loughton");
-    await expect(card).not.toContainText(/\+\d/);
+    await expect(card.locator(".walk-card-foot .walk-card-coin-total")).toHaveText(/^\+\d+$/);
     const fit = await card.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
     expect(fit.scroll).toBeLessThanOrEqual(fit.client);
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's page shows a standard place tile for each place it goes through, ahead of the other walks (${size.name})`, async ({ page }) => {
+    test(`a walk's page shows a standard place tile for each place it goes through, ahead of the other walks (${size.name})`, { tag: size.name === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await open(page, "/walks/turpins-trail");
       const row = page.locator(".walk-detail .walk-places");
@@ -738,7 +746,7 @@ test.describe("town sheet and walks", () => {
     const chip = page.locator(`${GOLDEN_HILL} .walk-card-coin-total`);
     await expect(chip.locator("img.walk-coin-img")).toBeVisible();
     const tileText = (await chip.innerText()).trim();
-    expect(tileText).toMatch(/^\+1$/);
+    expect(tileText).toMatch(/^\+3$/);
     await page.locator(GOLDEN_HILL).click();
     const badge = page.locator("#inspectorBody .walk-coins-badge");
     await expect(badge).toBeVisible();
@@ -771,7 +779,7 @@ test.describe("town sheet and walks", () => {
   test("snapshot: walks list with earned coins and Walk progress, Loughton", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-community-local-v1", JSON.stringify({ "tree:20828": { id: "r1", status: "VERIFIED", ts: 1 } })]);
-    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#3"] })]);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), ["ff-walk-checkpoints-v1", JSON.stringify({ "golden-hill-trail": ["golden-hill-trail#4"] })]);
     await open(page, "/places/loughton/walks/", { progress: { "loughton-pub-crawl": { reached: [0], startedAt: 1, completedAt: null } } });
     await coinTileReady(page);
     await expect(page.locator(".walk-score-line")).toContainText("1 coin earned");
@@ -1208,19 +1216,19 @@ test.describe("the towns page", () => {
 
   test("a walk page's coins badge is a stat chip with the coin image beside its figure", async ({ page }) => {
     await open(page, "/places/loughton/walks/");
-    // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 1).
+    // The badge's figure is the walk's veteran-tree checkpoint coins, the same count its tile shows (Golden Hill pays 3).
     const walk = page.locator('#inspectorBody .walk-card[data-walk-id="golden-hill-trail"]');
-    await expect(walk.locator(".walk-card-coin-total")).toHaveText("+1");
+    await expect(walk.locator(".walk-card-coin-total")).toHaveText("+3");
     await walk.click();
     const badge = page.locator(".walk-coins-badge");
-    await expect(badge).toContainText("+1");
+    await expect(badge).toContainText("+3");
     const pending = badge.getByRole("img", { name: "Coin pending" });
     await expect(pending).toBeVisible();
     await expect(pending.locator("img, svg").first()).toBeVisible();
     const chip = await badge.boundingBox();
     const coinBox = await pending.boundingBox();
     // The chip reads "coin +N": the coin image, then the figure, together in the chip.
-    const figureLeft = (await badge.getByText("+1", { exact: true }).boundingBox()).x;
+    const figureLeft = (await badge.getByText("+3", { exact: true }).boundingBox()).x;
     expect(coinBox.x, "the coin is inside the chip").toBeGreaterThanOrEqual(chip.x);
     expect(coinBox.x + coinBox.width, "the coin sits before its figure, not past it").toBeLessThanOrEqual(figureLeft + 1);
     expect(figureLeft, "the figure is inside the chip").toBeLessThan(chip.x + chip.width);
