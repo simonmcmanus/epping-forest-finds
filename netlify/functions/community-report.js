@@ -1,6 +1,6 @@
 // POST /api/community/report — store one community report (tree or place verification).
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
-const { openStore, putIfNew, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, putIfNew, updateKey, MINE_LOG_MAX, readStrict } = require("./lib/community-store");
 const { validateReport } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
@@ -134,7 +134,18 @@ exports.handler = async (event) => {
   }
   // The authoritative duplicate check is the conditional create: of two concurrent requests for one id,
   // only one creates the report and counts it. The other gives its photo back and answers as a duplicate.
-  if (!(await putIfNew(store, key, report))) {
+  let created;
+  try { created = await putIfNew(store, key, report); } catch {
+    // The photo goes only when the ledger can be read and no stored report uses it; the retry saves it again.
+    if (report.photoId) {
+      try {
+        const found = await readStrict(store, key);
+        if (!found || found.photoId !== report.photoId) await deletePhoto(event, report.photoId);
+      } catch { /* an unreferenced private photo at worst */ }
+    }
+    return respond(503, { error: "Could not save the report. Please try again." });
+  }
+  if (!created) {
     const found = await store.get(key);
     // The photo goes only when the stored report is seen not to use it: the store client retries a write whose answer
     // was lost, and that retry is refused by this request's own report. Best effort: a kept or failed cleanup only

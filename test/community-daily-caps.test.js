@@ -101,7 +101,7 @@ test("a report that fails to store does not use up the daily allowance", withEnv
     return true;
   };
   report.setStore(store);
-  await assert.rejects(post(verify("fail-report-001", dev(1))), /store down/);
+  assert.strictEqual((await post(verify("fail-report-001", dev(1)))).statusCode, 503);
   assert.strictEqual((await post(verify("fail-report-002", dev(1)))).statusCode, 200, "the failed report did not count");
   assert.strictEqual((await post(verify("fail-report-003", dev(1)))).statusCode, 429);
 }));

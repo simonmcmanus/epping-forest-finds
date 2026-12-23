@@ -46,6 +46,9 @@ function openStore(event) {
       async putIfNew(key, value) {
         // set, not setJSON: the client's setJSON drops the condition, so it would overwrite and report success.
         const result = await store.set(key, JSON.stringify(value), { onlyIfNew: true });
+        // With a condition the client reads every non-412 answer, a failure included, as modified; only a write that
+        // happened carries an etag.
+        if (result && result.modified && !result.etag) throw new Error(`could not create ${key}`);
         return Boolean(result && result.modified);
       },
       // Compare-and-swap read-modify-write: fn gets the current value (or null) and returns the next one.
