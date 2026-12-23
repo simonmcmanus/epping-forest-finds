@@ -1219,8 +1219,9 @@ which addresses are on the list is an enumeration oracle.
   Only submitting the form sends the affirmative consent flag to the endpoint.
 - Single opt-in. A visitor who submits the form is added to the list straight
   away; no confirmation email is sent. The endpoint calls Brevo create-contact
-  with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
-  sign-up can never overwrite an existing contact's consent record. A created
+  with `listIds`, the consent attributes and `updateEnabled: false`, so the
+  create call never overwrites an existing contact's consent record (a contact
+  it then adds to the list has consent recorded again, below). A created
   contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
   code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
   (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a

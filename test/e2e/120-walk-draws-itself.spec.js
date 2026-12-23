@@ -8,12 +8,13 @@ const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = req
 const cards = "#inspectorBody .walk-list:not([aria-hidden]) > li";
 
 // What a reader sees of one card: the CSS animations running on it, whether its route is held back, and its badge and text.
-const look = (card) => card.evaluate((li) => ({
+const readCard = (li) => ({
   animations: li.getAnimations({ subtree: true }).map((a) => a.animationName).filter((name) => /^walk-(map|route|text|icon-pop)/.test(name || "")).sort(),
   routeHeldBack: Boolean(li.querySelector(".walk-map-route[mask]")),
   badge: Number(getComputedStyle(li.querySelector(".walk-card-icon")).opacity),
   text: Number(getComputedStyle(li.querySelector(".walk-card-foot")).opacity),
-}));
+});
+const look = (card) => card.evaluate(readCard);
 const COMPLETE = { animations: [], routeHeldBack: false, badge: 1, text: 1 };
 
 async function openWalks(page, path = "/walks") {
@@ -110,11 +111,22 @@ test.describe("with motion", () => {
     await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
     await page.evaluate(() => { walkEntrances.clear(); document.querySelector("#inspectorBody").replaceChildren(); selectOverview(); });
     await expect.poll(() => look(page.locator(cards).first()).then((l) => l.animations.length)).toBeGreaterThan(0);
+    // Pressed and read inside the page: the slide is over before a slow runner could look from outside.
+    await page.evaluate(`window.__readCard = ${readCard}`);
+    const seen = await page.evaluate(() => new Promise((resolve) => {
+      const body = document.querySelector("#inspectorBody");
+      const card = body.querySelector(".walk-list:not([aria-hidden]) > li");
+      const enteringAtClick = card.classList.contains("is-entering") && window.__readCard(card).animations.length > 0;
+      new MutationObserver((records, observer) => {
+        const outgoing = body.querySelector("[data-tab-slide-layer] .walk-list > li");
+        if (!outgoing) return;
+        observer.disconnect();
+        resolve({ enteringAtClick, outgoing: window.__readCard(outgoing) });
+      }).observe(body, { childList: true, subtree: true });
+      body.querySelector('.town-tabs [data-town-tab="nearby"]').click();
+    }));
+    expect(seen).toEqual({ enteringAtClick: true, outgoing: COMPLETE });
     const tabs = page.locator("#inspectorBody .town-tabs");
-    await tabs.getByRole("link", { name: "Nearby" }).click();
-    // The old list, as it slides away.
-    const outgoing = page.locator("#inspectorBody [data-tab-slide-layer] .walk-list > li").first();
-    expect(await look(outgoing)).toEqual(COMPLETE);
     await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
     await tabs.getByRole("link", { name: "Walks" }).click();
     expect(await look(page.locator(`#inspectorBody > .nearby-walks ${".walk-list > li"}`).first())).toEqual(COMPLETE);
@@ -159,6 +171,43 @@ test.describe("with motion", () => {
       .filter((li) => li.querySelector(".walk-map-route[mask]") || getComputedStyle(li.querySelector(".walk-card-foot")).opacity !== "1").length, seen)).toBe(0);
   });
 
+  test("on /walks a redraw part-way through the entrance carries on only the listing that was playing", async ({ page }) => {
+    await openWalks(page);
+    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
+    // All inside the page, so the redraw certainly lands while the entrance is still playing.
+    const result = await page.evaluate(() => new Promise((resolve) => {
+      const body = document.querySelector("#inspectorBody");
+      const listings = (key) => [...body.querySelectorAll(`li[data-walk-enter="${CSS.escape(key)}"]`)];
+      const redraw = () => { body.replaceChildren(); selectOverview(); };
+      const keys = [...body.querySelectorAll("li[data-walk-enter]")].map((li) => li.dataset.walkEnter);
+      const key = keys.find((k) => listings(k).length > 1);
+      const observer = new MutationObserver(() => {
+        const playing = listings(key).findIndex((li) => li.classList.contains("is-entering"));
+        if (playing < 0) return;
+        observer.disconnect();
+        redraw();
+        // The list was just scrolled, so the redraw may wait for the scroll to rest.
+        const read = () => {
+          if (!listings(key).length) return requestAnimationFrame(read);
+          return resolve({
+            playing,
+            listed: listings(key).length,
+            carriedOn: listings(key).flatMap((li, i) => (li.matches(".is-entering, .is-waiting") ? [i] : [])),
+          });
+        };
+        requestAnimationFrame(read);
+      });
+      observer.observe(body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+      walkEntrances.clear();
+      redraw();
+      listings(key).at(-1).scrollIntoView({ block: "center" });
+    }));
+    expect(result.listed).toBeGreaterThan(1);
+    expect(result.carriedOn).toEqual([result.playing]);
+  });
+
   test("on /walks the first map does not move when the cards land", async ({ page }) => {
     const release = await holdWalks(page);
     await page.goto("/walks");
@@ -180,13 +229,17 @@ test.describe("with motion", () => {
     test("the first walk card in view is shown, not left blank", async ({ page }) => {
       await openWalks(page, "/places/loughton/walks/");
       const first = page.locator(cards).first();
-      // As much of the first map as a quarter of the short panel, and less than a quarter of the map where the panel is shorter still.
-      await first.locator(".walk-card-map").evaluate((map) => {
-        const scroller = map.closest(".inspector-scroll");
-        const shown = scroller.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
-        scroller.scrollTop += 0.25 * Math.min(scroller.clientHeight, map.getBoundingClientRect().height) + 2 - shown;
-      });
-      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      await waitForUiToSettle(page);
+      // Retried: a late boot redraw can replace the card between finding it and reading it.
+      await expect(async () => {
+        // As much of the first map as a quarter of the short panel, and less than a quarter of the map where the panel is shorter still.
+        await first.locator(".walk-card-map").evaluate((map) => {
+          const scroller = map.closest(".inspector-scroll");
+          const shown = scroller.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
+          scroller.scrollTop += 0.25 * Math.min(scroller.clientHeight, map.getBoundingClientRect().height) + 2 - shown;
+        }, null, { timeout: 1000 });
+        expect(await look(first)).toEqual(COMPLETE);
+      }).toPass({ timeout: 8000 });
     });
   });
 });
