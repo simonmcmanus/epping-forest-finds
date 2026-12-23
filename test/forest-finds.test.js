@@ -11492,19 +11492,23 @@ test("the town choice leaves no earlier pins to come back during the move to the
 test("a walk page's chosen pins stay painted while the map zooms", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
-  app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
-  app.toggleWalkPageFilter("trees");
-  try {
-    const shown = app.mapMarkersToPaint(app.worldToScreen, false).length;
-    assert.ok(shown > 0, "sanity: the category's pins are on the walk's map");
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, shown);
-    app.endNearbyRadiusPinch();
-  } finally {
+  // The clock is frozen past any reveal the previous test left running, which would hide the held pins.
+  withAppClock(({ at }) => {
+    app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
     app.toggleWalkPageFilter("trees");
-    app.state.selected = null;
-  }
+    try {
+      at(0);
+      const shown = app.mapMarkersToPaint(app.worldToScreen, false).length;
+      assert.ok(shown > 0, "sanity: the category's pins are on the walk's map");
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, shown);
+      app.endNearbyRadiusPinch();
+    } finally {
+      app.toggleWalkPageFilter("trees");
+      app.state.selected = null;
+    }
+  });
 });
 
 test("while a zoom gesture runs the pins stay painted where the ground is, and are not tappable", () => {
