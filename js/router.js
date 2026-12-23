@@ -1223,7 +1223,7 @@ function applyShowFilterFromQuery({ render = true } = {}) {
   // urlMatchesCurrentScreen() reads it as no change and applyRouteFromUrl() returns before
   // applyRoute()/goToInitialView() ever run.
   if (window.location.pathname === NEARBY_PATH && !window.location.hash && state.overviewFiltersEphemeral) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render, pinTransition: false });
+    setOverviewFilters(loadStoredOverviewFilters(), { persist: false, view: false, render, pinTransition: false });
   }
 }
 

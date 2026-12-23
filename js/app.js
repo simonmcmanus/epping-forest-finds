@@ -3413,7 +3413,9 @@ function prefersReducedMotion() {
 
 // pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
 // 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
+// view: a set the address chose (a category page or link). Putting the reader's own set back is { persist: false,
+// view: false }: saving it would write the current default as a choice for a reader who never made one.
+function setOverviewFilters(nextFilters, { persist = true, view = !persist, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3436,9 +3438,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   // Marks the current filters as a view (a category landing or an old ?show= link) rather than the saved
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
-  // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
-  state.overviewFiltersEphemeral = !persist;
-  if (persist) railLensActive = false;
+  // a view over to the plain Nearby screen. A save (persist) or a restore clears it: a rail pick is a save.
+  state.overviewFiltersEphemeral = view;
+  if (!view) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.

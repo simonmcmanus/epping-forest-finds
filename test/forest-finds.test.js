@@ -4255,7 +4255,7 @@ test("the tree form label reads the register's spellings as plain words", () => 
 });
 
 test("a new reader starts with the useful default categories", () => {
-  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"]);
+  assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"]);
 });
 
 test("stored compass permission is restored before nearby setup runs", () => {
@@ -6306,6 +6306,61 @@ test("Everything saved before Courts, Gyms and Leisure existed still reads as Ev
   upgraded.state.overviewFilters = older;
   upgraded.saveFilterState();
   assert.deepEqual(Array.from(upgraded.loadStoredOverviewFilters()), Array.from(older));
+});
+
+test("a first visit with no stored filters shows car parks in Nearby by default", () => {
+  const freshApp = loadAppForTests({});
+  const firstVisitFilters = Array.from(freshApp.state.overviewFilters);
+  resetData(freshApp);
+  freshApp.state.overviewFilters = firstVisitFilters;
+  freshApp.location.pathname = "/nearby";
+  freshApp.state.userLocation = makePoint(freshApp, 0, 0);
+  freshApp.state.landmarks.push({ id: "car-park-1", name: "Hillside Car Park", category: "parking", tags: ["parking"], ...makePoint(freshApp, 0.001, 0) });
+  assertShowsText(freshApp.overviewNearestHtml(), "Hillside Car Park", "the nearby car park is listed with no filter ever chosen");
+});
+
+const LEAVING_A_CATEGORY_VIEW = {
+  "the Explore button": (app) => app.goToInitialView(),
+  "an in-app link to plain Nearby": (app) => {
+    // A selection makes the link a screen change; without it the Explore restore never runs for this route value.
+    app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
+    app.navigateInApp("/nearby");
+  },
+  "Back to plain Nearby": (app) => {
+    app.location.pathname = "/nearby";
+    app.applyShowFilterFromQuery();
+  },
+};
+
+for (const [way, leave] of Object.entries(LEAVING_A_CATEGORY_VIEW)) {
+  // null: never chose. The unmarked set is a real choice saved by an older version: it stays byte for byte.
+  for (const saved of [null, JSON.stringify({ filters: ["cafes"] })]) {
+    test(`leaving a category page by ${way} ${saved ? "keeps the saved choice exactly as written" : "saves no filter choice for a reader who never made one"}`, () => {
+      const visit = loadAppForTests({ localStorage: saved ? { "forest-finds-filter-state-v1": saved } : {} });
+      const own = Array.from(visit.state.overviewFilters);
+      resetData(visit);
+      resetRouter(visit);
+      visit.state.overviewFilters = own;
+      visit.location.pathname = "/nearby/pubs/";
+      visit.applyShowFilterFromQuery();
+      assert.deepEqual(Array.from(visit.state.overviewFilters), ["pubs"], "the category page shows its one category");
+
+      leave(visit);
+
+      assert.deepEqual(Array.from(visit.state.overviewFilters), own, "the reader's own categories are back");
+      assert.equal(visit.state.overviewFiltersEphemeral, false, "Nearby is no longer a category view");
+      assert.equal(visit.localStorage.getItem("forest-finds-filter-state-v1"), saved);
+    });
+  }
+}
+
+test("stored filter choices without car parks are kept, never topped up with the new default", () => {
+  const saved = ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques"];
+  for (const version of [undefined, 2]) {
+    const storedApp = loadAppForTests({ localStorage: { "forest-finds-filter-state-v1": JSON.stringify({ filters: saved, version }) } });
+    assert.deepEqual(Array.from(storedApp.loadStoredOverviewFilters()), saved);
+    assert.ok(!storedApp.state.overviewFilters.includes("parking"));
+  }
 });
 
 test("stored filter choices without Plaques are kept, never topped up with the new default", () => {
@@ -10306,15 +10361,9 @@ test("bus stop titles keep explicit directional wording", () => {
   );
 });
 
-test("settings form puts About (and its refresh buttons) before Privacy, not last", () => {
-  const html = app.settingsFormHtml();
-  const aboutIndex = html.indexOf('<h3 class="settings-section-title">About</h3>');
-  const privacyIndex = html.indexOf('<h3 class="settings-section-title">Privacy</h3>');
-  assert.ok(aboutIndex > -1 && privacyIndex > -1, "both sections should be present");
-  assert.ok(
-    aboutIndex < privacyIndex,
-    "About (with the Refresh buttons people open Settings for) should render before Privacy, so it isn't the last thing scrolled to"
-  );
+test("settings form lists its sections in order, with About and its refresh buttons last", () => {
+  const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
+  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {

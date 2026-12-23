@@ -1596,7 +1596,7 @@ test.describe("Without JavaScript", () => {
     await expect(page.locator("#inspectorTitle")).toBeVisible();
     await expect(page.locator("#navPoints")).toBeHidden();
     await expect(page.locator("nav.inspector-actions a")).toHaveCount(4);
-    for (const [id, name] of [["nearbyToggle", "Nearby"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
+    for (const [id, name] of [["nearbyToggle", "Explore"], ["searchToggle", "Search"], ["reportToggle", "Community"], ["settingsToggle", "Settings"]]) {
       await expect(page.locator(`#${id}`)).toBeVisible();
       await expect(page.locator(`#${id}`)).toHaveAccessibleName(name);
     }

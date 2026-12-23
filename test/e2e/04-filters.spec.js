@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, openMapSetup } = require("./helpers");
 
 test.describe("Map setup", () => {
   test.beforeEach(async ({ page }) => {
@@ -36,6 +36,7 @@ test.describe("Map setup", () => {
   test("Done saves the chosen categories, returns to Settings and a reload keeps them", async ({ page }) => {
     await openFromSettings(page);
     await expect(chip(page, "events")).toHaveAttribute("aria-pressed", "true");
+    await expect(chip(page, "parking"), "car parks are on by default").toHaveAttribute("aria-pressed", "true");
     await chip(page, "events").click();
     await expect(chip(page, "events")).toHaveAttribute("aria-pressed", "false");
     await chip(page, "underground").click();
@@ -335,4 +336,46 @@ test.describe("Map setup", () => {
   });
 
 
+});
+
+test.describe("Car parks by default", () => {
+  // Standing in a car park: the list shows only the nearest few, so this one ranks first.
+  test.use({ geolocation: { latitude: 51.656769, longitude: 0.037018 }, permissions: ["geolocation"] });
+  const carParkRows = (page) => page.locator("#inspectorBody .nearest-item").filter({ hasText: /car park|parking/i });
+  async function openNearby(page, savedFilters) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    if (savedFilters) {
+      await page.addInitScript((filters) => localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters, version: 2 })), savedFilters);
+    }
+    await gotoAndWaitForMap(page, "/nearby?radius=30");
+    await page.waitForFunction(() => state.dataLoaded && !_nearbySkeletonHold);
+  }
+  const carParkPins = (page) => page.evaluate(() => [...buildNearbyIconLookup().landmark].filter((item) => item.category === "parking").length);
+
+  test("a visitor who never chose filters sees car parks in Nearby and on the map", async ({ page }) => {
+    await openNearby(page);
+    await expect(carParkRows(page).first()).toBeVisible();
+    expect(await carParkPins(page)).toBeGreaterThan(0);
+  });
+
+  test("visiting a category page and leaving it does not fix the visitor's categories", async ({ page }) => {
+    await openNearby(page);
+    await gotoAndWaitForMap(page, "/nearby/food");
+    await page.waitForFunction(() => state.dataLoaded && !_nearbySkeletonHold);
+    await page.locator("#nearbyToggle").click();
+    await expect(carParkRows(page).first()).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("forest-finds-filter-state-v1"))).toBeNull();
+
+    await page.reload();
+    await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !_nearbySkeletonHold);
+    await expect(carParkRows(page).first()).toBeVisible();
+  });
+
+  test("a saved choice without car parks is left alone", async ({ page }) => {
+    await openNearby(page, ["trees", "pubs"]);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await expect(carParkRows(page)).toHaveCount(0);
+    expect(await carParkPins(page)).toBe(0);
+  });
 });

@@ -543,7 +543,7 @@ To add an icon: drop the file in `data/icons/`, add one line to `ICON_PATHS` in 
 ## Inline UI glyphs
 
 The five main-navigation buttons in `app.html` use consistent inline SVG outline
-glyphs, in nav order: a pin for Nearby, magnifier for Search, cog for Settings,
+glyphs, in nav order: a pin for Explore, magnifier for Search, cog for Settings,
 people for Community (speech bubble for Feedback while Community is off), and
 sliders for Filters (not a tab). They use `currentColor`, 2px strokes
 on a 24px viewBox, and persistent text labels. The navigation row uses 24px

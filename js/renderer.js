@@ -4311,8 +4311,43 @@ function reanchorGroup(nodes, live, grid, cell, index, threshold, budget) {
   return false;
 }
 
+// Shares the places of each kind's spacing-placed clusters out again, every place to the nearest of that kind's faces
+// (straight-line distance in face units). The shares are convex, so no two of those clusters' member hulls cross, even
+// after a merge left one reaching round another. Faces stay where they are.
+function partitionSpacedGroups(nodes, groups, dpr, margin) {
+  const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
+  const byKind = new Map();
+  const out = [];
+  for (const group of groups) {
+    if (group.members.length < 2) { out.push(group); continue; }
+    const kind = clusterDominantKind(nodes, group.members);
+    const list = byKind.get(kind);
+    if (list) list.push(group); else byKind.set(kind, [group]);
+  }
+  for (const list of byKind.values()) {
+    const owned = list.map(() => []);
+    for (const group of list) {
+      for (const i of group.members) {
+        let best = 0, bestDistance = Infinity;
+        list.forEach((other, k) => {
+          const d = Math.hypot((nodes[i].sp.x - nodes[other.seed].sp.x) / faceW, (nodes[i].sp.y - nodes[other.seed].sp.y) / faceH);
+          if (d < bestDistance) { bestDistance = d; best = k; }
+        });
+        owned[best].push(i);
+      }
+    }
+    owned.forEach((members, k) => {
+      if (!members.length) return;
+      members.sort((a, b) => a - b);
+      out.push({ members, seed: list[k].seed, cut: true });
+    });
+  }
+  return out;
+}
+
 // The chains as one cluster per face-sized spot (see groupMapMarkers): per chain and kind, seeds a face apart chosen
-// farthest-first from the member lowest in the world, every member joining its nearest seed. A kind with one member, or
+// farthest-first from the member lowest in the world, every member joining its nearest seed (straight-line distance in
+// face units, so each cluster's share is convex and their hulls stay apart). A kind with one member, or
 // where every member is within a face of the first, stays as it is. Null when no chain has more than one member.
 function spacedClusterGroups(nodes, chains, dpr, margin) {
   const faceW = MARKER_REACH_X * 2 * dpr + margin, faceH = MARKER_REACH_Y * dpr + margin;
@@ -4343,7 +4378,10 @@ function spacedClusterGroups(nodes, chains, dpr, margin) {
       const owned = seeds.map(() => []);
       for (const i of part) {
         let best = 0, bestDistance = Infinity;
-        seeds.forEach((seed, k) => { const d = apart(i, seed); if (d < bestDistance) { bestDistance = d; best = k; } });
+        seeds.forEach((seed, k) => {
+          const d = Math.hypot((nodes[i].sp.x - nodes[seed].sp.x) / faceW, (nodes[i].sp.y - nodes[seed].sp.y) / faceH);
+          if (d < bestDistance) { bestDistance = d; best = k; }
+        });
         owned[best].push(i);
       }
       owned.forEach((list, k) => {
@@ -5049,7 +5087,12 @@ function groupMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false, c
   if (!countsOnly && memoryKey === "main" && cutAny && shown({ groups }) < CLUSTER_MIN_CLUSTERS) {
     const spreadGroups = spacedClusterGroups(nodes, chains, dpr, margin);
     if (spreadGroups) {
-      const merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      let merged = mergeOverlappingGroups(nodes, spreadGroups, threshold, dpr, margin, 0);
+      // Sharing the places out again changes counts (and so chip widths): merge again until the faces stay clear.
+      for (let before = Infinity; merged.length < before;) {
+        before = merged.length;
+        merged = mergeOverlappingGroups(nodes, partitionSpacedGroups(nodes, merged, dpr, margin), threshold, dpr, margin, 0);
+      }
       if (shown({ groups: merged }) > shown({ groups })) {
         groups = merged;
         placedAnchors = new Map();
@@ -5287,6 +5330,32 @@ function footprintConvexHull(points) {
     .filter((p, i, all) => !i || p.x !== all[i - 1].x || p.y !== all[i - 1].y);
   if (sorted.length < 3) return sorted;
   return footprintHullHalf(sorted).slice(0, -1).concat(footprintHullHalf(sorted.slice().reverse()).slice(0, -1));
+}
+
+// The line that parts two convex hulls, as { nx, ny, at }: every point of `a` has nx*x + ny*y < at and every point of
+// `b` has it greater, midway across the widest gap among their edge directions. Null when they touch or cross.
+function footprintSeparator(a, b) {
+  let best = null, bestGap = 1e-6;
+  const tryAxis = (dx, dy) => {
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0)) return;
+    const nx = dx / length, ny = dy / length;
+    let minA = Infinity, maxA = -Infinity, minB = Infinity, maxB = -Infinity;
+    for (const p of a) { const d = p.x * nx + p.y * ny; if (d < minA) minA = d; if (d > maxA) maxA = d; }
+    for (const p of b) { const d = p.x * nx + p.y * ny; if (d < minB) minB = d; if (d > maxB) maxB = d; }
+    if (minB - maxA > bestGap) { bestGap = minB - maxA; best = { nx, ny, at: (maxA + minB) / 2 }; }
+    if (minA - maxB > bestGap) { bestGap = minA - maxB; best = { nx: -nx, ny: -ny, at: -(minA + maxB) / 2 }; }
+  };
+  for (const hull of [a, b]) {
+    for (let i = 0; i < hull.length; i++) {
+      const p = hull[i], q = hull[(i + 1) % hull.length];
+      tryAxis(q.y - p.y, p.x - q.x);
+      // (A capsule or a single place has no area: its own direction parts hulls in one line.)
+      if (hull.length < 3) tryAxis(q.x - p.x, q.y - p.y);
+    }
+  }
+  if (a.length && b.length) tryAxis(b[0].x - a[0].x, b[0].y - a[0].y);
+  return best;
 }
 
 // A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
@@ -5545,6 +5614,32 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     _footprintFaces = { markers, stamp, grid: faces };
     return faces;
   };
+  // Clusters placed by spacing have no cell edges: each pair of one kind is cut along the line between their members.
+  let spaced = null;
+  const spacedHulls = () => spaced || (spaced = markers.filter((m) => m.items.length > 1 && !(m.cellWidth > 0)).map((marker) => {
+    const hull = footprintConvexHull(footprintItems(marker, null, false).map((item) => project(toFlat(item.point))).filter(Boolean));
+    return { marker, hull };
+  }));
+  const clipToNeighbours = (marker, points, cutLines) => {
+    const own = spacedHulls().find((entry) => entry.marker === marker);
+    if (!own) return points;
+    const big = 1e5;
+    for (const other of spaced) {
+      if (other === own || other.marker.kind !== marker.kind || points.length < 3) continue;
+      const line = footprintSeparator(own.hull, other.hull);
+      if (!line) continue;
+      const { nx, ny, at } = line;
+      if (points.every((p) => p.x * nx + p.y * ny <= at)) continue;
+      const on = { x: nx * at, y: ny * at };
+      const side = [
+        { x: on.x - ny * big, y: on.y + nx * big }, { x: on.x + ny * big, y: on.y - nx * big },
+        { x: on.x + ny * big - nx * big, y: on.y - nx * big - ny * big }, { x: on.x - ny * big - nx * big, y: on.y + nx * big - ny * big },
+      ];
+      points = footprintClipConvex(points, side);
+      cutLines.push(side);
+    }
+    return points;
+  };
   const inside = (polygon, p) => {
     let sign = 0;
     for (let i = 0; i < polygon.length; i++) {
@@ -5574,6 +5669,10 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
       const varied = headOf && tilted && sub.items.length >= 12 && typeof tiltInfluence === "function" && tiltInfluence() > 0;
       let points = groupFootprintPoints(varied ? footprintCover(sub, toFlat, project, padding, dpr) : footprintItems(sub, headOf, tilted), toFlat, project, padding, headOf);
       if (!points) continue;
+      if (piece.whole) {
+        points = clipToNeighbours(marker, points, cutLines);
+        if (points.length < 3) continue;
+      }
       if (!piece.whole) {
         // Cut only along the edges of this cell that another cluster's cell touches (a diagonal neighbour counts as
         // its vertical edge); where nothing is next door the piece keeps its full padding and heads.
