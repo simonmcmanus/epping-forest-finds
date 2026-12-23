@@ -1,6 +1,6 @@
 "use strict";
-// The homepage map's geometry and its decision about what the visitor is looking at. The map is the only control, so
-// these are the rules behind every count the panel shows: what is in view, whether that is the whole forest or one
+// The homepage map's geometry and its decision about what the visitor is looking at. The map is a control, so
+// these are the rules behind every count it shows: what is in view, whether that is the whole forest or one
 // town, and how far the visitor can zoom or pan.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -154,4 +154,48 @@ test("categoryHref: a town's own page where it has one, else the forest-wide /ne
   assert.equal(map.categoryHref("nature", undefined), "/nearby/nature/");
   assert.equal(map.facilitiesHref(""), "/nearby");
   assert.equal(map.facilitiesHref("wanstead"), "/places/wanstead/nearby/");
+});
+
+test("ctaFor: the category's own page across the forest; in a town its page there, or the town when it has none", () => {
+  const loughton = { slug: "loughton", name: "Loughton", pages: { pubs: "/places/loughton/pubs/" } };
+  assert.deepEqual(map.ctaFor("food", "Food", null), { text: "See Food in the app", href: "/nearby/food/" });
+  assert.deepEqual(map.ctaFor("film_tv", "Film & TV", null), { text: "See Film & TV in the app", href: "/nearby/film-tv/" });
+  assert.deepEqual(map.ctaFor("pubs", "Pubs & bars", loughton), { text: "See Pubs & bars in Loughton", href: "/places/loughton/pubs/" });
+  assert.deepEqual(map.ctaFor("trees", "Trees", loughton), { text: "Open Loughton in the app", href: "/places/loughton/" });
+});
+
+test("every category and sub-category the grid counts has its own words, singular for one", () => {
+  const keys = GRID.keys.filter((key) => key !== "always");
+  for (const key of new Set(keys.concat(keys.map((k) => GRID.groups[k])))) assert.ok(map.WORDS[key], `words for ${key}`);
+  assert.equal(map.wordsFor("campsites", 1), "campsite");
+  assert.equal(map.wordsFor("campsites", 0), "campsites");
+  assert.equal(map.wordsFor("food", 2), "places to eat, drink and shop");
+});
+
+test("the dots: one per occupied cell, inside its cell, the same every time, bigger for more places, and in the right town", () => {
+  const dots = map.dotsFor(GRID, laid);
+  assert.deepEqual(map.dotsFor(GRID, laid), dots);
+  assert.equal(dots.always, undefined);
+  for (const key of GRID.keys.filter((k) => k !== "always")) {
+    assert.equal(dots[key].x.length, GRID.cells[key].length / 2, key);
+    let index = 0;
+    const cells = new Map();
+    for (let i = 0; i < GRID.cells[key].length; i += 2) cells.set(index += GRID.cells[key][i], GRID.cells[key][i + 1]);
+    for (let i = 0; i < dots[key].x.length; i++) {
+      const at = map.boundsOf(laid, [dots[key].x[i], dots[key].y[i], dots[key].x[i], dots[key].y[i]]);
+      const col = Math.floor((at.west - GRID.bounds.west) / GRID.cellLon), row = Math.floor((at.south - GRID.bounds.south) / GRID.cellLat);
+      assert.ok(cells.has(row * GRID.cols + col), `${key} dot ${i} is in an occupied cell`);
+    }
+  }
+  // A category lights every cell any of its sub-categories is in, once.
+  const foodCells = new Set();
+  for (const key of GRID.keys.filter((k) => GRID.groups[k] === "food")) { let index = 0; for (let i = 0; i < GRID.cells[key].length; i += 2) foodCells.add(index += GRID.cells[key][i]); }
+  assert.equal(dots.food.x.length, foodCells.size);
+  assert.ok(Math.min(...dots.trees.r) >= 1.5 && Math.max(...dots.trees.r) <= 4 && Math.max(...dots.trees.r) > Math.min(...dots.trees.r));
+  // Loughton's pubs are in Loughton, and some of the forest's are in no town.
+  const loughton = laid.towns.findIndex((t) => t.slug === "loughton");
+  assert.ok(dots.pubs.town.includes(loughton));
+  assert.ok(dots.pubs.town.includes(-1));
+  assert.ok(map.inPolygon(...town("loughton").at, town("loughton").points));
+  assert.ok(!map.inPolygon(0, 0, town("loughton").points));
 });

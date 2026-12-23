@@ -99,51 +99,39 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .pillars h2 { text-align: center; font-family: "Public Sans", ui-sans-serif, sans-serif; font-size: 1.05rem; letter-spacing: -.015em; }
 .pillars p, .signup-intro, .ledger p { max-width: 42em; color: var(--muted); }
 
-.counts-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
-/* "What's on the map": the breakdown that lives inside the map panel (see the block further down). */
-.inventory-total { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; }
-.inventory-total strong { min-width: 6ch; font-family: var(--heading-font); font-size: 2.6rem; font-weight: 700; letter-spacing: 0; line-height: 1.05; white-space: nowrap; }
-.inventory-total span { min-width: 0; font-size: .94rem; font-weight: 700; }
-.inventory-total img { align-self: center; width: 44px; height: 44px; object-fit: contain; }
-/* The breakdown is a grid of group tiles (the app's chip box: icon, count, name), each with a row of its sub-category icons that opens its list. */
-.inventory-groups { display: grid; align-content: start; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--space-2); }
-.inventory-group { position: relative; display: flex; padding: 0; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; }
-.inventory-group h3 { flex: 1; margin: 0; font-size: .95rem; }
-/* Icon to the left of the count and name. The count never wraps (reserved width); the name may wrap, so a larger text size is never clipped. */
-.inventory-group h3 > a { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: var(--space-3); align-items: center; min-height: 3.25rem; padding: var(--space-2) var(--space-3); border-radius: inherit; color: inherit; text-decoration: none; }
-.inventory-group h3 > a > img { grid-row: 1 / span 2; width: 28px; height: 28px; object-fit: contain; }
-.inventory-group h3 > a > strong { grid-column: 2; grid-row: 1; min-width: 5ch; font-family: var(--heading-font); font-size: 1rem; font-weight: 700; white-space: nowrap; }
-.inventory-group h3 > a > span { grid-column: 2; grid-row: 2; overflow-wrap: anywhere; color: var(--muted); font-size: .75rem; font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.inventory-group h3 > a[href]:hover > span { color: var(--tree-deep); text-decoration-color: currentColor; }
-.inventory-group { transition: border-color var(--motion-base) var(--ease-out); }
-.inventory-group:hover { border-color: var(--tree); }
-.inventory-group.is-open { grid-column: 1 / -1; }
-.inventory-group a:focus-visible, .inventory-group .inventory-toggle:focus-visible, .inventory-always a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-control); }
-.inventory-group dl { display: grid; gap: 0; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--muted); font-size: .9rem; }
-.inventory-group dl[hidden] { display: none; }
-.inventory-group dl div { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0 var(--space-4); align-items: flex-start; }
+/* "What's on the map" as the page is written, and so without script: the whole inventory as one table, three columns of groups
+   on a wide screen. Script (town-map.js) replaces it with the box further down. */
+.inventory-total { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; padding: var(--space-5); background: var(--surface-alt); }
+.inventory-total strong { font-family: var(--heading-font); font-size: clamp(2.4rem, 8vw, 3.4rem); letter-spacing: -.02em; line-height: 1; }
+.inventory-total span { color: var(--muted); font-size: 1rem; font-weight: 700; }
+.inventory-total img { width: 44px; height: 44px; object-fit: contain; }
+.inventory-groups { display: grid; }
+.inventory-group { min-width: 0; padding: var(--space-5); border-top: 1px solid var(--table-line); }
+.inventory-group h3 { margin: 0 0 var(--space-2); font-size: 1.05rem; }
+.inventory-group h3 > a, .inventory-group dl div { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; color: inherit; text-decoration: none; }
+.inventory-group h3 > a { flex-wrap: wrap; gap: var(--space-1) var(--space-2); min-height: 44px; }
+.inventory-group h3 > a > span { flex: 1 1 min-content; }
+.inventory-group h3 img { width: 38px; height: 38px; object-fit: contain; }
+.inventory-group h3 strong, .inventory-always > strong { font-family: var(--heading-font); font-size: 1.4rem; letter-spacing: -.02em; line-height: 1; }
+.inventory-group dl { display: grid; margin: 0; color: var(--muted); }
 .inventory-group dt, .inventory-group dd { margin: 0; }
-.inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--tap-target); color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.inventory-group dt a[href]:hover { color: var(--tree-deep); text-decoration-color: currentColor; }
-.inventory-group dt img { flex: 0 0 28px; width: 28px; height: 22px; object-fit: contain; }
-.inventory-group dd { min-width: 6ch; font-weight: 700; text-align: right; white-space: nowrap; }
-/* Script's button under the tile's header: the sub-category icons, then a chevron. It is the whole row, so it is a comfortable target. */
-.inventory-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-3); border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius-card) var(--radius-card); background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
-.inventory-toggle:hover { color: var(--tree-deep); }
-.inventory-subicons { display: flex; flex-wrap: wrap; align-content: center; min-height: calc(2 * 18px + var(--space-1)); gap: var(--space-1); align-items: center; min-width: 0; }
-.inventory-subicons img { width: 18px; height: 18px; object-fit: contain; }
-.inventory-subicons img[hidden] { display: none; }
-.inventory-chevron { flex: none; transition: transform var(--motion-base) var(--ease-out); }
-.inventory-toggle[aria-expanded="true"] .inventory-chevron { transform: rotate(180deg); }
-.inventory-always { display: flex; justify-content: space-between; gap: var(--space-4); align-items: center; margin-top: var(--space-2); padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--line); font-size: .95rem; }
-.inventory-always a { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; display: flex; gap: var(--space-2); align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
-.inventory-always a > span > strong { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.inventory-always a[href]:hover { color: var(--tree-deep); }
-.inventory-always a[href]:hover > span > strong { text-decoration-color: currentColor; }
-.inventory-always img { width: 32px; height: 32px; object-fit: contain; }
-.inventory-always > strong { flex: none; min-width: 6ch; font-weight: 700; text-align: right; white-space: nowrap; }
+.inventory-group dt { min-width: 0; }
+.inventory-group dd { color: var(--ink); font-weight: 600; }
+.inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; min-height: 32px; color: inherit; text-decoration: none; }
+.inventory-group dt img { flex: 0 0 38px; width: 38px; height: 23px; object-fit: contain; }
+.inventory-group a:hover { color: var(--tree-deep); text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width: 640px) {
+  .inventory-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inventory-group:not(:nth-child(3n + 1)) { border-left: 1px solid var(--table-line); }
+}
+/* The facilities row closes both the table and the box. */
+.inventory-always { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: center; justify-content: space-between; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--table-line); font-size: .95rem; line-height: 1.35; }
+.inventory-always a { display: flex; flex: 1 1 min-content; gap: var(--space-3); align-items: center; min-width: 0; min-height: 44px; color: inherit; text-decoration: none; }
+.inventory-always a:hover span > strong { color: var(--tree-deep); text-decoration: underline; text-underline-offset: 3px; }
+.inventory-always img { flex: none; width: 38px; height: 38px; object-fit: contain; }
+.inventory-always > strong { margin-left: auto; }
 .inventory-always span { display: flex; flex-direction: column; }
-.inventory-always small { margin-top: var(--space-1); color: var(--muted); font-size: .8rem; }
+.inventory-always small { color: var(--muted); font-size: .85rem; }
 
 .section-intro { margin: -4px 0 24px; color: var(--muted); font-size: 1rem; }
 .offline-panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
@@ -309,7 +297,6 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-btn { padding-top: 10px; padding-bottom: 10px; }
   .cta-note { font-size: .84rem; line-height: 1.4; }
 }
-.map-inventory [hidden] { display: none; }
 .ledger-story h3 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* Community pages: the /contribute explainer and the /reports/tree-report discrepancy report. Built from the
@@ -425,102 +412,137 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .cta-panel-art .cta-badge { display: block; top: 44px; right: 28px; }
 }
 
-/* "What's on the map" (town-map.js). One stage with the map, and one panel with the app's chrome: floating at its right on
-   wide screens, a sheet under the map on phones. The panel keeps one fixed skeleton in every state, so nothing jumps
-   when the counts or the town change. Without script it is just the panel (the whole forest) and a list of town links. */
-.counts { --stage: color-mix(in srgb, var(--surface-alt) 55%, var(--paper)); border-top: 0; background: var(--stage); box-shadow: 0 0 0 100vmax var(--stage); clip-path: inset(0 -100vmax); }
-.map-app { --radius-panel: 18px; --radius-card: 14px; --glass: color-mix(in srgb, var(--surface) 96%, transparent); --land: color-mix(in srgb, var(--gold) 14%, var(--surface)); --forest: color-mix(in srgb, var(--tree) 46%, transparent); position: relative; overflow: hidden; overflow: clip; border-radius: var(--radius-panel); }
+/* "What's on the map" with script (town-map.js): pick a category and the map lights up. One bordered box holding the statement,
+   the map, six category buttons and the facilities row; phones stack categories, map, statement. The map is dark green in both
+   schemes, in colours of its own mixed from the page's tokens (the dark scheme's mixes are with its other rules, below). */
+.counts { padding: 48px 0 52px; border-top: 0; font-variant-numeric: tabular-nums; }
+.counts h2 { margin: 0 0 var(--space-3); font-size: clamp(2rem, 5vw, 2.9rem); }
+.counts-intro { max-width: 38em; margin: 0 0 28px; color: var(--muted); font-size: 1.06rem; }
+.map-app {
+  --map-ground: var(--panel);
+  --map-land: color-mix(in srgb, var(--tree) 40%, var(--panel));
+  --map-wood: color-mix(in srgb, var(--tree) 96%, var(--surface));
+  --map-lit: color-mix(in srgb, var(--tree) 72%, var(--panel));
+  --map-edge: color-mix(in srgb, var(--surface-alt) 50%, var(--panel));
+  --map-dot: var(--gold);
+  --map-text: var(--surface);
+}
 .map-app [hidden] { display: none; }
-.map-app p { margin: 0; }
-/* The app's own type: its system sans for body text and figures, Roboto Slab for headings, and the same smoothing. */
-.map-app { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; font-synthesis: none; }
-.map-app-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.map-panel { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); }
-.map-count { display: grid; gap: var(--space-2); padding: var(--space-4); padding-right: calc(var(--tap-target) + var(--space-3)); /* room for the town close button in every state, so the total never rewraps */ border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--paper); }
-.map-count-label { min-height: 1.2em; color: var(--muted); font-size: .76rem; font-weight: 700; letter-spacing: .04em; line-height: 1.2; text-transform: uppercase; }
-.map-app-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 48px; }
-.map-app-links .cta-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: var(--space-2) var(--space-4); text-align: center; overflow-wrap: anywhere; background: var(--btn-bg); color: var(--btn-ink); }
-.map-app-links .cta-btn:hover { background: var(--btn-hover); }
-.map-panel-close { cursor: pointer; font: inherit; }
-.map-panel-close { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 1.5rem; line-height: 1; }
-.map-panel-close:hover { border-color: var(--tree); }
-.town-browse { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: var(--space-2) var(--space-5) var(--space-4); list-style: none; }
-.town-browse[hidden] { display: none; }
-.town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
+.map-app-sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.map-inventory, .lit-box { position: relative; overflow: hidden; border: 1px solid var(--table-line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow); }
+.map-app a:focus-visible, .map-app button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.map-app button { color: inherit; cursor: pointer; font: inherit; }
 
-/* The map: a pannable, zoomable SVG. The town pills are its buttons. */
-.town-map { position: relative; overflow: hidden; height: 26rem; background-color: var(--stage); }
-.town-map.is-unavailable { display: grid; height: auto; min-height: 8rem; place-items: center; padding: var(--space-4); color: var(--muted); text-align: center; }
+/* The category buttons: three to a row on a phone, fewer when larger text needs the width. */
+.lit-cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(max((100% - 2px) / 3, 5.4rem), 1fr)); gap: 1px; border-bottom: 1px solid var(--table-line); background: var(--line-strong); }
+.lit-cat { display: grid; align-content: center; justify-items: center; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-1); border: 0; background: var(--surface-alt); line-height: 1.1; transition: background-color var(--motion-base) var(--ease-out); }
+.lit-cat img { width: 32px; height: 32px; object-fit: contain; }
+.lit-cat strong { font-family: var(--heading-font); font-size: 1.25rem; letter-spacing: -.02em; line-height: 1.1; }
+.lit-cat span { font-size: .92rem; font-weight: 600; }
+.lit-cat:hover { background: var(--surface); }
+.map-app .lit-cat:focus-visible, .map-app .lit-key:focus-visible { outline-offset: -4px; }
+.map-app .lit-cat[aria-pressed="true"] { background: var(--map-ground); color: var(--map-text); }
+.map-app .lit-cat[aria-pressed="true"]:focus-visible { outline-color: var(--gold); }
+.lit-cat[aria-pressed="true"] img { padding: var(--space-1); border-radius: 50%; background: var(--cta-bg); }
+
+/* The statement. Its figure is sized by its own column, so it can never outgrow it. */
+.lit-say { display: flex; flex-direction: column; min-width: 0; padding: var(--space-5); container-type: inline-size; }
+.lit-say p { margin: 0; }
+.lit-figure { font-family: var(--heading-font); font-size: 4.6rem; font-size: min(clamp(4.6rem, 10vw, 7.4rem), 31cqi); font-weight: 700; letter-spacing: -.015em; line-height: .95; white-space: nowrap; }
+.lit-say .lit-kind { margin-top: var(--space-2); color: var(--tree-deep); font-family: var(--heading-font); font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.lit-say .lit-of { margin: var(--space-1) 0 var(--space-4); color: var(--muted); }
+.lit-keys { display: grid; margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+.lit-keys li { border-top: 1px solid var(--line); }
+/* When larger text leaves no room for both, the count drops under the name rather than breaking a word. */
+.lit-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; width: 100%; min-height: 51px; padding: var(--space-1) var(--space-2); border: 0; background: transparent; line-height: 1.2; text-align: left; transition: background-color var(--motion-base) var(--ease-out); }
+.lit-key img { flex: none; width: 38px; height: 26px; object-fit: contain; }
+.lit-key span { flex: 1 1 min-content; overflow-wrap: break-word; }
+.lit-key strong { margin-left: auto; font-family: var(--heading-font); font-size: 1.3rem; line-height: 1; }
+.lit-key:hover { background: var(--surface-alt); }
+.lit-key[aria-pressed="true"], .lit-key[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--gold) 34%, var(--surface)); font-weight: 700; }
+.map-app .lit-cta { min-height: 50px; margin-top: auto; background: var(--btn-bg); color: var(--btn-ink); overflow-wrap: anywhere; text-align: center; }
+.map-app .lit-cta:hover { background: var(--btn-hover); }
+.lit-box > .inventory-always { background: var(--surface); }
+
+/* The map: a pannable, zoomable SVG, the dots on a canvas over it, and the towns as buttons over that. */
+.town-map { position: relative; overflow: hidden; min-height: 440px; background: var(--map-ground); color: var(--map-text); }
 .town-map.is-enhanced { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; outline: none; touch-action: none; }
 .town-map.is-enhanced.is-gated { touch-action: pan-y; }
-.town-map.is-enhanced.is-gated.is-active { touch-action: none; box-shadow: inset 0 0 0 3px var(--tree); }
+.town-map.is-enhanced.is-gated.is-active { touch-action: none; }
 .town-map.is-dragging, .town-map.is-dragging * { cursor: grabbing; }
-.town-map.is-enhanced:focus-visible { box-shadow: inset 0 0 0 3px var(--tree); }
-.map-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+/* The ring for keyboard focus and for a phone's gestures being on, over everything drawn. */
+.town-map.is-enhanced:focus-visible::after, .town-map.is-active::after { position: absolute; z-index: 3; inset: 0; border: 3px solid var(--gold); content: ""; pointer-events: none; }
+.map-svg, .map-dots { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.map-dots { color: var(--map-dot); pointer-events: none; }
 .map-layer { transform-origin: 0 0; will-change: transform; }
-.map-forest { fill: var(--forest); stroke: color-mix(in srgb, var(--tree) 45%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; stroke-linejoin: round; fill-rule: evenodd; pointer-events: none; }
-.town-map-area { fill: color-mix(in srgb, var(--land) 55%, transparent); stroke: var(--gold-line); stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; transition: fill var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
-/* Hover is a light wash; the chosen town is clearly stronger yet still see-through, and its outline is the dark gold ink (about 5:1 on the light stage), not the pale gold fill colour. */
-.town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 10%, transparent); }
-.town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 22%, transparent); stroke: var(--gold-ink); stroke-width: 2.5px; }
-.map-svg.is-filtered .town-map-area:not(.is-selected) { opacity: .5; }
-.map-pill { transform-origin: 0 0; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--motion-base) var(--ease-out); }
-.map-svg.is-filtered .map-pill:not(.is-selected) { opacity: 0; pointer-events: none; }
-.pill-hit { fill: transparent; }
-.pill { filter: drop-shadow(0 2px 3px color-mix(in srgb, var(--ink) 28%, transparent)); }
-.pill-bg { fill: var(--surface); stroke: var(--gold-line); stroke-width: 1.5px; transition: fill var(--motion-base) var(--ease-out), stroke var(--motion-base) var(--ease-out); }
-.pill-text { fill: var(--ink); font: 700 12.5px var(--heading-font); dominant-baseline: central; text-rendering: geometricPrecision; }
-.map-pill.is-hover .pill-bg { fill: color-mix(in srgb, var(--gold) 85%, var(--surface)); stroke: var(--tree-deep); stroke-width: 2.5px; }
-.map-pill.is-selected .pill-bg { fill: var(--gold); stroke: var(--tree-deep); stroke-width: 2.5px; }
-.map-pill.is-hover .pill-text, .map-pill.is-selected .pill-text { fill: var(--panel); }
-.map-pill:focus-visible .pill-bg { stroke: var(--ink); stroke-width: 3.5px; }
-.map-tip { opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
-.map-tip.is-on { opacity: 1; }
-.map-tip-bg { fill: var(--ink); }
-.map-tip-text { fill: var(--paper); font: 700 12px ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; dominant-baseline: central; }
-.map-ctl { position: absolute; z-index: 1; top: var(--space-3); left: var(--space-3); display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-card); background: var(--glass); box-shadow: var(--shadow); cursor: default; }
-.map-ctl-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out); }
-.map-ctl-btn:hover { background: color-mix(in srgb, var(--gold) 35%, transparent); }
-.map-ctl-btn:focus-visible { outline: 3px solid var(--tree); outline-offset: -3px; }
-.map-ctl-btn[aria-disabled="true"] { opacity: .38; cursor: default; }
-.map-ctl-btn[aria-disabled="true"]:hover { background: transparent; }
-.map-explore { position: absolute; z-index: 1; bottom: var(--space-3); left: 50%; display: none; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 var(--space-5); border: 0; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); box-shadow: var(--shadow); cursor: pointer; font: inherit; font-weight: 700; transform: translateX(-50%); }
-.map-explore:hover { background: var(--btn-hover); }
-.map-done { background: var(--gold); color: var(--panel); outline: 3px solid var(--tree); outline-offset: 0; }
-.map-done:hover { background: var(--gold); }
-.map-done:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.map-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); font-weight: 700; }
-.is-gated > .map-explore { display: inline-flex; }
-.is-gated > .map-explore[hidden] { display: none; }
-.map-hint { position: absolute; z-index: 1; bottom: var(--space-3); left: var(--space-3); padding: var(--space-1) var(--space-3); border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .8rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
-.map-hint.is-on { opacity: .92; }
+.town-map-area { fill: var(--map-land); cursor: pointer; transition: fill var(--motion-base) var(--ease-out); }
+.town-map-area.is-hover, .town-map-area.is-selected { fill: var(--map-lit); }
+.map-forest { fill: var(--map-wood); fill-rule: evenodd; pointer-events: none; }
+.town-map-edge { fill: none; stroke: var(--map-edge); stroke-width: 1.4px; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.town-map-edge.is-selected { stroke: var(--map-text); stroke-width: 3px; }
+/* A town: its painted badge and its name, with a halo of the map's own green so the name reads over anything drawn. */
+.map-app .town-label { position: absolute; top: 0; left: 0; display: flex; align-items: center; min-width: 44px; height: 44px; padding: 0; border: 0; background: none; font: 700 13.5px var(--heading-font); white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: opacity var(--motion-base) var(--ease-out); }
+.town-label.is-left { flex-direction: row-reverse; }
+.town-label img { width: 27px; height: 38px; object-fit: contain; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--map-ground) 60%, black)); }
+.town-label span { padding: 0 var(--space-1); text-shadow: 0 0 2px var(--map-ground), 0 0 2px var(--map-ground), 0 0 3px var(--map-ground), 0 0 3px var(--map-ground), 0 0 4px var(--map-ground), 0 0 4px var(--map-ground); }
+.town-label.is-hover span, .town-label.is-selected span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.town-map.is-town .town-label:not(.is-selected) { opacity: 0; pointer-events: none; }
+.map-app .town-map :focus-visible { outline-color: var(--gold); }
+.map-app .town-label:focus-visible { border-radius: var(--radius-control); outline-offset: 0; }
+/* The narrowest phones: smaller towns, so the names leave the map more of the width. */
+@media (max-width: 359px) {
+  .map-app .town-label { font-size: 12px; }
+  .town-label img { width: 21px; height: 30px; }
+  .town-label span { padding: 0 2px; }
+}
+/* Its controls. */
+.map-ctl { position: absolute; z-index: 1; right: var(--space-3); bottom: var(--space-3); display: grid; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); cursor: default; }
+.map-ctl-btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; -webkit-tap-highlight-color: transparent; }
+.map-ctl-btn + .map-ctl-btn { border-top: 1px solid var(--line); }
+.map-ctl-btn:hover { background: var(--surface-alt); }
+.map-app .map-ctl-btn:focus-visible { outline-color: var(--ink); outline-offset: -4px; }
+.map-ctl-btn[aria-disabled="true"] { background: transparent; cursor: default; }
+.map-ctl-btn[aria-disabled="true"] svg { opacity: .35; }
+.map-app .map-back, .map-app .map-explore { position: absolute; z-index: 1; left: var(--space-3); display: inline-flex; gap: var(--space-2); align-items: center; justify-content: center; max-width: calc(100% - 44px - 4 * var(--space-3)); min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: 22px; background: var(--cta-bg); box-shadow: var(--shadow); color: var(--cta-ink); font-size: .92rem; font-weight: 700; line-height: 1.2; }
+.map-app .map-back { top: var(--space-3); }
+.map-app .map-explore { bottom: var(--space-3); }
+.map-app .map-back:hover, .map-app .map-explore:hover { background: var(--cta-hover); }
+.map-app .map-back[hidden], .map-app .map-explore[hidden], .town-map:not(.is-gated) .map-explore { display: none; }
+.map-app .map-done, .map-app .map-done:hover { background: var(--gold); color: var(--map-ground); }
+.map-hint { position: absolute; z-index: 1; bottom: var(--space-3); left: var(--space-3); margin: 0; padding: var(--space-1) var(--space-3); border-radius: 99px; background: var(--cta-bg); color: var(--cta-ink); font-size: .85rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
+.map-hint.is-on { opacity: 1; }
 .is-gated > .map-hint { display: none; }
+/* The town links: under the table without script, and standing where the map will be until it draws (or if it cannot). */
+.town-browse { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 0 var(--space-4); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
+.town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
+.town-map.is-standby { display: grid; align-content: center; gap: var(--space-4); padding: var(--space-5); }
+.map-standby-note { margin: 0; font-weight: 700; text-align: center; }
+.is-standby .town-browse { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); margin: 0; }
+.is-standby .town-browse a { color: inherit; line-height: 1.3; }
 
-/* Phones: the map is a fixed-height block the page scrolls past, with the summary as a sheet under it. */
-@media (max-width: 759px) {
-  .is-enhanced .map-panel { position: relative; gap: var(--space-3); padding: var(--space-4); background: var(--surface); }
-  .is-enhanced .map-count { grid-template-columns: minmax(0, 1fr); align-items: baseline; column-gap: var(--space-3); padding: var(--space-3); padding-right: calc(var(--tap-target) + var(--space-3)); } /* room for the town's close button in every state, so the card never changes height */
-  .is-enhanced .map-count-label { grid-column: 1 / -1; font-size: .7rem; }
-  .is-enhanced .inventory-total strong { font-size: 2rem; }
-  .is-enhanced .inventory-total img { width: 28px; height: 28px; }
+/* Wide: the statement beside the map, both 660px tall. That holds the longest list (Locations has six rows), so the box is
+   the same height whatever is lit and wherever the map is. */
+@media (min-width: 960px) {
+  .counts { padding: 64px 0 72px; }
+  .counts-intro { margin-bottom: 40px; }
+  .lit-box { display: grid; grid-template-columns: minmax(0, 1fr) clamp(440px, 100% - 470px, 520px); }
+  .lit-say { padding: 32px 36px 28px; }
+  .lit-say .lit-kind { font-size: 1.5rem; }
+  .town-map { min-height: 660px; }
+  .town-map.is-standby { padding: 36px; }
+  .is-standby .town-browse { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
+  .lit-cats { grid-column: 1 / -1; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--table-line); border-bottom: 0; }
+  .lit-cat { gap: 6px; padding: 18px 6px 16px; }
+  .lit-cat img { width: 42px; height: 42px; }
+  .lit-cat strong { font-size: 1.55rem; }
+  .lit-box > .inventory-always { grid-column: 1 / -1; padding: var(--space-3) 36px; }
 }
-
-/* From 760px the map is the stage and the panel, about 43% of it, floats on its right, as tall as the stage. */
-@media (min-width: 760px) {
-  .map-app.is-enhanced { height: clamp(40rem, calc(100svh - 8rem), 56rem); }
-  .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
-  .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: clamp(20rem, 43%, 30rem); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
-  /* The fade is --space-5 tall; the padding below the last row clears it and the focus ring, so a focused last row is never in the faded band. */
-  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-inline: var(--space-2); padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
-  .is-enhanced .map-count, .is-enhanced .map-app-links { flex: none; }
-  .is-enhanced.is-drawn .town-browse { display: none; }
+@media (forced-colors: active) {
+  .map-app .lit-cat[aria-pressed="true"], .lit-key[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
 }
-
-@media (forced-colors: active) { .map-pill.is-selected .pill-bg { stroke-width: 4px; } }
 @media (prefers-reduced-motion: reduce) {
-  .town-map *, .map-panel *, .map-hint { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  .map-app *, .map-app *::before { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
-
 
 /* Dark scheme: the homepage only (<html class="home">). The other public pages that share this sheet
    stay light. Screen only, so printing stays on white paper. */
@@ -557,7 +579,15 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   /* A green number badge would sink into the dark panel behind it. */
   .home .steps li::before { background: var(--btn-bg); color: var(--btn-ink); }
   /* Dark-outlined artwork (the shop trolley, the mortarboard) needs a faint halo to stay visible. */
-  .home .inventory-group dt img, .home .inventory-subicons img, .home .inventory-group h3 > a > img, .home .community-icon { filter: drop-shadow(0 0 1px rgba(238, 240, 228, .65)); }
+  .home .inventory-group img, .home .lit-key img, .home .lit-cat:not([aria-pressed="true"]) img, .home .community-icon { filter: drop-shadow(0 0 1px rgba(238, 240, 228, .65)); }
+  /* The map stays dark green: --tree is a light green here, so far less of it is mixed in. */
+  .home .map-app {
+    --map-land: color-mix(in srgb, var(--tree) 14%, var(--panel));
+    --map-wood: color-mix(in srgb, var(--tree) 34%, var(--panel));
+    --map-lit: color-mix(in srgb, var(--tree) 26%, var(--panel));
+    --map-edge: color-mix(in srgb, var(--ink) 45%, var(--panel));
+    --map-text: var(--ink);
+  }
   /* The dark app captures need an edge that shows against the page. */
   .home .tag-story .app-shot img { border-color: var(--line-strong); }
   /* The first-visit banner is styled by /cookie-consent.js; these out-rank it on the homepage. */
@@ -569,10 +599,4 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   :root.home #cookieConsentBanner button[data-action="decline"] { border-color: var(--tree); background: transparent; color: var(--tree-deep); }
   :root.home #cookieConsentBanner button[data-action="decline"]:hover { background: var(--surface-alt); }
   :root.home #cookieConsentBanner:focus-visible { outline-color: var(--tree); }
-}
-
-/* The map follows the homepage scheme through the same tokens. Only the bright gold fills are eased on the dark stage (selected still stronger than hover). */
-@media screen and (prefers-color-scheme: dark) {
-  .home .town-map-area.is-hover { fill: color-mix(in srgb, var(--gold) 8%, transparent); }
-  .home .town-map-area.is-selected { fill: color-mix(in srgb, var(--gold) 16%, transparent); }
 }

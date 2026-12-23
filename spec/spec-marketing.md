@@ -166,13 +166,10 @@ without coordinates sit under `unplaced` and count only when a view takes in the
 what is inside the map's visible bounds, exact for whole cells and approximate to within one cell
 for the cells a view only partly covers. `test/home-place-grid.test.js` guards all of it.
 
-The homepage shows counts only. Each group lists its categories as links to the
-matching `/nearby/<slug>/` page with the category's count beside it; empty
-categories are hidden. On a wide screen (min-width 760px) the lists are always
-open and the expand control is hidden; on a phone they start collapsed behind
-a "Show … categories" summary. Without JavaScript they stay collapsed with the
-summary usable. There are no per-place lists or search on the homepage, so no generated per-category data
-files: the figures are checked against the map's own classification
+The homepage shows counts only. As written (and so without JavaScript) each group lists its categories as links to the
+matching `/nearby/<slug>/` page with the category's count beside it; empty categories are hidden and nothing needs
+opening. With JavaScript the same inventory becomes the "light it up" box (§6.4). There are no per-place lists or
+search on the homepage, so no generated per-category data files: the figures are checked against the map's own classification
 (`scripts/report/map-inventory.js`, and in the browser against the app's
 `placeLabelFilterKey` over the loaded places).
 
@@ -201,7 +198,7 @@ brand icon. These edits preserve the signup consent wording and mailing scope.
 `/` is plain, static, server-rendered HTML. **All copy is present without
 JavaScript** — a share target that needs JS to say what it is, isn't one. JS is
 permitted only to enhance the sign-up form (inline validation, async submit), to
-offer the town filter and map in "What's on the map" (§6.4) and to add motion that
+light up the map in "What's on the map" (§6.4) and to add motion that
 never gates content.
 
 **Motion** stays subtle and professional. The hero copy rises in on load and
@@ -225,24 +222,21 @@ Sections, in order:
    responsive `srcset`/`sizes` and the original JPEG fallback. Its high-priority
    preload matches the WebP candidates and sizes, downloading only the selected
    image. Preserve the full-width crop and intrinsic 4:3 dimensions.
-2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up; one interactive view (§6.4) ending in a neutral inventory, matching the Ledger's
-   categorisation: a headline total with a 44px map-pin icon
-   (`map-icons/all-finds.png`) to its left, the six app filter groups (Nature, Food,
-   Transport, History, Locations and Stories) as tiles (icon, count and name, with a
-   row of the group's sub-category icons that opens its list of every subfilter
-   and count, shut by default; §6.4), then
-   a full-width row for always-shown facilities. Each tile uses an
-   independent homepage copy of the corresponding app category icon, with a
-   smaller app icon beside every subcategory in the opened list; both icon
-   columns are centred on one axis, and a long label wraps onto a second line
-   with its count staying beside the first line. The
-   Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
+2. **What's on the map** — directly after the hero, followed by the Ledger card (item 8) and then sign-up. With JavaScript
+   it is one bordered box (§6.4): light one of the six app filter groups (Nature, Food, Transport, History, Locations,
+   Stories) and a statement says how many there are while the map beside it shows where, in gold dots; then a slim row for
+   the always-shown facilities, which are part of the total. As written in `index.html`, and so without JavaScript, it is
+   the whole inventory as one table: the headline total with a 44px map-pin icon (`map-icons/all-finds.png`) to its left,
+   the six groups with every sub-category and count (three columns from 640px, one below), the facilities row, and under it a
+   list of town links ("Places in <Town>"). Script reads its labels, icons and figures from that table, so the two cannot
+   disagree. In the table a smaller icon sits beside every sub-category, on one centre line with its group's.
+   The Plaques, Stories, Legends and WWII sites icons are byte copies of the app's
    `blue-plaques.png`, `stories.png`, `ghost.png` (Legends) and `wwII.png` held in `map-icons/`, so they
-   change together with the app art without marketing loading app assets. The
-   Group tile headers and subcategory labels are ordinary links to their matching
+   change together with the app art without marketing loading app assets. The table's
+   group headings and sub-category labels are ordinary links to their matching
    `/nearby/<slug>/` filtered map pages (for example, Pubs & bars links to
-   `/nearby/pubs/`), so the homepage does not provide a separate category
-   search or results UI. The links work without JavaScript. The
+   `/nearby/pubs/`), and the box's one button opens the same page for whatever is lit, so the homepage does not provide a
+   separate category search or results UI. The
    header brand mark is the transparent oak leaf from the app icon, without
    the app icon's yellow background, shown at 44px (36px on phones), with the
    brand name and Ledger link each kept to one line. The hero starts directly
@@ -461,106 +455,87 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
-**One "What's on the map" view.** The section directly after the hero (§5 item 2) is a single interactive teaser
-under one heading; its intro reads "Zoom and pan the map: the counts follow what you can see." The map is the
-control: there is no list of towns on a working page. It uses `assets/home/home.css` only (which copies the app's
-spacing and motion tokens): no app CSS, script or icon; the town badges (`assets/home/town-badges/`, byte copies of
-`data/icons/town-<slug>-badge-96/192.png`) are the homepage's own.
-- **Colour scheme.** The map and its panel follow the homepage's `prefers-color-scheme` (§11) through the same tokens: the stage, panel, tiles, pills, controls and tooltip are dark in the dark scheme, with the forest's woodland tint kept visible and the selected and hovered town fills eased so the bright gold does not glare. Text stays at least 4.5:1.
+**"What's on the map": light it up.** The section directly after the hero (§5 item 2). Its heading is larger than the
+page's other h2s (`clamp(2rem, 5vw, 2.9rem)`), its intro reads "Choose a category to light it up. Pick a town to see just
+what's there.", and a clear gap (40px, 28px below 960px) separates them from the box. The section has the page's own
+background. It uses `assets/home/home.css` only (which copies the app's spacing and motion tokens): no app CSS, script or
+icon; the town badges (`assets/home/town-badges/`, byte copies of `data/icons/town-<slug>-badge-96/192.png`) are the
+homepage's own.
 
-- **Layout and full-bleed stage.** From 760px wide the map fills the stage and a fixed-size summary panel floats on its
-  right, about 43% of the stage (`clamp(20rem, 43%, 30rem)`, wider than the old `min(23rem, 46%)` card; the map is
-  correspondingly smaller), as tall as the stage; its breakdown scrolls inside the panel when tiles are open. Narrower
-  than 760px the page flows: the map, then the summary as a sheet under it (headline figure, then the group tiles in an auto-fitting grid, at least 8.5rem wide, so two or three to a row depending on width; an opened tile spans the full row and the tiles after it follow in DOM order, so Tab order matches the visual order). The panel never changes size between the forest, part of the forest and a town. The section's tint (`--stage`,
-  set on `.counts`) is painted edge to edge across the whole window in both colour schemes (the section paints it past its
-  own box with a spread shadow clipped to the section's height, so the page never scrolls sideways) with no side borders
-  or frame; the heading, map and panel stay inside the page column (`main`).
-- **Three states from one rule** (`decide` in `assets/home/town-map.js`, unit-tested in `test/home-town-map.test.js`).
-  *Whole forest* (most of the forest in view): the forest's mark beside the total, "Across the forest" and
-  the exact inventory figures. *A town* (the visitor chose it, or one town fills and leads the view): its badge in place
-  of the mark, "In <Town>" and that town's exact `#townCounts` figures; a Back button (×) shows. *Part of the forest*
-  (anything between): the forest's mark, "In view · about" and the counts
-  of the places inside the visible bounds from the place grid (the headline is rounded; every sub-category and group
-  figure is the grid's own count, so sub-categories always add up to their group). Counts never exceed the forest's.
-- **No panel header.** The panel starts straight at the count card (no sign, title or tagline). It is a `role="region"`
-  whose `aria-label` names the state ("Places across the forest", "Places in view on the map", "<Town>: places on the
-  map"); the towns in view are announced in the polite live region, not shown.
-- **Type and steadiness.** The panel uses the app's type: its system sans stack for text and figures, Roboto Slab for
-  the headline, tile counts and town pills (`--heading-font`), and the app's font smoothing. The stage is a flat colour
-  (no dotted grid). Every figure is `tabular-nums` (set once on the panel) with a reserved width (`ch`) and `nowrap`,
-  and each group tile puts its icon to the left of the count and name, so tweening or changing counts never moves a row,
-  wraps a line or resizes the panel. Only the figures are held to one line: labels, tile names and the call to action
-  wrap instead of being clipped, so 200% text and a 320px screen lose nothing. The phone headline is 2rem.
-- **Group tiles, calm by default.** Under the total there is one tile per category group (Nature, Food, Transport,
-  History, Locations, Stories; the group, never a sub-category such as Trees), in the same box as the app's chips: icon,
-  count and name, the header being a link to the group's page. Beneath the header a row of that group's sub-category
-  icons (decorative: `aria-hidden`, with a `title`; the icon of a sub-category the town has none of is left out) sits
-  inside the tile's one button, which also carries a chevron and is named "<Group> categories" with `aria-expanded` for
-  open or shut. Tiles start shut, so the panel shows only the total, the tiles and the call to action. Opening a tile
-  (any number can be open; Enter or Space) widens it to the full row and shows the full breakdown: every sub-category
-  with its icon, name, count and link, with the always-shown facilities row below the tiles. There is no separate "All
-  categories" control and no row of highlight chips. The header link and the button are separate controls (nothing
-  interactive is nested). Without script the tiles show their breakdown open and there are no buttons or icon rows.
-- **Category links.** Every group (Nature, Food, Transport, History, Locations, Stories), every sub-category row
-  and the "Gates, benches & other facilities" row is a real link (`<a href>`) in every state; none is ever
-  plain text or without a link, and a category hidden because the town has none of it is the only one not shown. The
-  link is built by `categoryHref` / `facilitiesHref` in `assets/home/town-map.js` (unit-tested):
+- **The box.** One bordered box (`--table-line`, 18px radius, `--shadow`). From 960px: the statement on the left, the map
+  520px wide on its right (at least 440px in the narrowest windows), both 660px tall; beneath, six equal category buttons
+  (icon, count, name); beneath those the "Gates, benches & other facilities / Always shown on the map" row. Below 960px it
+  stacks: the six buttons three to a row, the map (440px), the statement, the facilities. The page's order is the order
+  seen in each layout, so Tab and a screen reader follow it. Nothing expands or collapses.
+- **The statement.** A very large Roboto Slab figure for what is lit (sized by its own column so it can never outgrow it),
+  the words for it ("places to eat, drink and shop"; `wordsFor`, singular for one), "of 31,800 places and features across
+  the forest", a row for every sub-category with its icon and count, and one call to action. It is a `role="region"` whose
+  `aria-label` names the state ("Places across the forest", "Places in view on the map", "<Town>: places on the map").
+- **Lighting and narrowing.** Nature is lit on load. A category button lights its category: solid `--panel` green with light
+  text, also while hovered. A sub-category row narrows the figure, words, dots and call to action to that sub-category;
+  the same row again, or its category, widens back. All are buttons with `aria-pressed`. A sub-category there is none of in
+  the town or view shown has no row; if it was the narrowed one, what is lit widens back to its category once the map has
+  come to rest, and keyboard focus moves to the category button. A category there is none of can still be lit: it reads 0,
+  with no dots.
+- **Three views from one rule** (`decide` in `assets/home/town-map.js`, unit-tested in `test/home-town-map.test.js`).
+  *Whole forest* (most of the forest in view): the exact inventory figures. *A town* (the visitor chose it, or one town
+  fills and leads the view): "in <Town>" and that town's exact `#townCounts` figures. *Part of the forest* (anything
+  between): "of about N places and features in view", counted from the place grid (that total is rounded; every category
+  and sub-category figure is the grid's own count, so sub-categories always add up to their category). Counts never exceed
+  the forest's. Figures ease to a new value in 300ms.
+- **Call to action** (`ctaFor`, unit-tested). It follows what is lit and where:
 
-  | State | Group or sub-category | Facilities row |
+  | State | Text | Link |
   | --- | --- | --- |
-  | Whole forest, part of it | `/nearby/<slug>/`, the slug being the key with `_` as `-` (`/nearby/food/`, `/nearby/ponds-streams/`) | `/nearby` |
-  | A town, where the app has the category's town page | `/places/<town>/<slug>/`: Pubs, Cafés, Restaurants, Shops and the History group (`pages` in `#townCounts`) | `/places/<town>/nearby/` |
-  | A town, any other category | the forest-wide `/nearby/<slug>/` (the app has no town-scoped page for it) | `/places/<town>/nearby/` |
+  | Whole forest, or part of it | "See <Category> in the app" (the sub-category when narrowed) | `/nearby/<slug>/`, the slug being the key with `_` as `-` |
+  | A town, where the app has its page for what is lit | "See <Category> in <Town>" | `/places/<town>/<slug>/`: Pubs, Cafés, Restaurants, Shops and the History group (`pages` in `#townCounts`) |
+  | A town, anything else lit | "Open <Town> in the app" | `/places/<town>/` |
 
-  Links look like links without clutter: a quiet underline under each name that darkens with the token colour on hover,
-  and a focus ring; tile headers and buttons are at least 44px targets, sub-category rows 36px.
-  Under the panel is one call to action that follows the view: "Open the full app" (`/nearby`) for the whole forest or
-  part of it, "Open <Town> in the app" (`/places/<town>/`) when a town is shown. It is one button at least 48px tall whose
-  label wraps rather than clips, centred, and never causes sideways page scroll at 320px. Walks and Community are not linked.
-- **Choosing and leaving a town.** Tapping a town's pill (a 44px target) or outline chooses it and the map zooms to
-  it; tapping the chosen town's pill or outline again returns to the whole forest. The panel's "Open <Town> in the app"
-  button is the route into the app. Back, Escape, "Show the whole forest" or zooming out also returns to the forest. Leaving a town this way eases the map straight out from the town's own view (the scale only falls, with no jump in), and the panel shows the forest's own figures from the first frame: the view sweeps over neighbouring towns on the way, and none of them is announced or highlighted. Zooming or panning onto one town also gives its summary. Names are
-  announced politely only after the visitor has changed the view (one summary, never while dragging).
-- **Controls.** One "Show the whole forest" button (44px, named; disabled at the whole forest, which cannot be lost);
-  there are no zoom buttons. Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return.
-  The single-pointer way to zoom in (WCAG 2.5.1, 2.5.7) is a double-click or double-tap on the map: one 1.5x step about
-  the pointer, announced in the map's `aria-label`; the "Show the whole forest" button is the way back out. On a phone
-  the double-tap works only once "Explore the map" is on (so the page never zooms by surprise). A double-click on a town's
-  pill or outline, or on a control or "Explore the map", never zooms: its first click chooses the town (or presses the
-  control) and the second adds nothing, so the view stays that town's summary.
-  The chosen town's outline is the dark gold ink (at least 3:1 against the stage, WCAG 1.4.11) and its fill about 22%
-  gold (16% on the dark stage), clearly stronger than the hover wash (10%/8%) and always see-through.
-  Drag pans. On a wide screen a plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
-- **Loading and focus.** While the outlines load the map shows "Loading the map…" (`aria-busy`) and the plain town links
-  stay; they go only once the first draw succeeds, and come back if it fails. Activating the panel's Back button moves
-  focus to the pill of the town just left (the map itself if that pill is not on screen).
+  The facilities row is a link too: `/nearby`, or `/places/<town>/nearby/` in a town. Walks and Community are not linked.
+- **Dots** (`dotsFor`, unit-tested). One gold dot per occupied cell of `assets/home/place-grid.json` for what is lit, at a
+  fixed scattered spot inside its cell, its radius growing gently with the cell's count. In a town, dots beyond its outline
+  are dimmed. They are drawn on a decorative canvas (`aria-hidden`, no pointer events, device pixel ratio capped at 2),
+  from positions worked out once, and only when the view, what is lit, the size or the colour scheme changes.
+- **The map** is dark green in both colour schemes. Bottom to top: the towns' land, the forest's woodland, the towns'
+  outlines, the dots, the towns' labels (the painted badge and the name with a halo of the map's green, no pill) and the
+  controls. Its colours are section-level custom properties (`--map-ground`, `--map-land`, `--map-wood`, `--map-lit`,
+  `--map-edge`, `--map-dot`, `--map-text`) mixed from the homepage's tokens, with their own mixes in the dark scheme because
+  `--tree` is a light green there. Outlines and dots are at least 3:1 and names at least 4.5:1.
+- **Steadiness.** From 960px the box is the same height whatever is lit and wherever the map is (660px holds Locations' six
+  rows); figures are `tabular-nums` and rows never wrap. With doubled text, or at 320px, text wraps between words and the
+  category buttons go fewer to a row: nothing is clipped and the page never scrolls sideways.
+- **Choosing and leaving a town.** Tapping a town's label (a 44px target) or its land chooses it and the map zooms to it;
+  its outline turns solid white. Choosing it again, Escape or "Whole forest" returns. Leaving eases the map straight out
+  from the town's own view (the scale only falls), and the figures are the forest's from the first frame: the view sweeps
+  over neighbouring towns on the way, and none of them is announced or highlighted. Zooming or panning onto one town also
+  gives its figures.
+- **Controls.** + and − (44px, bottom right) zoom one 1.5x step; at its limit a button is `aria-disabled` rather than
+  disabled, so it keeps its focus. Zooming all the way out is the whole forest, which cannot be lost. "Whole forest" (top left) shows whenever the
+  view is not the whole forest; using it moves focus to the label of the town just left (the map itself if there was none).
+  Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return. A double-click on the map (not on a town or a control) zooms in one step.
+  Drag pans. A plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
+- **Announcements.** One polite summary once the visitor stops ("Loughton selected. 12,956 places. Food: 100."), never while
+  dragging and never before they have changed something.
 - **Phones and touchscreens: tap to activate.** Any device with a touch pointer (`(any-pointer: coarse)`, so a
-  touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls normally: while inactive the map is `touch-action: pan-y`, so a
-  vertical swipe on it scrolls the page and the map does not move; pill taps and the +/-/reset buttons still work.
-  "Explore the map" switches gestures on (`touch-action: none`): one finger pans, two fingers pinch, the page does not
-  scroll, and a prominent "Done" switches them off again (so does Escape or a tap outside the map). There is no
-  horizontal overflow at 320, 360, 390 and 430px.
-- **The map** is inline SVG drawn by `assets/home/town-map.js` from `data/towns.json` (outlines) and
-  `assets/home/place-grid.json` (counts), both fetched only as the map nears the screen, with a ten second timeout.
-  If either fails or times out only the map is lost: "The map could not load." shows, the summary stays at the
-  whole-forest figures and the plain list of town links (`Places in <Town>`) comes back. Without JavaScript the
-  section is the whole-forest summary, its categories and that list. Its space is reserved with a tinted placeholder
-  while it loads.
-  The Epping Forest woodland itself is drawn behind the towns: `data/forest-outline.json` (the simplified land
-  rings the app's forest overview also uses) is fetched lazily with the same request group and timeout, projected
-  like the towns into the same zoom/pan layer as one decorative path (`path.map-forest`, `aria-hidden`,
-  `pointer-events: none`, a `--tree` tint) under the translucent town fills, so the green shows through them and
-  the town outlines and name pills stay unchanged. If only that file fails the towns still draw without it.
-  Figures in the panel (totals, groups, rows) use the page's Public Sans with `tabular-nums`, not a monospace
-  fallback; the panel's scrolling area fades out at its foot so a row is never sliced bare; pill positions are
-  whole pixels so their text stays crisp.
+  touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls
+  normally: while inactive the map is `touch-action: pan-y`, so a vertical swipe on it scrolls the page and the map does not
+  move; town taps, + and − and "Whole forest" always work. "Explore the map" (bottom left) switches gestures on
+  (`touch-action: none`): one finger pans, two fingers pinch, the page does not scroll, the map has a gold ring, and
+  a gold "Done" switches them off again (so does Escape or a tap outside the map).
+- **Loading and failure.** `data/towns.json` (outlines), `assets/home/place-grid.json` (counts and dots) and
+  `data/forest-outline.json` (woodland) are fetched only as the map nears the screen, with a ten second timeout. The map's
+  space is reserved, so nothing on the page moves when they arrive. Until then it holds "Loading the map…" (`aria-busy`) and
+  the plain town links, so a visitor is never left with neither. If the towns or the grid fail or time out only the map is
+  lost: "The map could not load." and the town links stay in its place, and the categories, rows, figures and call to action
+  still work for the whole forest. A slow woodland never holds the towns back, and if only that file fails the towns
+  draw without it.
+- **Reduced motion.** The map moves and the figures change at once, with no easing.
 
 - **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
   border holds it, and takes trees from the town's stored `treeCount`.
 - **Counts that follow the map's view** come from `assets/home/place-grid.json` (§4), not from `#townCounts`, so
   every sub-category and group total reflects exactly what is inside the visible bounds.
-- **Colours** are the homepage's own tokens, so the view matches the rest of the homepage.
 
 Tests: `test/home-town-links.test.js`, `test/home-town-map.test.js`, `test/home-counts.test.js`,
 `test/e2e/33-homepage-town-map.spec.js`.
@@ -1512,7 +1487,7 @@ Per the project's completion checklist:
 - **Accessibility** — a "Skip to content" link is the first focusable element
   in `<body>`, hidden off-screen until focused and jumping to `<main id="main"
   tabindex="-1">` so keyboard users can bypass the header. Heading order runs
-  h1 → h2 (section headings) → h3 (inventory grid items) with no level
+  h1 → h2 (section headings) → h3 (the inventory table's groups) with no level
   skipped. Body text colours (`--muted` on `--paper`, and the hero's light
   green on `--tree-deep`) meet WCAG AA contrast (~7:1). The sign-up honeypot
   field carries `tabindex="-1"` so it is not keyboard-reachable despite being

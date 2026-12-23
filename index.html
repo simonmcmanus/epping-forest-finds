@@ -139,16 +139,10 @@
 
     <section class="counts">
       <h2>What’s on the map</h2>
-      <p class="counts-intro">Zoom and pan the map: the counts follow what you can see.</p>
+      <p class="counts-intro" data-map-intro="Choose a category to light it up. Pick a town to see just what’s there.">Everything on the map, by category and by town. Choose one to open it in the app.</p>
       <div class="map-app" data-map-app>
-        <div class="town-map" data-town-map hidden></div>
-        <div class="map-panel" data-map-panel data-state="forest" role="region" aria-label="Places across the forest">
-          <button type="button" class="map-panel-close" data-map-back aria-label="Back to the whole forest" hidden><span aria-hidden="true">×</span></button>
-          <div class="map-count">
-            <p class="map-count-label" data-total-label>Across the forest</p>
-            <div class="inventory-total"><img src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,800</strong><span>places and features</span></div>
-          </div>
-          <div class="map-inventory">
+        <div class="map-inventory" data-map-inventory>
+          <div class="inventory-total"><img src="assets/home/map-icons/all-finds.png" width="44" height="44" alt=""><strong>31,800</strong><span>places and features</span></div>
           <div class="inventory-groups">
             <section class="inventory-group" data-inventory-group="nature">
               <h3><a href="/nearby/nature/"><img src="assets/home/map-icons/nature.png" alt=""><span>Nature</span><strong>25,007</strong></a></h3>
@@ -179,11 +173,6 @@
             <a href="/nearby" data-inventory-always-link><img src="assets/home/map-icons/gate.png" alt=""><span><strong>Gates, benches &amp; other facilities</strong><small>Always shown on the map</small></span></a>
             <strong>3,169</strong>
           </div>
-          </div>
-          <p class="map-app-links">
-            <a class="cta-btn" data-cta="app" href="/nearby">Open the full app</a>
-          </p>
-          <p class="map-app-sr" role="status" aria-live="polite" data-map-live></p>
         </div>
         <ul class="town-browse" aria-label="Browse places" data-town-list>
           <li><a href="/places/loughton/">Places in Loughton</a></li>

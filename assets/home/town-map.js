@@ -1,14 +1,14 @@
 /*
- * Marketing homepage only: "What's on the map". The map is the control: one fixed-size panel beside it (like the
- * app's panel) always shows the counts, by category, for what is in view. Zoomed out that is the whole forest; as the
- * visitor zooms and pans the figures follow the visible area (counted from the baked place grid,
- * assets/home/place-grid.json, via place-grid-count.js); a town that fills the view, or one that was tapped, gives
- * that town's own summary and badge (exact figures from the generated #townCounts block). There is no list of towns:
- * the town pills on the map are the buttons.
+ * Marketing homepage only: "What's on the map". The visitor lights one category and the map shows where its places are; the
+ * statement beside it says how many. Six category buttons and the map are the controls: narrow to a sub-category with its row,
+ * pick a town, zoom or pan, and every figure follows (exact figures for the whole forest from the page's own inventory, for a
+ * town from the generated #townCounts block, and for part of the forest counted from the baked place grid,
+ * assets/home/place-grid.json, via place-grid-count.js). The gold dots are that grid's cells.
  *
- * Without JavaScript the section stays as written: the whole-forest summary with its categories and a plain list of
- * town links. If the outlines or grid cannot be loaded, only the map is lost and the list of town links comes back.
- * Pure geometry and decisions are exported for test/home-town-map.test.js.
+ * Without JavaScript the section stays as written: the whole inventory with its links, and the town links. Script reads that
+ * markup, hides it and builds the box from it. If the outlines or grid cannot be loaded only the map is lost: the
+ * categories and figures still work for the whole forest and the town links stand where the map was.
+ * Pure geometry, words and decisions are exported for test/home-town-map.test.js.
  */
 (function () {
   "use strict";
@@ -22,11 +22,10 @@
   var TOWN_LEAD = 1.1; // ... and at least this many times the next town's share ...
   var TOWN_FILL = 0.55; // ... with this much of that town visible, makes it "the town in view"
   var TOWN_FILL_STAY = 0.45; // a town already shown stays shown a little longer while zooming out
-  var PILL_H = 28;
   var HIT_H = 44;
-  // A few names sit off their town's centre so the pill stays inside its outline.
+  // A few names sit off their town's centre so the label stays clear of its neighbours.
   var NUDGE = { "theydon-bois": [-20, 20], "high-beach": [-10, 20], chingford: [-18, 0], woodford: [0, 56], wanstead: [10, 10], leytonstone: [-6, 10], "buckhurst-hill": [4, -14] };
-  // Pills whose badge sits on the right, so the name extends to the left of the town's anchor.
+  // Labels whose badge sits on the right, so the name extends to the left of the town's anchor.
   var LEFT = { chingford: 1, leytonstone: 1, "high-beach": 1 };
 
   /* ---------- pure geometry ---------- */
@@ -122,7 +121,7 @@
     return w > 0 && h > 0 ? w * h : 0;
   }
 
-  // The part of the frame the map is drawn in (the rest is covered by the floating panel or controls), in pixels.
+  // The part of the frame the map is fitted to (the rest is left clear for the controls), in pixels.
   function regionOf(width, height, insets) {
     var ins = insets || {};
     var l = ins.l || 0, r = ins.r || 0, t = ins.t || 0, b = ins.b || 0;
@@ -152,7 +151,7 @@
   }
 
   // The view that centres a map-unit box in the region, filling `fill` of it. `extent(k)` may widen what must fit
-  // (the pills hang beyond their towns): it returns [x0, y0, x1, y1] in pixels at scale k.
+  // (the labels hang beyond their towns): it returns [x0, y0, x1, y1] in pixels at scale k.
   function fitBox(box, region, fill, extent) {
     function ext(k) { return extent ? extent(k) : [k * box[0], k * box[1], k * box[2], k * box[3]]; }
     var k = Math.min(region.w / (box[2] - box[0]), region.h / (box[3] - box[1])) * fill;
@@ -224,9 +223,88 @@
   // The always-shown facilities have no category of their own: they are the map itself, so the forest's Nearby or the town's.
   function facilitiesHref(slug) { return slug ? "/places/" + slug + "/nearby/" : "/nearby"; }
 
+  /* ---------- the words and links that follow what is lit ---------- */
+
+  // What the big figure counts, as [one, many]. test/home-town-map.test.js holds this to the grid's keys.
+  var WORDS = {
+    nature: ["tree, pond or stream", "trees, ponds and streams"],
+    trees: ["tree", "trees"], ponds_streams: ["pond or stream", "ponds and streams"],
+    food: ["place to eat, drink and shop", "places to eat, drink and shop"],
+    pubs: ["pub or bar", "pubs and bars"], restaurants: ["restaurant", "restaurants"], cafes: ["caf\u00e9", "caf\u00e9s"], shops: ["shop", "shops"],
+    transport: ["way to get here", "ways to get here"],
+    bus: ["bus stop", "bus stops"], underground: ["Underground station", "Underground stations"], national_rail: ["railway station", "railway stations"], parking: ["car park", "car parks"],
+    history: ["piece of history", "pieces of history"],
+    historic: ["historic site", "historic sites"], plaques: ["plaque", "plaques"], monuments: ["monument", "monuments"], ww2: ["WWII site", "WWII sites"],
+    locations: ["local place", "local places"],
+    churches: ["church", "churches"], education: ["place to study", "places to study"], medicine: ["medical site", "medical sites"], campsites: ["campsite", "campsites"],
+    courts: ["court", "courts"], gyms: ["gym", "gyms"], leisure: ["leisure spot", "leisure spots"],
+    stories: ["story", "stories"],
+    legends: ["legend", "legends"], literature: ["literary place", "literary places"], film_tv: ["film and TV location", "film and TV locations"], art: ["artwork", "artworks"]
+  };
+  function wordsFor(key, count) { return (WORDS[key] || ["place", "places"])[count === 1 ? 0 : 1]; }
+
+  // The one call to action. With no town it is the lit category's own page; in a town, that town's page for the category
+  // where the app has one, else the town itself. `town` is { slug, name, pages } or null.
+  function ctaFor(key, label, town) {
+    if (!town) return { text: "See " + label + " in the app", href: categoryHref(key) };
+    if (town.pages && town.pages[key]) return { text: "See " + label + " in " + town.name, href: town.pages[key] };
+    return { text: "Open " + town.name + " in the app", href: "/places/" + town.slug + "/" };
+  }
+
+  /* ---------- the dots ---------- */
+
+  function inPolygon(x, y, points) {
+    var inside = false;
+    for (var i = 0, j = points.length - 1; i < points.length; j = i++) {
+      var a = points[i], b = points[j];
+      if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  // One dot per occupied grid cell for every category and sub-category, in map units and worked out once:
+  // { key: { x, y, r, town } }, four parallel arrays. A dot sits at a fixed, scattered spot inside its cell (so the grid does
+  // not show), its radius (in pixels at the whole-forest scale) grows gently with the count, and `town` is the index of the
+  // town that holds it, or -1.
+  function dotsFor(grid, map) {
+    var cells = {}, out = {}, p = map.proj;
+    grid.keys.forEach(function (key) {
+      if (key === "always") return;
+      var list = grid.cells[key] || [], index = 0;
+      var mine = cells[key] = {}, group = cells[grid.groups[key]] = cells[grid.groups[key]] || {};
+      for (var i = 0; i < list.length; i += 2) {
+        index += list[i];
+        mine[index] = list[i + 1];
+        group[index] = (group[index] || 0) + list[i + 1];
+      }
+    });
+    Object.keys(cells).forEach(function (key) {
+      var indexes = Object.keys(cells[key]), n = indexes.length;
+      var dots = out[key] = { x: new Float32Array(n), y: new Float32Array(n), r: new Float32Array(n), town: new Int8Array(n) };
+      indexes.forEach(function (index, i) {
+        var row = Math.floor(index / grid.cols), col = index % grid.cols;
+        var hash = Math.sin(index * 12.9898) * 43758.5;
+        var a = hash - Math.floor(hash), b = a * 7 - Math.floor(a * 7);
+        var lon = grid.bounds.west + (col + 0.2 + a * 0.6) * grid.cellLon, lat = grid.bounds.south + (row + 0.2 + b * 0.6) * grid.cellLat;
+        var x = MARGIN + (lon - p.west) * p.shrink * p.scale, y = MARGIN + (p.north - lat) * p.scale;
+        dots.x[i] = x;
+        dots.y[i] = y;
+        dots.r[i] = Math.min(1.5 + 0.16 * Math.sqrt(cells[key][index]), 4);
+        dots.town[i] = -1;
+        map.towns.some(function (town, t) {
+          var box = town.bbox;
+          if (x < box[0] || x > box[2] || y < box[1] || y > box[3] || !inPolygon(x, y, town.points)) return false;
+          dots.town[i] = t;
+          return true;
+        });
+      });
+    });
+    return out;
+  }
+
   if (typeof module === "object" && module.exports) {
     module.exports = {
-      categoryHref: categoryHref, facilitiesHref: facilitiesHref,
+      categoryHref: categoryHref, facilitiesHref: facilitiesHref, ctaFor: ctaFor, wordsFor: wordsFor, WORDS: WORDS, dotsFor: dotsFor, inPolygon: inPolygon,
       layoutTowns: layoutTowns, regionOf: regionOf, visibleRect: visibleRect, boundsOf: boundsOf, fitBox: fitBox,
       clampView: clampView, decide: decide, approx: approx, clippedArea: clippedArea, centreOf: centreOf, viewAround: viewAround
     };
@@ -239,24 +317,14 @@
   var countsBlock = document.getElementById("townCounts");
   if (!app || !countsBlock || !window.fetch || !window.AbortController || !("IntersectionObserver" in window) || !window.PlaceGridCount) return;
 
-  var find = function (selector) { return app.querySelector(selector); };
-  var host = find("[data-town-map]");
-  var panel = find("[data-map-panel]");
-  var list = find("[data-town-list]");
-  var label = find("[data-total-label]");
-  var back = find("[data-map-back]");
-  var live = find("[data-map-live]");
-  var appLink = find('[data-cta="app"]');
-  var inventory = find(".map-inventory");
-  var totalNode = find(".inventory-total > strong");
-  var totalUnit = find(".inventory-total > span");
-  // The icon beside the total is the forest's own mark; in a town it becomes that town's badge.
-  var sign = find(".inventory-total > img");
+  var inventory = app.querySelector("[data-map-inventory]");
+  var list = app.querySelector("[data-town-list]");
+  var facilities = app.querySelector("[data-inventory-always]");
+  var facilitiesLink = app.querySelector("[data-inventory-always-link]");
   var townCounts = JSON.parse(countsBlock.textContent);
-  var intoApp = { text: appLink.textContent, href: appLink.getAttribute("href") };
-  var forest = { sign: sign.getAttribute("src"), label: label.textContent, unit: totalUnit.textContent };
   var quiet = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var phone = window.matchMedia("(max-width: 759px)");
+  var wide = window.matchMedia("(min-width: 960px)");
+  var dark = window.matchMedia("(prefers-color-scheme: dark)");
   // Touch screens and phones: the page must scroll past the map, so gestures need a tap to switch them on.
   // (any-pointer covers a touchscreen laptop whose primary pointer is a mouse.)
   var gated = window.matchMedia("(max-width: 759px), (pointer: coarse), (any-pointer: coarse)");
@@ -264,35 +332,122 @@
   var touchFirst = window.matchMedia("(max-width: 759px), (pointer: coarse)");
   var NS = "http://www.w3.org/2000/svg";
 
-  var map = null, grid = null, svgRoot = null, layer = null, tipBox = null, tipText = null;
+  var towns = null, map = null, grid = null, dots = null, svgRoot = null, layer = null, canvas = null, pen = null, dotColour = "", ratio = 1;
   var items = {}, view = { k: 1, tx: 0, ty: 0 }, goal = null, limits = null, animation = 0, emitQueued = false;
   var pinned = "", homing = false, mode = "forest", shown = "", active = false, liveTimer = 0, hintTimer = 0;
-  var instantNext = false;
+  var instantNext = false, dragging = false, swallow = false;
 
   function fmt(n) { return Number(n).toLocaleString("en-GB"); }
+  function number(node) { return Number(node.textContent.replace(/,/g, "")); }
   function text(node, value) { if (node.textContent !== value) node.textContent = value; }
+  function make(tag, className, content) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+  function icon(d, size) { return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true" focusable="false"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
 
-  /* ----- the panel's figures: the forest's own text, a town's exact figures, or the grid's count for the view ----- */
+  /* ----- the box, built from the page's own inventory ----- */
+
+  // [{ key, label, icon, keys: [{ key, label, icon }] }] and the forest's figures, read once from the page as it was served.
+  var forest = { total: number(inventory.querySelector(".inventory-total > strong")), always: number(facilities.querySelector("[data-inventory-always] > strong")), groups: {}, keys: {} };
+  var groups = Array.prototype.map.call(inventory.querySelectorAll("[data-inventory-group]"), function (node) {
+    var key = node.getAttribute("data-inventory-group"), link = node.querySelector("h3 a");
+    forest.groups[key] = number(link.querySelector("strong"));
+    return {
+      key: key, label: link.querySelector("span").textContent.trim(), icon: link.querySelector("img").getAttribute("src"),
+      keys: Array.prototype.map.call(node.querySelectorAll("[data-inventory-key]"), function (row) {
+        var sub = row.getAttribute("data-inventory-key");
+        forest.keys[sub] = number(row.querySelector("dd"));
+        return { key: sub, label: row.querySelector("dt a").textContent.trim(), icon: row.querySelector("dt img").getAttribute("src") };
+      })
+    };
+  });
+
+  var box = make("div", "lit-box");
+  var host = make("div", "town-map");
+  var say = make("div", "lit-say");
+  var figureNode = make("p", "lit-figure");
+  var kind = make("p", "lit-kind");
+  var of = make("p", "lit-of");
+  var about = make("span");
+  var totalNode = make("strong");
+  var where = make("span");
+  var cta = make("a", "cta-btn lit-cta");
+  var cats = make("div", "lit-cats");
+  var live = make("p", "map-app-sr");
+  var back = null, zoomInButton = null, zoomOutButton = null;
+  // What is lit: a category, and the sub-category it is narrowed to (or null).
+  var lit = { group: groups[0], sub: null };
+  var info = { mode: "forest", slug: "", name: "", counts: forest, towns: [] };
+
+  function image(src) { var img = make("img"); img.src = src; img.alt = ""; return img; }
+  function toggle(className, entry, count) {
+    var b = make("button", className);
+    b.type = "button";
+    b.setAttribute("aria-pressed", "false");
+    entry.button = b;
+    entry.count = count;
+    return b;
+  }
+
+  function buildBox() {
+    host.setAttribute("data-town-map", "");
+    say.setAttribute("data-map-summary", "");
+    say.setAttribute("role", "region");
+    figureNode.setAttribute("data-lit-figure", "");
+    kind.setAttribute("data-lit-kind", "");
+    totalNode.setAttribute("data-map-total", "");
+    where.setAttribute("data-map-where", "");
+    cta.setAttribute("data-cta", "app");
+    live.setAttribute("role", "status");
+    live.setAttribute("aria-live", "polite");
+    live.setAttribute("data-map-live", "");
+    of.append("of ", about, totalNode, " places and features ", where);
+    say.append(figureNode, kind, of);
+    cats.setAttribute("role", "group");
+    cats.setAttribute("aria-label", "Categories");
+    groups.forEach(function (group) {
+      var count = make("strong");
+      var b = toggle("lit-cat", group, count);
+      b.setAttribute("data-lit-group", group.key);
+      b.append(image(group.icon), count, make("span", "", group.label));
+      b.addEventListener("click", function () { light(group, null); });
+      cats.appendChild(b);
+      group.list = make("ul", "lit-keys");
+      group.list.setAttribute("aria-label", group.label);
+      group.keys.forEach(function (sub) {
+        var number = make("strong");
+        var row = toggle("lit-key", sub, number);
+        row.setAttribute("data-lit-key", sub.key);
+        row.append(image(sub.icon), make("span", "", sub.label), number);
+        row.addEventListener("click", function () { light(group, lit.sub === sub ? null : sub); });
+        sub.row = make("li");
+        sub.row.appendChild(row);
+        group.list.appendChild(sub.row);
+      });
+      say.appendChild(group.list);
+    });
+    say.appendChild(cta);
+    arrange();
+    wide.addEventListener("change", arrange);
+  }
+
+  // Wide: the statement and the map side by side, the categories beneath. Phones: categories, map, statement. The page's order
+  // is the order seen, so Tab and a screen reader follow it.
+  function arrange() {
+    var focused = box.contains(document.activeElement) ? document.activeElement : null;
+    box.append.apply(box, (wide.matches ? [say, host, cats] : [cats, host, say]).concat(facilities, live));
+    if (focused) focused.focus({ preventScroll: true });
+  }
+
+  /* ----- the figures: each eases to its new value ----- */
 
   var figures = [];
-  function figure(node, forestText, read) {
-    if (node) figures.push({ node: node, forest: forestText, read: read, shown: 0, target: 0, from: 0, start: null });
-  }
-  figure(totalNode, totalNode.textContent, function (c) { return c.total; });
-  figure(find("[data-inventory-always] > strong"), find("[data-inventory-always] > strong").textContent, function (c) { return c.always; });
-  Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-group]"), function (group) {
-    var key = group.getAttribute("data-inventory-group");
-    var node = group.querySelector("h3 strong");
-    figure(node, node.textContent, function (c) { return c.groups[key]; });
-  });
-  Array.prototype.forEach.call(inventory.querySelectorAll("[data-inventory-key]"), function (row) {
-    var key = row.getAttribute("data-inventory-key");
-    var node = row.querySelector("dd");
-    figure(node, node.textContent, function (c) { return c.keys[key]; });
-  });
-  figures.forEach(function (f) { f.shown = f.target = Number(f.forest.replace(/,/g, "")); });
-  // The forest's own total, read once from the page as it was served.
-  var forestTotal = figures[0].target, announced = false;
+  function figure(node, read) { figures.push({ node: node, read: read, shown: null, target: null, from: 0, start: null }); }
+  function litEntry() { return lit.sub || lit.group; }
+  function countOf(entry, counts) { return (entry.keys ? counts.groups : counts.keys)[entry.key] || 0; }
 
   var rafTween = 0;
   function tweenFrame(now) {
@@ -300,7 +455,7 @@
     figures.forEach(function (f) {
       if (f.shown === f.target) return;
       if (f.start === null) f.start = now;
-      var p = Math.min(1, (now - f.start) / 300);
+      var p = Math.max(0, Math.min(1, (now - f.start) / 300));
       f.shown = p >= 1 ? f.target : f.from + (f.target - f.from) * (1 - Math.pow(1 - p, 3));
       f.node.textContent = fmt(Math.round(f.shown));
       if (p < 1) busy = true;
@@ -308,133 +463,77 @@
     rafTween = busy ? requestAnimationFrame(tweenFrame) : 0;
   }
   function setFigure(f, value, instant) {
-    if (value === f.target && f.shown === f.target) return;
+    if (value === f.target && (f.shown === f.target || !instant)) return;
     f.target = value;
-    if (instant || quiet.matches) { f.shown = value; f.node.textContent = fmt(value); return; }
+    if (instant || quiet.matches || f.shown === null) { f.shown = value; f.node.textContent = fmt(value); return; }
     f.from = f.shown;
     f.start = null;
     if (!rafTween) rafTween = requestAnimationFrame(tweenFrame);
   }
 
-  // Each group and category: its forest-wide link and visibility, and what a town's page map calls it.
-  var categories = Array.prototype.map.call(inventory.querySelectorAll("[data-inventory-group], [data-inventory-key]"), function (node) {
-    var isGroup = node.hasAttribute("data-inventory-group");
-    var link = node.querySelector(isGroup ? "h3 a" : "dt a");
-    return {
-      node: node, link: link, hidden: node.hidden, isGroup: isGroup, icon: null,
-      key: node.getAttribute(isGroup ? "data-inventory-group" : "data-inventory-key")
-    };
-  });
+  /* ----- what to say for the current view and what is lit ----- */
 
-  // Every category always links: in a town to that town's own page where there is one, else the forest-wide page; empty ones are left out.
-  var facilitiesLink = find("[data-inventory-always-link]");
-  function showCategories(slug, counts) {
-    var town = townCounts[slug];
-    facilitiesLink.setAttribute("href", facilitiesHref(town ? slug : ""));
-    categories.forEach(function (entry) {
-      entry.link.setAttribute("href", categoryHref(entry.key, town && town.pages));
-      entry.node.hidden = town ? !(entry.isGroup ? counts.groups : counts.keys)[entry.key] : entry.hidden;
-      if (entry.icon) entry.icon.hidden = entry.node.hidden;
-    });
+  function light(group, sub) {
+    lit = { group: group, sub: sub };
+    render(false);
+    announce();
+    drawDots();
   }
 
-  // Each group is a tile: its icon, count and name (a link to the group's page). Script adds, under them, a row of the
-  // group's sub-category icons that is also the button which opens the breakdown (the sub-categories with their counts and links).
-  // The icons are decoration: the button is named for the group and the opened list names every sub-category, so nothing is read twice.
-  var chevron = '<svg class="inventory-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  function buildTiles() {
-    categories.forEach(function (entry) {
-      if (!entry.isGroup) return;
-      var list = entry.node.querySelector("dl");
-      var name = entry.link.querySelector("span").textContent.trim();
-      list.id = "inventory-" + entry.key;
-      list.hidden = true;
-      var icons = document.createElement("span");
-      icons.className = "inventory-subicons";
-      icons.setAttribute("aria-hidden", "true");
-      Array.prototype.forEach.call(list.querySelectorAll("[data-inventory-key]"), function (row) {
-        var sub = categories.filter(function (c) { return c.node === row; })[0];
-        var img = document.createElement("img");
-        img.src = row.querySelector("dt img").getAttribute("src");
-        img.alt = "";
-        img.title = row.querySelector("dt a").textContent.trim();
-        img.hidden = row.hidden;
-        sub.icon = img;
-        icons.appendChild(img);
+  // The view is still travelling, so a count can pass through nought on the way to somewhere it is not.
+  function moving() { return !!animation || dragging; }
+
+  function render(instant) {
+    var counts = info.counts, town = info.mode === "town" ? { slug: info.slug, name: info.name, pages: townCounts[info.slug].pages } : null;
+    // A narrowed sub-category there is none of here widens back to its category.
+    if (lit.sub && !countOf(lit.sub, counts) && !moving()) lit = { group: lit.group, sub: null };
+    var entry = litEntry();
+    groups.forEach(function (group) {
+      group.button.setAttribute("aria-pressed", String(group === lit.group));
+      group.list.hidden = group !== lit.group;
+      group.keys.forEach(function (sub) {
+        var none = !countOf(sub, counts) && sub !== lit.sub;
+        if (none && document.activeElement === sub.button) group.button.focus({ preventScroll: true });
+        sub.row.hidden = none;
+        sub.button.setAttribute("aria-pressed", String(sub === lit.sub));
       });
-      var toggle = document.createElement("button");
-      toggle.type = "button";
-      toggle.className = "inventory-toggle";
-      toggle.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-controls", list.id);
-      toggle.setAttribute("aria-label", name + " categories");
-      toggle.appendChild(icons);
-      toggle.insertAdjacentHTML("beforeend", chevron);
-      toggle.addEventListener("click", function () {
-        var open = toggle.getAttribute("aria-expanded") !== "true";
-        toggle.setAttribute("aria-expanded", String(open));
-        list.hidden = !open;
-        entry.node.classList.toggle("is-open", open);
-      });
-      entry.node.insertBefore(toggle, list);
     });
+    figures.forEach(function (f) { setFigure(f, f.read(counts), instant); });
+    text(kind, wordsFor(entry.key, countOf(entry, counts)));
+    text(about, info.mode === "view" ? "about " : "");
+    text(where, town ? "in " + town.name : info.mode === "view" ? "in view" : "across the forest");
+    say.setAttribute("aria-label", town ? town.name + ": places on the map" : info.mode === "view" ? "Places in view on the map" : "Places across the forest");
+    var go = ctaFor(entry.key, entry.label, town);
+    text(cta, go.text);
+    cta.setAttribute("href", go.href);
+    facilitiesLink.setAttribute("href", facilitiesHref(town ? town.slug : ""));
   }
 
-  /* ----- what to show for the current view ----- */
-
-  function summarise(decision, rect) {
-    if (decision.mode === "town") {
-      var town = townCounts[decision.slug];
-      return { mode: "town", slug: decision.slug, counts: town, headline: town.total, towns: decision.towns };
-    }
-    if (decision.mode === "forest") return { mode: "forest", slug: "", counts: null, headline: forestTotal, towns: decision.towns };
-    var found = window.PlaceGridCount.countInBounds(grid, boundsOf(map, rect));
-    return {
-      mode: "view", slug: "", towns: decision.towns, headline: approx(found.total),
-      counts: { total: found.total, groups: found.byGroup, keys: found.byKey, always: found.byKey.always || 0 }
-    };
-  }
-
-  function render(info, instant) {
-    var town = info.mode === "town";
-    var name = town ? map.towns.filter(function (t) { return t.slug === info.slug; })[0].name : "";
-    var data = info.counts;
-    // The icon beside the total: the forest's mark, or a town's badge.
-    if (town) {
-      var badge = items[info.slug].badge;
-      if (sign.getAttribute("src") !== badge.src) { sign.setAttribute("srcset", badge.srcset); sign.setAttribute("src", badge.src); }
-    } else if (sign.getAttribute("src") !== forest.sign) {
-      sign.removeAttribute("srcset");
-      sign.setAttribute("src", forest.sign);
-    }
-    panel.setAttribute("data-state", info.mode);
+  // Said once the visitor stops, so it never chatters while the map is dragged; nothing until they have changed something.
+  var said = "";
+  function summary() {
+    var total = fmt(info.counts.total), entry = litEntry();
     var names = info.towns.map(function (t) { return t.name; });
-    var inView = names.length ? "Towns in view: " + names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") : "No towns in view";
-    panel.setAttribute("aria-label", town ? name + ": places on the map" : info.mode === "view" ? "Places in view on the map" : "Places across the forest");
-    text(label, town ? "In " + name : info.mode === "view" ? "In view \u00b7 about" : forest.label);
-    back.hidden = !town;
-    // Figures.
-    figures.forEach(function (f) {
-      var value = data ? f.read(data) : Number(f.forest.replace(/,/g, ""));
-      // In view, the headline is rounded and everything else is the grid's own count, so rows still add up.
-      if (info.mode === "view" && f === figures[0]) value = info.headline;
-      setFigure(f, value, instant);
-    });
-    showCategories(town ? info.slug : "", data);
-    // Links.
-    // One call to action that follows the view: a town opens that town, anything else opens the whole forest.
-    text(appLink, town ? "Open " + name + " in the app" : intoApp.text);
-    appLink.setAttribute("href", town ? "/places/" + info.slug + "/" : intoApp.href);
-    // Said once the visitor stops, so it never chatters while a map is dragged.
+    return (info.mode === "town" ? info.name + " selected. " + total + " places."
+      : info.mode === "view" ? "In view, about " + total + " places."
+      : "Showing the whole forest, " + total + " places.")
+      + " " + entry.label + ": " + fmt(countOf(entry, info.counts)) + "."
+      + (info.mode !== "view" ? "" : names.length ? " Towns in view: " + names.slice(0, 3).join(", ") + (names.length > 3 ? " and " + (names.length - 3) + " more" : "") + "." : " No towns in view.");
+  }
+  function announce() {
     clearTimeout(liveTimer);
     liveTimer = setTimeout(function () {
-      // Nothing is announced until the visitor has changed something.
-      if (!announced && info.mode === "forest") return;
-      announced = true;
-      live.textContent = town ? name + " selected. " + fmt(info.headline) + " places."
-        : info.mode === "view" ? "In view, about " + fmt(info.headline) + " places. " + inView + "."
-        : "Showing the whole forest, " + fmt(forestTotal) + " places.";
+      var now = summary();
+      if (now !== said) { said = now; live.textContent = now; }
     }, 450);
+  }
+
+  function summarise(decision, rect) {
+    if (decision.mode === "town") return { mode: "town", slug: decision.slug, name: items[decision.slug].town.name, counts: townCounts[decision.slug], towns: decision.towns };
+    if (decision.mode === "forest") return { mode: "forest", slug: "", name: "", counts: forest, towns: decision.towns };
+    var found = window.PlaceGridCount.countInBounds(grid, boundsOf(map, rect));
+    // The total is rounded and called "about"; everything else is the grid's own count, so rows still add up to their category.
+    return { mode: "view", slug: "", name: "", towns: decision.towns, counts: { total: approx(found.total), groups: found.byGroup, keys: found.byKey, always: found.byKey.always || 0 } };
   }
 
   /* ----- the map ----- */
@@ -446,53 +545,22 @@
   }
 
   function region() {
-    var w = host.clientWidth, h = host.clientHeight;
-    if (phone.matches) return regionOf(w, h, { t: 12, l: 12, r: 12, b: 64 });
-    // The floating panel covers the stage's right side: the map is what is left of it.
-    var cover = w - (panel.getBoundingClientRect().left - host.getBoundingClientRect().left) + 16;
-    return regionOf(w, h, { t: 16, l: 20, r: Math.max(0, cover), b: 16 });
+    // Where gestures need a tap, "Explore the map" sits at the foot.
+    return regionOf(host.clientWidth, host.clientHeight, gated.matches ? { t: 14, l: 8, r: 8, b: 64 } : { t: 26, l: 16, r: 16, b: 26 });
   }
 
-  function pillSize(item) {
-    var compact = host.clientWidth < 350;
-    var badgeW = compact ? 22 : 26;
-    var width = Math.ceil(compact ? 13 + item.textWidth + 10 : 16 + item.textWidth + 14);
-    var l = item.town.left ? -width : -badgeW / 2;
-    var r = item.town.left ? badgeW / 2 : width;
-    return { width: width, l: l, r: r, compact: compact, badgeW: badgeW, badgeH: compact ? 30 : 36 };
-  }
-
-  function buildPills() {
+  // How far each label reaches either side of its town's anchor (the middle of its badge).
+  function measureLabels() {
     map.towns.forEach(function (town) {
-      var item = items[town.slug];
-      var g = item.pill;
-      g.replaceChildren();
-      var left = town.left;
-      var t = svg("text", { "class": "pill-text", "text-anchor": left ? "end" : "start", y: 0 });
-      t.textContent = town.name;
-      var inner = svg("g", { "class": "pill" });
-      var bg = svg("rect", { "class": "pill-bg", height: PILL_H, y: -PILL_H / 2, rx: PILL_H / 2 });
-      inner.append(bg, t);
-      g.appendChild(inner);
-      var width = 0;
-      try { width = t.getComputedTextLength(); } catch (e) { width = 0; }
-      item.textWidth = width || town.name.length * 7.6;
-      var size = pillSize(item);
-      var img = svg("image", { href: item.badge.src.replace("-96", "-192"), width: size.badgeW, height: size.badgeH, x: -size.badgeW / 2, y: -size.badgeH / 2 });
-      inner.appendChild(img);
-      t.setAttribute("x", size.compact ? (left ? -14 : 14) : (left ? -17 : 17));
-      bg.setAttribute("x", left ? -size.width : 0);
-      bg.setAttribute("width", size.width);
-      // The 44px hit area, wider than the pill's drawing.
-      g.insertBefore(svg("rect", { "class": "pill-hit", x: size.l, y: -HIT_H / 2, width: size.r - size.l, height: HIT_H }), inner);
-      item.extent = { l: size.l, r: size.r };
+      var item = items[town.slug], width = item.label.offsetWidth, half = item.badge.offsetWidth / 2;
+      item.extent = town.left ? { l: half - width, r: half } : { l: -half, r: width - half };
     });
   }
 
-  function extentFor(towns, box) {
+  function extentFor(some, area) {
     return function (k) {
-      var x0 = k * box[0], y0 = k * box[1], x1 = k * box[2], y1 = k * box[3];
-      towns.forEach(function (town) {
+      var x0 = k * area[0], y0 = k * area[1], x1 = k * area[2], y1 = k * area[3];
+      some.forEach(function (town) {
         var e = items[town.slug].extent, ax = k * town.at[0], ay = k * town.at[1];
         x0 = Math.min(x0, ax + e.l); x1 = Math.max(x1, ax + e.r);
         y0 = Math.min(y0, ay - HIT_H / 2); y1 = Math.max(y1, ay + HIT_H / 2);
@@ -501,20 +569,17 @@
     };
   }
 
-  function townBox(town) { return town.bbox; }
-  function townView(town) { return fitBox(townBox(town), region(), 0.9, extentFor([town], townBox(town))); }
+  function townView(item) { return fitBox(item.town.bbox, region(), 0.92, extentFor([item.town], item.town.bbox)); }
 
   function computeLimits() {
-    var R = region();
-    var home = fitBox(map.box, R, 1, extentFor(map.towns, map.box));
+    var home = fitBox(map.box, region(), 1, extentFor(map.towns, map.box));
     var best = 0;
-    map.towns.forEach(function (town) {
-      best = Math.max(best, fitBox(town.bbox, R, 0.9, extentFor([town], town.bbox)).k, fitBox(town.bbox, R, 0.96).k);
-    });
+    map.towns.forEach(function (town) { best = Math.max(best, townView(items[town.slug]).k); });
     limits = { home: home, kmin: home.k, kmax: Math.max(best * 1.15, home.k * 3) };
   }
 
   function clamp(v) { return clampView(v, limits, map.box, region()); }
+  function atHome() { return view.k <= limits.kmin * 1.002; }
 
   function apply(next) {
     view = next;
@@ -523,54 +588,85 @@
     map.towns.forEach(function (town) {
       var item = items[town.slug];
       var x = next.tx + next.k * town.at[0], y = next.ty + next.k * town.at[1];
-      item.pill.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(y) + "px)";
+      item.label.style.transform = "translate(" + Math.round(x + item.extent.l) + "px, " + Math.round(y - HIT_H / 2) + "px)";
       var off = x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20;
-      if (off !== item.off) { item.off = off; item.pill.style.visibility = off ? "hidden" : ""; refreshTab(item); }
+      if (off !== item.off) { item.off = off; item.label.style.visibility = off ? "hidden" : ""; refreshTab(item); }
     });
-    hideTip();
-    var atMin = next.k <= limits.kmin * 1.002;
-    homeButton.setAttribute("aria-disabled", String(atMin && !pinned && mode === "forest"));
+    zoomInButton.setAttribute("aria-disabled", String(next.k >= limits.kmax * 0.998));
+    zoomOutButton.setAttribute("aria-disabled", String(atHome()));
+    drawDots();
     queueEmit();
   }
 
+  // Gold where the lit category's places are; in a town, the places beyond its outline are dimmed. Drawn only when the view,
+  // what is lit, the size or the colour scheme changes.
+  function drawDots() {
+    if (!pen || !limits) return;
+    var W = host.clientWidth, H = host.clientHeight, found = dots[litEntry().key];
+    pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+    pen.clearRect(0, 0, W, H);
+    if (!found) return;
+    var size = Math.sqrt(view.k / limits.kmin) * Math.max(0.75, Math.min(1.2, H / 640));
+    var chosen = mode === "town" ? items[shown].index : -1;
+    pen.fillStyle = dotColour;
+    for (var i = 0; i < found.x.length; i++) {
+      var x = found.x[i] * view.k + view.tx, y = found.y[i] * view.k + view.ty;
+      if (x < -9 || y < -9 || x > W + 9 || y > H + 9) continue;
+      pen.globalAlpha = chosen >= 0 && found.town[i] !== chosen ? 0.22 : 0.88;
+      pen.beginPath();
+      pen.arc(x, y, found.r[i] * size, 0, 2 * Math.PI);
+      pen.fill();
+    }
+  }
+  function readDotColour() { dotColour = getComputedStyle(canvas).color; }
+  function sizeCanvas() {
+    ratio = Math.min(window.devicePixelRatio || 1, 2);
+    var w = Math.round(host.clientWidth * ratio), h = Math.round(host.clientHeight * ratio);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+
   function queueEmit() {
-    if (emitQueued) return;
+    if (emitQueued || !map) return;
     emitQueued = true;
     requestAnimationFrame(emit);
   }
 
-  // Elements of the map that are for a town other than the one shown are taken out of the way.
+  // Labels of towns other than the one shown are taken out of the way.
   function refreshTab(item) {
-    var out = item.off || (mode === "town" && item.town.slug !== shown);
-    item.pill.setAttribute("tabindex", out ? "-1" : "0");
-    if (mode === "town" && item.town.slug !== shown) item.pill.setAttribute("aria-hidden", "true");
-    else item.pill.removeAttribute("aria-hidden");
+    var other = mode === "town" && item.town.slug !== shown;
+    item.label.tabIndex = item.off || other ? -1 : 0;
+    if (other) item.label.setAttribute("aria-hidden", "true"); else item.label.removeAttribute("aria-hidden");
   }
 
   function emit() {
     emitQueued = false;
-    var R = region();
-    var rect = visibleRect(view, R);
+    if (!map) return;
+    var rect = visibleRect(view, region());
     var decision = decide(map, rect, { pinned: pinned, previous: mode });
     if (homing) decision = { mode: "forest", slug: "", frac: decision.frac, towns: decision.towns };
+    var was = shown;
     mode = decision.mode;
     shown = decision.slug;
-    var info = summarise(decision, rect);
-    svgRoot.classList.toggle("is-filtered", mode === "town");
+    info = summarise(decision, rect);
+    host.classList.toggle("is-town", mode === "town");
     map.towns.forEach(function (town) {
-      var item = items[town.slug];
-      var on = mode === "town" && town.slug === shown;
+      var item = items[town.slug], on = town.slug === shown;
       item.area.classList.toggle("is-selected", on);
-      item.pill.classList.toggle("is-selected", on);
-      item.pill.setAttribute("aria-pressed", String(on));
+      item.edge.classList.toggle("is-selected", on);
+      item.label.classList.toggle("is-selected", on);
+      item.label.setAttribute("aria-pressed", String(on));
       refreshTab(item);
     });
-    if (mode === "town") layer.appendChild(items[shown].area);
-    var instant = instantNext;
+    if (shown && shown !== was) layer.appendChild(items[shown].edge); // its outline over its neighbours'
+    var litBefore = lit.sub, instant = instantNext;
     instantNext = false;
-    render(info, instant);
-    host.classList.toggle("is-zoomed", view.k > limits.kmin * 1.03);
-    homeButton.setAttribute("aria-disabled", String(view.k <= limits.kmin * 1.002 && !pinned && mode === "forest"));
+    render(instant);
+    if (!instant) announce();
+    if (shown !== was || lit.sub !== litBefore) drawDots();
+    var home = homing || (mode === "forest" && atHome());
+    if (home && document.activeElement === back) host.focus({ preventScroll: true });
+    back.hidden = home;
   }
 
   /* ----- motion ----- */
@@ -578,7 +674,7 @@
   function stopAnimation() { homing = false; if (animation) { cancelAnimationFrame(animation); animation = 0; } }
 
   // One eased move to the target (instant under reduced motion), travelling in log scale so zooms feel even.
-  // `toForest` marks the way out to the whole forest: the panel is the forest's from the first frame, because the view passes over
+  // `toForest` marks the way out to the whole forest: the figures are the forest's from the first frame, because the view passes over
   // other towns on the way and must not flash each of them up as if it had been chosen.
   function animateTo(target, duration, toForest) {
     target = clamp(target);
@@ -618,176 +714,146 @@
     if (!items[slug]) { goHome(); return; }
     pinned = slug;
     goal = null;
-    animateTo(townView(items[slug].town), 560);
+    animateTo(townView(items[slug]), 560);
   }
   function pick(slug) { if (shown === slug && mode === "town") goHome(); else select(slug); }
 
   /* ----- drawing ----- */
 
-  function hideTip() { if (tipBox) tipBox.classList.remove("is-on"); }
-  function showTip(slug) {
-    var item = items[slug];
-    if (!item || mode === "town") { hideTip(); return; }
-    tipText.textContent = item.town.name + " \u00b7 " + fmt(townCounts[slug].total);
-    var width = 0;
-    try { width = tipText.getComputedTextLength(); } catch (e) { width = 0; }
-    if (!width) width = tipText.textContent.length * 7;
-    var boxW = Math.round(width + 20);
-    var ax = view.tx + view.k * item.town.at[0], ay = view.ty + view.k * item.town.at[1];
-    var x = Math.max(6, Math.min(host.clientWidth - boxW - 6, ax + (item.extent.l + item.extent.r) / 2 - boxW / 2));
-    var y = ay - PILL_H / 2 - 36;
-    if (y < 6) y = ay + PILL_H / 2 + 8;
-    tipBox.firstChild.setAttribute("width", boxW);
-    tipBox.style.transform = "translate(" + x.toFixed(1) + "px, " + y.toFixed(1) + "px)";
-    tipBox.classList.add("is-on");
-  }
-  function hover(slug, on, withTip) {
-    var item = items[slug];
-    if (!item) return;
+  function hover(item, on) {
     item.area.classList.toggle("is-hover", on);
-    item.pill.classList.toggle("is-hover", on);
-    if (on && withTip !== false) showTip(slug); else if (!on) hideTip();
+    item.label.classList.toggle("is-hover", on);
   }
+  function isMouse(e) { return e.pointerType === "mouse" || e.pointerType === "pen"; }
+  function shape(points) { return "M" + points.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z"; }
 
-  var homeButton = null;
-  var dragging = false, swallow = false;
-
-  // The forest's land sits under the towns, in the same layer so it pans and zooms with them. Purely decorative.
+  // The woodland lies on the towns' land and under their outlines, and pans and zooms with them. Purely decorative.
   // It arrives on its own, after the towns have drawn, and is projected exactly as the towns are.
   function addForest(rings) {
     if (!map || !layer || !rings) return;
     var shapes = layoutTowns(towns, rings).forest;
     if (!shapes.length) return;
-    var land = svg("path", { "class": "map-forest", "aria-hidden": "true", d: shapes.map(function (ring) {
-      return "M" + ring.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z";
-    }).join("") });
-    layer.insertBefore(land, layer.firstChild);
+    layer.insertBefore(svg("path", { "class": "map-forest", "aria-hidden": "true", d: shapes.map(shape).join("") }), layer.querySelector(".town-map-edge"));
   }
 
   function draw() {
     map = layoutTowns(towns);
-    host.querySelectorAll("[data-map-loading]").forEach(function (node) { node.remove(); });
-    host.removeAttribute("aria-busy");
-    svgRoot = svg("svg", { "class": "map-svg", focusable: "false" });
+    dots = dotsFor(grid, map);
+    svgRoot = svg("svg", { "class": "map-svg", focusable: "false", "aria-hidden": "true" });
     layer = svg("g", { "class": "map-layer" });
-    var pills = svg("g", { "class": "map-pills" });
-    tipBox = svg("g", { "class": "map-tip", "aria-hidden": "true" });
-    tipBox.appendChild(svg("rect", { "class": "map-tip-bg", height: 28, rx: 9 }));
-    tipText = svg("text", { "class": "map-tip-text", x: 10, y: 14 });
-    tipBox.appendChild(tipText);
-    svgRoot.append(layer, pills, tipBox);
-    host.appendChild(svgRoot);
-
-    var order = map.towns.slice().sort(function (a, b) { return a.at[1] - b.at[1]; }); // north to south = tab order
-    map.towns.forEach(function (town) {
-      var area = svg("path", { "class": "town-map-area", d: "M" + town.points.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L") + "Z", "data-town": town.slug });
-      layer.appendChild(area);
-      var src = "assets/home/town-badges/" + town.slug + "-96.png";
-      items[town.slug] = {
-        town: town, area: area, off: false, textWidth: 40, extent: { l: -13, r: 80 },
-        badge: { src: src, srcset: src + " 1x, assets/home/town-badges/" + town.slug + "-192.png 2x" }
-      };
-      area.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(town.slug, true, false); });
-      area.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(town.slug, false); });
-      area.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
+    svgRoot.appendChild(layer);
+    canvas = make("canvas", "map-dots");
+    canvas.setAttribute("aria-hidden", "true");
+    // Land, (woodland,) outlines, dots, labels: bottom to top.
+    map.towns.forEach(function (town, index) {
+      var item = items[town.slug] = { town: town, index: index, off: false, extent: { l: -13, r: 80 } };
+      item.area = svg("path", { "class": "town-map-area", d: shape(town.points), "data-town": town.slug });
+      item.edge = svg("path", { "class": "town-map-edge", d: shape(town.points) });
+      item.area.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(item, true); });
+      item.area.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(item, false); });
+      item.area.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
+      layer.appendChild(item.area);
     });
-    order.forEach(function (town) {
-      var item = items[town.slug];
-      var g = svg("g", {
-        "class": "map-pill", "data-town": town.slug, role: "button", tabindex: "0", "aria-pressed": "false",
-        "aria-label": town.name + ", " + fmt(townCounts[town.slug].total) + " places"
-      });
-      pills.appendChild(g);
-      item.pill = g;
-      g.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(town.slug, true); });
-      g.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(town.slug, false); });
-      g.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
-      g.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); pick(town.slug); }
-      });
-      // Only keyboard focus shows the tooltip and light, so a click does not leave a town gold.
-      g.addEventListener("focus", function () { if (g.matches(":focus-visible")) hover(town.slug, true); });
-      g.addEventListener("blur", function () { hover(town.slug, false); });
+    map.towns.forEach(function (town) { layer.appendChild(items[town.slug].edge); });
+    var stage = document.createDocumentFragment();
+    back = make("button", "map-back");
+    back.type = "button";
+    back.hidden = true;
+    back.setAttribute("data-map-back", "");
+    back.innerHTML = icon("M19 12H5M11 6l-6 6 6 6", 16) + "<span>Whole forest</span>";
+    back.addEventListener("click", leave);
+    stage.append(back, svgRoot, canvas);
+    // North to south is the tab order.
+    map.towns.slice().sort(function (a, b) { return a.at[1] - b.at[1]; }).forEach(function (town) {
+      var item = items[town.slug], b = make("button", "town-label" + (town.left ? " is-left" : ""));
+      b.type = "button";
+      b.setAttribute("data-town", town.slug);
+      b.setAttribute("aria-pressed", "false");
+      b.setAttribute("aria-label", town.name + ", " + fmt(townCounts[town.slug].total) + " places");
+      item.label = b;
+      item.badge = image("assets/home/town-badges/" + town.slug + "-96.png");
+      b.append(item.badge, make("span", "", town.name));
+      b.addEventListener("pointerenter", function (e) { if (isMouse(e) && !dragging) hover(item, true); });
+      b.addEventListener("pointerleave", function (e) { if (isMouse(e)) hover(item, false); });
+      b.addEventListener("click", function (e) { e.stopPropagation(); if (e.detail < 2) pick(town.slug); });
+      b.addEventListener("focus", function () { if (b.matches(":focus-visible")) hover(item, true); });
+      b.addEventListener("blur", function () { hover(item, false); });
+      stage.appendChild(b);
     });
     svgRoot.addEventListener("click", function () { if (mode === "town") goHome(); });
-    buildPills();
+    // Only now is there a map to show, so only now do the plain town links give way.
+    host.replaceChildren(stage);
+    host.removeAttribute("aria-busy");
+    host.classList.remove("is-standby");
+    pen = canvas.getContext("2d");
+    readDotColour();
+    dark.addEventListener("change", function () { readDotColour(); drawDots(); });
     controls();
     gestures();
     relayout(true);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { buildPills(); relayout(false); });
-    if (window.ResizeObserver) new ResizeObserver(function () { if (host.clientWidth) { buildPills(); relayout(false); } }).observe(host);
-    // Only now has the map drawn, so only now do the plain town links give way.
-    list.hidden = true;
-    app.classList.add("is-drawn");
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { relayout(false); });
+    if (window.ResizeObserver) new ResizeObserver(function () { relayout(false); }).observe(host);
   }
 
-  function isMouse(e) { return e.pointerType === "mouse" || e.pointerType === "pen"; }
-
   function relayout(first) {
-    if (!map || !host.clientWidth || !host.clientHeight) return;
+    if (!map || !zoomInButton || !host.clientWidth || !host.clientHeight) return;
     var wasHome = !limits || view.k <= limits.kmin * 1.01;
+    measureLabels();
+    sizeCanvas();
     computeLimits();
     stopAnimation();
-    instantNext = first;
-    if (pinned) apply(clamp(townView(items[pinned].town)));
+    instantNext = first || instantNext;
+    if (pinned) apply(clamp(townView(items[pinned])));
     else if (wasHome) apply(limits.home);
     else apply(clamp(view));
   }
 
-  /* ----- controls: the recentre button, and on phones Explore / Done ----- */
+  /* ----- controls: zoom, and on phones Explore / Done ----- */
 
-  function button(className, labelText, html, onClick) {
-    var b = document.createElement("button");
+  function zoomButton(name, d, factor) {
+    var b = make("button", "map-ctl-btn");
     b.type = "button";
-    b.className = className;
-    b.setAttribute("aria-label", labelText);
-    b.title = labelText;
-    b.innerHTML = html;
-    b.addEventListener("click", function (e) { e.stopPropagation(); if (b.getAttribute("aria-disabled") !== "true") onClick(); });
+    b.setAttribute("aria-label", name);
+    b.title = name;
+    b.innerHTML = icon(d, 22);
+    // At a limit the button says so but keeps its focus, which a disabled button would drop.
+    b.addEventListener("click", function (e) { e.stopPropagation(); if (b.getAttribute("aria-disabled") !== "true") zoomBy(factor); });
     return b;
   }
 
   function controls() {
-    var group = document.createElement("div");
-    group.className = "map-ctl";
+    var group = make("div", "map-ctl");
     group.setAttribute("role", "group");
-    group.setAttribute("aria-label", "Map view");
-    var icon = function (d) { return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="' + d + '" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; };
-    homeButton = button("map-ctl-btn", "Show the whole forest", icon("M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"), function () { goHome(); });
-    group.append(homeButton);
-    host.appendChild(group);
+    group.setAttribute("aria-label", "Map zoom");
+    zoomInButton = zoomButton("Zoom in", "M12 5v14M5 12h14", 1.5);
+    zoomOutButton = zoomButton("Zoom out", "M5 12h14", 1 / 1.5);
+    group.append(zoomInButton, zoomOutButton);
 
-    var explore = document.createElement("button");
+    var explore = make("button", "map-explore", "Explore the map");
     explore.type = "button";
-    explore.className = "map-explore";
     explore.setAttribute("data-map-explore", "");
-    explore.textContent = "Explore the map";
-    var done = document.createElement("button");
+    var done = make("button", "map-explore map-done", "Done");
     done.type = "button";
-    done.className = "map-explore map-done";
     done.setAttribute("data-map-done", "");
-    done.textContent = "Done";
     done.hidden = true;
     explore.addEventListener("click", function (e) { e.stopPropagation(); setActive(true); });
     done.addEventListener("click", function (e) { e.stopPropagation(); setActive(false); });
-    host.append(explore, done);
+    host.append(explore, done, group);
     host.exploreButtons = { explore: explore, done: done };
 
-    var hint = document.createElement("p");
-    hint.className = "map-hint";
+    var hint = make("p", "map-hint", /Mac|iPhone|iPad/.test(navigator.platform || "") ? "Use \u2318 + scroll to zoom" : "Use Ctrl + scroll to zoom");
     hint.setAttribute("data-map-hint", "");
     hint.setAttribute("aria-hidden", "true");
-    hint.textContent = /Mac|iPhone|iPad/.test(navigator.platform || "") ? "Use \u2318 + scroll to zoom" : "Use Ctrl + scroll to zoom";
     host.appendChild(hint);
     host.hint = hint;
 
     host.setAttribute("tabindex", "0");
     host.setAttribute("role", "group");
     host.setAttribute("aria-roledescription", "map");
-    host.setAttribute("aria-label", "Map of the forest and its towns. Arrow keys pan, plus and minus zoom, double-click or double-tap zooms in, zero shows the whole forest.");
+    host.setAttribute("aria-label", "Map of the forest and its towns. Arrow keys pan, plus and minus zoom, zero shows the whole forest.");
     host.classList.add("is-enhanced");
     syncGate();
-    if (gated.addEventListener) gated.addEventListener("change", syncGate);
+    gated.addEventListener("change", syncGate);
   }
 
   // Phones and touch screens: gestures are off until the visitor chooses "Explore the map", so a swipe scrolls the page.
@@ -804,6 +870,7 @@
     host.classList.toggle("is-gated", gated.matches);
     if (!gated.matches) active = false;
     setActive(active);
+    relayout(false); // Explore takes the foot of the map, so the fit changes
   }
 
   /* ----- gestures: one pointer pans, two pinch, Ctrl/Cmd + wheel zooms, a double-click or double-tap zooms in one step ----- */
@@ -820,7 +887,7 @@
       startDrag();
     }
     host.addEventListener("pointerdown", function (e) {
-      if (e.target.closest && e.target.closest(".map-ctl, .map-explore")) return;
+      if (e.target.closest && e.target.closest(".map-ctl, .map-back, .map-explore")) return;
       if (e.pointerType === "mouse" && e.button !== 0) return;
       // A phone's map ignores drags until it is switched on, so the page scrolls under a swipe.
       if (gated.matches && !active && (touchFirst.matches || e.pointerType !== "mouse")) return;
@@ -865,6 +932,7 @@
         if (dragging) { swallow = true; setTimeout(function () { swallow = false; }, 60); }
         dragging = false; g = null;
         host.classList.remove("is-dragging");
+        queueEmit(); // at rest: a narrowed sub-category that is no longer in view widens back now
       } else if (pointers.size === 1) {
         beginPan(Array.from(pointers.keys())[0]);
         g.moved = true;
@@ -875,7 +943,7 @@
     host.addEventListener("pointercancel", release);
     host.addEventListener("lostpointercapture", function (e) { if (e.pointerType === "mouse") release(e); });
     // A drag that ends over a town is not a tap on it.
-    host.addEventListener("click", function (e) { if (swallow && !(e.target.closest && e.target.closest(".map-ctl, .map-explore"))) { e.stopPropagation(); e.preventDefault(); } }, true);
+    host.addEventListener("click", function (e) { if (swallow && !(e.target.closest && e.target.closest(".map-ctl, .map-back, .map-explore"))) { e.stopPropagation(); e.preventDefault(); } }, true);
     host.addEventListener("dragstart", function (e) { e.preventDefault(); });
     host.addEventListener("wheel", function (e) {
       // Plain scrolling belongs to the page; zooming needs Ctrl (or Cmd), and a hint says so.
@@ -887,10 +955,10 @@
       var p = local(e);
       zoomAt(p[0], p[1], Math.exp(-dy * 0.01), Math.abs(dy) >= 50 ? 160 : 0);
     }, { passive: false });
-    // The single-pointer way to zoom in (no pinch or wheel needed): one step about the pointer. The recentre button zooms out.
+    // A double-click zooms in one step about the pointer.
     // A phone's map ignores it until Explore is on, so a double-tap on the page never zooms the map by surprise.
     host.addEventListener("dblclick", function (e) {
-      if (e.target.closest && e.target.closest(".map-ctl, .map-explore, .map-pill, path.town-map-area")) return;
+      if (e.target.closest && e.target.closest(".map-ctl, .map-back, .map-explore, .town-label, path.town-map-area")) return;
       if (touchFirst.matches && !active) return;
       e.preventDefault();
       var p = local(e);
@@ -898,7 +966,7 @@
       zoomAt(p[0], p[1], 1.5, 280);
     });
     host.addEventListener("keydown", function (e) {
-      if (e.target !== host && !(e.target.closest && e.target.closest(".map-pill"))) return;
+      if (e.target !== host && !(e.target.closest && e.target.closest(".town-label"))) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       var R = region(), step = 0.2, handled = true;
       switch (e.key) {
@@ -925,59 +993,62 @@
 
   // Escape: switch a phone's gestures off first, then go back to the whole forest.
   app.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape" || !map) return;
+    if (e.key !== "Escape" || !map || !limits) return;
     if (active) { setActive(false); return; }
-    if (mode !== "forest" || pinned || (view && limits && view.k > limits.kmin * 1.002)) { goHome(); }
+    if (mode !== "forest" || pinned || !atHome()) goHome();
   });
-  // Back hides itself, so focus moves on to the town just left (or the map if that pill is not on screen).
-  back.addEventListener("click", function () {
+  // Back hides itself, so focus moves on to the town just left (or the map if there was none, or its label is not on screen).
+  function leave(e) {
+    e.stopPropagation();
     var left = items[shown] || items[pinned];
     goHome();
     if (left && !left.off) {
-      left.pill.removeAttribute("aria-hidden");
-      left.pill.setAttribute("tabindex", "0");
-      left.pill.focus({ preventScroll: true });
+      left.label.removeAttribute("aria-hidden");
+      left.label.tabIndex = 0;
+      left.label.focus({ preventScroll: true });
     }
-    if (!left || document.activeElement !== left.pill) host.focus({ preventScroll: true });
-  });
+    if (!left || document.activeElement !== left.label) host.focus({ preventScroll: true });
+  }
 
   /* ----- start-up ----- */
 
-  var towns = null;
-
-  // The categories, the summary and the map's frame are on the page already; script adds the tiles' buttons and the map.
-  function enhance() {
-    app.classList.add("is-enhanced");
-    host.hidden = false;
-    buildTiles();
-    // The plain town links stay until the map has drawn, so a visitor is never left with neither.
-    host.setAttribute("aria-busy", "true");
-    var loading = document.createElement("p");
-    loading.className = "map-loading";
-    loading.setAttribute("data-map-loading", "");
-    loading.setAttribute("role", "status");
-    loading.textContent = "Loading the map\u2026";
-    host.appendChild(loading);
+  // Where the map will be (or could not be): a line saying so, and the plain town links, so a visitor is never left with neither.
+  function standby(note, busy) {
+    var line = make("p", "map-standby-note", note);
+    if (busy) { line.setAttribute("data-map-loading", ""); line.setAttribute("role", "status"); }
+    host.replaceChildren(line, list);
+    host.classList.add("is-standby");
   }
 
-  // Only the map is lost: the summary and links stay, and the plain town links come back.
+  // Only the map is lost: the categories and the forest's figures still work.
   function mapUnavailable() {
-    map = null;
-    host.replaceChildren();
-    var note = document.createElement("p");
-    note.textContent = "The map could not load.";
-    host.appendChild(note);
-    host.removeAttribute("aria-busy");
-    host.removeAttribute("role");
-    host.removeAttribute("aria-label");
-    host.removeAttribute("aria-roledescription");
-    host.removeAttribute("tabindex");
-    host.classList.add("is-unavailable");
-    app.classList.remove("is-drawn");
-    app.classList.add("is-unavailable");
-    list.hidden = false;
+    map = null; pen = null; pinned = ""; shown = ""; mode = "forest";
+    stopAnimation();
+    ["aria-busy", "role", "aria-label", "aria-roledescription", "tabindex"].forEach(function (name) { host.removeAttribute(name); });
+    host.className = "town-map";
+    standby("The map could not load.", false);
+    info = { mode: "forest", slug: "", name: "", counts: forest, towns: [] };
+    render(true);
   }
 
+  buildBox();
+  figure(figureNode, function (c) { return countOf(litEntry(), c); });
+  figure(totalNode, function (c) { return c.total; });
+  figure(facilities.querySelector("[data-inventory-always] > strong"), function (c) { return c.always; });
+  groups.forEach(function (group) {
+    figure(group.count, function (c) { return countOf(group, c); });
+    group.keys.forEach(function (sub) { figure(sub.count, function (c) { return countOf(sub, c); }); });
+  });
+  render(true);
+  said = summary();
+  host.setAttribute("aria-busy", "true");
+  standby("Loading the map\u2026", true);
+  inventory.hidden = true;
+  app.appendChild(box);
+  var intro = document.querySelector("[data-map-intro]");
+  if (intro) intro.textContent = intro.getAttribute("data-map-intro");
+
+  // The map's data is fetched only as the section nears the screen; its space is already reserved, so nothing moves when it draws.
   var observer = new IntersectionObserver(function (entries) {
     if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
     observer.disconnect();
@@ -989,7 +1060,7 @@
         return response.json();
       });
     }
-    // The forest's land is only a backdrop: it never holds the towns back, and if it cannot be had the towns stay without it.
+    // The woodland is only a backdrop: it never holds the towns back, and if it cannot be had the towns stay without it.
     var land = json("/data/forest-outline.json").then(function (data) { return data.polygons; }, function () { return null; });
     Promise.all([json("/data/towns.json"), json("assets/home/place-grid.json")])
       .then(function (data) {
@@ -1001,8 +1072,5 @@
       .catch(mapUnavailable)
       .then(function () { clearTimeout(timeout); });
   }, { rootMargin: "100px 0px" });
-
-  // Reserve the space now, while the section is still below the fold, so nothing jumps when it draws.
-  enhance();
   observer.observe(host);
 })();
