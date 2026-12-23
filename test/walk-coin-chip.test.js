@@ -41,3 +41,13 @@ test("with the figures row the coin chip is its last tile and the walk has no se
   assert.match(row, /<li class="walk-chip[^"]*walk-coins-badge[^"]*">[^]*1 of 2[^]*<\/li><\/ul>$/);
   assert.doesNotMatch(page, /walk-detail-chips/);
 });
+
+test("a pending checkpoint row shows its coin chip bare, while the earned coin and the panel header chip are unchanged", () => {
+  const esc = (v) => String(v);
+  const walk = { id: "w" };
+  const cp = { order: 4, name: "Old oak", feature: { type: "veteran-tree", recordNumber: 12 } };
+  const row = walks.walkCheckpointRowMarkup(walk, cp, 4, [], esc, coin);
+  assert.match(row, /class="walk-chip[^"]*walk-checkpoint-reward walk-coin-chip--bare[^"]*"/);
+  assert.equal(visible(row.match(/<span class="walk-chip[^]*?<\/span><\/span><\/span>/)[0]), "+1");
+  assert.doesNotMatch(walks.walkCoinChipHtml({ total: 1, coinIconHtml: coin }), /coin-chip--bare/);
+});
