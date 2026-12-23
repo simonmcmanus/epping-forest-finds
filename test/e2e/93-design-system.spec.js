@@ -226,7 +226,7 @@ test.describe("Design system page", () => {
     await expect(banners.getByText("Update ready")).toBeVisible();
     await expect(page.locator("#filters .chip", { hasText: "Base chip" })).toBeVisible();
     await expect(page.locator("#headings .section-heading")).toHaveCSS("text-transform", "uppercase");
-    await expect(page.locator("#states .skel").first()).toHaveCSS("animation-name", "skel-shimmer");
+    await expect(page.locator("#states .skel").first()).toHaveCSS("background-image", /linear-gradient/);
     await expect(page.locator("#states .walks-skeleton")).toBeAttached();
     await expect(page.locator("#states .walks-empty")).toBeVisible();
     await expect(page.locator("#sheets-modals .badge-moment-card .onboarding-close")).toBeVisible();
@@ -372,7 +372,7 @@ test.describe("Design system page", () => {
   });
 
   test("snapshot: design system demo that could not run", async ({ page }) => {
-    await page.route("**/js/app.js", (route) => route.fulfill({ status: 404, body: "" }));
+    await page.route("**/data/walks.json", (route) => route.fulfill({ status: 404, body: "" }));
     await open(page, "light");
     await page.locator("#celebrations").getByRole("button", { name: "Play: Walk stop reached" }).click();
     await expect(page.frameLocator("dialog.ds-player iframe").getByRole("alert")).toContainText("This demo could not run here");

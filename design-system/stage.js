@@ -10,6 +10,7 @@
   const TARGET = "tree:1";
   const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  const sources = {};
   // The app's own main navigation (app.html), needed by the points pill and as the backdrop of a celebration.
   async function appMarkup(selector) {
     sources["app.html"] = sources["app.html"] || (await (await fetch("app.html")).text());
