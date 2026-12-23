@@ -28070,6 +28070,15 @@ test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or miss
   assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
 });
 
+test("a public tree's measurement note sits behind an info disclosure that explains girth and age, not as a visible line", async () => {
+  const { html, text } = await townTreePage(maple);
+  assert.doesNotMatch(text, /Estimated from the recorded trunk size/, "the note is not a visible line");
+  assert.match(html, /<details class="technical-details tree-info"[^>]*><summary>How we estimate this<\/summary>/);
+  assert.match(text, /How we estimate this/);
+  assert.match(text, /girth is that diameter times pi/);
+  assert.match(text, /at today’s girth/);
+});
+
 test("an age with no usable measurement date says it is at today's girth, and a dated age does not", () => {
   const phone = loadAppForTests({ dateClass: strictDateClass() });
   const label = (dateGpsd) => phone.estimateTreeAgeFromGirth({ commonName: "English Oak", girthMetres: 2.59, dateGpsd });
