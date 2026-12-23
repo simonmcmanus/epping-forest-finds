@@ -3,6 +3,12 @@ name: Update Snapshots
 on:
   push:
     branches: [main]
+    # Bot commits that follow a merge change nothing a screenshot shows, and the merge itself
+    # already started a refresh. Same list as ci.yml.
+    paths-ignore:
+      - js/app-cache-version.js
+      - js/data-cache-version.js
+      - test/e2e/__screenshots__/**
   workflow_dispatch:
     inputs:
       branch:
@@ -17,17 +23,20 @@ concurrency:
 
 # Main's cache-version workflow already establishes the repository's approved direct-push path:
 # the dedicated GitHub App is on main's ruleset bypass list. The privileged token is created only
-# after tests have finished and only for a main push; checkout and manual branch runs never expose
-# that bypass credential to repository code.
+# after tests have finished and only for a main push, in a job that runs no repository code: it
+# only copies the PNGs the render jobs uploaded. Checkout and manual branch runs never see it.
+#
+# On main this is also the only run of the "snapshot: ..." tests (ci.yml's visual jobs skip main
+# pushes), so it fails when one of them fails for any reason other than a changed screenshot.
 
 jobs:
-  update:
-    name: Regenerate snapshot baselines
+  render:
+    # Sharded like ci.yml's visual-snapshots job, so a refresh finishes in about ten minutes. As
+    # one job it took 53, longer than the usual gap between merges, and was often cancelled.
+    name: Render ${{ matrix.project }} baselines (shard ${{ matrix.shard }} of 2)
     runs-on: ubuntu-latest
-    env:
-      SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
-    # A direct baseline commit triggers this workflow again. The second run has no changes, but
-    # skip it explicitly so a successful regeneration does not spend another full Playwright run.
+    # A direct baseline commit changes more files than GitHub's path filter reads, so the filter
+    # above cannot be relied on to skip it.
     if: >-
       github.event_name != 'push' ||
       github.event.head_commit.message != 'chore: update CI snapshot baselines'
@@ -35,6 +44,76 @@ jobs:
     # comment there. Bump both together with @playwright/test in package.json.
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [mobile, desktop]
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Every shard of a main run renders the same commit, however late it starts.
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.inputs.branch || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Same build inputs as ci.yml's visual-snapshots job ("Build pages before visual tests").
+      # The generated pages are gitignored, and several snapshots render differently without them
+      # (bare /nearby keeps its server-rendered list only when the static index exists), so a
+      # baseline taken without this step can never match a PR render.
+      - name: Build pages before regenerating baselines
+        run: npm run build
+      # `changed` rewrites only snapshots that fail the comparison (maxDiffPixelRatio in
+      # playwright.config.js) and still writes missing ones. `all` rewrote every PNG on each main
+      # push with fresh canvas/font noise, so baselines were random samples and unrelated PRs saw
+      # a few pixels of drift. Baselines now move only when a screen really changed; sub-tolerance
+      # drift is intentionally left alone.
+      - name: Regenerate snapshot baselines
+        shell: bash
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          npx playwright test --list --reporter=json --project="$PROJECT" \
+            --grep "snapshot:" > "$RUNNER_TEMP/visual-list.json"
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$PROJECT" "$SHARD" 2)
+          # No filters would mean every test, not none.
+          [ -n "$tests" ]
+          npx playwright test --project="$PROJECT" --grep "snapshot:" --update-snapshots=changed $tests
+      # Even when a test failed: Playwright only writes a baseline for a screen it captured, so
+      # the ones here are good. One failing test used to hold back every other screen's refresh,
+      # and each PR then showed (and re-ran) hundreds of differences it had not made.
+      - name: Collect the rewritten baselines
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/baselines"
+          git ls-files -z --modified --others --exclude-standard -- test/e2e/__screenshots__ \
+            | xargs -0 -r cp -t "$RUNNER_TEMP/baselines"
+          echo "$(ls "$RUNNER_TEMP/baselines" | wc -l) baselines changed"
+      - name: Upload the rewritten baselines
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: baselines-${{ matrix.project }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/baselines/
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 3
+
+  update:
+    name: Commit snapshot baselines
+    needs: render
+    if: ${{ !cancelled() && needs.render.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
     permissions:
       contents: write
     steps:
@@ -46,42 +125,23 @@ jobs:
           echo "target_branch=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.SOURCE_BRANCH }}
-          # Repository code must not inherit a credential that can bypass main's ruleset. The
-          # final push supplies its own short-lived auth header after both test suites finish.
+          ref: ${{ github.event_name == 'push' && github.sha || env.SOURCE_BRANCH }}
+          # The final push supplies its own short-lived auth header.
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - name: Download the rewritten baselines
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      # Same build inputs as ci.yml's visual-snapshots job ("Build pages before visual tests").
-      # The generated pages are gitignored, and several snapshots render differently without them
-      # (bare /nearby keeps its server-rendered list only when the static index exists), so a
-      # baseline taken without this step can never match a PR render. The build also rewrites
-      # tracked app.html (release-version stamp): the commit step stages only
-      # test/e2e/__screenshots__/, and the push step discards the rest before rebasing.
-      - name: Build pages before regenerating baselines
-        run: npm run build
-      # `changed` rewrites only snapshots that fail the comparison (maxDiffPixelRatio in
-      # playwright.config.js) and still writes missing ones. `all` rewrote every PNG on each main
-      # push with fresh canvas/font noise, so baselines were random samples and unrelated PRs saw
-      # a few pixels of drift. Baselines now move only when a screen really changed; sub-tolerance
-      # drift is intentionally left alone.
-      - name: Regenerate mobile snapshot baselines
-        id: mobile
-        run: npx playwright test --project=mobile --grep "snapshot:" --update-snapshots=changed
-        continue-on-error: true
-      - name: Regenerate desktop snapshot baselines
-        id: desktop
-        run: npx playwright test --project=desktop --grep "snapshot:" --update-snapshots=changed
-        continue-on-error: true
+          pattern: baselines-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/baselines
+      - name: Copy the rewritten baselines into place
+        env:
+          BASELINES: ${{ runner.temp }}/baselines
+        run: |
+          mkdir -p "$BASELINES"
+          # PNG files at the top level only: nothing else in an artifact can reach the commit.
+          find "$BASELINES" -maxdepth 1 -type f -name '*.png' -exec cp -t test/e2e/__screenshots__/ {} +
       - name: Commit updated baselines
-        # See the matching comments in ci.yml's visual-snapshots job: no [skip ci] (a regenerated
-        # baseline needs a real CI run to confirm it actually matches before anyone trusts it),
-        # and the explicit cd + safe.directory (without them git fails outright with "fatal: not
-        # in a git directory" in this container image).
-        if: steps.mobile.outcome == 'success' && steps.desktop.outcome == 'success'
         id: commit
         env:
           SOURCE_BRANCH: ${{ env.SOURCE_BRANCH }}
@@ -130,8 +190,8 @@ jobs:
           test -n "$push_token"
           auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$push_token" | base64 -w0)"
 
-          # The baselines are committed; drop what the build changed in tracked files, which would
-          # otherwise make `pull --rebase` refuse to run ("You have unstaged changes").
+          # A tracked file changed by an earlier step would make `pull --rebase` refuse to run
+          # ("You have unstaged changes"); only the baselines are ever committed.
           git restore .
 
           # Main can move while Playwright is running. Rebase the screenshot-only commit onto the
@@ -148,5 +208,7 @@ jobs:
             fi
           done
       - name: Fail if any test had a non-screenshot failure
-        if: steps.mobile.outcome == 'failure' || steps.desktop.outcome == 'failure'
-        run: exit 1
+        if: needs.render.result != 'success'
+        run: |
+          echo "::error title=Snapshot tests failed::A baseline render job failed. The screens that did render were still updated. Open the Render jobs."
+          exit 1
