@@ -465,7 +465,8 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .lit-box > .inventory-always { background: var(--surface); }
 
 /* The map: a pannable, zoomable SVG, the dots on a canvas over it, and the towns as buttons over that. */
-.town-map { position: relative; overflow: hidden; min-height: 440px; background: var(--map-ground); color: var(--map-text); }
+/* clip, not only hidden: focusing a town at the edge must not scroll the map inside its frame. */
+.town-map { position: relative; overflow: hidden; overflow: clip; min-height: 440px; background: var(--map-ground); color: var(--map-text); }
 .town-map.is-enhanced { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; outline: none; touch-action: none; }
 .town-map.is-enhanced.is-gated { touch-action: pan-y; }
 .town-map.is-enhanced.is-gated.is-active { touch-action: none; }
