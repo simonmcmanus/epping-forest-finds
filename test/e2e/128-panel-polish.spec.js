@@ -114,3 +114,29 @@ test.describe("Panel slides", () => {
     await expect(page.locator(".inspector-screen-ghost")).toHaveCount(1);
   });
 });
+
+// A selected path pulses to be found, then rests: a pulse that never stops redraws the whole map for as long as the
+// panel is open.
+for (const motion of /** @type {const} */ (["no-preference", "reduce"])) {
+  test.describe(`Selected path highlight (${motion === "reduce" ? "reduced motion" : "motion"})`, () => {
+    test.use({ contextOptions: { reducedMotion: motion } });
+
+    test(motion === "reduce" ? "does not pulse" : "pulses, then rests without redrawing the map", async ({ page }) => {
+      await setup(page);
+      await page.waitForFunction(() => state.paths.length > 0);
+      await waitForUiToSettle(page);
+      // How often the highlight is painted during one second, starting `after` milliseconds from now.
+      const paintsIn = (after) => page.evaluate(async (delay) => {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        const paint = window.__paint || (window.__paint = drawSelectedPathOverlay);
+        let count = 0;
+        window.drawSelectedPathOverlay = (ctx) => { count += 1; paint(ctx); };
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return count;
+      }, after);
+      await page.evaluate(() => { state.selected = { type: "path", item: state.paths[0] }; requestDraw(); });
+      if (motion !== "reduce") expect(await paintsIn(200), "it pulses").toBeGreaterThan(5);
+      expect(await paintsIn(5000), "it has come to rest").toBeLessThanOrEqual(1);
+    });
+  });
+}

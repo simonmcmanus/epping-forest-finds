@@ -2,6 +2,8 @@ const MAP_ICON_SCALE = 2;
 const MAP_ICON_SCALE_UNSELECTED = 2.2;
 const MAP_PNG_ICON_SIZE = 30;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
+// Whole cycles, so the pulse ends where it rests with no jump.
+const SELECTED_PULSE_DURATION_MS = SELECTED_OVERLAY_PULSE_PERIOD_MS * 10;
 const USER_RADAR_RADIUS_METRES = 80;
 const USER_RADAR_SPREAD_DEG = 24;
 // On a town's map the frame is the whole town, where 80 m is a few pixels: the cone is drawn at least this long (CSS px).
@@ -107,9 +109,6 @@ if (typeof ForestFindsTheme !== "undefined") {
     if (typeof requestDraw === "function") requestDraw();
   });
 }
-
-// Animation state for smooth pulsing without Date.now() jitter
-let _animationStartTime = null;
 
 // Tracks the previous tilt state so drawOverlay can detect transitions and trigger
 // a full canvas redraw when tilt activates/deactivates.
@@ -440,12 +439,29 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   return true;
 }
 
-// Get smooth pulsing value for selected overlay animations (0-1, smooth sine wave)
-// Uses elapsed time from animation start rather than Date.now() to avoid jitter
+// A newly selected road or path pulses for a moment so the eye finds it, then rests at the middle of the pulse: the
+// pulse redraws the whole map, so it must not run for as long as the panel is open. Reduced motion never pulses.
+let _selectedPulseItem = null;
+let _selectedPulseStart = 0;
+
+function selectedPulseRunning() {
+  const selected = state.selected;
+  if (!selected || (selected.type !== "road" && selected.type !== "path")) {
+    _selectedPulseItem = null;
+    return false;
+  }
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
+  if (selected.item !== _selectedPulseItem) {
+    _selectedPulseItem = selected.item;
+    _selectedPulseStart = performance.now();
+  }
+  return performance.now() - _selectedPulseStart < SELECTED_PULSE_DURATION_MS;
+}
+
+// The pulse's strength (0-1, a sine wave from the selection), or its resting middle once it has stopped.
 function getSelectedOverlayPulse() {
-  if (_animationStartTime === null) _animationStartTime = performance.now();
-  const elapsed = performance.now() - _animationStartTime;
-  const cyclePosition = (elapsed % SELECTED_OVERLAY_PULSE_PERIOD_MS) / SELECTED_OVERLAY_PULSE_PERIOD_MS;
+  if (!selectedPulseRunning()) return 0.5;
+  const cyclePosition = ((performance.now() - _selectedPulseStart) % SELECTED_OVERLAY_PULSE_PERIOD_MS) / SELECTED_OVERLAY_PULSE_PERIOD_MS;
   return Math.sin(cyclePosition * Math.PI * 2) * 0.5 + 0.5;
 }
 
@@ -950,9 +966,6 @@ function drawFrame() {
   // The frame asked for in requestDraw() has now run: stop the wedge watchdog counting
   // against it (see recoverWedgedAnimationFrames, js/app.js).
   state.animationFrameRequestedAt = null;
-  // Initialize animation timing on first draw
-  if (_animationStartTime === null) _animationStartTime = performance.now();
-
   // A device-orientation event with a valid beta can arrive before a compass heading is
   // available (or on a browser that exposes pitch without north-referenced heading), so the
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
@@ -1050,8 +1063,10 @@ function drawFrame() {
     requestDraw();
   }
 
-  if (state.selected && ["road", "path"].includes(state.selected.type)) {
-    clearTimeout(_selectedPulseTimer);
+  // Asked every frame, so a selection that has gone is forgotten and picking it again pulses again.
+  const pulsing = selectedPulseRunning();
+  clearTimeout(_selectedPulseTimer);
+  if (pulsing) {
     _selectedPulseTimer = setTimeout(requestDraw, SELECTED_PULSE_REDRAW_INTERVAL_MS);
   }
 
