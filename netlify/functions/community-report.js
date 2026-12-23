@@ -48,7 +48,7 @@ async function logForDevice(store, stored, deviceId) {
     return null;
   } catch (error) {
     console.error("community-report: could not log the stored report for its device", error);
-    const retry = respond(503, { error: "Your report is saved but not yet listed. It will be sent again shortly." });
+    const retry = respond(503, { error: "Your report is saved, but it isn't in your list yet." });
     retry.headers["Retry-After"] = String(MINE_RETRY_AFTER_SECONDS);
     return retry;
   }

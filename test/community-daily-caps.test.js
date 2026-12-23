@@ -226,3 +226,15 @@ test("a report missing from the device's log is asked to be sent again, and the 
   assert.deepStrictEqual(store.data.get(`mine/${dev(1)}`).map((m) => m.id), [saved.id]);
   assert.deepStrictEqual(counts(), [1, 1], "the resend is not counted again");
 });
+
+test("a report that is saved but cannot yet be listed answers 503 with words that do not promise a resend", withEnv(HOURLY, async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  assert.strictEqual((await post(verify("unlisted-report-001", dev(1)))).statusCode, 200);
+  const put = store.put;
+  store.put = async (key, value) => { if (key.startsWith("mine/")) throw new Error("log down"); return put(key, value); };
+  const retry = await post(verify("unlisted-report-001", dev(1)));
+  assert.strictEqual(retry.statusCode, 503);
+  assert.strictEqual(JSON.parse(retry.body).error, "Your report is saved, but it isn't in your list yet.");
+  assert.ok(Number(retry.headers["Retry-After"]) >= 1, "the 503 still tells the outbox when to retry");
+}));
