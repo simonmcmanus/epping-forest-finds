@@ -97,7 +97,7 @@
   color: var(--muted);
   font: 400 1.65rem/1 inherit;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, transform var(--motion-fast) ease;
 }
 
 .onboarding-close:hover {
@@ -117,7 +117,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 9px;
+  gap: var(--space-2);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -195,10 +195,10 @@
 .onboarding-actions {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--space-2);
   flex-shrink: 0;
-  margin-top: 14px;
-  padding-top: 14px;
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
 
@@ -234,14 +234,14 @@
   font-weight: 600;
   text-align: center;
   cursor: pointer;
-  padding: 5px 8px;
+  padding: var(--space-1) 8px;
   font-family: inherit;
   border-radius: 4px;
 }
 
 #locationInviteBanner .onboarding-skip-btn {
   min-height: 44px;
-  padding: 5px 14px;
+  padding: var(--space-1) var(--space-3);
 }
 
 .onboarding-skip-btn:hover {
@@ -259,7 +259,7 @@
 }
 
 .onboarding-content.entering {
-  animation: ob-content-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ob-content-in var(--motion-screen) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Map setup: one row per category group. The card is as tall as the screen allows, the heading and Done stay
@@ -464,7 +464,7 @@ div.category-list-summary {
 
 @media (max-width: 760px) {
   .onboarding-overlay {
-    padding: 14px;
+    padding: var(--space-3);
   }
 }
 
@@ -486,10 +486,10 @@ div.category-list-summary {
 }
 
 /* Beta hand-off notices (js/beta-notices.js): the one-time welcome reuses the onboarding overlay and card. */
-.beta-welcome-card { gap: 10px; text-align: left; }
+.beta-welcome-card { gap: var(--space-2); text-align: left; }
 .beta-welcome-title { margin: 0 36px 0 0; font-size: 1.3rem; line-height: 1.25; color: var(--ink); }
 .beta-welcome-body { margin: 0; font-size: 0.98rem; line-height: 1.5; color: var(--muted); }
-.beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.beta-welcome-actions { display: flex; flex-direction: column; gap: 8px; margin-top: var(--space-2); }
 .beta-welcome-actions .button { width: 100%; }
 /* Touch targets of at least 44px, scoped so onboarding's own controls keep their size. */
 .beta-welcome-actions button,
@@ -515,13 +515,13 @@ div.category-list-summary {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 12px;
-  background: var(--surface-warning, #fff1cf);
+  padding: var(--space-2) 12px;
+  background: var(--surface-warning);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: var(--shadow);
-  animation: beta-notice-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: beta-notice-in var(--motion-base) cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes beta-notice-in {
   from { opacity: 0; transform: translateY(-10px); }
@@ -559,7 +559,7 @@ div.category-list-summary {
 .badge-moment-scroll:focus-visible { outline: 3px solid var(--nav); outline-offset: -3px; border-radius: 12px; }
 .badge-moment-actions { flex: none; }
 .badge-moment-eyebrow { margin: 4px 0 0; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-reward-ink); }
-.badge-moment-visual { display: grid; place-items: center; margin: 6px 0 2px; }
+.badge-moment-visual { display: grid; place-items: center; margin: var(--space-2) 0 2px; }
 .badge-moment-badge {
   display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
   background: var(--c-reward-tint); color: var(--c-reward-ink); box-shadow: inset 0 0 0 3px var(--c-reward-ring), var(--c-lift);
@@ -603,7 +603,7 @@ div.category-list-summary {
 @keyframes community-badge-lift { 0%, 100% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1); } 50% { filter: drop-shadow(0 3px 6px var(--badge-art-shadow)) brightness(1.05); } }
 /* The rank-up card's level coin (the 256px file shown at 160px). Its sheen is the coin's own picture, brightened, shown
    through a moving diagonal band (a gradient mask), so it can only ever glint on the coin itself. Reduced motion: no sheen. */
-.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: 6px 0; }
+.badge-moment-coin { position: relative; display: block; width: 160px; height: 160px; margin: var(--space-2) 0; }
 .badge-moment-coin img { display: block; width: 160px; height: 160px; }
 .badge-moment-coin .badge-moment-coin-sheen { position: absolute; inset: 0; pointer-events: none; display: none; }
 @media (prefers-reduced-motion: no-preference) {

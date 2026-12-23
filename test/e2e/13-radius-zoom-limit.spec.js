@@ -11,7 +11,7 @@ test.describe("Radius zoom limit feedback", () => {
 
   for (const input of ["wheel", "pinch", "safari"]) {
     for (const limit of ["floor", "ceiling"]) {
-      test(`${input} at the ${limit} gently throbs on the exact radius edge until released`, async ({ page }, testInfo) => {
+      test(`${input} at the ${limit} gently throbs on the exact radius edge until released`, { tag: input !== "pinch" ? "@desktop" : [] }, async ({ page }, testInfo) => {
         await skipOnboarding(page);
         await mockCowApi(page);
         await gotoAndWaitForMap(page);
@@ -288,7 +288,7 @@ test.describe("Radius zoom limit feedback", () => {
   }
 
 
-  test("a new wheel attempt during release resumes the entire light without a visual jump", async ({ page }) => {
+  test("a new wheel attempt during release resumes the entire light without a visual jump", { tag: "@desktop" }, async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);
@@ -321,7 +321,7 @@ test.describe("Radius zoom limit feedback", () => {
 
 
   for (const interval of [400, 560]) {
-    test(`ordinary wheel notches ${interval}ms apart keep one continuous limit light`, async ({ page }) => {
+    test(`ordinary wheel notches ${interval}ms apart keep one continuous limit light`, { tag: "@desktop" }, async ({ page }) => {
       await skipOnboarding(page);
       await mockCowApi(page);
       await gotoAndWaitForMap(page);
@@ -375,7 +375,7 @@ test.describe("Radius zoom limit feedback", () => {
     });
   }
 
-  test("pressing the map after wheel settling cancels the remaining limit light", async ({ page }) => {
+  test("pressing the map after wheel settling cancels the remaining limit light", { tag: "@desktop" }, async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page);

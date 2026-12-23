@@ -6,7 +6,7 @@ const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
 
 test.describe("Bottom nav bar highlight and icon pulse", () => {
-  test("the chip follows the tab that becomes active and ends exactly on it", async ({ page }) => {
+  test("the chip follows the tab that becomes active and ends exactly on it", { tag: "@desktop" }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await setup(page, "/nearby");
     await page.click("#settingsToggle");
@@ -128,7 +128,7 @@ test.describe("Bottom nav bar highlight and icon pulse", () => {
     expect(await page.evaluate(() => window.__pulses), "exactly one pulse for Enter").toBe(1);
   });
 
-  test("a mouse press released off a tab does not stop the next keyboard activation pulsing", async ({ page }) => {
+  test("a mouse press released off a tab does not stop the next keyboard activation pulsing", { tag: "@desktop" }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await setup(page, "/nearby");
     const tab = page.locator("#reportToggle");

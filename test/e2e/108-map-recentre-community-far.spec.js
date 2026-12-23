@@ -90,7 +90,7 @@ test.describe("Community far from the forest", () => {
     expect(await highBeachOnScreen(page)).toBe(true);
   });
 
-  test("a wheel zoom also offers the way back", async ({ page }) => {
+  test("a wheel zoom also offers the way back", { tag: "@desktop" }, async ({ page }) => {
     await wheelOverMap(page);
     await expect(page.locator(PILL)).toBeVisible();
   });
@@ -137,7 +137,7 @@ test.describe("Back pill on a walk and a town", () => {
 });
 
 test.describe("The pill needs no further frame", () => {
-  test("a wheel that moves the map shows Back to High Beach on the spot", async ({ page }) => {
+  test("a wheel that moves the map shows Back to High Beach on the spot", { tag: "@desktop" }, async ({ page }) => {
     await openCommunityFar(page);
     await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
     await wheelOverMap(page);

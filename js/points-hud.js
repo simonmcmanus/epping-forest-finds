@@ -1093,12 +1093,7 @@ function pointsHudBurst(parts, n) {
   const releaseBurst = pointsHudHold();
   let live = plan.length;
   for (const piece of plan) {
-    const node = document.createElement("i");
-    node.className = "nav-points-piece";
-    node.dataset.shape = piece.shape;
-    node.dataset.tone = piece.tone;
-    node.style.width = `${piece.width}px`;
-    node.style.height = `${piece.height}px`;
+    const node = confettiPieceEl(piece);
     parts.burst.appendChild(node);
     state.pieces += 1;
     const animation = pointsHudAnimate(node, pointsHudPieceKeyframes(piece), { duration: piece.duration, delay: piece.delay, easing: "linear", fill: "both" });

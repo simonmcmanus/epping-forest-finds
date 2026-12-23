@@ -29,7 +29,7 @@ function forestCoverage(page) {
 
 test.describe("forest-wide screens fill the map", () => {
   for (const urlPath of ["/walks", "/places"]) {
-    test(`${urlPath} is not zoomed out past the forest filling the map`, async ({ page }) => {
+    test(`${urlPath} is not zoomed out past the forest filling the map`, { tag: "@desktop" }, async ({ page }) => {
       await open(page, urlPath);
       expect(await forestCoverage(page)).toBeGreaterThanOrEqual(0.8);
       // ...and not zoomed in past it either (the drawn forest, plus the pan margin, stays within reach of the map).
@@ -102,7 +102,7 @@ test.describe("a town frames the town alone, whatever the reader's heading", () 
 });
 
 test.describe("the walks map can be dragged and zoomed", () => {
-  test("/walks pans in both directions and zooms, and stays where the reader leaves it", async ({ page }) => {
+  test("/walks pans in both directions and zooms, and stays where the reader leaves it", { tag: "@desktop" }, async ({ page }) => {
     await open(page, "/walks");
     const view = () => page.evaluate(() => ({ scale: state.viewport.scale, tx: state.viewport.tx, ty: state.viewport.ty }));
     const start = await view();

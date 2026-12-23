@@ -166,7 +166,7 @@ test.describe("town sheet header", () => {
 
   // The forest-wide header says what people can do here under the product name on Places and Nearby alike.
   for (const [label, path] of [["Places", "/places/"], ["Nearby", "/nearby"]]) for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
-    test(`the forest ${label} header has a one-line tagline under Epping Forest Finds, unclipped, at ${size.width}px`, async ({ page }) => {
+    test(`the forest ${label} header has a one-line tagline under Epping Forest Finds, unclipped, at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, path);
       await waitForSheetStill(page);
@@ -209,7 +209,7 @@ test.describe("town sheet header", () => {
   }
 
   for (const located of [true, false]) {
-    test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, async ({ page, context }) => {
+    test(`the header and the tab labels are fully visible and flush at 320, 390 and desktop widths, light and dark, ${located ? "with" : "without"} the distance chip`, { tag: "@desktop" }, async ({ page, context }) => {
       if (located) {
         await context.grantPermissions(["geolocation"]);
         await context.setGeolocation({ latitude: 51.6415, longitude: 0.0780, accuracy: 10 });
@@ -337,7 +337,7 @@ test.describe("town sheet header with the category filter rail on the panel", ()
 
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }], ["narrow mobile", { width: 320, height: 640 }]]) {
     for (const scheme of ["light", "dark"]) {
-      test(`the town name and sign are fully visible above the filter rail on Loughton's Nearby tab, ${label}, ${scheme}`, async ({ page }) => {
+      test(`the town name and sign are fully visible above the filter rail on Loughton's Nearby tab, ${label}, ${scheme}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: scheme });
         await open(page, "/places/loughton/nearby/");
@@ -398,13 +398,13 @@ async function expectCategoryHeaderClear(page, label) {
 test.describe("category page headers with the filter rail on the panel", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
   for (const [label, size] of [["mobile", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
-    test(`the town category page's breadcrumb, sign, name and count are whole above the rail, ${label}`, async ({ page }) => {
+    test(`the town category page's breadcrumb, sign, name and count are whole above the rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/pubs/");
       await expect(page.locator(".inspector-title-section .town-crumb")).toBeVisible();
       await expectCategoryHeaderClear(page, `loughton pubs ${label}`);
     });
-    test(`the forest category landing's sign, name and count are whole above the rail, ${label}`, async ({ page }) => {
+    test(`the forest category landing's sign, name and count are whole above the rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/nearby/plaques/");
       await expectCategoryHeaderClear(page, `forest plaques ${label}`);
@@ -430,7 +430,7 @@ test.describe("town sheet header while Nearby is still finding places", () => {
   // page the held places file is fetched around the route, the list fills in and the loading placeholder is gone.
   test.use({ serviceWorkers: "block" });
   for (const [label, size] of [["desktop", { width: 1280, height: 800 }], ["mobile", { width: 390, height: 844 }]]) {
-    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, async ({ page }) => {
+    test(`only the town's tagline sits under the name, wholly above the loading filter rail, ${label}`, { tag: label === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       // The places file is held back, so Nearby keeps its placeholder list (and the rail's skeleton) up.
       await skipOnboarding(page);
@@ -609,7 +609,7 @@ test.describe("a town's map the reader moves", () => {
     await page.mouse.up();
   };
 
-  test("the wheel zooms the town map in and back out, though the reader's location is known", async ({ page }, testInfo) => {
+  test("the wheel zooms the town map in and back out, though the reader's location is known", { tag: "@desktop" }, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "a wheel is a desktop input; the phone's pinch is the next test");
     await ready(page);
     const spot = await mapSpot(page);
@@ -1279,7 +1279,7 @@ test.describe("the town sheet's height and header picture", () => {
   });
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
-    test(`the tab strip keeps the same height and place on Places, Nearby and Walks at ${size.width}px`, async ({ page }) => {
+    test(`the tab strip keeps the same height and place on Places, Nearby and Walks at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const strip = () => page.evaluate(() => {
@@ -1299,7 +1299,7 @@ test.describe("the town sheet's height and header picture", () => {
   }
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
-    test(`the header's town picture is centred on the header block at ${size.width}px`, async ({ page }) => {
+    test(`the header's town picture is centred on the header block at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const gap = await page.evaluate(() => {
@@ -1333,7 +1333,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, { tag: width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
       await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -1369,7 +1369,7 @@ test.describe("the town About tab's content", () => {
   }
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-    test(`the story text and the monarch box text share their left and right edges at ${viewport.width}px`, async ({ page }) => {
+    test(`the story text and the monarch box text share their left and right edges at ${viewport.width}px`, { tag: viewport.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(viewport);
       await open(page, "/places/loughton/");
       const edges = await page.evaluate(() => {

@@ -31,7 +31,7 @@ test.describe("Searching the map", () => {
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, async ({ page }) => {
+    test(`a walk's name finds the walk as the same card the walk lists use, inside the panel with no sideways overflow (${size.name})`, { tag: size.name === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await page.waitForFunction(() => typeof loadedWalks === "function" && loadedWalks());
       await page.click("#searchToggle");
@@ -303,7 +303,7 @@ test.describe("Searching the map", () => {
     expect(selectedMatches).toBe(true);
   });
 
-  test("keyboard focus stays visible inside the scrollable results list", async ({ page }) => {
+  test("keyboard focus stays visible inside the scrollable results list", { tag: "@desktop" }, async ({ page }) => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "oak");
 

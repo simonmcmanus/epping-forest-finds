@@ -1,37 +1,37 @@
 {
   "base.css": {
     "colour": 20,
-    "spacing": 3,
-    "motion": 4
+    "spacing": 1,
+    "motion": 0
   },
   "filter.css": {
-    "colour": 1,
-    "spacing": 2,
+    "colour": 0,
+    "spacing": 0,
     "motion": 0
   },
   "inspector.css": {
-    "colour": 449,
-    "spacing": 331,
-    "motion": 184
+    "colour": 303,
+    "spacing": 101,
+    "motion": 48
   },
   "loading.css": {
-    "colour": 11,
-    "spacing": 17,
-    "motion": 8
+    "colour": 10,
+    "spacing": 5,
+    "motion": 0
   },
   "map-ui.css": {
-    "colour": 13,
-    "spacing": 13,
-    "motion": 9
+    "colour": 12,
+    "spacing": 6,
+    "motion": 3
   },
   "onboarding.css": {
-    "colour": 14,
-    "spacing": 19,
-    "motion": 23
+    "colour": 13,
+    "spacing": 6,
+    "motion": 18
   },
   "tracking.css": {
     "colour": 0,
-    "spacing": 1,
+    "spacing": 0,
     "motion": 0
   }
 }

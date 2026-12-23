@@ -142,7 +142,7 @@ test.describe("beta welcome", () => {
     await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toBeVisible();
   });
 
-  test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", async ({ page }) => {
+  test("keeps Tab inside, pulls stray focus back, and returns focus to the current nav tab", { tag: "@desktop" }, async ({ page }) => {
     await seedWelcome(page);
     await open(page);
     await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
