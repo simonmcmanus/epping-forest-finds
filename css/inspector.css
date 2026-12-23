@@ -3281,6 +3281,7 @@ dd {
 .community-recover-label { display: block; margin: 12px 0 4px; font-size: .8rem; font-weight: 700; }
 .community-recover-row input { flex: 1; min-width: 0; padding: 8px var(--space-2); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .9rem; }
 .community-recover-status { min-height: 1.2em; margin: 8px 0 0; color: var(--recover-ink); font-size: .85rem; }
+.community-recover-status.is-error { color: var(--error-ink); }
 
 /* "You need to be close to earn points" note on the tree check card. */
 .community-range { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px var(--space-2); border-radius: var(--c-radius-sm); border-left: 4px solid #8a9a8a; background: #f1f4ec; color: #4b574b; font-size: .78rem; line-height: 1.3; }

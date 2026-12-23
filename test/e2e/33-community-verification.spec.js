@@ -1383,6 +1383,8 @@ test.describe("Recovery code", () => {
     await page.fill("#communityRestoreInput", "nonsense!");
     await page.click("[data-action='community-restore']");
     await expect(page.locator("#communityRecoveryStatus")).toContainText("doesn't look like a recovery code");
+    const statusColour = () => page.locator("#communityRecoveryStatus").evaluate((el) => getComputedStyle(el).color);
+    const errorColour = await statusColour();
 
     await page.fill("#communityRestoreInput", "restoredid1234567890abcd");
     await page.click("[data-action='community-restore']");
@@ -1390,6 +1392,9 @@ test.describe("Recovery code", () => {
     expect(await page.evaluate(() => localStorage.getItem("ff-community-device-v1"))).toBe("restoredid1234567890abcd");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-rank-points")).toContainText("12 coins");
+    // The card now shows the code in use, and success does not look like a failure.
+    await expect(page.locator("#communityRecoveryCode")).toHaveText("rest-ored-id12-3456-7890-abcd");
+    expect(await statusColour()).not.toBe(errorColour);
   });
 });
 
