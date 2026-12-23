@@ -3,7 +3,7 @@
 // switches it off and clears it. Nothing is verified and no coins are involved.
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -122,7 +122,9 @@ test.describe("standing at a place", () => {
     await moveTo(page, context, 3);
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
     await expect.poll(() => selectTicks(page)).toBe(1);
-    await page.waitForTimeout(1500);
+    // A second tick could only come before the arrival has finished playing.
+    await page.locator(LINE).evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    await waitForFrames(page, 2);
     expect(await selectTicks(page)).toBe(1);
   });
 
@@ -135,7 +137,8 @@ test.describe("standing at a place", () => {
     await page.waitForFunction(() => state.rawUserLocation && state.userLocation.accuracy === 5);
     await moveTo(page, context, 3);
     await expect(page.locator(WELCOME)).toHaveText("Welcome back. That is visit 21.");
-    await page.waitForTimeout(1500);
+    // With nothing animating no tick is scheduled, so any would have been made by the time the welcome is drawn.
+    await waitForFrames(page, 2);
     expect(await selectTicks(page)).toBe(0);
   });
 
@@ -278,7 +281,9 @@ test.describe("elsewhere", () => {
     await expect(page.locator(LINE)).toContainText("Visited 20 times");
     await page.locator("#settingsToggle").click();
     await page.locator("#visitLogClear").click();
-    await expect(page.locator("#visitLogConfirm")).toBeVisible();
+    const ask = page.getByRole("alertdialog", { name: "Clear visit history?" });
+    await expect(ask).toBeVisible();
+    await expect(ask).toHaveAccessibleDescription("Clear your visit history? This deletes the record of places and veteran trees you've been near from this device. It can't be undone.");
     await page.locator("#visitLogKeep").click();
     await expect(page.locator("#visitLogConfirm")).toBeHidden();
     expect((await storedLog(page))[PLACE_KEY].count).toBe(20);
