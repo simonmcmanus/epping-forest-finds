@@ -110,7 +110,7 @@ async function withBrevo(answer, run) {
   const calls = [];
   const output = [];
   global.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), headers: options.headers, body: JSON.parse(options.body) });
+    calls.push({ url: String(url), method: options.method, headers: options.headers, body: JSON.parse(options.body) });
     const next = Array.isArray(answer) ? answer[Math.min(calls.length, answer.length) - 1] : answer;
     if (next === "network") throw new Error("connect ECONNREFUSED");
     const { status, body } = typeof next === "number" ? { status: next, body: { code: "x", message: "secret upstream detail" } } : next;
@@ -162,17 +162,53 @@ test("Sign-up answers an address Brevo already holds exactly like a new one, rev
 
 const EXISTING = { status: 400, body: { code: "duplicate_parameter", message: "Contact already exist" } };
 
-test("Sign-up puts an existing contact on our list, leaving their record as it was", async () => {
+const ADD_URL = "https://api.brevo.com/v3/contacts/lists/7/contacts/add";
+
+test("Sign-up puts an existing contact on our list and records the consent given now", async () => {
   const sub = loadSubscribeWithUpstream();
-  for (const added of [{ status: 201, body: {} }, { status: 204, body: {} }, { status: 400, body: { code: "invalid_parameter", message: "Contact already in list" } }]) {
-    await withBrevo([EXISTING, added], async (calls) => {
+  for (const added of [{ status: 201, body: {} }, { status: 204, body: {} }]) {
+    await withBrevo([EXISTING, added, 204], async (calls) => {
       const result = await signUp(sub, `  ${EMAIL} `);
       assert.equal(result.statusCode, 200, JSON.stringify(added));
       assert.deepEqual(JSON.parse(result.body), { ok: true });
-      assert.equal(calls.length, 2);
-      assert.equal(calls[1].url, "https://api.brevo.com/v3/contacts/lists/7/contacts/add");
+      assert.equal(calls.length, 3);
+      assert.equal(calls[1].url, ADD_URL);
       assert.equal(calls[1].headers["api-key"], "test-key-SECRET");
       assert.deepEqual(calls[1].body, { emails: [EMAIL] });
+      assert.equal(calls[2].method, "PUT");
+      assert.equal(calls[2].url, "https://api.brevo.com/v3/contacts/walker%40example.com");
+      assert.equal(calls[2].headers["api-key"], "test-key-SECRET");
+      assert.deepEqual(Object.keys(calls[2].body), ["attributes"]);
+      assert.equal(calls[2].body.attributes.CONSENT_WORDING, sub.CONSENT_WORDING);
+      assert.ok(!Number.isNaN(Date.parse(calls[2].body.attributes.CONSENT_AT)));
+    });
+  }
+});
+
+test("Sign-up leaves the record of a contact already on our list as it was", async () => {
+  const sub = loadSubscribeWithUpstream();
+  await withBrevo([EXISTING, { status: 400, body: { code: "invalid_parameter", message: "Contact already in list" } }], async (calls) => {
+    const result = await signUp(sub, EMAIL);
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body), { ok: true });
+    assert.equal(calls.length, 2);
+  });
+});
+
+test("Sign-up still succeeds when only recording an added contact's consent fails, logging no personal data", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const recorded of [400, 401, 429, 500, "network"]) {
+    await withBrevo([EXISTING, { status: 201, body: {} }, recorded], async (calls, output) => {
+      const result = await signUp(sub, EMAIL);
+      assert.equal(result.statusCode, 200, String(recorded));
+      assert.deepEqual(JSON.parse(result.body), { ok: true });
+      assert.equal(calls.length, 3);
+      const everything = output.join("\n");
+      assert.match(everything, /consent record/);
+      if (recorded !== "network") assert.ok(everything.includes(String(recorded)));
+      for (const secret of ["test-key-SECRET", EMAIL, "walker%40", "api.brevo.com", "secret upstream detail", "ECONNREFUSED"]) {
+        assert.ok(!everything.includes(secret), secret);
+      }
     });
   }
 });

@@ -1226,8 +1226,12 @@ which addresses are on the list is an enumeration oracle.
   (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
   400 (Brevo's answer when the contact is already on the list), gets the same neutral
   200, so the response does not reveal whether the address is already listed; any
-  other status or a network failure gets the "temporarily unavailable" 502. Stored
-  consent attributes and unsubscribe state are left as they are. **UNVERIFIED:** Brevo's real
+  other status or a network failure gets the "temporarily unavailable" 502. When the
+  add succeeds, the endpoint records this sign-up's consent wording and time on the
+  contact (`PUT /v3/contacts/{email}`, those two attributes only); if only that call
+  fails the person is on the list, so the answer is still the neutral 200 and only the
+  status is logged. When the add answers 400 the stored consent attributes are left as
+  they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
   response for an existing contact, and its behaviour with `updateEnabled: false`,
   are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
