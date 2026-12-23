@@ -9116,6 +9116,31 @@ test("resize limits effective pixel ratio so the map canvas bitmap stays within 
   }
 });
 
+test("the map covers exactly the window on large high-density, tall and very wide screens", () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  const originalDpr = app.windowStub.devicePixelRatio;
+  try {
+    for (const [width, height, ratio] of [[1710, 980, 2], [820, 1700, 2], [3840, 1200, 1]]) {
+      app.windowStub.devicePixelRatio = ratio;
+      app.els.mapStage.clientWidth = width;
+      app.els.mapStage.clientHeight = height;
+      app.resizeCanvas();
+      for (const [name, canvas] of [["map", app.els.canvas], ["overlay", app.els.overlayCanvas]]) {
+        const size = `${name} canvas at ${width}x${height} @${ratio}`;
+        assert.ok(Math.abs(parseFloat(canvas.style.width) - width) <= 2, `${size}: width ${canvas.style.width}`);
+        assert.ok(Math.abs(parseFloat(canvas.style.height) - height) <= 2, `${size}: height ${canvas.style.height}`);
+        assert.ok(canvas.width <= 3072 && canvas.height <= 3072 && canvas.width * canvas.height <= 9437184, `${size}: bitmap ${canvas.width}x${canvas.height} over budget`);
+      }
+    }
+  } finally {
+    app.windowStub.devicePixelRatio = originalDpr;
+    app.els.mapStage.clientWidth = 1000;
+    app.els.mapStage.clientHeight = 800;
+    app.resizeCanvas();
+  }
+});
+
 test("tilt never grows the canvas, and under full tilt the canvas is exactly the visible map", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
