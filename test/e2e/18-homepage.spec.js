@@ -651,7 +651,7 @@ test.describe("the marketing homepage", () => {
     await expect(page.locator(".offline-note img")).toHaveAttribute("src", "assets/home/cow.png");
 
     const faq = page.locator(".faq-list");
-    await expect(faq.locator(".faq-item")).toHaveCount(6);
+    await expect(faq.locator(".faq-item")).toHaveCount(7);
     await expect(faq.locator(".faq-item + .faq-item").first()).toHaveCSS("border-top-style", "solid");
   });
 
