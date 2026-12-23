@@ -296,13 +296,16 @@ function townStatsMarkup(town, explore, walks, area, escape, iconHtml) {
   const ordinary = Number(townTrees.ordinary) || 0;
   const protectedCount = Number(townTrees.protected) || 0;
   const trees = notableTrees({ veteran: town.treeCount, ordinary, protected: protectedCount });
+  // Without the public and protected counts the veteran figure is not the total, so it is not called one.
+  if (explore && explore.treeCountsMissing) trees.label = trees.count === 1 ? "veteran tree" : "veteran trees";
+  const treesNote = (explore && explore.treeCountsNote) || "";
   if (trees.count > 0) all.push({ key: "trees", href: townTabPathFor(town.slug, "nearby"), count: trees.count, label: trees.label, chip: "trees", note: ordinary > 0 && !protectedCount ? NO_PROTECTED_TREE_DATA : "", iconHtml: typeof iconHtml === "function" ? iconHtml("tree", "app-icon") : "" });
   if (walks > 0) all.push({ key: "walks", href: townWalksPathFor(town.slug), count: walks, label: walks === 1 ? "walk" : "walks", iconHtml: typeof iconHtml === "function" ? iconHtml("walks-waymarked", "app-icon") : "" });
   const entries = selectTownStatTiles(all);
-  if (!entries.length) return "";
+  if (!entries.length) return treesNote;
   const level = headingLevelOf(explore);
   const tiles = entries.map((stat) => `<li><a class="town-stat" href="${escape(stat.href)}"${stat.chip ? ` data-town-chip="${escape(stat.chip)}"` : ""}>${stat.iconHtml ? `<span class="town-stat-icon" aria-hidden="true">${stat.iconHtml}</span>` : ""}<strong class="town-stat-count">${escape(typeof stat.count === "number" ? stat.count.toLocaleString("en-GB") : String(stat.count))}</strong> <span class="town-stat-label">${escape(stat.label)}</span>${stat.note ? ` <span class="source-note town-stat-note">${escape(stat.note)}</span>` : ""}</a></li>`).join("");
-  return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading sr-only" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul></section>`;
+  return `<section class="town-stats" aria-labelledby="townStatsHeading"><h${level} class="detail-section-heading sr-only" id="townStatsHeading">In the ${area}</h${level}><ul class="town-stats-list">${tiles}</ul>${treesNote}</section>`;
 }
 
 /** Stat entries for townAboutMarkup from [{ def, count, iconHtml }] (the category defs of js/towns.js): the tile links to the category page. */

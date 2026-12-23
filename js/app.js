@@ -4722,13 +4722,21 @@ function townScopeEntries(context, latitude, longitude) {
   return places.concat(others).sort((a, b) => a.metres - b.metres || title(a).localeCompare(title(b)));
 }
 
+const _townTreeMembership = new WeakMap();
+
 // Whether a list entry of any kind lies inside a town's border (a trail counts when any vertex does).
 function entryInTown(entry, town) {
   const item = entry.item || {};
   if (entry.type === "path") {
     return (item.segments || []).some((segment) => segment.some((point) => { const ll = unprojectPoint(point); return pointInTown(town, ll.longitude, ll.latitude); }));
   }
-  return pointInTown(town, Number(item.longitude), Number(item.latitude));
+  if (entry.type !== "town-tree") return pointInTown(town, Number(item.longitude), Number(item.latitude));
+  // A town tree never moves, and the list asks again on every batch of cells: each tree is tested once per town.
+  let towns = _townTreeMembership.get(item);
+  if (!towns) _townTreeMembership.set(item, (towns = new Map()));
+  let inside = towns.get(town);
+  if (inside === undefined) towns.set(town, (inside = pointInTown(town, Number(item.longitude), Number(item.latitude))));
+  return inside;
 }
 
 // Per-category counts for the sub-filter chips: the places of each category in this town, the same rule again.
@@ -4865,7 +4873,8 @@ function townAboutHtml() {
   // The town's public and protected tree counts come from the small index, not from any tree file.
   if (TOWN_TREE_SLUGS.includes(town.slug) && !townTreeIndex()) ensureTownTreeIndex();
   const townTrees = (townTreeIndex() && townTreeIndex().towns && townTreeIndex().towns[town.slug]) || null;
-  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees });
+  const countsStatus = TOWN_TREE_SLUGS.includes(town.slug) ? townTreeIndexStatus() : "";
+  const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
   const enter = townEntranceAttrs("about", town.slug);
   armTownRoyalShimmer(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
@@ -6116,13 +6125,21 @@ function overviewNearestHtml() {
 let lastOverviewRailHtml = "";
 // The town's walks are their own panel under the places list, never above it; the Walks chip alone is the walks view.
 function nearbyTownTreesStatus() {
-  if (!getActivePointFilterKeys().includes("trees")) return "";
+  // Town trees are listed with the Trees chip on, and in Everything (no filters).
+  if (activeOverviewFilterSet().size && !getActivePointFilterKeys().includes("trees")) return "";
   const scope = townCategoryScope();
   const origin = stableNearbyOrigin();
   return townTreesStatus(scope ? { town: scope.town } : { latitude: origin?.latitude, longitude: origin?.longitude });
 }
 function overviewNearestListHtml() {
-  const html = overviewPlacesListHtml() + townTreesNoteHtml(nearbyTownTreesStatus());
+  const places = overviewPlacesListHtml();
+  // The About tab lists nothing: its own note is about the counts (townAboutHtml). A #towntree= link still on its way, or
+  // failed, is said whatever the filters, and first: it is what the reader came for, not a footnote to a long list.
+  const about = townPageTab() === "about";
+  const link = about ? "" : townTreeLinkStatus();
+  const linkNote = link ? townTreesNoteHtml(link, "link") : "";
+  const listNote = about || link ? "" : townTreesNoteHtml(nearbyTownTreesStatus());
+  const html = linkNote + places + listNote;
   // Walks only show on the Walks pages (a town's Walks tab, /walks), never under the Nearby places list.
   return walksListActive() && (walksPageShowing() || walksAnswerPending()) ? html + walksSectionHtml() : html;
 }

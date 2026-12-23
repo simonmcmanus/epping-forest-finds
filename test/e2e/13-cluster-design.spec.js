@@ -968,20 +968,23 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(after.markers, 'the fresh Nearby set is built and tappable').toBeGreaterThan(0);
   });
 
-  test('a second tap on the same badge while the first flight holds it on screen leaves the first tap\'s anchor alone', async ({ page, isMobile }) => {
+  test('a second tap on the same badge while the first flight holds it on screen leaves the first tap\'s anchor alone', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    // The default view is one big badge whose flight outlasts the impatient second tap's premise, so zoom in
-    // about the centre until every badge is a small one and tap the smallest.
-    await page.evaluate((phone) => {
+    // The default view is one big badge whose flight outlasts the impatient second tap's premise, so zoom in,
+    // following the badge nearest the middle of the open map, until that one holds 10 to 100, and tap it.
+    await page.evaluate(() => {
       stopViewportAnimation();
-      for (let step = 0; step < 30; step++) {
-        const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length > 1);
-        if (groups.length && groups.every(m => m.items.length <= 20)) break;
-        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
-        const world = screenToWorld(centre.x, centre.y);
-        state.viewport.scale *= 1.3;
+      for (let step = 0; step < 60; step++) {
+        const open = bestVisibleCanvasRect();
+        const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+        const away = (m) => Math.hypot(m.screenPt.x - centre.x, m.screenPt.y - centre.y);
+        const nearest = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length >= 10).sort((a, b) => away(a) - away(b))[0];
+        const world = nearest.worldPt;
+        const centred = away(nearest) < open.height / 8;
+        if (centred && nearest.items.length <= 100) break;
+        if (centred) state.viewport.scale *= 1.1;
         for (let i = 0; i < 2; i++) {
           const now = worldToScreen(world);
           state.viewport.tx += centre.x - now.x;
@@ -990,7 +993,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         state.emojiScaleAnimated = zoomEmojiScaleTarget();
       }
       draw();
-    }, isMobile);
+    });
     const target = await findGroupOnScreen(page, { central: true });
     // Both taps in one round trip: a Playwright round trip alone can outlast the flight.
     const taps = await page.evaluate(async ({ point, count }) => {
@@ -1030,12 +1033,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         // draws (and taps) until the flight ends.
         const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count && m.items[0] === firstItem);
         tap(2002, painted ? { x: painted.screenPt.x + offset.x, y: painted.screenPt.y + offset.y } : point);
-        return { firstAnchor, stillPainted };
+        return { firstAnchor, stillPainted, badgePainted: Boolean(painted) };
       } finally {
         performance.now = realNow;
       }
     }, { point: target.point, count: target.count });
     const firstAnchor = taps.firstAnchor;
+    expect(taps.badgePainted, 'the tapped badge itself is among the held pins').toBe(true);
     expect(taps.stillPainted, 'the old badge is still painted when the impatient second tap lands').toBe(true);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !state.viewportAnimationTo && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);

@@ -271,41 +271,9 @@ const DATA_CACHE_OPPORTUNISTIC = [
   ...WALK_STOP_BADGE_URLS,
   ...RESPONSIVE_BADGE_URLS,
 
-  // Species pictures for the public and protected town trees (js/town-trees.js)
-  "./data/icons/trees/alder.png",
-  "./data/icons/trees/ashleaf-maple.png",
-  "./data/icons/trees/bird-cherry.png",
-  "./data/icons/trees/blackthorn.png",
-  "./data/icons/trees/common-whitebeam.png",
-  "./data/icons/trees/crab-apple.png",
-  "./data/icons/trees/downy-birch.png",
-  "./data/icons/trees/false-acacia.png",
+  // The town trees' species pictures (js/town-trees.js) are not listed: each is cached the first time it is shown, and
+  // offline an unsaved one is answered with tree.png. Field Maple is listed because veteran trees use it too.
   "./data/icons/trees/field-maple.png",
-  "./data/icons/trees/hawthorn.png",
-  "./data/icons/trees/himalayan-birch.png",
-  "./data/icons/trees/honey-locust.png",
-  "./data/icons/trees/horse-chestnut.png",
-  "./data/icons/trees/italian-alder.png",
-  "./data/icons/trees/juneberry.png",
-  "./data/icons/trees/lime.png",
-  "./data/icons/trees/london-plane.png",
-  "./data/icons/trees/norway-maple.png",
-  "./data/icons/trees/paper-birch.png",
-  "./data/icons/trees/pear.png",
-  "./data/icons/trees/pride-of-india.png",
-  "./data/icons/trees/rowan.png",
-  "./data/icons/trees/silver-birch.png",
-  "./data/icons/trees/silver-maple.png",
-  "./data/icons/trees/small-leaved-lime.png",
-  "./data/icons/trees/sugar-maple.png",
-  "./data/icons/trees/swedish-whitebeam.png",
-  "./data/icons/trees/sweet-gum.png",
-  "./data/icons/trees/sycamore.png",
-  "./data/icons/trees/tree-of-heaven.png",
-  "./data/icons/trees/tree-privet.png",
-  "./data/icons/trees/turkish-hazel.png",
-  "./data/icons/trees/wild-cherry.png",
-  "./data/icons/trees/wild-cherry-double-gean.png",
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -1419,10 +1387,19 @@ self.addEventListener("fetch", (event) => {
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      }).catch((error) => badgeSiblingFromCache(cache, requestUrl, error));
+      }).catch((error) => cachedPictureFallback(cache, requestUrl, error));
     })
   );
 });
+
+// Offline, a species picture this device never saved is answered with the plain tree picture rather than a blank.
+async function cachedPictureFallback(cache, requestUrl, error) {
+  if (/\/data\/icons\/trees\/[^/]+\.png$/.test(requestUrl.pathname)) {
+    const hit = await cache.match(`${requestUrl.origin}/data/icons/tree.png`);
+    if (hit) return hit;
+  }
+  return badgeSiblingFromCache(cache, requestUrl, error);
+}
 
 // Offline, a badge size this device never saved (its screen density changed, or a size was only
 // ever shown in a view it has not opened) is answered with the nearest size it did save, larger

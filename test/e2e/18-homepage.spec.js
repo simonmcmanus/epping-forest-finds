@@ -128,6 +128,18 @@ test.describe("the marketing homepage", () => {
     await expect(answer).toHaveText(question.acceptedAnswer.text);
   });
 
+  test("gives search engines every FAQ answer word for word", async ({ page }) => {
+    await page.goto("/");
+    const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+    const listed = data["@graph"].find(item => item["@type"] === "FAQPage").mainEntity;
+    const items = page.locator(".faq-item[id]");
+    await expect(items).toHaveCount(listed.length);
+    for (const question of listed) {
+      const item = items.filter({ has: page.locator("dt", { hasText: question.name }) });
+      await expect(item.locator("dd")).toHaveText(question.acceptedAnswer.text);
+    }
+  });
+
   test("links every map category and subcategory to its filtered Nearby page", { tag: "@desktop" }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 }); // wide screens show the lists open
     await page.goto("/");
