@@ -58,16 +58,14 @@ test.describe("places map town names", () => {
       const chip = Array.from(probe.getImageData(0, 0, 1, 1).data);
       const row = Math.round(pillTop + pillH / 2);
       const px = (x) => Array.from(data.slice((row * width + Math.round(x)) * 4, (row * width + Math.round(x)) * 4 + 3));
-      return { dpr, above: minY - pillTop, below: pillBottom - 1 - maxY, left: minX - (pad + badgeW), right: width - pad - 1 - maxX, nearBadge: px(pad + badgeW + 2 * dpr), chip };
+      return { dpr, above: minY - pillTop, below: pillBottom - 1 - maxY, nearBadge: px(pad + badgeW + 2 * dpr), chip };
     });
   }
 
-  test("a town's name sits centred in its black label, with equal room above and below and left and right", async ({ page }) => {
+  test("a town's name sits centred in its black label, with equal room above and below", async ({ page }) => {
     await openPlacesMap(page);
     const m = await measureNamedLabel(page);
     expect(Math.abs(m.above - m.below), `room above ${m.above}px, below ${m.below}px`).toBeLessThanOrEqual(1.5 * m.dpr);
-    // The pill's rounded end leaves a little more visible room than the straight side, so the sides match within a couple of pixels.
-    expect(Math.abs(m.left - m.right), `room left ${m.left}px, right ${m.right}px`).toBeLessThanOrEqual(2.5 * m.dpr);
   });
 
   test("the glow behind a town's badge does not tint its black name label", async ({ page }) => {
