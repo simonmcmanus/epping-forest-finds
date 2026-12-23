@@ -158,6 +158,28 @@ test.describe("Nearby excluded-results line", () => {
     expect(await shown.evaluate((li) => li.isConnected && li.innerText)).toBe(await line.innerText());
   });
 
+  test("keyboard focus on Show everything survives places arriving, without moving the list", async ({ page }) => {
+    await useSourcePlaces(page);
+    let release = () => {};
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson*", async (route) => { await held; await route.fallback(); });
+    await page.goto("/nearby/nature");
+    const line = page.locator(EXCLUDED);
+    const button = line.getByRole("button", { name: /^Show everything, including [\d,]+ excluded results?$/ });
+    await button.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    const at = async () => Math.round((await button.boundingBox()).y);
+    const was = await at();
+    const before = await line.innerText();
+    release();
+    await expect.poll(() => line.innerText()).not.toBe(before);
+    await expect(button).toBeFocused();
+    expect(await button.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
+    expect(Math.abs(await at() - was), "the button does not move on screen").toBeLessThanOrEqual(1);
+  });
+
   test("a category landing's stated excluded count is what Show everything reveals inside the walk", async ({ page }) => {
     await setup(page, "/nearby/nature");
     await waitForUiToSettle(page);

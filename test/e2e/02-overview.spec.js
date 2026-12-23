@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, waitForNearbyListStable } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -1448,8 +1448,38 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
+  test("a keyboard-focused Nearby row keeps focus, its ring and the scroll position when places arrive under it", async ({ page }) => {
+    // No cattle at first; they turn up on the next cattle refresh, nearest of all, and push every row down.
+    let herd = false;
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/cows**", (route) => (herd ? route.fallback() : route.fulfill({ json: { collars: [], pastures: [] } })));
+    await gotoAndWaitForMap(page);
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
+    const first = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").nth(3);
+    const key = await first.getAttribute("data-overview-key");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    const scroll = page.locator(".inspector-scroll");
+    const scrolled = await scroll.evaluate((el) => el.scrollTop);
+    herd = true;
+    await page.evaluate(() => refreshCowData({ force: true }));
+    await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
+    await waitForNearbyListStable(page);
+    await expect(row).toBeFocused();
+    expect(await row.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
+    expect(await scroll.evaluate((el) => el.scrollTop), "the list does not move").toBe(scrolled);
+  });
+
   test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
     await setup(page);
+    // The cattle land after the map and can take the top of the list: pick the row once they are in.
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
     await row.focus();

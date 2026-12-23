@@ -1508,6 +1508,7 @@ function selectOverview(animate = false) {
   _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
+  const restoreListFocus = animate ? null : holdNearbyListFocus();
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1524,12 +1525,24 @@ function selectOverview(animate = false) {
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll });
   }
+  restoreListFocus?.();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
   // /nearby/<slug>/ to /nearby?radius=30 and lose the category lens from the address bar.
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
+}
+
+// A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
+// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+function holdNearbyListFocus() {
+  const focused = document.activeElement;
+  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = focused.matches(":focus-visible");
+  return () => {
+    if (focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true, focusVisible });
+  };
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
