@@ -221,6 +221,9 @@
     { id: "tree-guide-toggle-chevron", svgLiterals: 2, name: "Tree guide toggle chevron (CSS mask)", group: glyph, size: "12 x 12", source: "css/inspector.css", marker: "d='M2.5 4.5L6 8l3.5-3.5'",
       where: "The chevron after Explore / Close on the tree-guide toggle pill, drawn as a CSS mask so it takes the text colour and turns half a turn when open.",
       svg: '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+    { id: "visit-stamp-ink-mask", name: "Visit stamp ink-impression mask (CSS texture, not an icon)", group: glyph, size: "48 x 48", source: "css/inspector.css", marker: "feTurbulence",
+      where: "Ink-impression mask for the visit stamp ring, .visit-stamp-ring::before. A fixed-seed noise texture that makes the ring look pressed rather than perfect; it is a mask, so the sample here is shown as the raw noise.",
+      svg: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><filter id="ds-visit-stamp-noise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6"/></filter><rect width="48" height="48" filter="url(#ds-visit-stamp-noise)"/></svg>' },
   ];
 
   // The community glyph set (js/community.js COMMUNITY_ICONS): 24px grid, 2px round stroke, currentColor. One entry per key.
