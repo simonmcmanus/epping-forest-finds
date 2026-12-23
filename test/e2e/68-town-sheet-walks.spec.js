@@ -124,7 +124,7 @@ test.describe("town sheet and walks", () => {
   });
 
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1280, height: 900 }]) {
-    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, async ({ page }) => {
+    test(`the town header's sign and name are not covered by the drag handle (${size.width}x${size.height})`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const hit = await page.evaluate(() => {
@@ -570,7 +570,7 @@ test.describe("town sheet and walks", () => {
   });
 
   for (const size of [{ name: "phone", width: 390, height: 844 }, { name: "desktop", width: 1280, height: 900 }]) {
-    test(`a walk's page shows a standard place tile for each place it goes through, ahead of the other walks (${size.name})`, async ({ page }) => {
+    test(`a walk's page shows a standard place tile for each place it goes through, ahead of the other walks (${size.name})`, { tag: size.name === "desktop" ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await open(page, "/walks/turpins-trail");
       const row = page.locator(".walk-detail .walk-places");

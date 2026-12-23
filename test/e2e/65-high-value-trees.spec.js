@@ -680,7 +680,7 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toContainText("Be the first to check this tree: earn +2. One more once another person confirms.");
   });
 
-  test("a hovered gold row keeps its own border clear so the ring is not tinted", async ({ page }) => {
+  test("a hovered gold row keeps its own border clear so the ring is not tinted", { tag: "@desktop" }, async ({ page }) => {
     const rows = await openList(page);
     const never = rowOf(page, rows[0].key);
     await expect(never).toHaveClass(/is-high-value/);

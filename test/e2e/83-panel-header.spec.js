@@ -99,7 +99,7 @@ test.describe("panel header", () => {
     expect(Math.abs((m.copyBottom + (m.copyHeight ? -m.copyHeight : 0) / 2) - m.iconCentre) <= 1 || m.copyHeight > 84, "the copy remains centred unless it is taller than the icon").toBe(true);
   });
 
-  test("every header has the same icon size and height", async ({ page }) => {
+  test("every header has the same icon size and height", { tag: "@desktop" }, async ({ page }) => {
     const sizes = [];
     for (const [label, path] of [["Nearby", "/nearby"], ["a town sheet", "/places/epping/nearby/"], ["a walk", "/walks/save-the-forest"], ["Settings", "/settings"]]) {
       await open(page, path);

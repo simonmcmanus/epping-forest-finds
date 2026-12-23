@@ -100,7 +100,7 @@ test.describe("Category landing without a real location", () => {
     });
   }
 
-  test("monuments: every pin is in the visible map area and tightly framed", async ({ page }) => {
+  test("monuments: every pin is in the visible map area and tightly framed", { tag: "@desktop" }, async ({ page }) => {
     await openLanding(page, "/nearby/monuments/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     await waitForUiToSettle(page);
@@ -167,7 +167,7 @@ test.describe("Category landing without a real location", () => {
     expect(await page.evaluate(() => ({ ...state.viewport }))).toEqual(before);
   });
 
-  test("wheel on a survey landing zooms the map and leaves the radius alone", async ({ page }) => {
+  test("wheel on a survey landing zooms the map and leaves the radius alone", { tag: "@desktop" }, async ({ page }) => {
     await openLanding(page, "/nearby/pubs/");
     await expect.poll(async () => (await pinsOutsideView(page)).outside, { timeout: 20000 }).toBe(0);
     const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
