@@ -868,14 +868,15 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
-// Runs `act` in the page and records the camera and what the figures say they are for on every animation frame it asks for.
-// The frames are run by hand with their own clock, 20ms apart, so the recording does not depend on how fast the machine renders.
-const recordCamera = (page, act) => page.evaluate((actSrc) => {
+// Runs `act` in the page and records the camera, the total and what the figures say they are for: before it, as soon as it
+// returns, and after every animation frame it asks for. So [2] is what the first frame after `act` shows. The frames are run by hand with their own clock, 20ms apart, so the recording does not depend on how fast the machine renders.
+const recordFrames = (page, act) => page.evaluate((actSrc) => {
   const layer = document.querySelector(".map-layer");
   const label = document.querySelector("[data-map-where]");
+  const total = document.querySelector("[data-map-total]");
   const read = () => {
     const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(layer.style.transform);
-    return { k: Number(m[3]), tx: Number(m[1]), ty: Number(m[2]), label: label.textContent };
+    return { k: Number(m[3]), tx: Number(m[1]), ty: Number(m[2]), label: label.textContent, total: total.textContent };
   };
   const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = window;
   const queue = new Map();
@@ -904,6 +905,7 @@ const recordCamera = (page, act) => page.evaluate((actSrc) => {
     window.cancelAnimationFrame = cancel;
   }
 }, act.toString());
+const camera = ({ k, tx, ty }) => ({ k, tx, ty });
 
 test("leaving a town eases straight out to the forest: the scale only falls, the view never jumps, and no other town flashes up on the way", { tag: "@desktop" }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -922,7 +924,7 @@ test("leaving a town eases straight out to the forest: the scale only falls, the
     await town(page, "epping").dispatchEvent("click");
     await expectTown(page, "epping");
     await layerStill(page);
-    const frames = await recordCamera(page, act);
+    const frames = await recordFrames(page, act);
     const start = frames[0], end = frames[frames.length - 1];
     // How much of the way out a frame is, in zoom (log scale, as it is seen).
     const progress = (f) => Math.log(start.k / f.k) / Math.log(start.k / end.k);
@@ -930,6 +932,8 @@ test("leaving a town eases straight out to the forest: the scale only falls, the
     expect(frames[frames.length - 1].k, `${how}: ends on the whole forest`).toBeLessThan(start.k / 2);
     const between = frames.filter((f) => progress(f) > 0.01 && progress(f) < 0.99);
     expect(between.length, `${how}: passes through places between the town and the forest`).toBeGreaterThanOrEqual(10);
+    // Some of those already speak for the forest, so the check on what each frame says cannot pass on the town's words alone.
+    expect(between.map((f) => f.label), `${how}: says the forest while still on the way`).toContain("across the forest");
     frames.forEach((f, i) => {
       expect(f.k, `${how}: frame ${i} is no closer in than the town view`).toBeLessThanOrEqual(start.k * 1.001);
       if (i > 0) {
@@ -969,9 +973,14 @@ test("with reduced motion, leaving a town shows the forest straight away", async
   await openMap(page);
   await town(page, "epping").dispatchEvent("click");
   await expectTown(page, "epping");
-  await page.evaluate(() => document.querySelector("[data-map-back]").click());
+  await layerStill(page);
+  const frames = await recordFrames(page, () => document.querySelector("[data-map-back]").click());
+  const start = frames[0], first = frames[2], end = frames[frames.length - 1];
+  expect(end.k, "ends further out than the town").toBeLessThan(start.k);
+  expect(camera(first), "the camera is there on the first frame").toEqual(camera(end));
+  expect(first.label).toBe("across the forest");
+  expect(first.total, "the total is the forest's on the first frame").toBe(count(buildInventory().total));
   await expectForest(page);
-  await expect(where(page)).toHaveText("across the forest");
 });
 
 test("each town's label is a 44px button that says what it holds, and the buttons run north to south", async ({ page }) => {
@@ -1078,15 +1087,26 @@ test("nothing is announced until the visitor changes the view, then one polite s
 });
 
 test("the figures settle at the view's own counts, tweened briefly and instantly under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await openMap(page, { calm: false });
-  await town(page, "loughton").click();
-  await expect(total(page)).toHaveText("12,956");
+  const choose = () => document.querySelector('.town-label[data-town="loughton"]').dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const forest = count(buildInventory().total);
+  await settled(page);
+  await layerStill(page);
+  const eased = await recordFrames(page, choose);
+  expect(eased[0].total).toBe(forest);
+  expect(eased[eased.length - 1].total).toBe("12,956");
+  const passed = new Set(eased.map((f) => num(f.total)).filter((n) => n > 12956 && n < num(forest)));
+  expect(passed.size, "the total passes through figures on the way").toBeGreaterThanOrEqual(5);
   await back(page).click();
-  await expect(total(page)).toHaveText(count(buildInventory().total));
+  await expect(total(page)).toHaveText(forest);
+  await layerStill(page);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await town(page, "loughton").click();
-  // Reduced motion: no tween, the view is the town on the next frame.
-  await expect(total(page)).toHaveText("12,956", { timeout: 1000 });
+  const instant = await recordFrames(page, choose);
+  const first = instant[2], end = instant[instant.length - 1];
+  expect(end.k, "ends closer in than the forest").toBeGreaterThan(instant[0].k);
+  expect(first.total, "the total is the town's on the first frame").toBe("12,956");
+  expect(camera(first), "the camera is there on the first frame").toEqual(camera(end));
 });
 
 test("without JavaScript the section is the whole inventory with its links and the town links, and no dead controls", async ({ browser, baseURL }) => {
