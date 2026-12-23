@@ -201,15 +201,16 @@ function useFrameClock(page) {
  * not at all between them. useFrameClock still moves with the browser's animation frames, so a starved 3D draw
  * that lands several browser frames after the heading was lost finds the ease already well under way (the cone
  * nearly faded before its second sampled frame). Here the first frames drawn after the loss are always the first
- * 64 ms steps of the ease, however slow the machine.
+ * 64 ms steps of the ease, however slow the machine. expectSmoothTurn allows a turn in proportion to the time between
+ * frames, and expectAlphaSteps a fade, so a test of a short ease asks for shorter steps.
  */
-function useDrawClock(page) {
-  return page.evaluate(() => {
+function useDrawClock(page, stepMs = 64) {
+  return page.evaluate((step) => {
     let now = performance.now();
     performance.now = () => now;
     const drawn = window.draw;
-    window.draw = function (...args) { now += 64; return drawn.apply(this, args); };
-  });
+    window.draw = function (...args) { now += step; return drawn.apply(this, args); };
+  }, stepMs);
 }
 
 /**
@@ -340,7 +341,7 @@ test("with reduced motion losing the compass heading turns the map north-up with
 test("a heading returning while the map eases back to north-up carries on from the drawn heading to the new one", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 130 });
-  await useDrawClock(page);
+  await useDrawClock(page, 32);
   await startTrace(page);
   await headingReturnsPartWay(page);
   await loseHeading(page);
@@ -1258,7 +1259,7 @@ for (const selected of [false, true]) {
 
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page);
+  await useDrawClock(page, 32);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1329,7 +1330,7 @@ test("in 3D losing the heading turns the radar cone with the map and fades it ou
 
 test("in 3D a heading returning mid-exit carries the radar cone on without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
-  await useDrawClock(page);
+  await useDrawClock(page, 32);
   await headingReturnsPartWay(page);
   await loseHeading(page);
   await landedHeading(page);
@@ -1346,7 +1347,7 @@ test("in 3D a heading returning mid-exit carries the radar cone on without a ste
 
 test("a heading returning within half a degree of the drawn one still brings the cone back without a step", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page);
+  await useDrawClock(page, 16);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1472,7 +1473,7 @@ test("selecting a place during the ease back to north-up settles the arrows and 
 
 test("losing the heading, regaining it and losing it again keeps the cone and arrows continuous", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page);
+  await useDrawClock(page, 32);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
