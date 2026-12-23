@@ -21,6 +21,7 @@ function service({ stale = false, putStatus = null } = {}) {
   const current = new Map();
   const first = new Map();
   const reads = [];
+  const puts = [];
   const fetch = async (input, { method, headers = {}, body } = {}) => {
     const url = new URL(input);
     const key = url.pathname;
@@ -31,6 +32,7 @@ function service({ stale = false, putStatus = null } = {}) {
       return held ? new Response(held.body, { status: 200, headers: { etag: held.etag } }) : new Response(null, { status: 404 });
     }
     assert.equal(method, "put");
+    puts.push(key);
     if (putStatus) return new Response(null, { status: putStatus });
     const held = current.get(key);
     const etag = `"${crypto.createHash("md5").update(body).digest("hex")}"`;
@@ -40,7 +42,7 @@ function service({ stale = false, putStatus = null } = {}) {
     if (!first.has(key)) first.set(key, current.get(key));
     return new Response(null, { status: 200, headers: { etag } });
   };
-  return { fetch, reads };
+  return { fetch, reads, puts };
 }
 
 // Runs `fn` with the store as a Lambda-compat function (event.blobs) or an environment-configured one gets it.
@@ -57,7 +59,7 @@ async function withStore(options, fn, { uncached = true, fromEnvironment = false
       process.env.NETLIFY_BLOBS_CONTEXT = encode({ edgeURL: EDGE, siteID: "site1", token: "t", ...(uncached ? { uncachedEdgeURL: UNCACHED } : {}) });
       event = {};
     }
-    await fn(openStore(event), fake);
+    await fn(openStore(event), fake, event);
   } finally {
     globalThis.fetch = realFetch;
     for (const [name, value] of [["NETLIFY_BLOBS_CONTEXT", saved.context], ["NETLIFY", saved.netlify]]) {
@@ -113,6 +115,37 @@ for (const status of [403, 404]) {
     });
   });
 }
+
+test("a write the service will not take fails at once instead of being tried again", async () => {
+  await withStore({ putStatus: 403 }, async (store, fake) => {
+    await assert.rejects(store.update("count", increment, FAST), (error) => !/contention/.test(error.message));
+    assert.equal(fake.puts.length, 1);
+  });
+});
+
+test("filing a report keeps an entry just added to the reporter's own log", async () => {
+  const endpoint = require("../netlify/functions/report-missing-data.js");
+  const savedToken = process.env.GITHUB_TOKEN;
+  process.env.GITHUB_TOKEN = "test-token";
+  endpoint.setRateLimitStore(memoryStore());
+  try {
+    await withStore({ stale: true }, async (store, fake, event) => {
+      const append = (id) => store.update(`mine/${DEVICE}`, (current) => [...(current || []), { id }], FAST);
+      await append("earlier");
+      await append("just-added");
+      globalThis.fetch = (input, options) => String(input).startsWith("https://api.github.com/")
+        ? Promise.resolve(new Response(JSON.stringify({ number: 7, html_url: "https://github.test/7" }), { status: 201 }))
+        : fake.fetch(input, options);
+      const response = await endpoint.handler({ ...event, httpMethod: "POST", body: JSON.stringify({ details: "A bench is missing", deviceId: DEVICE }) });
+      assert.equal(response.statusCode, 200);
+      const log = await store.update(`mine/${DEVICE}`, (current) => current, FAST);
+      assert.deepEqual(log.map((entry) => entry.issue || entry.id), ["earlier", "just-added", 7]);
+    });
+  } finally {
+    endpoint.setRateLimitStore(null);
+    if (savedToken === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = savedToken;
+  }
+});
 
 const DEVICE = "device-0001_padpadpadpadpadpadpadpad";
 

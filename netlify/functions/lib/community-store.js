@@ -71,16 +71,20 @@ function openStore(event) {
       },
       // Compare-and-swap read-modify-write: fn gets the current value (or null) and returns the next one.
       // A concurrent writer makes the conditional write fail, so fn is re-run on the fresh value. It can also
-      // be re-run on its own result (a write that landed unacknowledged), so it must tolerate that.
+      // be re-run on its own result (a write that landed unacknowledged), so it must tolerate that. Any other
+      // failed write throws at once, so an outage does not run past the function's time limit.
       async update(key, fn, { attempts = 10, baseDelayMs = 50 } = {}) {
         for (let i = 0; i < attempts; i++) {
           if (i) await backoff(i - 1, baseDelayMs);
           const current = await latest.getWithMetadata(key, { type: "json" });
           const next = await fn(current ? current.data : null);
-          // `set`, because `setJSON` does not send the condition. A refusal other than 412 still says
-          // modified, but carries no etag.
+          // `set`, because `setJSON` does not send the condition. Only a 412 answers not modified; any other
+          // failure (already retried by the client where that helps) says modified but carries no etag.
           const result = await latest.set(key, JSON.stringify(next) + uniquePadding(), current && current.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
-          if (result && result.modified && result.etag) return next;
+          if (result && result.modified) {
+            if (result.etag) return next;
+            throw new Error(`could not update ${key}: the write failed`);
+          }
         }
         throw new Error(`could not update ${key}: too much contention`);
       },
