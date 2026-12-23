@@ -38,7 +38,7 @@ const decodeJson = (encoded) => {
   try { return JSON.parse(Buffer.from(encoded, "base64").toString("utf8")) || {}; } catch { return {}; }
 };
 
-// A store whose reads are never stale, for read-modify-write. Strong reads need the uncached address (in the event
+// A store whose reads are never stale, for read-modify-write and reads that must see a write just made. Strong reads need the uncached address (in the event
 // for Lambda-compat functions, else in the environment) and throw without it, so otherwise the given store is used.
 function strongStore(event, fallback) {
   const fromEvent = event && event.blobs ? decodeJson(event.blobs).url_uncached : undefined;
@@ -62,6 +62,9 @@ function openStore(event) {
       async get(key) { return store.get(key, { type: "json" }).catch(() => null); },
       // Unlike get, a storage failure throws instead of reading as "nothing there" (used by data deletion).
       async getStrict(key) { return store.get(key, { type: "json" }); },
+      // Optional on a store: a strict read and a listing that include a write just made.
+      async getLatest(key) { return latest.get(key, { type: "json" }); },
+      async listLatest(prefix) { return (await latest.list({ prefix })).blobs.map((b) => b.key); },
       async put(key, value) { await store.setJSON(key, value); },
       async delete(key) { await store.delete(key); },
       // Atomic create: true if this call created the key, false if it already existed.

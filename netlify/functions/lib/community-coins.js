@@ -39,11 +39,12 @@ async function writeTombstones(store, deviceIds, at = Date.now()) {
   for (const id of deviceIds) await store.put(`${TOMBSTONE_PREFIX}${id}`, { at });
 }
 
-// Devices deleted after `since` (a rebuild's start) or shortly before it: anything the rebuild computed for them is ignored. Strict.
+// Devices deleted after `since` (a rebuild's start) or shortly before it: anything the rebuild computed for them is ignored. Strict,
+// and from the latest tombstones where the store offers that (`listLatest`, `getLatest`).
 async function loadIgnoredDevices(store, since) {
   const ignored = new Set();
-  for (const key of await store.list(TOMBSTONE_PREFIX)) {
-    const tomb = await readStrict(store, key);
+  for (const key of await (store.listLatest ? store.listLatest(TOMBSTONE_PREFIX) : store.list(TOMBSTONE_PREFIX))) {
+    const tomb = await (store.getLatest ? store.getLatest(key) : readStrict(store, key));
     if (!tomb) continue;
     const at = Number(tomb.at);
     if (Number.isFinite(at) && at > since - STALE_READ_WINDOW_MS) ignored.add(key.slice(TOMBSTONE_PREFIX.length));

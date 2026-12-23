@@ -9,6 +9,7 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const { openStore } = require("../netlify/functions/lib/community-store");
 const report = require("../netlify/functions/community-report.js");
+const { writeTombstones, loadIgnoredDevices } = require("../netlify/functions/lib/community-coins");
 const { deleteCommunityData } = require("../netlify/functions/lib/community-delete");
 
 const EDGE = "https://edge.blobs.test";
@@ -16,7 +17,7 @@ const UNCACHED = "https://uncached.blobs.test";
 const FAST = { baseDelayMs: 1 };
 
 // Conditions are honoured and the etag comes from the content, so a write of exactly what is already there is
-// accepted whatever its condition. With `stale`, the edge URL keeps serving the first version of a key.
+// accepted whatever its condition. With `stale`, the edge URL keeps serving the first version of a key and lists none.
 function service({ stale = false, putStatus = null } = {}) {
   const current = new Map();
   const first = new Map();
@@ -28,6 +29,12 @@ function service({ stale = false, putStatus = null } = {}) {
     await new Promise((resolve) => setImmediate(resolve));
     if (method === "get") {
       reads.push(url.origin);
+      const prefix = url.searchParams.get("prefix");
+      if (prefix !== null) {
+        const root = `${url.pathname}/`;
+        const listed = stale && url.origin === EDGE ? [] : [...current.keys()].filter((k) => k.startsWith(root + prefix));
+        return Response.json({ blobs: listed.map((k) => ({ key: k.slice(root.length), etag: current.get(k).etag })) });
+      }
       const held = (stale && url.origin === EDGE ? first : current).get(key);
       return held ? new Response(held.body, { status: 200, headers: { etag: held.etag } }) : new Response(null, { status: 404 });
     }
@@ -104,6 +111,17 @@ for (const fromEnvironment of [false, true]) {
       assert.deepEqual(await store.get("count"), { n: 4 });
       assert.ok(fake.reads.every((origin) => origin === EDGE));
     }, { uncached: false, fromEnvironment });
+  });
+}
+
+for (const fromEnvironment of [false, true]) {
+  test(`a data deletion just made is honoured while ordinary reads lag (${fromEnvironment ? "environment" : "request"} configuration)`, async () => {
+    await withStore({ stale: true }, async (store) => {
+      const now = Date.now();
+      await writeTombstones(store, [DEVICE], now - 60 * 60 * 1000);
+      await writeTombstones(store, [DEVICE], now);
+      assert.deepEqual([...await loadIgnoredDevices(store, now)], [DEVICE]);
+    }, { fromEnvironment });
   });
 }
 
