@@ -1121,14 +1121,14 @@ button.settings-toggle.has-update::after {
 
 .search-field .search-number {
   width: 100%;
-  padding-right: 40px;
+  padding-right: calc(var(--tap-target) + var(--space-2));
 }
 
 .search-clear {
   position: absolute;
-  right: 6px;
-  width: 30px;
-  height: 30px;
+  right: var(--space-1);
+  width: var(--tap-target);
+  height: var(--tap-target);
   border-radius: 999px;
   display: grid;
   place-items: center;
@@ -2345,7 +2345,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .report-input,
 .report-textarea {
   border-radius: 12px;
-  background: #fbfdfb;
+  background: var(--surface);
   transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
 }
 
@@ -2744,7 +2744,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: var(--row-icon); height: var(--row-icon); object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn { flex: none; min-height: var(--tap-target); padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: var(--on-fill); }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
@@ -3126,7 +3126,7 @@ dd {
 }
 
 .departure-time.due {
-  color: #c0392b;
+  color: var(--status-error);
 }
 
 .departures-loading,
@@ -3292,7 +3292,7 @@ dd {
 .community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
 .community-place-status { margin: var(--space-2) 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint); color: var(--warn-ink); font-size: .82rem; line-height: 1.35; }
-.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
+.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap-target); padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
 .community-place-status > summary::-webkit-details-marker { display: none; }
 .community-place-status-summary > .community-icon:first-child { width: 18px; height: 18px; flex: none; }
 .community-place-status-copy { display: grid; gap: 1px; min-width: 0; }
@@ -3829,10 +3829,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .search-field .search-number:focus {
   background: transparent;
   box-shadow: none;
-}
-
-.search-clear {
-  right: 8px;
 }
 
 .search-results {
@@ -4895,7 +4891,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
 .community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); }
-.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
+.community-moved-links .community-link { min-height: var(--tap-target); display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
 .community-moved-verify { display: grid; gap: var(--space-2); }
 .community-moved-verify-btn { justify-content: flex-start; }
 .community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
