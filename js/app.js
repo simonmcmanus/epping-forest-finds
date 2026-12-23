@@ -11765,7 +11765,7 @@ function arrivalFixAccuracy() {
 // Puts the arrival line into the open detail's slot, and lets the check card stop repeating "you're near".
 function paintArrivalLine() {
   const slot = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="arrival"]');
-  if (slot) slot.innerHTML = arrivalLineInnerHtml();
+  if (slot) slot.innerHTML = arrivalLineInnerHtml(Boolean(els.inspectorBody.querySelector('[data-live-field="distance"]')));
   updateSelectedDetailFields(); // the pill follows the line: "Here" while it shows, the walking figure again once it goes
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }

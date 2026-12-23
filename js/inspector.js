@@ -3210,7 +3210,7 @@ function walkHereHtml() {
 // "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
 // starts consistent with the line instead of waiting for the next fix. Empty otherwise.
 function arrivedPillHtml() {
-  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
+  return typeof arrivalPillShowsHere === "function" && arrivalPillShowsHere() ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {
