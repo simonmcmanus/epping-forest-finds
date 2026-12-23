@@ -1482,6 +1482,7 @@ textarea.report-textarea {
    lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
    Reduced motion shows the final state at once. */
 .visit-stamp-slot { --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px; }
+.tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
 .visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
