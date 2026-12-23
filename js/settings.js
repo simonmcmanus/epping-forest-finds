@@ -226,6 +226,15 @@ function settingsFormHtml() {
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Map setup</h3>
+      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
+      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
+    </section>
+    <section class="settings-section" id="settingsAccount">
+      <h3 class="settings-section-title">Your access</h3>
+      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+    </section>
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
       <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
@@ -236,17 +245,18 @@ function settingsFormHtml() {
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
     </section>
     <section class="settings-section">
-      <h3 class="settings-section-title">Map setup</h3>
-      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
-      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
-    </section>
-    <section class="settings-section" id="settingsAccount">
-      <h3 class="settings-section-title">Your access</h3>
-      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
-    </section>
-    <section class="settings-section">
       <h3 class="settings-section-title">Reminders</h3>
       <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">A gentle nudge to check trees you’re standing next to.</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>
+    </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Privacy</h3>
+      <p id="locationStatusLine" class="settings-description" role="status" aria-live="polite" tabindex="-1">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
+      <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
+      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
+      ${settingsMotionRowHtml()}
+      <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
+      ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
+      <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">About</h3>
@@ -269,16 +279,6 @@ function settingsFormHtml() {
         <p id="refreshOfflineNote" class="report-note report-offline-note"${online ? " hidden" : ""}>Refreshing needs an internet connection — you\'re offline right now.</p>
         </div>
       </details>
-    </section>
-    <section class="settings-section">
-      <h3 class="settings-section-title">Privacy</h3>
-      <p id="locationStatusLine" class="settings-description" role="status" aria-live="polite" tabindex="-1">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
-      <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
-      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
-      ${settingsMotionRowHtml()}
-      <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
-      ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
-      <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
     </section>
   </div>`;
 }

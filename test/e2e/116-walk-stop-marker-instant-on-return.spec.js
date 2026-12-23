@@ -27,6 +27,10 @@ test("going back to a walk shows its stop markers at once, with no empty gap", a
   await page.waitForFunction(() => loadedWalks());
   await waitForUiToSettle(page);
   await expect(page.locator(".walk-stop-num img").first()).toBeVisible();
+  // On CI's Chromium any Playwright route disables the browser cache, so an img re-created after this point would read
+  // complete=false even though the real browser draws it at once. Drop the routes now the screen has settled.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.context().unrouteAll({ behavior: "ignoreErrors" });
   await page.getByRole("button", { name: "Start the walk" }).click();
   await expect(page.locator(".walk-stop-panel")).toBeVisible();
   await waitForUiToSettle(page);
