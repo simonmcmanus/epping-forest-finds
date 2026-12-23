@@ -209,21 +209,20 @@ test.describe("A moved tree: more states", () => {
   });
 
   test("snapshot: nearby, after confirming a moved tree", async ({ page, context }) => {
+    // Hold the thank-you line's 7 s removal timer, so the frame cannot be taken after it has gone.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => (ms === 7000 ? 0 : real(fn, ms, ...args));
+    });
     await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
     await openMovedTree(page, context, "reported");
-    // Record the thank-you line the moment it is drawn: a later list refresh takes it away again.
-    await page.evaluate(() => {
-      new MutationObserver(() => {
-        const line = document.getElementById("communityThanks");
-        if (line && line.textContent && line.getClientRects().length) window.__thanksShown = line.textContent;
-      }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    });
     await page.locator(".community-moved-verify-btn").click();
-    await expect.poll(() => page.evaluate(() => window.__thanksShown)).toBe("Verified. Thanks, that's one more checked.");
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
     await expect(page.locator(".nearest-item").first()).toBeVisible();
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
     await settle(page);
+    await expect(page.locator("#communityThanks")).toBeVisible();
     await expect(page).toHaveScreenshot("nearby-after-moved-confirm.png", { fullPage: false });
   });
 
