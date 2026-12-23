@@ -981,6 +981,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
         const away = (m) => Math.hypot(m.screenPt.x - centre.x, m.screenPt.y - centre.y);
         const nearest = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length >= 10).sort((a, b) => away(a) - away(b))[0];
+        if (!nearest) throw new Error('no badge of 10 or more places is left to zoom in on');
         const world = nearest.worldPt;
         const centred = away(nearest) < open.height / 8;
         if (centred && nearest.items.length <= 100) break;
@@ -995,6 +996,13 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       draw();
     });
     const target = await findGroupOnScreen(page, { central: true });
+    expect(target, 'a tappable badge is on screen').not.toBeNull();
+    expect(target.count, 'the tapped badge is a small one').toBeLessThanOrEqual(100);
+    const onOpenMap = await page.evaluate((p) => {
+      const open = bestVisibleCanvasRect();
+      return p.x >= open.x && p.x <= open.x + open.width && p.y >= open.y && p.y <= open.y + open.height;
+    }, target.point);
+    expect(onOpenMap, 'the tapped badge is on the open map').toBe(true);
     // Both taps in one round trip: a Playwright round trip alone can outlast the flight.
     const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;
