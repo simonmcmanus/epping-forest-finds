@@ -19790,6 +19790,18 @@ test("a live event outside the walking radius or behind a disabled Events filter
   assert.equal(cueRows().length, 0, "Events filter turned off -- no cue");
 });
 
+test("a walk's tree checkpoint is addressed as /walks/<id>#checkpoint-<order>, like a stop is #stop-<n>", () => {
+  resetData(app);
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: null, complete: false, checkpoint: 7 };
+  const route = app.currentScreenRoute();
+  assert.deepEqual({ ...app.urlPartsForRouteValue(route) }, { pathname: "/walks/save-the-forest", hash: "#checkpoint-7" });
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: 1, complete: false, checkpoint: null };
+  assert.equal(app.urlPartsForRouteValue(app.currentScreenRoute()).hash, "#stop-2");
+  app.state.selected = { type: "walk", item: null, walkId: "save-the-forest", stopIndex: null, complete: false, checkpoint: null };
+  assert.equal(app.urlPartsForRouteValue(app.currentScreenRoute()).hash, "");
+  app.state.selected = null;
+});
+
 test("urlPartsForRouteValue routes a selected place to its own /find/<slug>/ page when it has one", () => {
   resetData(app);
   const pub = { id: "node/1", name: "The Forresters", latitude: 51.65, longitude: 0.05, findSlug: "the-forresters" };
