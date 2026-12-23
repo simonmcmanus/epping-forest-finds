@@ -101,7 +101,8 @@ function loadSubscribeWithUpstream() {
   }
 }
 
-/** Fake Brevo. `answer` is a status, a {status, body} object, or "network" to throw. Captures all output. */
+/** Fake Brevo. `answer` is a status, a {status, body} object, "network" to throw, or an array of those, one per
+ * call (the last repeats). Captures all output. */
 async function withBrevo(answer, run) {
   const originalFetch = global.fetch;
   const originalError = console.error;
@@ -110,8 +111,9 @@ async function withBrevo(answer, run) {
   const output = [];
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), headers: options.headers, body: JSON.parse(options.body) });
-    if (answer === "network") throw new Error("connect ECONNREFUSED");
-    const { status, body } = typeof answer === "number" ? { status: answer, body: { code: "x", message: "secret upstream detail" } } : answer;
+    const next = Array.isArray(answer) ? answer[Math.min(calls.length, answer.length) - 1] : answer;
+    if (next === "network") throw new Error("connect ECONNREFUSED");
+    const { status, body } = typeof next === "number" ? { status: next, body: { code: "x", message: "secret upstream detail" } } : next;
     return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   };
   console.error = (m) => output.push(String(m));
@@ -156,6 +158,38 @@ test("Sign-up answers an address Brevo already holds exactly like a new one, rev
     assert.equal(result.statusCode, 200);
     assert.equal(result.body, fresh.body);
   });
+});
+
+const EXISTING = { status: 400, body: { code: "duplicate_parameter", message: "Contact already exist" } };
+
+test("Sign-up puts an existing contact on our list, leaving their record as it was", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const added of [{ status: 201, body: {} }, { status: 204, body: {} }, { status: 400, body: { code: "invalid_parameter", message: "Contact already in list" } }]) {
+    await withBrevo([EXISTING, added], async (calls) => {
+      const result = await signUp(sub, `  ${EMAIL} `);
+      assert.equal(result.statusCode, 200, JSON.stringify(added));
+      assert.deepEqual(JSON.parse(result.body), { ok: true });
+      assert.equal(calls.length, 2);
+      assert.equal(calls[1].url, "https://api.brevo.com/v3/contacts/lists/7/contacts/add");
+      assert.equal(calls[1].headers["api-key"], "test-key-SECRET");
+      assert.deepEqual(calls[1].body, { emails: [EMAIL] });
+    });
+  }
+});
+
+test("Sign-up says 'temporarily unavailable' when an existing contact cannot be added to the list", async () => {
+  const sub = loadSubscribeWithUpstream();
+  for (const added of [401, 404, 429, 500, "network"]) {
+    await withBrevo([EXISTING, added], async (calls, output) => {
+      const result = await signUp(sub, EMAIL);
+      assert.equal(result.statusCode, 502, String(added));
+      assert.deepEqual(JSON.parse(result.body), UNAVAILABLE);
+      const everything = output.join("\n") + result.body;
+      for (const secret of ["test-key-SECRET", EMAIL, "secret upstream detail", "ECONNREFUSED", "Contact already exist"]) {
+        assert.ok(!everything.includes(secret), secret);
+      }
+    });
+  }
 });
 
 test("Sign-up tells the visitor to check an address Brevo rejects as invalid", async () => {

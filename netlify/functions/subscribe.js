@@ -5,8 +5,8 @@
  * added to the list straight away, with the consent wording and time recorded). The API key never
  * reaches the client, and the form never posts to a third party directly.
  *
- * An existing contact is answered with the same neutral success so the response does not reveal
- * membership. updateEnabled is false so a repeat sign-up can never overwrite an existing consent record.
+ * An existing contact is added to the list and answered with the same neutral success so the response does not
+ * reveal membership. updateEnabled is false so a repeat sign-up can never overwrite an existing consent record.
  *
  * See spec/spec-marketing.md section 9.
  */
@@ -146,7 +146,15 @@ exports.handler = async (event, context) => {
     // cannot be used to test whether an address is a member. Confirm against a live account.
     if (upstream.status === 400 && code === "duplicate_parameter") {
       log("Brevo reported an existing contact; existing record left untouched");
-      return response(200, { ok: true });
+      // The contact may exist without being on our list. A 400 here is Brevo saying they are already on it.
+      const added = await fetch(`${API_BASE}/contacts/lists/${Number(LIST_ID)}/contacts/add`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
+        body: JSON.stringify({ emails: [email] }),
+      });
+      if (added.ok || added.status === 400) return response(200, { ok: true });
+      console.error(`subscribe [${requestId(context)}]: Brevo list add responded ${added.status}`);
+      return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
     }
     // Brevo refusing the address itself is the visitor's to fix. Any other refusal (bad key, rate
     // limit, server fault) is ours or temporary, so it reads as unavailable.

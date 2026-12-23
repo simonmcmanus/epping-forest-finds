@@ -1222,8 +1222,12 @@ which addresses are on the list is an enumeration oracle.
   with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
   sign-up can never overwrite an existing contact's consent record. A created
   contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) gets the same neutral 200, so the response does not
-  reveal whether the address is already listed. **UNVERIFIED:** Brevo's real
+  code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
+  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
+  400 (Brevo's answer when the contact is already on the list), gets the same neutral
+  200, so the response does not reveal whether the address is already listed; any
+  other status or a network failure gets the "temporarily unavailable" 502. Stored
+  consent attributes and unsubscribe state are left as they are. **UNVERIFIED:** Brevo's real
   response for an existing contact, and its behaviour with `updateEnabled: false`,
   are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
