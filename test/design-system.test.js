@@ -113,3 +113,14 @@ test("design system: the walker (.walk-icon) is one shared size and artwork", ()
   }
   assert.deepEqual(offenders, [], "a .walk-icon uses the walking-large artwork");
 });
+
+test("every component demo has a section on the design system page and a link in its contents", () => {
+  const dir = path.join(root, "design-system");
+  const script = fs.readFileSync(path.join(dir, "design-system.js"), "utf8");
+  const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  const code = script.replace(/^\s*\/\/.*$/gm, "");
+  const ids = [...new Set([...code.matchAll(/\b(?:demo|placeholder)\("([a-z-]+)"/g)].map((m) => m[1]))];
+  assert.ok(ids.length > 0);
+  assert.deepEqual(ids.filter((id) => !page.includes(`data-ds="${id}"`)), [], "a demo with no data-ds host is never drawn");
+  assert.deepEqual(ids.filter((id) => !page.includes(`href="#${id}"`)), [], "a demo missing from the contents");
+});

@@ -135,3 +135,14 @@ test("every quoted count already matches -- sync is a no-op on a clean tree", ()
   const { stale } = sync({ check: true });
   assert.deepStrictEqual(stale, [], `these files quote a stale count: ${stale.join(", ")}`);
 });
+
+test("the search description ties tag numbers to the veteran trees, and the count sync keeps both figures", () => {
+  const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
+  const counts = readCounts(ROOT);
+  const description = (html) => html.match(/<meta name="description" content="([^"]*)"/)[1];
+  const text = description(readHomepage());
+  assert.ok(text.includes(`${formatCount(counts.trees)} notable trees`));
+  assert.ok(text.includes(`${formatCount(counts.veteranTrees)} veteran trees by tag number`));
+  const stale = readHomepage().replaceAll(`${formatCount(counts.veteranTrees)} veteran trees`, "1 veteran trees");
+  assert.equal(description(updateHomepage(stale, counts)), text);
+});

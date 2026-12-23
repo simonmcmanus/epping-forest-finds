@@ -1445,6 +1445,32 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.match(await body(result.response), /town-epping-badge-192\.png/);
   });
 
+  test("installing does not download the town trees' species pictures; each is saved when it is first shown", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const url = "/data/icons/trees/london-plane.png";
+    assert.ok(!sw.requested.some((r) => r.url.endsWith(url)), "not fetched ahead of use");
+    assert.ok(sw.requested.some((r) => r.url.endsWith("/data/icons/trees/oak.png")), "the veteran trees' pictures still are");
+    await sw.request(url);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => Boolean(await dataCache.match(url)));
+    offline = true;
+    assert.match(await body((await sw.request(url)).response), /london-plane\.png/);
+  });
+
+  test("offline, a species picture that was never saved is answered with the plain tree picture, not a blank", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    offline = true;
+    const result = await sw.request("/data/icons/trees/sycamore.png");
+    assert.equal(result.response.status, 200);
+    assert.match(await body(result.response), /data\/icons\/tree\.png/);
+  });
+
   test("the amount a device has to save drops by two thirds of the badges when it needs one size", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
