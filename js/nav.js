@@ -1412,7 +1412,12 @@ function refreshStageLayout() {
     } else if (state.userLocation && selectedCompassTarget()) {
       ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
     } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-      ensureOverviewTargetsVisible({ animate: false });
+      // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
+      // which left the ring off centre in the resized map. A panned map stays where it was left, and so does the
+      // map behind a focused text field on a touch screen, where the resize is the on-screen keyboard opening.
+      const typing = window.matchMedia?.("(pointer: coarse)").matches
+        && Boolean(document.activeElement?.matches?.("textarea, input[type=text], input[type=email]"));
+      ensureOverviewTargetsVisible({ animate: false, force: ringAloneScreenOpen() && !state.freePan && !typing });
     } else {
       fitToBounds(false);
     }

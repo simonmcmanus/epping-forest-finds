@@ -788,10 +788,12 @@ async function revealMapCenteredOnUser() {
   // Fade overlay and animate camera to final position simultaneously.
   // Use fresh points (not stale pre-wait revealPoints) to avoid animating back
   // to a wider viewport if a GPS update arrived during the 320 ms wait.
-  if (state.selected) {
+  // Settings and Feedback are pseudo-selections with nothing to frame but the ring.
+  if (state.selected && !ringAloneScreenOpen()) {
     ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   } else {
-    ensureOverviewTargetsVisible({ animate: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
+    // force on Settings and Feedback: the hold band would otherwise keep part of the opening snapshot's zoom.
+    ensureOverviewTargetsVisible({ animate: true, force: ringAloneScreenOpen(), durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   }
   // Fades away the pre-reveal veil over the canvas (css/base.css, .map-stage::after) in the
   // same beat as the inspector's own entrance and the camera's animated pan/zoom above, so the
@@ -1164,7 +1166,7 @@ async function boot() {
         stopViewportAnimation();
         // The Community screen has no map target for the selection fit, so it takes the overview fit,
         // which frames the user's own marks when they are away from the forest.
-        if (state.selected && !communityScreenOpen()) {
+        if (state.selected && !communityScreenOpen() && !ringAloneScreenOpen()) {
           ensureUserAndSelectionVisible({
             animate: true,
             cinematic: true,
@@ -9822,8 +9824,8 @@ function maxHeadingUpNavigationScale(focus, focusRect) {
 }
 
 // The nearest single match for each filter the user has currently selected, ignoring the
-// walking radius entirely. Only the Filter/Settings/Report screens fit against these (see
-// nearbyCameraFitPoints): those screens are where you choose what you are looking for, so
+// walking radius entirely. The Filters screen fits against these, Settings and Report do not (see
+// nearbyCameraFitPoints): the screens are where you choose what you are looking for, so
 // the map has to show that the nearest pub/pond/veteran tree exists at all -- even when it
 // is a long walk outside the radius ring. One point per filter, not every match: the fit
 // only ever has to reach the closest of each kind.
@@ -9897,7 +9899,7 @@ function nearestSelectedFilterPoints() {
 // it when they were clustered close, zoomed out past it when one sat near the edge, and
 // re-solved on every compass frame.
 //
-// The Filter/Settings/Report screens add the nearest match for each selected filter, so the
+// The Filters screen (and Search's recentre and Community) adds the nearest match for each selected filter, so the
 // view zooms out past the ring far enough to show that each selected kind exists and which
 // way it lies -- see nearestSelectedFilterPoints.
 //
@@ -9957,6 +9959,11 @@ function expandedClusterMinScale() {
   return _clusterSplitCache.scale;
 }
 
+// The open screens whose camera frames the walking-radius ring and nothing else.
+function ringAloneScreenOpen() {
+  return state.selected?.type === "settings" || state.selected?.type === "report";
+}
+
 // useFinalBrowseState: see cameraOriginPoint's comment -- threaded down to
 // walkingRadiusCirclePoints so an animate:true fit solves the ring at the browse-origin
 // slide's destination rather than wherever nearbyRenderOriginPoint's own interpolation has it
@@ -9980,13 +9987,14 @@ function nearbyCameraFitPoints(useFinalBrowseState = false) {
   const ring = walkingRadiusCirclePoints(64, useFinalBrowseState);
   // Nearby is always framed by the configured walking radius. In particular, don't append
   // out-of-radius fallback matches here: selecting a category can name a distant nearest item
-  // in the list, but that must not pull the camera out to it. The secondary Filter/Settings/
-  // Report screens intentionally use the extra reach because their map explains the selected
-  // filters rather than surveying the reader's walking area.
+  // in the list, but that must not pull the camera out to it. The Filters screen intentionally
+  // uses the extra reach because its map explains the selected filters rather than surveying the
+  // reader's walking area.
   if (!secondaryScreenActive()) return ring;
   // Resizing the ring (pinch, wheel, Settings slider) frames the ring alone: the survey reach below is
   // fixed, so with it in the fit the scale stopped following the radius and the pinch did not zoom the map.
-  if (_ringOnlyFit) return ring;
+  // Settings and Feedback always do: reaching past the ring there left it off centre and cut off.
+  if (_ringOnlyFit || ringAloneScreenOpen()) return ring;
   const reach = ring.concat(outOfRadiusFitPoints());
   const base = reach.concat(nearestSelectedFilterPoints());
   return state.selected?.type === "community" && typeof communityFitPoints === "function" ? base.concat(communityFitPoints()) : base;
