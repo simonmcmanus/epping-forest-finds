@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, waitForFrames, waitForUiToSettle, waitForNearbyListStable } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 
@@ -390,7 +390,10 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
   async function openNearby(page, path = "/nearby") {
     await setup(page, path);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await waitForUiToSettle(page);
+    // The list can be on screen (the static one, or an early draw) while a late dataset's refresh is still queued. A
+    // refresh that runs after a test starts counting list replacements, before its fingers land, is not the gesture's.
+    await page.waitForFunction(() => state.trees.length > 0);
+    await waitForNearbyListStable(page);
     await recordPaintedPins(page);
     await trackPinFade(page);
     await page.evaluate(() => requestDraw());
@@ -704,6 +707,21 @@ test.describe("Zoom gestures hide the pins and bring them back together", () => 
     expect(await page.evaluate(() => window.__readListReplacements()), "the notice is patched in place, the list is not re-rendered").toBe(0);
     await liftFingers(page);
     await expect(page.locator(".walk-radius-floor-notice")).toHaveCount(0);
+    expect(await page.evaluate(() => window.__readListReplacements()), "the list is swapped once, at the end").toBe(1);
+  });
+
+  test("data that lands during a pinch leaves the list alone until the fingers lift", async ({ page }) => {
+    await openNearby(page);
+    const rows = page.locator("#inspectorBody .nearest-item");
+    const before = await rows.count();
+    await trackListReplacements(page);
+    await spreadFingersAcrossFrames(page, { startHalfGap: 100, endHalfGap: 110, steps: 3 });
+    // A late dataset changes what the list would show, and its queued refresh runs with the fingers still down.
+    await page.evaluate(() => { state.nearestItemsCount -= 1; refreshAfterLateData(); });
+    await expect.poll(() => page.evaluate(() => !overviewRefreshPending())).toBe(true);
+    expect(await page.evaluate(() => window.__readListReplacements()), "the list is held for the gesture").toBe(0);
+    await liftFingers(page);
+    await expect(rows).toHaveCount(before - 1);
     expect(await page.evaluate(() => window.__readListReplacements()), "the list is swapped once, at the end").toBe(1);
   });
 

@@ -147,20 +147,27 @@ test.describe("Selection and Inspector", () => {
       // The inspector slides the new record in over ~310 ms; measure only once that has landed.
       await waitForUiToSettle(page);
       const age = page.locator("#inspectorBody .tree-age-value");
+      // Does the year's box overlap any line of the age (its number and unit, wrapped or not)?
+      const overlapsAge = () => page.evaluate(() => {
+        const year = document.querySelector("#inspectorBody .tree-measurements small").getBoundingClientRect();
+        return [...document.querySelectorAll("#inspectorBody .tree-age-value, #inspectorBody .tree-age-value *")]
+          .flatMap((el) => [...el.getClientRects()])
+          .some((r) => r.left < year.right && r.right > year.left && r.top < year.bottom && r.bottom > year.top);
+      });
       const year = page.locator("#inspectorBody .tree-measurements small");
       await expect(age).toBeVisible();
       const wideAge = await age.boundingBox();
       const wideYear = await year.boundingBox();
       // The age can now read "at today’s girth", so the year sits beside it when the line has room and under it when it does not.
-      expect(wideYear.x >= wideAge.x + wideAge.width || wideYear.y >= wideAge.y + wideAge.height - 2).toBe(true);
+      expect(wideYear).not.toBeNull();
+      expect(await overlapsAge()).toBe(false);
       // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
-      const narrowAge = await age.boundingBox();
       const narrowYear = await year.boundingBox();
       const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
       expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
-      expect(narrowYear.y >= narrowAge.y + narrowAge.height - 2 || narrowYear.x >= narrowAge.x + narrowAge.width).toBe(true);
+      expect(await overlapsAge()).toBe(false);
     });
 
     test("URL hash reflects the selected tree", async ({ page }) => {

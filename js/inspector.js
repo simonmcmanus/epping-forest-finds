@@ -567,15 +567,16 @@ function treeFormLabel(treeForm) {
 
 // The age and girth card with the monarch history badge, from rows of [label, value]. The row labelled "Estimated age" carries the
 // "(c.YYYY)" year the history sentence rests on. Shared by veteran trees and town trees (js/town-trees.js).
-function treeMeasurementStoryHtml(rows) {
+function treeMeasurementStoryHtml(rows, options = {}) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
   const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
     const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
-      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
+      ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
       : escapeHtml(displayValue(value));
-    return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
+    const trigger = name === "Estimated age" && options.infoHtml ? options.infoHtml : "";
+    return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>`;
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");
   const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
@@ -2593,7 +2594,7 @@ const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?
 let _placeScreenDrawn = false;
 // The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
-// The header title when the snapshot was taken: it lives outside the screen, so the ghost does not carry it.
+// The header title when the snapshot was taken: the title sits in the panel header, outside the screen markup, so the ghost does not carry it.
 let _transitionSnapshotTitle = "";
 let _transitionAnimation = null;
 // Counts the whole-screen slides started, so a caller can tell whether its own pass started one (router.js applyRouteFromUrlNow).
@@ -2622,7 +2623,7 @@ function _cleanupTransition() {
   // Only the outgoing screen animation is owned by this transition. Cancelling every animation
   // on the screen also cancels child animations (walk chips, icons, etc.) that entered with the
   // replacement markup, cutting their reveal off when the parent slide finishes.
-  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; }
+  if (screen) { screen.style.willChange = ""; const body = screen.querySelector(".walk-stop-body"); if (body) body.style.willChange = ""; const inspectorBody = screen.querySelector(".inspector-body"); if (inspectorBody) inspectorBody.style.willChange = ""; }
   if (scroll) { scroll.style.overflow = ""; scroll.style.height = ""; }
 }
 
@@ -2654,18 +2655,25 @@ function applyScreenTransition(direction, onDone) {
   ghost.inert = true;
   // Moving between walk stops keeps the progress bars where they are: only the title and content under them slide.
   const progress = ".walk-stop-panel .walk-segments-row, .walk-stop-panel > .walk-segments";
+  // Moving between the views of one walk (the walk, a stop, a tree, the finish card) keeps the header the same way: only the body slides.
+  const walkView = ".walk-detail, .walk-stop-panel, .walk-complete";
+  const sameWalkView = Boolean(screen.querySelector(walkView) && ghost.querySelector(walkView)
+    && _transitionSnapshotTitle && _transitionSnapshotTitle === (els.inspectorTitle ? els.inspectorTitle.textContent : ""));
+  const slideBody = sameWalkView && !(screen.querySelector(progress) && ghost.querySelector(progress));
   const slideTarget = screen.querySelector(progress) && ghost.querySelector(progress)
-    ? screen.querySelector(".walk-stop-body") : null;
+    ? screen.querySelector(".walk-stop-body") : (slideBody ? screen.querySelector(".inspector-body") : null);
   ghost.style.cssText = slideTarget
     ? "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;"
     : "position:absolute;top:0;left:0;right:0;pointer-events:none;z-index:1;background:var(--panel);backdrop-filter:blur(12px);";
   // The header (title, kicker, icon, back) and the progress row stay as they are too: neither is drawn on the outgoing copy, so
   // nothing of them ghosts or drifts while the body slides (the copy keeps their space so the body stays where it was).
   if (slideTarget) {
-    ghost.querySelector(progress).style.visibility = "hidden";
+    // Only when both ends have the bars (the stop body slides); if one end lacks them the whole body slides and the bars go with it.
+    const ghostProgress = ghost.querySelector(progress);
+    if (ghostProgress && !slideBody) ghostProgress.style.visibility = "hidden";
     ghost.querySelectorAll(".inspector-title-section").forEach((node) => { node.style.visibility = "hidden"; });
     // The outgoing copy's body wrapper has the panel fill: left on, it paints over the kept bars, which then vanish until the slide ends.
-    ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
+    if (!slideBody) ghost.querySelectorAll(".inspector-body").forEach((node) => { node.style.background = "transparent"; });
   }
 
   // Lock height so the panel doesn't jump as content height changes
@@ -2681,7 +2689,7 @@ function applyScreenTransition(direction, onDone) {
   const incoming = slideTarget || screen;
   incoming.style.willChange = "transform, opacity";
 
-  const ghostSlide = slideTarget ? ghost.querySelector(".walk-stop-body") : ghost;
+  const ghostSlide = slideTarget ? (slideBody ? ghost.querySelector(".inspector-body") : ghost.querySelector(".walk-stop-body")) : ghost;
   ghostSlide.animate([
     { transform: "translateX(0)",   opacity: 1 },
     { transform: `translateX(${outX})`, opacity: 0 },

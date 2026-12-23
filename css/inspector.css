@@ -2687,10 +2687,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @media (max-width: 420px) { .community-rank { font-size: 1.05rem; } }
 /* "You've walked N weeks in the Forest": a quiet total under the rank card, never a streak. */
 .community-weeks { margin: var(--space-2) 0 0; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
-/* Plaque collection counts: quiet lines under the weeks line. */
-.community-collections { margin: 8px 0 0; font-size: 0.86rem; line-height: 1.35; color: var(--muted); }
-.community-collections-list { list-style: none; margin: 0; padding: 0; }
-.community-collections-note { margin: 2px 0 0; font-size: 0.8rem; }
 .community-progress { height: 12px; border-radius: 999px; background: var(--surface-selected); overflow: hidden; margin-top: var(--space-3); box-shadow: inset 0 1px 2px rgba(20, 36, 28, 0.12); }
 .community-progress span { display: block; height: 100%; border-radius: inherit; background: var(--tree-fill); transition: width var(--motion-slow) ease; }
 .community-streak-row { margin-top: var(--space-3); padding-top: 12px; border-top: var(--c-hairline); display: grid; gap: 8px; }
@@ -4013,7 +4009,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements .row { min-height: 0; gap: var(--space-2); align-content: start; }
 .tree-measurements dt, .tree-comments dt { display: block; }
 .tree-measurements dd { font-size: 1.4rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; white-space: normal; }
-.tree-age-value { white-space: nowrap; }
+.tree-age-value { white-space: normal; }
+.tree-age-number { white-space: nowrap; }
 .tree-measurement-unit { font-size: 0.75rem; font-weight: 500; letter-spacing: 0; }
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: var(--space-1); min-height: 0; margin-bottom: 8px; align-content: center; }
@@ -4238,9 +4235,19 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* One card for the tree's story: age and girth as two columns on top, the history sentence below, and the era's portrait at the
    right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
+.tree-measurement-story { position: relative; }
 .tree-measurement-story .tree-measurements { margin: 0; }
+.tree-info { display: inline-block; vertical-align: middle; margin-left: var(--space-1); }
+.tree-info > summary { position: relative; list-style: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); border-radius: 50%; color: var(--muted); cursor: pointer; }
+.tree-info > summary::-webkit-details-marker { display: none; }
+.tree-info > summary::after { content: ""; position: absolute; inset: calc((var(--space-5) - var(--tap-target)) / 2); }
+.tree-info > summary:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+.tree-info > summary .community-icon { width: 16px; height: 16px; }
+.tree-info[open] > .tree-info-body { position: absolute; z-index: 2; left: var(--tree-inset); right: var(--tree-inset); top: calc(100% + var(--space-2)); box-sizing: border-box; padding: var(--space-3); border: 1px solid var(--tree-rule); border-radius: var(--stat-chip-radius); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); font-size: 0.85rem; font-weight: 400; line-height: 1.45; letter-spacing: 0; text-transform: none; }
+.tree-info-body p { margin: 0; }
+.tree-info-body p + p { margin-top: var(--space-2); }
 .tree-measurement-story .tree-measurements dl { gap: 0; }
-.tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.tree-measurement-story .tree-measurements .row { position: static; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
 .tree-measurement-story .tree-history {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; box-sizing: border-box;
@@ -4377,7 +4384,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* The verification action shares the same top-row control geometry as Maps and Share. */
 /* An empty status slot makes no box, so the flex gap never doubles beside it. */
 .community-place-status-chip-slot { display: contents; }
-.detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0; border-radius: var(--stat-chip-radius); }
+.detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); }
 /* A 44px hit area like Maps and Share, nothing visible: offsets run from the 38px padding box inside the 1px border. */
 .detail-top-actions .community-verified-chip::after { content: ""; position: absolute; inset: calc((38px - var(--tap-target)) / 2); }
 .detail-top-actions .community-verified-chip svg { width: 24px; height: 24px; }
@@ -5992,6 +5999,6 @@ img.app-icon[src$="-badge.png"] { width: var(--town-badge-w) !important; height:
 /* In the figures row the coin tile is a sibling of the other tiles: it sizes exactly like them (equal height, no ragged edge when the row wraps). */
 .walk-stats > .walk-chip.walk-coin-chip { width: auto; max-width: none; flex: 1 1 auto; align-self: stretch; justify-self: stretch; }
 .walk-coin-total-text { line-height: 1; }
-/* In the checkpoint list the coin and its +1 sit bare on the row: no chip fill, border or padding behind them. */
-.walk-checkpoints .walk-chip.walk-coin-chip { background: none; border: 0; padding: 0; }
+/* Bare modifier (design system "Coin chip"): in a stop or checkpoint row the coin and its +1 sit on the row with no chip fill, border or padding, so the row does not read as a button inside a button. */
+.walk-chip.walk-coin-chip.walk-coin-chip--bare { background: none; border: 0; padding: 0; min-height: 0; }
 .walk-coin-state .walk-coin-tick { width: 0.9em; height: 0.9em; color: var(--ok-ink); }

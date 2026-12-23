@@ -1194,9 +1194,7 @@ globalThis.__forestFindsTest = {
   collectionProgress,
   collectionsComplete,
   collectionsSticky,
-  collectionProgressLines,
   patchClearedDecision,
-  collectionsProgressHtml,
   collectionsSeed,
   collectionsNoteReport,
   collectionsPendingPatches,
@@ -25278,12 +25276,6 @@ test("an earned collection stays earned when the set grows or the log slot is re
   assert.deepEqual(plain(app.collectionsSticky(null, [])), []);
 });
 
-test("the Community progress lines show per collection and stay hidden until a plaque is checked", () => {
-  assert.deepEqual(plain(app.collectionProgressLines({ "loughton-plaque-hunter": { done: 0, total: 52 }, "epping-plaque-hunter": { done: 0, total: 11 }, "plaque-completist": { done: 0, total: 66 } })), []);
-  const lines = app.collectionProgressLines({ "loughton-plaque-hunter": { done: 12, total: 52 }, "epping-plaque-hunter": { done: 3, total: 11 }, "plaque-completist": { done: 15, total: 66 } });
-  assert.deepEqual(plain(lines.map((l) => l.text)), ["Loughton plaques 12 of 52", "Epping plaques 3 of 11", "Forest plaques 15 of 66"]);
-});
-
 test("a patch is cleared when the verified tree and every tree within 200 m are verified from nearby, with at least five", () => {
   const trees = [0, 1, 2, 3, 4].map((i) => ({ recordNumber: 100 + i, latitude: 51.65 + i * 0.0003, longitude: 0.05 }));
   const far = { recordNumber: 999, latitude: 51.7, longitude: 0.05 };
@@ -25318,7 +25310,6 @@ const verifiedLog = (trees) => Object.fromEntries(trees.map((t) => [`tree:${t.re
 
 test("with no places or trees loaded, the collection and patch entry points do nothing and do not throw", () => {
   withCollectionData(() => {
-    assert.equal(app.collectionsProgressHtml(), "");
     app.collectionsSeed();
     assert.equal(app.collectionsRead(), null, "no record is written before the plaque data is loaded");
     app.collectionsNoteReport("tree:100", { id: "r", status: "VERIFIED", ts: 1 });
@@ -25332,7 +25323,6 @@ test("a partial plaque set does not complete a collection, and a complete one is
     app.collectionsSeed();
     assert.deepEqual(plain(app.collectionsRead()), { earned: [] });
     assert.deepEqual(plain(app.collectionsEarned()), []);
-    assert.match(app.collectionsProgressHtml(), /Loughton plaques 1 of 2/);
   }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
   withCollectionData(() => {
     app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place" }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place" } }));
@@ -28070,11 +28060,11 @@ test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or miss
   assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
 });
 
-test("a public tree's measurement note sits behind an info disclosure that explains girth and age, not as a visible line", async () => {
+test("a public tree's age has a question-mark info button that explains girth and age, and no visible text line", async () => {
   const { html, text } = await townTreePage(maple);
   assert.doesNotMatch(text, /Estimated from the recorded trunk size/, "the note is not a visible line");
-  assert.match(html, /<details class="technical-details tree-info"[^>]*><summary>How we estimate this<\/summary>/);
-  assert.match(text, /How we estimate this/);
+  assert.doesNotMatch(text, /How we estimate this/, "no text link is shown");
+  assert.match(html, /<dt>Estimated age<details class="tree-info"[^>]*><summary aria-label="How we estimate age and girth">/);
   assert.match(text, /girth is that diameter times pi/);
   assert.match(text, /at today’s girth/);
 });
@@ -29791,7 +29781,7 @@ const maple = { attributes: { maintainer: "LB Waltham Forest", trunkSize: "100 c
 
 test("a public tree's page works out girth, estimated age and the monarch badge from its recorded trunk size", async () => {
   const { html, text } = await townTreePage(maple);
-  assert.match(text, /Estimated age ~105 years at today’s girth \(c\.\d{4}\)/);
+  assert.match(text, /~105 years at today’s girth \(c\.\d{4}\)/);
   assert.match(text, /Girth \(estimate\) 3\.14m/);
   assert.match(text, /Trunk diameter \(recorded\) 100 cm/);
   assert.match(text, /Height 12 m/);
