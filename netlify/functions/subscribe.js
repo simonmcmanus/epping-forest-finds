@@ -18,13 +18,12 @@
 "use strict";
 
 const { openStore } = require("./lib/community-store");
-const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
+const { claimSlot, takenSlots, clientIp } = require("./lib/report-rate-limit");
 
 const API_BASE = "https://api.brevo.com/v3";
 
 // Sign-ups one network may send in a clock hour. Generous: a household or a stall sharing one address fits easily.
 const SIGNUPS_PER_IP_PER_HOUR = 20;
-const RATE_KEY = "subscribe-rate";
 const RATE_TIMEOUT_MS = 2000;
 
 let storeOverride = null;
@@ -123,21 +122,22 @@ function formPayload(body) {
   return { email: fields.get("email"), consent: fields.get("consent") === "yes", website: fields.get("website") || "" };
 }
 
+// Takes one of this network's sign-ups for the hour. False when there is none left.
+async function takeSignUp(store, ip) {
+  const slot = { prefix: "ips", name: "subscribe-try", value: ip, limit: SIGNUPS_PER_IP_PER_HOUR, now: Date.now() };
+  return Boolean(await claimSlot(store, { ...slot, skip: await takenSlots(store, slot) }));
+}
+
 // True only when this network has certainly used up its hour. It fails open: no address, or a store that cannot be
-// opened, read or written, or does not answer in time, lets the sign-up through.
+// opened, listed or written, or does not answer in time, lets the sign-up through.
 async function overLimit(event) {
   const ip = clientIp(event);
   if (!ip) return false;
   let timer;
   try {
-    const check = checkRateLimit(storeOverride || openStore(event), {
-      ip,
-      key: RATE_KEY,
-      limits: { perIp: SIGNUPS_PER_IP_PER_HOUR, perDevice: Number.MAX_SAFE_INTEGER, global: Number.MAX_SAFE_INTEGER },
-      failOpen: true,
-    });
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, RATE_TIMEOUT_MS, { ok: true }); });
-    return !(await Promise.race([check, late])).ok;
+    const check = takeSignUp(storeOverride || openStore(event), ip);
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, RATE_TIMEOUT_MS, true); });
+    return !(await Promise.race([check, late]));
   } catch {
     return false;
   } finally {

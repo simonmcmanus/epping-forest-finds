@@ -1302,9 +1302,10 @@ A public POST endpoint will be abused. Mitigations, in preference order:
   Brevo counts (not a validation failure or a honeypot submission). Over it the answer is `429` "Too many tries. Try
   again in an hour.", as JSON to the script and as the readable page to a posted form. It fails open: with no client
   address, or a store that cannot be opened, read or written or does not answer within two seconds, the sign-up goes
-  through. The count is a brake, not an exact meter. It is one document (`subscribe-rate`, a hash of each address and
-  its count) in the community store, which is branch-scoped so deploy previews never share production's; the next
-  sign-up in a later hour replaces it.
+  through. The cap holds for requests sent together: each sign-up takes one of the network's 20 create-only keys for
+  the hour (`ips/subscribe-try-…`, named with an HMAC of the address, the hour and the day, holding only the time) in
+  the community store, which is branch-scoped so deploy previews never share production's. The daily counter tidy-up
+  deletes them once their day is before yesterday (UTC), so within about two days.
 
 The function logs privacy-safe processing stages with the Netlify invocation
 ID, including validation failures, honeypot acceptance, configuration presence

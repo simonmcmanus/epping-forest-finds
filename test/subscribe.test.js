@@ -387,6 +387,13 @@ function limitStore() {
     data,
     async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
     async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async putIfNew(key, value) {
+      if (data.has(key)) return false;
+      data.set(key, JSON.parse(JSON.stringify(value)));
+      return true;
+    },
+    async list(prefix) { return [...data.keys()].filter((key) => key.startsWith(prefix)); },
+    async delete(key) { data.delete(key); },
   };
 }
 const from = (ip, form = false) => ({
@@ -432,6 +439,9 @@ test("Sign-up still goes through when the limit's store cannot be opened, read, 
     unreadable: { get: down, put: down },
     unwritable: { get: async () => null, put: down },
     hanging: { get: () => new Promise(() => {}), put: down },
+    unlistable: { ...limitStore(), list: down },
+    uncreatable: { ...limitStore(), putIfNew: down },
+    hangingCreate: { ...limitStore(), putIfNew: () => new Promise(() => {}) },
   };
   for (const [name, store] of Object.entries(stores)) {
     const sub = loadSubscribeWithUpstream();
@@ -442,4 +452,30 @@ test("Sign-up still goes through when the limit's store cannot be opened, read, 
       assert.equal(calls.length, 1, name);
     });
   }
+});
+
+test("Sign-up holds the hourly limit when one network sends many tries at once", async () => {
+  const sub = loadSubscribeWithUpstream();
+  sub.setStore(limitStore());
+  await withBrevo(201, async (calls) => {
+    const results = await Promise.all(Array.from({ length: 50 }, () => sub.handler(from("203.0.113.5"), {})));
+    assert.equal(results.filter((r) => r.statusCode === 200).length, 20);
+    assert.equal(results.filter((r) => r.statusCode === 429).length, 30);
+    assert.equal(calls.length, 20);
+  });
+});
+
+test("Sign-up's record of a network is keyed under a server secret and removed by the daily tidy-up", async () => {
+  const { dailyKeyHash, pruneDailyCaps } = require("../netlify/functions/lib/report-rate-limit");
+  const sub = loadSubscribeWithUpstream();
+  const store = limitStore();
+  sub.setStore(store);
+  await withBrevo(201, async () => { await sub.handler(from("203.0.113.5"), {}); });
+  const keys = [...store.data.keys()];
+  assert.equal(keys.length, 1);
+  assert.ok(keys[0].includes(dailyKeyHash("203.0.113.5")), keys[0]);
+  const DAY = 24 * 60 * 60 * 1000;
+  assert.equal(await pruneDailyCaps(store, Date.now()), 0, "today's record stays");
+  assert.equal(await pruneDailyCaps(store, Date.now() + 2 * DAY), 1);
+  assert.equal(store.data.size, 0);
 });

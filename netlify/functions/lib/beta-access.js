@@ -12,7 +12,7 @@
 // up to 60 seconds. So a claim is its own new key, never something read back from the updated code record.
 const crypto = require("crypto");
 const { putIfNew } = require("./community-store");
-const { dailyKeyHash } = require("./report-rate-limit");
+const { claimSlot } = require("./report-rate-limit");
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no i, l, o, 0, 1: easy to read aloud
 // New codes are ten characters; five-character codes already handed out stay valid.
@@ -44,19 +44,15 @@ const TRY_LIMITS = { account: 10, ip: 30 };
 // that gives the try back (for anything but an unrecognised code), or null when either has none left this hour.
 // Throws when the store cannot be written. The keys end in the day, so the daily counter tidy-up removes them.
 async function takeTry(store, { account, ip }, now = Date.now()) {
-  const stamp = new Date(now).toISOString();
   const taken = [];
   const giveBack = () => Promise.all(taken.map((key) => store.delete(key).catch(() => {})));
-  const claimSlot = async (prefix, value, limit) => {
-    const hash = dailyKeyHash(value);
-    for (let n = 0; n < limit; n += 1) {
-      const key = `${prefix}/beta-try-${hash}-${stamp.slice(11, 13)}-${n}-${stamp.slice(0, 10)}`;
-      if (await putIfNew(store, key, { at: now })) { taken.push(key); return true; }
-    }
-    return false;
+  const take = async (prefix, value, limit) => {
+    const key = await claimSlot(store, { prefix, name: "beta-try", value, limit, now });
+    if (key) taken.push(key);
+    return Boolean(key);
   };
   try {
-    if ((await claimSlot("accounts", account, TRY_LIMITS.account)) && (!ip || (await claimSlot("ips", ip, TRY_LIMITS.ip)))) return giveBack;
+    if ((await take("accounts", account, TRY_LIMITS.account)) && (!ip || (await take("ips", ip, TRY_LIMITS.ip)))) return giveBack;
   } catch (error) {
     await giveBack();
     throw error;
