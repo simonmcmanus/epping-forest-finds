@@ -21,6 +21,7 @@ jobs:
       !github.event.issue.pull_request &&
       github.event.issue.state == 'open' &&
       !contains(github.event.issue.labels.*.name, 'place-check') &&
+      !contains(github.event.issue.labels.*.name, 'user-report') &&
       (!github.event.comment || github.event.comment.user.type == 'User')
     # Filter bot/service events before entering the cancellation group, so a
     # maintained-summary update cannot cancel the human clarification it serves.

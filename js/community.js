@@ -4127,8 +4127,9 @@ function communityAddedTreeItem(mark) {
 }
 
 function communityFindAddedTree(tag) {
-  const wanted = String(tag || "").trim().toLowerCase();
-  const mark = communityOverlayNewTreeMarks().find((m) => m.tag && String(m.tag).toLowerCase() === wanted);
+  // Published tags are lowercase letters and digits only, so compare both sides in that form.
+  const wanted = normalizeTreeNumber(tag || "");
+  const mark = wanted && communityOverlayNewTreeMarks().find((m) => m.tag && normalizeTreeNumber(m.tag) === wanted);
   return mark ? communityAddedTreeItem(mark) : null;
 }
 

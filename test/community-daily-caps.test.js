@@ -171,3 +171,70 @@ test("deleting an account's community data removes its daily report counters", w
   await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
   assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("accounts/")), [`${other}-2026-12-11`]);
 }));
+
+// A stored report is accepted when a daily count fails, and asked for again when the device's log misses it.
+const saved = verify("book-report-001", dev(1));
+
+function storeFailingFor(prefix) {
+  const data = new Map();
+  const store = {
+    data,
+    broken: true,
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async update(key, fn) {
+      if (store.broken && key.startsWith(prefix)) throw new Error(`could not update ${key}`);
+      const next = await fn(await store.get(key));
+      await store.put(key, next);
+      return next;
+    },
+  };
+  return store;
+}
+
+for (const prefix of ["devices/", "ips/"]) {
+  test(`a saved report is accepted when updating ${prefix} fails`, async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
+    const store = storeFailingFor(prefix);
+    report.setStore(store);
+    const res = await post(saved);
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(JSON.parse(res.body).ok, true);
+    assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
+    assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+    const others = ["devices/", "ips/", "mine/"].filter((p) => p !== prefix);
+    for (const other of others) assert.ok([...store.data.keys()].some((k) => k.startsWith(other)), `${other} is still written`);
+  });
+}
+
+test("a report missing from the device's log is asked to be sent again, and the resend adds it without counting twice", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const store = storeFailingFor("mine/");
+  report.setStore(store);
+  const first = await post(saved);
+  assert.strictEqual(first.statusCode, 503);
+  assert.strictEqual(first.headers["Retry-After"], "30");
+  assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
+  assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+  const counts = () => [...store.data.keys()].filter((k) => /^(devices|ips)\//.test(k)).map((k) => store.data.get(k).n);
+  assert.deepStrictEqual(counts(), [1, 1], "the daily counts are updated");
+  assert.strictEqual((await post(saved)).statusCode, 503, "a resend is asked for again while the log still cannot be written");
+  store.broken = false;
+  const again = await post(saved);
+  assert.strictEqual(again.statusCode, 200);
+  assert.strictEqual(JSON.parse(again.body).duplicate, true);
+  assert.deepStrictEqual(store.data.get(`mine/${dev(1)}`).map((m) => m.id), [saved.id]);
+  assert.deepStrictEqual(counts(), [1, 1], "the resend is not counted again");
+});
+
+test("a report that is saved but cannot yet be listed answers 503 with words that do not promise a resend", withEnv(HOURLY, async () => {
+  const store = memoryStore();
+  report.setStore(store);
+  assert.strictEqual((await post(verify("unlisted-report-001", dev(1)))).statusCode, 200);
+  const put = store.put;
+  store.put = async (key, value) => { if (key.startsWith("mine/")) throw new Error("log down"); return put(key, value); };
+  const retry = await post(verify("unlisted-report-001", dev(1)));
+  assert.strictEqual(retry.statusCode, 503);
+  assert.strictEqual(JSON.parse(retry.body).error, "Your report is saved, but it isn't in your list yet.");
+  assert.ok(Number(retry.headers["Retry-After"]) >= 1, "the 503 still tells the outbox when to retry");
+}));

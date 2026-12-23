@@ -8,6 +8,7 @@ const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./l
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
+const MINE_RETRY_AFTER_SECONDS = 30;
 
 function respond(statusCode, body) {
   return {
@@ -37,6 +38,20 @@ async function ensureMine(store, stored, deviceId) {
     if (!mine.some((m) => m && m.id === stored.id)) mine.push(entry);
     return mine.slice(-MINE_LOG_MAX);
   });
+}
+
+// Writes the log entry for a report that is already stored. Returns null once it is there, else the answer to
+// give: a retryable 503, so the outbox keeps the item and the resend's duplicate path adds the entry.
+async function logForDevice(store, stored, deviceId) {
+  try {
+    await ensureMine(store, stored, deviceId);
+    return null;
+  } catch (error) {
+    console.error("community-report: could not log the stored report for its device", error);
+    const retry = respond(503, { error: "Your report is saved, but it isn't in your list yet." });
+    retry.headers["Retry-After"] = String(MINE_RETRY_AFTER_SECONDS);
+    return retry;
+  }
 }
 
 // Today's count documents, one per scope: the device, its linked account and the (hashed) client IP.
@@ -92,8 +107,7 @@ exports.handler = async (event) => {
   const key = `reports/${report.id}`;
   const existing = await store.get(key);
   if (existing) {
-    await ensureMine(store, existing, report.deviceId);
-    return respond(200, { ok: true, duplicate: true, ts: existing.ts });
+    return (await logForDevice(store, existing, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: existing.ts });
   }
 
   // Cheap daily caps (device, account, IP), each a small count document so we never list every report. The check
@@ -138,11 +152,15 @@ exports.handler = async (event) => {
     // Best effort: a failed cleanup only leaves an unreferenced private photo.
     if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
     const stored = (await store.get(key)) || report;
-    await ensureMine(store, stored, report.deviceId);
-    return respond(200, { ok: true, duplicate: true, ts: stored.ts });
+    return (await logForDevice(store, stored, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: stored.ts });
   }
-  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
-  await ensureMine(store, report, report.deviceId);
+  // The report is saved from here on. A daily count that cannot be updated is logged and the answer stays 200.
+  // A missing log entry can only be restored by the same id arriving again (the duplicate paths above), and a
+  // 200 would make the outbox drop it, so that failure asks for a resend. The counts are updated first, once.
+  const logFailure = (error) => console.error("community-report: could not update a daily count after the report was stored", error);
+  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 })).catch(logFailure);
+  const retry = await logForDevice(store, report, report.deviceId);
+  if (retry) return retry;
   // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
   // without trusting the phone's clock. `ts` (taken at the start of the request) stays the report's time for the
   // rules; a rebuild that ran in between would otherwise make a not-yet-stored report look already counted.
