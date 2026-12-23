@@ -283,10 +283,10 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
 }
 
 // The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
-// gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
+// gold edge behind the pin. The Nearby row's edge does not match it: that keeps its own gold (--c-reward-rgb).
 // Static, and well below the first-location highlight's pulsing disc, which still paints over it.
-// The halo's gold is the shared token in css/inspector.css (read once, with this as the fallback), so the map cue
-// and the Nearby row's ring stay in one family. The map's ring is the palette's own gold (MP.highValueRim), deeper
+// The halo's gold is the shared token in css/inspector.css (read once, with this as the fallback), the same one
+// the tree card's glow uses. The map's ring is the palette's own gold (MP.highValueRim), deeper
 // in light and brighter in dark than the row's edge, because it has to read at 3:1 on the forest fill.
 let _highValueGold = null;
 function highValueGold() {
