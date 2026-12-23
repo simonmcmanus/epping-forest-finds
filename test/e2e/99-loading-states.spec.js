@@ -88,6 +88,25 @@ test.describe("Nearby while the veteran trees are still loading", () => {
   });
 });
 
+test("a screen redrawn under the same heading does not talk over a loading line", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/app.html");
+  await settle(page);
+  const said = await page.evaluate(async () => {
+    const status = document.getElementById("inspectorStatus");
+    const title = document.getElementById("inspectorTitle");
+    // Longer than the announcers' debounce, so nothing queued by boot lands after the line.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 600));
+    await pause();
+    announceLoadingStatus("Loading test\u2026", "*");
+    await pause();
+    title.textContent = `${title.textContent}`;
+    await pause();
+    return status.textContent;
+  });
+  expect(said).toBe("Loading test\u2026");
+});
+
 test("clearing one loading line does not cancel another line's pending announcement", async ({ page }) => {
   await prepare(page);
   await page.goto("/app.html");

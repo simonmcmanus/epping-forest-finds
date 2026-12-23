@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, waitForNearbyListStable } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -1105,6 +1105,10 @@ test.describe("Nearby scroll position during live updates", () => {
       const scroll = page.locator(".inspector-scroll");
       await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
       // The reader scrolls with the wheel over the sheet; a scroll the page makes by itself never closes the card.
+      // Scroll events just after the rail card was redrawn (as the last data arrives) are ignored as the layout
+      // settling, so the wheel is sent once no redraw is due and that window has passed.
+      await waitForNearbyListStable(page);
+      await page.waitForFunction(() => performance.now() >= railScrollFreezeUntil);
       const box = await scroll.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.wheel(0, 180);
@@ -1448,8 +1452,38 @@ test.describe("Pressing a Nearby row", () => {
     });
   }
 
+  test("a keyboard-focused Nearby row keeps focus, its ring and the scroll position when places arrive under it", async ({ page }) => {
+    // No cattle at first; they turn up on the next cattle refresh, nearest of all, and push every row down.
+    let herd = false;
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/cows**", (route) => (herd ? route.fallback() : route.fulfill({ json: { collars: [], pastures: [] } })));
+    await gotoAndWaitForMap(page);
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
+    const first = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").nth(3);
+    const key = await first.getAttribute("data-overview-key");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    const scroll = page.locator(".inspector-scroll");
+    const scrolled = await scroll.evaluate((el) => el.scrollTop);
+    herd = true;
+    await page.evaluate(() => refreshCowData({ force: true }));
+    await expect(page.locator('#inspectorBody .nearest-item[data-overview-type="cow"]').first()).toBeAttached();
+    await waitForNearbyListStable(page);
+    await expect(row).toBeFocused();
+    expect(await row.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
+    expect(Math.abs(await scroll.evaluate((el) => el.scrollTop) - scrolled), "the list does not move").toBeLessThanOrEqual(1);
+  });
+
   test("a keyboard-focused Nearby row has a solid ring in the tree ink, thicker than its border and clear of the row", async ({ page }) => {
     await setup(page);
+    // The cattle land after the map and can take the top of the list: pick the row once they are in.
+    await expect(page.locator('[data-load-step="cows"]')).toHaveClass(/done/);
+    await waitForNearbyListStable(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
     // A slow runner can still be patching the list: a row replaced after the Tab has focus but no keyboard ring. Settle first.

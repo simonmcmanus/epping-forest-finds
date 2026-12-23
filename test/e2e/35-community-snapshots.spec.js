@@ -520,6 +520,11 @@ test.describe("Community screen snapshots", () => {
     await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
     // The account's score and report list never answer, so the hero and log hold their skeleton for the shot.
     await page.route(MINE_URL, () => new Promise(() => {}));
+    // The app gives up on the skeleton after 6 s, which a slow run can reach before the shot: hold that timer.
+    await page.addInitScript(() => {
+      const realSetTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (fn, delay, ...args) => (delay === 6000 ? 0 : realSetTimeout(fn, delay, ...args));
+    });
     await setup(page, "/community");
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
     await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
