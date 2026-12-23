@@ -697,6 +697,20 @@ test.describe("walks as quests", () => {
     await expect(next).toBeFocused();
   });
 
+  test("keyboard: a tree checkpoint redrawn in place keeps Technical data open and focused", async ({ page }) => {
+    await open(page, "/walks/golden-hill-trail");
+    await page.locator("[data-walk-checkpoint='4']").first().click();
+    const summary = page.locator(".walk-checkpoint-panel summary", { hasText: "Technical data" });
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    const details = page.locator(".walk-checkpoint-panel .technical-details");
+    await expect(details).toHaveAttribute("open", "");
+    await page.evaluate(() => renderWalkScreen({ inPlace: true }));
+    await expect(summary).toBeFocused();
+    await expect(details).toHaveAttribute("open", "");
+    await expect(summary, "the summary stays an ordinary tab stop").not.toHaveAttribute("tabindex", /.*/);
+  });
+
   // Both run in one page task with animation frames, so they land well inside the walk screen's short focus watch.
   test("keyboard: a walk sheet rebuilt a few frames after a stop change keeps focus inside the sheet", async ({ page }) => {
     await openForestWalk(page);
