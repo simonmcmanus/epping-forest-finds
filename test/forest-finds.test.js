@@ -27979,8 +27979,10 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
     assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    // Each surface serves its own size (scripts/optimise_images.py), so the artwork is compared as delivered.
+    const original = (rel) => path.join(root, fs.existsSync(path.join(root, "image-originals", rel)) ? "image-originals" : "", rel);
     assert.ok(
-      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      fs.readFileSync(original(src)).equals(fs.readFileSync(original(`data/icons/${appArt}`))),
       `${label} image matches the app art data/icons/${appArt}`
     );
   }

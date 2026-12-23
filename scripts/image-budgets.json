@@ -1,0 +1,50 @@
+{
+  "about": "Read by scripts/optimise_images.py and test/image-budget.test.js. 'max' is the longest side in pixels: 3x the largest CSS size the image is shown at (or the size its own name or platform requires). The first matching rule wins.",
+  "roots": ["data/icons", "assets/home"],
+  "exclude": [
+    "^data/icons/src/",
+    "^assets/home/icon-sources/",
+    "^data/icons/town-[^/]*-badge[^/]*\\.png$",
+    "^assets/home/app-",
+    "^assets/home/epping-longhorns"
+  ],
+  "budget": { "bytesPerPixel": 0.85, "overheadBytes": 2048, "paletteRequiredAboveBytes": 8192 },
+  "rules": [
+    { "match": "-96\\.png$", "max": 96, "why": "responsive badge size in the name" },
+    { "match": "-192\\.png$", "max": 192, "why": "responsive badge or manifest size in the name" },
+    { "match": "-384\\.png$", "max": 384, "why": "responsive badge size in the name" },
+
+    { "match": "^data/icons/detail/", "max": 108, "why": "36px --row-field-icon" },
+    { "match": "^data/icons/community/warning-v1\\.png$", "max": 108, "why": "36px problem chip" },
+    { "match": "^data/icons/walk-(share|open-in-maps)\\.png$", "max": 96, "why": "32px .detail-map-icon-glyph" },
+    { "match": "^data/icons/(walk-stat-[a-z]+|difficulty-mountain|map-you-are-here)\\.png$", "max": 84, "why": "28px walk stat, difficulty and map arrow icons" },
+    { "match": "^data/icons/walk-stops/waymark-ground-grass\\.png$", "max": 240, "why": "grass under a 96px stop plaque, about 80px wide" },
+    { "match": "^data/icons/did-you-know\\.png$", "max": 120, "why": "40px .walk-fact-icon" },
+    { "match": "^data/icons/(icon-512|icon-maskable-512)\\.png$", "max": 512, "why": "web manifest size" },
+    { "match": "^data/icons/town-[^/]*-sign[^/]*\\.png$", "max": 256, "why": "84px title sign" },
+    { "match": "^data/icons/town-[^/]*\\.png$", "max": 384, "why": "town About picture" },
+    { "match": "^data/icons/", "max": 256, "why": "map pins, trees and title art: 84px title size" },
+
+    { "match": "^assets/home/map-icons/oak\\.png$", "max": 256, "why": "80px pillar icon" },
+    { "match": "^assets/home/map-icons/", "max": 132, "why": "44px and smaller" },
+    { "match": "^assets/home/badges/", "max": 240, "why": "80px badge card" },
+    { "match": "^assets/home/coins/coin-simple\\.png$", "max": 66, "why": "22px .coin-mini" },
+    { "match": "^assets/home/(add-tree|check-tree|flag-place)\\.png$", "max": 120, "why": "40px .community-icon" },
+    { "match": "^assets/home/(register|two-people|review-place|next-to-tree|tree-tag)\\.png$", "max": 144, "why": "48px .info-icon" },
+    { "match": "^assets/home/(faq|offline)\\.png$", "max": 132, "why": "44px .card-icon" },
+    { "match": "^assets/home/mail\\.png$", "max": 216, "why": "72px .inbox-emblem" },
+    { "match": "^assets/home/apple-touch-icon\\.png$", "max": 180, "why": "iOS home-screen size" },
+    { "match": "^assets/home/", "max": 256, "why": "80px pillar and Ledger illustrations" }
+  ],
+  "responsive": [
+    {
+      "source": "assets/home/tree-tag-example.jpg",
+      "quality": 80,
+      "why": "shown as a circle up to 280px wide with object-fit: cover, so a centre square is cut",
+      "outputs": [
+        { "file": "assets/home/tree-tag-example-560.webp", "size": 560, "maxBytes": 120000 },
+        { "file": "assets/home/tree-tag-example-813.webp", "size": 813, "maxBytes": 220000 }
+      ]
+    }
+  ]
+}
