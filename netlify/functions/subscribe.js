@@ -66,13 +66,15 @@ function logger(context) {
 }
 
 // The consent given by an existing contact who has just joined the list. They are on it whatever happens here, so a
-// failure is only logged (status alone: never the address, URL or response text).
+// failure is only logged (status alone: never the address, URL or response text). The short time limit stops a hung
+// request from timing the function out after the person has been added.
 async function recordConsent(email, id) {
   try {
     const recorded = await fetch(`${API_BASE}/contacts/${encodeURIComponent(email)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
       body: JSON.stringify({ attributes: { CONSENT_WORDING, CONSENT_AT: new Date().toISOString() } }),
+      signal: AbortSignal.timeout(3000),
     });
     if (!recorded.ok) console.error(`subscribe [${id}]: Brevo consent record responded ${recorded.status}`);
   } catch {

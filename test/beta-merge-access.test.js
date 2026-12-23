@@ -182,3 +182,27 @@ test("a code the merge dropped cannot restore access once the survivor's own cod
     assert.equal(await beta.betaMember(store, session), false);
   }
 });
+
+test("a login whose code the merge dropped cannot redeem it again after the account's data is deleted", async () => {
+  const store = memoryStore();
+  await redeemed(store, FIRST);
+  const theirs = await redeemed(store, SECOND);
+  await merge(store);
+  await deleteSurvivorData(store);
+  assert.equal((await beta.redeem(store, SECOND, theirs)).status, 409);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+});
+
+test("an older claimed code the merge dropped stays used for both logins", async () => {
+  const store = memoryStore();
+  const mine = await redeemed(store, FIRST);
+  await store.put("beta-code/abcde", { note: "old", createdAt: 1, claimedBy: keyOf(SECOND), claimedAt: 2 });
+  await store.put(`beta-user/${keyOf(SECOND)}`, { code: "abcde", at: 2 });
+  await merge(store);
+  await beta.revokeCode(store, mine);
+  assert.equal((await beta.redeem(store, FIRST, "abcde")).status, 409);
+  assert.equal(await beta.betaMember(store, FIRST), false);
+  await deleteSurvivorData(store);
+  assert.equal((await beta.redeem(store, SECOND, "abcde")).status, 409);
+  assert.equal(await beta.betaMember(store, SECOND), false);
+});

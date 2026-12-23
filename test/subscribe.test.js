@@ -213,6 +213,31 @@ test("Sign-up still succeeds when only recording an added contact's consent fail
   }
 });
 
+test("Sign-up still succeeds when recording an added contact's consent hangs", { timeout: 2000 }, async () => {
+  const sub = loadSubscribeWithUpstream();
+  const originalTimeout = AbortSignal.timeout;
+  const limits = [];
+  // Expire the time limit at once, so the test does not wait for it.
+  AbortSignal.timeout = (ms) => { limits.push(ms); const c = new AbortController(); setImmediate(() => c.abort()); return c.signal; };
+  try {
+    await withBrevo([EXISTING, { status: 201, body: {} }, 204], async (calls, output) => {
+      const answer = global.fetch;
+      global.fetch = (url, options) => options.method !== "PUT" ? answer(url, options) : new Promise((resolve, reject) => {
+        if (options.signal) options.signal.addEventListener("abort", () => reject(options.signal.reason));
+      });
+      const result = await signUp(sub, EMAIL);
+      assert.equal(result.statusCode, 200);
+      assert.deepEqual(JSON.parse(result.body), { ok: true });
+      assert.deepEqual(limits, [3000]);
+      const everything = output.join("\n");
+      assert.match(everything, /consent record request failed/);
+      assert.ok(!everything.includes(EMAIL));
+    });
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+  }
+});
+
 test("Sign-up says 'temporarily unavailable' when an existing contact cannot be added to the list", async () => {
   const sub = loadSubscribeWithUpstream();
   for (const added of [401, 404, 429, 500, "network"]) {

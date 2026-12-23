@@ -1,7 +1,8 @@
 // Beta access: an admin makes a short code, one signed-in person redeems it, and that account then has every
 // gated feature. Kept in the community store:
 //   beta-code/<code> = { note, createdAt, claimedBy?, claimedAt? }
-//   beta-claim/<code> = { account, at }   (who holds the code; created once, re-pointed only by a merge)
+//   beta-claim/<code> = { account, at, spent? }   (who holds the code; created once, re-pointed only by a merge,
+//                                                  which marks it spent: nothing is ever granted from it again)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
 //   beta-user/<account key> = { code, at }   (its existence is the access)
 // Codes revoked before beta-revoked existed carry revokedAt on the code record; that still counts as revoked.
@@ -38,17 +39,17 @@ async function revokedAtOf(store, code, record) {
   return (record && record.revokedAt) || 0;
 }
 
-// The account key recorded as having claimed the code, as written, or null. The claim record decides; codes claimed
-// before it existed only have claimedBy.
-async function claimantOf(store, code, record) {
+// The claim on the code, as written: { account, spent? }, account null if unclaimed. The claim record decides; codes
+// claimed before it existed only have claimedBy.
+async function claimOf(store, code, record) {
   const claim = await store.getStrict(`${CLAIM_PREFIX}${code}`);
-  return (claim ? claim.account : record && record.claimedBy) || null;
+  return claim || { account: (record && record.claimedBy) || null };
 }
 
 // The account that holds the code now, or null. A claimant that has since been merged is followed to the surviving
 // account, so a merge the claim does not show yet (a slow read, or a dropped code) still resolves.
 async function holderOf(store, code, record) {
-  const claimant = await claimantOf(store, code, record);
+  const claimant = (await claimOf(store, code, record)).account;
   if (!claimant) return null;
   const { canonicalAccount } = require("./community-account");
   return canonicalAccount(store, claimant);
@@ -123,18 +124,20 @@ async function redeem(store, session, value) {
   // A used code is used for everyone, including the account that claimed it; access is left as it is.
   // Anyone who already holds a valid grant (through this code or another) is told so (member: true), so the page
   // can send them on. Grants and writes nothing. The revoke check above stays first, so a revoked code is never member.
-  const claimant = await claimantOf(store, code, record);
-  if (claimant) {
+  // A grant may be retried only by the recorded key itself, and never from a claim a merge has re-pointed.
+  const canRetry = (held) => held.account === account && !held.spent;
+  const held = await claimOf(store, code, record);
+  if (held.account) {
     if (await betaMember(store, session)) return { ...used, member: true };
-    // The claimant whose grant never finished writing (a store error after the claim) retries the same link. Only the
-    // recorded key counts, not one merged into this account: a code a merge dropped must stay used.
-    return claimant === account ? grant(store, account, code) : used;
+    // The claimant whose grant never finished writing (a store error after the claim) retries the same link. A code a
+    // merge dropped must stay used.
+    return canRetry(held) ? grant(store, account, code) : used;
   }
   const claim = { account, at: Date.now() };
   if (!(await putIfNew(store, `${CLAIM_PREFIX}${code}`, claim))) {
     if (await revokedAtOf(store, code, record)) return WITHDRAWN;
     // Lost the race, unless the claim is this account's own (a second tap, or a write retried by the store client).
-    return (await claimantOf(store, code, record)) === account ? grant(store, account, code) : used;
+    return canRetry(await claimOf(store, code, record)) ? grant(store, account, code) : used;
   }
   // For the admin list and leaderboard names. Access never depends on reading this back.
   await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: claim.at });

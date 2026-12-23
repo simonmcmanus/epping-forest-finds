@@ -1229,9 +1229,10 @@ which addresses are on the list is an enumeration oracle.
   200, so the response does not reveal whether the address is already listed; any
   other status or a network failure gets the "temporarily unavailable" 502. When the
   add succeeds, the endpoint records this sign-up's consent wording and time on the
-  contact (`PUT /v3/contacts/{email}`, those two attributes only); if only that call
-  fails the person is on the list, so the answer is still the neutral 200 and only the
-  status is logged. When the add answers 400 the stored consent attributes are left as
+  contact (`PUT /v3/contacts/{email}`, those two attributes only, given up after 3
+  seconds); if only that call fails or times out the person is on the list, so the
+  answer is still the neutral 200 and only the failure is logged (the status, or a
+  fixed message). When the add answers 400 the stored consent attributes are left as
   they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
   response for an existing contact, and its behaviour with `updateEnabled: false`,
   are not confirmed; the mapping must be checked against a live account.
