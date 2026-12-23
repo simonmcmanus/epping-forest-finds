@@ -2266,7 +2266,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     as well). Rows are merged by place (`mergeNearestList`): kept rows slide to their new position, new rows step
     in one after another, leaving rows fade out. A kept row's node is reused and morphed to its new markup
     (`morphNode`), so its icon `<img>` is never re-created and cannot repaint blank; this holds with reduced motion too
-    (rows swap without animating but kept ones keep their nodes). The heading icon (`#inspectorTitleEmoji`) is
+    (rows swap without animating but kept ones keep their nodes). A list refresh keeps keyboard focus on a row that stays (and its focus ring), without scrolling the list. The heading icon (`#inspectorTitleEmoji`) is
     likewise morphed, not re-set, when a filter change re-renders Nearby. The body is only rebuilt when it has no live rail (first render
     over the skeleton).
   - **Motion.** Opening a card slides it in from 8px above (opacity and translate only; a card is never scaled, so its text never squashes); its chips then unroll in from the left like a scrolling strip (each from `translateX(-28px)` and transparent to rest, `RAIL_CHIP_MS` 260ms on `RAIL_EASE`, a step of `RAIL_CHIP_STAGGER_MS` 24ms per chip with the index capped at 6, `fill: backwards`; the card's own slide, fade and clip are unchanged); closing reverses (the chips go with the card). Switching groups while open slides the chips (and title)

@@ -1597,6 +1597,24 @@ function syncTownCrumb(html) {
   else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
 }
 
+// A list refresh moves or re-inserts the row nodes it keeps, and detaching the focused node blurs it. Call before the
+// swap; the returned function gives focus back if the node survived and nothing else has taken it. The ring stays as it
+// was (focusVisible), and the focusin handler's scrollIntoView must not move the list under a reader who scrolled away.
+function holdListFocus() {
+  const body = els.inspectorBody;
+  const held = document.activeElement;
+  if (!body || !held || held === body || !body.contains?.(held)) return () => {};
+  const focusVisible = held.matches(":focus-visible");
+  return () => {
+    const now = document.activeElement;
+    if (!held.isConnected || (now && now !== document.body)) return;
+    const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
+    const top = scroll ? scroll.scrollTop : 0;
+    held.focus({ preventScroll: true, focusVisible });
+    if (scroll) scroll.scrollTop = top;
+  };
+}
+
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
 // does not slide. The rail node is kept and patched (patchRail), and the list is merged by place: rows that
 // stay keep their node and slide to their new position, new rows step in one after another, rows that go
@@ -1616,6 +1634,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const newRail = tpl.content.querySelector(".filter-rail");
   if (!newRail || newRail.parentNode !== tpl.content) return false;
   const listMotion = motion && !prefersReducedMotion();
+  const refocus = holdListFocus();
   // Rows swapped under the reader can clamp or anchor the scroll offset; that is not a scroll gesture.
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
 
@@ -1647,6 +1666,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
     const plain = body.querySelector(".nearest-list");
     if (plain) mergeNearestList(plain, oldItems, keyOf, { animate: false });
     if (scroll) scroll.scrollTop = scrollTop;
+    refocus();
     return true;
   }
 
@@ -1654,9 +1674,11 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   if (!list) {
     Array.from(body.children).filter((node) => node !== oldRail && node !== keep)
       .forEach((node) => node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out", fill: "backwards" }));
+    refocus();
     return true;
   }
   mergeNearestList(list, oldItems, keyOf);
+  refocus();
   return true;
 }
 
@@ -2710,6 +2732,8 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
   _serverRenderedNearbyList = false;
   railScrollFreezeUntil = performance.now() + RAIL_SETTLE_MS;
+  // Only an in-place refresh keeps focus; entering another screen does not.
+  const refocus = preserveScroll ? holdListFocus() : null;
   stashOverviewRows();
   if (!preserveScroll) materializeScreenSnapshot(newHtml);
   else _pendingSnapshotScreen = null;
@@ -2724,6 +2748,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     _transitionSnapshot = null;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
+    refocus();
   } else {
     // Entering another screen ends any zoom gesture still holding the pins hidden: its end event
     // may now never reach the map.

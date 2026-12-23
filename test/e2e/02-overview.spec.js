@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, waitForNearbyListStable, token, transparent, openMapSetup } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -1452,8 +1452,7 @@ test.describe("Pressing a Nearby row", () => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
-    // A slow runner can still be patching the list: a row replaced after the Tab has focus but no keyboard ring. Settle first.
-    await waitForUiToSettle(page);
+    await waitForNearbyListStable(page);
     await row.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -1463,6 +1462,26 @@ test.describe("Pressing a Nearby row", () => {
     const seen = await row.evaluate((el) => { const cs = getComputedStyle(el); return { width: cs.outlineWidth, color: cs.outlineColor, offset: cs.outlineOffset, own: cs.borderTopWidth }; });
     expect(parseFloat(seen.width), "a ring thicker than the row's own border").toBeGreaterThan(parseFloat(seen.own));
     expect(parseFloat(seen.offset), "clear of the row, not touching it").toBeGreaterThan(0);
+  });
+
+  test("a keyboard-focused Nearby row keeps its focus and ring when a new location fix refreshes the list", async ({ page, context }) => {
+    await setup(page);
+    const first = page.locator('#inspectorBody .nearest-item[data-overview-type="tree"]:not(.out-of-radius)').first(); // trees stay put; a cow can leave the list
+    await expect(first).toBeVisible();
+    await waitForNearbyListStable(page);
+    const key = await first.getAttribute("data-overview-key");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    const before = await page.locator("#inspectorBody .nearest-list").innerText();
+    // About 33 m north.
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
+    await expect.poll(() => page.locator("#inspectorBody .nearest-list").innerText()).not.toBe(before);
+    await waitForNearbyListStable(page);
+    await expect(row).toBeFocused();
+    await expect(row).toHaveCSS("outline-style", "solid");
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {
