@@ -145,6 +145,7 @@ test("data saver keeps the background download off inside Chingford", async ({ p
   await expect.poll(() => asked).toContain("chunk-lat5163_lon0.json");
   // Past the download's delay, when it would have started.
   await page.waitForFunction(() => townTreePrefetch.due);
+  expect(await page.evaluate(() => townTreePrefetch.started)).toBe(false);
   expect(asked).not.toContain(FAR);
 });
 
@@ -193,10 +194,45 @@ test("with the Trees filter off, Nearby still says the tree from a link is loadi
     await open(page, "/nearby/pubs#towntree=lat5163_lon0~gla:1");
     await expect(note(page)).toHaveText("Loading the tree from your link…");
     await expect(status(page)).toHaveText("Loading the tree from your link…");
+    // Something else is said meanwhile; a redraw of the same note does not read it out again.
+    await page.evaluate(async () => {
+      document.getElementById("inspectorStatus").textContent = "3 results";
+      invalidateOverviewListKey();
+      selectOverview();
+      await new Promise((resolve) => setTimeout(resolve, LOADING_STATUS_DELAY_MS * 2));
+    });
+    await expect(note(page)).toHaveText("Loading the tree from your link…");
+    expect(await status(page).textContent()).not.toContain("Loading the tree");
   } finally {
     gate.release();
   }
   await expect(title(page)).toHaveText("Field Maple");
+});
+
+test("snapshot: a tree link still loading, with the Trees filter off", async ({ page }) => {
+  await page.context().setGeolocation(AWAY);
+  const gate = held();
+  await serveTownTrees(page, async (route) => { await gate.released; await route.abort(); });
+  try {
+    await open(page, "/nearby/pubs#towntree=lat5163_lon0~gla:1");
+    await expect(note(page)).toHaveText("Loading the tree from your link…");
+    await snapshot(page, "town-tree-link-loading.png");
+  } finally {
+    gate.release();
+  }
+});
+
+test("snapshot: town About while the public and protected tree counts load", async ({ page }) => {
+  const gate = held();
+  await page.route(/\/data\/town-trees\//, async (route) => { await gate.released; await route.abort(); });
+  try {
+    await open(page, "/places/chingford/");
+    await expect(note(page)).toHaveText("Loading public and protected tree counts…");
+    await note(page).scrollIntoViewIfNeeded();
+    await snapshot(page, "town-trees-about-loading.png");
+  } finally {
+    gate.release();
+  }
 });
 
 test("snapshot: a tree link that could not be loaded, with the Trees filter off", async ({ page }) => {

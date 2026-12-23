@@ -1181,6 +1181,11 @@ let _landingBlurbSnapshot = null;
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
 let _loadingStatusSaid = null;
+// Every line said since it was last cleared, so one that stays up can be said once however often its screen is redrawn.
+const _loadingStatusSpoken = new Set();
+function announceLoadingStatusOnce(text, stillShown) {
+  if (!_loadingStatusSpoken.has(text)) announceLoadingStatus(text, stillShown);
+}
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
@@ -1189,6 +1194,7 @@ function announceLoadingStatus(text, stillShown) {
     _loadingStatusTimers.delete(text);
     if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
       _loadingStatusSaid = { text, stillShown };
+      _loadingStatusSpoken.add(text);
       if (el.textContent !== text) el.textContent = text;
     }
   }, LOADING_STATUS_DELAY_MS));
@@ -1203,6 +1209,7 @@ function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.delete(text);
+  _loadingStatusSpoken.delete(text);
   if (el && el.textContent === text) el.textContent = "";
 }
 function nearbySkeletonHtml() {

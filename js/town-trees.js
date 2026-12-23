@@ -506,7 +506,7 @@ const TOWN_TREE_NOTES = {
 };
 
 // The note is rebuilt with the list, so it is no live region of its own: the words are said through the persistent status
-// (announceLoadingStatus), once, and cleared when the note goes so a later wait is said afresh.
+// (announceLoadingStatusOnce), once, and cleared when the note goes so a later wait is said afresh.
 function townTreesNoteHtml(status, kind = "list") {
   const text = status ? TOWN_TREE_NOTES[kind][status] : "";
   for (const texts of Object.values(TOWN_TREE_NOTES)) {
@@ -514,7 +514,7 @@ function townTreesNoteHtml(status, kind = "list") {
   }
   if (!text) return "";
   const mark = `${kind}-${status}`;
-  announceLoadingStatus(text, `[data-town-trees-note="${mark}"]`);
+  announceLoadingStatusOnce(text, `[data-town-trees-note="${mark}"]`);
   if (status === "loading") return `<p class="source-note town-trees-note" data-town-trees-note="${mark}">${text}</p>`;
   return `<div class="town-notice town-trees-note" data-town-trees-note="${mark}"><p>${text}</p><button class="button button-ghost button-small walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }

@@ -247,5 +247,6 @@ test("a visitor outside the four towns downloads no town tree cells in the backg
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
   // Past the background download's delay.
   await page.waitForFunction(() => townTreePrefetch.due);
+  expect(await page.evaluate(() => townTreePrefetch.started)).toBe(false);
   expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });
