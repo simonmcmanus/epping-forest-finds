@@ -44,7 +44,7 @@ const MARKETING_SPEC = path.join(ROOT, "spec", "spec-marketing.md");
  * - `source`: the dataset path, which anchors the §4 source table row.
  */
 const FIGURES = {
-  trees: { prose: "veteran trees", source: TREE_INDEX },
+  trees: { prose: "notable trees", source: TREE_INDEX },
   paths: { prose: "paths and bridleways", source: FEATURE_FILES.paths },
   facilities: {
     prose: "car parks,\n> benches, toilets and gates",
@@ -87,14 +87,15 @@ function updateHomepage(html, counts, inventory = buildInventory(ROOT)) {
     /(data-inventory-always[\s\S]*?<strong>)[\d,]+(<\/strong>)/,
     `$1${formatCount(inventory.alwaysShown.count)}$2`
   );
-  const treeCount = inventory.groups.find(group => group.key === "nature")
-    ?.subfilters.find(subfilter => subfilter.key === "trees")?.count || counts.trees;
-  out = out.replace(/[\d,]+(?= veteran trees)/g, formatCount(treeCount));
+  out = out.replace(/[\d,]+(?= notable trees)/g, formatCount(counts.trees));
+  out = out.replace(/\d[\d,]*(?= veteran trees)/g, formatCount(counts.veteranTrees));
   return out;
 }
 
 function updateMarketingSpec(markdown, counts) {
   let out = markdown;
+  // Tag numbers, ages and the register belong to the veteran trees alone, so their count is quoted beside the headline.
+  out = out.replace(/\d[\d,]*(?=\s+(?:>\s+)?veteran trees (?:by|make up))/g, formatCount(counts.veteranTrees));
   for (const [name, figure] of Object.entries(FIGURES)) {
     const wanted = formatCount(counts[name]);
     out = out.replace(

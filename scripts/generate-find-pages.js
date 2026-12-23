@@ -1047,8 +1047,11 @@ function renderTownHubPage(appHtml, context) {
     }
     return "";
   };
+  // The same public and protected tree counts the app's About tab shows (data/town-trees/index.json, when published).
+  const townTreeIndexPath = path.join(__dirname, "..", "data", "town-trees", "index.json");
+  const townTrees = fs.existsSync(townTreeIndexPath) ? (JSON.parse(fs.readFileSync(townTreeIndexPath, "utf8")).towns || {})[town.slug] : null;
   const stats = townStatEntries(town, links.map(({ category, count }) => ({ def: category, count, iconHtml: iconFor(category.key) ? rules.appIconHtml(iconFor(category.key)) : "" })));
-  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
+  const seoContent = townTabsMarkup(town, "places", escapeHtml, { walks: false }) + townAboutMarkup(town, counts, 0, escapeHtml, (name, className) => rules.appIconHtml(name, className), { headingLevel: 2, stats, townTrees, neighbours: townNeighbours(town, allTowns).map((other) => ({ slug: other.slug, name: other.name, signpost: other.signpost, tagline: townTagline(other) })) });
 
   let html = withoutShellNoscript(appHtml);
   html = replaceOnce(html, APP_TITLE, `<title>${escapeHtml(titleTag)}</title>`, "title");
@@ -1062,7 +1065,7 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   // The line under the name is the live town sheet's: the town's one-line tagline (the way out to the towns map is at the foot of the About tab).
   html = inspectorHeadingHtml(html, rules, heading, "", heading, townSheetLineMarkup(town, escapeHtml));
-  // ...and the town sheet's header as the live app draws it (js/app.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
+  // ...and the town sheet's header as the live app draws it (js/town-sheet.js townSheetIconHtml / townSheetTitleHtml, js/inspector.js): the
   // town's own icon, its name set like the live name button (a plain span here, with no script to open the picker) and the line's
   // class, so the header is the same height before and after boot.
   html = replaceOnce(html, rules.appIconHtml("epping-forest-sign", "app-icon title-icon title-sign"), `<span class="town-sheet-icon" aria-hidden="true">${rules.appIconHtml(rules.townButtonIconName(town.signpost) || town.icon || "nearby", "app-icon title-icon")}</span>`, "town sheet icon");

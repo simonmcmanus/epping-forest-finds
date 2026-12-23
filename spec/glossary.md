@@ -7,7 +7,7 @@ The panel that sits above the map. Called "modal" in user-facing language and "i
 The map canvas in the background, visible in the area not covered by the inspector.
 
 **Navigation buttons**
-The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Nearby, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a coin floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
+The icon buttons in the nav bar, a fixed bottom tab bar separate from the Modal/Inspector (above it as its own card on desktop, pinned to the bottom of the screen on mobile) — in left-to-right order: Explore, Search, Settings, Community (Feedback while Community is off). The active button is highlighted gold. With Community on, the Community button shows the signed-in person's picture in place of its icon, and a gold **points total** pill with a coin floats above that button, centred over it (see "Nav avatar and points total" in `spec-community.md`). Map setup is not part of this row — it is reached from **Settings → Map setup** (see "Map Setup" in `spec-data-rendering.md`).
 
 **Filter rail**
 The strip of seven round group icons at the top of every Nearby view, with a scrolling row of subcategory chips for the open group. Tapping an icon opens its row (tap again to close); the chips save the filter set; it is one icon row ending in the fold chevron, with no meta row, group switch or Everything link (owner feedback: the expanded area felt too busy) (see "Nearby filter rail" in `spec-data-rendering.md`).
@@ -26,7 +26,7 @@ Inspector state when a specific tree, landmark, cow, path, street, or railway is
 Inspector state when the search magnifier is open (`state.searchScreenOpen = true`). A query field over the whole dataset — trees by species or tag, places, roads, trails, water, railway lines and cows, plus towns and (with the walks beta) walks by name, each walk shown as the standard walk card the walks list uses (`walkCardTileHtml()`, map preview, title, summary and chips, sized to the results box with no horizontal overflow), and opening that walk — listing matches as Nearby-style rows that open the location when chosen (`openSearchScreen()`, `searchMapFeatures()`, `openSearchResult()`). One of the four secondary screens; shares `secondaryScreenActive()` navigation behaviour with Filter, Settings and Feedback.
 
 **Map setup**
-The guided filter configuration dialog opened by the **Map setup** row in Settings, or by the compatibility route `/nearby/filter`. It is a modal over Nearby, not a secondary inspector screen. Its first step explains that the choices control visible map pins and the Nearby list, and its clickable group summaries jump to their category steps. It starts from the saved filters, stages chip changes locally, and applies them on Done; the top-right close button, backdrop, and Escape close it while preserving staged edits. GPS updates and cow refreshes do not close it.
+The dialog opened by the **Map setup** row in Settings, or by the route `/nearby/filter`: one row per place category group with a switch, the group's types behind an expander, and **Done**. It is a modal over Nearby or Settings (whichever it was opened from), not a secondary inspector screen. It starts from the saved filters, stages chip changes locally, and applies them on Done (disabled while nothing is selected); the top-right close button, backdrop, Escape and browser Back close it while preserving staged edits, except that an empty selection is discarded and the saved set kept. GPS updates and cow refreshes do not close it.
 
 **Minimized mode**
 Inspector collapsed to a header strip only. Auto-reposition is paused; user can pan and zoom freely. Tapping the header restores the previous mode.
@@ -57,7 +57,7 @@ Compass-driven map orientation: the direction the device is facing is always tow
 Zoom behaviour when Map setup is closed: the viewport anchors to the nearest 3–5 active trees, giving a tight in-forest view where individual tree positions are distinguishable. Falls back to nearest items of any active type if trees are filtered off.
 
 **Survey mode**
-Zoom behaviour while Map setup, Search, Settings or Report is open: the camera frames the walking-radius ring *plus* the nearest single match of each active filter, however far outside the ring that is (`nearestSelectedFilterPoints()`), and the map highlights those same out-of-ring matches alongside the ring's own contents. Allows the user to see how far away transport, food, or other points of interest are without leaving the screen. Everything else highlighted is the in-radius set the Nearby screen shows, so resizing the radius from these screens changes what is on the map. Snaps back to foraging zoom on close.
+Zoom behaviour of the Filters screen fit (and Search's recentre and Community; Settings and Feedback frame the ring alone): the camera frames the walking-radius ring *plus* the nearest single match of each active filter, however far outside the ring that is (`nearestSelectedFilterPoints()`), and the map highlights those same out-of-ring matches alongside the ring's own contents. Allows the user to see how far away transport, food, or other points of interest are without leaving the screen. Everything else highlighted is the in-radius set the Nearby screen shows, so resizing the radius from these screens changes what is on the map. Snaps back to foraging zoom on close.
 
 **Tilt mode / Full 3D**
 Map orientation where the ground is projected in perspective per point as it is drawn. `tiltActive()` covers the gentle tilt (up to 70°, reached at a phone pitch of 66°, easing in from flat and into the cap as one S-curve), with a real location and device pitch beyond `TILT_BETA_THRESHOLD` (12°). Full 3D (up to 75°) is not offered to users: `FULL_3D_ENABLED` keeps it off. Gentle tilt keeps surrounding pins visible at full size. In full 3D, pins and route/road lines behind the user’s heading shrink or are culled entirely — see "Full 3D — hiding what’s behind" in spec-data-rendering.md. A hidden developer `?tilt=` parameter (`state.tiltTuning`, clamped, off by default; see "3D tilt mode" in spec.md) overrides the tilt feel constants for tuning. `tiltBetaSmoothed` tracks phone pitch through a critically damped spring (`tiltBetaVelocity` is its speed), so the tilt eases its speed in and out; the nearby zoom follows that pitch in small steps rather than holding and stepping; `tiltInfluence()` controls full-3D pin collapse and follows the same eased pitch curve as the camera angle, so pins hold near full size while the view is still almost level.
@@ -68,6 +68,15 @@ Map orientation where the ground is projected in perspective per point as it is 
 
 **Veteran tree**
 A tree in the Epping Forest Veteran Tree Register. Displayed as a teardrop pin with a species leaf icon on the map.
+
+**Notable trees**
+A town's veteran, public-realm and protected trees counted together on its About tab. Each tree keeps its own kind on the map and on its page.
+
+**Public-realm tree**
+A tree from a published public-realm tree list, not on the veteran register. It says nothing about ownership or access.
+
+**Protected tree (TPO)**
+A tree with a tree preservation order record in the source data. The source is not a definitive register.
 
 **Landmark**
 A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, cafés, bus stops, historic sites, blue plaques, etc.

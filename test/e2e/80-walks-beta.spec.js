@@ -1130,16 +1130,15 @@ test.describe("walk lines on the map", () => {
     expect(card, "the card carries the same colour as its line").toBe(lines[0].colour);
   });
 
-  test("an open walk's panel wears the same colour as its card", async ({ page }) => {
+  test("an open walk's primary button is the shared gold, whatever the walk's colour", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
     const id = await page.evaluate(() => walkMapLines()[1].walk.id);
-    const cardColour = await page.evaluate((walkId) => getComputedStyle(document.querySelector(`.walk-card[data-walk-id="${walkId}"]`)).getPropertyValue("--walk-colour").trim(), id);
     await page.evaluate((walkId) => openWalk(walkId), id);
     await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
     await waitForUiToSettle(page);
-    const rgb = await page.evaluate((hex) => { const probe = document.createElement("i"); probe.style.color = hex; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; }, cardColour);
-    await expect(page.locator("#inspectorBody .walk-btn-primary").first()).toHaveCSS("background-color", rgb);
+    const gold = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--cta)"; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; });
+    await expect(page.locator("#inspectorBody .walk-btn-primary").first()).toHaveCSS("background-color", gold);
   });
 });
 

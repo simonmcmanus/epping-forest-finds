@@ -433,6 +433,15 @@ test.describe("Settings screen", () => {
       }, newRelease);
     }
 
+    // What the page actually paints for a CSS colour or token, so no literal is pinned here.
+    const paintOf = (page, colour) => page.evaluate((colour) => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.backgroundColor = colour;
+      const painted = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return painted;
+    }, colour);
+
     test("before any check, Settings says updates are checked automatically and offers a check", async ({ page }) => {
       await expect(page.locator("#appUpdateStatusText")).toHaveText("Updates are checked automatically while the app is open.");
       await expect(page.locator("#appUpdateButton")).toHaveText("Check for updates");
@@ -460,6 +469,9 @@ test.describe("Settings screen", () => {
       });
       await page.waitForFunction(() => window.__workerMessages.some((m) => m.type === "SYNC_DATA"));
       await expect(page.locator("#appUpdateStatusText")).toContainText("Downloading update v999999");
+      // Quiet (no fill) until there is something to restart into. Pointer off the button, so no hover tint.
+      await page.mouse.move(0, 0);
+      await expect(page.locator("#appUpdateButton")).toHaveCSS("background-color", await paintOf(page, "transparent"));
 
       await page.evaluate(() => {
         const sync = window.__workerMessages.find((m) => m.type === "SYNC_DATA");
@@ -469,6 +481,8 @@ test.describe("Settings screen", () => {
       });
       await expect(page.locator("#appUpdateStatusText")).toHaveText("Update v999999 has downloaded. Restart to start using it.");
       await expect(page.locator("#appUpdateButton")).toHaveText("Restart now");
+      // Now the screen's primary action: the gold fill (--cta).
+      await expect(page.locator("#appUpdateButton")).toHaveCSS("background-color", await paintOf(page, "var(--cta)"));
 
       await page.click("#appUpdateButton");
       await page.waitForFunction(() => window.__workerMessages.some((m) => m.type === "SKIP_WAITING"));
@@ -649,7 +663,7 @@ test.describe("Settings screen", () => {
   test("the Settings Map setup row opens the guided setup and closing it keeps Settings on screen", async ({ page }) => {
     await page.evaluate(() => { window.__gaScreens = []; const orig = trackGaScreenView; trackGaScreenView = (name) => { window.__gaScreens.push(name); return orig(name); }; });
     await page.getByRole("button", { name: "Map setup" }).click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
     expect(await page.evaluate(() => window.__gaScreens)).toContain("Map setup");
     await page.getByRole("button", { name: "Close map setup" }).click();
     await expect(page.locator("#onboardingOverlay")).toBeHidden();

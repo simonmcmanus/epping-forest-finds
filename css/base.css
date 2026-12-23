@@ -26,8 +26,6 @@
   --stat-chip-h: 36px; --stat-chip-radius: 8px; /* the place page's stat chip, shared by walk tiles, search results and the walk page */
   --tap-target: 44px; /* the minimum touch target: compact controls reach it with a ::after hit area, not visible padding */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
-  /* The walk confetti canvas (walkConfettiBurst, js/ui.js). The same in both themes. */
-  --confetti-1: #f0c85a; --confetti-2: #206a45; --confetti-3: #e4572e; --confetti-4: #2e86de; --confetti-5: #fff;
   /* Shared motion scale: how long and how fast things move, so every screen feels like one app. Press feedback is --motion-fast, a
      colour or shadow change --motion-base, a slide or entrance --motion-slow. --ease-out decelerates into rest (things arriving),
      --ease-in-out is for things that travel and stop. Each is switched off under prefers-reduced-motion where it moves anything. */
@@ -108,8 +106,10 @@
   /* The picture of a Nearby or Your Finds row (and of the loading placeholders): small enough to sit at the top of the
      row beside the title alone. Town rows' crests are sized separately (--panel-row-icon, css/inspector.css). */
   --row-icon: 32px;
+  /* The larger picture of a place's detail rows and its description note (.detail-field-icon). */
+  --row-field-icon: 36px;
   /* Your Finds tile keeps its exact 5.5rem height, so it uses a tighter padding than the shared --tile-padding. */
-  --finds-tile-padding: 9px 12px;
+  --finds-tile-padding: var(--space-2) var(--space-3);
   /* A Your Finds tile (the icon beside the name, the status line and the outcome pill) is at least this tall (a
      min-height floor: a tile whose name wraps, or that renders under a larger text size, grows past it), and its
      loading skeleton rows keep the floor, so an ordinary tile does not shift when the list lands. Used only by the
@@ -205,6 +205,18 @@
   --nav-bar-h: calc(max(60px * var(--icon-scale), 22px * var(--icon-scale) + 20px + 0.89375rem) + 16px); /* 7px padding ×2 + 1px border ×2 */
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
+
+/* Icon rows: the icon stays at the top of the row and the first line of text beside it is centred on the icon
+   (1lh is that line's own height). A row with a bigger icon sets --lead-icon. */
+.nearest-item:not(.town-row) .nearest-icon ~ .nearest-content > .nearest-header,
+.community-log-name,
+.community-action-text > strong,
+.place-detail .row--with-icon > :is(dt, dd),
+.place-detail .details-description-copy {
+  padding-top: max(0px, calc((var(--lead-icon, var(--row-icon)) - 1lh) / 2));
+}
+/* The header's line is the name's, so its 1lh matches the title; a community badge beside it shares the centre. */
+.nearest-item:not(.town-row) .nearest-header { font-size: var(--tile-name-size); align-items: center; }
 
 /* Dark theme: the same roles retuned for a dark surface (white reading surface -> near-black, ink and
    tints inverted), keeping the gold/green/red meanings. Text >= 4.5:1 and UI >= 3:1 on --surface. Other
@@ -364,6 +376,9 @@ textarea:focus-visible,
   background: var(--cta);
   box-shadow: 0 10px 22px var(--cta-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   white-space: nowrap;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
   transition: transform var(--motion-fast) ease, filter var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
 }
 
@@ -375,6 +390,35 @@ textarea:focus-visible,
 
 .button:active {
   transform: translateY(0) scale(0.985);
+}
+
+/* The quiet button: an outline on the surface it sits on. */
+.button-ghost {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  border: 1px solid var(--line);
+}
+
+.button-ghost:hover {
+  background: var(--hover-surface);
+  box-shadow: none;
+}
+
+/* The size modifier for actions in a list, card or settings row: smaller type, and the label may wrap. */
+.button-small {
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.88rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+  transform: none;
+  box-shadow: none;
 }
 
 .install {
@@ -455,7 +499,7 @@ canvas {
   opacity: 0;
 }
 
-/* The first /places/ open (js/app.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
+/* The first /places/ open (js/town-sheet.js townsPageLoadReveal): the canvas fades up while the camera eases in from a slightly wider frame. */
 .map-stage.towns-load-in canvas {
   animation: towns-load-fade-in calc(var(--motion-slow) * 2) var(--ease-out) both;
 }
@@ -536,3 +580,8 @@ html.native-android :is(.inspector, .inspector-actions, .update-banner,
     linear-gradient(135deg, rgba(23, 29, 26, 0.7), rgba(16, 20, 17, 0.7)),
     rgba(19, 24, 21, 0.7);
 }
+
+/* The kind of a tree that is not on the veteran register (js/town-trees.js): a ring for a public-realm tree, a diamond for a
+   protected (TPO) one, always beside the words naming it, so colour is never the only cue. Veteran trees carry no mark. */
+.tree-kind-mark { display: inline-block; width: var(--space-2); height: var(--space-2); margin-right: var(--space-1); border: 2px solid var(--forest); border-radius: 50%; }
+.tree-kind-mark--protected { border-color: var(--nav); border-radius: 0; background: var(--nav); transform: rotate(45deg); }

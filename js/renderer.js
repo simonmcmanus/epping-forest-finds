@@ -20,7 +20,10 @@ const MAP_PALETTE_LIGHT = Object.freeze({
   layerBuffer: { fill: "rgba(85, 167, 160, 0.24)", stroke: "rgba(45, 120, 112, 0.5)", width: 1 },
   layerMain: { fill: "rgba(79, 139, 98, 0.29)", stroke: "rgba(52, 104, 70, 0.55)", width: 1 },
   forestOverviewFill: "rgba(79, 139, 98, 0.42)",
-  confirmedRim: "rgba(46, 125, 56, 0.55)",
+  // Both tree cue rings are solid: they hold 3:1 over the forest fill, where trees sit, as well as the bare ground.
+  // The shared reward gold is too faint there, so light rings in the darker --current-ink gold.
+  confirmedRim: "rgb(40, 110, 50)",
+  highValueRim: "rgb(128, 97, 0)",
   pathCasing: "rgba(255, 255, 255, 0.65)",
   pathBridleway: "rgba(128, 106, 84, 0.79)", pathByway: "rgba(110, 104, 150, 0.79)", pathPermissive: "rgba(86, 112, 150, 0.8)",
   pathTrail: "rgba(128, 106, 152, 0.83)", pathDefault: "rgba(76, 106, 98, 0.74)",
@@ -63,7 +66,8 @@ const MAP_PALETTE_DARK = Object.freeze({
   layerBuffer: { fill: "rgba(70, 150, 160, 0.2)", stroke: "rgba(100, 175, 182, 0.5)", width: 1 },
   layerMain: { fill: "rgba(80, 150, 120, 0.22)", stroke: "rgba(110, 180, 145, 0.5)", width: 1 },
   forestOverviewFill: "rgba(80, 150, 120, 0.36)",
-  confirmedRim: "rgba(96, 184, 129, 0.5)",
+  confirmedRim: "rgb(96, 184, 129)",
+  highValueRim: "rgb(240, 200, 90)", // the lighter --current-ink gold: the reward gold is lost in its own halo here
   pathCasing: "rgba(14, 17, 21, 0.5)",
   pathBridleway: "rgba(160, 138, 110, 0.75)", pathByway: "rgba(132, 128, 176, 0.82)", pathPermissive: "rgba(104, 132, 172, 0.85)",
   pathTrail: "rgba(150, 128, 166, 0.79)", pathDefault: "rgba(112, 140, 128, 0.81)",
@@ -211,7 +215,7 @@ function initSelectedIconMotion() {
 function selectedIconMotionFrame() {
   if (!_iconMotionPreference || _iconMotionPreference.matches || document.visibilityState === "hidden") return null;
   const target = selectedCompassTarget();
-  if (!target || target !== state.selected.item || !["tree", "landmark", "cow", "water", "path"].includes(state.selected.type)) return null;
+  if (!target || target !== state.selected.item || !["tree", "town-tree", "landmark", "cow", "water", "path"].includes(state.selected.type)) return null;
   const now = performance.now();
   if (_selectedIconMotionItem !== target) {
     _selectedIconMotionItem = target;
@@ -279,18 +283,18 @@ function roundedPinPath(ctx, x, y, left, top, width, height, radius, pointerHalf
 }
 
 // The cue for a high-value tree (see communityHighValueKind, js/community.js): a soft gold halo and a thin
-// gold edge behind the pin, in the same gold the Nearby row's edge uses (--gold-tint's rgb and --c-reward).
+// gold edge behind the pin. The Nearby row's edge does not match it: that keeps its own gold (--c-reward-rgb).
 // Static, and well below the first-location highlight's pulsing disc, which still paints over it.
-// The two golds come from the shared tokens in css/inspector.css (read once, with these as the fallback), so the
-// map cue and the Nearby row's ring cannot drift apart.
+// The halo's gold is the shared token in css/inspector.css (read once, with this as the fallback), the same one
+// the tree card's glow uses. The map's ring is the palette's own gold (MP.highValueRim), deeper
+// in light and brighter in dark than the row's edge, because it has to read at 3:1 on the forest fill.
 let _highValueGold = null;
 function highValueGold() {
   if (_highValueGold) return _highValueGold;
   const read = (name, fallback) => {
     try { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback; } catch { return fallback; }
   };
-  const ring = read("--c-reward-rgb", "197, 139, 0");
-  _highValueGold = { ring, ringStyle: `rgba(${ring}, 0.7)`, halo: read("--c-reward-halo-rgb", "240, 184, 58") };
+  _highValueGold = { halo: read("--c-reward-halo-rgb", "240, 184, 58") };
   return _highValueGold;
 }
 // The quiet "community confirmed" cue on a tree pin: a thin, static, muted green rim, the same stroke technique as the
@@ -336,7 +340,7 @@ function drawHighValuePinGlow(ctx, cx, cy, R, size) {
   }
   // Round joins keep the pin's sharp tip from growing a spike; the pin's own outline is drawn after, as before.
   const join = ctx.lineJoin;
-  ctx.strokeStyle = highValueGold().ringStyle;
+  ctx.strokeStyle = MP.highValueRim;
   ctx.lineWidth = Math.max(1.75, size * 0.07);
   ctx.lineJoin = "round";
   ctx.stroke();
@@ -1260,7 +1264,7 @@ function drawMovedReports(ctx, toScreen) {
       ctx.beginPath();
       ctx.arc(b.x, b.y, 17 * dpr, 0, Math.PI * 2);
       ctx.lineWidth = 2.5 * dpr;
-      ctx.strokeStyle = highValueGold().ringStyle;
+      ctx.strokeStyle = MP.highValueRim;
       ctx.stroke();
     }
     drawCommunityDisc(ctx, "moved", b.x, b.y, 10.5 * dpr, true);
@@ -1368,7 +1372,7 @@ function drawAdventureHighlight(ctx, toScreen, markers, tilted = false) {
 // nearbyOrigin/focusNearbyOnMapPoint) distinctly from the real "You" dot drawn just above, so
 // it's clear the radius/list have pivoted away from the user's actual GPS position without
 // moving it.
-// The open walk's route and numbered stops (js/app.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
+// The open walk's route and numbered stops (js/walk-screen.js openWalk): a blue line with a white edge, then a gold disc per stop, a tick
 // once reached, the stop being looked at drawn larger. The world points are worked out once per walk.
 const _walkWorldPoints = new WeakMap();
 function walkWorldPoints(walk) {
@@ -3524,7 +3528,7 @@ function drawLayer(ctx, layer) {
 //
 // Order of the categories: the tie-break for equal density, and the order a marker lists its
 // items in.
-const MARKER_TYPES = ["tree", "landmark", "cow", "path", "water"];
+const MARKER_TYPES = ["tree", "town-tree", "landmark", "cow", "path", "water"];
 // The Community screen's own marks (js/community.js communityMapMarks) are one more category of this
 // pass. They are kept out of MARKER_TYPES on purpose: that list is the categories a place can be selected
 // as (pinsHiddenBySelection, findHit), and the Community screen selects none of them.
@@ -3639,7 +3643,7 @@ const _clusterKindMemo = new WeakMap();
 // restaurants), shops, transport, history (plaques and historic places), nature (cows, paths and ponds), community
 // marks, and "other" for every remaining landmark.
 function clusterKindOf(type, item) {
-  if (type === "tree") return "tree";
+  if (type === "tree" || type === "town-tree") return "tree";
   if (type === "cow" || type === "path" || type === "water") return "nature";
   if (type === COMMUNITY_MARKER_TYPE) return "community";
   let kind = _clusterKindMemo.get(item);
@@ -3692,10 +3696,10 @@ function markerMemoryKey() {
 //
 // While marker grouping is paused (a zoom gesture, or a scale-changing camera tween or browse-origin
 // slide: markerGroupingPaused, js/nav.js) nothing is built at all: no in-radius scan, no grouping,
-// and nothing to tap. mapMarkersToPaint draws the frozen set for the short fade-out instead.
+// and nothing to tap. mapMarkersToPaint draws the frozen set instead.
 let _panMarkerCache = null;
 let _lastMarkerBuild = null;
-// The frozen set's reusable re-projection while a zoom gesture fades the pins out.
+// The frozen set's reusable re-projection while grouping is paused.
 let _frozenPaintView = null;
 
 // A copy of a marker array whose screenPt objects belong to the copy, so it can be rewritten in
@@ -3844,16 +3848,13 @@ function buildActiveMapMarkers(toScreen, tilted = false) {
   return (_lastMarkerBuild = markers);
 }
 
-// --- Zoom-gesture and transition pin fade ---------------------------------------------------------------------
+// --- Zoom-gesture and transition pins ----------------------------------------------------------------------------
 //
-// While a zoom gesture is live (zoomGestureLive, js/nav.js) item pins and clusters are neither
-// calculated nor drawn. They leave together in one quick fade over the frozen set (re-projected
-// each frame so they stay on their ground), and the freshly calculated set arrives together in one
-// ease-out reveal once the gesture ends. A gesture that starts mid-reveal fades out from the
-// current opacity, and one that ends mid-fade reveals from it, so opacity never jumps.
+// While marker grouping is paused (markerGroupingPaused, js/nav.js) nothing is calculated, and the set that
+// was on screen stays painted, re-projected each frame so it stays on its ground. The fresh set replaces it
+// when the pause ends. Only a pause with no set to hold reveals the new one with a fade.
 // Below one 8-bit alpha step a pin cannot be seen: it is not painted at all.
 const PIN_ALPHA_VISIBLE_MIN = 1 / 255;
-const ZOOM_PIN_FADE_OUT_MS = 120;
 const ZOOM_PIN_REVEAL_MS = 220;
 const _mapPinFade = { value: 1, from: 1, to: 1, startedAt: 0, duration: 0 };
 
@@ -3865,7 +3866,7 @@ function mapPinFadeOpacity(now = performance.now()) {
   return fade.from + (fade.to - fade.from) * eased;
 }
 
-// Where the shared pin opacity is heading: below 1 while the pins are hidden or leaving.
+// Where the shared pin opacity is heading.
 function mapPinFadeTarget() {
   return _mapPinFade.to;
 }
@@ -3887,33 +3888,61 @@ function fadeMapPinsTo(to, fullDurationMs, now = performance.now()) {
   if (typeof requestDraw === "function") requestDraw();
 }
 
-function hideMapPinsForZoom() {
-  fadeMapPinsTo(0, ZOOM_PIN_FADE_OUT_MS);
+// True when the last build has pins in it: what a pause keeps on screen.
+function mapPinsHeld() {
+  return Boolean(_lastMarkerBuild && _lastMarkerBuild.length);
+}
+
+// Past this many held pins (a zoom out from deep in a dense patch) a pause holds only those on or near the screen:
+// every held pin is painted on every frame of the gesture. The set that replaces them when it ends brings the rest.
+const MARKER_HELD_LIMIT = 300;
+const MARKER_HELD_NEAR_CSS_PX = 100;
+
+// The pins a pause holds, chosen on its first painted frame from where the camera then puts them.
+function heldPinsFrom(build, toScreen) {
+  if (build.length <= MARKER_HELD_LIMIT) return cloneMarkersForReuse(build);
+  const pad = MARKER_HELD_NEAR_CSS_PX * pixelRatio();
+  return cloneMarkersForReuse(build.filter((marker) => isNearCanvas(toScreen(marker.worldPt), pad)));
+}
+
+// The held pins as their own set, for a selection made during a pause to hand to its exit (drawSelectionExitMarkers).
+function heldPinsSnapshot() {
+  if (!mapPinsHeld()) return null;
+  const painted = _frozenPaintView && !_frozenPaintView.stale && _frozenPaintView.source === _lastMarkerBuild;
+  return cloneMarkersForReuse(painted ? _frozenPaintView.markers : _lastMarkerBuild);
 }
 
 function revealMapPinsAfterZoom() {
   // Merges and splits caused by the zoom itself are not worth animating on top of the reveal.
   settleClusterJoinAnimations();
+  if (!mapPinsHeld()) fadeMapPinsTo(0, 0);
   fadeMapPinsTo(1, ZOOM_PIN_REVEAL_MS);
 }
 
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
-// frozen last build re-projected through the live camera while it fades out, then nothing.
+// frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
-  if (state.townChoosing) return [];
+  // Pins that leave the screen here are forgotten, so a later pause cannot bring them back.
+  if (state.townChoosing) { _lastMarkerBuild = null; return []; }
   // A walk's own page shows its route and checkpoints (drawn by drawWalkRoute), plus only the categories the reader has turned on
   // there. Those are kept apart from the overview filters: none is on by default, and the overview filters are restored after.
   if (state.selected && state.selected.type === "walk") {
-    if (!walkPageFilterKeys.length) return [];
-    const saved = state.overviewFilters;
-    state.overviewFilters = walkPageFilterKeys.slice();
-    try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    if (!walkPageFilterKeys.length) { _lastMarkerBuild = null; return []; }
+    if (!markerGroupingPaused()) {
+      const saved = state.overviewFilters;
+      state.overviewFilters = walkPageFilterKeys.slice();
+      try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
+    }
   }
-  if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
+  if (!markerGroupingPaused()) {
+    // The next pause chooses its held set afresh: a pan rewrites the same array in place.
+    if (_frozenPaintView) _frozenPaintView.stale = true;
+    return buildActiveMapMarkers(toScreen, tilted);
+  }
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
-  if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {
-    _frozenPaintView = { source: _lastMarkerBuild, markers: cloneMarkersForReuse(_lastMarkerBuild) };
+  if (!_frozenPaintView || _frozenPaintView.stale || _frozenPaintView.source !== _lastMarkerBuild) {
+    _frozenPaintView = { source: _lastMarkerBuild, markers: heldPinsFrom(_lastMarkerBuild, toScreen), stale: false };
   }
   const painted = _frozenPaintView.markers;
   for (let i = 0; i < painted.length; i += 1) {
@@ -3924,11 +3953,11 @@ function mapMarkersToPaint(toScreen, tilted) {
   return painted;
 }
 
-// True when a tap lands on a marker that is still visibly painted while a programmatic transition
-// fades the old set out. Nothing is tappable then (the set is about to be replaced), but the tap
+// True when a tap lands on a marker that is still painted while a programmatic transition
+// holds the old set. Nothing is tappable then (the set is about to be replaced), but the tap
 // must not be read as open ground either: handleMapClick swallows it, so an impatient double-tap on
-// a badge cannot move the Nearby anchor out from under the move already in flight. Once the fade
-// has finished nothing is painted, and a tap on that ground is an ordinary open-ground tap.
+// a badge cannot move the Nearby anchor out from under the move already in flight. A tap on
+// ground with no painted marker is an ordinary open-ground tap.
 function tapLandsOnFrozenPaintedMarker(screen) {
   // The press itself ends the pause (it stops the glide), so a tap whose press began under the pause counts too.
   if (!(programmaticMarkerPauseActive() || (tapStartedWhileMarkersPaused() && !markerGroupingPaused())) || !_frozenPaintView) return false;
@@ -3947,7 +3976,7 @@ function tapLandsOnFrozenPaintedMarker(screen) {
   return false;
 }
 
-// A touch-sized box at the anchor, used only to tap a marker still painted during the zoom fade
+// A touch-sized box at the anchor, used only to tap a marker still painted during a pause
 // (tapLandsOnFrozenPaintedMarker). It plays no part in grouping: merging uses the painted rectangle
 // (markerShapeRect).
 function markerCollisionBox(dpr, scale = 1) {
@@ -5901,7 +5930,7 @@ function beginOverviewFilterPinTransition(previousLookup) {
   const nextLookup = buildNearbyIconLookup();
   const now = performance.now();
   _filterPinAnimations.clear();
-  for (const type of ["tree", "landmark", "cow", "path", "water"]) {
+  for (const type of MARKER_TYPES) {
     const before = previousLookup[type] || new Set();
     const after = nextLookup[type] || new Set();
     for (const item of after) {
@@ -6073,12 +6102,22 @@ function clusterTreeIconSrc(items) {
   return first;
 }
 
+// A town tree's species picture, worked out once per tree: the name match is many regexes and pins repaint every frame.
+const _townTreeIconSlugs = new WeakMap();
+function townTreeItemIconSlug(item) {
+  let slug = _townTreeIconSlugs.get(item);
+  if (!slug) _townTreeIconSlugs.set(item, (slug = townTreeIconSlug(item.commonName, item.latinName)));
+  return slug;
+}
+
 // The icon a single item draws in its pin, so a group's face shows the *actual* glyph for what is
 // inside it. Station items keep their vector transport glyphs.
 function markerItemIconSrc(type, item) {
   switch (type) {
     case "tree":
       return clusterTreeIconSrc([item]);
+    case "town-tree":
+      return iconPath(townTreeItemIconSlug(item));
     case "cow":
       return iconPath("cow");
     case COMMUNITY_MARKER_TYPE:
@@ -6117,6 +6156,27 @@ function clusterPreviewEntries(marker, byCategory = clusterKindsByCategory(marke
 }
 
 const _clusterKindsMemo = new WeakMap();
+// A cluster that mixes tree icons (more than one species, or a species beside the generic tree) shows the generic tree
+// icon for all of its trees on its face, so it reads as mixed instead of as the most common species. Other kinds are unchanged.
+function collapseMixedTreeKinds(byCategory) {
+  const isTree = (kind) => kind.itemType === "tree" || kind.itemType === "town-tree";
+  const treeKinds = byCategory.flatMap(category => category.kinds.filter(isTree));
+  if (new Set(treeKinds.map(kind => kind.src)).size <= 1) return byCategory;
+  const count = treeKinds.reduce((sum, kind) => sum + kind.count, 0);
+  const generic = { key: "tree:mixed", src: iconPath("tree"), count, itemType: "tree" };
+  const out = [];
+  let placed = false;
+  for (const category of byCategory) {
+    const others = category.kinds.filter(kind => !isTree(kind));
+    if (!placed && category.kinds.some(isTree)) {
+      out.push({ total: count, kinds: [generic] });
+      placed = true;
+    }
+    if (others.length) out.push({ total: others.reduce((sum, kind) => sum + kind.count, 0), kinds: others });
+  }
+  return out;
+}
+
 function clusterKindsByCategory(marker) {
   // Pure in the members, which a build's markers (and their pan clones, which share itemsByType) never change.
   const memo = marker.itemsByType && _clusterKindsMemo.get(marker.itemsByType);
@@ -6134,7 +6194,7 @@ function clusterKindsByCategoryUncached(marker) {
     const byKey = new Map();
     for (const item of items) {
       const src = markerItemIconSrc(type, item);
-      const key = type === "tree" ? `tree:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
+      const key = type === "tree" || type === "town-tree" ? `${type}:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
         : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type;
       const entry = byKey.get(key);
       if (entry) entry.count++;
@@ -6143,7 +6203,7 @@ function clusterKindsByCategoryUncached(marker) {
     byCategory.push({ total: items.length, kinds: Array.from(byKey.values()).sort((a, b) => b.count - a.count) });
   }
   byCategory.sort((a, b) => b.total - a.total);
-  return byCategory;
+  return collapseMixedTreeKinds(byCategory);
 }
 
 // The face previews at most two visual kinds. The remaining kinds feed the small stack behind
@@ -6356,6 +6416,37 @@ function clusterHasHighValueTree(marker) {
   return value;
 }
 
+// The kind mark on a lone public or protected tree pin (the canvas twin of .tree-kind-mark): a ring for a public-realm
+// tree, a diamond for a protected one, on the pin head's top-right corner. Veteran pins carry none.
+let _townTreeMarkColours = { palette: null, ordinary: "", protected: "" };
+function drawTownTreeMark(ctx, kind, x, y, size) {
+  if (_townTreeMarkColours.palette !== MP) {
+    _townTreeMarkColours = { palette: MP, ordinary: motionToken("--forest", MP.confirmedRim), protected: motionToken("--nav", MP.confirmedRim) };
+  }
+  const R = size * 0.32;
+  const r = R * 0.42;
+  const cx = x + R, cy = y - R * 2.1;
+  ctx.save();
+  ctx.lineWidth = Math.max(1.5, R * 0.16);
+  ctx.beginPath();
+  if (kind === "protected") {
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fillStyle = _townTreeMarkColours.protected;
+    ctx.strokeStyle = MP.pinFill;
+  } else {
+    ctx.arc(cx, cy, r * 0.75, 0, Math.PI * 2);
+    ctx.fillStyle = MP.pinFill;
+    ctx.strokeStyle = _townTreeMarkColours.ordinary;
+  }
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 // What a lone pin draws for one item, at `size`.
 function drawItemPin(ctx, type, item, x, y, size) {
   // Only a lone tree pin carries the high-value cue (never a cluster badge or another kind of pin).
@@ -6363,6 +6454,11 @@ function drawItemPin(ctx, type, item, x, y, size) {
     let highValue = typeof communityTreeHighValue === "function" && Boolean(communityTreeHighValue(item));
     if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(item)) highValue = "confirmed";
     return drawPngMapIcon(ctx, clusterTreeIconSrc([item]), x, y, size, null, highValue);
+  }
+  if (type === "town-tree") {
+    const drawn = drawPngMapIcon(ctx, markerItemIconSrc(type, item), x, y, size);
+    if (drawn) drawTownTreeMark(ctx, item.kind, x, y, size);
+    return drawn;
   }
   if (type === "landmark") return drawLandmarkIcon(ctx, item, x, y, size);
   if (type === "cow") return drawPngMapIcon(ctx, iconPath("cow"), x, y, size);
@@ -6775,8 +6871,15 @@ function drawSelectionExitMarkers(ctx, toScreen, tilted = false) {
   const view = state.viewport, rect = bestVisibleCanvasRect();
   const key = [tilted, view.scale, view.tx, view.ty, pixelRatio(), mapEmojiScale(), state.canvasLogicalWidth, state.canvasLogicalHeight,
     rect.x, rect.y, rect.width, rect.height, state.tiltBetaSmoothed, state.renderedNavigationHeading, state.compassHeading, _markerMemoryEpoch].join("|");
-  let markers;
-  if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
+  // Picked during a pause: the pins that were held leave as they were, never regrouped.
+  let markers = state.selectionTransition.outgoingHeldPins;
+  if (markers) {
+    for (const marker of markers) {
+      const point = toScreen(marker.worldPt);
+      marker.screenPt.x = point.x;
+      marker.screenPt.y = point.y;
+    }
+  } else if (_selectionExitCache && _selectionExitCache.lookup === lookup && _selectionExitCache.key === key) {
     markers = _selectionExitCache.markers;
   } else {
     markers = buildMapMarkers(lookup, toScreen, "selection-exit", tilted);
@@ -6936,6 +7039,7 @@ function nearbyIconLookupCacheKey(reachesPastRing) {
 // check too).
 function nearbyIconLookupDatasetsUnchanged(cache) {
   return cache.trees === state.trees
+    && cache.townTrees === state.townTrees
     && cache.cows === state.cows
     && cache.landmarks === state.landmarks
     && cache.paths === state.paths
@@ -6964,7 +7068,7 @@ function buildSearchIconLookup() {
     return _searchIconLookupCache.result;
   }
   const result = {
-    tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
+    tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(),
     outOfRadius: new Set(),
   };
   for (const entry of results) {
@@ -6982,7 +7086,7 @@ function buildSearchIconLookup() {
 // On the Community screen the map shows only what the user has marked (communityIconLookup), so no
 // ordinary pins are drawn or tappable underneath.
 const COMMUNITY_EMPTY_ICON_LOOKUP = Object.freeze({
-  tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
+  tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
 // Marks as an icon lookup, so the one marker pass groups them like any pin. communityMapMarks() makes new
 // objects on every call, but seed memory, the pan cache and join animations are keyed by item identity, so a
@@ -7026,7 +7130,7 @@ function communityIconLookup() {
 }
 
 const SELECTED_NAVIGATION_EMPTY_ICON_LOOKUP = Object.freeze({
-  tree: new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
+  tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set(),
 });
 
 // Once a real location is selected for navigation, the map is a two-point view: the walker's
@@ -7091,6 +7195,7 @@ function buildNearbyIconLookup() {
   }
   const result = {
     tree: new Set(),
+    "town-tree": new Set(),
     landmark: new Set(),
     cow: new Set(),
     path: new Set(),
@@ -7152,6 +7257,7 @@ function buildFullNearbyIconLookup() {
   // the lookup's record of the distinction, which the specs assert against.
   const outOfRadius = new Set();
   const treeCandidates = [];
+  const townTree = new Set();
   // Mirrors overviewNearestHtml's own no-location fallback (js/app.js): without an origin,
   // overviewItemsForActiveFilter() always returns nothing to scan from, which used to mean the
   // map drew no pins at all for a /nearby/<slug> page -- the list showed every match, the map
@@ -7180,6 +7286,7 @@ function buildFullNearbyIconLookup() {
       if (!walkingRadiusOff()) continue;
     }
     if (entry.type === "tree") treeCandidates.push(entry.item);
+    else if (entry.type === "town-tree") townTree.add(entry.item);
     else if (entry.type === "landmark") landmark.add(entry.item);
     else if (entry.type === "cow") cow.add(entry.item);
     else if (entry.type === "path" && entry.item.point) path.add(entry.item);
@@ -7188,12 +7295,13 @@ function buildFullNearbyIconLookup() {
   // Every tree in the scan goes to the marker pass: grouping, not sampling, decides how many pointers a screen
   // gets, so no place is ever left out of a cluster's count or coverage.
   const tree = new Set(treeCandidates);
-  const result = { tree, landmark, cow, path, water, outOfRadius };
+  const result = { tree, "town-tree": townTree, landmark, cow, path, water, outOfRadius };
   if (reachesPastRing) addNearestSelectedFilterReach(result);
   _nearbyIconLookupCache = {
     key: cacheKey,
     result,
     trees: state.trees,
+    townTrees: state.townTrees,
     cows: state.cows,
     landmarks: state.landmarks,
     paths: state.paths,
@@ -7203,7 +7311,7 @@ function buildFullNearbyIconLookup() {
 }
 
 function shouldDrawMapIcon(type, item, nearbyIconLookup) {
-  if (state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type)) return false;
+  if (state.selected && MARKER_TYPES.includes(state.selected.type)) return false;
   const typeSet = nearbyIconLookup && nearbyIconLookup[type];
   return Boolean(typeSet && typeSet.has(item));
 }
@@ -7706,7 +7814,12 @@ function drawSelectedOverlay(ctx, toScreen) {
     return;
   }
 
-  if (state.selected.type === "cow") {
+  if (state.selected.type === "town-tree") {
+    const size = MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale;
+    if (drawDestinationIcon(ctx, markerItemIconSrc("town-tree", state.selected.item), point.x, point.y, size)) {
+      drawTownTreeMark(ctx, state.selected.item.kind, point.x, point.y, size);
+    }
+  } else if (state.selected.type === "cow") {
     drawDestinationIcon(ctx, iconPath("cow"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
   } else if (state.selected.type === "water") {
     drawDestinationIcon(ctx, iconPath("ponds"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);

@@ -716,6 +716,37 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
     });
   });
 
+  test.describe("far from the forest, while the map is still loading", () => {
+    test.use({ geolocation: { latitude: 51.508, longitude: -0.1281, accuracy: 10 }, permissions: ["geolocation"] });
+
+    // Downloaded trees are only drawn once the named-tree stories have answered too. A fix in that gap
+    // used to find an empty ring and widen it to the nearest cow, for good (#722).
+    test("a location fix that lands before the downloaded trees are drawn does not widen the walking radius", async ({ page, context }) => {
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      // Held in the page, so the app's own request timeouts cannot end the wait.
+      await page.addInitScript(() => {
+        const realFetch = window.fetch.bind(window);
+        const held = [];
+        window.__releaseHeld = () => held.splice(0).forEach((release) => release());
+        window.fetch = (input, options) => {
+          const url = String(input && input.url ? input.url : input);
+          if (!/data\/(named-trees|boot-places|towns)\.json/.test(url)) return realFetch(input, options);
+          return new Promise((resolve) => held.push(() => resolve(realFetch(url))));
+        };
+      });
+      await page.goto("/nearby");
+      await page.waitForFunction(() => state.dataLoaded && loadStepStatus.get("trees") === "done"
+        && state.cows.length > 0 && state.farFromForest);
+      expect(await page.evaluate(() => state.trees.length), "the trees are downloaded but not yet drawn").toBe(0);
+      await context.setGeolocation({ latitude: 51.509, longitude: -0.1281, accuracy: 10 });
+      await page.waitForFunction(() => state.rawUserLocation.latitude === 51.509);
+      await page.evaluate(() => window.__releaseHeld());
+      await page.waitForFunction(() => state.trees.length > 0 && state.landmarks.length > 0);
+      expect(await page.evaluate(() => state.walkingDistanceMinutes)).toBe(5);
+    });
+  });
+
   test.describe("directions follow the map, not the distance to the forest", () => {
     // About 2.7 km west of the forest edge (far past the 1,250 m far-from-the-forest line) yet inside the map's
     // bounds, which reach several km beyond the forest: the visitor is on the map, so a picked place is guided to.

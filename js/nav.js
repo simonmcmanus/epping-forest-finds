@@ -299,6 +299,11 @@ function appUpdateStatusView() {
   }
 }
 
+// The update row's button is quiet until there is something to restart into, when it is the screen's primary action.
+function appUpdateButtonClass(status) {
+  return `button ${status === "ready" ? "" : "button-ghost "}button-small settings-btn`;
+}
+
 function appUpdateStatusHtml() {
   // No service worker (a native shell, an old browser) means no web update flow to report.
   if (serviceWorkerDisabled || !("serviceWorker" in navigator)) return "";
@@ -306,7 +311,7 @@ function appUpdateStatusHtml() {
   const checkedAt = view.checkedAt ? ` <span id="appUpdateCheckedAt">${escapeHtml(view.checkedAt)}</span>` : "";
   return `<div id="appUpdateStatus" class="settings-update" data-status="${view.status}">
         <p id="appUpdateStatusText" class="settings-description" role="status" aria-live="polite">${escapeHtml(view.text)}${checkedAt}</p>
-        <button id="appUpdateButton" class="settings-btn" type="button"${view.disabled ? " disabled" : ""}>${view.label}</button>
+        <button id="appUpdateButton" class="${appUpdateButtonClass(view.status)}" type="button"${view.disabled ? " disabled" : ""}>${view.label}</button>
       </div>`;
 }
 
@@ -315,6 +320,8 @@ function renderAppUpdateStatus() {
   if (!container) return;
   const view = appUpdateStatusView();
   container.dataset.status = view.status;
+  const action = document.getElementById("appUpdateButton");
+  if (action) action.className = appUpdateButtonClass(view.status);
   const text = document.getElementById("appUpdateStatusText");
   if (text) {
     text.textContent = view.text;
@@ -1391,11 +1398,16 @@ function clearReportKeyboardInset() {
   });
 }
 
+// The width at the last resize: a touch screen's keyboard and browser toolbars change the height alone.
+let lastStageWidth = window.innerWidth;
+
 function setupResizeHandler() {
   window.addEventListener("resize", refreshStageLayout);
 }
 
 function refreshStageLayout() {
+  const widthChanged = window.innerWidth !== lastStageWidth;
+  lastStageWidth = window.innerWidth;
   const activeNavTab = document.querySelector(".inspector-actions > .screen-active");
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
@@ -1412,7 +1424,17 @@ function refreshStageLayout() {
     } else if (state.userLocation && selectedCompassTarget()) {
       ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
     } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-      ensureOverviewTargetsVisible({ animate: false });
+      // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
+      // which left the ring off centre in the resized map. A panned map stays where it was left. On a touch screen
+      // only a new width (rotation, split view) refits them, so the on-screen keyboard never moves the map.
+      const keyboardOrToolbar = !widthChanged && window.matchMedia?.("(pointer: coarse)").matches;
+      const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
+      if (refitRing && selectionCameraTransitionActive()) {
+        // A tween in flight was aimed at the old room: refit once it lands rather than snapping part-way.
+        deferAnimatedNearbyRefit({ animate: true, force: true, durationMs: 300, assumeInspectorOpen: true, queuedRingRefit: true });
+      } else {
+        ensureOverviewTargetsVisible({ animate: false, force: refitRing });
+      }
     } else {
       fitToBounds(false);
     }
@@ -1945,7 +1967,7 @@ function setupSearchAndNavHandlers() {
     // the link in a new tab.
     // The town picker's openers are handled by the document listener in js/app.js (the header's sit outside this body).
     if (event.target.closest("[data-town-picker-open]")) return;
-    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/app.js).
+    // A walk's own screen: its stops, Start, the panel at a stop, Share and the complete card (handleWalkScreenClick, js/walk-screen.js).
     if (typeof handleWalkScreenClick === "function" && walkScreen() && handleWalkScreenClick(event)) return;
     // "On the <walk>" on a place and a walk card in the list both open that walk's screen.
     const walkRow = event.target.closest("[data-walk-open]");
@@ -2411,8 +2433,8 @@ function focusNearbyOnClusterGroup(cluster, { capturedOrigin = null } = {}) {
   // Same slide restoreNearbyAnchorFromHistory/setNearbyAnchor use for any other anchor move --
   // started from wherever the ring is currently drawn so it continues smoothly even if this
   // lands mid an earlier slide, rather than cutting straight to the new centre. The tapped group
-  // grows into the ring, and like every programmatic move the old set fades out once and the fresh
-  // set reveals once after the last leg lands (markerGroupingPaused).
+  // grows into the ring, and like every programmatic move the old set is held and the fresh set
+  // replaces it once the last leg lands (markerGroupingPaused).
   // A selection cleared just before (by the caller or the branch above) slides from where the origin was drawn
   // then, which is not what is read now: the clear dropped any in-flight Nearby slide.
   startNearbyOriginTransition(capturedOrigin || drawnOrigin, capturedOrigin ? capturedOrigin.pivot : drawnPivot);
@@ -2621,9 +2643,9 @@ function focusNearbyOnMapPoint(lonLat, worldPoint) {
 //
 // One notion of "a zoom gesture is live" for every continuous zoom input: the two-finger radius
 // pinch, the radius wheel (including its glide, until the settle timer ends it), Safari's gesture
-// events and the map-scale wheel zoom. While any is live the item pins are faded out and nothing
-// item-related is calculated or drawn (see buildActiveMapMarkers, js/renderer.js); when the last
-// one ends the pins return in one reveal. Each input names itself, so overlapping inputs (a wheel
+// events and the map-scale wheel zoom. While any is live the item pins on screen stay painted
+// and nothing item-related is calculated (see buildActiveMapMarkers, js/renderer.js); when the last one
+// ends the fresh set replaces them. Each input names itself, so overlapping inputs (a wheel
 // glide still settling as fingers land) keep the gesture live until all of them have ended.
 const _zoomGestureSources = new Set();
 // Counts gestures (a run of live zoom inputs): the radius entry blend tells "still the same gesture" from "a new one".
@@ -2640,20 +2662,19 @@ function zoomGestureLive() {
 
 // --- Marker grouping pause ----------------------------------------------------------------------
 //
-// A zoom gesture is one reason item pins and clusters stop being rebuilt and fade out together; a
+// A zoom gesture is one reason item pins and clusters stop being rebuilt; a
 // programmatic transition is the other. While a camera tween that changes the scale (or sweeps a
 // deliberate zoom-out arc) or a browse-origin slide is in flight, the scale and/or the item set
 // changes frame to frame, so rebuilding each frame would visibly merge, split and re-form groups.
-// The two share one state, markerGroupingPaused(): the set that was on screen is frozen and leaves
-// in the shared fade, nothing is built or tappable, and one reveal brings the fresh set back when
-// the last reason ends. A programmatic pan with no scale change never pauses (it never regroups);
+// The two share one state, markerGroupingPaused(): the set that was on screen is frozen and stays
+// painted, nothing is built or tappable, and the fresh set replaces it when the last reason ends. A programmatic pan with no scale change never pauses (it never regroups);
 // a user's free pan (below) does, so the pins for what the map settles on are scanned once.
 //
 // Each reason names itself so overlapping ones count: "camera" (moveCamera, js/app.js) and
 // "originSlide" (startNearbyOriginTransition, js/app.js), "pan" (a free-panned map being dragged
 // or settling, panPauseHeld), plus the gesture sources above. A compound
 // transition (a cluster tap's slide with its staged pan then zoom, Back/forward mid-flight) holds the
-// pause across all of its legs: one hide at the start, one reveal after the last leg lands.
+// pause across all of its legs: one freeze at the start, one swap after the last leg lands.
 const _markerPauseSources = new Set();
 
 function markerGroupingPaused() {
@@ -2670,9 +2691,7 @@ function programmaticMarkerPauseActive() {
 
 function beginMarkerPause(source) {
   if (_markerPauseSources.has(source)) return;
-  const wasHiding = _zoomGestureSources.size > 0 || _markerPauseSources.size > 0;
   _markerPauseSources.add(source);
-  if (!wasHiding) hideMapPinsForZoom();
 }
 
 function endMarkerPause(source) {
@@ -2709,7 +2728,6 @@ function reconcileMarkerPausesNow() {
 function beginZoomGesture(source) {
   if (_zoomGestureSources.has(source)) return;
   const wasLive = zoomGestureLive();
-  const wasHiding = wasLive || _markerPauseSources.size > 0;
   _zoomGestureSources.add(source);
   if (wasLive) return;
   _zoomGestureSerial += 1;
@@ -2717,7 +2735,6 @@ function beginZoomGesture(source) {
   // The sheet's footprint is read afresh now and then held for the gesture (dropFrameOverlapRect, js/app.js).
   _overlapRectCache = undefined;
   _gestureSettledOverlapRect = undefined;
-  if (!wasHiding) hideMapPinsForZoom();
 }
 
 function endZoomGesture(source) {
@@ -3213,6 +3230,9 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     return;
   }
   const fit = { ...state.viewport };
+  // The fit holds a scale already close to its own (resolveHeadingUpTargetScale): the zoom has arrived. Easing
+  // towards that held scale as if it were the target would step the map back out, so only the position still eases.
+  const scaleArrived = entry.blend && fit.scale === entry.blendedScale;
   if (entry.blend == null) {
     entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
     if (!entry.blend) return;
@@ -3234,7 +3254,7 @@ function blendRadiusEntryView(entry = _radiusEntry) {
   }
   const weight = t * t * (3 - 2 * t);
   const from = entry.from;
-  const scale = Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
+  const scale = scaleArrived ? fit.scale : Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
   const origin = cameraOriginPoint();
   if (origin && entry.origin) {
     const fromAt = { x: entry.origin.x * from.scale + from.tx, y: entry.origin.y * from.scale + from.ty };
@@ -3246,6 +3266,7 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     state.viewport.ty = from.ty + (fit.ty - from.ty) * weight;
   }
   state.viewport.scale = scale;
+  entry.blendedScale = scale;
   keepRadiusEntryBlending();
 }
 
@@ -3256,7 +3277,8 @@ function keepRadiusEntryBlending() {
   _radiusEntryFrame = requestAnimationFrame(() => {
     _radiusEntryFrame = null;
     const entry = _radiusEntry;
-    if (!entry || !entry.blend || state.freePan || state.dragging || state.selected || state.viewportAnimationTo != null) return;
+    // Settings and Feedback are pseudo-selections that frame the ring, so the blend carries on there too.
+    if (!entry || !entry.blend || state.freePan || state.dragging || (state.selected && !ringAloneScreenOpen()) || state.viewportAnimationTo != null) return;
     if (!(isOverviewScreenActive() || secondaryScreenActive())) return;
     ensureOverviewTargetsVisible({ animate: false, durationMs: OVERVIEW_REFIT_ANIMATION_MS, force: true, ringOnly: true });
     blendRadiusEntryView(entry);
@@ -4546,7 +4568,7 @@ function updateMapHoverState(screen) {
   const hit = cluster ? { type: cluster.itemType } : findHit(screen, world);
   els.canvas.style.cursor = (cluster || hit.type !== "none") ? "pointer" : "";
   // The walking lines (the Walks pages only): hovering one fades the others so it stands out; a pin or group under the pointer wins.
-  const pinUnder = Boolean(cluster) || ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const pinUnder = Boolean(cluster) || ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const walk = !pinUnder && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
   if (walk) els.canvas.style.cursor = "pointer";
   setWalkFocus(walk ? walk.id : null);

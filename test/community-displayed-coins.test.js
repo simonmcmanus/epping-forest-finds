@@ -195,6 +195,36 @@ for (const [name, statuses] of Object.entries(STATES)) {
   });
 }
 
+// --- A tree with disagreeing reports is not shown as unchecked ---
+
+test("a tree with disagreeing near reports reads as being reviewed, pays 2 and has no unchecked cue", async () => {
+  const store = memoryStore();
+  for (const [i, r] of history(["VERIFIED", "NOT_HERE"]).entries()) await store.put(`reports/${i}`, r);
+  await computed.rebuildComputed(store, { fetchJson });
+  overlay.setStore(store);
+  const response = JSON.parse((await overlay.handler({ httpMethod: "GET", headers: {}, queryStringParameters: {} })).body);
+  const { context, storage } = loadCommunity();
+  // Standing at the tree, someone who has taken part before (a new walker has the row cue held back anyway).
+  context.state.userLocation = { latitude: HERE.lat, longitude: HERE.lon };
+  context.state.walkingDistanceMinutes = 10;
+  context.hasRealLocation = () => true;
+  context.walkingDistanceToMetres = () => 800;
+  storage.set("ff-community-score-v1", JSON.stringify({ points: 3 }));
+  context.communityApplyOverlay(response);
+  const tree = { recordNumber: 1, latitude: HERE.lat, longitude: HERE.lon };
+
+  const card = context.communityCardParts("tree", tree).html;
+  assert.match(card, />Being reviewed</);
+  assert.match(card, /You&#039;ll get <span[^>]*aria-label="2 coins"/, "the card promises the 2 coins the server pays");
+  assert.doesNotMatch(card, /Be the first to check|community-check-high-value|community-high-value-lead/);
+  assert.equal(context.communityTreeHighValue(tree), "", "no gold pin");
+  assert.doesNotMatch(context.communityNearestClueInnerHtml("tree:1", undefined, tree), /Not checked yet/);
+
+  await context.communitySubmitReport({ target: "tree:1", status: "VERIFIED", targetLat: HERE.lat, targetLon: HERE.lon, accuracy: 5 });
+  const local = JSON.parse([...storage].find(([key]) => key.startsWith("ff-community-local"))[1]);
+  assert.equal(context.communityDisplayScore({ points: 0, verified: 0, generatedAt: response.generatedAt }, local, new Set()).points, 2);
+});
+
 // --- Your Finds rows add up to the total with linked devices ---
 
 async function rebuilt(reports, links) {

@@ -550,18 +550,18 @@ test("the list footer CTA is one link with its label and a trailing arrow, and n
   assert.match(cta, /list-cta-icon/, "an icon given still draws its slot");
 });
 
-test("a town's Veteran trees tile shows its count and opens the Nearby list, and is left out with no trees", () => {
+test("a town's notable trees tile shows its count and opens the Nearby list, and is left out with no trees", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
   const stats = [{ key: "pubs", href: "/places/loughton/pubs/", count: 10, label: "pubs", iconHtml: "" }];
   const about = (treeCount) => townAboutMarkup({ slug: "loughton", name: "Loughton", treeCount }, [], 0, escape, (name) => `<img data-icon="${name}">`, { stats });
-  assert.match(about(12506), /<a class="town-stat" href="\/places\/loughton\/nearby\/" data-town-chip="trees"><span class="town-stat-icon" aria-hidden="true"><img data-icon="tree"><\/span><strong class="town-stat-count">12,506<\/strong> <span class="town-stat-label">veteran trees<\/span><\/a>/);
-  assert.match(about(1), />veteran tree<\/span>/);
+  assert.match(about(12506), /<a class="town-stat" href="\/places\/loughton\/nearby\/" data-town-chip="trees"><span class="town-stat-icon" aria-hidden="true"><img data-icon="tree"><\/span><strong class="town-stat-count">12,506<\/strong> <span class="town-stat-label">notable trees<\/span><\/a>/);
+  assert.match(about(1), />notable tree<\/span>/);
   assert.doesNotMatch(about(0), /data-town-chip/, "no veteran trees, no tile");
   assert.doesNotMatch(about(undefined), /data-town-chip/, "a town with no count shows no tile");
 });
 
-test("selectTownStatTiles leads with veteran trees, pubs, walks and history, fills with the biggest other categories, and is always even", () => {
+test("selectTownStatTiles leads with notable trees, pubs, walks and history, fills with the biggest other categories, and is always even", () => {
   const { selectTownStatTiles } = require("../js/towns.js");
   const tile = (key, count) => ({ key, count });
   const keys = (tiles) => selectTownStatTiles(tiles).map((entry) => entry.key);
