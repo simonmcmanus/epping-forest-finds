@@ -2098,16 +2098,10 @@
       "notes": "Town-level marker, not a private residence.",
       "confidence": "high",
       "sources": [
-        "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171",
         "https://en.wikipedia.org/wiki/Epping_(UK_Parliament_constituency)",
         "https://en.wikipedia.org/wiki/Woodford_(UK_Parliament_constituency)"
       ],
       "external_links": [
-        {
-          "title": "Visit Epping Forest",
-          "url": "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171",
-          "type": "official_or_heritage_source"
-        },
         {
           "title": "Epping (UK Parliament constituency) - Wikipedia",
           "url": "https://en.wikipedia.org/wiki/Epping_(UK_Parliament_constituency)",
@@ -2602,7 +2596,7 @@
       },
       "location_precision": "public_site_approximate",
       "location_description": "Waltham Abbey Church and Abbey Gardens.",
-      "story": "Tovi (Tofig) built the first church at Waltham. King Harold rebuilt it, founding a college of secular canons dedicated about 1060, and is reputedly buried in the abbey grounds.",
+      "story": "Tovi (Tofig) built a church at Waltham. Harold Godwinson, later King Harold, rebuilt it and founded a college of secular canons there; the new church was dedicated about 1060. He is reputedly buried in the abbey grounds.",
       "notes": "Public abbey/church site. The burial tradition should be presented as reputed rather than proven.",
       "confidence": "high for association, medium for burial tradition",
       "sources": [
@@ -5644,7 +5638,7 @@
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rudyard Kipling, Alice Kipling and Stanley Baldwin",
-        "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin spent the Loughton Idyll here.",
+        "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-1947) spent the 'Loughton Idyll' of 1877 here.",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
@@ -5774,7 +5768,7 @@
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millican Dalton",
-        "inscription_or_summary": "Millican Dalton (1867-1947) lived here.",
+        "inscription_or_summary": "Millican Dalton (1867-1947) Environmentalist and 'Professor of Adventure' lived here.",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
