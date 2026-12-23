@@ -329,21 +329,25 @@ function townTreeEntriesWithin(latitude, longitude, maxMetres, { load = true } =
 function townTreesStatus({ town = null, latitude = null, longitude = null } = {}) {
   const wanted = town ? townTreeLoad.wantedTown : townTreeLoad.wantedScan;
   if (town && !TOWN_TREE_SLUGS.includes(town.slug)) return "";
+  // Nearby also waits on the cell a #towntree= link names, so its failure is said, with Retry, wherever the reader is.
+  const linked = !town && typeof window !== "undefined" && window.location
+    ? new URLSearchParams(String(window.location.hash || "").replace(/^#/, "")).get("towntree") : null;
+  if (townTreeLoad.indexState === "loading" && townTreeLoad.waiting.has(town ? "town" : "scan")) return "loading";
   if (townTreeLoad.indexState === "error") {
+    if (linked) return "error";
     const inTown = town || (Number.isFinite(latitude) && typeof townForPoint === "function" && loadedTowns()
       && townForPoint(loadedTowns(), longitude, latitude));
     return inTown && TOWN_TREE_SLUGS.includes(inTown.slug) ? "error" : "";
   }
-  const states = wanted.map((key) => townTreeLoad.chunks.get(key)?.state);
+  const states = wanted.concat(linked ? [linked.split("~")[0]] : []).map((key) => townTreeLoad.chunks.get(key)?.state);
   if (states.includes("loading")) return "loading";
   return states.includes("error") ? "error" : "";
 }
 
 function retryTownTrees() {
-  const wanted = new Set([...townTreeLoad.wantedScan, ...townTreeLoad.wantedTown]);
   if (townTreeLoad.index) {
     for (const chunk of townTreeLoad.index.chunks) {
-      if (!wanted.has(chunk.key) || townTreeLoad.chunks.get(chunk.key)?.state !== "error") continue;
+      if (townTreeLoad.chunks.get(chunk.key)?.state !== "error") continue;
       townTreeLoad.chunks.delete(chunk.key);
       loadTownTreeChunk(chunk);
     }
@@ -368,14 +372,27 @@ function loadTownTreeForKey(key) {
   });
 }
 
+// Whether a #towntree= link may still open: its index or cell is on the way or failed. False once the cell has loaded (the
+// tree is then held, or the link is stale) or the index has no such cell. Starts the fetch if nothing has.
+function townTreeLinkPending(key) {
+  const { indexState, index, chunks } = townTreeLoad;
+  if (indexState === "missing") return false;
+  if (indexState === "error") return true;
+  const chunkKey = String(key).split("~")[0];
+  if (index && !index.chunks.some((chunk) => chunk.key === chunkKey)) return false;
+  const state = chunks.get(chunkKey)?.state;
+  if (!state) loadTownTreeForKey(key);
+  return state !== "done";
+}
+
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("online", () => { if (typeof state !== "undefined") retryTownTrees(); });
 }
 
-// After the app has loaded, the index and every cell are fetched one at a time in the background, so a town opened later, or
-// offline, is already on the device. The response is only stored by the service worker (never parsed into the map), so it
-// costs no map work. Skipped on data saver and on slow connections, as the veteran register's loader does; iPhones report no
-// connection type, so they fetch.
+// After the app has loaded, the index and the cells of the beta town the reader stands in are fetched one at a time in the
+// background, so they are on the device for offline use. They go through fetchMapData, which also stores them on a first
+// visit that the service worker does not control yet; nothing is parsed into the map. Skipped on data saver and on slow
+// connections, as the veteran register's loader does; iPhones report no connection type, so they fetch.
 const TOWN_TREE_PREFETCH_DELAY_MS = 3000;
 function townTreePrefetchAllowed() {
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -394,17 +411,14 @@ function townTreePrefetchTown() {
   return town && TOWN_TREE_SLUGS.includes(town.slug) ? town : null;
 }
 
-async function prefetchTownTreesInBackground() {
-  if (!townTreePrefetchAllowed()) return;
-  const town = townTreePrefetchTown();
-  if (!town) return;
-  const response = await fetch(TOWN_TREE_INDEX_URL);
+async function prefetchTownTreesInBackground(town) {
+  const response = await fetchMapData(TOWN_TREE_INDEX_URL, undefined, TOWN_TREE_TIMEOUT_MS);
   if (!response.ok) return;
   const index = await response.json();
   for (const chunk of townTreeChunksInBounds(index, town.bounds, Infinity)) {
     if (!townTreePrefetchAllowed()) return;
     try {
-      const cell = await fetch(townTreeChunkUrl(chunk));
+      const cell = await fetchMapData(townTreeChunkUrl(chunk), undefined, TOWN_TREE_TIMEOUT_MS);
       if (cell.ok) await cell.arrayBuffer();
     } catch (error) {
       // A failed cell is simply fetched when a town asks for it.
@@ -412,8 +426,22 @@ async function prefetchTownTreesInBackground() {
   }
 }
 
+// Runs the prefetch once, the first time (after the delay) the reader is known to stand in a beta town. Called again by each
+// location fix (applyLocationFix); while the towns file is still on its way it looks again itself.
+const townTreePrefetch = { due: false, started: false, timer: 0 };
+function maybePrefetchTownTrees() {
+  if (!townTreePrefetch.due || townTreePrefetch.started || !townTreePrefetchAllowed()) return;
+  const town = townTreePrefetchTown();
+  if (town) {
+    townTreePrefetch.started = true;
+    prefetchTownTreesInBackground(town).catch(() => {});
+  } else if (state.userLocation && !(typeof loadedTowns === "function" && loadedTowns()) && !townTreePrefetch.timer) {
+    townTreePrefetch.timer = setTimeout(() => { townTreePrefetch.timer = 0; maybePrefetchTownTrees(); }, TOWN_TREE_PREFETCH_DELAY_MS);
+  }
+}
+
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  const startTownTreePrefetch = () => setTimeout(() => { prefetchTownTreesInBackground().catch(() => {}); }, TOWN_TREE_PREFETCH_DELAY_MS);
+  const startTownTreePrefetch = () => setTimeout(() => { townTreePrefetch.due = true; maybePrefetchTownTrees(); }, TOWN_TREE_PREFETCH_DELAY_MS);
   if (document.readyState === "complete") startTownTreePrefetch();
   else window.addEventListener("load", startTownTreePrefetch, { once: true });
 }

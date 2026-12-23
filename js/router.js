@@ -446,6 +446,17 @@ function walkLinkPending() {
   return typeof loadedWalkById === "function" && !loadedWalkById(walkId) && walksEnabled() && !walksRegistry.settled;
 }
 
+// The address of a #towntree= link still waiting for its file (applyRouteToScreen): an incidental render of Nearby (late
+// data, a card, a location fix) must not write /nearby over it. The reader's own Nearby or Back tap drops it.
+let heldTownTreeLink = "";
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("click", (event) => {
+    if (!heldTownTreeLink || !event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
+    if (window.location.hash === heldTownTreeLink) replaceHashInPlace("");
+    heldTownTreeLink = "";
+  }, true);
+}
+
 function syncHashFromSelection(options) {
   setHashFromSelection(currentScreenRoute(), options);
 }
@@ -469,6 +480,7 @@ function setHashFromSelection(value, { force = false } = {}) {
   // lost and Back from it lands on an empty Nearby.
   if (!force && walkLinkPending()) return;
   const { pathname, hash } = urlPartsForRouteValue(value);
+  if (!force && !value && heldTownTreeLink && window.location.hash === heldTownTreeLink && window.location.pathname === pathname) return;
   const nextUrl = `${pathname}${searchStringForPath(pathname)}${hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   if (!force && currentUrl === nextUrl) return;
@@ -792,6 +804,7 @@ function applyRouteToScreen(raw, announceMissing) {
     if (!params.has(route.param)) continue;
     const item = route.find(params.get(route.param));
     if (item) {
+      heldTownTreeLink = "";
       showRoutedSelection(route, item);
       // An old shared /nearby#place=<key> link to a plaque moves to the plaque's own page in place (no extra history
       // entry), so the link in the address bar is the canonical one. Businesses keep their launch URL.
@@ -819,6 +832,15 @@ function applyRouteToScreen(raw, announceMissing) {
       applyNearbyAnchorFromRoute({ ...anchor, label: params.get(NEARBY_ANCHOR_LABEL_PARAM) || null });
       return true;
     }
+  }
+
+  // A town tree whose cell is still on its way, or could not be fetched, is not a stale link: the address is kept, and the
+  // data's arrival (or a retry) applies it again.
+  if (params.has("towntree") && townTreeLinkPending(params.get("towntree"))) {
+    if (state.selected || state.filterScreenOpen || state.searchScreenOpen) goToInitialView(false);
+    else if (state.dataLoaded) selectOverview();
+    heldTownTreeLink = window.location.hash;
+    return true;
   }
 
   if (announceMissing) setStatus(params.has("walk") ? "That walk isn't available right now." : "Linked location was not found in this dataset.");

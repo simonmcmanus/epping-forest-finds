@@ -621,6 +621,7 @@ globalThis.__forestFindsTest = {
   retryTownTrees,
   resetTownTreeLoad,
   townTreesStatus,
+  requestTownTreesForTown,
   findTownTree,
   townAboutMarkup,
   nearbyPlacesSectionHtml,
@@ -29584,6 +29585,43 @@ test("a town tree file that fails is not asked for again until Retry, and then i
     await settleTownTrees();
     assert.equal(app.townTreesStatus(), "");
     assert.equal(app.townTreeEntriesWithin(51.632, 0.0095, 200).length, 2);
+  });
+});
+
+test("a list says the town trees are loading while their index is still on its way, not that there are none", async () => {
+  await withTownTreeData([], async () => {
+    let deliver;
+    const held = new Promise((resolve) => { deliver = resolve; });
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => { await held; return good(url); });
+    app.requestTownTreesForTown({ slug: "chingford", bounds: [-0.02, 51.55, 0.06, 51.64] });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "loading");
+    assert.equal(app.townTreesStatus(), "loading");
+    deliver();
+    await settleTownTrees();
+    assert.equal(app.townTreesStatus(), "");
+  });
+});
+
+test("coming back online retries every town tree cell that failed, not only the ones asked for last", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing && url.includes("chunk-")) throw new Error("offline");
+      return good(url);
+    });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    app.townTreeEntriesWithin(51.565, 0.015, 200);
+    await settleTownTrees();
+    failing = false;
+    fetched.length = 0;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.deepEqual(fetched.sort(), ["data/town-trees/chunk-lat5156_lon1.json", "data/town-trees/chunk-lat5163_lon0.json"]);
   });
 });
 

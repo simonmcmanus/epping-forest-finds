@@ -121,6 +121,16 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(result.labels, 'the marker keeps only its total member count as text while the hidden kinds stack visually').toEqual(['9']);
   });
 
+  test('a group of mixed town-tree species previews the generic tree chip', async ({ page }) => {
+    await setup(page);
+    const result = await page.evaluate(() => {
+      const tree = (commonName) => ({ townTree: true, kind: 'ordinary', commonName, latinName: '', point: { x: 100, y: 100 } });
+      const markers = buildMapMarkers({ 'town-tree': new Set([tree('Field Maple'), tree('Field Maple'), tree('Silver Birch')]) }, p => p);
+      return { sources: clusterPreviewEntries(markers[0]).map(entry => entry.src), expected: [iconPath('tree')] };
+    });
+    expect(result.sources).toEqual(result.expected);
+  });
+
   test('station groups retain their Underground and National Rail symbols', async ({ page }) => {
     await setup(page);
     const glyphs = await page.evaluate(() => {

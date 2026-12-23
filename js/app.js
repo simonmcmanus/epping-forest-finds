@@ -739,6 +739,8 @@ const BOOT_GEOLOCATION_TIMEOUT_MS = 20000;
 const BOOT_LOCATION_TIMEOUT_MS = BOOT_GEOLOCATION_TIMEOUT_MS + 2000;
 // How long the Nearby skeleton waits for the tree chunks once position has settled (see boot).
 const NEARBY_SKELETON_TREE_WAIT_MS = 2000;
+// How long boot waits for a #towntree= link's cell before revealing the map without it.
+const TOWN_TREE_LINK_BOOT_WAIT_MS = 1500;
 
 // The live watch can deliver the page's first real fix when the one-shot request failed or timed out
 // (boot's success branch never ran). Set once that first fix has had its motion setup.
@@ -1026,7 +1028,10 @@ async function boot() {
       await mapData.treePromise;
     }
     const townTreeLink = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("towntree");
-    if (townTreeLink) await loadTownTreeForKey(townTreeLink);
+    // Bounded: a cell on a hanging connection must not hold the map back. The link stays pending and opens when the cell arrives.
+    if (townTreeLink) {
+      await Promise.race([loadTownTreeForKey(townTreeLink), new Promise((resolve) => setTimeout(resolve, TOWN_TREE_LINK_BOOT_WAIT_MS))]);
+    }
     // Water features arrive with the environment layer. A water deep link is the one filtered
     // landing that cannot be applied against the initial interactive map state, so wait for just
     // that dataset while leaving ordinary category pages map-first and non-blocking.
@@ -1459,6 +1464,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
     clearSelectionClusterRecord();
   }
   if (typeof communityNudgeCheck === "function") setTimeout(communityNudgeCheck, 0);
+  if (typeof maybePrefetchTownTrees === "function") setTimeout(maybePrefetchTownTrees, 0);
   return { latitude, longitude, previousPoint };
 }
 
@@ -1796,6 +1802,8 @@ function openNearestTownWhenFar() {
   if (!towns) { state.farTownPending = true; return; }
   state.farTownPending = false;
   if (state.townSlug || state.townChoosing || state.townArrivalPending || !isOverviewScreenActive() || window.location.pathname !== NEARBY_PATH) return;
+  // A town tree link still waiting for its file keeps the address it came with.
+  if (window.location.hash.startsWith("#towntree=")) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
   if (town) chooseTown(town.slug, { automatic: true });
 }

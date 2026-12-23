@@ -6168,7 +6168,7 @@ function clusterKindsByCategoryUncached(marker) {
     const byKey = new Map();
     for (const item of items) {
       const src = markerItemIconSrc(type, item);
-      const key = type === "tree" ? `tree:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
+      const key = type === "tree" || type === "town-tree" ? `${type}:${src}` : type === "landmark" ? `landmark:${landmarkClusterKey(item)}`
         : type === COMMUNITY_MARKER_TYPE ? `community:${item.kind}` : type;
       const entry = byKey.get(key);
       if (entry) entry.count++;
