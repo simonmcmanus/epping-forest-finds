@@ -5343,7 +5343,7 @@ function ensureWalkCheckpointsLoaded() {
     }
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     // "Your walks" on the Community page counts the merged list once the checkpoints are here.
-    else if (data && communityScreenOpen() && typeof communityPaintContributions === "function") communityPaintContributions(communityOutboxIds);
+    else if (data && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
     else if (data && document.querySelector(".walk-card")) {
       // A whole-screen slide still running (Back to the Walks list) is not cut short by the redraw: the figures fill in as it lands.
