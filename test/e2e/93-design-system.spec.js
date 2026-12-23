@@ -120,6 +120,19 @@ test.describe("Design system page", () => {
     await expect(rail).toContainText("Nearby category chip");
   });
 
+  test("Motion lists every duration token and Colours files the error and tint tokens by role", async ({ page }) => {
+    await open(page, "light");
+    await page.getByRole("button", { name: "Expand all" }).click();
+    for (const token of ["fast", "base", "slow", "screen", "spin", "shimmer", "attention"]) {
+      await expect(page.locator(`#motion .ds-motion-row [data-play="--motion-${token}"]`)).toBeVisible();
+    }
+    const group = (title) => page.locator("#colours .ds-demo", { has: page.getByRole("heading", { level: 3, name: title }) });
+    await expect(group(/^Status/).getByText("--error-ink", { exact: true })).toBeVisible();
+    await expect(group(/^Surface/).getByText("--disc-idle", { exact: true })).toBeVisible();
+    await expect(group(/^Ink and lines/).getByText("--disabled-line", { exact: true })).toBeVisible();
+    await expect(group(/^Walk map/).getByText("--walk-route", { exact: true })).toBeVisible();
+  });
+
   // ---- Finding things ---------------------------------------------------------------------------------------------
 
   /** The contents, as the reader sees it at this width: the sidebar, or the menu opened from the header button. */
