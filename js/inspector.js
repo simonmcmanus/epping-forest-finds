@@ -1083,14 +1083,24 @@ let _landingBlurbSnapshot = null;
 // Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
+let _loadingStatusSaid = null;
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.set(text, setTimeout(() => {
     _loadingStatusTimers.delete(text);
-    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
+    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
+      _loadingStatusSaid = { text, stillShown };
+      if (el.textContent !== text) el.textContent = text;
+    }
   }, LOADING_STATUS_DELAY_MS));
+}
+// Whether the status still holds a loading line whose line is on screen.
+function loadingStatusShowing() {
+  const said = _loadingStatusSaid;
+  return Boolean(said && document.getElementById("inspectorStatus")?.textContent === said.text
+    && els.inspectorBody?.querySelector(said.stillShown));
 }
 function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");

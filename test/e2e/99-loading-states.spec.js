@@ -98,7 +98,8 @@ test("a screen redrawn under the same heading does not talk over a loading line"
     // Longer than the announcers' debounce, so nothing queued by boot lands after the line.
     const pause = () => new Promise((resolve) => setTimeout(resolve, 600));
     await pause();
-    status.textContent = "Loading test\u2026";
+    announceLoadingStatus("Loading test\u2026", "*");
+    await pause();
     title.textContent = `${title.textContent}`;
     await pause();
     return status.textContent;
