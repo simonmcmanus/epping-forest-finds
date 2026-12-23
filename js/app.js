@@ -3589,7 +3589,8 @@ function setNavScreenActive(current = null, { preserveHighlight = false } = {}) 
 
 // Map setup is a dialog over the screen it was opened from (Nearby or Settings), not a screen of its own:
 // edits stay local to it until it closes, and every way of closing applies the staged set, so backing out
-// never leaves a half-configured map behind. The /nearby/filter path still enters here.
+// never leaves a half-configured map behind. The exception is an empty set, which is discarded and the saved
+// set kept. The /nearby/filter path still enters here.
 // After a setup dialog closes, focus goes back to what opened it (the group icon that was tapped) when it is still there, otherwise to the rail's fold button; never to the page.
 function restoreFocusAfterSetup(opener) {
   const nav = railNavElement();
@@ -7035,10 +7036,9 @@ function filterKeysEqual(first, second) {
 // other view) and the URL stay as they are. Only a real change saves, and a save moves a view to plain
 // /nearby.
 // Returns whether it saved, so a caller can tell a no-change close (the screen stays as it was) from a save.
-// Switching every chip off is not a set the reader can keep: an empty set saves every category, the same as
-// un-pressing the last rail pill.
+// Switching every chip off is not a set the reader can keep: an empty set is discarded and the saved set
+// stays (unlike un-pressing the last rail pill, which selects Everything).
 function applyStagedFilterSet(stagedFilters) {
-  // An empty set is never saved: the saved one stays.
   if (!stagedFilters.length || filterKeysEqual(stagedFilters, loadStoredOverviewFilters())) return false;
   saveFilterSet(stagedFilters);
   return true;
