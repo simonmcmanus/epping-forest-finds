@@ -4,6 +4,13 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const MARKER = "<!-- issue-clarification:";
 const LABEL = "claude";
+// Reports sent from inside the app. They are never clarified or handed off
+// automatically; a person decides by applying the claude label or dispatching.
+const APP_REPORT_LABEL = "user-report";
+
+function hasLabel(issue, name) {
+  return (issue.labels || []).some(label => (label.name || label) === name);
+}
 
 function isHuman(user) {
   return user?.type === "User" && !/\[bot\]$|^claude$/i.test(user.login || "");
@@ -43,6 +50,7 @@ function planClarification(event, issue, comments) {
   if (!isHuman(event.sender)) return { run: false, reason: "Bot or service event" };
   if (event.comment && !isHuman(event.comment.user)) return { run: false, reason: "Bot or service comment" };
   if ((issue.labels || []).some(label => (label.name || label) === "place-check")) return { run: false, reason: "Structured place check" };
+  if (hasLabel(issue, APP_REPORT_LABEL)) return { run: false, reason: "App report" };
   const summary = previousSummary(comments);
   const prior = metadata(summary);
   const hash = inputHash(issue, comments);
@@ -129,7 +137,7 @@ async function prepare({ github, context, core, outputPath }) {
   const summary = previousSummary(comments);
   const prior = metadata(summary);
   const eligible = issue.state === "open" && !issue.pull_request && isHuman(context.payload.sender) &&
-    !(issue.labels || []).some(label => (label.name || label) === "place-check");
+    !hasLabel(issue, "place-check") && !hasLabel(issue, APP_REPORT_LABEL);
   if (eligible && prior.status === "ready" && prior.handoff === "pending" &&
       prior.handoff_eligible === true && prior.input_hash === inputHash(issue, comments)) {
     const recovered = await completeHandoff({ github, context, issue, summary });
@@ -151,6 +159,7 @@ async function publish({ github, context, result, expectedHash }) {
   const { issue, comments } = await loadInputs(github, context);
   if (issue.state !== "open" || issue.pull_request || inputHash(issue, comments) !== expectedHash) return { published: false, reason: "Issue changed during clarification" };
   if ((issue.labels || []).some(label => (label.name || label) === "place-check")) return { published: false, reason: "Now a place check" };
+  if (hasLabel(issue, APP_REPORT_LABEL)) return { published: false, reason: "App report" };
   const args = { ...context.repo, issue_number: issue.number };
   const alreadyLabeled = (issue.labels || []).some(label => (label.name || label) === LABEL);
   const nextIssue = { ...issue };
@@ -203,6 +212,11 @@ async function prepareImplementation({ github, context, core, outputPath }) {
       !await hasRepositoryWriteAccess(github, context, issue.user)) {
     core.setOutput("run", "false");
     core.info("Bot implementation dispatch requires a verified repository-writer author");
+    return { run: false };
+  }
+  if (context.payload.inputs && context.payload.sender?.type !== "User" && hasLabel(issue, APP_REPORT_LABEL)) {
+    core.setOutput("run", "false");
+    core.info("An app report is implemented only when a person applies the label or dispatches");
     return { run: false };
   }
   const branch = `claude/issue-${issueNumber}`;

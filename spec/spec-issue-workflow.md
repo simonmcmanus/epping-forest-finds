@@ -7,7 +7,7 @@ It reads trusted default-branch tooling, uses a compact input packet and Haiku w
 
 ## Deterministic preflight
 
-- Skip pull requests, closed issues, bot/service events and comments, and `place-check` issues.
+- Skip pull requests, closed issues, bot/service events and comments, `place-check` issues and `user-report` issues (see App reports).
 - Filter skipped bot/service events before entering the job-level per-issue cancellation group,
   so their summary/status events cannot cancel human clarification. Coalesce eligible events with
   cancellation of obsolete runs. Fetch the current issue and
@@ -79,6 +79,13 @@ Issues labelled `place-check` are structured community reports from
 `netlify/functions/report-missing-data.js` (see `spec-community.md`). They remain manual review
 items, including on later comments; clarification does not ask their reporters questions or label
 them `claude`. A repeat report is added to the existing issue matched by its `place-key:` marker.
+
+## App reports
+
+Issues labelled `user-report` (sent from inside the app) are never clarified or handed off
+automatically: the job condition, preflight, pending-handoff recovery and publisher all skip them,
+and the issue agent refuses a bot-sent dispatch for one, whoever its author is. A person applying
+the `claude` label, or dispatching manually, starts implementation as usual.
 
 ## PR Assistant Workflow
 
