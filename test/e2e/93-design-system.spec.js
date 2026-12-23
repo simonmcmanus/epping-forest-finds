@@ -218,6 +218,21 @@ test.describe("Design system page", () => {
     databases: indexedDB.databases ? (await indexedDB.databases()).map((db) => db.name).sort() : [],
   }));
 
+  test("the guide shows the shared banners, chips, headings, loading and empty states", async ({ page }) => {
+    await open(page, "light");
+    await page.getByRole("button", { name: "Expand all" }).click();
+    const banners = page.locator("#banners .update-banner");
+    await expect(banners.getByText("Saved for offline")).toBeVisible();
+    await expect(banners.getByText("Update ready")).toBeVisible();
+    await expect(page.locator("#filters .chip", { hasText: "Base chip" })).toBeVisible();
+    await expect(page.locator("#headings .section-heading")).toHaveCSS("text-transform", "uppercase");
+    await expect(page.locator("#states .skel").first()).toHaveCSS("animation-name", "skel-shimmer");
+    await expect(page.locator("#states .walks-skeleton")).toBeAttached();
+    await expect(page.locator("#states .walks-empty")).toBeVisible();
+    await expect(page.locator("#sheets-modals .badge-moment-card .onboarding-close")).toBeVisible();
+    await expect(page.locator("[data-ds-failed]")).toHaveCount(0);
+  });
+
   test("playing every celebration runs it and leaves storage untouched and the server uncalled", async ({ page }) => {
     test.setTimeout(120000);
     // A walker's real record, there before the guide is opened: neither opening it nor playing may add to or change it.

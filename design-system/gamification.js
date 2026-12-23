@@ -145,15 +145,15 @@
     { title: "Coin chip flying to the nav pill", when: "A report raises the total: chip and coins fly, the pill bumps, counts up and bursts.", query: { demo: "coins" }, source: "js/points-hud.js pointsHudCelebrate()" },
     { title: "Big adventure reward", when: "A reward of ten or more: more confetti, a coin flip and sparks.", query: { demo: "adventure" }, source: "js/points-hud.js" },
     { title: "Row reward on Nearby", when: "After Verify returns to Nearby, the tree's row washes and a thanks line shows.", query: { demo: "row-reward" }, source: "js/community.js communityPlayRowReward()" },
-    { title: "Walk stop reached", when: "\"I'm here\" is tapped in range: the plaque is stamped and confetti bursts from the tap.", query: { demo: "walk-stop" }, source: "js/app.js walkConfettiBurst(), js/walks.js walkStopBadgeMarkup()" },
-    { title: "Walk complete", when: "The last stop is reached: the finish card and confetti.", query: { demo: "walk-complete" }, source: "js/walks.js walkCompleteMarkup(), js/app.js walkConfettiBurst()" },
+    { title: "Walk stop reached", when: "\"I'm here\" is tapped in range: the plaque is stamped and confetti bursts from the tap.", query: { demo: "walk-stop" }, source: "js/ui.js walkConfettiBurst(), js/walks.js walkStopBadgeMarkup()" },
+    { title: "Walk complete", when: "The last stop is reached: the finish card and confetti.", query: { demo: "walk-complete" }, source: "js/walks.js walkCompleteMarkup(), js/ui.js walkConfettiBurst()" },
     { title: "You've arrived", when: "The walker reaches the tree or place they selected: a line, a gold ring on the pin and a haptic.", query: { demo: "arrival" }, source: "js/arrival.js" },
     { title: "Badge close look", when: "An earned badge is tapped on the Community screen.", query: { demo: "badge-look" }, source: "js/community.js communityOpenBadgeLook()" },
   ];
 
   function celebrationsHtml() {
     return `<ul class="ds-celebrations">${CELEBRATIONS.map((c) => `<li class="ds-celebration"><span class="ds-award-text"><strong>${esc(c.title)}</strong><span>${esc(c.when)}</span><code>${esc(c.source)}</code></span>${playButton(c.title, c.query)}</li>`).join("")}</ul>` +
-      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The walk confetti is read from <code>js/app.js</code> at run time. The map's own pin ring is drawn on a small canvas, not the live map.</p>`;
+      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The pill and card confetti are <code>confettiPieceEl()</code>, the walk burst is <code>walkConfettiBurst()</code> (both <code>js/ui.js</code>), with the <code>--confetti-*</code> colours. The map's own pin ring is drawn on a small canvas, not the live map.</p>`;
   }
 
   async function data() {

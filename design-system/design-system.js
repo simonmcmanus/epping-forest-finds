@@ -503,6 +503,12 @@
       source: "js/app.js filterRailHtml(), railChipHtml(); js/categories.js RAIL_CHIP_CHECK",
       note: "Markup written here with the real classes (the function reads live filter state). Chips and group discs are tappable: the pressed look is the real CSS.",
     });
+    demo("filters", {
+      title: "Inline chips and pills",
+      html: frame(`<div class="ds-row"><span class="chip">Base chip</span><span class="walk-chip">3 min walk</span><span class="community-points-chip">+1</span><span class="community-pill">Waiting for others</span></div>`),
+      classes: [".chip", ".walk-chip", ".community-points-chip", ".community-pill"], source: "css/inspector.css",
+      note: "<code>.chip</code> is the shared base (inline, centred, heavy type); each variant sets its own shape, size and colour.",
+    });
   }
 
   function listCta() {
@@ -542,14 +548,19 @@
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
     });
-    const card = `<div class="onboarding-overlay badge-moment-overlay" role="presentation"><div class="onboarding-card badge-moment-card"><button class="onboarding-close" type="button" aria-label="Close">×</button>` +
-      `<div class="badge-moment-scroll"><p class="badge-moment-eyebrow">New badge</p><div class="badge-moment-visual">${fixUrls('<img src="data/icons/badges/first-check-192.png" alt="" width="80" height="80">')}</div><h2 class="badge-moment-title">First check</h2><p class="badge-moment-body">You checked your first tree.</p></div>` +
-      `<div class="badge-moment-actions"><button class="button" type="button">Keep exploring</button></div></div></div>`;
+    // The overlay, card and cross come from the app's builder; here they sit in a frame, so they are not a real dialog.
+    const modal = uiModalCard({ id: "", overlayClass: "badge-moment-overlay", cardClass: "badge-moment-card" });
+    for (const name of ["id", "aria-modal", "aria-labelledby", "aria-describedby"]) modal.overlay.removeAttribute(name);
+    modal.overlay.setAttribute("role", "presentation");
+    modal.card.innerHTML = `${modal.close.outerHTML}<div class="badge-moment-scroll"><p class="badge-moment-eyebrow">New badge</p><div class="badge-moment-visual">${fixUrls('<img src="data/icons/badges/first-check-192.png" alt="" width="80" height="80">')}</div><h2 class="badge-moment-title">First check</h2><p class="badge-moment-body">You checked your first tree.</p></div>` +
+      `<div class="badge-moment-actions"><button class="button" type="button">Keep exploring</button></div>`;
+    modal.overlay.append(modal.card);
+    const card = modal.overlay.outerHTML;
     demo("sheets-modals", {
       title: "Modal card (new badge)",
       html: `<div class="ds-modal">${card}</div>`,
       classes: [".onboarding-overlay", ".onboarding-card", ".onboarding-close", ".badge-moment-card", ".badge-moment-title", ".badge-moment-actions"],
-      source: "js/badge-moment.js (builds the card; the page holds the real overlay in a frame instead of covering the screen)",
+      source: "js/ui.js uiModalCard(), uiModalBehaviour(); filled by js/badge-moment.js, js/beta-notices.js, js/community.js",
       note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/app.js openTownPicker) and permission asks (js/permission-asks.js).",
       bare: true,
     });
@@ -557,9 +568,16 @@
 
   function headings() {
     demo("headings", {
+      title: "Panel section heading",
       html: frame(`<h3 class="detail-section-heading">Places close by</h3><h3 class="detail-section-heading">Nearest</h3><h3 class="detail-section-heading">Stops along the way</h3><h3 class="detail-section-heading">Neighbouring places</h3>`),
       classes: [".detail-section-heading"], source: "css/inspector.css; used by js/towns.js, js/walks.js, js/inspector.js",
       note: "Small caps ink, a trailing hairline, 20px above and 8px below. The level (h2 or h3) follows the page's outline; the look does not change.",
+    });
+    demo("headings", {
+      title: "The shared base and the other headings",
+      html: frame(`<h3 class="section-heading">Base heading</h3><h3 class="departures-heading">Next departures</h3><div class="nearby-heading"><strong>12 results</strong></div><h3 class="walk-start-heading">Getting to the start</h3><div class="community-walks-heading"><h3>Your walks</h3><span class="walks-count">2 started · 1 done</span></div>`),
+      classes: [".section-heading", ".departures-heading", ".nearby-heading", ".walk-start-heading", ".community-walks-heading"], source: "css/inspector.css; js/app.js (departures), js/map-search.js, js/walks.js, js/community.js",
+      note: "<code>.section-heading</code> (muted, heavy capitals) is the base of the section and departures headings. The result-count, walk-start and Your walks headings have their own look.",
     });
   }
 
@@ -698,8 +716,15 @@
     });
     demo("states", {
       title: "Empty",
-      html: frame(`<p class="empty">No pubs found in this place.</p><div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${icon("walking", "app-icon")}</span><p class="empty">No walks to show yet.</p><p class="walks-empty-hint">Walks will appear here as soon as they are ready.</p><p class="walks-empty-links"><button class="walks-empty-pick" type="button">Choose another place</button></p></div>`),
-      classes: [".empty", ".walks-empty", ".walks-empty-hint", ".walks-empty-pick"], source: "js/app.js overviewCategoryContentHtml(), walksEmptyHtml()",
+      html: frame(`<p class="empty">No pubs found in this place.</p>${walksEmptyHtml({ iconHtml: icon("walking", "app-icon"), title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="walks-empty-pick" type="button">Choose another place</button>' })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty community-empty-filter">Nothing needs attention.</p>`),
+      classes: [".empty", ".walks-empty", ".walks-empty-hint", ".walks-empty-pick", ".departures-empty", ".community-empty-filter"], source: "js/walks.js walksEmptyHtml(); js/app.js, js/community.js",
+      note: "<code>.empty</code> is the base of every text-only empty line. <code>walksEmptyHtml()</code> is the illustrated one.",
+    });
+    demo("states", {
+      title: "Loading: the placeholder",
+      html: frame(`<span class="nearby-skel-line skel" style="width:70%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span><span class="community-skel-text"></span>`),
+      classes: [".skel", ".nearby-skel-line", ".community-skel-text"], source: "css/inspector.css; js/inspector.js nearbySkeletonHtml(), js/walks.js walksSkeletonHtml(), js/community.js",
+      note: "<code>.skel</code> is the one shimmer (still under reduced motion). <code>--skel-base</code> and <code>--skel-glint</code> set its colours.",
     });
     demo("states", {
       title: "Error and notice",
@@ -854,11 +879,13 @@
     banner("Compass calibration", "#compassCalibrationBanner", [".compass-calibration-banner"]);
     banner("Nearby anchor bar", "#nearbyAnchorBar", [".nearby-anchor-bar", ".walk-chip-btn"]);
     banner("Could not refresh", "#refreshNotice", [".refresh-notice"]);
-    demo("banners", { title: "Saved for offline", html: `<div class="ds-chrome">${await game.render("offline-saved")}</div>`, classes: [".update-banner", ".update-banner-text", ".update-banner-close"], source: "js/nav.js showOfflineSavedToastOnce()" });
+    const bannerHtml = (el) => `<div class="ds-chrome">${el.outerHTML}</div>`;
+    demo("banners", { title: "Saved for offline", html: bannerHtml(offlineSavedBannerEl()), classes: [".update-banner", ".update-banner-text", ".update-banner-close"], source: "js/ui.js uiBannerCard(), offlineSavedBannerEl()" });
+    demo("banners", { title: "Update ready", html: bannerHtml(updateBannerEl("Update ready", "Restart to load the latest version. It only takes a moment.")), classes: [".update-banner"], source: "js/ui.js uiBannerCard(), updateBannerEl()" });
     demo("banners", { title: "Sign-in failed", html: `<div class="ds-chrome">${await game.render("signin-failed")}</div>`, classes: [".beta-notice-toast"], source: "js/beta-notices.js showSigninFailedNotice()" });
 
-    demo("states", { title: "Loading: walks", html: frame(await game.render("walks-loading")), classes: [".walks-skeleton", ".walk-skel-card"], source: "js/app.js walksSkeletonHtml()" });
-    demo("states", { title: "Error: walks", html: frame(await game.render("walks-failed")), classes: [".town-notice", ".walks-retry"], source: "js/app.js walksUnavailableHtml()" });
+    demo("states", { title: "Loading: walks", html: frame(walksSkeletonHtml()), classes: [".walks-skeleton", ".walk-skel-card", ".skel"], source: "js/walks.js walksSkeletonHtml()" });
+    demo("states", { title: "Error: walks", html: frame(walksUnavailableHtml()), classes: [".town-notice", ".walks-retry"], source: "js/walks.js walksUnavailableHtml()" });
     demo("sheets-modals", { title: "Walk share card", html: frame(await game.render("walk-share")), classes: [".walk-share-card", ".walk-share-route", ".walk-share-fact"], source: "js/walks.js walkShareCardMarkup()" });
 
     const data = await game.data();
