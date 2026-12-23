@@ -1464,17 +1464,29 @@ test.describe("Pressing a Nearby row", () => {
     expect(parseFloat(seen.offset), "clear of the row, not touching it").toBeGreaterThan(0);
   });
 
-  test("a keyboard-focused Nearby row keeps its focus and ring when a new location fix refreshes the list", async ({ page, context }) => {
+  // Focuses a row by keyboard (so it shows its ring), then scrolls the list until that row is out of view.
+  async function focusRowThenScrollPast(page, row) {
+    await row.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(row).toBeFocused();
+    const scroll = page.locator(".inspector-scroll");
+    await scroll.evaluate((el) => { el.scrollTop += 900; });
+    await expect(row).not.toBeInViewport();
+    await waitForUiToSettle(page);
+    // A refresh that arrives mid-scroll waits for the list to come to rest; start from a resting list.
+    await expect.poll(() => page.evaluate(() => overviewListIsScrolling())).toBe(false);
+    return { scroll, top: await scroll.evaluate((el) => el.scrollTop) };
+  }
+
+  test("a keyboard-focused Nearby row keeps its focus and ring, and the list stays put, when a new location fix refreshes the list", async ({ page, context }) => {
     await setup(page);
     const first = page.locator('#inspectorBody .nearest-item[data-overview-type="tree"]:not(.out-of-radius)').first(); // trees stay put; a cow can leave the list
     await expect(first).toBeVisible();
     await waitForNearbyListStable(page);
     const key = await first.getAttribute("data-overview-key");
     const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
-    await row.focus();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Tab");
-    await expect(row).toBeFocused();
+    const { scroll, top } = await focusRowThenScrollPast(page, row);
     const before = await page.locator("#inspectorBody .nearest-list").innerText();
     // About 33 m north.
     await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0003 });
@@ -1482,6 +1494,28 @@ test.describe("Pressing a Nearby row", () => {
     await waitForNearbyListStable(page);
     await expect(row).toBeFocused();
     await expect(row).toHaveCSS("outline-style", "solid");
+    // The browser may shift the offset by a few pixels as rows above change height (scroll anchoring); going back to the row is hundreds.
+    expect(Math.abs(await scroll.evaluate((el) => el.scrollTop) - top), "the list did not scroll back to the row").toBeLessThan(44);
+  });
+
+  test("a keyboard-focused row keeps its focus, and the list stays put, when a town's long list adds its next stretch", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "0"));
+    await gotoAndWaitForMap(page, "/places/loughton/nearby/");
+    await page.locator("#inspectorBody .filter-rail:not(.nearby-category-nav) .rail-ico").first().click();
+    await page.locator('#inspectorBody .rail-chip[data-rail-sub="trees"]').click();
+    await expect(page.locator("#inspectorBody [data-nearby-more]")).toBeAttached();
+    await waitForUiToSettle(page);
+    await waitForNearbyListStable(page);
+    const rows = page.locator("#inspectorBody .nearest-list > li:not([aria-hidden]):not(.nearest-more)");
+    const count = await rows.count();
+    const key = await rows.first().locator("[data-overview-key]").getAttribute("data-overview-key");
+    const row = page.locator(`#inspectorBody .nearest-item[data-overview-key="${key}"]`);
+    const { scroll, top } = await focusRowThenScrollPast(page, row);
+    // What the list does when its foot comes near (a taller window, say) while the reader is not scrolling.
+    await page.evaluate(() => loadMoreTownListRows());
+    await expect.poll(() => rows.count()).toBeGreaterThan(count);
+    await expect(row).toBeFocused();
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(top);
   });
 
   test("a pressed Nearby row keeps its pressed fill, border and shadow for a visitor who asks for reduced motion, but does not sink", async ({ page }) => {

@@ -1604,7 +1604,8 @@ function holdListFocus() {
   const body = els.inspectorBody;
   const held = document.activeElement;
   if (!body || !held || held === body || !body.contains?.(held)) return () => {};
-  const focusVisible = held.matches(":focus-visible");
+  let focusVisible = false;
+  try { focusVisible = held.matches(":focus-visible"); } catch {}
   return () => {
     const now = document.activeElement;
     if (!held.isConnected || (now && now !== document.body)) return;
