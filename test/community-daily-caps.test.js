@@ -171,3 +171,49 @@ test("deleting an account's community data removes its daily report counters", w
   await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
   assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("accounts/")), [`${other}-2026-12-11`]);
 }));
+
+// A stored report is accepted whatever happens to the bookkeeping written after it.
+const saved = verify("book-report-001", dev(1));
+
+function storeFailingFor(prefix) {
+  const data = new Map();
+  const store = {
+    data,
+    broken: true,
+    async get(key) { return data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null; },
+    async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
+    async update(key, fn) {
+      if (store.broken && key.startsWith(prefix)) throw new Error(`could not update ${key}`);
+      const next = await fn(await store.get(key));
+      await store.put(key, next);
+      return next;
+    },
+  };
+  return store;
+}
+
+for (const prefix of ["devices/", "ips/", "mine/"]) {
+  test(`a saved report is accepted when updating ${prefix} fails`, async (t) => {
+    const logged = t.mock.method(console, "error", () => {});
+    const store = storeFailingFor(prefix);
+    report.setStore(store);
+    const res = await post(saved);
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(JSON.parse(res.body).ok, true);
+    assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
+    assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+    const others = ["devices/", "ips/", "mine/"].filter((p) => p !== prefix);
+    for (const other of others) assert.ok([...store.data.keys()].some((k) => k.startsWith(other)), `${other} is still written`);
+  });
+}
+
+test("sending a report again restores a missing entry in the device's own log", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const store = storeFailingFor("mine/");
+  report.setStore(store);
+  assert.strictEqual((await post(saved)).statusCode, 200);
+  store.broken = false;
+  const again = await post(saved);
+  assert.strictEqual(JSON.parse(again.body).duplicate, true);
+  assert.deepStrictEqual(store.data.get(`mine/${dev(1)}`).map((m) => m.id), [saved.id]);
+});

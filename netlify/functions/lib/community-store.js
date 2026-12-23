@@ -55,6 +55,8 @@ function openStore(event) {
           const next = await fn(current ? current.data : null);
           const result = await store.setJSON(key, next, current && current.etag ? { onlyIfMatch: current.etag } : { onlyIfNew: true });
           if (result && result.modified) return next;
+          // Jittered, doubling pause so concurrent writers spread out: at most 300 ms over five attempts.
+          if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, Math.random() * 20 * 2 ** i));
         }
         throw new Error(`could not update ${key}: too much contention`);
       },

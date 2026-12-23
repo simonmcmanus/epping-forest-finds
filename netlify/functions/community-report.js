@@ -141,8 +141,11 @@ exports.handler = async (event) => {
     await ensureMine(store, stored, report.deviceId);
     return respond(200, { ok: true, duplicate: true, ts: stored.ts });
   }
-  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 }));
-  await ensureMine(store, report, report.deviceId);
+  // The report is saved from here on, so a failure in the bookkeeping is logged and the answer stays 200. A
+  // missing log entry is restored when the same id is sent again (the duplicate paths above).
+  const logFailure = (error) => console.error("community-report: bookkeeping failed after the report was stored", error);
+  for (const { key: capKey } of caps) await updateKey(store, capKey, (current) => ({ n: ((current && current.n) || 0) + 1 })).catch(logFailure);
+  await ensureMine(store, report, report.deviceId).catch(logFailure);
   // The server's own time, taken after the report is stored, so the app can tell whether a snapshot includes it
   // without trusting the phone's clock. `ts` (taken at the start of the request) stays the report's time for the
   // rules; a rebuild that ran in between would otherwise make a not-yet-stored report look already counted.
