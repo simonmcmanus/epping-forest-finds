@@ -3284,6 +3284,50 @@ test.describe("Your Finds tile layout", () => {
     }
   });
 
+  test("the Your Finds loading skeleton stays when walk checkpoints arrive before sign-in answers", async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/walk-checkpoints.json", async (route) => {
+      await held;
+      return route.continue();
+    });
+    const answerSignIn = await openFinds(page, { holdSignIn: true });
+    const skeleton = page.locator(".community-skel-rows span").first();
+    await expect(skeleton).toBeVisible();
+    // Another screen's walk figures would ask for the checkpoints; ask here so the request is certainly in flight.
+    await page.evaluate(() => ensureWalkCheckpointsLoaded());
+    release();
+    // The loader redraws the screen in the same task that stores the data, so once it is stored the redraw has happened.
+    await page.waitForFunction(() => walkCheckpointsData !== null);
+    await expect(skeleton).toBeVisible();
+    await expect(page.getByText("No reports yet")).toHaveCount(0);
+    await answerSignIn();
+    await expect(page.locator(".community-log-item")).toHaveCount(4);
+  });
+
+  test("the focus ring of a Your Finds points toggle stays inside its tile", async ({ page }) => {
+    await openFinds(page);
+    const tiles = page.locator(".community-log-item");
+    await expect(tiles).toHaveCount(4);
+    await waitForUiToSettle(page);
+    const toggle = tiles.nth(1).locator(".community-find-toggle");
+    await page.keyboard.press("Tab");
+    await toggle.focus();
+    await expect.poll(() => toggle.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+    const measured = await toggle.evaluate((el) => {
+      // The ring is drawn by the button or by its ::after, whichever carries the outline.
+      const after = getComputedStyle(el, "::after");
+      const onAfter = after.content !== "none" && after.outlineStyle !== "none";
+      const style = onAfter ? after : getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const bottom = rect.bottom - (onAfter ? parseFloat(after.bottom) : 0) + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      return { drawn: style.outlineStyle, bottom, tileBottom: el.closest(".community-log-item").getBoundingClientRect().bottom, height: rect.height };
+    });
+    expect(measured.drawn).toBe("solid");
+    expect(measured.bottom, "the ring does not cross the tile's border").toBeLessThanOrEqual(measured.tileBottom);
+    expect(measured.height, "the target keeps its full height").toBeGreaterThanOrEqual(44);
+  });
+
   test("the Your Finds loading skeleton has the height, radius and spacing of a loaded tile", async ({ page }) => {
     const release = await openFinds(page, { holdSignIn: true });
     await expect(page.locator(".community-skel-rows span").first()).toBeVisible();

@@ -3441,7 +3441,9 @@ dd {
 .community-find-toggle { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; color: var(--muted); cursor: pointer; }
 .community-find-toggle > .community-icon { width: 16px; height: 16px; flex: none; transition: transform 160ms ease; }
 .community-find-toggle[aria-expanded="true"] > .community-icon { transform: rotate(90deg); }
-.community-find-toggle:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; border-radius: 8px; }
+/* The 44px target reaches below the tile's edge, so the focus ring is drawn on a box that stops short of it. */
+.community-find-toggle:focus-visible { outline: none; }
+.community-find-toggle:focus-visible::after { content: ""; position: absolute; inset: 0 0 var(--space-3); outline: 2px solid var(--tree); border-radius: 8px; pointer-events: none; }
 .community-find-points { position: relative; z-index: 1; margin-top: var(--space-4); font-size: 0.82rem; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
 .community-find-points[hidden] { display: none; }
 .community-find-points p { margin: 0 0 4px; }
