@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
+const { gotoWithStallReport } = require("./goto-stall-report");
 
 // A real tree from the dataset used across selection tests
 const FIXTURE_TREE = {
@@ -232,7 +233,7 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
   if (suppressAdventure) {
     await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
   }
-  await page.goto(path);
+  await gotoWithStallReport(page, path);
   await waitForMapData(page, { timeout });
   if (/[#&]tree=/.test(path)) {
     await page.waitForFunction(() => state.selected?.type === "tree", { timeout });
