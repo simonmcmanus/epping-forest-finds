@@ -499,7 +499,7 @@ test.describe("Location and GPS — happy path", () => {
     test("says the visitor is too far away to use the app fully, in a notice rather than a blocking dialog", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
       await expect(notice(page)).toContainText("You're too far away to use the app fully");
-      await expect(notice(page)).toContainText("High Beach");
+      await expect(notice(page)).toContainText("the forest town nearest you");
       await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 

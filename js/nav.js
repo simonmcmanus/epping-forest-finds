@@ -1218,8 +1218,12 @@ function showInstallButton(visible) {
 }
 
 function setupUiZoomLock() {
+  // The map zooms itself, so the browser must not zoom the page under a pinch there. Everywhere else it may,
+  // so small text can be enlarged. Safari's gesture events below are left blocked everywhere.
+  const onMap = (node) => node === els.canvas || node === els.overlayCanvas;
+
   window.addEventListener("wheel", (event) => {
-    if (event.ctrlKey) event.preventDefault();
+    if (event.ctrlKey && onMap(event.target)) event.preventDefault();
   }, { passive: false });
 
   document.addEventListener("gesturestart", (event) => event.preventDefault(), { passive: false });
@@ -1227,7 +1231,7 @@ function setupUiZoomLock() {
   document.addEventListener("gestureend", (event) => event.preventDefault(), { passive: false });
 
   document.addEventListener("touchmove", (event) => {
-    if (event.touches.length > 1) event.preventDefault();
+    if (event.touches.length > 1 && Array.from(event.touches).some((touch) => onMap(touch.target))) event.preventDefault();
   }, { passive: false });
 }
 
@@ -1841,9 +1845,11 @@ function setupSearchAndNavHandlers() {
   // fragment fires hashchange alone; applyRouteFromUrl no-ops when the app is already on the
   // screen the URL names, so being called twice for one change costs nothing.
   window.addEventListener("popstate", () => {
-    restoreNearbyAnchorFromHistory();
+    if (settleSetupHistoryReturn()) return;
+    const direction = popstateDirection();
     const slideSeq = screenSlideSeq();
-    applyRouteFromUrl(popstateDirection());
+    restoreNearbyAnchorFromHistory(direction);
+    applyRouteFromUrl(direction);
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
@@ -2251,7 +2257,7 @@ function applyNearbyAnchorFromRoute(anchor) {
 // next back press had an extra entry to undo before the browser history matched what was on
 // screen. Reported as the back button only updating the map (the anchor/camera) and not the
 // inspector panel.
-function restoreNearbyAnchorFromHistory() {
+function restoreNearbyAnchorFromHistory(direction = null) {
   const entry = history.state;
   const snapshot = entry ? entry[NEARBY_ANCHOR_KEY] : null;
   const current = state.nearbyAnchor;
@@ -2265,6 +2271,10 @@ function restoreNearbyAnchorFromHistory() {
     ? clusterSnapshotsMatch(snapshot.cluster, clusterHistorySnapshot(state.clusterExpanded))
     : true);
   if (unchanged) return;
+  // This draws the screen being returned to before the route is applied, so it has to know which way it is going:
+  // without it, leaving a place for the spot being browsed swaps the panel with no slide.
+  const outerDirection = routeNavDirection;
+  routeNavDirection = direction;
   routeApplyDepth += 1;
   try {
     stopViewportAnimation();
@@ -2319,6 +2329,7 @@ function restoreNearbyAnchorFromHistory() {
     refreshNearbyRadiusView({ animate: !clusterAboutToExit, durationMs: NEARBY_ORIGIN_TRANSITION_MS });
   } finally {
     routeApplyDepth -= 1;
+    routeNavDirection = outerDirection;
   }
 }
 
@@ -4130,6 +4141,44 @@ function renderRecentreMapIcon() {
   button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
 }
 
+// The keyboard's drag and wheel for the focused map. An arrow looks that way (the map slides the other), as a
+// finger drag would, leaving the map where it is put until Recentre. Plus and minus are one wheel notch at the
+// middle of the map: the search area on Nearby, the map itself once it has been moved or a place is open.
+const MAP_KEY_PAN_PX = 80;
+const MAP_KEY_PANS = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+const MAP_KEY_ZOOMS = { "+": -100, "=": -100, "-": 100, "_": 100 };
+
+function onMapKeydown(event, wheel) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  const pan = MAP_KEY_PANS[event.key];
+  const notch = MAP_KEY_ZOOMS[event.key];
+  if (!pan && !notch) return;
+  event.preventDefault();
+  if (notch) {
+    const rect = els.canvas.getBoundingClientRect();
+    wheel({ deltaY: notch, deltaMode: 0, ctrlKey: false, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, preventDefault() {} });
+    return;
+  }
+  if (state.anchoredDragHold || state.dragging) return;
+  // As a press does: a radius glide from plus or minus ends here, or it would pull the panned map back.
+  if (state.wheelRadiusTargetMinutes != null || state.wheelRadiusSettleTimer != null) {
+    clearTimeout(state.wheelRadiusSettleTimer);
+    endNearbyRadiusWheel();
+  }
+  stopViewportAnimation();
+  markMapMovedAway();
+  state.clusterZoomed = false;
+  exitClusterExpansion({ forgetInHistory: true });
+  if (freePanEligible()) beginFreePan();
+  const step = MAP_KEY_PAN_PX * pixelRatio();
+  beginPanLimitGesture();
+  state.viewport.tx += pan[0] * step;
+  state.viewport.ty += pan[1] * step;
+  clampViewportToPanBounds();
+  if (state.freePan) schedulePanSettle();
+  requestDraw();
+}
+
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
@@ -4380,7 +4429,7 @@ function setupMapCanvasHandlers() {
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
   });
 
-  els.canvas.addEventListener("wheel", (event) => {
+  const onMapWheel = (event) => {
     event.preventDefault();
     // An anchored drag in progress owns the camera until release; zooming under it would resize
     // the ring and list with the refit blocked, and nothing would put the camera right afterwards.
@@ -4407,7 +4456,9 @@ function setupMapCanvasHandlers() {
       return;
     }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
-  }, { passive: false });
+  };
+  els.canvas.addEventListener("wheel", onMapWheel, { passive: false });
+  els.canvas.addEventListener("keydown", (event) => onMapKeydown(event, onMapWheel));
 
   // Safari's trackpad pinch (see startNearbyRadiusGesture). setupUiZoomLock already stops these
   // from zooming the page itself; here they resize the ring instead, on the same screens the

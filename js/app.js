@@ -438,6 +438,7 @@ const state = {
   compassCalibrationPromptDismissed: false,
   calibrationViewportSyncFrame: null,
   locationWatchId: null,
+  locationWatchPaused: false,
   dragging: false,
   moved: false,
   dragStart: null,
@@ -1257,9 +1258,9 @@ async function boot() {
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
       markBootFailureShown();
-      els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
+      els.inspectorBody.innerHTML = `<p class="empty">Couldn't load the map. Check your connection and reload the page.</p>`;
     }
-    setStatus("Could not load local map data. Start a local server from this folder and refresh.");
+    setStatus("Couldn't load the map. Check your connection and reload the page.");
   } finally {
     // Boot is over: from here a screen change is the user navigating, and writes a history
     // entry. Until now every one of them was the launch URL being honoured (see
@@ -1748,7 +1749,7 @@ function isFarFromForestFix(latitude, longitude) {
 }
 
 const FAR_FROM_FOREST_NOTICE_TITLE = "You're too far away to use the app fully";
-const FAR_FROM_FOREST_NOTICE_TEXT = "We're showing you finds around High Beach. Directions and walking times come back once you're within 15 minutes' walk of the forest.";
+const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once you're within 15 minutes' walk of the forest.";
 
 // The far-from-the-forest message is a non-blocking card, not a modal: the map, the Nearby list and the
 // High Beach framing behind it all stay usable. It reuses the location invite's floating card
@@ -1805,7 +1806,12 @@ function openNearestTownWhenFar() {
   // A town tree link still waiting for its file keeps the address it came with.
   if (window.location.hash.startsWith("#towntree=")) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  if (town) chooseTown(town.slug, { automatic: true });
+  if (!town) return;
+  chooseTown(town.slug, { automatic: true });
+  // The notice says where the visitor has been taken, so the words and the screen behind them agree.
+  if (state.farNoticeOpen && els.locationInviteMessage) {
+    els.locationInviteMessage.textContent = `We're showing you ${town.name}, the forest town nearest you. ${FAR_FROM_FOREST_NOTICE_TEXT}`;
+  }
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -3639,7 +3645,9 @@ function openFilterSetup() {
     ? null
     : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   state.filterScreenOpen = true;
+  const depthBefore = navDepth();
   setHashFromSelection(ROUTE_FILTERS);
+  const setupDepth = navDepth() > depthBefore ? navDepth() : null;
   const opener = document.activeElement;
 
   showOnboarding().then((result) => {
@@ -3652,8 +3660,29 @@ function openFilterSetup() {
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
+    // Opening the dialog added a history entry. Closed on it, step back off it, or the entry underneath would be
+    // the same screen and the first Back would do nothing. (Closed by Back itself, the depth is already lower.)
+    if (setupDepth !== null && navDepth() === setupDepth) dropSetupHistoryEntry();
     restoreFocusAfterSetup(opener);
   });
+}
+
+// The address Map setup left behind, waiting for the step back off its history entry to land.
+let setupReturnUrl = null;
+
+function dropSetupHistoryEntry() {
+  setupReturnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  history.back();
+}
+
+// Called first on every popstate (js/nav.js). True when this is that step back: the screen already shows what it
+// should, so the entry landed on is only given that address and no route is applied.
+function settleSetupHistoryReturn() {
+  if (setupReturnUrl === null) return false;
+  popstateDirection();
+  writeHistoryEntry("replaceState", history.state, setupReturnUrl);
+  setupReturnUrl = null;
+  return true;
 }
 
 function openFiltersScreen() {
@@ -6712,7 +6741,7 @@ function handleForegroundResume() {
   releaseStrandedAnimationFrames();
 
   // Resume GPS watch + location-tracking interval paused on backgrounding.
-  ensureLocationWatch();
+  resumeLocationWatch();
   startNativeHeading();
   syncNativeWalkingAids();
 
@@ -6731,6 +6760,21 @@ function handleForegroundResume() {
   // smoothing loop that is no longer running).
   startCompassSmoothing();
   requestDraw();
+}
+
+// Coming back must never raise a system location prompt nobody asked for. A watch that was running when the app
+// went away was already allowed, so it restarts; otherwise one is only started when the permission is already
+// granted (it answers silently), which covers turning location on in the phone's settings while away.
+function resumeLocationWatch() {
+  if (!Native.geolocation || state.locationWatchId != null) return;
+  if (state.locationWatchPaused) {
+    state.locationWatchPaused = false;
+    ensureLocationWatch();
+    return;
+  }
+  Native.locationPermissionState().then((permission) => {
+    if (permission === "granted" && document.visibilityState !== "hidden") ensureLocationWatch();
+  });
 }
 
 // Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
@@ -6813,6 +6857,7 @@ function pauseBackgroundedTracking() {
   if (Native.geolocation && state.locationWatchId != null) {
     Native.geolocation.clearWatch(state.locationWatchId);
     state.locationWatchId = null;
+    state.locationWatchPaused = true;
   }
   if (typeof stopLocationTracking === "function") stopLocationTracking();
 }
@@ -7120,6 +7165,7 @@ function dismissCompassCalibrationPrompt() {
 
 function startCompassSmoothing() {
   if (state.compassAnimationFrame != null) return;
+  let paintedHeading = null;
 
   const tick = (timestamp) => {
     // Keep the watchdog timestamp until this frame completes or queues its successor.
@@ -7164,7 +7210,13 @@ function startCompassSmoothing() {
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay
     // still moves through the 3D projection in that state, so refresh its directional arrows
     // too; otherwise they would keep their last flat bearing until heading calibration finishes.
-    if (hasHeading || hasBetaWork) {
+    // A phone lying still keeps sending the same reading: redrawing for it only drains the battery. Measured
+    // against what was last painted, so a slow drift still adds up to a repaint.
+    const headingMoved = hasHeading && (paintedHeading == null
+      || Math.abs(shortestCompassDelta(paintedHeading, state.compassHeading)) >= COMPASS_REPAINT_DEG);
+    const moved = headingMoved || (hasBetaWork && (previousBeta !== state.tiltBetaSmoothed || state.tiltLimitBounceSeconds != null));
+    if (moved) {
+      paintedHeading = state.compassHeading;
       // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
       if (!chromeFollowsDrawnHeading()) {
         updateOverviewDirectionArrows();
@@ -7197,7 +7249,7 @@ function startCompassSmoothing() {
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
     // drawOverlay, so painting it here too would double the per-frame overlay work.
-    else if (state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
+    else if (moved && state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -7591,6 +7643,8 @@ const HEADING_UP_SCALE_TILT_FIT_FRESH_MS = 1000; // a recorded fit pitch older t
 const HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG = 1; // deg/s of pitch speed that counts as the phone actively being lifted or lowered
 const HEADING_UP_SCALE_TILT_MOVING_DEG = 0.01; // pitch change between two fits that counts as the phone still moving
 const HEADING_UP_SENSOR_ACTIVE_MS = 350;
+// The smallest turn worth repainting for: under half a pixel at the edge of a phone's map.
+const COMPASS_REPAINT_DEG = 0.05;
 // Rate (per second) the scale eases toward a non-urgent fit change while compass events
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
 // state.tiltBetaSmoothed at, so the zoom and the tilt change it is responding to arrive
