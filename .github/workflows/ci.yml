@@ -190,6 +190,7 @@ jobs:
         with:
           # Per project+shard, or the jobs collide on one artifact name.
           name: playwright-report (${{ matrix.run }})
+          overwrite: true
           path: playwright-report/
           retention-days: 14
 
@@ -310,6 +311,7 @@ jobs:
         if: always()
         with:
           name: playwright-report-visual-${{ matrix.project }}-${{ matrix.shard }}
+          overwrite: true
           path: playwright-report-${{ matrix.project }}-${{ matrix.shard }}/
           retention-days: 14
       - name: Fail on incomplete or non-screenshot visual test failures

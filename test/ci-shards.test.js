@@ -25,6 +25,19 @@ test('each project\'s E2E shards run from 1 to their stated total, with none mis
   }
 });
 
+test('the visual shards are split by as many as actually run, in CI and in the baseline refresh', () => {
+  const refresh = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'update-snapshots.yml'), 'utf8');
+  const visual = CI.slice(CI.indexOf('\n  visual-snapshots:\n'));
+  for (const [where, text] of [['ci.yml', visual], ['update-snapshots.yml', refresh]]) {
+    const running = text.match(/^ +shard: \[([\d, ]+)\]$/m)[1].split(',').map(Number);
+    assert.deepEqual(running, running.map((_, i) => i + 1), where);
+    const splitBy = text.match(/e2e-shard-plan\.js .*SHARD" (\d+)\)/)[1];
+    assert.equal(running.length, Number(splitBy), `${where}: a shard is planned but never run`);
+  }
+  const joined = visual.match(/merge-visual-evidence\.cjs visual-candidates (\d+)/)[1];
+  assert.equal(Number(joined), visual.match(/^ +shard: \[([\d, ]+)\]$/m)[1].split(',').length);
+});
+
 function scopeScript() {
   const lines = CI.split('\n');
   const start = lines.findIndex(line => line.trim() === '- name: Decide whether the change touches code');

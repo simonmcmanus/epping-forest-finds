@@ -92,8 +92,8 @@ test('changed and new baselines reach main, and nothing else a render shard left
     const run = spawnSync('bash', ['-e', '-c', runScript(name)], {cwd, env: {...stepEnv, ...extra}, encoding: 'utf8'});
     assert.equal(run.status, 0, `${name} failed:\n${run.stdout}${run.stderr}`);
   };
-  const baselines = path.join(tmp, 'baselines');
-  runStep('Collect the rewritten baselines', shard, {RUNNER_TEMP: tmp, GITHUB_WORKSPACE: shard});
+  const baselines = path.join(shard, 'new-baselines');
+  runStep('Collect the rewritten baselines', shard, {GITHUB_WORKSPACE: shard});
   assert.deepEqual(fs.readdirSync(baselines).sort(), ['map.png', 'new-screen.png']);
   // Only screenshots may cross from the job that runs repository code to the one that can push to main.
   write(baselines, 'evil.js', 'no\n');

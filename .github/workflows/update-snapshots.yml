@@ -54,8 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # Every shard of a main run renders the same commit, however late it starts.
-          ref: ${{ github.event_name == 'push' && github.sha || github.event.inputs.branch || 'main' }}
+          # The branch as it is now, not the pushed commit: a run that waited behind another must
+          # compare against the baselines that one has just committed.
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.branch || 'main' }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -93,16 +94,17 @@ jobs:
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          mkdir -p "$RUNNER_TEMP/baselines"
+          mkdir -p new-baselines
           git ls-files -z --modified --others --exclude-standard -- test/e2e/__screenshots__ \
-            | xargs -0 -r cp -t "$RUNNER_TEMP/baselines"
-          echo "$(ls "$RUNNER_TEMP/baselines" | wc -l) baselines changed"
+            | xargs -0 -r cp -t new-baselines
+          echo "$(ls new-baselines | wc -l) baselines changed"
       - name: Upload the rewritten baselines
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: baselines-${{ matrix.project }}-${{ matrix.shard }}
-          path: ${{ runner.temp }}/baselines/
+          # In the workspace: `runner.temp` is not the same path inside and outside a container.
+          path: new-baselines/
           overwrite: true
           if-no-files-found: ignore
           retention-days: 3
@@ -125,7 +127,7 @@ jobs:
           echo "target_branch=$SOURCE_BRANCH" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || env.SOURCE_BRANCH }}
+          ref: ${{ env.SOURCE_BRANCH }}
           # The final push supplies its own short-lived auth header.
           persist-credentials: false
       - name: Download the rewritten baselines
