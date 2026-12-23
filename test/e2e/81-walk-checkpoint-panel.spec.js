@@ -328,7 +328,7 @@ test.describe("walk checkpoint panel", () => {
     await waitForUiToSettle(page);
     const chip = page.locator(".walk-detail .walk-coins-badge");
     await expect(chip).toContainText("1 of 3");
-    const row = page.locator('.walk-detail .walk-checkpoints [data-walk-checkpoint="3"]');
+    const row = page.locator('.walk-detail .walk-checkpoints [data-walk-checkpoint="4"]');
     await expect(row.getByRole("img", { name: "Coin earned" })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await settleMapIconsAndDraw(page);

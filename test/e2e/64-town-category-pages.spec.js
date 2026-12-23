@@ -56,11 +56,17 @@ async function openEarly(page, urlPath, options = {}) {
   await page.goto(urlPath, { waitUntil: options.waitUntil });
 }
 
+// The app shell served at a town category's address, as for any town category with no generated page. A generated page
+// keeps its own list on screen while boot loads, so only the shell ever shows the category's loading line.
+async function serveAppShell(page, urlPath) {
+  await page.route(`**${urlPath}`, async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
+}
+
 // Every town has something in every category today, so the empty town is made here: High Beach's border shrunk to a few metres of
-// open forest, and the app shell served where the build writes High Beach's shops page (as for any town category with no page).
+// open forest, and the app shell served where the build writes High Beach's shops page.
 // `beforeTowns` holds towns.json back.
 async function emptyHighBeachShops(page, { beforeTowns } = {}) {
-  await page.route("**/places/high-beach/shops/", async (route) => route.fulfill({ response: await route.fetch({ url: new URL("/app.html", route.request().url()).href }) }));
+  await serveAppShell(page, "/places/high-beach/shops/");
   await page.route("**/data/towns.json", async (route) => {
     await beforeTowns;
     const response = await route.fetch();
@@ -554,6 +560,7 @@ test.describe("town category pages", () => {
   test("snapshot: town category loading, Loughton shops while towns.json is on its way", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await page.route("**/data/towns.json", () => new Promise(() => {}));
+    await serveAppShell(page, "/places/loughton/shops/");
     await openEarly(page, "/places/loughton/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops");
     await expect(page.locator("#inspectorBody")).not.toContainText("No nearby");
@@ -565,6 +572,7 @@ test.describe("town category pages", () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
     await page.route("**/data/local-landmarks-food.geojson", async (route) => { await gate; await route.continue(); });
+    await serveAppShell(page, "/places/loughton/shops/");
     await openEarly(page, "/places/loughton/shops/");
     await expect(page.locator("#inspectorBody [role=status]")).toContainText("Finding shops in Loughton");
     await expect(page.locator("#inspectorBody")).not.toContainText("No shops found");

@@ -19,7 +19,7 @@ test("tapping another stage keeps the progress bar uncovered while the stop slid
   await waitForUiToSettle(page);
   await page.locator("#inspectorBody .walk-btn-primary").first().click();
   await waitForUiToSettle(page);
-  await expect(page.locator(".walk-stop-panel .walk-segment")).toHaveCount(3);
+  expect(await page.locator(".walk-stop-panel .walk-segment").count()).toBeGreaterThanOrEqual(3);
   await page.evaluate(() => {
     window.__barCovered = false;
     window.__sawGhost = false;

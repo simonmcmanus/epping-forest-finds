@@ -103,7 +103,7 @@ test.describe("Community panel transitions", () => {
       await expect.poll(() => counts.asked).toBeGreaterThan(0);
       await page.locator("#reportToggle").click();
       await expect(page.locator("#communityContributions")).toBeVisible();
-      await page.getByRole("link", { name: "Nearby" }).first().click();
+      await page.getByRole("link", { name: "Explore" }).click();
       await expect(page.locator("#communityContributions")).toHaveCount(0);
       release();
       await expect.poll(() => counts.me && counts.list).toBeTruthy();

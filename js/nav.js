@@ -4893,7 +4893,7 @@ function goToInitialView(updateHash = true, { enterAnimated = true, closeCard = 
   // after it, so rendering inside setOverviewFilters as well built the list twice and started a second camera fit.
   let restoredFilters = false;
   if (state.overviewFiltersEphemeral && !arrivingAtLandingPage && !arrivingAtTownSheet) {
-    setOverviewFilters(loadStoredOverviewFilters(), { render: false, pinTransition: false });
+    setOverviewFilters(loadStoredOverviewFilters(), { persist: false, view: false, render: false, pinTransition: false });
     restoredFilters = true;
   }
   // The Nearby button always shows the real list. A landing's server-rendered list is kept only
