@@ -1112,7 +1112,7 @@ for (const [state, status, answer] of [
         const { handler } = require("../../netlify/functions/subscribe.js");
         const event = { httpMethod: "POST", headers: await request.allHeaders(), body: request.postData() };
         // Signed up: the honeypot path answers as a success without any mail service.
-        if (status === 200) event.body += "&website=filled";
+        if (status === 200) event.body = event.body.replace("website=", "website=filled");
         const result = await handler(event, {});
         await route.fulfill({ status: result.statusCode, headers: result.headers, body: result.body });
       });
