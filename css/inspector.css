@@ -1484,14 +1484,23 @@ textarea.report-textarea {
 /* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
    lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
    Reduced motion shows the final state at once. */
-.visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px; }
+.visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
+  --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
 .visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
-  border: 2px solid var(--visit-stamp-ink); border-radius: 50%; color: var(--visit-stamp-ink);
+  color: var(--visit-stamp-ink);
   transform: rotate(-8deg);
+}
+/* The ink impression: a hand-pressed ring (uneven stroke, slightly out of round) whose coverage is thinned by a fixed noise mask
+   (rough edge and a few dropouts). Only coverage varies, never the colour. It sits on a static pseudo-element so the arrival
+   animation merely transforms the ring and the label and count stay clean. */
+.visit-stamp-ring::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: solid var(--visit-stamp-ink); border-width: 2px 1.5px 2.5px 2px; border-radius: 50% 47% 51% 49% / 48% 52% 47% 51%;
+  -webkit-mask: var(--visit-stamp-noise) center / 100% 100% no-repeat; mask: var(--visit-stamp-noise) center / 100% 100% no-repeat;
 }
 .visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
 .visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
