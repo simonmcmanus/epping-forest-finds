@@ -201,6 +201,86 @@ test("tapping a find opens it, and coming back returns to the finds ahead", asyn
   expectAheadView(await look(page));
 });
 
+test.describe("where the finds ahead stand a few metres apart", () => {
+  test.use({ geolocation: { latitude: 51.63, longitude: 0.02, accuracy: 10 } });
+
+  test("each find is a pin of its own, and a tap on any part of one that shows opens that find", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openAhead(page, 0, 0);
+    const view = await look(page);
+    expectAheadView(view);
+    expect(view.groups, "five pins, no badge").toEqual([1, 1, 1, 1, 1]);
+    // Faces do cover each other here: the pins are the size the reader sees, 36px wide and 30px tall above their pointers.
+    const covered = view.pins.filter((a) => view.pins.some((b) => b.y > a.y && b.y - a.y < 30 && Math.abs(b.x - a.x) < 36));
+    expect(covered.length, "some pins are partly behind another").toBeGreaterThan(0);
+    const seen = [];
+    for (const pin of view.pins) {
+      // A point on the pin's face that no pin in front of it covers.
+      const face = (p) => ({ left: p.x - 17, right: p.x + 17, top: p.y - 34, bottom: p.y - 6 });
+      const front = view.pins.filter((other) => other !== pin && other.y > pin.y).map(face);
+      const mine = face(pin);
+      let at = null;
+      for (let y = mine.top; y <= mine.bottom && !at; y += 2) for (let x = mine.left; x <= mine.right && !at; x += 2) {
+        if (!front.some((f) => x >= f.left - 2 && x <= f.right + 2 && y >= f.top - 2 && y <= f.bottom + 2)) at = { x, y };
+      }
+      expect(at, `${pin.name} shows somewhere`).not.toBeNull();
+      const dpr = await page.evaluate(() => pixelRatio());
+      await tapCanvasPoint(page, { x: at.x * dpr, y: at.y * dpr });
+      await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+      seen.push(await page.evaluate(() => { const i = state.selected.item; return String(i.recordNumber || i.id || i.serialNo || i.name); }));
+      await page.click("#nearbyToggle");
+      await settled(page);
+      expect((await look(page)).names, "the same finds are ahead again").toEqual(view.names);
+    }
+    expect(seen).toEqual(view.pins.map((pin) => pin.name));
+  });
+
+  test("the pins ease to their smaller size as the view opens, leave a selection at it, and ease back with the ring", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      window.__sizes = [];
+      const tick = () => {
+        window.__badges = (window.__badges || 0) + _drawnMarkerSpecs.filter((spec) => spec.count > 1).length;
+        const drawn = _drawnMarkerSpecs.filter((spec) => spec.count === 1).map((spec) => spec.scale / mapEmojiScale());
+        if (drawn.length) window.__sizes.push({ t: performance.now(), size: Math.max(...drawn) });
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    const sizes = () => page.evaluate(() => window.__sizes.splice(0));
+    const expectNoJump = (list, label) => {
+      for (let i = 1; i < list.length; i += 1) {
+        const dt = list[i].t - list[i - 1].t;
+        // Arriving pins have a small pop of their own (5%), so a step has to be more than that and than a frame allows.
+        expect(Math.abs(list[i].size - list[i - 1].size), `${label}: size change in one ${dt.toFixed(0)}ms frame`).toBeLessThan(0.08 + dt * 0.003);
+      }
+    };
+    await aim(page, 0, 0);
+    await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+    await settled(page);
+    const opening = await sizes();
+    expectNoJump(opening, "opening");
+    expect(opening[0].size).toBeCloseTo(1, 1);
+    expect(opening.at(-1).size, "smaller, and still readable").toBeCloseTo(0.72, 2);
+    // The pins left behind by a tap go as they were: the same size, and not gathered into a badge on their way out.
+    await page.evaluate(() => { window.__badges = 0; });
+    const pin = (await look(page)).pins.sort((a, b) => b.y - a.y)[0];
+    const dpr = await page.evaluate(() => pixelRatio());
+    await tapCanvasPoint(page, { x: pin.x * dpr, y: (pin.y - 18) * dpr });
+    await expect.poll(() => page.evaluate(() => Boolean(state.selected))).toBe(true);
+    await page.click("#nearbyToggle");
+    await settled(page);
+    for (const { size } of await sizes()) expect(size).toBeLessThan(0.72 * 1.06);
+    expect(await page.evaluate(() => window.__badges)).toBe(0);
+    // Settings shows the ring, whose pins are the usual size.
+    await page.click("#settingsToggle");
+    await settled(page);
+    const leaving = await sizes();
+    expectNoJump(leaving, "leaving");
+    expect(leaving.at(-1).size).toBeCloseTo(1, 1);
+  });
+});
+
 test("a wheel or drag looks around freely, leaves the walking radius alone, and Recentre comes back", async ({ page }) => {
   await openAhead(page, 90, 0);
   const home = await look(page);

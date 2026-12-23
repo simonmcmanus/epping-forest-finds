@@ -1039,6 +1039,7 @@ function drawFrame() {
   drawOverlay();
 
   if (filterPinTransitionActive()) requestDraw();
+  if (aheadPinScaleEasing()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
   // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
   // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
@@ -1059,6 +1060,9 @@ function drawFrame() {
 }
 
 function drawOverlay() {
+  // The ahead view is about to be entered or left, which only a full draw does (syncAheadView): what is painted stays up for
+  // that one frame rather than the pins of a view the map is not in.
+  if (aheadViewOutOfStep()) { requestDraw(); return; }
   // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
   const ownsTiltFrame = typeof beginTiltFrame === "function" && beginTiltFrame();
   try {
@@ -3820,7 +3824,10 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
 function buildActiveMapMarkers(toScreen, tilted = false) {
   if (markerGroupingPaused()) return [];
   const lookup = activeIconLookup();
+  if (_aheadTap && _aheadTap.lookup === lookup) return _aheadTap.markers;
   const memoryKey = markerMemoryKey();
+  // The pins are sized for the set being drawn, so a set held on the map during a change keeps its size.
+  easeAheadPinScale(lookup);
   const view = state.viewport;
   const translatable = toScreen === worldToScreen && !tilted && !tiltActive() && !flatProjectionFrame().rotating;
   if (!translatable) {
@@ -3933,6 +3940,28 @@ function beginAheadPinSwap() {
   beginMarkerPause("ahead");
   fadeMapPinsTo(0, AHEAD_PIN_SWAP_MS);
   setTimeout(requestDraw, AHEAD_PIN_SWAP_MS + 1);
+}
+
+// The size of the pins: AHEAD_PIN_SCALE of the usual while the ahead view's finds are drawn, eased between the two.
+const _aheadPinScale = { from: 1, to: 1, startedAt: 0, duration: 0 };
+function aheadPinScale(now = performance.now()) {
+  const { from, to, startedAt, duration } = _aheadPinScale;
+  if (!duration || now - startedAt >= duration) return to;
+  return from + (to - from) * easeOutCubic(Math.max(0, now - startedAt) / duration);
+}
+
+function aheadPinScaleEasing(now = performance.now()) {
+  return _aheadPinScale.duration > 0 && now - _aheadPinScale.startedAt < _aheadPinScale.duration;
+}
+
+function easeAheadPinScale(lookup) {
+  const to = lookup.ahead ? AHEAD_PIN_SCALE : 1;
+  // With no pins to size (a selected place) the last size stands: it is the one the outgoing pins leave at.
+  if (_aheadPinScale.to === to || !MARKER_LOOKUP_TYPES.some((type) => lookup[type] && lookup[type].size)) return;
+  Object.assign(_aheadPinScale, {
+    from: aheadPinScale(), to, startedAt: performance.now(), duration: prefersReducedMotion() ? 0 : AHEAD_PIN_SCALE_MS,
+  });
+  requestDraw();
 }
 
 function revealMapPinsAfterZoom() {
@@ -4054,8 +4083,12 @@ function markerCollisionTop(dpr, scale) {
 // The individual pin's drawn scale and hit target are shared with inspector.js. A 44 CSS-px
 // diameter is the minimum touch target even when the artwork shrinks to its zoom floor.
 function mapMarkerPinScale(item, tilted = false) {
-  const tiltScale = tilted && typeof tiltPinScale === "function" ? tiltPinScale(item.point) : 1;
-  return mapEmojiScale() * tiltScale;
+  return markerLoneScale(item, tilted) * aheadPinScale();
+}
+
+// The drawn scale of a cluster's face.
+function clusterFaceScale(worldPt, tilted = false) {
+  return (tilted ? Math.max(0.65, tiltPinScale(worldPt)) : 1) * aheadPinScale();
 }
 
 function mapMarkerPinHitRadius(dpr, scale) {
@@ -4063,8 +4096,11 @@ function mapMarkerPinHitRadius(dpr, scale) {
   return Math.max(iconSize * 0.32 * 1.3, 22 * dpr);
 }
 
+// The scale grouping measures a lone pin at. Not aheadPinScale's: that is a passing size, and the ahead view's finds are
+// grouped by where they stand (buildAheadMarkers).
 function markerLoneScale(item, tilted = false) {
-  return mapMarkerPinScale(item, tilted);
+  const tiltScale = tilted && typeof tiltPinScale === "function" ? tiltPinScale(item.point) : 1;
+  return mapEmojiScale() * tiltScale;
 }
 
 // What a marker paints, in units of its drawn scale `unit` (dpr times the zoom or tilt scale): the pin
@@ -4637,7 +4673,72 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
 // the group, or "_mega" when the group mixes categories. A group that claimed nothing is an
 // ordinary single-item pin.
 function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+  if (lookup && lookup.ahead) return buildAheadMarkers(lookup, toScreen, memoryKey);
   return groupMapMarkers(lookup, toScreen, memoryKey, tilted);
+}
+
+// The ahead view's few finds, each its own pin even where faces partly cover each other (aheadPinGroups).
+function buildAheadMarkers(lookup, toScreen, memoryKey) {
+  const dpr = pixelRatio();
+  const tips = [];
+  for (const type of MARKER_TYPES) {
+    for (const item of lookup[type] || []) {
+      if (!item.point) continue;
+      const screenPt = toScreen(item.point);
+      if (Number.isFinite(screenPt.x) && Number.isFinite(screenPt.y)) tips.push({ item, type, screenPt, x: screenPt.x / dpr, y: screenPt.y / dpr });
+    }
+  }
+  const memory = _markerMemory.get(memoryKey);
+  const seeds = new Map();
+  const markers = aheadPinGroups(tips, memory && memory.seeds).map((group) => {
+    const members = group.map((index) => tips[index]);
+    const items = members.map((member) => member.item);
+    const itemsByType = {};
+    for (const { type, item } of members) (itemsByType[type] || (itemsByType[type] = [])).push(item);
+    const kinds = new Set(members.map((member) => clusterKindOf(member.type, member.item)));
+    const types = Object.keys(itemsByType);
+    seeds.set(items[0], items);
+    return {
+      items, itemsByType, itemType: types.length > 1 ? "_mega" : types[0], kind: kinds.size > 1 ? "_mixed" : [...kinds][0],
+      screenPt: members[0].screenPt, worldPt: items[0].point, cellWidth: 0,
+    };
+  });
+  _markerMemory.set(memoryKey, { seeds });
+  return markers;
+}
+
+// The ahead view's marker a tap belongs to: the topmost one painted there, otherwise the nearest pin within a touch target
+// (the same reach as findHit, js/inspector.js). Null for open ground, or when the map is not showing that view.
+function aheadMarkerAt(screen, markers, tilted) {
+  const dpr = pixelRatio();
+  const inside = (rect) => screen.x >= rect.left && screen.x <= rect.right && screen.y >= rect.top && screen.y <= rect.bottom;
+  let top = null, near = null, nearest = Infinity;
+  for (const marker of markers) {
+    const { x, y } = marker.screenPt;
+    const count = marker.items.length;
+    const scale = count > 1 ? clusterFaceScale(marker.worldPt, tilted) : mapMarkerPinScale(marker.items[0], tilted);
+    if (markerPaintedRects(x, y, count, dpr, scale).some(inside)) {
+      if (!top || y >= top.screenPt.y) top = marker;
+      continue;
+    }
+    const dx = Math.abs(screen.x - x), dy = Math.abs(screen.y - (y - MARKER_PIN_K * 1.3 * dpr * scale));
+    if (count > 1 || Math.max(dx, dy) >= mapMarkerPinHitRadius(dpr, scale)) continue;
+    const distance = Math.hypot(dx, dy);
+    if (distance < nearest) { nearest = distance; near = marker; }
+  }
+  return top || near;
+}
+
+// Runs a tap's handler with only that marker to hit, so a pin that is partly covered never answers for the one in front.
+let _aheadTap = null;
+function withAheadTap(screen, handle) {
+  const lookup = !markerGroupingPaused() && aheadViewActive() ? activeIconLookup() : null;
+  if (lookup && lookup.ahead) {
+    const tilted = tiltActive();
+    const hit = aheadMarkerAt(screen, buildActiveMapMarkers(tilted ? worldToScreenForOverlayTilted : worldToScreenForOverlay, true), true);
+    if (hit) _aheadTap = { lookup, markers: [hit] };
+  }
+  try { return handle(); } finally { _aheadTap = null; }
 }
 
 // Merge rounds after the first pin pass. A round only repeats when a face grew over another marker;
@@ -5643,7 +5744,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
   // Heading-up without a real tilt projects nothing, so its heads still sit over their points.
-  const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
+  const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, markerLoneScale(item, tilted));
   const result = [];
   // Which cluster stands in each world cell (a cell has one owner).
   // (Per marker set: the markers of one build never change.)
@@ -6014,7 +6115,7 @@ function drawFilterTransitionPins(ctx, toScreen) {
   _drawnTransitionSpecs = [];
   if (!filterPinTransitionActive() || hasRealSelection() || pinsHiddenBySelection(true)) return;
   const dpr = pixelRatio();
-  const iconSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+  const iconSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * aheadPinScale() * MAP_ICON_SCALE_UNSELECTED;
   const reveal = framePinFade();
   if (reveal < PIN_ALPHA_VISIBLE_MIN) return;
   for (const [item, animation] of _filterPinAnimations) {
@@ -6842,7 +6943,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   if (gestureOpacity < PIN_ALPHA_VISIBLE_MIN) return;
   if (!options.allowSelectionExit && mapPinFadeInProgress()) settleClusterJoinAnimations();
   const dpr = pixelRatio();
-  const loneSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+  const loneSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * aheadPinScale() * MAP_ICON_SCALE_UNSELECTED;
   const reveal = gestureOpacity;
   const visible = markers.filter(m => isNearCanvas(m.screenPt, m.items.length > 1 ? 84 * dpr : loneSize * 2));
   visible.sort((a, b) => a.screenPt.y - b.screenPt.y);
@@ -6865,7 +6966,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     if (items.length > 1) {
       const fade = reveal * transitionOpacity * groupMemberOpacity(marker);
       ctx.globalAlpha = fade * (clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1);
-      const groupScale = Math.max(0.65, tiltScale) * joinScale * filterPinClusterScale(marker);
+      const groupScale = clusterFaceScale(worldPt, tilted) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
@@ -6891,7 +6992,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
         _drawnMarkerSpecs.push({
           worldPt: shrinking.item.point,
           count: 1,
-          scale: mapEmojiScale() * shrinkingTiltScale * shrinking.scale,
+          scale: mapEmojiScale() * aheadPinScale() * shrinkingTiltScale * shrinking.scale,
         });
         drawItemPin(ctx, type, shrinking.item, p.x, p.y, loneSize * shrinkingTiltScale * shrinking.scale);
       }

@@ -939,6 +939,9 @@ globalThis.__forestFindsTest = {
   MAP_PNG_ICON_SIZE,
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
+  aheadMarkerAt,
+  aheadPinScale,
+  easeAheadPinScale,
   markerFootprints,
   footprintCutEdges,
   footprintFillShare,
@@ -1674,6 +1677,82 @@ test("two lone pins merge only once their painted pins overlap by more than the 
   assert.equal(at(w - t - 1), 1, "pins overlapping by more than the threshold become one cluster");
   assert.equal(at(w - 20), 1, "pins visibly overlapping are one cluster");
   assert.equal(at(0), 1, "pins on one spot are one cluster");
+});
+
+// Back to the ring's pin size outright, so the test clock's times do not outlive the test.
+const restoreRingPinSize = () => {
+  const real = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  app.easeAheadPinScale({ ...markerLookup([markerItem("tree", "a", 0, 0)]), ahead: true });
+  app.easeAheadPinScale(markerLookup([markerItem("tree", "a", 0, 0)]));
+  app.swapGlobalFunction("prefersReducedMotion", real);
+  assert.equal(app.aheadPinScale(), 1);
+};
+
+test("the ahead view draws finds a few metres apart as pins of their own, and each can be tapped where it shows", () => {
+  const dpr = app.pixelRatio();
+  const lookupOf = (points) => ({ ...markerLookup(points.map(([x, y], i) => markerItem("tree", `p${i}`, x * dpr, y * dpr))), ahead: true });
+  const owned = (markers) => {
+    const areas = new Map(markers.map((marker) => [marker, 0]));
+    for (let x = -60; x <= 160; x += 2) for (let y = -80; y <= 140; y += 2) {
+      const hit = app.aheadMarkerAt({ x: x * dpr, y: y * dpr }, markers, false);
+      if (hit) areas.set(hit, areas.get(hit) + 4);
+    }
+    return areas;
+  };
+  withAppClock(({ at }) => {
+    at(1000);
+    app.easeAheadPinScale(lookupOf([[0, 0]]));
+    at(5000);
+    try {
+      assert.ok(app.aheadPinScale() < 0.8, "the pins are smaller there");
+      app.resetMarkerGroupMemory();
+      const close = app.buildMapMarkers(lookupOf([[0, 0], [20, 6], [6, 22], [-14, 14], [90, 0]]), markerScreen);
+      assert.equal(close.map((marker) => marker.items.length).join(), "1,1,1,1,1");
+      let seed = 7;
+      const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      for (let round = 0; round < 60; round += 1) {
+        app.resetMarkerGroupMemory();
+        const points = Array.from({ length: 5 }, () => [next() * 60, next() * 60]);
+        const markers = app.buildMapMarkers(lookupOf(points), markerScreen);
+        assert.equal(markers.reduce((sum, marker) => sum + marker.items.length, 0), 5, "no find is dropped");
+        for (const [marker, area] of owned(markers)) {
+          assert.ok(area >= 60, `round ${round}: the pin at ${marker.worldPt.x / dpr},${marker.worldPt.y / dpr} has ${area} square px to tap among ${JSON.stringify(points)}`);
+        }
+      }
+      // Where two faces cover each other the one lower on the screen is in front, and answers.
+      app.resetMarkerGroupMemory();
+      const [back, front] = app.buildMapMarkers(lookupOf([[0, 0], [8, 18]]), markerScreen);
+      assert.equal(app.aheadMarkerAt({ x: 0, y: -10 * dpr }, [back, front], false), front);
+      assert.equal(app.aheadMarkerAt({ x: 0, y: -30 * dpr }, [back, front], false), back);
+      assert.equal(app.aheadMarkerAt({ x: 90 * dpr, y: 0 }, [back, front], false), null, "open ground");
+    } finally {
+      restoreRingPinSize();
+    }
+  });
+});
+
+test("the pin size of the ahead view eases in and out rather than jumping", () => {
+  const ahead = { ...markerLookup([markerItem("tree", "a", 0, 0)]), ahead: true };
+  const ring = markerLookup([markerItem("tree", "a", 0, 0)]);
+  withAppClock(({ at }) => {
+    const walk = (lookup, from) => {
+      const sizes = [];
+      for (let ms = 0; ms <= 600; ms += 16) { at(from + ms); app.easeAheadPinScale(lookup); sizes.push(app.aheadPinScale()); }
+      return sizes;
+    };
+    const inward = walk(ahead, 1000);
+    assert.equal(inward[0], 1, "starts at the size on the map");
+    const outward = walk(ring, 2000);
+    assert.equal(outward[0], inward.at(-1));
+    assert.equal(outward.at(-1), 1);
+    for (const sizes of [inward, outward]) {
+      for (let i = 1; i < sizes.length; i += 1) assert.ok(Math.abs(sizes[i] - sizes[i - 1]) < 0.05, "no step");
+    }
+    assert.equal(app.aheadPinScale(), 1);
+    app.easeAheadPinScale({ ...markerLookup([]), ahead: true });
+    assert.equal(app.aheadPinScale(), 1, "with no pins to draw the size stands");
+    restoreRingPinSize();
+  });
 });
 
 test("a cluster's face grows over a third pin that its own members did not touch, and absorbs it", () => {

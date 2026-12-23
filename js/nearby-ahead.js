@@ -134,11 +134,14 @@ function aheadFocusPoint(focusRect) {
 // the new framing asks for, on one clock (aheadTransitionProgress). The clock waits for a camera move already in flight.
 const AHEAD_VIEW_EASE_MS = 1100; // as long as the longest turn of the map to a new heading (HEADING_UP_ENTRY_ANIMATION_MS)
 
+function aheadViewOutOfStep() {
+  return !state.freePan && aheadViewWanted() !== Boolean(state.aheadView);
+}
+
 // Brings the view in line with the app's state; called before every draw and before every Nearby fit.
 function syncAheadView() {
-  if (state.freePan) return;
-  const wanted = aheadViewWanted();
-  if (wanted === Boolean(state.aheadView)) return;
+  if (!aheadViewOutOfStep()) return;
+  const wanted = !state.aheadView;
   const origin = cameraOriginPoint();
   const at = origin ? rawWorldToScreen(origin) : null;
   // Read before any slide away from the reader: the slide's own start point is the old pivot, not the low dot.
@@ -327,7 +330,8 @@ function aheadBeyondEntries(source) {
 
 // The chosen finds in the shape the marker pass draws from (buildFullNearbyIconLookup, js/renderer.js).
 function aheadLookup(finds, beyond) {
-  const lookup = { tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() };
+  // ahead: the marker pass draws these as pins of their own (aheadPinGroups) rather than as clusters.
+  const lookup = { ahead: true, tree: new Set(), "town-tree": new Set(), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() };
   for (const { point } of finds) {
     const { entry, item } = point;
     if (!lookup[entry.type] || !item.point) continue;
@@ -337,4 +341,35 @@ function aheadLookup(finds, beyond) {
   return lookup;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadChoiceStale };
+// --- Pins -------------------------------------------------------------------------------------------------------------
+
+// The finds are drawn a little smaller than the ring's pins and may partly cover each other, the one lower on the screen in
+// front, because finds a few metres apart are separate places to walk to. Two become one marker only when their pointers
+// stand on practically the same spot.
+const AHEAD_PIN_SCALE = 0.72;
+const AHEAD_PIN_SCALE_MS = 320;
+const AHEAD_SAME_SPOT_PX = 16; // CSS px between two pointer tips
+const AHEAD_SAME_SPOT_SPLIT_PX = 20; // how far apart a pair already drawn as one must get to part again
+
+// tips: [{ item, x, y }] pointer tips in CSS px; held: Map of a marker's own item -> its items in the last build. Returns arrays of
+// indices into tips, the first being the one the marker stands on. Measured from that one, so a row of finds is never
+// chained into one marker, and any two markers' tips are at least AHEAD_SAME_SPOT_PX apart.
+function aheadPinGroups(tips, held = new Map()) {
+  const order = tips.map((_, index) => index);
+  // The item a marker stood on keeps it, so a turn of the map does not hand the marker to and fro.
+  order.sort((a, b) => Number(held.has(tips[b].item)) - Number(held.has(tips[a].item)) || a - b);
+  const groups = [];
+  for (const index of order) {
+    const tip = tips[index];
+    const home = groups.find(([first]) => {
+      const members = held.get(tips[first].item);
+      const reach = members && members.includes(tip.item) ? AHEAD_SAME_SPOT_SPLIT_PX : AHEAD_SAME_SPOT_PX;
+      return Math.hypot(tip.x - tips[first].x, tip.y - tips[first].y) < reach;
+    });
+    if (home) home.push(index);
+    else groups.push([index]);
+  }
+  return groups;
+}
+
+if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadChoiceStale, aheadPinGroups };

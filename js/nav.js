@@ -4367,7 +4367,7 @@ function setupMapCanvasHandlers() {
     state.walkLongPressed = false;
     const besidePanel = wasClick && !afterLongPress && isTouchTapBesidePanel(event);
     if (tapDebug) tapDebug.record(event, { wasClick, besidePanel });
-    if (wasClick && !afterLongPress && !besidePanel) handleMapClick(event);
+    if (wasClick && !afterLongPress && !besidePanel) withAheadTap(canvasPoint(event), () => handleMapClick(event));
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
