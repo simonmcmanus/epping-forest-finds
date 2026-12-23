@@ -1021,7 +1021,7 @@ test.describe("Browsing a spot without a real location", () => {
 test.describe("Resize-grip clearance", () => {
   test.beforeEach(async ({ page }) => { await setup(page); });
 
-  test("the inspector reserves room for the resize grip only where it can be resized", async ({ page }, testInfo) => {
+  test("the inspector reserves room for the resize grip only where it can be resized", { tag: "@desktop" }, async ({ page }, testInfo) => {
     const handleBox = await page.locator("#inspectorDragHandle").boundingBox();
     const panel = await page.locator("#inspector").boundingBox();
     const title = await page.locator(".inspector-title-section").boundingBox();

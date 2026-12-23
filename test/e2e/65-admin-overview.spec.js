@@ -235,7 +235,7 @@ test.describe("Admin Overview", () => {
     await expect(page.locator("#adminOverview .ov-kpi")).toHaveCount(0);
   });
 
-  test("on a desktop the whole 24 hour punchcard fits the card; only phones scroll", async ({ page }) => {
+  test("on a desktop the whole 24 hour punchcard fits the card; only phones scroll", { tag: "@desktop" }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openAdmin(page);
     const punch = page.getByRole("region", { name: "Activity by weekday and hour, scrollable" });

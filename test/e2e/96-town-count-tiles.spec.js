@@ -26,7 +26,7 @@ async function tileBoxes(page, slug) {
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-  test.describe(`town count tiles at ${viewport.width}px`, () => {
+  test.describe(`town count tiles at ${viewport.width}px`, { tag: viewport.width === 1280 ? "@desktop" : [] }, () => {
     test.use({ viewport });
 
     for (const slug of TOWNS) {
