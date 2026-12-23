@@ -1481,16 +1481,16 @@ textarea.report-textarea {
 /* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
    lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
    Reduced motion shows the final state at once. */
-.visit-stamp-slot { --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px; }
+.visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px; }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
 .visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
-  border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 50%; color: var(--accent);
+  border: 2px solid var(--visit-stamp-ink); border-radius: 50%; color: var(--visit-stamp-ink);
   transform: rotate(-8deg);
 }
-.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
 .visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
 .visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 17px/20px var(--panel-heading-font); }
 .visit-stamp-odo[data-digits="3"] > span { font-size: 14px; }
@@ -1498,7 +1498,7 @@ textarea.report-textarea {
 .visit-stamp-odo[data-digits="5"] > span, .visit-stamp-odo[data-digits="6"] > span { font-size: 9px; }
 .visit-stamp-odo[data-digits="7"] > span { font-size: 7px; letter-spacing: -0.02em; }
 .visit-stamp-old { display: none; }
-.visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
+.visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--visit-stamp-ink); border-radius: 50%; opacity: 0; pointer-events: none; }
 .visit-stamp-copy { display: block; min-width: 0; }
 .visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
 .visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
