@@ -434,7 +434,8 @@ a.nearest-item {
 }
 
 @media (max-width: 760px) {
-  .button {
+  /* A panel's lone buttons fill their row; the small, walk, share and send ones keep their own width. */
+  .button:where(:not(.button-small, .walk-btn, .walk-share-action, .community-send)) {
     flex: 1;
   }
 
