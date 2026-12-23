@@ -174,6 +174,32 @@ test.describe("standing at a place", () => {
     });
   }
 
+  // "VISITS doesn't quite line up": measured in the ring's own frame (its -8deg turn removed) the label and the count share one
+  // centre axis (the label's trailing letter-spacing does not push it off), and the label's corners sit clear of the ring stroke.
+  for (const count of [1, 20, 1234]) {
+    test(`the VISITS label and the count of ${count} share a centre and the label sits clear of the ring`, async ({ page, context }) => {
+      await context.setGeolocation(FAR);
+      await seed(page, { [PLACE_KEY]: { count, firstAt: new Date("2026-03-14T12:00:00Z").getTime(), lastAt: 2000 } });
+      await setup(page, PLACE_HASH);
+      await expect(page.locator(`${LINE} .visit-stamp-new`)).toHaveText(String(count));
+      const m = await page.locator(`${LINE} .visit-stamp-ring`).evaluate((ring) => {
+        ring.style.transform = "none"; ring.style.animation = "none";
+        const ringBox = ring.getBoundingClientRect();
+        const small = ring.querySelector("small");
+        const range = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+        const label = range(small), num = range(ring.querySelector(".visit-stamp-new"));
+        const spacing = parseFloat(getComputedStyle(small).letterSpacing) || 0; // the run ends in one trailing letter-space
+        const cx = ringBox.x + ringBox.width / 2, cy = ringBox.y + ringBox.height / 2;
+        const labelCx = label.x + (label.width - spacing) / 2;
+        const corner = Math.hypot(Math.max(Math.abs(label.x - cx), Math.abs(label.x + label.width - spacing - cx)), label.y - cy);
+        return { labelOffset: labelCx - cx, countOffset: num.x + num.width / 2 - cx, corner, radius: ringBox.width / 2 };
+      });
+      expect(Math.abs(m.labelOffset - m.countOffset)).toBeLessThanOrEqual(1);
+      // The thickest stroke is 3px; keep the label's top corners at least 1.5px clear of it.
+      expect(m.corner).toBeLessThanOrEqual(m.radius - 3 - 1.5);
+    });
+  }
+
   test("a fix less accurate than 25 m logs nothing until a good one arrives", async ({ page, context }) => {
     await setup(page, PLACE_HASH);
     await expect(page.locator(LINE)).toBeVisible();

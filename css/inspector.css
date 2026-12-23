@@ -1503,7 +1503,7 @@ textarea.report-textarea {
   -webkit-mask: var(--visit-stamp-noise) center / 100% 100% no-repeat; mask: var(--visit-stamp-noise) center / 100% 100% no-repeat;
 }
 @media (forced-colors: active) { .visit-stamp-ring::before { -webkit-mask: none; mask: none; border-color: CanvasText; } }
-.visit-stamp-ring small { position: absolute; top: var(--space-2); font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
+.visit-stamp-ring small { position: absolute; top: var(--space-3); padding-left: 0.04em; font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
 .visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
 .visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 17px/20px var(--panel-heading-font); }
 .visit-stamp-odo[data-digits="3"] > span { font-size: 14px; }
