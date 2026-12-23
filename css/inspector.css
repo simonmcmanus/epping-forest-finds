@@ -311,7 +311,7 @@
   box-shadow: 0 1px 3px rgba(19, 31, 25, 0.18);
 }
 
-/* The bar's one action: a pill-shaped take on the primary .button (css/base.css) rather than
+/* The bar's one action: a square-chip take on the primary .button (css/base.css) rather than
    the pale .walk-chip it inherits from, 38px tall with a 44px hit area (the ::after below). */
 .nearby-anchor-bar .walk-chip-btn {
   position: relative;
@@ -5323,6 +5323,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-start-line { margin: 0; color: var(--muted); }
 .community-checkpoint-prompt { margin: 0 0 var(--space-2); color: var(--ink); font-weight: 600; line-height: 1.35; }
 .walk-start-card { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
+.walk-start-card > .detail-section-heading { margin: 0; }
 .walk-start-name { margin: 0; font-weight: 800; }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; font-size: 1.75rem; line-height: 1; }
 .walk-btn-icon-slot svg, .walk-btn-icon-slot img { width: 32px; height: 32px; }

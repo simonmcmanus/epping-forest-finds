@@ -731,7 +731,7 @@
     });
     demo("states", {
       title: "Error and notice",
-      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
+      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
       classes: [".town-notice", ".walks-retry", ".empty"], source: "js/app.js (walks and towns notices, boot error)",
       note: "A failure says what happened and, where a retry can help, offers it. Errors use <code>--status-error</code> for emphasis only; the text is plain.",
     });

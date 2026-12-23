@@ -100,13 +100,44 @@ test.describe("empty screens share one layout", () => {
   });
 });
 
-test("walk confetti uses the reward and forest tones", async ({ page }) => {
-  await open(page, "/app");
-  const { confetti, tones } = await page.evaluate(() => {
-    const resolve = (value) => { const probe = document.createElement("i"); probe.style.color = value; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; };
-    return { confetti: confettiColours().map(resolve), tones: ["--c-reward", "--forest", "--verified-green", "--c-reward-tint"].map((name) => resolve(`var(${name})`)) };
+for (const theme of ["light", "dark"]) {
+  test(`walk confetti uses the reward and forest tones with a near-white piece, ${theme} theme`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem("ff-theme", value), theme);
+    await open(page, "/app");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    const { confetti, tones } = await page.evaluate(() => {
+      const resolve = (value) => { const probe = document.createElement("i"); probe.style.color = value; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; };
+      return { confetti: confettiColours().map(resolve), tones: ["--c-reward", "--forest", "--verified-green", "--on-fill"].map((name) => resolve(`var(${name})`)) };
+    });
+    expect(Math.min(...confetti[3].match(/\d+/g).slice(0, 3).map(Number)), `the pale piece is light: ${confetti[3]}`).toBeGreaterThanOrEqual(200);
+    expect(confetti).toEqual(tones);
   });
-  expect(confetti).toEqual(tones);
+}
+
+test("Back to the walk has the same square corner as the other chips", async ({ page }) => {
+  await open(page, "/app");
+  const radius = await page.evaluate(() => {
+    const probe = document.createElement("button");
+    probe.className = "walk-back-button";
+    document.body.append(probe);
+    const out = getComputedStyle(probe).borderTopLeftRadius;
+    probe.remove();
+    return out;
+  });
+  expect(radius).toBe(await chipRadius(page));
+});
+
+test("the Getting to the start heading adds no space of its own inside its card", async ({ page }) => {
+  await open(page, "/app");
+  const margin = await page.evaluate(() => {
+    const holder = document.createElement("div");
+    holder.innerHTML = walkStartCardMarkup({ start: { name: "Loughton station" } }, "", (text) => text);
+    document.body.append(holder);
+    const out = getComputedStyle(holder.querySelector(".detail-section-heading")).margin;
+    holder.remove();
+    return out;
+  });
+  expect(margin.split(" ").map(parseFloat).filter(Boolean)).toEqual([]);
 });
 
 test("Community placeholders shimmer in the same tints as Nearby's", async ({ page }) => {

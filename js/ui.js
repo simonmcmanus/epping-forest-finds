@@ -142,10 +142,10 @@ function confettiPieceEl(piece) {
   return node;
 }
 
-/** The walk confetti's colours: the brand tones of the coin and badge confetti (css/base.css). */
+/** The walk confetti's colours: the brand tones of the coin and badge confetti, with white (--on-fill, light in both themes) as the pale piece. */
 function confettiColours() {
   const styles = getComputedStyle(document.documentElement);
-  return ["--c-reward", "--forest", "--verified-green", "--c-reward-tint"].map((name) => styles.getPropertyValue(name).trim());
+  return ["--c-reward", "--forest", "--verified-green", "--on-fill"].map((name) => styles.getPropertyValue(name).trim());
 }
 
 // A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
