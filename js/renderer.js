@@ -5358,17 +5358,6 @@ function footprintSeparator(a, b) {
   return best;
 }
 
-function footprintBox(points) {
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-  for (const p of points) {
-    if (p.x < left) left = p.x;
-    if (p.x > right) right = p.x;
-    if (p.y < top) top = p.y;
-    if (p.y > bottom) bottom = p.y;
-  }
-  return { left, right, top, bottom };
-}
-
 // A lone pin's head in screen space relative to its point (see drawMapPinShape): 2.4R wide, rising
 // 2.3R above the point, where R is 0.32 of the drawn pin size. `scale` is the pin's drawn zoom scale.
 function pinHeadExtent(dpr, scale) {
@@ -5626,32 +5615,17 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
     return faces;
   };
   // Clusters placed by spacing have no cell edges: each pair of one kind is cut along the line between their members.
-  // A pair too far apart to touch is left alone: the other footprint reaches no further than its members' box grown by
-  // the padding and a pin head (doubled while the tilt magnifies the near ground).
   let spaced = null;
-  const spacedHulls = () => {
-    if (spaced) return spaced;
-    spaced = new Map();
-    const head = headOf ? pinHeadExtent(dpr, mapEmojiScale()) : { halfWidth: 0, height: 0 };
-    const grow = tiltActive() ? 2 : 1;
-    const side = grow * Math.max(padding, head.halfWidth), above = grow * Math.max(padding, head.height), below = grow * padding;
-    for (const marker of markers) {
-      if (marker.items.length < 2 || marker.cellWidth > 0) continue;
-      const hull = footprintConvexHull(footprintItems(marker, null, false).map((item) => project(toFlat(item.point))).filter(Boolean));
-      const box = footprintBox(hull);
-      spaced.set(marker, { marker, hull, reach: { left: box.left - side, right: box.right + side, top: box.top - above, bottom: box.bottom + below } });
-    }
-    return spaced;
-  };
+  const spacedHulls = () => spaced || (spaced = markers.filter((m) => m.items.length > 1 && !(m.cellWidth > 0)).map((marker) => {
+    const hull = footprintConvexHull(footprintItems(marker, null, false).map((item) => project(toFlat(item.point))).filter(Boolean));
+    return { marker, hull };
+  }));
   const clipToNeighbours = (marker, points, cutLines) => {
-    const own = spacedHulls().get(marker);
+    const own = spacedHulls().find((entry) => entry.marker === marker);
     if (!own) return points;
     const big = 1e5;
-    const mine = footprintBox(points);
-    for (const other of spaced.values()) {
+    for (const other of spaced) {
       if (other === own || other.marker.kind !== marker.kind || points.length < 3) continue;
-      const { reach } = other;
-      if (mine.right < reach.left || mine.left > reach.right || mine.bottom < reach.top || mine.top > reach.bottom) continue;
       const line = footprintSeparator(own.hull, other.hull);
       if (!line) continue;
       const { nx, ny, at } = line;
