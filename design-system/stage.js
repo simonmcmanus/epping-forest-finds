@@ -64,6 +64,8 @@
 
   async function navBar() {
     const nav = await appMarkup(".inspector-actions");
+    // Inert: the tabs keep their look but lead nowhere (stage-sandbox.js also cancels navigation).
+    nav.querySelectorAll("a[href]").forEach((link) => link.removeAttribute("href"));
     const holder = document.createElement("div");
     holder.className = "ds-stage-nav";
     holder.appendChild(nav);

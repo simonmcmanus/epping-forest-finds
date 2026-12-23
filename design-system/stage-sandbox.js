@@ -1,7 +1,7 @@
 // Runs before any app script on design-system/stage.html: the celebration demos call the app's real code, so everything
 // that code could persist or send is replaced here first. Storage lives in memory, cookies and IndexedDB are off, only
 // same-origin static files can be fetched, and history entries are not written. If storage cannot be replaced the page
-// refuses to run a demo (window.DsSandboxOk stays false).
+// refuses to run a demo (window.DsSandboxOk stays false). Nothing can navigate away from the stage (see below).
 (function () {
   "use strict";
   const params = new URLSearchParams(location.search);
@@ -40,6 +40,18 @@
   window.WebSocket = undefined;
   history.pushState = () => {};
   history.replaceState = () => {};
+
+  // Nothing in a demo may leave the stage: a link, form or script that navigated would open the real app on the walker's
+  // own storage. Links and forms are cancelled before the app's handlers see them; the Navigation API also cancels
+  // location changes made by script (browsers without it rely on the link and form guards and the frame's sandbox).
+  const cancel = (event) => event.preventDefault();
+  for (const type of ["click", "auxclick"]) {
+    window.addEventListener(type, (event) => { if (event.target instanceof Element && event.target.closest("a, area")) cancel(event); }, true);
+  }
+  window.addEventListener("submit", cancel, true);
+  HTMLFormElement.prototype.submit = () => {};
+  window.open = () => null;
+  if (window.navigation) window.navigation.addEventListener("navigate", (event) => { if (event.cancelable) cancel(event); });
 
   const theme = params.get("theme");
   if (window.DsSandboxOk && (theme === "light" || theme === "dark")) local.setItem("ff-theme", theme);

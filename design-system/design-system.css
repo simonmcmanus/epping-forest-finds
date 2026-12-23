@@ -10,6 +10,7 @@ body { overflow: auto; background: var(--paper); color: var(--ink); line-height:
 .ds-top { justify-content: space-between; }
 .ds-top h1 { margin: 0; font-size: 1rem; font-weight: 800; letter-spacing: -0.02em; }
 .ds-top p { margin: 0; color: var(--muted); font-size: 0.8rem; flex: 1 1 14rem; }
+@media (max-width: 479px) { .ds-top { column-gap: var(--space-2); } .ds-top .ds-theme button { min-width: 44px; padding: 0 var(--space-1); } }
 @media (max-width: 699px) { .ds-top { padding: var(--space-2) var(--space-3); } .ds-top h1 { font-size: 0.85rem; } .ds-top p { display: none; } .ds-theme button { padding: 0 var(--space-2); } }
 .ds-theme { display: inline-flex; border: 1px solid var(--chip-outline); border-radius: 999px; overflow: hidden; }
 .ds-theme button { min-height: 44px; padding: 0 var(--space-3); background: var(--surface); color: var(--ink); font-weight: 700; font-size: 0.8rem; border-radius: 0; }
@@ -65,6 +66,9 @@ code, .ds-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mon
 .ds-pair { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; }
 .ds-pair > .ds-frame { justify-self: stretch; }
 .ds-pair > .ds-stretch { justify-self: stretch; }
+/* The journey's walk stages: the slot keeps the ring's height when a stage draws none, so rings and captions line up. */
+.ds-walk-stage { display: grid; justify-items: center; }
+.ds-walk-slot { display: grid; place-items: center; height: 44px; }
 
 /* A real inspector panel, but flowing on the page instead of docked to the map. */
 .ds-frame .inspector.ds-inspector, .ds-frame .inspector.ds-inspector[class] { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; max-width: 420px; height: auto !important; max-height: none !important; margin: 0 auto; }

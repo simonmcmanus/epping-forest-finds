@@ -749,7 +749,7 @@ button.settings-toggle.has-update::after {
   height: 8px;
   background: var(--status-error);
   border-radius: 50%;
-  border: 1.5px solid var(--surface);
+  border: 1.5px solid var(--on-fill);
 }
 
 .inspector-actions > :is(button, a) {
@@ -1422,7 +1422,7 @@ a.settings-btn-link { display: inline-block; text-decoration: none; text-align: 
 }
 
 .report-photo-status {
-  color: var(--chip-ink);
+  color: var(--report-ink);
   font-size: 0.84rem;
   font-weight: 700;
 }
@@ -1448,7 +1448,7 @@ textarea.report-textarea {
   border-radius: 999px;
   background: var(--tint-disc);
   border: 1px solid rgba(var(--forest-rgb), 0.26);
-  color: var(--chip-ink);
+  color: var(--report-ink);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -2762,10 +2762,10 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
-  justify-self: start; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2); white-space: nowrap;
+  justify-self: start; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2); max-width: 100%; box-sizing: border-box; /* wraps on a narrow phone rather than running under the coin button */
   border-radius: 999px; font-size: 0.74rem; font-weight: 800; background: #eef1ed; color: #4f5b53;
 }
-.community-pill .community-icon { width: 14px; height: 14px; }
+.community-pill .community-icon { width: 14px; height: 14px; flex: none; }
 .community-outcome-confirmed, .community-outcome-fixed { background: var(--ok-bg); color: var(--ok-ink); }
 .community-outcome-validated { background: #f6e7a8; color: var(--c-reward-ink); }
 .community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: var(--warn-ink); }
@@ -3311,7 +3311,7 @@ dd {
 .community-place-status-copy small { font-size: .74rem; font-weight: 500; }
 .community-place-status-summary > .community-icon:last-child { width: 16px; height: 16px; flex: none; margin-left: auto; transition: transform var(--motion-fast) ease; }
 .community-place-status[open] .community-place-status-summary > .community-icon:last-child { transform: rotate(90deg); }
-.community-place-status-detail { padding: 0 var(--space-2) var(--space-2) 35px; }
+.community-place-status-detail { padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) * 2 + 18px); } /* lines up with the summary text */
 .community-place-status-detail p { margin: 0 0 8px; }
 .community-place-status-detail ul { margin: 0 0 8px; padding-left: var(--space-4); }
 .community-place-status-detail li + li { margin-top: 4px; }
@@ -3496,7 +3496,7 @@ dd {
 .community-action-card { border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); overflow: hidden; }
 .community-action-card .community-action-row { border: 0; border-radius: 0; background: none; }
 .community-action-card .community-action-row:hover { background: var(--action-hover-bg); }
-.community-action-card .community-intro { display: block; padding: var(--space-2) var(--space-3) var(--space-3) 66px; font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
+.community-action-card .community-intro { display: block; padding: var(--space-2) var(--space-3) var(--space-3) calc(var(--space-3) * 2 + 40px); font-size: 0.78rem; line-height: 1.35; color: var(--muted); }
 .community-action-card .community-action-row[hidden] { display: none; }
 .community-action-card .community-action-row[hidden] + .community-intro { padding: 12px var(--space-3); }
 .community-action-card .community-intro:hover { background: none; }
@@ -4953,10 +4953,13 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .inspector-title-section { background: linear-gradient(180deg, rgba(36, 42, 48, 0.88), rgba(36, 42, 48, 0)); }
 :root[data-theme="dark"] { --panel-edge: rgba(170, 195, 222, 0.38); }
 :root[data-theme="dark"] .inspector { border-color: var(--panel-edge); }
+:root[data-theme="dark"] button.settings-toggle.has-update::after { border-color: var(--surface); }
 :root[data-theme="dark"] .close { background: var(--surface-tint); }
 :root[data-theme="dark"] .close:hover { background: #353d46; }
 :root[data-theme="dark"] :is(.nav-points .nav-points-body.is-zero, .community-points-chip.is-zero, .community-week-dot, .community-badge-medal) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+:root[data-theme="dark"] .community-week-day.is-done .community-week-dot { background: var(--surface-tint); }
 :root[data-theme="dark"] .community-badge-medal { color: #8d99a5; }
+:root[data-theme="dark"] .walk-chip { color: var(--chip-ink); }
 :root[data-theme="dark"] .settings-form > .settings-section { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25); }
 :root[data-theme="dark"] .settings-form > .settings-walking { background: linear-gradient(135deg, #22302a, #1f2a25); border-color: rgba(157, 184, 211, 0.25); }
 :root[data-theme="dark"] :is(.settings-form .settings-btn:hover:not(:disabled), .settings-btn:hover) { background: var(--surface-tint); }
@@ -5001,7 +5004,8 @@ body.nearby-missing-open { overflow: hidden; }
    so it reads as the same surface as the box behind it. */
 :root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
-:root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; }
+:root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; box-shadow: var(--button-shadow); }
+:root[data-theme="dark"] .community-add { box-shadow: var(--button-shadow); }
 :root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
 :root[data-theme="dark"] .community-recover summary svg { color: var(--recover-ink); } /* beats the account card's muted icon */

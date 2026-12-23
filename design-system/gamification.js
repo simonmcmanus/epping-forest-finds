@@ -10,11 +10,18 @@
 
   // ---- The sandbox the guide asks for real markup and constants ----------------------------------------------------
 
+  /** A stage frame: no popups, form posts or navigation of the guide (stage-sandbox.js keeps the frame itself put). */
+  function stageFrame() {
+    const frame = document.createElement("iframe");
+    frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    return frame;
+  }
+
   let harvest = null;
   function stage() {
     if (harvest) return harvest;
     harvest = new Promise((resolve) => {
-      const frame = document.createElement("iframe");
+      const frame = stageFrame();
       frame.className = "ds-harvest";
       frame.title = "Sandbox the guide draws app screens in";
       frame.tabIndex = -1;
@@ -67,7 +74,7 @@
   }
   // A fresh frame every time: each play starts from empty storage, and replaying never stacks.
   function load() {
-    const frame = document.createElement("iframe");
+    const frame = stageFrame();
     frame.title = `Demo: ${current.title}`;
     frame.src = stageUrl(current.query);
     dialog.querySelector(".ds-player-body").replaceChildren(frame);

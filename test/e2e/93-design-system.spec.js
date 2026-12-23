@@ -10,6 +10,14 @@ const SECTIONS = [
 /** Every demo is drawn: the guide loads the icon inventory and a sandboxed stage, which is slow on a loaded runner. */
 const ready = (page) => expect(page.locator("html[data-ds-ready]")).toBeAttached({ timeout: 20000 });
 
+/** What a walker would see once each celebration has run, keyed by the accessible name of its Play button. */
+const SHOWS = {
+  "New badge card": ".badge-moment-card", "Rank-up card": ".badge-moment-coin", "Plaque collection card": ".badge-moment-card",
+  "Patch cleared card": ".badge-moment-card", "Coin chip flying to the nav pill": "#navPoints:not([hidden])",
+  "Big adventure reward": "#navPoints:not([hidden])", "Row reward on Nearby": ".community-thanks", "Walk stop reached": ".walk-stop-num",
+  "Walk complete": ".walk-complete-title", "You've arrived": ".arrival-line span", "Badge close look": ".badge-look-overlay",
+};
+
 async function open(page, scheme) {
   await page.emulateMedia({ colorScheme: scheme });
   await page.goto("/design-system/");
@@ -230,25 +238,52 @@ test.describe("Design system page", () => {
     expect(count).toBeGreaterThanOrEqual(11);
     const player = page.locator("dialog.ds-player");
     const stage = page.frameLocator("dialog.ds-player iframe");
-    // What a walker would see for each celebration, by the accessible name of its Play button.
-    const shows = {
-      "New badge card": ".badge-moment-card", "Rank-up card": ".badge-moment-coin", "Plaque collection card": ".badge-moment-card",
-      "Patch cleared card": ".badge-moment-card", "Coin chip flying to the nav pill": "#navPoints:not([hidden])",
-      "Big adventure reward": "#navPoints:not([hidden])", "Row reward on Nearby": ".community-thanks", "Walk stop reached": ".walk-stop-num",
-      "Walk complete": ".walk-complete-title", "You've arrived": ".arrival-line span", "Badge close look": ".badge-look-overlay",
-    };
     for (let i = 0; i < count; i += 1) {
       const title = await buttons.nth(i).getAttribute("data-title");
       await buttons.nth(i).click();
       await expect(player).toBeVisible();
       await expect(stage.locator("html[data-stage=ready]"), title).toBeAttached();
-      await expect.soft(stage.locator(shows[title]).first(), title).toBeVisible();
+      await expect.soft(stage.locator(SHOWS[title]).first(), title).toBeVisible();
       if (title === "Coin chip flying to the nav pill") await expect(stage.locator("#navPoints .nav-points-num")).toHaveText("13");
       await player.getByRole("button", { name: "Close" }).click();
       await expect(player).toBeHidden();
     }
     expect(await stored(page)).toEqual(before);
     expect(calls).toEqual([]);
+  });
+
+  test("nothing tapped or run inside a celebration leaves the sandbox or touches the walker's storage", async ({ page, context }) => {
+    const record = JSON.stringify({ points: 7, verified: 7, confirmed: 0, generatedAt: 1 });
+    await page.addInitScript((value) => { if (window.top === window) localStorage.setItem("ff-community-score-v1", value); }, record);
+    await open(page, "light");
+    const before = await stored(page);
+    await page.locator("#celebrations").getByRole("button", { name: "Play: Coin chip flying to the nav pill" }).click();
+    const iframe = page.locator("dialog.ds-player iframe");
+    const stage = page.frameLocator("dialog.ds-player iframe");
+    await expect(stage.locator("html[data-stage=ready]")).toBeAttached();
+    const frame = await (await iframe.elementHandle()).contentFrame();
+    const url = frame.url();
+    const popups = [];
+    context.on("page", (popup) => popups.push(popup.url()));
+    // A navigation is requested at once, so a short wait that sees none proves the stage stayed put.
+    const navigated = page.waitForRequest((request) => request.isNavigationRequest(), { timeout: 2000 }).then((request) => request.url(), () => null);
+    const nav = stage.locator(".ds-stage-nav");
+    await nav.getByText("Settings", { exact: true }).click();
+    await nav.getByText("Nearby", { exact: true }).click();
+    // The other ways app code could leave: script navigation, a new window and a form. (Skipped quietly if a tap already left.)
+    await frame.evaluate(() => {
+      window.open("/community");
+      const form = document.body.appendChild(document.createElement("form"));
+      form.action = "/settings";
+      form.requestSubmit();
+      form.submit();
+      location.assign("/nearby");
+    }).catch(() => {});
+    expect(await navigated).toBeNull();
+    expect(popups).toEqual([]);
+    expect(frame.url()).toBe(url);
+    await expect(stage.locator("html[data-stage=ready]")).toBeAttached();
+    expect(await stored(page)).toEqual(before);
   });
 
   test("a celebration respects reduced motion as the app does", async ({ page }) => {
@@ -260,26 +295,96 @@ test.describe("Design system page", () => {
     await expect(stage.locator(".points-hud-chip, .nav-points-piece")).toHaveCount(0);
   });
 
-  test("snapshot: design system contents search results", async ({ page }) => {
+  /** Plays one celebration and waits until the walker would see it, with its pictures loaded. */
+  async function playCelebration(page, title) {
+    await page.locator("#celebrations").getByRole("button", { name: `Play: ${title}` }).click();
+    const player = page.locator("dialog.ds-player");
+    await expect(player).toBeVisible();
+    const stage = page.frameLocator("dialog.ds-player iframe");
+    await expect(stage.locator("html[data-stage=ready]")).toBeAttached();
+    await expect(stage.locator(SHOWS[title]).first()).toBeVisible();
+    await expect.poll(() => stage.locator("body").evaluate(() => [...document.images].every((img) => img.complete))).toBe(true);
+    return stage;
+  }
+
+  for (const scheme of ["light", "dark"]) {
+    const suffix = scheme === "dark" ? "-dark" : "";
+
+    test(`snapshot: design system contents search results, ${scheme}`, async ({ page }) => {
+      await open(page, scheme);
+      const nav = await contents(page);
+      await nav.getByRole("searchbox").fill(".walk-chip");
+      await expect(nav.getByRole("status")).toHaveText(/^\d+ match(es)?$/);
+      await expect(nav.getByRole("link", { name: "Spacing" })).toBeHidden();
+      await expect(page).toHaveScreenshot(`design-system-contents-search${suffix}.png`);
+    });
+
+    test(`snapshot: design system contents menu, ${scheme}`, async ({ page, isMobile }) => {
+      test.skip(!isMobile, "the menu only exists on a phone; the desktop sidebar is in the search snapshot");
+      await open(page, scheme);
+      const nav = await contents(page);
+      await expect(page.getByRole("button", { name: /^Contents/ })).toHaveAttribute("aria-expanded", "true");
+      await expect(nav.getByRole("searchbox")).toBeFocused();
+      await expect(page).toHaveScreenshot(`design-system-contents-menu${suffix}.png`);
+    });
+
+    test(`snapshot: design system celebration player, ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page, scheme);
+      const stage = await playCelebration(page, "New badge card");
+      await expect(stage.getByRole("button", { name: "Keep exploring" })).toBeVisible();
+      await expect(page).toHaveScreenshot(`design-system-celebration-player${suffix}.png`);
+    });
+  }
+
+  for (const title of Object.keys(SHOWS).filter((name) => name !== "New badge card")) {
+    const slug = title.toLowerCase().replace(/[^a-z]+/g, "-");
+    test(`snapshot: design system celebration, ${title}`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page, "light");
+      const stage = await playCelebration(page, title);
+      if (title === "Coin chip flying to the nav pill") await expect(stage.locator("#navPoints .nav-points-num")).toHaveText("13");
+      await expect(page).toHaveScreenshot(`design-system-celebration-${slug}.png`);
+    });
+  }
+
+  test("snapshot: design system contents search with no results", async ({ page }) => {
     await open(page, "light");
     const nav = await contents(page);
-    await nav.getByRole("searchbox").fill(".walk-chip");
-    await expect(page).toHaveScreenshot("design-system-contents-search.png");
+    await nav.getByRole("searchbox").fill("zzzz");
+    await expect(nav.getByRole("status")).toContainText("Nothing matches");
+    await expect(page).toHaveScreenshot("design-system-contents-no-results.png");
   });
 
-  test("snapshot: design system contents menu", async ({ page, isMobile }) => {
-    test.skip(!isMobile, "the menu only exists on a phone; the desktop sidebar is in the search snapshot");
+  test("snapshot: design system demo that could not run", async ({ page }) => {
+    await page.route("**/js/app.js", (route) => route.fulfill({ status: 404, body: "" }));
     await open(page, "light");
-    await contents(page);
-    await expect(page).toHaveScreenshot("design-system-contents-menu.png");
+    await page.locator("#celebrations").getByRole("button", { name: "Play: Walk stop reached" }).click();
+    await expect(page.frameLocator("dialog.ds-player iframe").getByRole("alert")).toContainText("This demo could not run here");
+    await expect(page).toHaveScreenshot("design-system-demo-failed.png");
   });
 
-  test("snapshot: design system celebration player", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  test("snapshot: design system screens when the sandbox does not start", async ({ page }) => {
+    await page.route("**/design-system/stage.js", (route) => route.fulfill({ contentType: "text/javascript", body: 'document.documentElement.dataset.stage = "error";' }));
     await open(page, "light");
-    await page.locator("#celebrations [data-celebrate]").first().click();
-    await expect(page.frameLocator("dialog.ds-player iframe").getByRole("button", { name: "Keep exploring" })).toBeVisible();
-    await expect(page).toHaveScreenshot("design-system-celebration-player.png");
+    await expect(page.locator("#settings [data-ds-failed]")).toContainText("could not be drawn here: the sandbox did not start");
+    await expect(page.locator("#journey")).toContainText("The sandbox did not start");
+    await page.addStyleTag({ content: ".ds-top { position: static !important; }" });
+    await expect(page.locator("#settings")).toHaveScreenshot("design-system-settings-not-drawn.png");
+    await expect(page.locator("#journey")).toHaveScreenshot("design-system-journey-not-drawn.png");
+  });
+
+  test("snapshot: design system guide at rest", async ({ page }) => {
+    await open(page, "light");
+    await expect(page.locator("#ds-toc a[aria-current]")).toHaveCount(0);
+    await expect(page).toHaveScreenshot("design-system-at-rest.png");
+  });
+
+  test("snapshot: design system guide scrolled to a section", async ({ page }) => {
+    await open(page, "light");
+    await page.evaluate(() => document.getElementById("buttons").scrollIntoView());
+    await expect(page.locator("#ds-toc a[aria-current]")).toHaveText("Buttons");
+    await expect(page).toHaveScreenshot("design-system-at-section.png");
   });
 
   const SNAPSHOT_SECTIONS = [

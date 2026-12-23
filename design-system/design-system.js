@@ -212,9 +212,9 @@
       ["--c-radius-sm", "var(--c-radius-sm)"], ["pill (999px)", "999px"],
     ].map(([label, r]) => `<div style="border-radius:${r}">${esc(label)}</div>`).join("");
     demo("radii-shadows", { title: "Radii", html: `<div class="ds-radius-grid">${radii}</div>`, classes: ["--tile-radius", "--stat-chip-radius", "--c-radius", "--c-radius-sm"], source: "css/base.css, css/inspector.css" });
-    const shadows = ["--tile-shadow", "--tile-hover-shadow", "--c-lift", "--shadow", "--inspector-shadow", "--inspector-shadow-small", "--tile-press-shadow"]
+    const shadows = ["--tile-shadow", "--tile-hover-shadow", "--c-lift", "--shadow", "--inspector-shadow", "--inspector-shadow-small", "--tile-press-shadow", "--button-shadow", "--press-shadow"]
       .map((name) => `<div style="border-radius:var(--tile-radius);box-shadow:var(${name})">${esc(name)}</div>`).join("");
-    demo("radii-shadows", { title: "Shadows", html: `<div class="ds-shadow-grid">${shadows}</div>`, classes: ["--tile-shadow", "--c-lift", "--shadow", "--inspector-shadow"], source: "css/base.css, css/inspector.css" });
+    demo("radii-shadows", { title: "Shadows", html: `<div class="ds-shadow-grid">${shadows}</div>`, classes: ["--tile-shadow", "--c-lift", "--shadow", "--inspector-shadow", "--button-shadow", "--press-shadow"], source: "css/base.css, css/inspector.css" });
   }
 
   function motion() {
@@ -864,7 +864,7 @@
     const data = await game.data();
     const account = await game.render("community-account");
     if (data) {
-      const walkStages = WALK_PROGRESS.map((progress) => `<span class="ds-pair">${walkProgressMarkup(progress, esc)}<span class="ds-cap">${esc(progress.status.replace("-", " "))}</span></span>`).join("");
+      const walkStages = WALK_PROGRESS.map((progress) => `<span class="ds-walk-stage"><span class="ds-walk-slot">${walkProgressMarkup(progress, esc)}</span><span class="ds-cap">${esc(progress.status.replace("-", " "))}</span></span>`).join("");
       demo("journey", { html: game.journeyHtml(data, { walkStages, account: frame(account) }), source: "COMMUNITY_RANKS, COMMUNITY_BADGES, COMMUNITY_POINTS (js/community.js); COLLECTIONS (js/collections.js); WALK_STOP_RANGE_METRES (js/walks.js)", bare: true });
     } else {
       placeholder("journey", "The journey", [], "design-system/stage.js", "The sandbox did not start, so the journey cannot be read from the app.");

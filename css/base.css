@@ -143,6 +143,7 @@
   --disabled-bg: #f5f5f5; /* a dashed, unavailable choice */
   --disabled-line: #8a8e94;
   --chip-ink: #1a5236; /* green text on a forest-tinted pill */
+  --report-ink: #204735; /* the deeper green of the report form's photo status and location pill */
   --button-shadow: 0 6px 14px rgba(20, 36, 28, 0.16);
   --press-shadow: 0 1px 4px rgba(20, 36, 28, 0.25);
   --amber-line: #d9a21b; /* amber outline for "questioned" and coin marks */
@@ -260,6 +261,7 @@
   --action-hover-bg: var(--surface-tint);
   --disabled-bg: var(--surface-soft);
   --chip-ink: #9fd3b3;
+  --report-ink: #9fd3b3;
   --button-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
   --moved-line: #e0b44a;
   --error-ink: var(--status-error);
