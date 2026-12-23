@@ -1738,13 +1738,15 @@ test.describe("Reported clue on Nearby list rows", () => {
     const row = treeRow(page);
     await expect(row).toBeVisible();
     await expect(page.locator(".nearest-item .nearest-community-clue"), "with no report there is no clue").toHaveCount(0);
-    await markNode(row);
-    await page.evaluate((rn) => {
+    // One round trip: a re-render drops the attribute, and so would an unrelated list refresh landing between two calls.
+    const untouched = await row.evaluate((el, rn) => {
+      el.dataset.sameNode = "1";
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
       communityRefreshStatusSlots();
+      return el.isConnected && el.dataset.sameNode === "1";
     }, FIXTURE_TREE.recordNumber);
+    expect(untouched, "the row was not re-rendered").toBe(true);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
-    expect(await isMarkedNode(row), "the row is still the same element").toBe(true);
   });
 
   // The ring marks the user's OWN report only: green for a verify or a confirm, amber for a problem report.

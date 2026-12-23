@@ -996,7 +996,6 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       draw();
     });
     const target = await findGroupOnScreen(page, { central: true });
-    expect(target, 'a tappable badge is on screen').not.toBeNull();
     expect(target.count, 'the tapped badge is a small one').toBeLessThanOrEqual(100);
     const onOpenMap = await page.evaluate((p) => {
       const open = bestVisibleCanvasRect();
