@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { waitForFrames } = require("./helpers");
+const { GOOD_NAMES, BAD_NAMES } = require("../helpers/beta-names");
 
 // /beta/<code> is a standalone page outside the app. Auth0 and the redeem function are mocked at the network edge.
 async function mockMe(page, signedIn) {
@@ -717,5 +718,126 @@ test.describe("Beta page: which iPhone browser it is", () => {
       await showInvite(page);
       await expect(page.getByText("Signing in with Google?")).toBeHidden();
     });
+  });
+});
+
+// The invite greets the tester by the name in the link's fragment, which never reaches a server.
+test.describe("Beta page: greeting by name", () => {
+  const eyebrow = (page) => page.locator("#eyebrow");
+  const stored = (page) => page.evaluate(() => localStorage.getItem("ff-beta-name-v1"));
+
+  async function signInRoundTrip(page, redeemBody) {
+    let signedIn = false;
+    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn }) }));
+    await page.route("**/api/auth/login**", (route) => { signedIn = true; return route.fulfill({ status: 302, headers: { Location: "/beta/a234e" } }); });
+    await mockNearby(page);
+    // Hold the redeem so the joining screen can be read before the page moves on.
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/api/beta/redeem", async (route) => { await held; await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(redeemBody) }); });
+    return release;
+  }
+
+  test("the invite greets the tester, through sign-in, and hands the name to the app", async ({ page }) => {
+    const release = await signInRoundTrip(page, { ok: true });
+    await page.goto("/beta/a234e#Mary%20Jane");
+    await expect(eyebrow(page)).toHaveText("You’re invited, Mary Jane");
+    await page.getByRole("link", { name: "Sign in to join the beta" }).click();
+    await expect(page.getByRole("status")).toHaveText("Joining the beta…");
+    expect(new URL(page.url()).hash).toBe("");
+    await expect(eyebrow(page)).toHaveText("You’re invited, Mary Jane");
+    release();
+    await page.waitForURL("**/nearby");
+    expect(await stored(page)).toBe("Mary Jane");
+  });
+
+  test("the server's greeting wins over the link's name", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    trackRedeem(page, 200, { ok: true, greeting: "Samantha" });
+    await page.goto("/beta/a234e#Sam");
+    await page.waitForURL("**/nearby");
+    expect(await stored(page)).toBe("Samantha");
+  });
+
+  test("a join with no name removes one left from before", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    trackRedeem(page, 200, { ok: true });
+    await page.addInitScript(() => { if (location.pathname.startsWith("/beta/")) localStorage.setItem("ff-beta-name-v1", "Old"); });
+    await page.goto("/beta/a234e");
+    await page.waitForURL("**/nearby");
+    expect(await stored(page)).toBeNull();
+  });
+
+  test("a name is kept for its own code only", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e#Sam");
+    await expect(eyebrow(page)).toHaveText("You’re invited, Sam");
+    await page.goto("/beta/b345f");
+    await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+    await expect(eyebrow(page)).toHaveText("You’re invited");
+  });
+
+  for (const [what, fragment] of [
+    ["HTML", "%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"],
+    ["a URL", "https%3A%2F%2Fevil.example"],
+    ["digits", "Call%20999"],
+    ["over 30 characters", "a".repeat(31)],
+    ["a broken escape", "%E0%A4%A"],
+    ["nothing", ""],
+  ]) {
+    test(`a crafted link holding ${what} shows no name`, async ({ page }) => {
+      await mockMe(page, false);
+      await page.goto(`/beta/a234e#${fragment}`);
+      await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+      await expect(eyebrow(page)).toHaveText("You’re invited");
+      await expect(page.locator("#eyebrow *")).toHaveCount(0);
+    });
+  }
+
+  test("greets by the same names the server accepts and no others", async ({ page }) => {
+    await mockMe(page, false);
+    let load = 0;
+    for (const name of [...GOOD_NAMES, ...BAD_NAMES]) {
+      // A new query makes each a real load, and a new code keeps one name from standing in for the next.
+      await page.goto(`/beta/a234${"abcdefghjkmnpqrstuvwxyz"[load]}?n=${load++}#${encodeURIComponent(name)}`);
+      await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+      await expect(eyebrow(page)).toHaveText(GOOD_NAMES.includes(name) ? `You’re invited, ${name}` : "You’re invited");
+    }
+  });
+
+  test("an invalid code and a withdrawn one show no name", async ({ page }) => {
+    await page.goto("/beta/AB#Sam");
+    await expect(page.getByRole("status")).toContainText("isn’t valid");
+    await expect(page.getByText(/You’re invited|Sam/)).toBeHidden();
+    await mockMe(page, true);
+    trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+    await page.goto("/beta/a234e#Sam");
+    await expect(page.getByRole("status")).toContainText("withdrawn");
+    await expect(page.getByText(/You’re invited|Sam/)).toBeHidden();
+    expect(await stored(page)).toBeNull();
+  });
+
+  test("with site storage blocked, the invite still greets the tester and joining works", async ({ page }) => {
+    await page.addInitScript(() => {
+      for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { get() { throw new DOMException("blocked", "SecurityError"); }, configurable: true });
+    });
+    await mockMe(page, false);
+    await page.goto("/beta/a234e#Sam");
+    await expect(eyebrow(page)).toHaveText("You’re invited, Sam");
+    await mockMe(page, true);
+    await mockNearby(page);
+    trackRedeem(page, 200, { ok: true, greeting: "Sam" });
+    await page.reload();
+    await page.waitForURL("**/nearby");
+  });
+
+  test("a long name fits a 320px screen", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await mockMe(page, false);
+    await page.goto(`/beta/a234e#${"W".repeat(30)}`);
+    await expect(eyebrow(page)).toHaveText(`You’re invited, ${"W".repeat(30)}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 });

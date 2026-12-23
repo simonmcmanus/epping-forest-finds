@@ -1,6 +1,7 @@
 // Beta access: an admin makes a short code, one signed-in person redeems it, and that account then has every
 // gated feature. Kept in the community store:
-//   beta-code/<code> = { note, createdAt, claimedBy?, claimedAt? }
+//   beta-code/<code> = { note, greeting?, createdAt, claimedBy?, claimedAt?, erasedAt? }
+//                                                  (erasedAt: account deletion removed the tester's name)
 //   beta-claim/<code> = { account, at, spent? }   (who holds the code; created once, re-pointed only by a merge,
 //                                                  which marks it spent: nothing is ever granted from it again)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
@@ -23,6 +24,26 @@ const USER_PREFIX = "beta-user/";
 const REVOKED_PREFIX = "beta-revoked/";
 const CLAIM_PREFIX = "beta-claim/";
 const NOTE_MAX = 80;
+const GREETING_MAX = 30;
+// Letters and marks of any script, spaces, apostrophes (' ’), hyphens (- ‐ ‑) and full stops, with at least one
+// letter; a full stop directly before two or more letters reads as a web address. beta.html and js/beta-notices.js
+// repeat this rule.
+const GREETING_RE = /^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u;
+const WEB_ADDRESS_RE = /\.\p{L}\p{M}*\p{L}/u;
+// Hangul fillers count as letters but draw nothing, so a name made of them would greet nobody.
+const INVISIBLE_RE = /[\u115F\u1160\u3164\uFFA0]/;
+// What the admin's private note becomes when the person it names has their account data deleted.
+const ERASED_NOTE = "Deleted account";
+
+// The name an invite greets its tester by: tidied, "" when blank, or null when it is not a plain name. The note is
+// private to the admin, so this is the only text about a tester that may reach them.
+function cleanGreeting(value) {
+  if (value == null) return "";
+  if (typeof value !== "string") return null;
+  const name = value.replace(/\s+/g, " ").trim();
+  if (!name) return "";
+  return [...name].length <= GREETING_MAX && GREETING_RE.test(name) && /\p{L}/u.test(name) && !WEB_ADDRESS_RE.test(name) && !INVISIBLE_RE.test(name) ? name : null;
+}
 
 // Lowercase input is accepted; anything that is not a valid code comes back as null.
 function normalizeCode(value) {
@@ -88,15 +109,16 @@ async function holderOf(store, code, record, options) {
 const WITHDRAWN = { ok: false, status: 410, error: "That beta link has been withdrawn." };
 
 // A note saying who the code is for is required: a blank one returns null and nothing is written.
-async function createCode(store, note) {
+async function createCode(store, note, greeting) {
   const text = String(note || "").trim().slice(0, NOTE_MAX).trim();
   if (!text) return null;
-  const record = { note: text, createdAt: Date.now() };
+  const name = cleanGreeting(greeting);
+  const record = { note: text, ...(name ? { greeting: name } : {}), createdAt: Date.now() };
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const code = generateCode();
     if (await store.getStrict(`${CODE_PREFIX}${code}`)) continue;
     await store.put(`${CODE_PREFIX}${code}`, record);
-    return { code, note: record.note, createdAt: record.createdAt, status: "open" };
+    return { code, ...record, status: "open" };
   }
   throw new Error("Could not find a free beta code");
 }
@@ -114,6 +136,7 @@ async function listCodes(store) {
     const claimedAt = (claim && claim.at) || record.claimedAt;
     const item = { code, note: record.note || "", createdAt: record.createdAt || 0,
       status: revokedAt ? "revoked" : claim || record.claimedBy ? "claimed" : "open" };
+    if (record.greeting) item.greeting = record.greeting;
     if (claimedAt) item.claimedAt = claimedAt;
     if (revokedAt) item.revokedAt = revokedAt;
     out.push(item);
@@ -141,7 +164,7 @@ async function revokeCode(store, value) {
 const INVALID = "That beta link isn't valid.";
 
 // The first account to redeem a code claims it, by creating beta-claim/<code>. The create is atomic, so of two
-// accounts racing exactly one gets it.
+// accounts racing exactly one gets it. Only a successful answer carries the greeting.
 async function redeem(store, session, value) {
   const code = normalizeCode(value);
   if (!code) return { ok: false, status: 400, error: INVALID };
@@ -162,30 +185,30 @@ async function redeem(store, session, value) {
     if (await holdsGrant(store, account, { strict: true })) return { ...used, member: true };
     // The claimant whose grant never finished writing (a store error after the claim) retries the same link. A code a
     // merge dropped must stay used.
-    return canRetry(held) ? grant(store, account, code) : used;
+    return canRetry(held) ? grant(store, account, code, record) : used;
   }
   const claim = { account, at: Date.now() };
   if (!(await putIfNew(store, `${CLAIM_PREFIX}${code}`, claim))) {
     // Both keys were read as missing above, so they are re-read from the latest.
     if (await revokedAtOf(store, code, record, readLatest)) return WITHDRAWN;
     // Lost the race, unless the claim is this account's own (a second tap, or a write retried by the store client).
-    return canRetry(await claimOf(store, code, record, readLatest)) ? grant(store, account, code) : used;
+    return canRetry(await claimOf(store, code, record, readLatest)) ? grant(store, account, code, record) : used;
   }
   // For the admin list and leaderboard names. Access never depends on reading this back.
   await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: claim.at });
   if (await revokedAtOf(store, code, record, readLatest)) return WITHDRAWN;
-  return grant(store, account, code);
+  return grant(store, account, code, record);
 }
 
 // Writes the grant, then checks for a revoke that landed meanwhile and takes the access back.
-async function grant(store, account, code) {
+async function grant(store, account, code, record) {
   await store.put(`${USER_PREFIX}${account}`, { code, at: Date.now() });
   const after = await store.getStrict(`${CODE_PREFIX}${code}`);
   if (!after || (await revokedAtOf(store, code, after, readLatest))) {
     await store.delete(`${USER_PREFIX}${account}`);
     return WITHDRAWN;
   }
-  return { ok: true };
+  return { ok: true, ...(record.greeting ? { greeting: record.greeting } : {}) };
 }
 
 // Does this account hold a live grant? Throws when the store cannot be read.
@@ -208,6 +231,23 @@ async function betaMember(store, session) {
   }
 }
 
+// Takes the tester's name off every code held by one of these accounts, revoked and merge-dropped codes included: the
+// greeting goes and the private note, which names the same person, is replaced. The claim and the grant are left as
+// they are, so a used code stays used. Reads are strict and it is safe to repeat. Returns how many codes it changed.
+async function eraseBetaNames(store, accounts) {
+  let erased = 0;
+  for (const key of await store.list(CODE_PREFIX)) {
+    const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
+    const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
+    if (!record || (record.erasedAt && !record.greeting)) continue;
+    if (!accounts.has((await claimOf(store, code, record)).account)) continue;
+    const { greeting, ...rest } = record;
+    await store.put(`${CODE_PREFIX}${code}`, { ...rest, note: ERASED_NOTE, erasedAt: Date.now() });
+    erased += 1;
+  }
+  return erased;
+}
+
 // account key -> the note on the beta code that account claimed, for the admin leaderboard. Revoked codes still
 // name their claimant. A claim by a since-merged sign-in is followed to the account it became. When one account
 // holds several codes the oldest claim wins, then the lower code, so the name never depends on listing order.
@@ -217,7 +257,8 @@ async function loadBetaNotes(store) {
   for (const key of await store.list(CODE_PREFIX)) {
     const code = normalizeCode(String(key).slice(CODE_PREFIX.length));
     const record = code && (await store.get(`${CODE_PREFIX}${code}`));
-    if (!record || !String(record.note || "").trim()) continue;
+    // An erased note names nobody: the account, if it returns, shows as its Community ID.
+    if (!record || record.erasedAt || !String(record.note || "").trim()) continue;
     const claim = await store.get(`${CLAIM_PREFIX}${code}`);
     const claimant = claim ? claim.account : record.claimedBy;
     if (!claimant) continue;
@@ -230,4 +271,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { takeTry, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };
+module.exports = { takeTry, cleanGreeting, eraseBetaNames, loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };

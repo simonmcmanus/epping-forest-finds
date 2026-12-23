@@ -65,7 +65,7 @@ function setupSettingsLocationRow() {
     locationRequestRefusal = null;
     // The request's start hides this button (syncSettingsLocationRow), which also moves focus to the
     // status line so a keyboard or screen-reader user is not dropped onto the page body.
-    locateUser({ initial: false });
+    locateUser({ initial: false, preserveSelection: true });
   });
 }
 

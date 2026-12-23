@@ -4946,6 +4946,7 @@ async function adminBoot() {
   };
   const betaStatus = document.getElementById("adminBetaStatus");
   const betaNote = document.getElementById("adminBetaNote");
+  const betaGreeting = document.getElementById("adminBetaGreeting");
   const betaCreate = document.getElementById("adminBetaCreate");
   const betaRetry = document.getElementById("adminBetaRetry");
   let betaCodes = [];
@@ -4955,7 +4956,11 @@ async function adminBoot() {
   let betaToken = 0;
   let betaStatusSeq = 0;
 
-  const betaLink = (code) => `${location.origin}/beta/${code}`;
+  // The greeting rides in the fragment, which never reaches a server, so the invite can show it before sign-in.
+  const betaLink = (code) => {
+    const greeting = betaCodes.find((c) => c.code === code)?.greeting;
+    return `${location.origin}/beta/${code}${greeting ? `#${encodeURIComponent(greeting)}` : ""}`;
+  };
   const betaDate = (iso) => {
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -5014,8 +5019,10 @@ async function adminBoot() {
       if (off && el === document.activeElement) { el.setAttribute("aria-disabled", "true"); el.disabled = false; }
       else { el.removeAttribute("aria-disabled"); el.disabled = off; }
     };
-    set(betaNote, !enabled);
-    betaNote.readOnly = betaBusy; // text typed while a request is pending would be lost when it finishes
+    for (const field of [betaNote, betaGreeting]) {
+      set(field, !enabled);
+      field.readOnly = betaBusy; // text typed while a request is pending would be lost when it finishes
+    }
     for (const btn of betaPanel.querySelectorAll("button[data-revoke]")) set(btn, !enabled);
     for (const btn of betaPanel.querySelectorAll("button[data-share]")) set(btn, !enabled);
     syncBetaCreate();
@@ -5026,11 +5033,13 @@ async function adminBoot() {
   // focusWhat: "copy" focuses the row's Copy link button, or its code if there is none; "revoke" focuses its Revoke button.
   function renderBeta(focusCode = "", focusWhat = "") {
     for (const list of Object.values(betaLists)) list.textContent = "";
-    betaNote.removeAttribute("aria-disabled");
     betaCreate.removeAttribute("aria-disabled");
     const enabled = betaLoaded && !betaBusy;
-    betaNote.disabled = !enabled;
-    betaNote.readOnly = betaBusy;
+    for (const field of [betaNote, betaGreeting]) {
+      field.removeAttribute("aria-disabled");
+      field.disabled = !enabled;
+      field.readOnly = betaBusy;
+    }
     syncBetaCreate();
     let target = null;
     const groups = { users: [], open: [], revoked: [] };
@@ -5052,6 +5061,12 @@ async function adminBoot() {
         : item.status === "revoked" ? `${item.claimedAt ? `claimed${claimed}, ` : ""}revoked${revokedOn}` : "open";
       state.className = "admin-beta-state";
       li.append(note, code, state);
+      if (item.greeting) {
+        const greets = document.createElement("span");
+        greets.className = "admin-beta-state";
+        greets.textContent = `Greets them as ${item.greeting}`;
+        li.append(greets);
+      }
       let copy = null;
       if (item.status !== "revoked") {
         copy = document.createElement("button");
@@ -5098,6 +5113,7 @@ async function adminBoot() {
     betaBusy = false;
     betaArmed = "";
     betaNote.value = "";
+    betaGreeting.value = "";
     setBetaStatus("");
     betaRetry.hidden = true;
     renderBeta();
@@ -5108,12 +5124,12 @@ async function adminBoot() {
     if (resp.status === 401) return { unauthorised: true };
     let data = null;
     try { data = await resp.json(); } catch { /* not JSON */ }
-    if (!resp.ok) throw Object.assign(new Error("http"), { status: resp.status, serverMessage: data && data.error });
+    if (!resp.ok) throw Object.assign(new Error("http"), { status: resp.status, serverMessage: data && data.error, field: data && data.field });
     return { data };
   }
 
   function betaProblem(error, what, useServerText = true) {
-    if (useServerText && error.status === 503 && error.serverMessage) return error.serverMessage;
+    if (useServerText && (error.status === 503 || error.field) && error.serverMessage) return error.serverMessage;
     return error.status ? `Could not ${what}. Try again.` : `Could not ${what}. Check your connection and try again.`;
   }
 
@@ -5146,6 +5162,7 @@ async function adminBoot() {
     const token = betaToken;
     const sid = sessionId;
     let focus = onFailFocus;
+    let refused = betaNote; // the create field to go back to after a failure
     betaBusy = true;
     syncBetaEnabled(); // not renderBeta(): rebuilding the list would drop the focused button mid-request
     try {
@@ -5157,11 +5174,12 @@ async function adminBoot() {
     } catch (error) {
       if (token !== betaToken || sid !== sessionId) return;
       betaBusy = false;
+      if (error.field === "greeting") refused = betaGreeting;
       setBetaStatus(betaProblem(error, body.action === "create" ? "create a code" : "revoke the code"));
     }
     if (focus) renderBeta(focus.code, focus.what);
     else renderBeta();
-    if (!focus && body.action === "create") betaNote.focus();
+    if (!focus && body.action === "create") refused.focus();
   }
 
   betaNote.addEventListener("input", syncBetaCreate);
@@ -5169,9 +5187,10 @@ async function adminBoot() {
     if (!betaLoaded || betaBusy || !betaNote.value.trim()) return;
     betaArmed = "";
     setBetaStatus("Creating…");
-    betaAction({ action: "create", note: betaNote.value.trim().slice(0, 80) }, (created) => {
+    betaAction({ action: "create", note: betaNote.value.trim().slice(0, 80), greeting: betaGreeting.value.trim() }, (created) => {
       betaCodes.unshift(created);
       betaNote.value = "";
+      betaGreeting.value = "";
       setBetaStatus(`New code ${created.code}: ${betaLink(created.code)}`, created.code);
       return { code: created.code, what: "copy" };
     });

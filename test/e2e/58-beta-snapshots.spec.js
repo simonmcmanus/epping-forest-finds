@@ -43,6 +43,23 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-signed-out.png");
   });
 
+  test("snapshot: beta page, invite greeting the tester by name", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e#Mary%20Jane");
+    await expect(page.locator("#eyebrow")).toHaveText("You’re invited, Mary Jane");
+    await capture(page, "beta-signed-out-greeted.png");
+  });
+
+  test.describe("greeting, dark", () => {
+    test.use({ colorScheme: "dark" });
+    test("snapshot: beta page, invite with a long name, dark", async ({ page }) => {
+      await mockMe(page, false);
+      await page.goto(`/beta/a234e#${"W".repeat(30)}`);
+      await expect(page.locator("#eyebrow")).toHaveText(`You’re invited, ${"W".repeat(30)}`);
+      await capture(page, "beta-signed-out-greeted-long-dark.png");
+    });
+  });
+
   test.describe("in-app browser", () => {
     test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 340.0.0.0" });
 
@@ -235,7 +252,7 @@ test.describe("Beta sign-in page snapshots", () => {
   });
 });
 
-// The admin dashboard is a desk tool: desktop only.
+// The admin dashboard is a desk tool: desktop only, apart from the create form.
 const TRACKS = { locations: [], clicks: [], meta: { storeName: "tracking-test", context: "test", windowDays: 30 } };
 const CODES = [
   { code: "a234e", note: "Simon", createdAt: "2026-11-01T10:00:00.000Z", status: "claimed", claimedAt: "2026-11-02T09:00:00.000Z" },
@@ -343,5 +360,15 @@ test.describe("Admin beta page snapshots", () => {
     await expect(panel.getByLabel("Name")).toHaveValue("");
     await expect(panel.getByRole("button", { name: "Create code" })).toBeDisabled();
     await expect(panel.locator(".admin-beta-create")).toHaveScreenshot("admin-beta-name-disabled.png");
+  });
+});
+
+test.describe("Admin beta create form snapshot", () => {
+  test("snapshot: admin beta codes, create form with Greet them as", async ({ page }) => {
+    const panel = await openBeta(page, okHandler());
+    await expect(panel.locator("li")).toHaveCount(3);
+    await panel.getByLabel("Name").fill("Sam from the walking group");
+    await panel.getByLabel("Greet them as").fill("Sam");
+    await expect(panel.locator(".admin-beta-create")).toHaveScreenshot("admin-beta-create-form.png");
   });
 });
