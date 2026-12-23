@@ -1910,17 +1910,15 @@ function resizeCanvas() {
   // sub-rect of the bitmap, which left the viewport fit solved against the pre-resize origin
   // (alignHeadingUpNavigationViewport runs before this in the same frame) until the next fit, and
   // spent the label and path culls on the hidden margin.
-  let bitmapWidth = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawWidth * requestedDpr)));
-  let bitmapHeight = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawHeight * requestedDpr)));
-  const cappedPixels = bitmapWidth * bitmapHeight;
-  if (cappedPixels > MAX_CANVAS_PIXEL_COUNT) {
-    const scaleDown = Math.sqrt(MAX_CANVAS_PIXEL_COUNT / cappedPixels);
-    bitmapWidth = Math.max(1, Math.floor(bitmapWidth * scaleDown));
-    bitmapHeight = Math.max(1, Math.floor(bitmapHeight * scaleDown));
-  }
-  // Derive effective DPR from the capped bitmap so bitmap allocation stays within safe limits
-  // while the bitmap still maps exactly onto the stage.
-  const dpr = Math.max(1, Math.min(requestedDpr, bitmapWidth / rawWidth, bitmapHeight / rawHeight));
+  // Both caps (longest side and pixel count) lower the one effective DPR, which scales both axes together. Capping an
+  // axis on its own would leave the other axis' CSS size larger than the stage, with everything framed in the overhang
+  // cut off by the window. The effective DPR may drop below 1 on a very large viewport.
+  const dpr = Math.min(requestedDpr, MAX_CANVAS_DIMENSION / rawWidth, MAX_CANVAS_DIMENSION / rawHeight,
+    Math.sqrt(MAX_CANVAS_PIXEL_COUNT / (rawWidth * rawHeight)));
+  // Capped sizes round down so the bitmap cannot exceed a budget by a rounded-up row or column.
+  const toBitmap = dpr < requestedDpr ? Math.floor : Math.round;
+  const bitmapWidth = Math.max(1, toBitmap(rawWidth * dpr));
+  const bitmapHeight = Math.max(1, toBitmap(rawHeight * dpr));
 
   state.canvasInsetX = 0;
   state.canvasInsetY = 0;
@@ -5623,12 +5621,14 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true } = {}) {
+function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
   if (screen) screen.mapExplored = false;
   syncWalkBackButton();
+  // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
+  if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
 }
@@ -5797,11 +5797,14 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
-  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
-  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  const navigates = Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation();
+  // Start the routing graph now: the framing is the straight-line guess until it is ready, so the sooner it is, the sooner the exact route is used.
+  if (hasRealLocation()) ensureRoutingGraph();
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
+  if (navigates) walkNavigateToStop();
   requestDraw();
 }
 
@@ -6494,7 +6497,7 @@ function updateTownUserArrow() {
   const length = Math.hypot(dx, dy);
   dx /= length;
   dy /= length;
-  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const margin = 28 * pixelRatio();
   const reachX = Math.max(1, rect.width / 2 - margin);
   const reachY = Math.max(1, rect.height / 2 - margin);
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
@@ -7440,7 +7443,7 @@ function outsideSearchAreaHtml(entries) {
   if (!nearest) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
-  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const button = reach > state.walkingDistanceMinutes
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
@@ -10811,6 +10814,9 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    // No ease will drive the direction arrows, so put them on north-up now, without the tilt's smoothing.
+    updateOverviewDirectionArrows({ snap: true });
+    updateCompassOverlay({ snap: true });
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);
@@ -11739,7 +11745,8 @@ function paintArrivalLine() {
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
-function updateCompassOverlay() {
+// `snap` writes the final angle, skipping the tilted arrow's smoothing.
+function updateCompassOverlay({ snap = false } = {}) {
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -11767,7 +11774,7 @@ function updateCompassOverlay() {
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
-  state.compassArrowAngle = tilted
+  state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
@@ -11804,7 +11811,7 @@ function updateCompassOverlay() {
   }
 }
 
-function updateOverviewDirectionArrows() {
+function updateOverviewDirectionArrows({ snap = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11826,7 +11833,7 @@ function updateOverviewDirectionArrows() {
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted
+    const nextAngle = tilted && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);
