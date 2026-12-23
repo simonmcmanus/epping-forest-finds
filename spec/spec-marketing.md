@@ -55,8 +55,10 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **55,797 notable trees.** The complete Veteran Tree Register, searchable by
-   physical tag number, with navigation to individual trees and estimated ages.
+1. **55,797 notable trees.** Of them, 24,906 veteran trees make up the complete
+   Veteran Tree Register, searchable by physical tag number, with navigation to
+   individual trees and estimated ages. The rest are public and protected trees
+   in the four beta towns, which have no tag and are not in the register.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
    refreshed periodically over the network; offline positions may be out of date.
@@ -82,8 +84,8 @@ Epping Forest." so the first line leads.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 55,797 notable trees in Epping Forest. Find trees by tag number,
-> navigate to them and discover their estimated ages with an offline map.
+> Explore 55,797 notable trees in Epping Forest. Find the 24,906 veteran trees by
+> tag number, navigate to them and see estimated ages, on an offline map.
 
 ### 3.4 Pillar headings and bodies
 
@@ -297,7 +299,7 @@ Sections, in order:
    text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
    reads as one type scale.
 7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
-   Covers signal, cost/account, tree data, cattle positions and coverage.
+   Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
    inaccuracies, and explains that we are working to understand and improve the
    data and report findings back to the City of London. The visible answer and
@@ -305,7 +307,7 @@ Sections, in order:
    associated with the City of London and that the City of London has not
    confirmed it will update its own data from our updates.
    Each question links to its own stable fragment: `#faq-offline`, `#faq-free`,
-   `#faq-tree-data`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
+   `#faq-tree-data`, `#faq-tree-age`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
    the answer with breathing room above it and highlight the targeted row in
    warm cream, including with JavaScript disabled.
    No battery-use question. All answers stay visible (no accordion) in one

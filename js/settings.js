@@ -262,8 +262,8 @@ function settingsFormHtml() {
         <button id="visitLogToggle" class="button button-ghost button-small settings-btn" type="button">${visitLogEnabled() ? "Turn off visit history" : "Turn on visit history"}</button>
         <button id="visitLogClear" class="button button-ghost button-small settings-btn" type="button">Clear visit history</button>
       </div>
-      <div id="visitLogConfirm" hidden>
-        <p class="report-note" id="visitLogConfirmText">Clear your visit history? This deletes the places and veteran trees you've been near, not verified and earning nothing, from this device.</p>
+      <div id="visitLogConfirm" role="alertdialog" aria-label="Clear visit history?" aria-describedby="visitLogConfirmText" hidden>
+        <p class="report-note" id="visitLogConfirmText">Clear your visit history? This deletes the record of places and veteran trees you've been near from this device. It can't be undone.</p>
         <div class="settings-refresh-row">
           <button id="visitLogKeep" class="button button-ghost button-small settings-btn" type="button">Keep it</button>
           <button id="visitLogConfirmClear" class="button button-ghost button-small settings-btn" type="button">Yes, clear it</button>

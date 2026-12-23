@@ -209,7 +209,7 @@ test("snapshot: town About when the public and protected trees cannot be loaded"
   await page.route(/\/data\/town-trees\//, (route) => route.abort());
   await open(page, "/places/chingford/");
   await expect(page.locator(".town-about")).toBeVisible();
-  await expect(page.locator(".town-trees-note")).toContainText("couldn't be loaded");
+  await expect(page.locator(".town-trees-note")).toContainText("Public and protected tree counts aren't available.");
   await page.locator(".town-trees-note").scrollIntoViewIfNeeded();
   await snapshot(page, "town-trees-about-error.png");
 });
@@ -245,6 +245,8 @@ test("a visitor outside the four towns downloads no town tree cells in the backg
   await mockCowApi(page);
   const asked = await serveTownTrees(page);
   await gotoAndWaitForMap(page, "/nearby", { suppressAdventure: true });
-  await page.waitForTimeout(6000);
+  // Past the background download's delay.
+  await page.waitForFunction(() => townTreePrefetch.due);
+  expect(await page.evaluate(() => townTreePrefetch.started)).toBe(false);
   expect(asked.filter((file) => file !== "index.json")).toEqual([]);
 });

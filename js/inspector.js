@@ -583,7 +583,7 @@ function treeAgeInfoButtonHtml(girthInfo) {
   const id = `tree-age-info-${++treeAgeInfoCount}`;
   const paragraphs = [girthInfo, ...TREE_AGE_INFO_PARAGRAPHS].map((text) => `<p>${escapeHtml(text)}</p>`).join("");
   return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
-    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog>`;
+    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="button button-ghost tree-age-info-close">Close</button></form></div></dialog>`;
 }
 
 document.addEventListener("click", (event) => {
@@ -1181,6 +1181,12 @@ let _landingBlurbSnapshot = null;
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
 let _loadingStatusSaid = null;
+// Every line said since it was last cleared, so one that stays on screen is said once however often it is redrawn (a line
+// that left with its screen is said again when the reader comes back to it).
+const _loadingStatusSpoken = new Set();
+function announceLoadingStatusOnce(text, stillShown) {
+  if (!_loadingStatusSpoken.has(text) || !els.inspectorBody?.querySelector(stillShown)) announceLoadingStatus(text, stillShown);
+}
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
@@ -1189,6 +1195,7 @@ function announceLoadingStatus(text, stillShown) {
     _loadingStatusTimers.delete(text);
     if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
       _loadingStatusSaid = { text, stillShown };
+      _loadingStatusSpoken.add(text);
       if (el.textContent !== text) el.textContent = text;
     }
   }, LOADING_STATUS_DELAY_MS));
@@ -1203,6 +1210,7 @@ function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.delete(text);
+  _loadingStatusSpoken.delete(text);
   if (el && el.textContent === text) el.textContent = "";
 }
 function nearbySkeletonHtml() {

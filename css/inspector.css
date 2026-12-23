@@ -4196,7 +4196,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); color: var(--ink);
 }
-.tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
+/* One scrim for this and the age sheet: dark in both themes (--ink is pale in dark mode, so it cannot make one). */
+.tree-guide-viewer::backdrop, .tree-age-info::backdrop { background: rgba(20, 38, 28, 0.62); }
 .tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
 /* The header stays at the top while a short screen scrolls, so Close is always reachable. The inner is a flex column (not a grid) so the sticky header's containing block is the whole scrolling content in every engine. */
 .tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: var(--surface); }
@@ -4241,19 +4242,17 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-age-info-button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tree-age-info-button:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
 .tree-age-info { font-weight: 400; text-transform: none; letter-spacing: 0; inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 80vh; overflow: auto; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: var(--tile-radius) var(--tile-radius) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
-.tree-age-info::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
-.tree-age-info[open] { animation: tree-age-info-rise var(--motion-base) ease-out both; }
+@media (prefers-reduced-motion: no-preference) { .tree-age-info[open] { animation: tree-age-info-rise var(--motion-base) ease-out both; } }
 @keyframes tree-age-info-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 .tree-age-info-grab { width: 40px; height: 4px; margin: var(--space-2) auto 0; border-radius: 2px; background: var(--tree-rule); }
-.tree-age-info-inner { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+.tree-age-info-inner { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom)); }
 .tree-age-info-head { display: flex; align-items: center; gap: var(--space-3); }
 .tree-age-info-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--space-5) * 2); height: calc(var(--space-5) * 2); border-radius: 50%; background: var(--tree-card); color: var(--tree); }
 .tree-age-info-icon svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .tree-age-info-title { margin: 0; color: var(--ink); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
 .tree-age-info-inner p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
 .tree-age-info form { display: flex; justify-content: stretch; }
-.tree-age-info-close { min-height: var(--tap-target); width: 100%; padding: 0 var(--space-4); border: 1px solid var(--tree); border-radius: var(--stat-chip-radius); background: var(--surface); color: var(--tree); font-size: 0.85rem; font-weight: 700; cursor: pointer; }
-.tree-age-info-close:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+.tree-age-info-close { width: 100%; }
 .tree-measurement-story .tree-measurements dl { gap: 0; }
 .tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
@@ -5803,6 +5802,7 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
 .town-stat-note { grid-column: 1 / -1; margin: var(--space-1) 0 0; text-align: center; } /* what a count leaves out, on its own line under it */
+.town-stats .town-trees-note { margin: var(--space-2) 0 0; }
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
 /* The landmark picture is an unframed illustration set into the story at its top right, the words wrapping on its left. The story's own padding keeps the text inset. */

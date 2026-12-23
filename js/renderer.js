@@ -3914,9 +3914,23 @@ function mapPinsHeld() {
   return Boolean(_lastMarkerBuild && _lastMarkerBuild.length);
 }
 
+// Past this many held pins (a zoom out from deep in a dense patch) a pause holds only those on or near the screen:
+// every held pin is painted on every frame of the gesture. The set that replaces them when it ends brings the rest.
+const MARKER_HELD_LIMIT = 300;
+const MARKER_HELD_NEAR_CSS_PX = 100;
+
+// The pins a pause holds, chosen on its first painted frame from where the camera then puts them.
+function heldPinsFrom(build, toScreen) {
+  if (build.length <= MARKER_HELD_LIMIT) return cloneMarkersForReuse(build);
+  const pad = MARKER_HELD_NEAR_CSS_PX * pixelRatio();
+  return cloneMarkersForReuse(build.filter((marker) => isNearCanvas(toScreen(marker.worldPt), pad)));
+}
+
 // The held pins as their own set, for a selection made during a pause to hand to its exit (drawSelectionExitMarkers).
 function heldPinsSnapshot() {
-  return mapPinsHeld() ? cloneMarkersForReuse(_lastMarkerBuild) : null;
+  if (!mapPinsHeld()) return null;
+  const painted = _frozenPaintView && !_frozenPaintView.stale && _frozenPaintView.source === _lastMarkerBuild;
+  return cloneMarkersForReuse(painted ? _frozenPaintView.markers : _lastMarkerBuild);
 }
 
 function revealMapPinsAfterZoom() {
@@ -3942,10 +3956,14 @@ function mapMarkersToPaint(toScreen, tilted) {
       try { return buildActiveMapMarkers(toScreen, tilted); } finally { state.overviewFilters = saved; }
     }
   }
-  if (!markerGroupingPaused()) return buildActiveMapMarkers(toScreen, tilted);
+  if (!markerGroupingPaused()) {
+    // The next pause chooses its held set afresh: a pan rewrites the same array in place.
+    if (_frozenPaintView) _frozenPaintView.stale = true;
+    return buildActiveMapMarkers(toScreen, tilted);
+  }
   if (!_lastMarkerBuild || framePinFade() < PIN_ALPHA_VISIBLE_MIN) return [];
-  if (!_frozenPaintView || _frozenPaintView.source !== _lastMarkerBuild) {
-    _frozenPaintView = { source: _lastMarkerBuild, markers: cloneMarkersForReuse(_lastMarkerBuild) };
+  if (!_frozenPaintView || _frozenPaintView.stale || _frozenPaintView.source !== _lastMarkerBuild) {
+    _frozenPaintView = { source: _lastMarkerBuild, markers: heldPinsFrom(_lastMarkerBuild, toScreen), stale: false };
   }
   const painted = _frozenPaintView.markers;
   for (let i = 0; i < painted.length; i += 1) {
@@ -6105,6 +6123,14 @@ function clusterTreeIconSrc(items) {
   return first;
 }
 
+// A town tree's species picture, worked out once per tree: the name match is many regexes and pins repaint every frame.
+const _townTreeIconSlugs = new WeakMap();
+function townTreeItemIconSlug(item) {
+  let slug = _townTreeIconSlugs.get(item);
+  if (!slug) _townTreeIconSlugs.set(item, (slug = townTreeIconSlug(item.commonName, item.latinName)));
+  return slug;
+}
+
 // The icon a single item draws in its pin, so a group's face shows the *actual* glyph for what is
 // inside it. Station items keep their vector transport glyphs.
 function markerItemIconSrc(type, item) {
@@ -6112,7 +6138,7 @@ function markerItemIconSrc(type, item) {
     case "tree":
       return clusterTreeIconSrc([item]);
     case "town-tree":
-      return iconPath(townTreeIconSlug(item.commonName, item.latinName));
+      return iconPath(townTreeItemIconSlug(item));
     case "cow":
       return iconPath("cow");
     case COMMUNITY_MARKER_TYPE:

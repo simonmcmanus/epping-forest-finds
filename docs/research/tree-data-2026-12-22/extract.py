@@ -84,7 +84,7 @@ def main():
     keep=('entity','reference','name','entry-date','start-date','end-date','quality','point','geometry','tree-preservation-order','notes')
     # Coordinates and identifiers are sufficient here. Do not republish UPRN/address fields unnecessarily.
     t=[{k:r[k] for k in keep if k in r} for r in tree_rows]
-    keep_order=('entity','reference','name','entry-date','start-date','end-date','quality','documentation-url','notes')
+    keep_order=('entity','reference','entry-date','start-date','end-date','quality','documentation-url','notes')
     orders=[{k:r[k] for k in keep_order if k in r} for r in order_rows]
     dump(HERE/'waltham-forest-tpo-tree-records.json',t)
     dump(HERE/'waltham-forest-tpo-orders.json',orders)

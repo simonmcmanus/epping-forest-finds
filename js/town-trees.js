@@ -15,6 +15,8 @@ const TOWN_TREE_SCAN_MARGIN_METRES = 100;
 const TOWN_TREE_MAX_TOWN_CHUNKS = 60;
 const TOWN_TREE_CONCURRENCY = 4;
 const TOWN_TREE_TIMEOUT_MS = 20000;
+// While cells are still arriving, their trees join state.townTrees at most this often: each change resorts and regroups.
+const TOWN_TREE_PUBLISH_MS = 1000;
 
 const TOWN_TREE_KIND_LABELS = { ordinary: "Public-realm tree", protected: "Protected tree (TPO)" };
 
@@ -181,11 +183,15 @@ const townTreeLoad = {
   indexPromise: null,
   active: 0,
   queue: [],
+  pending: [], // trees of arrived cells not yet in state.townTrees
+  publishedAt: -Infinity,
+  publishTimer: 0,
 };
 
 // Forget everything fetched (the unit tests share one app, each starting from a fresh page).
 function resetTownTreeLoad() {
-  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, wantedScan: [], wantedTown: [], active: 0, queue: [] });
+  clearTimeout(townTreeLoad.publishTimer);
+  Object.assign(townTreeLoad, { index: null, indexState: "idle", indexPromise: null, wantedScan: [], wantedTown: [], active: 0, queue: [], pending: [], publishedAt: -Infinity, publishTimer: 0 });
   townTreeLoad.waiting.clear();
   townTreeLoad.chunks.clear();
   townTreeLoad.ids.clear();
@@ -194,6 +200,29 @@ function resetTownTreeLoad() {
 
 function townTreesChanged() {
   if (typeof scheduleInteractiveDataChange === "function") scheduleInteractiveDataChange();
+}
+
+function publishTownTrees() {
+  clearTimeout(townTreeLoad.publishTimer);
+  townTreeLoad.publishTimer = 0;
+  if (!townTreeLoad.pending.length) return false;
+  // A new array, so the list and pin caches see the change.
+  state.townTrees = state.townTrees.concat(townTreeLoad.pending);
+  townTreeLoad.pending = [];
+  townTreeLoad.publishedAt = Date.now();
+  return true;
+}
+
+// Called as each cell settles: publish at once when nothing else is on the way, when it was the last cell a list was waiting
+// on (the list stops saying "loading", so its trees must be in it), or when the last batch is old enough; otherwise later.
+function publishTownTreesAfter(key) {
+  const completes = [townTreeLoad.wantedScan, townTreeLoad.wantedTown]
+    .some((keys) => keys.includes(key) && keys.every((wanted) => townTreeLoad.chunks.get(wanted)?.state !== "loading"));
+  const wait = townTreeLoad.publishedAt + TOWN_TREE_PUBLISH_MS - Date.now();
+  if (completes || wait <= 0 || (!townTreeLoad.active && !townTreeLoad.queue.length)) publishTownTrees();
+  else if (!townTreeLoad.publishTimer) {
+    townTreeLoad.publishTimer = setTimeout(() => { if (publishTownTrees()) townTreesChanged(); }, wait);
+  }
 }
 
 function townTreeIndex() {
@@ -257,14 +286,14 @@ function loadTownTreeChunk(chunk) {
             townTreeLoad.ids.add(item.id);
             items.push(item);
           }
-          // A new array, so the list and pin caches see the change.
-          state.townTrees = state.townTrees.concat(items);
+          townTreeLoad.pending = townTreeLoad.pending.concat(items);
           entry.state = "done";
         })
         .catch(() => { entry.state = "error"; })
         .then(() => {
           townTreeLoad.active -= 1;
           pumpTownTreeQueue();
+          publishTownTreesAfter(chunk.key);
           townTreesChanged();
           resolve();
         });
@@ -329,22 +358,41 @@ function townTreeEntriesWithin(latitude, longitude, maxMetres, { load = true } =
 function townTreesStatus({ town = null, latitude = null, longitude = null } = {}) {
   const wanted = town ? townTreeLoad.wantedTown : townTreeLoad.wantedScan;
   if (town && !TOWN_TREE_SLUGS.includes(town.slug)) return "";
-  // Nearby also waits on the cell a #towntree= link names, so its failure is said, with Retry, wherever the reader is.
-  const linked = !town && typeof window !== "undefined" && window.location
-    ? new URLSearchParams(String(window.location.hash || "").replace(/^#/, "")).get("towntree") : null;
   if (townTreeLoad.indexState === "loading" && townTreeLoad.waiting.has(town ? "town" : "scan")) return "loading";
   if (townTreeLoad.indexState === "error") {
-    if (linked) return "error";
     const inTown = town || (Number.isFinite(latitude) && typeof townForPoint === "function" && loadedTowns()
       && townForPoint(loadedTowns(), longitude, latitude));
     return inTown && TOWN_TREE_SLUGS.includes(inTown.slug) ? "error" : "";
   }
-  const states = wanted.concat(linked ? [linked.split("~")[0]] : []).map((key) => townTreeLoad.chunks.get(key)?.state);
+  const states = wanted.map((key) => townTreeLoad.chunks.get(key)?.state);
   if (states.includes("loading")) return "loading";
   return states.includes("error") ? "error" : "";
 }
 
+// "loading", "error" or "" for the #towntree= link in the address: whatever the filters or the reader's position, Nearby says
+// the link is still on its way, or failed.
+function townTreeLinkStatus() {
+  if (typeof window === "undefined" || !window.location) return "";
+  const key = new URLSearchParams(String(window.location.hash || "").replace(/^#/, "")).get("towntree");
+  const { indexState, index, chunks } = townTreeLoad;
+  if (!key || indexState === "missing") return "";
+  if (indexState === "error") return "error";
+  const chunkKey = key.split("~")[0];
+  if (index && !index.chunks.some((chunk) => chunk.key === chunkKey)) return "";
+  const cell = chunks.get(chunkKey)?.state;
+  if (cell === "done") return "";
+  return cell === "error" ? "error" : "loading";
+}
+
+// Whether a town's counts from the index are still on their way ("loading") or could not be fetched ("error").
+function townTreeIndexStatus() {
+  if (townTreeLoad.index || townTreeLoad.indexState === "missing") return "";
+  return townTreeLoad.indexState === "error" ? "error" : "loading";
+}
+
 function retryTownTrees() {
+  // Asked again, so a second failure is news and is said, however quickly it comes.
+  for (const { error } of Object.values(TOWN_TREE_NOTES)) clearLoadingStatus(error);
   if (townTreeLoad.index) {
     for (const chunk of townTreeLoad.index.chunks) {
       if (townTreeLoad.chunks.get(chunk.key)?.state !== "error") continue;
@@ -360,7 +408,11 @@ function retryTownTrees() {
 
 function findTownTree(key) {
   const id = String(key).split("~")[1];
-  return (id && state.townTrees.find((tree) => tree.id === id)) || null;
+  if (!id) return null;
+  const match = (tree) => tree.id === id;
+  // A linked tree whose cell is in does not wait for the batch.
+  if (townTreeLoad.pending.some(match)) publishTownTrees();
+  return state.townTrees.find(match) || null;
 }
 
 // A shared #towntree= link names its cell, so it can be fetched before the link is applied.
@@ -448,10 +500,25 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 // --- Screens ---
 
-function townTreesNoteHtml(status) {
-  if (status === "loading") return `<p class="source-note town-trees-note" role="status">Loading public and protected trees…</p>`;
-  if (status !== "error") return "";
-  return `<div class="town-notice town-trees-note" role="status"><p>Some public and protected trees couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
+// What is said while town trees are loading or have failed: for a list, for a #towntree= link, and for the About tab's counts.
+const TOWN_TREE_NOTES = {
+  list: { loading: "Loading public and protected trees…", error: "Some public and protected trees couldn't be loaded." },
+  link: { loading: "Loading the tree from your link…", error: "Couldn't load the tree from your link." },
+  counts: { loading: "Loading public and protected tree counts…", error: "Public and protected tree counts aren't available." },
+};
+
+// The note is rebuilt with the list, so it is no live region of its own: the words are said through the persistent status
+// (announceLoadingStatusOnce), once, and cleared when the note goes so a later wait is said afresh.
+function townTreesNoteHtml(status, kind = "list") {
+  const text = status ? TOWN_TREE_NOTES[kind][status] : "";
+  for (const texts of Object.values(TOWN_TREE_NOTES)) {
+    for (const other of Object.values(texts)) if (other !== text) clearLoadingStatus(other);
+  }
+  if (!text) return "";
+  const mark = `${kind}-${status}`;
+  announceLoadingStatusOnce(text, `[data-town-trees-note="${mark}"]`);
+  if (status === "loading") return `<p class="source-note town-trees-note" data-town-trees-note="${mark}">${text}</p>`;
+  return `<div class="town-notice town-trees-note" data-town-trees-note="${mark}"><p>${text}</p><button class="button button-ghost button-small walks-retry" type="button" data-town-trees-retry>Retry</button></div>`;
 }
 
 // The Nearby heading's count when the list holds town trees: the one "notable trees" figure, as on a town's About tab
@@ -497,7 +564,7 @@ function townTreeMeasurementStoryHtml(tree) {
 function townTreeRecordRows(tree, sources) {
   const orderStatus = !tree.tpo ? null
     : tree.tpo.orderStatus === "matched" ? "Order found in the council's order list"
-      : "Order not in the downloaded order list";
+      : "Order not found in the council's published list";
   const orderSource = tree.tpo && tree.tpo.orderStatus === "matched" && sources.find((source) => source.orderUrl);
   const attributes = tree.attributes || {};
   return [
