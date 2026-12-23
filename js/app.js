@@ -1910,17 +1910,15 @@ function resizeCanvas() {
   // sub-rect of the bitmap, which left the viewport fit solved against the pre-resize origin
   // (alignHeadingUpNavigationViewport runs before this in the same frame) until the next fit, and
   // spent the label and path culls on the hidden margin.
-  let bitmapWidth = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawWidth * requestedDpr)));
-  let bitmapHeight = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawHeight * requestedDpr)));
-  const cappedPixels = bitmapWidth * bitmapHeight;
-  if (cappedPixels > MAX_CANVAS_PIXEL_COUNT) {
-    const scaleDown = Math.sqrt(MAX_CANVAS_PIXEL_COUNT / cappedPixels);
-    bitmapWidth = Math.max(1, Math.floor(bitmapWidth * scaleDown));
-    bitmapHeight = Math.max(1, Math.floor(bitmapHeight * scaleDown));
-  }
-  // Derive effective DPR from the capped bitmap so bitmap allocation stays within safe limits
-  // while the bitmap still maps exactly onto the stage.
-  const dpr = Math.max(1, Math.min(requestedDpr, bitmapWidth / rawWidth, bitmapHeight / rawHeight));
+  // Both caps (longest side and pixel count) lower the one effective DPR, which scales both axes together. Capping an
+  // axis on its own would leave the other axis' CSS size larger than the stage, with everything framed in the overhang
+  // cut off by the window. The effective DPR may drop below 1 on a very large viewport.
+  const dpr = Math.min(requestedDpr, MAX_CANVAS_DIMENSION / rawWidth, MAX_CANVAS_DIMENSION / rawHeight,
+    Math.sqrt(MAX_CANVAS_PIXEL_COUNT / (rawWidth * rawHeight)));
+  // Capped sizes round down so the bitmap cannot exceed a budget by a rounded-up row or column.
+  const toBitmap = dpr < requestedDpr ? Math.floor : Math.round;
+  const bitmapWidth = Math.max(1, toBitmap(rawWidth * dpr));
+  const bitmapHeight = Math.max(1, toBitmap(rawHeight * dpr));
 
   state.canvasInsetX = 0;
   state.canvasInsetY = 0;
@@ -5360,7 +5358,7 @@ function updateTownUserArrow() {
   const length = Math.hypot(dx, dy);
   dx /= length;
   dy /= length;
-  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const margin = 28 * pixelRatio();
   const reachX = Math.max(1, rect.width / 2 - margin);
   const reachY = Math.max(1, rect.height / 2 - margin);
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);

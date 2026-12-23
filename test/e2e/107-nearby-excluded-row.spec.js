@@ -99,7 +99,27 @@ test.describe("Nearby excluded-results line", () => {
     expect(result.activeIsRemovedRow).toBe(false);
   });
 
-  test("no excluded line when every category is on", async ({ page }) => {
+  test("the excluded line fades out from where it was, without jumping sideways", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await narrowToTrees(page);
+    await page.locator(EXCLUDED).scrollIntoViewIfNeeded();
+    await expect(page.locator(EXCLUDED)).toBeVisible();
+    // Measured the moment the fading copy is added, before it has moved.
+    const lefts = await page.evaluate(() => new Promise((resolve) => {
+      const before = document.querySelector("#inspectorBody .nearest-excluded").getBoundingClientRect().left;
+      new MutationObserver((_, observer) => {
+        const fading = document.querySelector("#inspectorBody [aria-hidden='true'].nearest-excluded");
+        if (!fading) return;
+        observer.disconnect();
+        resolve({ before, fading: fading.getBoundingClientRect().left });
+      }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
+      // A rail pick (railTap) is the refresh that animates.
+      setOverviewFilters(everythingFilterKeys(), { railTap: true });
+    }));
+    expect(Math.abs(lefts.fading - lefts.before)).toBeLessThan(0.5);
+  });
+
+  test("no excluded line when every category is on",async ({ page }) => {
     await page.evaluate(() => setOverviewFilters(everythingFilterKeys()));
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
@@ -118,6 +138,50 @@ test.describe("Nearby excluded-results line", () => {
     await expect(line).toHaveCount(0);
     expect(await page.evaluate(() => state.overviewFilters.length === everythingFilterKeys().length)).toBe(true);
     expect(await page.locator(".inspector-scroll").evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
+  test("the excluded line stays in place and updates its count when more places arrive", async ({ page }) => {
+    // One places file is held back until the list, line included, is on screen: it arrives under the reader.
+    await useSourcePlaces(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson*", async (route) => { await held; await route.fallback(); });
+    // Not setup(): that waits for every places file.
+    await page.goto("/nearby/nature");
+    const line = page.locator(EXCLUDED);
+    await expect(line).toBeVisible();
+    const shown = await line.elementHandle();
+    const before = await line.innerText();
+    release();
+    await expect.poll(() => line.innerText()).not.toBe(before);
+    // The same line, reworded: not taken out and faded back in.
+    expect(await shown.evaluate((li) => li.isConnected && li.innerText)).toBe(await line.innerText());
+  });
+
+  test("keyboard focus on Show everything survives places arriving, without moving the list", async ({ page }) => {
+    await useSourcePlaces(page);
+    let release = () => {};
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/local-landmarks-food.geojson*", async (route) => { await held; await route.fallback(); });
+    await page.goto("/nearby/nature");
+    const line = page.locator(EXCLUDED);
+    const button = line.getByRole("button", { name: /^Show everything, including [\d,]+ excluded results?$/ });
+    // The trees land after the line first shows and re-sort the rows above it: measure once they are in, so only the held file arrives.
+    await expect(page.locator('[data-load-step="trees"]')).toHaveClass(/done/);
+    await page.waitForFunction(() => !overviewRefreshPending());
+    await waitForUiToSettle(page);
+    await button.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    const at = async () => Math.round((await button.boundingBox()).y);
+    const was = await at();
+    const before = await line.innerText();
+    release();
+    await expect.poll(() => line.innerText()).not.toBe(before);
+    await expect(button).toBeFocused();
+    expect(await button.evaluate((el) => el.matches(":focus-visible")), "the keyboard ring stays").toBe(true);
+    expect(Math.abs(await at() - was), "the button does not move on screen").toBeLessThanOrEqual(1);
   });
 
   test("a category landing's stated excluded count is what Show everything reveals inside the walk", async ({ page }) => {

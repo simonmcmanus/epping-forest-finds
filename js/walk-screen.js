@@ -430,6 +430,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
   const place = () => {
+    // The watch below outlives a tap that leaves the walk (a Nearby card): never pull focus into the panel that opens.
+    if (!walkScreen()) return;
     // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
     const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
     if (!target) return;
@@ -442,6 +444,17 @@ function focusWalkScreen() {
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) place();
   });
+  // A rebuild can also land a few frames later (a fix arriving after the stop changed), which the frame above misses. Watch the
+  // sheet for a moment and put focus back whenever a rebuild has left it on the page (the same watch as report.js uses).
+  const sheet = els.inspectorBody;
+  if (sheet && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) place();
+    });
+    watch.observe(sheet, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 1000);
+  }
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
