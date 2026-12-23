@@ -135,22 +135,30 @@ const closeIntoSettle = (page) => page.evaluate(() => new Promise((resolve) => {
 }));
 // The native settle scroll is over in a few frames, less than a loaded machine takes to deliver the pointer and the wheel. This draws the
 // scroller's smooth scroll at one pixel a frame instead; an instant scrollTo (the takeover) stops it, as it stops the native one.
-const slowSettle = (page) => page.evaluate(() => {
+// With `crawlUntilPress` it moves one pixel only every tenth frame until a touch or press reaches the scroller, so the glide is still
+// running when that arrives (never still for long enough to be given up on), and at one pixel a frame from then on.
+const slowSettle = (page, { crawlUntilPress = false } = {}) => page.evaluate((crawl) => {
   const sc = window.__scroller;
   const scrollTo = sc.scrollTo.bind(sc);
   let frame = null;
+  let pressed = !crawl;
+  if (crawl) for (const type of ["touchstart", "pointerdown"]) sc.addEventListener(type, () => { pressed = true; }, { capture: true, passive: true, once: true });
   sc.scrollTo = (options) => {
     cancelAnimationFrame(frame);
     if (options.behavior !== "smooth") { scrollTo(options); return; }
     let top = sc.scrollTop;
+    let waited = 0;
     const step = () => {
-      top += Math.sign(options.top - top) * Math.min(1, Math.abs(options.top - top));
-      scrollTo({ top, behavior: "instant" });
+      waited += 1;
+      if (pressed || waited % 10 === 0) {
+        top += Math.sign(options.top - top) * Math.min(1, Math.abs(options.top - top));
+        scrollTo({ top, behavior: "instant" });
+      }
       if (top !== options.top) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
   };
-});
+}, crawlUntilPress);
 // Records, in the capture phase before anything else can react, whether the spacer was there when the press (pointerdown) landed and
 // whether it landed on the summary.
 const armPressProbe = (page) => page.evaluate(() => { window.__down = null; window.__scroller.addEventListener("pointerdown", (e) => { window.__down = { hold: !!window.__scroller.querySelector(".tree-guide-scroll-hold"), onSummary: !!(e.target.closest && e.target.closest(".tree-guide-summary")), at: window.__rec.length }; }, { capture: true, once: true }); });
@@ -1381,6 +1389,7 @@ test.describe("How to identify card", () => {
     test("reopens the card without a snap: the spacer outlives the tap, and the pill and scroll position stay put", async ({ page }) => {
       const guide = await openAtScrollEnd(page, { summaryAtTop: true });
       await startRecorder(page);
+      await slowSettle(page, { crawlUntilPress: true });
       const spot = await closeIntoSettle(page);
       expect(spot && spot.ok, "the settle scroll was running with a summary row to tap").toBe(true);
       await armPressProbe(page);
@@ -1406,6 +1415,7 @@ test.describe("How to identify card", () => {
   test("a slow press on the summary during the settle scroll still reopens the card on release, without a snap", async ({ page }) => {
     const guide = await openAtScrollEnd(page, { summaryAtTop: true });
     await startRecorder(page);
+    await slowSettle(page, { crawlUntilPress: true });
     const spot = await closeIntoSettle(page);
     expect(spot && spot.ok, "the settle scroll was running with a summary row to press").toBe(true);
     await armPressProbe(page);
