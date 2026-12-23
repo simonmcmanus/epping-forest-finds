@@ -5610,12 +5610,14 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true } = {}) {
+function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
   if (screen) screen.mapExplored = false;
   syncWalkBackButton();
+  // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
+  if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
 }
@@ -5784,11 +5786,14 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
-  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
-  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  const navigates = Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation();
+  // Start the routing graph now: the framing is the straight-line guess until it is ready, so the sooner it is, the sooner the exact route is used.
+  if (hasRealLocation()) ensureRoutingGraph();
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
+  if (navigates) walkNavigateToStop();
   requestDraw();
 }
 

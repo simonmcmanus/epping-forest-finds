@@ -1452,6 +1452,8 @@ test.describe("Pressing a Nearby row", () => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
+    // A slow runner can still be patching the list: a row replaced after the Tab has focus but no keyboard ring. Settle first.
+    await waitForUiToSettle(page);
     await row.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
