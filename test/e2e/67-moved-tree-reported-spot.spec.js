@@ -211,8 +211,16 @@ test.describe("A moved tree: more states", () => {
   test("snapshot: nearby, after confirming a moved tree", async ({ page, context }) => {
     await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
     await openMovedTree(page, context, "reported");
+    // Record the thank-you line the moment it is drawn: a later list refresh takes it away again.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        const line = document.getElementById("communityThanks");
+        if (line && line.textContent && line.getClientRects().length) window.__thanksShown = line.textContent;
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     await page.locator(".community-moved-verify-btn").click();
-    await expect(page.locator("#communityThanks, .community-thanks, #communityAnnounce").first()).toBeAttached();
+    await expect.poll(() => page.evaluate(() => window.__thanksShown)).toBe("Verified. Thanks, that's one more checked.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
     await expect(page.locator(".nearest-item").first()).toBeVisible();
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
     await settle(page);

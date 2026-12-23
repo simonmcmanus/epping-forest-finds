@@ -1546,3 +1546,60 @@ test.describe("Community hero spacing", () => {
     });
   }
 });
+
+// The tree page's verified chip.
+test.describe("Tree verified chip snapshots", () => {
+  async function openConfirmedTree(page) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Registered after mockCommunity, so this overlay wins over its empty one.
+    await page.route(OVERLAY_ENTRIES, (route) =>
+      route.fulfill(json({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } } })));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const chip = page.locator(".detail-top-row .community-verified-chip");
+    await expect(chip).toHaveAttribute("aria-label", "Verified by 3 people");
+    await expect(chip).toContainText("3");
+    await settle(page);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    return chip;
+  }
+
+  test("snapshot: tree detail, verified chip", async ({ page }) => {
+    await openConfirmedTree(page);
+    await expect(page).toHaveScreenshot("tree-detail-verified-chip.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, verified chip opened", async ({ page }) => {
+    const chip = await openConfirmedTree(page);
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#communityVerifiedDetail")).toBeVisible();
+    await expect(page.locator("#communityVerifiedDetail")).toContainText("3 people have confirmed");
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-detail-verified-chip-opened.png", { fullPage: false });
+  });
+});
+
+test.describe("Missing place sent snapshot", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("snapshot: add a missing place, sent for review", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route("**/.netlify/functions/report-missing-data", (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/feedback");
+    await page.selectOption("#reportType", "place");
+    await page.fill("#communityPlaceName", "The Test Tavern");
+    await page.selectOption("#communityPlaceType", "Pub");
+    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
+    await page.click("#communityAddPlaceSubmit");
+    const sent = page.locator(".community-add-place .community-mine");
+    await expect(sent).toContainText("The Test Tavern sent for review");
+    await settle(page);
+    await sent.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(sent).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("feedback-add-place-sent.png", { fullPage: false });
+  });
+});
