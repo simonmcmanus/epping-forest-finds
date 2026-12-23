@@ -2166,8 +2166,8 @@ The full routing model — the URL for each screen, history entries, back/forwar
     the 40px disc), because the scroller clips at the band's edges and the band runs the full sheet width, and a ring
     drawn outside would be clipped there.
   - **Map setup.** Reached from the Settings "Map setup" row (its description reads "Choose which categories show in Nearby and on the map.") (see "Filters is reached from
-    Nearby, not a nav peer"). It opens exactly as the old toolbar button did (a modal over Nearby, starting from the
-    saved set; closing with no change saves nothing).
+    Nearby, not a nav peer"). It opens as a modal over Settings, not over Nearby, starting from the saved
+    set; closing with no change saves nothing.
   - **Fold.** The reader can fold the icon row into a slim bar and open it again. The fold button
     (`button.rail-fold`, `data-rail-act="fold"`, `aria-expanded`, `aria-controls="railFold"`) is one node in both states,
     so focus stays on it through every move (and it is focused explicitly after a fold, since Safari does not focus a
