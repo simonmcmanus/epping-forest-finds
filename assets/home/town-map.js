@@ -596,8 +596,7 @@
       var item = items[town.slug];
       var x = next.tx + next.k * town.at[0], y = next.ty + next.k * town.at[1];
       item.label.style.transform = "translate(" + Math.round(x + item.extent.l) + "px, " + Math.round(y - HIT_H / 2) + "px)";
-      // A town on its way in, or left on the way out, can swing past the edge mid-move: that is not leaving the screen.
-      var off = !homing && town.slug !== pinned && (x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20);
+      var off = x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20;
       if (off !== item.off) { item.off = off; refreshTab(item); item.label.style.visibility = off ? "hidden" : ""; }
     });
     zoomInButton.setAttribute("aria-disabled", String(next.k >= limits.kmax * 0.998));

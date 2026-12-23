@@ -747,7 +747,7 @@ for (const width of [320, 360, 390]) {
     expect(own).toHaveLength(TOWNS.length);
     for (const target of own) {
       expect(target.badge, `${target.town}: height at its badge`).toBeGreaterThanOrEqual(24);
-      expect(target.wide, `${target.town}: width that is at least 24px high`).toBeGreaterThanOrEqual(24);
+      expect(target.wide, `${target.town} is tall enough across a finger-sized width`).toBeGreaterThanOrEqual(24);
     }
   });
 }
