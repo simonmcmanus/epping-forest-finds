@@ -830,6 +830,13 @@ branches.
   group label like "Food" isn't grammatically a plural noun). Both are the
   most concrete, searched-for fact the page has to offer, computed from the
   same live count the page's own content shows.
+- **Counted words read naturally** (`countedPhrases`, `scripts/generate-find-pages.js`,
+  from each category's `nouns`). A subfilter title keeps the category's label when that
+  already reads as the plural, and otherwise names the thing counted; a count of one takes
+  the singular. The meta description (and the visible lead sentence, where there is one)
+  reads "Find all `<count>` `<title>` near Epping Forest, ...": a title that cannot be counted
+  (art, literature) takes the category's noun instead, and a count of one drops "all"
+  ("Find 1 ...").
 
 ## 6.7 Individual business/location pages (`/find/<slug>/`)
 

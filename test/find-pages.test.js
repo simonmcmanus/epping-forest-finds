@@ -449,3 +449,17 @@ test("only the plaques hub carries the all-plaques list", () => {
   const pubs = { key: "pubs", slug: "pubs", label: "Pubs & bars", title: "pubs and bars", count: 3, groupLabel: "Food", groupSlug: "food", siblings: [] };
   assert.doesNotMatch(renderPage(pubs, APP_HTML), /All plaques/);
 });
+
+test("a category page counts things that can be counted", () => {
+  const rules = loadAppRules();
+  const render = (key, count) => {
+    const group = rules.FILTER_GROUPS.find((g) => g.subfilters.some((s) => s.key === key));
+    const inventory = { groups: [{ ...group, subfilters: [{ ...group.subfilters.find((s) => s.key === key), count }] }] };
+    return renderPage(collectPages(rules, inventory)[0], APP_HTML);
+  };
+  assert.match(render("underground", 13), /<title>13 Underground stations near Epping Forest/);
+  assert.match(render("pubs", 125), /<title>125 Pubs &amp; bars near Epping Forest/);
+  assert.match(render("art", 1), /<title>1 Art location near Epping Forest/);
+  assert.match(render("art", 1), /Find 1 art location near Epping Forest/);
+  assert.match(render("literature", 4), /Find all 4 literary locations near Epping Forest/);
+});

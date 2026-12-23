@@ -159,13 +159,17 @@ async function denyGeolocationUnlessGranted(page) {
  * Until it lands the walk chip shows the straight-line figure and no route line is drawn, and when it lands it
  * refits the camera, which the freeze below would stop mid-move. So the graph (started here if no draw has yet)
  * and the refit it triggers are waited out first.
+ *
+ * `pathsHeld`: the test is holding the paths or roads request back to picture the route still being worked out. The graph
+ * cannot be built until they land, so while they are loading there is no graph or refit to wait for.
  */
-async function settleMapIconsAndDraw(page) {
-  await page.waitForFunction(() => {
+async function settleMapIconsAndDraw(page, { pathsHeld = false } = {}) {
+  await page.waitForFunction((held) => {
     if (typeof state === "undefined" || !state.selected || typeof canGuideToPlaces !== "function" || !canGuideToPlaces() || state.routingGraphReady) return true;
+    if (held && pathsOrRoadsLoading()) return true;
     ensureRoutingGraph();
     return false;
-  });
+  }, pathsHeld);
   await waitForViewportToSettle(page);
   await page.evaluate(async () => {
     stopViewportAnimation();
