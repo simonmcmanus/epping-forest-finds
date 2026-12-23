@@ -320,7 +320,7 @@ test.describe("Dark appearance snapshots", () => {
   test("snapshot: dark, Filters (map setup)", async ({ page }) => {
     await setup(page);
     await openMapSetup(page);
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
     await waitForUiToSettle(page);
     expect(await theme(page)).toBe("dark");
     await expect(page).toHaveScreenshot("dark-map-setup.png", { fullPage: false });

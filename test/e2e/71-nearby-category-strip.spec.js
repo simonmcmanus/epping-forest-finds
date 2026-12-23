@@ -2245,7 +2245,7 @@ test.describe("Map setup from the Nearby rail", () => {
     await expect(rail(page).getByText("Tap a group")).toHaveCount(0);
     await page.locator("#settingsToggle").click();
     await page.getByRole("button", { name: "Map setup" }).click();
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
   });
 
   test("at a 320px viewport with 200% text the strip wraps without clipping or overlap, the chevron stays last and the list stays reachable", async ({ page }) => {

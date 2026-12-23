@@ -333,8 +333,8 @@ test.describe("Check card while walking up to a tree", () => {
     await expect(card.locator(".community-range:visible .community-sub-walk svg")).toHaveCount(1);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    // Walking in from outside shows the arrival line; the card does not repeat "within 10m" beneath it.
-    await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You've arrived");
+    // Walking in from outside shows the "Here" pill; the card does not repeat "within 10m" beneath it.
+    await expect(page.locator("#inspectorBody [data-live-field='distance']")).toHaveText(/^Here\s*$/);
     await expect(card.locator(".community-range")).not.toContainText("within 10m of this tree");
   });
 
@@ -382,8 +382,8 @@ test.describe("Check card while walking up to a tree", () => {
     await expectDistanceLines(card.locator("[data-community-distance]:visible"), /^\d+m away$/);
     await walkTo(page, context, 4);
     await expect(card).toHaveAttribute("data-tier", "near");
-    // The arrival line says the walker is there, so the card does not repeat "Within 10m" beneath it.
-    await expect(page.locator("#inspectorBody .arrival-line")).toHaveText("You've arrived");
+    // The "Here" pill says the walker is there, so the card does not repeat "Within 10m" beneath it.
+    await expect(page.locator("#inspectorBody [data-live-field='distance']")).toHaveText(/^Here\s*$/);
     await expect(card.locator("[data-community-distance]:visible")).toHaveCount(0);
     await expect(card.locator(".community-verify")).toBeVisible();
   });
@@ -1148,7 +1148,7 @@ test.describe("Check card layout across phone widths", () => {
     expect(treeFar.top).toBeLessThanOrEqual(0.5);
     await walkTo(page, context, 5);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
-    await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-live-field='distance']")).toHaveText(/^Here\s*$/);
     const tree = await heights();
     await walkTo(page, context, 120);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");
@@ -1163,7 +1163,7 @@ test.describe("Check card layout across phone widths", () => {
     expect(placeFar.top).toBeLessThanOrEqual(0.5);
     await walkTo(page, context, 20);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "near");
-    await expect(page.locator("#inspectorBody .arrival-line")).toBeVisible();
+    await expect(page.locator("#inspectorBody [data-live-field='distance']")).toHaveText(/^Here\s*$/);
     const place = await heights();
     await walkTo(page, context, 100);
     await expect(page.locator(CARD)).toHaveAttribute("data-tier", "approaching");

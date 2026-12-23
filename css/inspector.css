@@ -180,13 +180,15 @@
   gap: var(--panel-row-gap);
   box-sizing: border-box;
   padding: var(--panel-row-padding);
+  padding-top: var(--space-2); /* as a loaded Nearby row */
   min-height: 80px;
   border: 1px solid var(--tile-border);
   border-radius: var(--tile-radius);
   background: var(--surface);
 }
 .nearby-skel-icon { flex: none; width: var(--row-icon); height: var(--row-icon); border-radius: 10px; }
-.nearby-skel-lines { flex: 1; display: grid; gap: 8px; }
+/* The first placeholder line sits where a loaded row's title does: centred on the icon. */
+.nearby-skel-lines { flex: 1; display: grid; gap: 8px; padding-top: calc((var(--row-icon) - 0.9em) / 2); }
 .nearby-skel-line { height: 0.9em; }
 .nearby-skel-line--short { width: 38%; height: 0.7em; }
 @media (prefers-reduced-motion: reduce) {
@@ -311,7 +313,7 @@
   box-shadow: 0 1px 3px rgba(19, 31, 25, 0.18);
 }
 
-/* The bar's one action: a pill-shaped take on the primary .button (css/base.css) rather than
+/* The bar's one action: a square-chip take on the primary .button (css/base.css) rather than
    the pale .walk-chip it inherits from, 38px tall with a 44px hit area (the ::after below). */
 .nearby-anchor-bar .walk-chip-btn {
   position: relative;
@@ -320,7 +322,7 @@
   min-height: 38px;
   padding: 0 var(--space-3) 0 var(--space-2);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--cta);
   box-shadow: 0 4px 10px var(--cta-shadow);
   color: var(--cta-ink);
@@ -1174,12 +1176,6 @@ button.settings-toggle.has-update::after {
 
 .settings-form .settings-description { line-height: 1.65; }
 .settings-form .settings-section-title { letter-spacing: -0.02em; }
-.settings-form .settings-btn { min-height: 44px; line-height: 1.4; }
-.settings-form .settings-btn:focus-visible {
-  outline: 3px solid var(--nav);
-  outline-offset: 3px;
-}
-.settings-form .settings-btn:hover:not(:disabled) { background: #edf5e9; }
 .settings-switch { display: flex; align-items: center; gap: 16px; cursor: pointer; }
 .settings-switch > span { flex: 1; }
 .settings-switch .settings-description { display: block; margin-top: 4px; font-weight: 400; }
@@ -1343,32 +1339,6 @@ button.settings-toggle.has-update::after {
   gap: 8px;
 }
 
-/* Shared by the three refresh buttons and the privacy consent toggle — all three are the same
-   "secondary pill" action, not specifically a refresh. */
-.settings-btn {
-  padding: 8px var(--space-3);
-  border-radius: 999px;
-  border: 1px solid var(--tint-border);
-  background: var(--surface);
-  color: var(--action-solid);
-  font-size: 0.88rem;
-  font-weight: 750;
-  cursor: pointer;
-  transition: transform var(--motion-fast) ease, background var(--motion-fast) ease, border-color var(--motion-fast) ease;
-}
-
-/* An anchor that looks like the pill button (sign in / sign out are full page loads). */
-a.settings-btn-link { display: inline-block; text-decoration: none; text-align: center; }
-
-.settings-btn:active {
-  transform: scale(0.97);
-}
-
-.settings-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 /* A plain inline action within running text (the "reload now" prompt below) -- no border or
    background, just an underlined, clickable word. */
 .inline-text-button {
@@ -1448,7 +1418,7 @@ textarea.report-textarea {
   align-items: center;
   min-height: 30px;
   padding: 0 var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--tint-disc);
   border: 1px solid rgba(var(--forest-rgb), 0.26);
   color: var(--report-ink);
@@ -1463,23 +1433,69 @@ textarea.report-textarea {
   flex-wrap: wrap;
 }
 
-.button-ghost {
-  background: transparent;
-  color: var(--ink);
-  box-shadow: none;
-  border: 1px solid var(--line);
-}
-
-.button-ghost:hover {
-  background: rgba(0, 0, 0, 0.04);
-}
-
 .report-note {
   margin: 0;
   color: var(--muted);
   font-size: 0.84rem;
   line-height: 1.4;
 }
+
+/* Visit stamp (passport stamp on a place's screen, js/visit-log.js). The arrival sequence lasts --visit-t (about 1.3 s): the stamp
+   lifts in large and blurry, lands with an ink ripple, the stamp's row thuds 2px, the count rolls up and a quiet welcome line fades in.
+   Reduced motion shows the final state at once. */
+.visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
+  --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
+.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
+.visit-stamp-ring {
+  position: absolute; inset: var(--space-1); display: grid; place-items: center;
+  color: var(--visit-stamp-ink);
+  transform: rotate(-8deg);
+}
+/* The ink impression: a hand-pressed ring (uneven stroke, slightly out of round) whose coverage is thinned by a fixed noise mask
+   (rough edge and a few dropouts). Only coverage varies, never the colour. It sits on a static pseudo-element so the arrival
+   animation merely transforms the ring and the label and count stay clean. */
+.visit-stamp-ring::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: solid var(--visit-stamp-ink); border-width: 2px 2px 3px 2px; border-radius: 50% 47% 51% 49% / 48% 52% 47% 51%;
+  -webkit-mask: var(--visit-stamp-noise) center / 100% 100% no-repeat; mask: var(--visit-stamp-noise) center / 100% 100% no-repeat;
+}
+@media (forced-colors: active) { .visit-stamp-ring::before { -webkit-mask: none; mask: none; border-color: CanvasText; } }
+.visit-stamp-ring small { position: absolute; top: var(--space-3); padding-left: 0.04em; font-size: 8px; line-height: 1; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--visit-stamp-ink); }
+.visit-stamp-odo { position: relative; width: 36px; height: 20px; margin-top: var(--space-3); overflow: hidden; text-align: center; }
+.visit-stamp-odo > span { position: absolute; left: 0; right: 0; font: var(--panel-heading-weight) 17px/20px var(--panel-heading-font); }
+.visit-stamp-odo[data-digits="3"] > span { font-size: 14px; }
+.visit-stamp-odo[data-digits="4"] > span { font-size: 11px; }
+.visit-stamp-odo[data-digits="5"] > span, .visit-stamp-odo[data-digits="6"] > span { font-size: 9px; }
+.visit-stamp-odo[data-digits="7"] > span { font-size: 7px; letter-spacing: -0.02em; }
+.visit-stamp-old { display: none; }
+.visit-stamp-ripple { position: absolute; inset: var(--space-1); border: 2px solid var(--visit-stamp-ink); border-radius: 50%; opacity: 0; pointer-events: none; }
+.visit-stamp-copy { display: block; min-width: 0; }
+.visit-stamp-title { display: block; font-size: 0.9rem; color: var(--ink); }
+.visit-stamp-note { display: block; font-size: 0.84rem; line-height: 1.4; color: var(--muted); }
+.visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
+.visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
+@media (prefers-reduced-motion: no-preference) {
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out both; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
+}
+@keyframes visit-stamp-slam {
+  0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
+  38% { transform: rotate(-10deg) scale(1.35); opacity: 0.55; filter: blur(1px); }
+  58% { transform: rotate(-8deg) scale(0.88); opacity: 1; filter: none; }
+  78% { transform: rotate(-8deg) scale(1.04); }
+  100% { transform: rotate(-8deg) scale(1); opacity: 1; }
+}
+@keyframes visit-stamp-ripple { 0% { opacity: 0.55; transform: rotate(-8deg) scale(1); } 100% { opacity: 0; transform: rotate(-8deg) scale(1.55); } }
+@keyframes visit-stamp-thud { 0% { transform: translateY(0); } 40% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes visit-stamp-roll-out { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes visit-stamp-roll-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes visit-stamp-welcome { from { opacity: 0; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
 
 .report-status {
   min-height: 1.3em;
@@ -1520,12 +1536,6 @@ textarea.report-textarea {
   margin: 0;
 }
 
-.settings-update[data-status="ready"] .settings-btn {
-  background: var(--action-solid);
-  border-color: var(--action-solid);
-  color: var(--on-fill);
-}
-
 .inspector-body {
   padding: 0 16px 16px;
   position: relative;
@@ -1544,7 +1554,7 @@ textarea.report-textarea {
 
 .walk-chip {
   padding: var(--space-1) var(--space-3);
-  border-radius: 5px;
+  border-radius: var(--stat-chip-radius);
   background: rgba(var(--forest-rgb), 0.09);
   border: 1px solid rgba(var(--forest-rgb), 0.22);
   color: var(--chip-ink);
@@ -1567,7 +1577,7 @@ textarea.report-textarea {
   align-items: center;
   min-height: 30px;
   padding: 0 var(--space-3);
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
@@ -1604,13 +1614,13 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .community-link.ext-link .ext-link-icon { margin-left: 0; }
 
 /* Icon-only variant (openInMapsHtml, shareLocationHtml): a square control with the glyph centred
-   and the same 5px corner radius as the .walk-chip it sits beside. */
+   and the same square corner as the .walk-chip it sits beside. */
 .detail-map-link--icon {
   justify-content: center;
   width: 40px;
   min-height: 40px;
   padding: 0;
-  border-radius: 5px;
+  border-radius: var(--stat-chip-radius);
 }
 
 .detail-map-icon-glyph {
@@ -2011,7 +2021,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   padding-block: 0;
   padding-inline: 12px;
   border: 1px solid var(--chip-outline);
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--panel);
   color: var(--ink);
   font: inherit;
@@ -2367,12 +2377,6 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   letter-spacing: -0.01em;
 }
 
-.settings-btn:hover {
-  background: #f3f8f3;
-  border-color: rgba(var(--accent-rgb), 0.42);
-  transform: translateY(-1px);
-}
-
 .report-form {
   padding: var(--space-3);
   border: 1px solid rgba(var(--accent-rgb), 0.12);
@@ -2389,7 +2393,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .points-earn--lg { font-size: 1.125rem; }
 
 /* Points chip: the reward mark. */
-.community-points-chip { margin-right: var(--space-2); padding: 1px 8px; border-radius: 999px;
+.community-points-chip { margin-right: var(--space-2); padding: 1px 8px; border-radius: var(--stat-chip-radius);
   font-size: 0.78rem; line-height: 1.5; color: var(--c-reward-ink);
   background: var(--c-reward-tint); box-shadow: inset 0 0 0 1px var(--c-reward-ring);
 }
@@ -2474,7 +2478,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-mine .community-points-chip { animation: community-chip-rise 520ms ease-out; }
 @keyframes community-chip-rise { 0% { opacity: 0; transform: translateY(8px) scale(0.8); } 60% { opacity: 1; transform: translateY(-3px) scale(1.08); } 100% { transform: none; } }
 .community-chip {
-  min-height: 58px; padding: 8px var(--space-2); border: 1px solid var(--edge-neutral); border-radius: 12px;
+  min-height: 58px; padding: 8px var(--space-2); border: 1px solid var(--edge-neutral); border-radius: var(--stat-chip-radius);
   display: flex; align-items: center; gap: var(--space-2); text-align: left;
   font: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.25; color: var(--ink); background: var(--surface); cursor: pointer;
   transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-fast) ease;
@@ -2516,8 +2520,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   margin-bottom: var(--space-2); padding: var(--space-2) 12px; border-radius: 12px; border-left: 4px solid;
 }
 .community-badge .community-icon { margin-top: 1px; }
-/* Same 30px height and 5px corner radius as the map and share icon buttons beside it. */
-.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tree); background: #e8f3ea; color: var(--ok-ink); font: inherit; cursor: pointer; animation: community-status-badge-in var(--motion-screen) ease-out; }
+/* Same 30px height and corner radius as the map and share icon buttons beside it. */
+.community-verified-chip { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: 30px; box-sizing: border-box; flex: none; padding: 0 8px; border-radius: var(--stat-chip-radius); border: 1px solid var(--tree); background: #e8f3ea; color: var(--ok-ink); font: inherit; cursor: pointer; animation: community-status-badge-in var(--motion-screen) ease-out; }
 .community-verified-chip svg { width: 16px; height: 16px; }
 .community-verified-chip strong { font-size: 0.85rem; }
 .community-verified-chip:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
@@ -2532,7 +2536,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .nearest-community-clue { display: inline-flex; align-items: center; color: var(--ok-ink); }
 .nearest-community-clue .community-icon { width: 20px; height: 20px; }
 .nearest-community-clue-problem { color: var(--c-reward-ink); }
-.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 var(--space-1) 0 var(--space-1); border: 1px solid currentColor; border-radius: 999px; background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
+.nearest-community-others { gap: 2px; margin-left: 4px; padding: 0 var(--space-1) 0 var(--space-1); border: 1px solid currentColor; border-radius: var(--stat-chip-radius); background: transparent; opacity: 0.8; font-size: 12px; font-weight: 600; line-height: 18px; }
 .nearest-community-others .community-icon { width: 14px; height: 14px; fill: none; }
 /* A row the user has checked keeps a quiet border (a pseudo-element, so only opacity ever changes) under the row's
    content, at 0.55 resting: green for a verify or confirm (--verified-green, the muted forest green of the row
@@ -2579,13 +2583,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   .nearest-item.is-just-verified .nearest-community-clue::after, .nearest-item.is-just-reported .nearest-community-clue::after { animation: none; }
 }
 /* A tree that could still earn this walker something (nobody has checked it, or it needs a second check) keeps a
-   hairline gold edge (the same gold as its map pin's, at a lighter weight and with no glow). A pseudo-element under the row's content, like
+   hairline gold edge (--c-reward-rgb, not the map pin's ring colour, with no glow). A pseudo-element under the row's content, like
    the verified border, so the row's size and its own border never change; static, so reduced motion needs no
    variant. Never alongside is-verified: the walker's own check ends it, and the verified rules take the row over. */
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported) { position: relative; isolation: isolate; }
 .nearest-item.is-high-value:not(.is-verified, .is-reported, .is-just-verified, .is-just-reported)::before {
   content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
-  /* The pin's gold ("worth checking") at a lighter weight: a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
+  /* The row's own gold for "worth checking": a hairline at 0.45 with no glow, so it sits quietly under the category rail. */
   border: 1px solid rgba(var(--c-reward-rgb), 0.45);
 }
 /* The check card of a high-value tree takes the same gold edge as its Nearby row (--c-reward again, deliberately),
@@ -2668,7 +2672,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-new-art { width: 40px; height: 40px; }
 .community-new-text { display: grid; gap: 2px; min-width: 0; }
 .community-new-title { margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
-.community-add { min-height: 34px; padding: 0 12px; border: 1px solid rgba(var(--forest-rgb), 0.35); border-radius: 8px; display: inline-flex; align-items: center; gap: var(--space-2); font: inherit; font-size: 0.86rem; font-weight: 800; color: var(--tree); background: var(--surface); cursor: pointer; box-shadow: none; }
 
 /* Settings: your contributions */
 .community-contributions { margin-top: 16px; }
@@ -2741,26 +2744,23 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: var(--row-icon); height: var(--row-icon); object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 var(--space-3); border-radius: 999px; border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn { flex: none; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: var(--on-fill); }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
-.community-log-name { font-weight: 800; font-size: var(--tile-name-size); color: var(--tile-name-ink); overflow-wrap: anywhere; }
+/* The name and the pill set their own line height, so a tile is exactly its 5.5rem floor whatever font the device draws with. */
+.community-log-name { font-weight: 800; font-size: var(--tile-name-size); line-height: 1.2; color: var(--tile-name-ink); overflow-wrap: anywhere; }
 .community-log-name a { color: inherit; text-decoration: none; }
 .community-log-status { font-size: 0.82rem; font-weight: 600; line-height: 1.35; color: var(--muted); }
 .community-pill {
   justify-self: start; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2); max-width: 100%; box-sizing: border-box; /* wraps on a narrow phone rather than running under the coin button */
-  border-radius: 999px; font-size: 0.74rem; background: #eef1ed; color: #4f5b53;
+  border-radius: var(--stat-chip-radius); font-size: 0.74rem; line-height: 1.2; background: #eef1ed; color: #4f5b53;
 }
 .community-pill .community-icon { width: 14px; height: 14px; flex: none; }
 .community-outcome-confirmed, .community-outcome-fixed { background: var(--ok-bg); color: var(--ok-ink); }
 .community-outcome-validated { background: #f6e7a8; color: var(--c-reward-ink); }
 .community-outcome-waiting, .community-outcome-review { background: var(--gold-tint); color: var(--warn-ink); }
 
-.community-empty { display: flex; align-items: center; gap: 12px; margin-top: var(--space-3); padding: var(--space-3); border-radius: 12px; background: #f6f8f4; border: 1px dashed #cfd8cf; }
-.community-empty-art { width: 44px; height: 44px; flex-shrink: 0; opacity: 0.9; }
-.community-empty p { margin: 0; display: grid; gap: 2px; font-size: 0.9rem; }
-.community-empty span { font-size: 0.82rem; color: var(--muted); line-height: 1.35; }
 
 /* Community screen: one-row summary linking to the full explanation, and the link on to the feedback page */
 .community-intro {
@@ -2796,23 +2796,16 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-note-title .community-icon { color: var(--tree); }
 .community-note-input { min-height: 0; }
 .community-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
-.community-send {
-  min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px;
-  font: inherit; font-weight: 800; color: var(--on-fill); background: var(--tree-fill); cursor: pointer;
-  box-shadow: var(--button-shadow);
-}
-.community-send:disabled { background: #b9c7be; box-shadow: none; cursor: not-allowed; }
-.community-send:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 
 .community-add-tree, .community-feedback { padding-top: var(--space-1); margin-top: 0; }
 .community-actions { padding-bottom: 0; }
-.community-action-row { display: flex; align-items: center; gap: 12px; padding: 12px var(--space-3); border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
+.community-action-row { --lead-icon: 40px; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
 .community-action-row:hover { background: var(--action-hover-bg); }
 .community-action-row:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
-.community-action-icon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--on-fill); background: var(--tree-fill); }
+.community-action-icon { width: var(--lead-icon); height: var(--lead-icon); flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; color: var(--on-fill); background: var(--tree-fill); }
 .community-action-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); line-height: 1.3; }
 .community-action-text strong { font-size: 0.95rem; color: var(--ink); }
-.community-action-row > .community-icon:last-child { color: var(--muted); }
+.community-action-row > .community-icon:last-child { align-self: center; color: var(--muted); }
 .community-new-form { display: grid; gap: 12px; padding: var(--space-3); border-radius: var(--c-radius); background: #f6f9f5; border: 1px solid rgba(var(--forest-rgb), 0.22); }
 .community-location {
   display: flex; align-items: center; gap: 8px; padding: var(--space-2) 12px; border-radius: 10px;
@@ -2866,7 +2859,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
   gap: 8px;
   min-height: 48px;
   padding: 12px 16px;
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   text-decoration: none;
 }
 
@@ -2907,8 +2900,8 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 
 /* The one section heading (Places close by, Nearest, Related, Walks, a town's Neighbouring places, a walk's Stops and Places, the
    /walks town groups): small caps ink, a trailing hairline, 20px above and 8px below. No rule or border above it.
-   Its base is the shared .section-heading (muted, heavy capitals), which .departures-heading also uses. */
-.section-heading, .detail-section-heading, .departures-heading { color: var(--muted); font-weight: 800; text-transform: uppercase; }
+   Its base is the shared .section-heading (muted, heavy capitals). */
+.section-heading, .detail-section-heading { color: var(--muted); font-weight: 800; text-transform: uppercase; }
 
 .detail-section-heading {
   display: flex;
@@ -2977,7 +2970,7 @@ details.technical-details[open] summary::before {
   min-height: 44px;
   padding: 0 var(--space-3) 0 var(--space-2);
   border: 1px solid var(--border-accent);
-  border-radius: 999px;
+  border-radius: var(--stat-chip-radius);
   background: var(--surface);
   color: var(--accent-ink);
   font: inherit;
@@ -3069,11 +3062,7 @@ dd {
   border-top: 1px solid var(--divider-soft);
 }
 
-.departures-heading {
-  font-size: 0.8rem;
-  margin: 0 0 4px;
-  letter-spacing: 0.05em;
-}
+.departures-section .departures-heading { margin: 0 0 var(--space-1); }
 
 .departures-stop-name {
   font-size: 0.78rem;
@@ -3147,6 +3136,14 @@ dd {
   font-size: 0.88rem;
   margin: 4px 0 0;
 }
+
+/* The one empty screen (uiEmptyStateHtml, js/ui.js): the forest sign over a bold title and a muted hint. */
+.empty-state { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-3); text-align: center; }
+.empty-state-icon .app-icon { display: block; width: 64px; height: 64px; }
+.empty-state p { margin: 0; }
+.empty-state .empty-state-title { color: var(--ink); font-weight: 800; line-height: 1.3; }
+.empty-state .empty-state-hint { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+.empty-state .empty-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-2); }
 
 .empty {
   color: var(--muted);
@@ -3290,7 +3287,7 @@ dd {
 .community-range > div { display: grid; gap: var(--space-1); min-width: 0; }
 .community-range strong { font-size: .84rem; }
 .community-range svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
-.community-range-points { justify-self: start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .7); font-weight: 600; }
+.community-range-points { justify-self: start; margin-top: 4px; padding: 2px 8px; border-radius: var(--stat-chip-radius); background: rgba(255, 255, 255, .7); font-weight: 600; }
 .community-range-near { border-left-color: var(--tree); background: var(--ok-bg); color: var(--ok-ink); }
 .community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
@@ -3370,7 +3367,7 @@ dd {
 .community-banner-dismiss .community-icon { width: 16px; height: 16px; }
 .community-banner-dismiss:focus-visible { outline: 2px solid var(--tree); outline-offset: -4px; }
 .community-account-quiet { margin: var(--space-2) 0 0; font-size: 0.82rem; }
-.community-account-quiet a { color: var(--tree); font-weight: 700; }
+.community-account-quiet a:not(.button) { color: var(--tree); font-weight: 700; }
 .community-account-quiet.is-identity-failed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .community-account-quiet.is-identity-failed .community-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 4px; font: inherit; font-weight: 700; color: var(--tree); text-decoration: underline; }
 .community-badges-section { padding-top: 0; min-width: 0; max-width: 100%; }
@@ -3447,7 +3444,7 @@ dd {
 .community-find-reasons strong { flex: none; white-space: nowrap; }
 .community-find-reasons.is-later { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .community-find-toggle > .community-icon { transition: none; } }
-.community-empty-filter { display: block; margin-top: 12px; padding: var(--space-4) 16px; text-align: center; font-size: 0.86rem; line-height: 1.4; }
+.community-empty-filter { margin-top: var(--space-3); padding: var(--space-4) var(--space-4); text-align: center; font-size: 0.86rem; line-height: 1.4; }
 .community-account-card .community-recover { margin: 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--edge-neutral); border-radius: 0; background: none; }
 .community-account-card .community-recover summary { font-weight: 600; font-size: 0.86rem; color: var(--muted); }
 .community-account-compact { margin-top: var(--space-2); }
@@ -3465,7 +3462,7 @@ dd {
 .community-account-line { display: flex; align-items: center; gap: 12px; margin: 0 0 var(--space-2); font-size: 0.86rem; color: var(--muted); }
 .community-account-copy { min-width: 0; }
 .account-avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; vertical-align: middle; margin-right: var(--space-2); background: rgba(0, 0, 0, 0.06); }
-.community-account-line a { color: var(--tree); font-weight: 700; }
+.community-account-line a:not(.button) { color: var(--tree); font-weight: 700; }
 .community-account-copy + a { margin-left: auto; white-space: nowrap; }
 .community-account { margin-top: 0; }
 .community-account .community-recover { margin: 0 0 var(--space-2); }
@@ -3501,7 +3498,7 @@ dd {
 .community-hero.is-loading [data-hero="rank"], .community-hero.is-loading [data-hero="rank-points"], .community-hero.is-loading [data-hero="points"],
 .community-hero.is-loading [data-hero="points-label"], .community-hero.is-loading [data-hero="verified"], .community-hero.is-loading [data-hero="confirmed"],
 .community-hero.is-loading [data-hero="reports"], .community-skel-text, .community-skel-rows span {
-  --skel-base: var(--surface-neutral); --skel-glint: var(--surface-tint); color: transparent;
+  color: transparent;
 }
 .community-hero.is-loading [data-hero="rank"] { width: 96px; height: 1.2em; }
 .community-hero.is-loading [data-hero="rank-points"] { width: 150px; height: 0.9em; margin-top: var(--space-2); }
@@ -3716,7 +3713,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* Rows below the fold are not laid out or painted until they near the screen: a full Nearby list is hundreds of rows, and laying
    them all out again on every filter tap was the cost of the tap. The size hint keeps the scrollbar steady until a row is seen. */
 /* Paint containment clips to the row, so a card row carries 4px of room (and the same negative margin) for the focus ring (2px + 2px offset), shadow and new-row glow. */
-.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 80px; padding: 4px; margin: -4px; }
+.inspector.nearby-overview .overview-list > li:not(.nearest-beyond-label):not(.nearest-more) { content-visibility: auto; contain-intrinsic-size: auto 81.5px; padding: 4px; margin: -4px; }
 /* One gap and padding for panel rows (the Nearby rows and the About tab's neighbouring-town rows share these), and the
    height of a town row's crest well. */
 :root { --panel-row-icon: 38px; --panel-row-gap: 8px; --panel-row-padding: 12px 10px; }
@@ -3724,6 +3721,10 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .inspector.nearby-overview .nearest-item { padding: var(--panel-row-padding); column-gap: var(--panel-row-gap); }
 .inspector.nearby-overview .nearest-item .nearest-icon { width: var(--row-icon); height: var(--row-icon); }
 .inspector.nearby-overview .nearest-item .nearest-icon .app-icon { width: var(--row-icon); height: var(--row-icon); }
+/* The title is centred on the icon (icon rows, css/base.css), which adds space above its text: the tile's own top
+   padding gives that space back, so the row keeps its height and the text stays evenly spaced. Only rows that rule
+   centres: walk stop rows and Search's town rows have no .nearest-icon and keep even padding. */
+.inspector .nearest-item:not(.town-row):has(> .nearest-icon), .nearest-list .nearest-item:not(.town-row):has(> .nearest-icon) { padding-top: var(--space-2); }
 
 .inspector-title-section {
   background: var(--surface-soft);
@@ -3923,8 +3924,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   color: var(--accent-ink);
 }
 
-.settings-switch input:checked,
-.settings-update[data-status="ready"] .settings-btn {
+.settings-switch input:checked {
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -3981,7 +3981,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-detail .detail-top-row > [data-live-field="distance"] { flex: 1 1 130px; }
 .tree-detail .detail-top-actions { gap: 8px; }
 .tree-detail .detail-map-link--icon { box-sizing: border-box; width: 40px; height: 40px; min-height: 40px; border-radius: 8px; border-color: var(--line); }
-.tree-detail .walk-chip:not(.nearest-meta .walk-chip) { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 40px; padding: 0 var(--space-3); border-radius: 8px; font-size: 0.88rem; font-weight: 650; }
+.tree-detail .walk-chip:not(.nearest-meta .walk-chip) { box-sizing: border-box; width: 100%; justify-content: center; gap: var(--space-1); height: 40px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); font-size: 0.88rem; font-weight: 650; }
 /* Extend the compact controls’ hit areas without adding visible padding. */
 .tree-detail .detail-map-link--icon, .tree-detail .walk-chip:not(.nearest-meta .walk-chip) { position: relative; }
 .tree-detail .detail-map-link--icon::after, .tree-detail .walk-chip:not(.nearest-meta .walk-chip)::after { content: ""; position: absolute; inset: -4px; }
@@ -4009,13 +4009,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .tree-measurements .row { min-height: 0; gap: var(--space-2); align-content: start; }
 .tree-measurements dt, .tree-comments dt { display: block; }
 .tree-measurements dd { font-size: 1.4rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.035em; white-space: normal; }
-.tree-age-value { white-space: nowrap; }
+.tree-age-value { white-space: normal; }
+.tree-age-number { white-space: nowrap; }
 .tree-measurement-unit { font-size: 0.75rem; font-weight: 500; letter-spacing: 0; }
 .tree-measurements dd small { display: inline-block; white-space: nowrap; font-size: 0.72rem; font-weight: 400; color: #6a7764; letter-spacing: 0; }
 .tree-comments .row { gap: var(--space-1); min-height: 0; margin-bottom: 8px; align-content: center; }
 .tree-comments dd { font-size: 0.87rem; line-height: 1.55; }
 /* "How to identify": a real card, not a flat row like the Check button above it. The summary is a title row across the top (the label
-   and species name on the left, the filled green "Explore" pill pinned to the right) over a lead strip: closed, a small stack of the
+   and species name on the left, the "Explore" text link pinned to the right) over a lead strip: closed, a small stack of the
    buds & fruit, bark and leaf photos (buds & fruit in front) with the one-line hook to its right; tapping a photo toggles the card. Open, the
    strip becomes the first row: the stack unstacks into the bark thumbnail with the bark description where the hook was, and the leaf and
    Buds & fruit rows follow below, each photo flying to its own thumbnail, each thumbnail left with its description right. Motion is gated by reduced-motion and stops by itself. */
@@ -4027,7 +4028,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   --tree-guide-on-fill: #fff; /* text on --tree-guide-fill: white in both themes */
   --tree-guide-photo-shadow: var(--tile-hover-shadow);
   --tree-guide-lift-shadow: var(--shadow);
-  --tree-guide-fill: var(--forest-deep); /* the Explore/Close pill and the viewer's Close button, with white text */
+  --tree-guide-fill: var(--forest-deep); /* the viewer's Close button, with white text */
 }
 .tree-guide { margin: 16px 0 4px; border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); box-shadow: var(--tree-guide-card-shadow); overflow: hidden; }
 /* The geometry in one place. A row thumbnail is --tree-guide-thumb wide (4:3, never under 72x54). The stack is three photos --tree-guide-photo-w
@@ -4058,8 +4059,8 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   cursor: pointer; list-style: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
 .tree-guide-summary::-webkit-details-marker { display: none; }
-/* The keyboard focus ring is a quiet one on the Explore/Close pill (the visible control), in the ink colour (at least 3:1 on the card in both
-   themes), not a box round the card or its title row: the pill is the same box open, closed and mid-move, so the ring never changes shape or
+/* The keyboard focus ring is a quiet one on the Explore/Close link (the visible control), in the ink colour (at least 3:1 on the card in both
+   themes), not a box round the card or its title row: the link is the same box open, closed and mid-move, so the ring never changes shape or
    place as a move starts and ends. It shows for keyboard focus only: a press on the summary marks it data-pointer (js/tree-guide.js) until the
    next key press, so a tap never leaves it behind. */
 .tree-guide-summary:focus-visible { outline: none; }
@@ -4103,14 +4104,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--tree-guide-hook-lines); line-clamp: var(--tree-guide-hook-lines); overflow: hidden;
   min-height: calc(var(--tree-guide-hook-lines) * var(--tree-guide-hook-leading) * var(--tree-guide-hook-size)); /* the clamp's lines always, so widening the text never changes its height */
 }
-/* The filled pill is not a control of its own (the summary is), but its visible word is part of the summary's accessible name, so a voice user saying "click Explore" or "click Close" reaches it: the word that is hidden (visibility) is not in the name. It sits on the title row at a fixed width: Explore and
+/* The text link is not a control of its own (the summary is), but its visible word is part of the summary's accessible name, so a voice user saying "click Explore" or "click Close" reaches it: the word that is hidden (visibility) is not in the name. It sits on the title row at a fixed width: Explore and
    Close share one grid cell, so it is as wide as the longer word. Its CSS chevron turns over when open. The body's open/close height
    move is run from js/tree-guide.js (Web Animations), so the title row is identical open and closed. */
 .tree-guide-toggle {
-  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: 7px; flex: none; min-height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 999px;
-  background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); font-size: 0.82rem; font-weight: 700; line-height: 1;
+  display: inline-grid; grid-template-columns: auto auto; justify-content: center; align-items: center; column-gap: var(--space-1); flex: none; min-height: 36px; box-sizing: border-box; padding: 0 var(--space-1); border-radius: var(--stat-chip-radius);
+  color: var(--forest-deep); font-size: 0.82rem; font-weight: 700; line-height: 1;
 }
-/* Explore and Close share one grid cell, so the pill is as wide as the longer word whichever shows, and the word never shifts. */
+/* Explore and Close share one grid cell, so the link is as wide as the longer word whichever shows, and the word never shifts. */
 .tree-guide-toggle > span { grid-area: 1 / 1; justify-self: start; }
 /* The chevron is a centred mask drawn symmetrically about its own centre, so turning it half a turn needs no margin or offset and the
    glyph never jumps. */
@@ -4139,7 +4140,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   .tree-guide:not(.tree-guide-seen) .tree-guide-stack[data-count="2"] .tree-guide-stack-photo[data-slot="0"] { animation-delay: 120ms; }
   .tree-guide-viewer[open] { animation: tree-guide-rise var(--motion-base) ease-out both; }
 }
-@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle { box-shadow: 0 0 0 3px rgba(var(--tile-accent-rgb), 0.28); } }
+@media (hover: hover) and (pointer: fine) { .tree-guide-summary:hover .tree-guide-toggle > span { text-decoration: underline; } }
 @keyframes tree-guide-stack-in { from { opacity: 0; transform: translateY(12px) rotate(var(--tilt, 0deg)) scale(0.94); } to { opacity: 1; transform: rotate(var(--tilt, 0deg)); } }
 @keyframes tree-guide-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .tree-guide-body { padding: 0 var(--tree-inset) var(--tree-inset); }
@@ -4195,13 +4196,14 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border: 1px solid var(--tree-rule); border-radius: 16px; background: var(--surface); color: var(--ink);
 }
-.tree-guide-viewer::backdrop { background: rgba(20, 38, 28, 0.62); }
+/* One scrim for this and the age sheet: dark in both themes (--ink is pale in dark mode, so it cannot make one). */
+.tree-guide-viewer::backdrop, .tree-age-info::backdrop { background: rgba(20, 38, 28, 0.62); }
 .tree-guide-viewer-inner { display: flex; flex-direction: column; gap: 10px; padding: 0 var(--tree-inset) var(--tree-inset); }
 /* The header stays at the top while a short screen scrolls, so Close is always reachable. The inner is a flex column (not a grid) so the sticky header's containing block is the whole scrolling content in every engine. */
 .tree-guide-viewer-head { flex: none; position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 calc(-1 * var(--tree-inset)); padding: 12px var(--tree-inset) 4px; background: var(--surface); }
 .tree-guide-viewer-title { margin: 0; color: var(--forest-deep); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
 .tree-guide-viewer-close, .tree-guide-viewer-other {
-  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
+  box-sizing: border-box; min-width: 44px; min-height: 44px; padding: 0 16px; border-radius: var(--stat-chip-radius); font: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer;
 }
 .tree-guide-viewer-close { flex: none; border: 1px solid var(--tree-guide-fill); background: var(--tree-guide-fill); color: var(--tree-guide-on-fill); }
 .tree-guide-viewer-other { border: 1.5px solid var(--forest-deep); background: var(--surface); color: var(--forest-deep); }
@@ -4219,10 +4221,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    copy of the hook. The title row stays the same open and closed at every size. */
 .tree-guide-large-text .tree-guide-summary-hook { display: block; overflow: visible; min-height: 0; -webkit-line-clamp: none; line-clamp: none; }
 .tree-guide-huge-text .tree-guide-summary-text, .tree-guide-huge-text .tree-guide-summary-hook { overflow-wrap: anywhere; }
-/* Under 360px: smaller photos and row thumbnails and three hook lines (set with the variables above), and a tighter pill. */
-@media (max-width: 359px) {
-  .tree-guide-toggle { padding: 0 10px; }
-}
 .tree-detail .community-check { margin: 16px 0 0; padding: 12px; border-radius: 10px; box-shadow: none; background: var(--surface); border-color: var(--tree-rule); }
 .tree-detail .community-check .community-head { gap: var(--space-2); }
 .tree-detail .community-check .community-head-icon { width: 30px; height: 30px; border-radius: 8px; }
@@ -4239,6 +4237,22 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
    right of the same card, centred against it. Without a history line it is just the two columns. */
 .tree-measurement-story { box-sizing: border-box; margin: 0 0 12px; padding: var(--tree-inset); border: 1px solid var(--tree-rule); border-radius: 10px; background: var(--tree-card); }
 .tree-measurement-story .tree-measurements { margin: 0; }
+.tree-age-info-button { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--space-5); height: var(--space-5); margin-left: var(--space-1); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--tree); vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tree-age-info-button::after { content: ""; position: absolute; inset: calc((var(--space-5) - var(--tap-target)) / 2); }
+.tree-age-info-button svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tree-age-info-button:focus-visible { outline: 2px solid var(--nav); outline-offset: 2px; }
+.tree-age-info { font-weight: 400; text-transform: none; letter-spacing: 0; inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 80vh; overflow: auto; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--tree-rule); border-radius: var(--tile-radius) var(--tile-radius) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+@media (prefers-reduced-motion: no-preference) { .tree-age-info[open] { animation: tree-age-info-rise var(--motion-base) ease-out both; } }
+@keyframes tree-age-info-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+.tree-age-info-grab { width: 40px; height: 4px; margin: var(--space-2) auto 0; border-radius: 2px; background: var(--tree-rule); }
+.tree-age-info-inner { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) calc(var(--space-4) + var(--safe-bottom)); }
+.tree-age-info-head { display: flex; align-items: center; gap: var(--space-3); }
+.tree-age-info-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--space-5) * 2); height: calc(var(--space-5) * 2); border-radius: 50%; background: var(--tree-card); color: var(--tree); }
+.tree-age-info-icon svg { width: var(--space-5); height: var(--space-5); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tree-age-info-title { margin: 0; color: var(--ink); font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.tree-age-info-inner p { margin: 0; font-size: 0.9rem; line-height: 1.5; }
+.tree-age-info form { display: flex; justify-content: stretch; }
+.tree-age-info-close { width: 100%; }
 .tree-measurement-story .tree-measurements dl { gap: 0; }
 .tree-measurement-story .tree-measurements .row { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .tree-measurement-story .tree-measurements .row + .row { padding-left: var(--tree-inset); border-left: 1px solid var(--tree-rule); }
@@ -4377,7 +4391,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* The verification action shares the same top-row control geometry as Maps and Share. */
 /* An empty status slot makes no box, so the flex gap never doubles beside it. */
 .community-place-status-chip-slot { display: contents; }
-.detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0; border-radius: var(--stat-chip-radius); }
+.detail-top-actions .community-verified-chip { position: relative; box-sizing: border-box; min-width: 40px; height: 40px; padding: 0 var(--space-2); border-radius: var(--stat-chip-radius); }
 /* A 44px hit area like Maps and Share, nothing visible: offsets run from the 38px padding box inside the 1px border. */
 .detail-top-actions .community-verified-chip::after { content: ""; position: absolute; inset: calc((38px - var(--tap-target)) / 2); }
 .detail-top-actions .community-verified-chip svg { width: 24px; height: 24px; }
@@ -4400,28 +4414,27 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   background: var(--place-card);
 }
 
+/* The first line beside these pictures is centred on them (icon rows, css/base.css). */
+.place-detail :is(.row--with-icon, .details-description--note) { --lead-icon: var(--row-field-icon); }
+
 .place-detail > dl > .row.row--with-icon {
-  grid-template-columns: 36px minmax(92px, 0.7fr) minmax(0, 1.3fr);
+  grid-template-columns: var(--row-field-icon) minmax(92px, 0.7fr) minmax(0, 1.3fr);
   align-items: start;
 }
 
 .place-detail > dl > .row.row--with-icon.row--value-only {
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
 }
 
 .place-detail .detail-field-icon {
   display: block;
   grid-column: 1;
   grid-row: 1;
-  width: 36px;
-  height: 36px;
+  width: var(--row-field-icon);
+  height: var(--row-field-icon);
   object-fit: contain;
 }
 
-.place-detail > dl > .row.row--with-icon dt,
-.place-detail > dl > .row.row--with-icon dd {
-  padding-top: 4px;
-}
 .place-detail > dl > .row.row--with-icon dt { grid-column: 2; }
 .place-detail > dl > .row.row--with-icon dd { grid-column: 3; }
 .place-detail > dl > .row.row--with-icon.row--value-only dd { grid-column: 2; }
@@ -4480,7 +4493,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 .place-detail .details-description--note {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
   align-items: start;
   gap: 12px;
 }
@@ -4555,11 +4568,11 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   }
 
   .place-detail > dl > .row.row--with-icon {
-    grid-template-columns: 36px minmax(78px, 0.65fr) minmax(0, 1.35fr);
+    grid-template-columns: var(--row-field-icon) minmax(78px, 0.65fr) minmax(0, 1.35fr);
   }
 
   .place-detail > dl > .row.row--with-icon.row--value-only {
-    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-columns: var(--row-field-icon) minmax(0, 1fr);
   }
 }
 
@@ -4623,7 +4636,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 /* An eyebrow above the title, the same on trees and places: it takes no height until the card is near. */
 .community-here-cue {
   display: block; width: fit-content; box-sizing: border-box; max-height: 0; margin: 0; padding: 0 var(--space-2); overflow: hidden; white-space: nowrap; opacity: 0; visibility: hidden;
-  border-radius: 999px; background: var(--tree-fill); color: var(--on-fill); font-size: 0.72rem; font-weight: 700; line-height: 1.6;
+  border-radius: var(--stat-chip-radius); background: var(--tree-fill); color: var(--on-fill); font-size: 0.72rem; font-weight: 700; line-height: 1.6;
   transition: max-height var(--motion-slow) var(--community-ease), margin var(--motion-slow) var(--community-ease), opacity var(--motion-slow) var(--community-ease), visibility 0s linear var(--motion-slow);
 }
 .community-check[data-tier="near"] .community-here-cue { max-height: 1.6em; margin-bottom: 4px; opacity: 1; visibility: visible; transition-delay: 0s; }
@@ -4905,11 +4918,9 @@ body.nearby-missing-open { overflow: hidden; }
 
 /* Community, signed out: signing in is the primary action (a filled button), backing up with a code is the quiet
    secondary (a plain disclosure, no border or box). */
-.community-account-line .community-signin-button { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--tree-fill); color: var(--text-hi, #fff); font-weight: 700; font-size: 0.95rem; text-align: center; text-decoration: none; }
+.community-account-line .community-signin-button { width: 100%; font-size: 0.95rem; white-space: normal; }
 .community-account-line:has(.community-signin-button) { display: block; }
-/* The app's sign-in is a button (the system browser opens), not a link; "Signing in…" greys it and offers Cancel beneath. */
-.community-account-line button.community-signin-button { border: 0; font-family: inherit; cursor: pointer; }
-.community-account-line button.community-signin-button:disabled { opacity: 0.6; cursor: default; }
+/* The app's sign-in is a button (the system browser opens), not a link; "Signing in…" disables it and offers Cancel beneath. */
 .community-account-line .community-signin-cancel { display: block; min-height: 44px; margin: 4px auto 0; }
 .community-account .community-recover { margin: 0 0 var(--space-2); padding: 0; border: 0; border-radius: 0; background: none; }
 .community-account .community-recover summary { min-height: 44px; font-weight: 600; font-size: 0.86rem; color: var(--muted); }
@@ -4942,7 +4953,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .walk-chip { color: var(--chip-ink); }
 :root[data-theme="dark"] .settings-form > .settings-section { box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25); }
 :root[data-theme="dark"] .settings-form > .settings-walking { background: linear-gradient(135deg, #22302a, #1f2a25); border-color: rgba(157, 184, 211, 0.25); }
-:root[data-theme="dark"] :is(.settings-form .settings-btn:hover:not(:disabled), .settings-btn:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-preview { border-color: rgba(255, 255, 255, 0.12); }
 :root[data-theme="dark"] .settings-segment input:checked + span { background: var(--nav); color: #0f1613; }
 :root[data-theme="dark"] .settings-segment input:checked:focus-visible + span { outline-color: #0f1613; }
@@ -4954,8 +4964,6 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .report-textarea { background: var(--surface-soft); }
 :root[data-theme="dark"] .report-offline-note { color: var(--warn-ink); }
 :root[data-theme="dark"] .report-status.success { color: var(--forest-deep); }
-:root[data-theme="dark"] .button-ghost:hover { background: rgba(255, 255, 255, 0.06); }
-:root[data-theme="dark"] .settings-update[data-status="ready"] .settings-btn { background: var(--tree-fill); border-color: var(--tree-fill); }
 :root[data-theme="dark"] :is(.detail-map-link:hover, .detail-map-link.nearby-link:hover) { background: var(--surface-tint); }
 :root[data-theme="dark"] .settings-section { background: linear-gradient(145deg, rgba(36, 42, 48, 0.92), rgba(28, 32, 37, 0.96)); }
 :root[data-theme="dark"] .report-form { background: var(--surface-soft); }
@@ -4972,20 +4980,16 @@ body.nearby-missing-open { overflow: hidden; }
 :root[data-theme="dark"] .community-hero { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-pill { background: var(--surface-tint); color: var(--muted); }
 :root[data-theme="dark"] .community-outcome-validated { background: var(--gold-tint); }
-:root[data-theme="dark"] .community-empty { background: var(--surface-soft); border-color: var(--line); }
 /* Dark panel edges: a black drop shadow is invisible on a dark sheet, so cards get a lit top edge and a
    clearer hairline instead, matching the lifted look of light mode. */
 :root[data-theme="dark"] :where(.settings-form > .settings-section, .community-check, .community-mine, .community-badge-tile:not([aria-pressed="true"]), .community-feedback-link:not(:hover), .community-account-card, .community-action-card, .report-form) {
   border-color: rgba(157, 184, 211, 0.34);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5);
 }
-:root[data-theme="dark"] .community-empty { border-color: rgba(157, 184, 211, 0.34); }
 /* Your Finds is a heading plus list on the sheet itself, not a card: no panel fill, edge or shadow of its own,
    so it reads as the same surface as the box behind it. */
 :root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
-:root[data-theme="dark"] .community-send:disabled { background: #3a444e; color: #9aa5b1; box-shadow: var(--button-shadow); }
-:root[data-theme="dark"] .community-add { box-shadow: var(--button-shadow); }
 :root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
 :root[data-theme="dark"] .community-recover summary svg { color: var(--recover-ink); } /* beats the account card's muted icon */
@@ -5102,12 +5106,12 @@ body.nearby-missing-open { overflow: hidden; }
    Drawn identically by scripts/generate-find-pages.js and js/app.js, so the handoff does not shift. The back pill is the
    panel header's top-right action, on the title's own row, so the header gains no height. */
 .town-crumb { display: flex; align-items: center; justify-content: flex-end; margin: 0; }
-/* A quiet chip (the .walk-chip look: a pale forest tint, 5px corners), one step smaller and lighter than a button. The ::after
+/* A quiet chip (the .walk-chip look: a pale forest tint, square corners), one step smaller and lighter than a button. The ::after
    stretches its tap area to 44px without drawing anything. */
 .town-crumb-link {
   position: relative; display: inline-flex; align-items: center; max-width: 100%; padding: var(--space-1) var(--space-2); box-sizing: border-box;
   font-size: 0.72rem; line-height: 1.3; font-weight: 500;
-  border: 1px solid color-mix(in srgb, var(--tile-name-ink) 22%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--tile-name-ink) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tile-name-ink) 22%, transparent); border-radius: var(--stat-chip-radius); background: color-mix(in srgb, var(--tile-name-ink) 8%, transparent);
   color: var(--tile-name-ink); text-decoration: none; white-space: nowrap;
 }
 .town-crumb-link::after { content: ""; position: absolute; inset: -12px -8px; }
@@ -5326,8 +5330,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-ring-track { stroke: #dedbd2; stroke-width: 5; }
 .walk-ring-fill { stroke: #1f6b43; stroke-width: 5; stroke-linecap: round; }
 .walk-progress-text { position: relative; font-weight: 800; font-size: 0.78rem; }
-.walks-empty-links { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.walks-empty-pick, .walks-retry { min-height: 44px; padding: 4px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft); color: var(--tile-name-ink); font: inherit; font-weight: 700; cursor: pointer; }
 /* "On the <walk>" is the shared tile (the Places close by look: --tile-* border, radius and shadow) with a 72px badge (no frame, the Walks list's size),
    a muted 0.85rem label over an 800 name, and a chevron, 12px apart. Their vertical rhythm is the place panel's flex gap. */
 .place-walk-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 88px; padding: var(--space-2) var(--space-3); margin: 0; text-align: left; text-decoration: none;
@@ -5392,7 +5394,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-start-line { margin: 0; color: var(--muted); }
 .community-checkpoint-prompt { margin: 0 0 var(--space-2); color: var(--ink); font-weight: 600; line-height: 1.35; }
 .walk-start-card { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
-.walk-start-heading { margin: 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.walk-start-card > .detail-section-heading { margin: 0; }
 .walk-start-name { margin: 0; font-weight: 800; }
 .walk-btn-icon-slot { display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none; font-size: 1.75rem; line-height: 1; }
 .walk-btn-icon-slot svg, .walk-btn-icon-slot img { width: 32px; height: 32px; }
@@ -5515,13 +5517,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: var(--space-2); align-items: stretch; }
-.walk-btn { min-height: 48px; padding: 0 var(--space-4); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
-.walk-btn-primary { flex: 1; background: var(--walk-colour, var(--accent)); border-color: var(--walk-colour, var(--accent)); color: var(--on-fill); }
+/* The walk's buttons are the shared .button (primary) and .button-ghost; here only their size and place in the walk. */
+.walk-btn { min-height: 48px; padding: 0 var(--space-4); white-space: normal; }
+.walk-btn-primary { flex: 1; }
 .walk-stop-head { display: flex; align-items: center; gap: var(--space-3); }
 .walk-stop-head .app-icon { flex: none; }
 .walk-stop-head .walk-stop-badge { width: 96px; height: 96px; }
 .walk-stop-title:focus:not(:focus-visible) { outline: none; }
-.walk-btn-icon .detail-map-icon-glyph { width: 20px; height: 20px; }
 .walk-stop-heading { flex: 1; min-width: 0; }
 .walk-stop-title { margin: 0; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
 .walk-stop-sub { margin: var(--space-1) 0 0; color: var(--muted); font-size: 0.9rem; }
@@ -5593,7 +5595,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-share-sheet { position: relative; width: 100%; box-sizing: border-box; padding: var(--space-4) 20px calc(18px + var(--safe-bottom, 0px)); border-radius: 24px 24px 0 0; background: var(--surface-soft); color: inherit; }
 .walk-share-sheet h2 { margin: 0 0 12px; font-size: 1.1rem; }
 .walk-share-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.walk-share-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: var(--space-1) var(--space-4); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface); color: inherit; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.walk-share-action { padding-inline: var(--space-4); }
 @media (min-width: 761px) {
   .walk-share { align-items: center; justify-content: center; }
   .walk-share-panel { flex: none; }
@@ -5601,7 +5603,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 }
 /* The compact panel at a stop: the walk header (badge, title, kicker) stays above it as on every other walk stage. The sheet keeps its
    resting height (50% on a phone, or where the reader dragged it) and is never resized by the walk, so the map stays visible. */
-.walk-btn-icon { flex: none; width: 48px; padding: 0; display: inline-grid; place-items: center; }
 /* In the compact panel the action row sits under the progress segments and the fact is clamped, so I'm here is always in view. */
 .walk-stop-panel { gap: 10px; }
 .walk-stop-body { display: grid; gap: 10px; min-width: 0; }
@@ -5652,7 +5653,6 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 }
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
-:root[data-theme="dark"] .walk-btn-primary { color: #11161b; background: var(--walk-colour-dark, var(--accent)); border-color: var(--walk-colour-dark, var(--accent)); }
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
 :root[data-theme="dark"] .walk-ring-track { stroke: #4a525b; }
@@ -5790,8 +5790,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 /* Count tiles: two to a row, each a short strip with the count over its label, right-aligned against the category's own art on the right (no disc behind it). A short last row stretches across the full width, so no cell is left empty. */
 .town-stats-list > li { flex: 1 1 calc((100% - var(--space-2)) / 2); min-width: 0; }
 .town-stat { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "count art" "label art"; align-content: center; align-items: center; column-gap: var(--space-2); min-height: 52px; height: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface); box-shadow: var(--tile-shadow); color: var(--ink); text-decoration: none; transition: transform var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out); }
-@media (hover: hover) { .town-stat:hover { transform: translateY(-1px); border-color: var(--border-accent); } }
-@media (prefers-reduced-motion: no-preference) { .town-stat:active { transform: scale(var(--tile-press-scale)); } }
+@media (hover: hover) { a.town-stat:hover { transform: translateY(-1px); border-color: var(--border-accent); } }
+@media (prefers-reduced-motion: no-preference) { a.town-stat:active { transform: scale(var(--tile-press-scale)); } }
 .town-stat:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; }
 .town-stat-icon { grid-area: art; display: block; width: 36px; height: 36px; }
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -5801,6 +5801,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }
 .town-stats-list > li:nth-child(2n) .town-stat-count, .town-stats-list > li:nth-child(2n) .town-stat-label { text-align: left; }
 .town-stat:not(:has(.town-stat-icon)) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "count" "label"; }
+.town-stat-note { grid-column: 1 / -1; margin: var(--space-1) 0 0; text-align: center; } /* what a count leaves out, on its own line under it */
+.town-stats .town-trees-note { margin: var(--space-2) 0 0; }
 /* An odd last tile keeps the full width (its box, border and shadow span the list) but its content sits where the left-column tile above has it: the right padding is half the list width, half the gap and the tile padding, so the count, label and art end at the same x. A percentage padding resolves against the li, which is the list width. With no art the text sits in the same place. */
 .town-stats-list > li:last-child:nth-child(odd) .town-stat { padding-right: calc(50% + var(--space-1) + var(--space-3)); }
 /* The landmark picture is an unframed illustration set into the story at its top right, the words wrapping on its left. The story's own padding keeps the text inset. */
@@ -5858,18 +5860,13 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .nearby-walks-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--space-2); }
 .nearby-walks-head h3 { margin: 0; }
 /* Counts are quiet pills (the /walks heading, each town group); All walks is a real link, with its chevron, at the row's right. */
-.walks-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.walks-count { flex: none; padding: 2px var(--space-3); border: 1px solid var(--tile-border); border-radius: var(--stat-chip-radius); background: var(--surface-soft); color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
 .walks-all-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; margin-left: auto; align-self: center; color: var(--nav); font-weight: 800; font-size: 0.9rem; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .walks-all-chev { font-size: 1.3rem; line-height: 1; text-decoration: none; }
 .walks-all-link:focus-visible { outline: 3px solid var(--nav); outline-offset: 2px; border-radius: 6px; }
 :root[data-theme="dark"] .walks-all-link { color: var(--ink); }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
-/* Empty: the town's signpost over a friendly line. Loading: two card-shaped placeholders (the walk card's map and foot). */
-.walks-empty { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-4) 12px; text-align: center; }
-.walks-empty-icon .app-icon { width: 64px; height: 64px; display: block; }
-.walks-empty .empty { margin: 0; font-weight: 800; }
-.walks-empty-hint { margin: 0; color: var(--muted); font-size: 0.9rem; }
-.walks-empty-links { margin: 8px 0 0; justify-content: center; }
+/* Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walk-skel-card { overflow: hidden; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); box-shadow: var(--walk-card-shadow); }
 .walk-skel-map { aspect-ratio: 320 / 150; border-radius: 0; }
 .walk-skel-foot { display: flex; align-items: center; gap: 12px; padding: 12px var(--space-3) var(--space-3); }
@@ -5891,8 +5888,8 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; text-decoration: underline; }
 
 /* Community "Your walks": the place-walk-row card per walk (icon tile, title, "N of M stops", progress ring), under a real heading. */
-.community-walks-heading { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0 0; }
-.community-walks-heading h3 { margin: 0; font-size: 1.05rem; }
+.community-walks-heading { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0 var(--space-2); }
+.community-walks-heading .detail-section-heading { flex: 1; margin: 0; }
 .community-walks-list { list-style: none; margin: 0; padding: 0; }
 .community-walk-row { margin-top: var(--space-2); }
 

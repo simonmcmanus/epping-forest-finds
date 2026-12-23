@@ -77,7 +77,7 @@ function nativeDataHtml() {
   return `<div class="settings-refresh">
         <h4 class="settings-section-title">Map data</h4>
         <p class="settings-description">Showing map data ${escapeHtml(String(Native.data.activeVersion || ""))}. Last checked for updates: ${escapeHtml(when)}. New data is used the next time the app starts.</p>
-        <button id="nativeDataCheckButton" class="settings-btn" type="button">Check for map updates</button>
+        <button id="nativeDataCheckButton" class="button button-ghost button-small settings-btn" type="button">Check for map updates</button>
         <p id="nativeDataStatus" class="report-note" role="status" aria-live="polite" hidden></p>
       </div>`;
 }
@@ -229,7 +229,7 @@ function settingsFormHtml() {
     <section class="settings-section">
       <h3 class="settings-section-title">Map setup</h3>
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
-      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
+      <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your access</h3>
@@ -252,11 +252,24 @@ function settingsFormHtml() {
       <h3 class="settings-section-title">Privacy</h3>
       <p id="locationStatusLine" class="settings-description" role="status" aria-live="polite" tabindex="-1">Location: <strong id="locationStatus">${locationStatusLabel()}</strong>. Used on this device to centre the map on you and measure distances.</p>
       <p id="locationBlockedNote" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
-      <button id="settingsLocateButton" class="settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
+      <button id="settingsLocateButton" class="button button-ghost button-small settings-btn" type="button"${hasRealLocation() || locationLookupPending() ? " hidden" : ""}>Use my location</button>
       ${settingsMotionRowHtml()}
       <p class="settings-description">Usage analytics: <strong id="analyticsStatus">${analyticsStatusLabel()}</strong>. Anonymous usage data, including your position while the app is open, and Google Analytics cookies. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
       ${trackerExistingUserId() ? `<p class="settings-description">Your anonymous ID, for a data access or deletion request: <code id="analyticsIdDisplay">${escapeHtml(trackerExistingUserId())}</code></p>` : ""}
-      <button id="analyticsToggle" class="settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
+      <button id="analyticsToggle" class="button button-ghost button-small settings-btn" type="button">${analyticsChoice() === "granted" ? "Turn off usage analytics" : "Turn on usage analytics"}</button>
+      <p class="settings-description">Places you've visited: <strong id="visitLogStatus">${visitLogEnabled() ? "On" : "Off"}</strong>. Remembers on this device, only while the app is open, which places and veteran trees you've been within about 10 metres of. Not verified, earns nothing, never leaves your phone. Turning it off keeps what is saved; Clear deletes it.</p>
+      <div class="settings-refresh-row" id="visitLogActions">
+        <button id="visitLogToggle" class="button button-ghost button-small settings-btn" type="button">${visitLogEnabled() ? "Turn off visit history" : "Turn on visit history"}</button>
+        <button id="visitLogClear" class="button button-ghost button-small settings-btn" type="button">Clear visit history</button>
+      </div>
+      <div id="visitLogConfirm" role="alertdialog" aria-label="Clear visit history?" aria-describedby="visitLogConfirmText" hidden>
+        <p class="report-note" id="visitLogConfirmText">Clear your visit history? This deletes the record of places and veteran trees you've been near from this device. It can't be undone.</p>
+        <div class="settings-refresh-row">
+          <button id="visitLogKeep" class="button button-ghost button-small settings-btn" type="button">Keep it</button>
+          <button id="visitLogConfirmClear" class="button button-ghost button-small settings-btn" type="button">Yes, clear it</button>
+        </div>
+      </div>
+      <p id="visitLogNote" class="report-note" role="status" aria-live="polite" hidden></p>
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">About</h3>
@@ -270,9 +283,9 @@ function settingsFormHtml() {
         <summary>Troubleshooting</summary>
         <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
         <div class="settings-refresh-row">
-          <button id="refreshDataButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
-          <button id="refreshAppButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh app</button>
-          <button id="refreshAllButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh both</button>
+          <button id="refreshDataButton" class="button button-ghost button-small settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
+          <button id="refreshAppButton" class="button button-ghost button-small settings-btn" type="button"${online ? "" : " disabled"}>Refresh app</button>
+          <button id="refreshAllButton" class="button button-ghost button-small settings-btn" type="button"${online ? "" : " disabled"}>Refresh both</button>
         </div>
         <p class="settings-description"><strong>Data</strong> updates trees, paths and places. <strong>App</strong> reloads the app itself. <strong>Both</strong> refreshes everything. Your preferences stay with you.</p>
         <p id="refreshStatus" class="report-note" role="status" aria-live="polite" hidden></p>
@@ -281,6 +294,47 @@ function settingsFormHtml() {
       </details>
     </section>
   </div>`;
+}
+
+// Visit history (js/visit-log.js): the on/off switch and the two-step "Clear visit history". Turning it off stops recording and
+// keeps what is there; clearing deletes it.
+function setupSettingsVisitLogRow() {
+  const toggle = document.getElementById("visitLogToggle");
+  const clear = document.getElementById("visitLogClear");
+  const confirmBox = document.getElementById("visitLogConfirm");
+  const note = document.getElementById("visitLogNote");
+  if (!toggle || !clear || !confirmBox) return;
+  const say = (text) => { if (note) { note.textContent = text; note.hidden = !text; } };
+  const closeConfirm = () => { confirmBox.hidden = true; clear.hidden = false; };
+  toggle.addEventListener("click", () => {
+    const on = !visitLogEnabled();
+    if (!setVisitLogEnabled(on)) { say("Couldn't save that on this device."); return; }
+    toggle.textContent = on ? "Turn off visit history" : "Turn on visit history";
+    const status = document.getElementById("visitLogStatus");
+    if (status) status.textContent = on ? "On" : "Off";
+    say("");
+  });
+  clear.addEventListener("click", () => {
+    if (!hasStoredVisitLog()) { say("Nothing to clear."); return; }
+    say("");
+    clear.hidden = true;
+    confirmBox.hidden = false;
+    document.getElementById("visitLogKeep").focus();
+  });
+  document.getElementById("visitLogKeep").addEventListener("click", () => { closeConfirm(); clear.focus(); });
+  confirmBox.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeConfirm();
+    clear.focus();
+  });
+  document.getElementById("visitLogConfirmClear").addEventListener("click", () => {
+    const cleared = typeof visitTracker !== "undefined" ? visitTracker.clear() : clearVisitLog();
+    closeConfirm();
+    say(cleared ? "Visit history cleared." : "Couldn't save that on this device.");
+    clear.focus();
+  });
 }
 
 // Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
@@ -314,7 +368,7 @@ function settingsMotionRowHtml() {
   return `<div id="settingsMotionRow"${map3dPreferenceOn() ? "" : " hidden"}>
         <p id="settingsMotionText" class="settings-description"><strong>Motion access</strong>. ${text}</p>
         <p id="settingsMotionStatus" class="report-note" role="status" aria-live="polite" tabindex="-1" hidden></p>
-        <button id="settingsMotionButton" class="settings-btn" type="button">Turn on 3D view</button>
+        <button id="settingsMotionButton" class="button button-ghost button-small settings-btn" type="button">Turn on 3D view</button>
       </div>`;
 }
 
@@ -332,30 +386,30 @@ function settingsAccountHtml(account, note = "") {
   if (Native.auth) {
     if (account && account.signedIn) {
       return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
-      <button id="settingsSignOut" class="settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
+      <button id="settingsSignOut" class="button button-ghost button-small settings-btn" type="button" data-action="native-signout">Sign out</button>${noteHtml}`;
     }
     const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
-    ${communityNativeSigninButtonHtml("settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
+    ${communityNativeSigninButtonHtml("button button-ghost button-small settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
     return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
-      <a id="settingsSignOut" class="settings-btn settings-btn-link" href="/api/auth/logout?return=/settings">Sign out</a>
+      <a id="settingsSignOut" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/logout?return=/settings">Sign out</a>
       <p class="settings-description">Used a different login on another device? Sign in with it here to bring its coins and devices into this account.</p>
-      <a id="settingsMerge" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings&amp;merge=1">Merge another sign-in</a>${noteHtml}`;
+      <a id="settingsMerge" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings&amp;merge=1">Merge another sign-in</a>${noteHtml}`;
   }
   if (early) {
     return `<p class="settings-description">You have early access to Community. Sign in to keep your coins on any device.</p>
-    <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+    <a id="settingsSignIn" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   // Email updates are offered only when the answer is that Community is off; while it is unknown (no cache yet,
   // or the features request failed) a beta member must not be shown the prompt.
   if (typeof communityFeaturesKnown === "function" && !communityFeaturesKnown()) {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
-    <a id="settingsSignIn" class="settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+    <a id="settingsSignIn" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   return `<p class="settings-description">Sign up to get news and weekly Ledger updates by email.</p>
-    <a id="settingsSignup" class="settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
+    <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
     <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
 }
 
@@ -479,6 +533,7 @@ function bindSettingsHandlers() {
       if (status) status.textContent = analyticsStatusLabel();
     });
   }
+  setupSettingsVisitLogRow();
   setupSettingsAppearanceRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();

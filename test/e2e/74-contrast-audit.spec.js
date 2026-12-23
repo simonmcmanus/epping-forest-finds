@@ -118,7 +118,7 @@ test.describe("Contrast audit: every visible text on the key screens", () => {
         const consent = await auditPageContrast(page, { theme });
         await page.locator("#consentBannerAccept").click();
         await openMapSetup(page);
-        await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+        await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
         const dialog = await auditPageContrast(page, { theme });
         assertSkipsBounded(mergeSkips(consent.skipped, dialog.skipped));
         const all = [...consent.failures, ...dialog.failures]
@@ -368,17 +368,16 @@ test.describe("Dark: the How to identify card and its photo viewer", () => {
   /** The colour the element really sits on: its nearest opaque background (the page behind it is the dark panel). */
   const surfaceBehind = (locator) => locator.evaluate((el) => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0\)|transparent/.test(c)) return c; } return "rgb(28, 32, 37)"; });
 
-  test("dark: the closed card, its pill and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
+  test("dark: the closed card, its Explore link and its photo frames are legible and the photos keep their white print frame", async ({ page }) => {
     const guide = await openBeech(page);
     await expectClean(page, ".tree-detail .tree-guide", "How to identify, closed", 4);
     const look = await guide.evaluate((card) => {
       const pill = card.querySelector(".tree-guide-toggle");
       const photo = card.querySelector('.tree-guide-stack-photo[data-photo="fruit"]');
-      return { card: getComputedStyle(card).backgroundColor, pill: getComputedStyle(pill).backgroundColor, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
+      return { card: getComputedStyle(card).backgroundColor, ink: getComputedStyle(pill).color, frame: getComputedStyle(photo).borderTopColor, shadow: getComputedStyle(photo).boxShadow };
     });
     expect(contrastOver(look.card, "rgb(255, 255, 255)"), `the card ${look.card} is a dark surface, not white`).toBeGreaterThanOrEqual(10);
-    expect(contrastOver(look.pill, look.card), `the Explore pill ${look.pill} stands out from the card ${look.card} (3:1)`).toBeGreaterThanOrEqual(3);
-    expect(contrastOver("rgb(255, 255, 255)", look.pill), "the pill's white word on its fill (4.5:1)").toBeGreaterThanOrEqual(4.5);
+    expect(contrastOver(look.ink, look.card), `the Explore link's words ${look.ink} on the card ${look.card} (4.5:1)`).toBeGreaterThanOrEqual(4.5);
     // The photos keep their white print frame in dark too (d4d73edc): a bright border round the photo, not a dark one.
     expect(contrastOver(look.frame, "rgb(255, 255, 255)"), `the photo frame ${look.frame} stays the white print frame`).toBeLessThan(1.1);
     expect(look.shadow, "the photos still cast a shadow").not.toBe("none");
@@ -526,6 +525,50 @@ test.describe("Map canvas palette contrast", () => {
         for (const ground of grounds) {
           const r = contrastOver(`rgb(${palette[key]})`, ground);
           if (theme === "dark") expect(r, `${key} on ${ground}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    });
+  }
+});
+
+// The two tree cue rings a map pin can wear (gold: worth checking; green: community-confirmed) carry meaning, so each
+// is held to 3:1 against what it sits on: the bare ground, the forest fill over it (close up and in the overview),
+// and for the gold ring its own halo over those. The colour is the one the pin painter really strokes with.
+test.describe("Map tree cue ring contrast", () => {
+  for (const theme of THEMES) {
+    test(`${theme}: the high-value and confirmed tree rings on the map read at 3:1 on the ground and the forest fill`, async ({ page }) => {
+      await prepare(page, theme);
+      await setup(page);
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
+      const { rings, grounds, fills, haloRgb } = await page.evaluate(() => {
+        const ringColour = (cue) => {
+          const ctx = document.createElement("canvas").getContext("2d");
+          const stroke = ctx.stroke.bind(ctx);
+          const used = [];
+          ctx.stroke = () => { used.push(String(ctx.strokeStyle)); stroke(); };
+          drawMapPinShape(ctx, 50, 90, 60, cue);
+          return used[0]; // the cue ring is stroked first, before the pin's own outline
+        };
+        return { rings: { "high-value gold ring": ringColour(true), "confirmed green rim": ringColour("confirmed") }, grounds: [MP.baseFrom, MP.baseTo], fills: [MP.layerMain.fill, MP.forestOverviewFill], haloRgb: highValueGold().halo };
+      });
+      // Layers flattened bottom up into the one opaque colour a ring is seen against.
+      const flatten = (ground, ...layers) => {
+        const under = layers.reduce((u, layer) => {
+          const f = parseColour(layer);
+          return [0, 1, 2].map((i) => f[i] * f[3] + u[i] * (1 - f[3])).concat(1);
+        }, parseColour(ground));
+        return `rgb(${under.slice(0, 3).join(", ")})`;
+      };
+      // The halo sprite's strength where the ring is stroked (half way out from the pin head's centre).
+      const halo = `rgba(${haloRgb}, 0.33)`;
+      for (const [name, colour] of Object.entries(rings)) {
+        for (const ground of grounds) {
+          const backs = { [ground]: ground };
+          for (const fill of fills) backs[`${fill} on ${ground}`] = flatten(ground, fill);
+          if (name === "high-value gold ring") for (const [label, back] of Object.entries({ ...backs })) backs[`halo on ${label}`] = flatten(back, halo);
+          for (const [label, back] of Object.entries(backs)) {
+            expect.soft(contrastOver(colour, back), `${name} ${colour} over ${label}`).toBeGreaterThanOrEqual(3);
+          }
         }
       }
     });

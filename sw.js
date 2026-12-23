@@ -65,6 +65,7 @@ const APP_SHELL = [
   "./js/towns.js",
   "./js/walks.js",
   "./js/walk-progress.js",
+  "./js/visit-log.js",
   "./js/walk-checkpoints.js",
   "./js/dom-elements.js",
   "./js/filter-state.js",
@@ -73,6 +74,7 @@ const APP_SHELL = [
   "./js/icon-motion.js",
   "./js/renderer.js",
   "./js/tree-guide.js",
+  "./js/town-trees.js",
   "./js/inspector.js",
   "./js/map-gestures.js",
   "./js/nav.js",
@@ -87,6 +89,10 @@ const APP_SHELL = [
   "./js/settings.js",
   "./js/beta-notices.js",
   "./js/report.js",
+  "./js/town-sheet.js",
+  "./js/walk-confetti.js",
+  "./js/walk-screen.js",
+  "./js/walk-share.js",
   "./js/tracker.js",
   "./js/outbox.js",
   "./js/points-currency.js",
@@ -263,6 +269,10 @@ const DATA_CACHE_OPPORTUNISTIC = [
   ...GUIDE_PHOTO_URLS,
   ...WALK_STOP_BADGE_URLS,
   ...RESPONSIVE_BADGE_URLS,
+
+  // The town trees' species pictures (js/town-trees.js) are not listed: each is cached the first time it is shown, and
+  // offline an unsaved one is answered with tree.png. Field Maple is listed because veteran trees use it too.
+  "./data/icons/trees/field-maple.png",
 
   // Large GeoJSON data
   "./data/local-roads.geojson",
@@ -1376,10 +1386,19 @@ self.addEventListener("fetch", (event) => {
           caches.open(cacheName).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      }).catch((error) => badgeSiblingFromCache(cache, requestUrl, error));
+      }).catch((error) => cachedPictureFallback(cache, requestUrl, error));
     })
   );
 });
+
+// Offline, a species picture this device never saved is answered with the plain tree picture rather than a blank.
+async function cachedPictureFallback(cache, requestUrl, error) {
+  if (/\/data\/icons\/trees\/[^/]+\.png$/.test(requestUrl.pathname)) {
+    const hit = await cache.match(`${requestUrl.origin}/data/icons/tree.png`);
+    if (hit) return hit;
+  }
+  return badgeSiblingFromCache(cache, requestUrl, error);
+}
 
 // Offline, a badge size this device never saved (its screen density changed, or a size was only
 // ever shown in a view it has not opened) is answered with the nearest size it did save, larger

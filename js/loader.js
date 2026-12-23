@@ -5,10 +5,13 @@ function treesOrPlacesLoading() {
   return loadStepStatus.get("trees") === "loading" || loadStepStatus.get("places") === "loading";
 }
 
-// Only the trees step: the Nearby ring can look empty just because the nearest tree chunk is
-// missing (js/nav.js walkingRadiusGrowBackMinutes). Places land much later and do not matter there.
+// Only the trees: the Nearby ring can look empty just because the nearest tree chunk is missing
+// (js/nav.js walkingRadiusGrowBackMinutes). The step reads "done" once the download ends, which is
+// before the trees are in state.trees (they also wait for the named-tree stories), so both count as
+// loading. Places land much later and do not matter there.
+let treesAwaitingApply = false;
 function treesLoading() {
-  return loadStepStatus.get("trees") === "loading";
+  return treesAwaitingApply || loadStepStatus.get("trees") === "loading";
 }
 
 // Search results are read from the loaded data, so they are re-run when that data lands while the
@@ -360,6 +363,7 @@ async function bootPlacesAreCurrent(boot, fetcher = fetchMapData) {
 }
 
 async function loadMapData() {
+  treesAwaitingApply = true;
   setLoadStep("trees", "loading");
   setLoadStep("places", "loading");
   setLoadStep("paths", "loading");
@@ -602,6 +606,7 @@ async function loadMapData() {
       }))
       .filter((tree) => Number.isFinite(tree.latitude) && Number.isFinite(tree.longitude)
         && !(tree.latitude === 0 && tree.longitude === 0));
+    treesAwaitingApply = false;
     pruneBeyondMapReach({ landmarks: false, cows: false });
     state.namedTreeStoriesByName = applyNamedTreeRegistry(
       state.trees,
@@ -610,6 +615,8 @@ async function loadMapData() {
     );
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
+    // A fix that arrived before the trees did (the phone is already at one) is checked against them now.
+    if (typeof recordVisitsForFix === "function" && state.rawUserLocation) recordVisitsForFix(state.rawUserLocation);
     refreshOpenCommunityLog();
     // A checkpoint panel on screen shows its tree's facts from these trees, so it is redrawn now they are here.
     if (typeof walkScreen === "function" && walkScreen() && typeof renderWalkScreen === "function") renderWalkScreen({ inPlace: true });

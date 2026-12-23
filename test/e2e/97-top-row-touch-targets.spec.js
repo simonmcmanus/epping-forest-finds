@@ -63,12 +63,14 @@ async function iconFitsChip(page) {
 }
 
 test.describe("Place top row touch targets", () => {
-  test("the community chip takes taps across a 44x44 area and keeps its 40px look", async ({ page }) => {
+  test("the community chip takes taps across a 44x44 area, 40px tall and wide enough to pad its count", async ({ page }) => {
     await openTree(page, 1);
     await expectHitArea(page, "#inspectorBody .detail-top-actions .community-verified-chip");
     const box = await page.locator("#inspectorBody .detail-top-actions .community-verified-chip").boundingBox();
-    expect(box.width).toBeCloseTo(40, 0);
+    expect(box.width).toBeGreaterThanOrEqual(40);
     expect(box.height).toBeCloseTo(40, 0);
+    const count = await page.locator("#inspectorBody .detail-top-actions .community-verified-chip strong").boundingBox();
+    expect(box.x + box.width - (count.x + count.width), "the count is clear of the chip's edge").toBeGreaterThanOrEqual(8);
   });
 
   test("a two-digit community count does not clip, at normal and 200% text", async ({ page }) => {

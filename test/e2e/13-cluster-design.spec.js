@@ -94,7 +94,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(100 - Math.max(...shapes[1].corners.slice(0, 4).map(p => p.y + p.radius))).toBeLessThanOrEqual(7);
   });
 
-  test('a group previews one chip per category, biggest category first, and counts every member', async ({ page }) => {
+  test('a group of mixed tree species previews one generic tree chip, then its other categories, and counts every member', async ({ page }) => {
     await setup(page);
     const result = await page.evaluate(() => {
       stopViewportAnimation();
@@ -113,13 +113,22 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       try { drawMapMarkers(ctx, markers, p => p); }
       finally { drawClusterIconChip = chip; }
       return { markers: markers.length, sources, labels, entries: clusterPreviewEntries(markers[0]).length,
-        expected: [treeSpeciesIconPath(beech.commonName, beech.latinName), treeSpeciesIconPath(hornbeam.commonName, hornbeam.latinName),
-          treeSpeciesIconPath(oak.commonName, oak.latinName), iconPath('cafe')] };
+        expected: [iconPath('tree'), iconPath('cafe')] };
     });
     expect(result.markers).toBe(1);
     expect(result.sources).toEqual(result.expected);
     expect(result.entries).toBe(2);
     expect(result.labels, 'the marker keeps only its total member count as text while the hidden kinds stack visually').toEqual(['9']);
+  });
+
+  test('a group of mixed town-tree species previews the generic tree chip', async ({ page }) => {
+    await setup(page);
+    const result = await page.evaluate(() => {
+      const tree = (commonName) => ({ townTree: true, kind: 'ordinary', commonName, latinName: '', point: { x: 100, y: 100 } });
+      const markers = buildMapMarkers({ 'town-tree': new Set([tree('Field Maple'), tree('Field Maple'), tree('Silver Birch')]) }, p => p);
+      return { sources: clusterPreviewEntries(markers[0]).map(entry => entry.src), expected: [iconPath('tree')] };
+    });
+    expect(result.sources).toEqual(result.expected);
   });
 
   test('station groups retain their Underground and National Rail symbols', async ({ page }) => {
@@ -880,23 +889,12 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     return target;
   }
 
-  // The fade must really fall to (near) nothing during the flight, then rise: exactly one fall and
-  // one rise, ending fully visible. A fade that stays flat at 1 (no hide at all) fails.
-  function expectOneFadeOneReveal(fades) {
-    const directions = [];
-    for (let i = 1; i < fades.length; i += 1) {
-      const step = fades[i] - fades[i - 1];
-      if (Math.abs(step) < 1e-9) continue;
-      const next = step < 0 ? -1 : 1;
-      if (directions[directions.length - 1] !== next) directions.push(next);
-    }
-    const trace = `pin opacity ${JSON.stringify(fades.map((f) => +f.toFixed(2)))}`;
-    expect(directions, `${trace} should fall once, then rise once`).toEqual([-1, 1]);
-    expect(Math.min(...fades), `${trace}: the old pins really fade out during the flight`).toBeLessThan(0.05);
-    expect(fades[fades.length - 1], `${trace}: and end fully visible`).toBe(1);
+  // The pins are never faded, however long the flight takes.
+  function expectNeverFaded(fades) {
+    expect(Math.min(...fades), `pin opacity ${JSON.stringify(fades.map((f) => +f.toFixed(2)))} should stay full`).toBe(1);
   }
 
-  test('tapping a cluster fades the old pins out once, paints no regrouped set during the staged flight, and reveals the fresh set once after the last leg lands', async ({ page }) => {
+  test('tapping a cluster keeps the old pins painted and regroups nothing during the staged flight, then swaps in the fresh set after the last leg lands', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -917,13 +915,14 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(during.some((f) => f.moving), 'the camera really was moving').toBe(true);
     expect(flight.slice(landed).every((f) => !f.paused), 'no second pause or flicker after it lands').toBe(true);
     expect(flight.slice(landed).every((f) => !f.moving), 'the pause outlasts every leg: nothing is still flying once it ends').toBe(true);
-    expectOneFadeOneReveal(flight.map((f) => f.fade));
+    expectNeverFaded(flight.map((f) => f.fade));
+    expect(during.reduce((n, f) => n + f.painted, 0), 'pins are painted during the flight').toBeGreaterThan(0);
     const last = flight[flight.length - 1];
     expect(last.fade, 'fully visible at the end').toBe(1);
     expect(flight.slice(landed).reduce((n, f) => n + f.painted, 0), 'the fresh set is painted after landing').toBeGreaterThan(0);
   });
 
-  test('tapping a cluster and going Back mid-flight ends with one fade, the correct fresh set and full visibility', async ({ page }) => {
+  test('tapping a cluster and going Back mid-flight keeps the pins visible and ends with the correct fresh set', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -944,26 +943,19 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       for (const type of ['pointerdown', 'pointerup']) {
         canvas.dispatchEvent(new PointerEvent(type, { pointerId: 2001, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
       }
-      // Still the same task as the tap: no frame has run, so the flight has provably just begun and
-      // cannot have finished, however slow the device. The old pins' exit fade is wall-clock driven,
-      // so instead of waiting for it (and risking the whole flight running out first) it is moved to
-      // its end: the pins have finished leaving, exactly the state this test sets out to interrupt.
+      // Still the same task as the tap: no frame has run, so the flight has provably just begun.
       const inFlight = markerGroupingPaused() && (state.viewportAnimationTo != null || nearbyOriginTransitionActive());
-      _mapPinFade.startedAt -= ZOOM_PIN_FADE_OUT_MS;
-      const hidden = mapPinFadeOpacity();
-      // Read the fade at the moment Back is pressed, so the recorded low point is the one acted on.
       window.__sampleFlight();
       history.back();
-      return { inFlight, hidden, expanded: state.clusterExpanded?.items.length };
+      return { inFlight, expanded: state.clusterExpanded?.items.length };
     }, target.point);
-    expect(midFlight.hidden, 'the old pins have finished leaving when Back is pressed').toBe(0);
     expect(midFlight.expanded, 'the tap expanded the group').toBe(target.count);
     expect(midFlight.inFlight, 'Back lands while the flight is still running').toBe(true);
     await expect.poll(() => page.evaluate(() => state.clusterExpanded)).toBeNull();
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !state.viewportAnimationTo && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);
     const flight = await page.evaluate(() => window.__flight);
-    expectOneFadeOneReveal(flight.map((f) => f.fade));
+    expectNeverFaded(flight.map((f) => f.fade));
     const landed = flight.findIndex((f, i) => i > 0 && flight[i - 1].paused && !f.paused);
     expect(flight.slice(landed).every((f) => !f.paused), 'only one pause for the whole round trip').toBe(true);
     const after = await page.evaluate(() => ({
@@ -976,20 +968,23 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(after.markers, 'the fresh Nearby set is built and tappable').toBeGreaterThan(0);
   });
 
-  test('a second tap on the same badge while the first flight is fading out leaves the first tap\'s anchor alone', async ({ page, isMobile }) => {
+  test('a second tap on the same badge while the first flight holds it on screen leaves the first tap\'s anchor alone', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
-    // The default view is one big badge whose flight outlasts the impatient second tap's premise, so zoom in
-    // about the centre until every badge is a small one and tap the smallest.
-    await page.evaluate((phone) => {
+    // The default view is one big badge whose flight outlasts the impatient second tap's premise, so zoom in,
+    // following the badge nearest the middle of the open map, until that one holds 10 to 100, and tap it.
+    await page.evaluate(() => {
       stopViewportAnimation();
-      for (let step = 0; step < 30; step++) {
-        const groups = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length > 1);
-        if (groups.length && groups.every(m => m.items.length <= 20)) break;
-        const centre = { x: state.canvasLogicalWidth / 2, y: state.canvasLogicalHeight / 2 };
-        const world = screenToWorld(centre.x, centre.y);
-        state.viewport.scale *= 1.3;
+      for (let step = 0; step < 60; step++) {
+        const open = bestVisibleCanvasRect();
+        const centre = { x: open.x + open.width / 2, y: open.y + open.height / 2 };
+        const away = (m) => Math.hypot(m.screenPt.x - centre.x, m.screenPt.y - centre.y);
+        const nearest = buildMapMarkers(activeIconLookup(), worldToScreen).filter(m => m.items.length >= 10).sort((a, b) => away(a) - away(b))[0];
+        const world = nearest.worldPt;
+        const centred = away(nearest) < open.height / 8;
+        if (centred && nearest.items.length <= 100) break;
+        if (centred) state.viewport.scale *= 1.1;
         for (let i = 0; i < 2; i++) {
           const now = worldToScreen(world);
           state.viewport.tx += centre.x - now.x;
@@ -998,9 +993,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         state.emojiScaleAnimated = zoomEmojiScaleTarget();
       }
       draw();
-    }, isMobile);
+    });
     const target = await findGroupOnScreen(page, { central: true });
-    // Both taps in one round trip: a Playwright round trip alone can outlast the 120ms fade-out.
+    // Both taps in one round trip: a Playwright round trip alone can outlast the flight.
     const taps = await page.evaluate(async ({ point, count }) => {
       const canvas = els.canvas;
       canvas.setPointerCapture = () => {};
@@ -1014,10 +1009,9 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
           canvas.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX, clientY, bubbles: true, cancelable: true, pointerType: 'touch' }));
         }
       };
-      // Drive the clock rather than wait on frames: a slow device can outlast the 120ms fade-out
-      // before a single rAF fires. 40ms in, the fade-out is mid-way and the old badge still painted.
-      // The clock is frozen at each step (not offset from the live one) so a slow tap handler under
-      // load cannot run the fade-out to its end before the next frame is drawn.
+      // Drive the clock rather than wait on frames: a slow device can outlast the flight before a
+      // single rAF fires. The clock is frozen at each step (not offset from the live one) so a slow tap
+      // handler under load cannot land the flight before the next frame is drawn.
       const realNow = performance.now.bind(performance);
       const start = realNow();
       performance.now = () => start + 40;
@@ -1030,21 +1024,22 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         tap(2001);
         const firstAnchor = { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude };
         performance.now = () => start + 80;
-        draw(); // the frame that paints the fading old set
+        draw(); // the frame that paints the held old set
         const opacity = mapPinFadeOpacity();
-        const stillPainted = markerGroupingPaused() && opacity > PIN_ALPHA_VISIBLE_MIN && opacity < 1;
+        const stillPainted = markerGroupingPaused() && opacity === 1;
         // The impatient second tap lands on the badge where it is still painted, mid-flight: the camera
         // has moved since the first tap, and a large group moves a long way.
-        // No public signal says where the faded-out badge is painted now; the frozen set is what the renderer
-        // draws (and taps) until the fade ends.
+        // No public signal says where the held badge is painted now; the frozen set is what the renderer
+        // draws (and taps) until the flight ends.
         const painted = _frozenPaintView && _frozenPaintView.markers.find(m => m.items.length === count && m.items[0] === firstItem);
         tap(2002, painted ? { x: painted.screenPt.x + offset.x, y: painted.screenPt.y + offset.y } : point);
-        return { firstAnchor, stillPainted };
+        return { firstAnchor, stillPainted, badgePainted: Boolean(painted) };
       } finally {
         performance.now = realNow;
       }
     }, { point: target.point, count: target.count });
     const firstAnchor = taps.firstAnchor;
+    expect(taps.badgePainted, 'the tapped badge itself is among the held pins').toBe(true);
     expect(taps.stillPainted, 'the old badge is still painted when the impatient second tap lands').toBe(true);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && !state.viewportAnimationTo && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);
@@ -1056,7 +1051,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     expect(settled.expanded, 'and the first tap\'s cluster is still the one open').toBe(target.count);
   });
 
-  test('a tap on a badge still fading out under an open-ground slide is not open ground: it does not move the browse anchor again', async ({ page }) => {
+  test('a tap on a badge still shown under an open-ground slide is not open ground: it does not move the browse anchor again', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -1097,18 +1092,18 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const before = { paused: markerGroupingPaused(), fade: mapPinFadeOpacity(), target: mapPinFadeTarget(), slide: nearbyOriginTransitionActive(), anim: state.viewportAnimationTo != null };
       const realNow = performance.now.bind(performance);
       // A frozen clock, not an offset on the live one: under load the tap's own work can take
-      // longer than the whole 120ms fade-out, which would leave nothing painted by the next frame.
+      // longer than the whole slide, which would leave nothing held by the next frame.
       const frozen = realNow() + 60;
       performance.now = () => frozen;
       try {
       tapScreen(open, 2001);
       if (!state.nearbyAnchor) return { error: 'the open-ground tap did not move the browse anchor' };
       const firstAnchor = { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude };
-      performance.now = () => frozen + 40; // mid-fade, and still fixed
-      draw(); // the frame that paints the fading old set
+      performance.now = () => frozen + 40; // mid-slide, and still fixed
+      draw(); // the frame that paints the held old set
       const painted = typeof _frozenPaintView !== 'undefined' && _frozenPaintView ? _frozenPaintView.markers : [];
       const badge = painted.find((marker) => marker.items.length >= 2 && !tapIsBesidePanel({ x: marker.screenPt.x, y: marker.screenPt.y - 12 * dpr }));
-      const visible = markerGroupingPaused() && mapPinFadeOpacity() > PIN_ALPHA_VISIBLE_MIN && mapPinFadeOpacity() < 1;
+      const visible = markerGroupingPaused() && mapPinFadeOpacity() === 1;
       if (!badge || !visible) return { error: 'no painted badge', before, visible, painted: painted.map((m) => ({ n: m.items.length, beside: tapIsBesidePanel({ x: m.screenPt.x, y: m.screenPt.y - 12 * dpr }) })), fade: mapPinFadeOpacity(), paused: markerGroupingPaused(), open, panel: [els.inspector, els.inspectorActions].map((el) => el && !el.hidden ? JSON.stringify(el.getBoundingClientRect()) : null) };
       tapScreen({ x: badge.screenPt.x, y: badge.screenPt.y - 12 * dpr }, 2002);
       return { firstAnchor, afterSecond: { latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude } };
@@ -1117,12 +1112,12 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       }
     });
     expect(result.error, `sanity: an open spot and a painted badge exist: ${JSON.stringify(result)}`).toBeUndefined();
-    expect(result.afterSecond, 'the tap on the fading badge did not relocate the anchor').toEqual(result.firstAnchor);
+    expect(result.afterSecond, 'the tap on the held badge did not relocate the anchor').toEqual(result.firstAnchor);
     await expect.poll(() => page.evaluate(() => !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     expect(await page.evaluate(() => ({ latitude: state.nearbyAnchor.latitude, longitude: state.nearbyAnchor.longitude }))).toEqual(result.firstAnchor);
   });
 
-  test('selecting a place from the Nearby list mid-slide does not bring the already faded-out pins back', async ({ page }) => {
+  test('selecting a place from an opened group mid-slide does not run an exit fade for the group', async ({ page }) => {
     await setup(page);
     await expect(page.locator('#inspectorBody .nearest-item').first()).toBeVisible();
     await waitForUiToSettle(page);
@@ -1149,25 +1144,25 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       requestAnimationFrame(sample);
     });
     await tapCanvasPoint(page, target.point);
-    // Choose the place in the very frame the pins have finished fading out: a Playwright click is a
+    // Choose the place while the pins are held, from inside the page: a Playwright click is a
     // round trip that can outlast the whole slide on a slow device.
     const chose = await page.evaluate(async () => {
-      for (let i = 0; i < 600 && !(markerGroupingPaused() && mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN); i += 1) {
+      for (let i = 0; i < 600 && !markerGroupingPaused(); i += 1) {
         await new Promise((resolve) => requestAnimationFrame(resolve));
       }
-      const hidden = markerGroupingPaused() && mapPinFadeOpacity() < PIN_ALPHA_VISIBLE_MIN;
+      const held = markerGroupingPaused();
       const midFlight = nearbyOriginTransitionActive() || state.viewportAnimationTo != null;
       window.__flight.length = 0;
       document.querySelector('#inspectorBody .nearest-item').click();
-      return { hidden, midFlight };
+      return { held, midFlight };
     });
-    expect(chose, 'sanity: the pins were hidden and the flight still running when the place was chosen').toEqual({ hidden: true, midFlight: true });
+    expect(chose, 'sanity: the pins were held and the flight still running when the place was chosen').toEqual({ held: true, midFlight: true });
     await expect.poll(() => page.evaluate(() => Boolean(state.selected) && !state.selectionTransition.mapHeld && !markerGroupingPaused() && mapPinFadeOpacity() === 1)).toBe(true);
     await waitForUiToSettle(page);
     const flight = await page.evaluate(() => window.__flight);
     const heldFrames = flight.filter((f) => f.held);
     expect(heldFrames.length, 'sanity: the selection handoff was observed').toBeGreaterThan(0);
-    expect(await page.evaluate(() => window.__draws.exitPainted), 'the outgoing set was not repainted after the pause had hidden it').toBe(0);
+    expect(await page.evaluate(() => window.__draws.exitPainted), 'no exit repaint for a pick from an opened group').toBe(0);
     expect(await page.evaluate(() => window.__draws.selected), 'the selected pin overlay is drawn').toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__draws.user), 'the You dot is drawn').toBeGreaterThan(0);
   });

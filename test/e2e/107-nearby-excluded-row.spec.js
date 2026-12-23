@@ -184,6 +184,25 @@ test.describe("Nearby excluded-results line", () => {
     expect(Math.abs(await at() - was), "the button does not move on screen").toBeLessThanOrEqual(1);
   });
 
+  test("a location refresh after Show everything leaves the restored list at its top", async ({ page, context }) => {
+    await setup(page, "/nearby/nature");
+    await waitForUiToSettle(page);
+    const line = page.locator(EXCLUDED);
+    await line.getByRole("button", { name: /^Show everything/ }).click();
+    await expect(line).toHaveCount(0);
+    const scrollTop = () => page.locator(".inspector-scroll").evaluate((el) => el.scrollTop);
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement && document.activeElement.closest("#inspectorBody .nearest-list > li")))).toBe(true);
+    await waitForUiToSettle(page);
+    // The reader has not scrolled; walking on redraws the rows under a list that is still at its top.
+    await page.locator(".inspector-scroll").evaluate((el) => { el.scrollTop = 0; });
+    const list = page.locator("#inspectorBody .nearest-list");
+    const before = await list.innerText();
+    await context.setGeolocation({ latitude: 51.6412, longitude: 0.0485, accuracy: 10 });
+    await expect.poll(() => list.innerText()).not.toBe(before);
+    await waitForUiToSettle(page);
+    expect(await scrollTop()).toBe(0);
+  });
+
   test("a category landing's stated excluded count is what Show everything reveals inside the walk", async ({ page }) => {
     await setup(page, "/nearby/nature");
     await waitForUiToSettle(page);

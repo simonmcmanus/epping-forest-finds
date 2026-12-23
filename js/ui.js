@@ -30,6 +30,20 @@ function uiNearbySkeletonHtml({ folded = false } = {}) {
   return `<div class="nearby-skeleton"><span class="sr-only">Loading places\u2026</span><div class="nearby-skel-rail${folded ? " is-collapsed" : ""}" aria-hidden="true"><div class="nearby-skel-strip">${folded ? bar : icons}${chevron}</div></div>${uiNearbySkelListHtml()}</div>`;
 }
 
+// --- Empty screen (.empty-state) -------------------------------------------------------------------------------------
+
+/**
+ * The one "nothing here" layout: the forest sign, a bold title, a muted hint and, where there is somewhere else to go,
+ * the actions. `title`, `hintHtml` and `actionsHtml` are already escaped; the *Class names are each screen's own hooks.
+ */
+function uiEmptyStateHtml({ title, hintHtml, actionsHtml = "", className = "", titleClass = "", hintClass = "", actionsClass = "" }) {
+  const icon = typeof appIconHtml === "function" ? appIconHtml("epping-forest-sign", "app-icon") : "";
+  const cls = (base, extra) => (extra ? `${base} ${extra}` : base);
+  return `<div class="${cls("empty-state", className)}"><span class="empty-state-icon" aria-hidden="true">${icon}</span>` +
+    `<p class="${cls("empty-state-title", titleClass)}">${title}</p><p class="${cls("empty-state-hint", hintClass)}">${hintHtml}</p>` +
+    `${actionsHtml ? `<p class="${cls("empty-state-actions", actionsClass)}">${actionsHtml}</p>` : ""}</div>`;
+}
+
 // --- Banner card (.update-banner) -----------------------------------------------------------------------------------
 
 /**
@@ -128,10 +142,10 @@ function confettiPieceEl(piece) {
   return node;
 }
 
-/** The walk confetti's colours, the --confetti-* tokens (css/base.css). */
+/** The walk confetti's colours: the brand tones of the coin and badge confetti, with white (--on-fill, light in both themes) as the pale piece. */
 function confettiColours() {
   const styles = getComputedStyle(document.documentElement);
-  return [1, 2, 3, 4, 5].map((n) => styles.getPropertyValue(`--confetti-${n}`).trim());
+  return ["--c-reward", "--forest", "--verified-green", "--on-fill"].map((name) => styles.getPropertyValue(name).trim());
 }
 
 // A simple confetti burst from a screen point on a canvas of its own (removed when it ends). Nothing is drawn with reduced motion.
