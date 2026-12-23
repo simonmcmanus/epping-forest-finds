@@ -175,6 +175,8 @@ test("deleting an account's community data removes its daily report counters", w
 // A stored report is accepted when a daily count fails, and asked for again when the device's log misses it.
 const saved = verify("book-report-001", dev(1));
 
+const assertNoDeviceId = (logged) => assert.ok(logged.mock.calls.every((call) => !call.arguments.some((arg) => String(arg && arg.stack || arg).includes(dev(1)))), "without the device id");
+
 function storeFailingFor(prefix) {
   const data = new Map();
   const store = {
@@ -194,7 +196,7 @@ function storeFailingFor(prefix) {
 
 for (const prefix of ["devices/", "ips/"]) {
   test(`a saved report is accepted when updating ${prefix} fails`, async (t) => {
-    const logged = t.mock.method(console, "error", () => {});
+    const logged = t.mock.method(console, "warn", () => {});
     const store = storeFailingFor(prefix);
     report.setStore(store);
     const res = await post(saved);
@@ -202,13 +204,14 @@ for (const prefix of ["devices/", "ips/"]) {
     assert.strictEqual(JSON.parse(res.body).ok, true);
     assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
     assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+    assertNoDeviceId(logged);
     const others = ["devices/", "ips/", "mine/"].filter((p) => p !== prefix);
     for (const other of others) assert.ok([...store.data.keys()].some((k) => k.startsWith(other)), `${other} is still written`);
   });
 }
 
 test("a report missing from the device's log is asked to be sent again, and the resend adds it without counting twice", async (t) => {
-  const logged = t.mock.method(console, "error", () => {});
+  const logged = t.mock.method(console, "warn", () => {});
   const store = storeFailingFor("mine/");
   report.setStore(store);
   const first = await post(saved);
@@ -216,6 +219,7 @@ test("a report missing from the device's log is asked to be sent again, and the 
   assert.strictEqual(first.headers["Retry-After"], "30");
   assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
   assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
+  assertNoDeviceId(logged);
   const counts = () => [...store.data.keys()].filter((k) => /^(devices|ips)\//.test(k)).map((k) => store.data.get(k).n);
   assert.deepStrictEqual(counts(), [1, 1], "the daily counts are updated");
   assert.strictEqual((await post(saved)).statusCode, 503, "a resend is asked for again while the log still cannot be written");
