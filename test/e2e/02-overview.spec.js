@@ -45,7 +45,7 @@ test.describe("Overview / Nearby screen", () => {
   test("labelled navigation stays readable and separate from the inspector panel at narrow widths", async ({ page }) => {
     await page.click("#settingsToggle");
     await expect(page.locator("#inspectorBack")).toBeVisible();
-    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Nearby", "Search", "Settings", "Community"]);
+    await expect(page.locator(".inspector-actions .nav-label")).toHaveText(["Explore", "Search", "Settings", "Community"]);
     await page.locator(".inspector-actions").evaluate(nav => nav.getAnimations({ subtree: true }).forEach(animation => animation.finish()));
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 844 });
@@ -1452,6 +1452,8 @@ test.describe("Pressing a Nearby row", () => {
     await setup(page);
     const row = page.locator("#inspectorBody .nearest-item:not(.out-of-radius)").first();
     await expect(row).toBeVisible();
+    // A slow runner can still be patching the list: a row replaced after the Tab has focus but no keyboard ring. Settle first.
+    await waitForUiToSettle(page);
     await row.focus();
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
