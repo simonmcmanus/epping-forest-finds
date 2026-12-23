@@ -7444,6 +7444,7 @@ function ensureLocationWatch() {
         updateCompassOverlay();
         requestDraw();
       }
+      recentreIfWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {
@@ -9766,6 +9767,7 @@ function dropCompassHeading() {
   const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
     && Number.isFinite(state.compassHeading);
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
+  cancelWalkOnRecentre();
   state.compassHeading = null;
   state.compassHeadingTarget = null;
   state.nearbyListHeading = null;
