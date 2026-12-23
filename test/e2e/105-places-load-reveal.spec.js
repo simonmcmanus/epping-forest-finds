@@ -52,11 +52,19 @@ test("leaving a town for Epping Forest pans the map out from the town's own view
   await page.goto("/places/loughton/");
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !state.viewportAnimationTo);
   await waitForUiToSettle(page);
-  // Sample the camera on every frame from the click on, so a single-frame jump cannot hide between samples.
+  // Sample the camera on every frame from before the click on, so a single-frame jump cannot hide between samples. The app
+  // clock advances one 16 ms frame per sampled frame, so how long a loaded machine takes to draw a frame cannot move the first
+  // eased step: only the move itself decides the ratio.
   await page.evaluate(() => {
+    const realNow = performance.now.bind(performance);
+    const t0 = realNow();
+    let steps = 0;
+    performance.now = () => t0 + steps * 16;
+    window.__restoreClock = () => { performance.now = realNow; };
     window.__backCamera = [];
     const sample = () => {
       window.__backCamera.push(state.viewport.scale);
+      steps += 1;
       if (window.__backCamera.length < 120) requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
@@ -64,7 +72,7 @@ test("leaving a town for Epping Forest pans the map out from the town's own view
   await page.locator("#inspectorBack").click();
   await expect(page).toHaveURL(/\/places\/?$/);
   await page.waitForFunction(() => window.__backCamera.length >= 120 || (!state.viewportAnimationTo && window.__backCamera.length > 30));
-  const frames = await page.evaluate(() => window.__backCamera.slice());
+  const frames = await page.evaluate(() => { window.__restoreClock(); return window.__backCamera.slice(); });
   // The first frame that moves away from the town's scale must still be close to it. An eased move starts with a few percent
   // of change in its first frame; the old one-frame cut landed on a scale about a quarter of the town's. This does not depend
   // on how fast frames are drawn, unlike a limit on the change between neighbouring frames.
