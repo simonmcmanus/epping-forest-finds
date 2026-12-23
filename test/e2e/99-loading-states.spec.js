@@ -25,9 +25,9 @@ async function stepStatus(page, key) {
   return page.evaluate((k) => document.querySelector(`[data-load-step="${k}"]`)?.className || "", key);
 }
 
-async function settle(page) {
+async function settle(page, options) {
   await waitForUiToSettle(page);
-  await settleMapIconsAndDraw(page);
+  await settleMapIconsAndDraw(page, options);
 }
 
 async function prepare(page) {
@@ -149,7 +149,7 @@ test.describe("A walking route asked for before paths and roads have arrived", (
   test("snapshot: place panel while the walking route is being worked out", async ({ page }) => {
     const release = await selectTreeWhilePathsLoad(page);
     await expect(page.locator('[data-live-field="distance"]').first()).toContainText("Working out the walking route");
-    await settle(page);
+    await settle(page, { pathsHeld: true });
     try {
       await expect(page).toHaveScreenshot("place-route-working-out.png", { fullPage: false });
     } finally { release(); }
