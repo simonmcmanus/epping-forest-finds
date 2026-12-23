@@ -754,9 +754,10 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 
 ## Secondary Screen Map Consistency
 
-The Search, Filter, Settings, and Feedback screens all display the same fixed map view in the background, so switching between them never changes what's shown:
+The Search, Filter, Settings, and Feedback screens keep the map in the background, and switching between them from inside the app never moves it:
 
-- The camera zooms out past the walking radius far enough to reach the nearest match of every selected filter — even when each one is a long walk outside the radius — so the screen where you pick what to look for actually shows that it exists and which way it lies (survey mode — see `spec-data-rendering.md`). With no filters selected there is nothing extra to reach for and the view is the plain walking-radius framing.
+- Whenever Settings or Feedback frames the map itself (loading or reloading its page, resizing the window, changing the radius), the walking-radius ring alone is framed, centred in the visible map.
+- The Filter screen's camera zooms out past the walking radius far enough to reach the nearest match of every selected filter — even when each one is a long walk outside the radius — so the screen where you pick what to look for actually shows that it exists and which way it lies (survey mode — see `spec-data-rendering.md`). With no filters selected there is nothing extra to reach for and the view is the plain walking-radius framing.
 - The walking-radius ring is visible on the Nearby, Search, Filter, Settings and Feedback screens; its slider and the two-finger pinch change the radius from Settings too. Everything that removes or
   adjusts the ring works from the screens that show it: the "Use my location" control that clears a browse anchor stays on
   screen (without a real fix it reads "Back to High Beach", since it returns to the stand-in and cannot ask for location), a tap on open ground moves the anchor (without dismissing the screen), and the
