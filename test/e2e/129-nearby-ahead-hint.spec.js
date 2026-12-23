@@ -231,7 +231,7 @@ async function still(page) {
 
 for (const theme of ["light", "dark"]) {
   test(`snapshot: nearby facing five finds, something behind (${theme})`, async ({ page }) => {
-    await openAhead(page, 180, 0, { theme });
+    await openAhead(page, 0, 0, { theme }); // well inside "behind you", so the words do not depend on how the turn went
     await still(page);
     await expect(pill(page)).toBeVisible();
     await expect(page).toHaveScreenshot(`nearby-ahead-behind-${theme}.png`);
