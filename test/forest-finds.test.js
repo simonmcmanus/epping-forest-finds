@@ -20698,7 +20698,14 @@ test("two people reporting the same new tag number are the same new tree, wherev
   const entries = Object.values(overlay);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].s, "new-confirmed");
-  assert.equal(entries[0].tag, "t 7001");
+  assert.equal(entries[0].tag, "t7001");
+});
+
+test("a new tree's published tag is its letters and digits only, lower case", () => {
+  const found = (tagNumber) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, lat: 51.65, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber, accuracy: 10 });
+  const tagFor = (tagNumber) => Object.values(communityConsensus.computeCommunityState([found(tagNumber)]).overlay)[0].tag;
+  assert.equal(tagFor(" AB-12/3 "), "ab123");
+  assert.equal(tagFor("<7001>"), "7001");
 });
 
 test("business reports use their own status set", () => {
@@ -22934,7 +22941,7 @@ test("the discrepancy report lists questioned trees, possible new trees and conf
   assert.equal(report.questioned[0].lastReported, "2026-10-02");
   assert.equal(report.questioned[0].mapUrl, "https://example.test/nearby#tree=r77");
   assert.equal(report.newTrees.length, 1);
-  assert.equal(report.newTrees[0].tagNumber, "T-5");
+  assert.equal(report.newTrees[0].tagNumber, "t5");
   assert.equal(report.newTrees[0].confirmed, false);
   assert.equal(report.conflicts.length, 1);
   assert.equal(report.verifiedTrees, 1);
@@ -22948,7 +22955,7 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   const lines = csv.trim().split("\r\n");
   assert.match(lines[0], /^section,record_number,tag_number/);
   assert.ok(lines.some((line) => line.startsWith('questioned,77,"11,383","Oak ""Old"""')));
-  assert.ok(lines.some((line) => line.startsWith("new_tree,,T-5")));
+  assert.ok(lines.some((line) => line.startsWith("new_tree,,t5")));
   const geo = communityReportData.reportToGeoJson(report);
   assert.equal(geo.type, "FeatureCollection");
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
