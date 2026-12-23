@@ -1178,13 +1178,47 @@ test("snapshot: homepage whats on the map, town with no veteran trees", async ({
   await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-town-without-trees.png");
 });
 
-test("snapshot: homepage whats on the map, categories expanded", async ({ page }) => {
+for (const scheme of ["light", "dark"]) {
+  test(`snapshot: homepage whats on the map, categories expanded, ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await openMap(page);
+    await toggleOf(page, "food").click();
+    await toggleOf(page, "nature").click();
+    await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
+    await readyToShoot(page);
+    await expect(section(page)).toHaveScreenshot(`homepage-whats-on-the-map-categories-open-${scheme}.png`);
+  });
+}
+
+test("opening a category keeps the tiles in reading order and its focus ring inside the panel", async ({ page }) => {
   await openMap(page);
-  await toggleOf(page, "food").click();
-  await toggleOf(page, "nature").click();
-  await expect(page.locator('[data-inventory-group="food"]').getByRole("link", { name: "Pubs & bars" })).toBeVisible();
-  await readyToShoot(page);
-  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-categories-open.png");
+  const second = page.locator(".inventory-group").nth(1).locator(".inventory-toggle");
+  await second.scrollIntoViewIfNeeded();
+  await second.focus();
+  await page.keyboard.press("Enter");
+  await expect(second).toHaveAttribute("aria-expanded", "true");
+  const boxes = await page.locator(".inventory-group h3 > a").evaluateAll((links) => links.map((a) => { const r = a.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.left)]; }));
+  for (let i = 1; i < boxes.length; i++) {
+    const [pt, pl] = boxes[i - 1];
+    const [t, l] = boxes[i];
+    expect(t > pt + 1 || (Math.abs(t - pt) <= 1 && l > pl), `tile ${i} follows tile ${i - 1}`).toBe(true);
+  }
+  const r = await second.evaluate((el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, vh: innerHeight }; });
+  expect(r.top).toBeGreaterThanOrEqual(0);
+  expect(r.bottom).toBeLessThanOrEqual(r.vh);
+  const first = page.locator(".inventory-group").first().locator(".inventory-toggle");
+  const last = page.locator(".inventory-group").last().locator(".inventory-toggle");
+  const scroller = page.locator(".map-inventory");
+  for (const toggle of [first, last]) {
+    await toggle.focus();
+    const inside = await toggle.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const c = el.closest(".map-inventory").getBoundingClientRect();
+      return b.left - 5 >= c.left && b.right + 5 <= c.right;
+    });
+    // Only the desktop panel scrolls (and so can clip); on the phone the sheet flows with the page.
+    if (await scroller.evaluate((el) => getComputedStyle(el).overflowY === "auto")) expect(inside).toBe(true);
+  }
 });
 
 test("snapshot: homepage whats on the map, phone gestures on", async ({ page }) => {

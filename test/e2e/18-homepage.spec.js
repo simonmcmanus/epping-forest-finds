@@ -360,7 +360,7 @@ test.describe("the marketing homepage", () => {
         const astray = await page.locator("[data-inventory-key]:visible").evaluateAll(rows => rows.filter(row => {
           const label = row.querySelector("dt").getBoundingClientRect();
           const count = row.querySelector("dd").getBoundingClientRect();
-          return Math.abs((count.top + count.bottom) / 2 - (label.top + label.bottom) / 2) >= 2 || count.left < label.right;
+          return Math.abs(count.top - label.top) >= 2 || count.left < label.right;
         }).map(row => row.dataset.inventoryKey));
         expect(astray, `${width}px`).toEqual([]);
       }

@@ -471,8 +471,7 @@ spacing and motion tokens): no app CSS, script or icon; the town badges (`assets
 - **Layout and full-bleed stage.** From 760px wide the map fills the stage and a fixed-size summary panel floats on its
   right, about 43% of the stage (`clamp(20rem, 43%, 30rem)`, wider than the old `min(23rem, 46%)` card; the map is
   correspondingly smaller), as tall as the stage; its breakdown scrolls inside the panel when tiles are open. Narrower
-  than 760px the page flows: the map, then the summary as a sheet under it (headline figure, then the group tiles two to
-  a row). The panel never changes size between the forest, part of the forest and a town. The section's tint (`--stage`,
+  than 760px the page flows: the map, then the summary as a sheet under it (headline figure, then the group tiles in an auto-fitting grid, at least 8.5rem wide, so two or three to a row depending on width; an opened tile spans the full row and the tiles after it follow in DOM order, so Tab order matches the visual order). The panel never changes size between the forest, part of the forest and a town. The section's tint (`--stage`,
   set on `.counts`) is painted edge to edge across the whole window in both colour schemes (the section paints it past its
   own box with a spread shadow clipped to the section's height, so the page never scrolls sideways) with no side borders
   or frame; the heading, map and panel stay inside the page column (`main`).

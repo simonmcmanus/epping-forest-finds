@@ -106,7 +106,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-total span { min-width: 0; font-size: .94rem; font-weight: 700; }
 .inventory-total img { align-self: center; width: 44px; height: 44px; object-fit: contain; }
 /* The breakdown is a grid of group tiles (the app's chip box: icon, count, name), each with a row of its sub-category icons that opens its list. */
-.inventory-groups { display: grid; align-content: start; align-items: start; grid-auto-flow: row dense; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--space-2); }
+.inventory-groups { display: grid; align-content: start; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: var(--space-2); }
 .inventory-group { position: relative; display: flex; padding: 0; flex-direction: column; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); line-height: 1.2; }
 .inventory-group h3 { flex: 1; margin: 0; font-size: .95rem; }
 /* Icon to the left of the count and name. The count never wraps (reserved width); the name may wrap, so a larger text size is never clipped. */
@@ -121,9 +121,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .inventory-group a:focus-visible, .inventory-group .inventory-toggle:focus-visible, .inventory-always a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-control); }
 .inventory-group dl { display: grid; gap: 0; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--muted); font-size: .9rem; }
 .inventory-group dl[hidden] { display: none; }
-.inventory-group dl div { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0 var(--space-4); align-items: center; }
+.inventory-group dl div { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0 var(--space-4); align-items: flex-start; }
 .inventory-group dt, .inventory-group dd { margin: 0; }
-.inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; min-height: 36px; color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.inventory-group dt a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--tap-target); color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .inventory-group dt a[href]:hover { color: var(--tree-deep); text-decoration-color: currentColor; }
 .inventory-group dt img { flex: 0 0 28px; width: 28px; height: 22px; object-fit: contain; }
 .inventory-group dd { min-width: 6ch; font-weight: 700; text-align: right; white-space: nowrap; }
@@ -512,7 +512,7 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
   .is-enhanced .town-map { position: absolute; inset: 0; height: auto; }
   .is-enhanced .map-panel { position: absolute; z-index: 2; top: var(--space-4); right: var(--space-4); bottom: var(--space-4); width: clamp(20rem, 43%, 30rem); border-radius: var(--radius-panel); background: var(--glass); backdrop-filter: blur(14px); box-shadow: var(--shadow); }
   /* The fade is --space-5 tall; the padding below the last row clears it and the focus ring, so a focused last row is never in the faded band. */
-  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
+  .is-enhanced .map-inventory { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-inline: var(--space-2); padding-bottom: calc(var(--space-5) + var(--space-2)); scroll-padding-bottom: calc(var(--space-5) + var(--space-2)); -webkit-mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); mask-image: linear-gradient(to bottom, var(--ink) calc(100% - var(--space-5)), transparent); }
   .is-enhanced .map-count, .is-enhanced .map-app-links { flex: none; }
   .is-enhanced.is-drawn .town-browse { display: none; }
 }
