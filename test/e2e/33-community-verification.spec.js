@@ -2989,6 +2989,7 @@ test.describe("Your Finds tile layout", () => {
     // The loader redraws the screen in the same task that stores the data, so once it is stored the redraw has happened.
     await page.waitForFunction(() => walkCheckpointsData !== null);
     await expect(skeleton).toBeVisible();
+    await expect(page.locator("#communityContributions")).toHaveAttribute("aria-busy", "true");
     await expect(page.getByText("No reports yet")).toHaveCount(0);
     await answerSignIn();
     await expect(page.locator(".community-log-item")).toHaveCount(4);

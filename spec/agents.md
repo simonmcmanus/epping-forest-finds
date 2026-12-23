@@ -142,6 +142,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `netlify/functions/subscribe.js` — mailing-list sign-up endpoint for the homepage
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
+- `js/ui.js` — shared UI builders: the element helper (`uiEl`), the banner card (`uiBannerCard`), the modal card and its keyboard behaviour (`uiModalCard`, `uiModalBehaviour`), the Nearby loading skeleton (`uiNearbySkeletonHtml`, `uiNearbySkelListHtml`) and confetti (`confettiPieceEl`, `confettiColours`, `walkConfettiBurst`). Loaded after `shared.js`
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
@@ -157,7 +158,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/town-sheet.js` — the town sheet's context and header markup (`townSheetContext`, the `townSheet*Html` helpers) and the town picker, the towns map (`openTownPicker`, `dismissTownPicker`, `closeTownPicker`, `chooseTown`); its document and history listeners are registered by `app.js` (`wireTownPickerEvents`). Loaded before `app.js`
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
-- `js/walk-confetti.js` — the walk check-in confetti (`walkConfettiBurst`). Loaded before `app.js`
+- `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
