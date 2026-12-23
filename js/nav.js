@@ -3230,12 +3230,9 @@ function blendRadiusEntryView(entry = _radiusEntry) {
     return;
   }
   const fit = { ...state.viewport };
-  // The fit holds a scale already close to its own (resolveHeadingUpTargetScale): the blend has arrived. Easing
-  // towards that held scale as if it were the target would step the map back out.
-  if (entry.blend && fit.scale === entry.blendedScale) {
-    entry.blend = false;
-    return;
-  }
+  // The fit holds a scale already close to its own (resolveHeadingUpTargetScale): the zoom has arrived. Easing
+  // towards that held scale as if it were the target would step the map back out, so only the position still eases.
+  const scaleArrived = entry.blend && fit.scale === entry.blendedScale;
   if (entry.blend == null) {
     entry.blend = Math.abs(Math.log(fit.scale / entry.from.scale)) > RADIUS_ENTRY_BLEND_MIN_LOG_JUMP;
     if (!entry.blend) return;
@@ -3257,7 +3254,7 @@ function blendRadiusEntryView(entry = _radiusEntry) {
   }
   const weight = t * t * (3 - 2 * t);
   const from = entry.from;
-  const scale = Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
+  const scale = scaleArrived ? fit.scale : Math.exp(Math.log(from.scale) * (1 - weight) + Math.log(fit.scale) * weight);
   const origin = cameraOriginPoint();
   if (origin && entry.origin) {
     const fromAt = { x: entry.origin.x * from.scale + from.tx, y: entry.origin.y * from.scale + from.ty };
