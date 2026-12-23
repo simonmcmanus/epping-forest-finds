@@ -1627,7 +1627,11 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
     const key = keyOf(li);
-    if (key) oldItems.set(key, listMotion ? { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth } : { el: li });
+    if (!key) return;
+    if (!listMotion) { oldItems.set(key, { el: li }); return; }
+    const rect = li.getBoundingClientRect();
+    // left is from the list's edge: card rows sit 4px outside it (negative margin), the excluded line does not.
+    oldItems.set(key, { el: li, top: rect.top, left: rect.left - li.parentElement.getBoundingClientRect().left, width: li.offsetWidth });
   });
 
   patchRail(oldRail, newRail, { animate: motion });
@@ -2318,11 +2322,11 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
 
   // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
   // into their final layout without waiting for the fade.
-  oldItems.forEach(({ el, top, width }, key) => {
+  oldItems.forEach(({ el, top, left, width }, key) => {
     if (nextKeys.has(key) || !nearScreen(top)) return;
     const ghost = el.cloneNode(true);
     ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    ghost.style.cssText = `position:absolute;left:${left}px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
     list.appendChild(ghost);
     ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
       .then(() => ghost.remove(), () => ghost.remove());

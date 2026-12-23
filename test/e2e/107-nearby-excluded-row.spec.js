@@ -99,7 +99,27 @@ test.describe("Nearby excluded-results line", () => {
     expect(result.activeIsRemovedRow).toBe(false);
   });
 
-  test("no excluded line when every category is on", async ({ page }) => {
+  test("the excluded line fades out from where it was, without jumping sideways", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await narrowToTrees(page);
+    await page.locator(EXCLUDED).scrollIntoViewIfNeeded();
+    await expect(page.locator(EXCLUDED)).toBeVisible();
+    // Measured the moment the fading copy is added, before it has moved.
+    const lefts = await page.evaluate(() => new Promise((resolve) => {
+      const before = document.querySelector("#inspectorBody .nearest-excluded").getBoundingClientRect().left;
+      new MutationObserver((_, observer) => {
+        const fading = document.querySelector("#inspectorBody [aria-hidden='true'].nearest-excluded");
+        if (!fading) return;
+        observer.disconnect();
+        resolve({ before, fading: fading.getBoundingClientRect().left });
+      }).observe(document.getElementById("inspectorBody"), { childList: true, subtree: true });
+      // A rail pick (railTap) is the refresh that animates.
+      setOverviewFilters(everythingFilterKeys(), { railTap: true });
+    }));
+    expect(Math.abs(lefts.fading - lefts.before)).toBeLessThan(0.5);
+  });
+
+  test("no excluded line when every category is on",async ({ page }) => {
     await page.evaluate(() => setOverviewFilters(everythingFilterKeys()));
     await waitForUiToSettle(page);
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
