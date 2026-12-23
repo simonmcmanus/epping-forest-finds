@@ -9,15 +9,14 @@ const { expectDimmedPinHeads, waitForCameraStill, setup, settleMapIconsAndDraw, 
 
 const PLACE = require("../../data/business-slugs.json").entries.find((e) => e.key === "pubs" && e.lat != null);
 
-// The gold edge is the reward gold at the map pin's ring strength: the reward token's own red, green and blue
-// channels, with the same alpha the renderer draws the pin ring with (read back from the app, so a retuned strength
-// moves the pin and the edge together). A different colour family, a solid edge, an invisible one or one that
-// drifts from the pin ring's strength fails.
+// The card's gold edge is the reward token's own red, green and blue channels at its card strength. The map pin's
+// ring is a different, stronger gold (it must read on the forest fill, see 74-contrast-audit), so the two share a
+// family, not a value. A different colour family, a see-through or a fully solid edge fails.
+const CARD_EDGE_ALPHA = 0.7;
 const isGoldEdge = async (page, css) => {
   const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
-  const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
   const [r, g, b, a = 1] = (css.match(/[\d.]+/g) || []).map(Number);
-  return [r, g, b].join(",") === gold && pinRingAlpha > 0 && pinRingAlpha < 1 && Math.abs(a - pinRingAlpha) < 0.01;
+  return [r, g, b].join(",") === gold && Math.abs(a - CARD_EDGE_ALPHA) < 0.01;
 };
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -548,11 +547,10 @@ test.describe("High-value trees in the Nearby list", () => {
     for (const row of [never, once]) {
       await expect(row).toHaveClass(/is-high-value/);
       const look = await edge(row);
-      // Quiet beside the category rail: a hairline of the reward gold, lighter than the map pin's ring, and no glow.
+      // Quiet beside the category rail: a see-through hairline of the reward gold, and no glow.
       const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
       const [r, g, b, a = 1] = (look.color.match(/[\d.]+/g) || []).map(Number);
-      const pinRingAlpha = await page.evaluate(() => Number(highValueGold().ringStyle.match(/[\d.]+/g).pop()));
-      expect({ gold: [r, g, b].join(",") === gold, lighterThanPin: a > 0.2 && a < pinRingAlpha, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, lighterThanPin: true, hairline: true, glow: false });
+      expect({ gold: [r, g, b].join(",") === gold, quiet: a > 0.2 && a < CARD_EDGE_ALPHA, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, quiet: true, hairline: true, glow: false });
     }
     await expect(confirmed).not.toHaveClass(/is-high-value/);
     expect(await edge(confirmed)).toBeNull();
