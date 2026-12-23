@@ -1211,6 +1211,27 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
     `<p class="walk-share-by">${iconHtml || ""}<span>${escape(townName)} · Epping Forest Finds</span></p></div></div>`;
 }
 
+// The walks empty state: the signpost, a line, a hint and, where there is somewhere else to go, its button.
+// `title` and `hint` are already escaped.
+function walksEmptyHtml({ iconHtml, title, hint, actionsHtml = "" }) {
+  return `<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${iconHtml}</span><p class="empty">${title}</p><p class="walks-empty-hint">${hint}</p>${actionsHtml ? `<p class="walks-empty-links">${actionsHtml}</p>` : ""}</div>`;
+}
+
+// "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
+// same .town-notice surface the towns pages use for their own errors.
+function walksUnavailableHtml() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
+  }
+  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+}
+
+// Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; the one status line is for assistive technology.
+function walksSkeletonHtml() {
+  const card = `<li><div class="walk-skel-card"><span class="walk-skel-map nearby-skel-line skel"></span><span class="walk-skel-foot"><span class="walk-skel-icon nearby-skel-line skel"></span><span class="walk-skel-lines"><span class="nearby-skel-line skel" style="width:64%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span></span></span></div></li>`;
+  return `<div class="walks-skeleton" role="status" aria-live="polite"><span class="sr-only">Finding walks\u2026</span><ul class="walk-list" aria-hidden="true">${card}${card}</ul></div>`;
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
   walkCoinStateMarkup,
