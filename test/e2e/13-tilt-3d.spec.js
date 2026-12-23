@@ -13,19 +13,23 @@ const TILT_SWEEP = [0, 12, 20, 30, 40, 50, 60, 70, 80, 85];
  * Put the app into heading-up mode at a given tilt, then draw and settle a frame.
  * Drives the same state the compass/orientation handlers write, so this exercises the
  * real projection rather than a test-only path.
+ *
+ * With a heading the plain Nearby map is the ahead view (js/nearby-ahead.js), which draws no walking ring. A test about
+ * the ring passes NO_COMPASS: a phone held up whose compass has not reported yet, which still frames the ring.
  */
-async function tiltTo(page, beta) {
-  await page.evaluate(async (b) => {
-    state.compassHeadingTarget = 0;
-    state.compassHeading = 0;
-    state.renderedNavigationHeading = 0;
-    state.compassLastEventAt = performance.now();
+const NO_COMPASS = null;
+async function tiltTo(page, beta, heading = 0) {
+  await page.evaluate(async ([b, h]) => {
+    state.compassHeadingTarget = h;
+    state.compassHeading = h;
+    state.renderedNavigationHeading = h;
+    state.compassLastEventAt = h == null ? null : performance.now();
     state.tiltBetaTarget = b;
     state.tiltBetaSmoothed = b;
     alignHeadingUpNavigationViewport();
     draw();
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-  }, beta);
+  }, [beta, heading]);
 }
 
 /**
@@ -44,8 +48,8 @@ async function tiltTo(page, beta) {
  * depending on how loaded the machine is. The align/draw pair repeats because
  * prepareCanvasForDraw can still adjust the fit on the first draw after a tilt change.
  */
-async function tiltToSettled(page, beta) {
-  await tiltTo(page, beta);
+async function tiltToSettled(page, beta, heading = 0) {
+  await tiltTo(page, beta, heading);
   await page.evaluate(async () => {
     stopViewportAnimation();
     for (let i = 0; i < 3; i += 1) {
@@ -71,16 +75,16 @@ async function freezeClock(page) {
 }
 
 /**
- * One degree of a lift on the frozen clock: the phone is at `beta` with the compass live, the camera is fitted for it
+ * One degree of a lift on the frozen clock: the phone is at `beta`, the walking ring on show, the camera is fitted for it
  * (forced, as tiltToSettled does, so the scale is the fit's and not a part-way ease), and 50 fake milliseconds pass
  * before the next degree, as they would while someone lifts a phone steadily. Needs freezeClock first.
  */
 async function liftStepOnClock(page, beta) {
   await page.evaluate((b) => {
-    state.compassHeadingTarget = 0;
-    state.compassHeading = 0;
-    state.renderedNavigationHeading = 0;
-    state.compassLastEventAt = performance.now();
+    state.compassHeadingTarget = null;
+    state.compassHeading = null;
+    state.renderedNavigationHeading = null;
+    state.compassLastEventAt = null;
     state.tiltBetaTarget = b;
     state.tiltBetaSmoothed = b;
     stopViewportAnimation();
@@ -227,7 +231,7 @@ test.describe("3D tilt view", () => {
     // resolveHeadingUpTargetScale land exactly on it, every degree.
     const fits = [];
     for (let beta = 10; beta <= 30; beta += 1) {
-      await tiltToSettled(page, beta);
+      await tiltToSettled(page, beta, NO_COMPASS);
       await page.evaluate(async () => {
         for (let i = 0; i < 3; i += 1) {
           state.viewport.scale *= 2;
@@ -252,21 +256,17 @@ test.describe("3D tilt view", () => {
     expect(fits[fits.length - 1], "and the lift does zoom in").toBeGreaterThan(fits[0] * 1.1);
   });
 
-  test("a live compass lift zooms in as the phone rises instead of holding the zoom and then gliding", async ({ page }) => {
-    // The 13% hold that guards a walking heading against jitter must not govern a phone that is actually being
-    // lifted: with the compass events arriving, the zoom follows the pitch in small steps and never zooms out.
-    await tiltToSettled(page, 10);
+  test("a lift with a live compass keeps the finds ahead on the map and never steps the zoom", async ({ page }) => {
+    // With a compass, Nearby frames the finds in front of the reader (js/nearby-ahead.js) at a zoom held between choices:
+    // a lift may choose again as the ground tilts away, and then the zoom eases to the new framing, one frame at a time.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await tiltToSettled(page, 10, 40);
     // The lift is stepped on a fake clock, one 33ms frame per step, so every run sees identical frames. On the real
     // clock a loaded machine stretches frames to 40-400ms; the pitch spring and the zoom ease each integrate a
     // clamped step per frame, so they fall behind a lift timed in real seconds by different amounts, and the zoom
     // measured at 25 degrees (the thing asserted) shifted with how slow the frames were, not with the behaviour.
     await freezeClock(page);
     const FRAME_MS = 33;
-    await page.evaluate(() => {
-      state.compassHeadingTarget = 40;
-      state.compassHeading = 40;
-      state.renderedNavigationHeading = 40;
-    });
     // One round trip per frame: each call reads the frame the previous step painted, then sets the next input.
     const FRAME_COUNT = 60;
     const readAndLift = (seconds) => page.evaluate((s) => {
@@ -282,21 +282,18 @@ test.describe("3D tilt view", () => {
       if (i > 0) frames.push(seen);
       await page.clock.runFor(FRAME_MS);
     }
-    const start = frames[0].scale;
-    const end = frames[frames.length - 1].scale;
-    const at = (beta) => frames.find((frame) => frame.beta >= beta)?.scale ?? end;
-    let worstStep = 0;
-    let falls = 0;
-    for (let i = 1; i < frames.length; i += 1) {
-      worstStep = Math.max(worstStep, frames[i].scale / frames[i - 1].scale - 1);
-      if (frames[i].scale < frames[i - 1].scale * 0.999) falls += 1;
-    }
-    const label = [20, 25, 30, 35].map((beta) => `${beta}:${(at(beta) / start).toFixed(3)}`).join(" ");
-    expect(falls, `the zoom never falls during the lift (${label})`).toBe(0);
-    expect(at(25) / start, `zoom has already started following by beta 25 (${label})`).toBeGreaterThan(1.03);
-    // A loose backstop against a frame-sized jump, not the smoothness measure: that is the gain by 25 degrees above.
-    expect(worstStep, "no single frame steps the zoom by a large jump").toBeLessThan(0.06);
-    expect(end, "and the lift does zoom in").toBeGreaterThan(start * 1.1);
+    const steps = frames.slice(1).map((frame, i) => Math.abs(frame.scale / frames[i].scale - 1));
+    const label = frames.map((frame) => `${frame.beta.toFixed(0)}:${(frame.scale / frames[0].scale).toFixed(3)}`).join(" ");
+    expect(frames[frames.length - 1].beta, "sanity: the phone was lifted").toBeGreaterThan(38);
+    expect(Math.max(...steps), `no single frame steps the zoom by a large jump (${label})`).toBeLessThan(0.06);
+    const view = await page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const points = mapMarkersToPaint(worldToScreenForOverlayTilted, true).flatMap((marker) => marker.items.map((item) => worldToScreen(item.point)));
+      return { finds: points.length, outside: points.filter((p) => p.x < rect.x || p.x > rect.x + rect.width || p.y < rect.y || p.y > rect.y + rect.height).length };
+    });
+    expect(view.finds, "the finds ahead are on the map").toBeGreaterThan(0);
+    expect(view.finds).toBeLessThanOrEqual(5);
+    expect(view.outside, "and every one is inside the visible map once the phone is up").toBe(0);
   });
 
   test("raising the phone one degree at a time eases the zoom in instead of holding and then stepping", async ({ page }) => {
@@ -326,10 +323,10 @@ test.describe("3D tilt view", () => {
     // 46474 (-12.8%) then up to 51487 at 50 degrees; mobile 73031 down to 65050 (-10.9%) then up to 68828 at 50 degrees. The camera holds its
     // scale inside a 2% tolerance, so the move is a staircase of 2% to 3% steps rather than a smooth ramp.
     await page.evaluate(() => { state.map3dEnabled = false; });
-    await tiltToSettled(page, 10);
+    await tiltToSettled(page, 10, NO_COMPASS);
     const scales = [await page.evaluate(() => state.viewport.scale)];
     for (let beta = 11; beta <= 50; beta += 1) {
-      await tiltToSettled(page, beta);
+      await tiltToSettled(page, beta, NO_COMPASS);
       scales.push(await page.evaluate(() => state.viewport.scale));
     }
     const start = scales[0];
@@ -390,7 +387,7 @@ test.describe("3D tilt view", () => {
       };
     });
 
-    await tiltToSettled(page, 0);
+    await tiltToSettled(page, 0, NO_COMPASS);
     const flat = await measure();
 
     // Flat 2D is the one view that is *about* the whole ring, so it must still frame all of it.
@@ -402,7 +399,7 @@ test.describe("3D tilt view", () => {
     // fitted around, which is a percent or so of scale and nothing to do with tilt.
     let previousScale = null;
     for (const beta of TILT_SWEEP) {
-      await tiltToSettled(page, beta);
+      await tiltToSettled(page, beta, NO_COMPASS);
       const { fillFraction, scale } = await measure();
 
       // Pre-fix this sat around a quarter of the map width once tilt engaged.
@@ -554,7 +551,7 @@ test.describe("3D tilt view", () => {
     // the strictly-flattening check then failed at beta 60. Settled, the sweep is bit-identical
     // run to run. Ahead-edge ratios on mobile at beta 0 / 40 / 60 / 85: 1.00 / 0.71 / 0.49 / 0.18.
     const measure = async (beta) => {
-      await tiltToSettled(page, beta);
+      await tiltToSettled(page, beta, NO_COMPASS);
       return page.evaluate(() => {
         const canvas = els.canvas;
         const context = canvas.getContext("2d");
@@ -743,7 +740,7 @@ test.describe("3D tilt view", () => {
     await expect.poll(() => page.evaluate(() => Boolean(treeAdventureTarget())), { message: "a veteran tree to name" }).toBe(true);
     // Tilted first: that is where a tree must be well inside the view to be named, and the flat
     // measurement then names the same one.
-    await tiltToSettled(page, 60);
+    await tiltToSettled(page, 60, NO_COMPASS);
     const TILTED_MIN_HALF = 3;
     const tilted = await measure(TILTED_MIN_HALF);
     expect(tilted, "a veteran tree in view at tilt to name").not.toBeNull();
@@ -751,7 +748,7 @@ test.describe("3D tilt view", () => {
     expect(tilted.half, "the tilted disc is painted").toBeGreaterThan(TILTED_MIN_HALF);
     expect(tilted.down / tilted.half, "tilted, the disc lies on the ground, flatter than it is wide").toBeLessThan(0.75);
 
-    await tiltToSettled(page, 0);
+    await tiltToSettled(page, 0, NO_COMPASS);
     const FLAT_MIN_HALF = 5;
     const flat = await measure(FLAT_MIN_HALF);
     expect(flat.tilt).toBe(0);

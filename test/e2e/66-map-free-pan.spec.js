@@ -574,8 +574,13 @@ test.describe("Free pan, leaving in heading-up", () => {
       };
     });
     await dragMap(page, box, -150, -60);
+    // The map starts close on the finds ahead (js/nearby-ahead.js): look wider, until places past the walk are on it.
+    await page.mouse.move(box.x + box.width / 2, box.y + 120);
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, 300);
+      return pinsBeyondRing(page);
+    }, { intervals: [150] }).toBeGreaterThan(0);
     await waitForPanSettled(page);
-    expect(await pinsBeyondRing(page)).toBeGreaterThan(0);
     await stepPageClock(page);
     await turnPhone(page);
     await startHeadingSampler(page);

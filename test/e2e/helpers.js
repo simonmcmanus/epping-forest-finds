@@ -373,6 +373,8 @@ async function waitForViewportToSettle(page) {
 async function waitForUiToSettle(page) {
   await waitForViewportToSettle(page);
   await page.waitForFunction(() => typeof nearbyOriginTransitionActive !== "function" || !nearbyOriginTransitionActive());
+  // Nearby closing in on the finds ahead (js/nearby-ahead.js) is driven by the draw loop, not by a camera tween.
+  await page.waitForFunction(() => state.freePan || (!state.aheadTransition && !(state.aheadView && state.headingUpScaleEasing)));
   await page.waitForFunction(() => {
     const running = document.getAnimations().some((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running");
     window.__uiCalmFrames = running ? 0 : (window.__uiCalmFrames || 0) + 1;

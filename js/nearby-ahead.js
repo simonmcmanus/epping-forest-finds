@@ -156,6 +156,10 @@ function syncAheadView() {
     // A move to or from a browsed spot runs on that slide's clock, so the map makes one move.
     withSlide: nearbyOriginTransitionActive(), startedAt: null, durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
   };
+  // A selected place has its own camera move: only the 3D camera distance is left to ease here.
+  if (state.aheadTransition && hasRealSelection()) {
+    state.aheadTransition = { fromAnchor: anchor, anchorOnly: true, withSlide: false, startedAt: performance.now(), durationMs: AHEAD_VIEW_EASE_MS };
+  }
   // A selection fades its own outgoing pins (drawSelectionExitMarkers).
   if (state.aheadTransition && !hasRealSelection()) beginAheadPinSwap();
 }
@@ -191,11 +195,19 @@ function handAheadTransitionToTween(durationMs) {
   state.aheadTransition = { fromAnchor, anchorOnly: true, withSlide: nearbyOriginTransitionActive(), startedAt: performance.now(), durationMs };
 }
 
+// A drag part-way through the ease takes the camera: the 3D camera distance waits where it is drawn, so the horizon
+// stays put under the finger, and eases the rest of the way once the pan ends.
+function holdAheadTransitionForPan() {
+  if (!state.aheadTransition) return;
+  state.aheadTransition = { fromAnchor: tiltRampedAnchor(false), anchorOnly: true, withSlide: false, startedAt: null, durationMs: AHEAD_VIEW_EASE_MS };
+}
+
 // Drives the camera from the draw loop while the view is changing or its zoom is still easing, so neither depends on
 // compass readings arriving. Called once per frame by prepareCanvasForDraw.
 function advanceAheadView() {
   const transition = state.aheadTransition;
-  if (transition && transition.anchorOnly) {
+  if (transition && transition.anchorOnly && !state.freePan) {
+    if (transition.startedAt == null) transition.startedAt = performance.now();
     if (aheadTransitionProgress() >= 1) state.aheadTransition = null;
     requestDraw();
   }

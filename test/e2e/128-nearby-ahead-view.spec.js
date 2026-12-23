@@ -222,6 +222,30 @@ test("a wheel or drag looks around freely, leaves the walking radius alone, and 
   expect(Math.abs(back.scale / home.scale - 1)).toBeLessThan(0.02);
 });
 
+test("taking hold of the map while it is still closing in keeps the 3D horizon still under the finger", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { state.map3dEnabled = true; });
+  // The phone is already held up, its pitch at rest, when the compass reports.
+  await page.evaluate(() => { state.tiltBetaTarget = state.tiltBetaSmoothed = 65; });
+  await aim(page, 90, 65);
+  await page.waitForFunction(() => state.aheadTransition && aheadTransitionProgress() > 0.05);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + 200, box.y + 150);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 200, box.y + 180, { steps: 3 });
+  const horizon = () => page.evaluate(() => ({ y: tiltHorizonCanvasY(), pitch: tiltRotateXDeg(), panned: state.freePan }));
+  const held = await horizon();
+  expect(held.panned).toBe(true);
+  await waitForFrames(page, 40);
+  const later = await horizon();
+  expect(Math.abs(later.pitch - held.pitch), "sanity: the phone is held still").toBeLessThan(0.5);
+  expect(Math.abs(later.y - held.y)).toBeLessThan(1);
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Recentre map" }).click();
+  await settled(page);
+  expectAheadView(await look(page));
+});
+
 test("a two-finger pinch zooms the map, not the walking radius", async ({ page }) => {
   await openAhead(page, 90, 0);
   const home = await look(page);

@@ -3848,6 +3848,9 @@ function beginFreePan() {
     state.freePanPivot = cam ? { x: cam.originX, y: cam.originY } : null;
     state.freePanPivotRelease = null;
     _tiltProjectionCache = undefined;
+    // The cull behind the reader starts its fade from in force, even when nothing was drawn back there to ask about it.
+    if (tiltActive()) tiltBehindCullStrength();
+    holdAheadTransitionForPan();
     state.freePan = true;
     state.freePanScreen = freePanScreenKey();
     state.freePanHeading = headingUpActive()
