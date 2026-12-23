@@ -1820,36 +1820,63 @@ test.describe("Nearby category strip motion", () => {
 
   // The move's last frame hands the layout back (the translate is cancelled and anchoring is re-enabled): in a
   // scrolled sheet that must not nudge the list or the scroll offset by a step.
-  for (const [label, prepare, act, scrollBy] of [
-    ["closing the card", async (page) => { await icon(page, "food").click(); await waitForUiToSettle(page); }, 'document.querySelector(\'#inspectorBody .rail-ico[data-rail-key="food"]\').click();', 30],
+  for (const [label, act] of [
+    ["closing the card", 'document.querySelector(\'#inspectorBody .rail-ico[data-rail-key="food"]\').click();'],
+    ["folding the rail with a card open", 'document.querySelector("#inspectorBody .rail-fold").click();'],
   ]) {
-    test(`${label} from a scrolled sheet ends without a last-frame step in the list or the scroll offset`, async ({ page }) => {
-      await prepare(page);
-      await page.evaluate((by) => { document.querySelector(".inspector-scroll").scrollTop = by; }, scrollBy);
+    test(`${label} from a scrolled sheet keeps the list on the move's own curve and hands the layout back without a step`, async ({ page }) => {
+      await icon(page, "food").click();
       await waitForUiToSettle(page);
-      const samples = await page.evaluate((source) => new Promise((resolve) => {
+      await page.evaluate(() => { document.querySelector(".inspector-scroll").scrollTop = 30; });
+      await waitForUiToSettle(page);
+      // Every frame is judged against where the list's own animation says it should be at that frame's animation time, never
+      // against the frame before it: a slow runner makes the last eased step long, and that is not a jump.
+      const run = await page.evaluate((source) => new Promise((resolve) => {
         const scroller = document.querySelector(".inspector-scroll");
-        const rail = () => document.querySelector("#inspectorBody .filter-rail");
+        const list = () => document.querySelector("#inspectorBody .nearest-list");
+        const ride = () => {
+          for (let node = list(); node && node.id !== "inspectorBody"; node = node.parentElement) {
+            const anim = node.getAnimations().find((a) => !(a instanceof CSSTransition) && !(a instanceof CSSAnimation) && a.effect.getKeyframes().every((k) => /^translateY/.test(k.transform || "")));
+            if (anim) return anim;
+          }
+          return null;
+        };
+        const y = (frame) => new DOMMatrixReadOnly(frame.transform).m42;
+        const startedAt = scroller.scrollTop;
         const out = [];
+        let rest = null; // where the list lies once the ride ends: its untranslated place plus the ride's last keyframe
+        let endsAt = null;
         let after = 0;
         const tick = () => {
-          const running = rail().getAnimations({ subtree: true }).filter((a) => !(a.effect && a.effect.target && a.effect.target.closest(".rail-chip, .rail-ico-disc"))).length; // the move's own, as MOVE_ANIMATIONS_IN_PAGE
-          out.push({ top: document.querySelector("#inspectorBody .nearest-list").getBoundingClientRect().top, scrollTop: scroller.scrollTop, running });
-          if (out.length > 1 && running === 0) after += 1;
-          if (after >= 3 || out.length > 200) resolve(out);
+          const anim = ride();
+          const top = list().getBoundingClientRect().top;
+          const now = document.timeline.currentTime;
+          if (anim) {
+            const [from, to] = anim.effect.getKeyframes().map(y);
+            const { progress, duration } = { ...anim.effect.getTiming(), ...anim.effect.getComputedTiming() };
+            const place = top - new DOMMatrixReadOnly(getComputedStyle(anim.effect.target).transform).m42;
+            if (rest === null) rest = place + to;
+            if (anim.startTime !== null) endsAt = anim.startTime + duration;
+            out.push({ top, due: rest - to + from + (to - from) * progress, at: anim.currentTime, now, riding: true, scrollTop: scroller.scrollTop });
+          } else {
+            out.push({ top, due: rest, at: null, now, riding: false, scrollTop: scroller.scrollTop });
+            after += 1;
+          }
+          if (after >= 5 || out.length > 400) resolve({ frames: out, startedAt, endsAt });
           else requestAnimationFrame(tick);
         };
         (0, eval)(source)();
-        requestAnimationFrame(tick);
+        tick();
       }), `(() => () => { ${act} })()`);
-      const end = samples.findIndex((sample, i) => i > 0 && sample.running === 0);
-      expect(end, "the move ran and ended").toBeGreaterThan(2);
-      for (const key of ["top", "scrollTop"]) {
-        const steps = samples.slice(1).map((sample, i) => Math.abs(sample[key] - samples[i][key]));
-        // Only the steps once the move has settled (from its first settled sample on). The step into that sample is the
-        // move's own last frame, which can land a few px late on a loaded runner; that is not the hand-back this guards.
-        const final = steps.slice(end);
-        expect(Math.max(...final), `${key} does not step at the end (${JSON.stringify(samples.slice(end - 3, end + 2).map((q) => [q.top, q.scrollTop, q.running]))})`).toBeLessThan(1.5);
+      const { frames, startedAt, endsAt } = run;
+      const end = frames.findIndex((frame) => !frame.riding);
+      expect(end, "the list rode the move, and the move ended").toBeGreaterThan(0);
+      expect(frames[0].top - frames[end].due, "the move had somewhere to go").toBeGreaterThan(20);
+      expect(frames[end].now, "the layout is not handed back before the ride is over").toBeGreaterThanOrEqual(endsAt - 1);
+      const trace = JSON.stringify(frames.slice(Math.max(0, end - 3)));
+      for (const frame of frames) {
+        expect(Math.abs(frame.top - frame.due), `the list is where the move puts it (${frame.at === null ? "at rest" : `${frame.at} ms in`}): ${trace}`).toBeLessThan(0.75);
+        expect(frame.scrollTop, `the scroll offset is not nudged: ${trace}`).toBe(startedAt);
       }
     });
   }
