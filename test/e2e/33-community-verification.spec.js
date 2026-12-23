@@ -815,17 +815,17 @@ test.describe("Community tree verification with location shared", () => {
         expect(visible).toBe(true);
       });
 
-      test("a tap on open ground while the marks are hidden for the glide changes nothing", async ({ page }) => {
+      test("a tap on open ground while the marks are held for the glide changes nothing", async ({ page }) => {
         await openAtForest(page);
         const before = await page.evaluate(() => ({ minimized: els.inspector.classList.contains("minimized"), history: history.length }));
         await tapCanvasPoint(page, await groupFace(page));
-        // Press open ground in the frame the old marks have finished fading, with the camera still gliding.
+        // Press open ground while the old marks are held, with the camera still gliding.
         await page.evaluate(() => new Promise((resolve) => {
           const canvas = els.canvas;
           canvas.setPointerCapture = () => {};
           canvas.releasePointerCapture = () => {};
           const tick = () => {
-            if (!(markerGroupingPaused() && mapPinFadeOpacity() < 0.01)) return requestAnimationFrame(tick);
+            if (!markerGroupingPaused()) return requestAnimationFrame(tick);
             const rect = (els.mapStage || canvas).getBoundingClientRect();
             const clientX = rect.left + (canvas.width * 0.5 - state.canvasInsetX) / pixelRatio();
             const clientY = rect.top + (canvas.height * 0.12 - state.canvasInsetY) / pixelRatio();

@@ -226,6 +226,7 @@ module.exports = defineConfig({
         "**/99-nearby-settle-once.spec.js",
         "**/102-map-detail-stays-through-moves.spec.js",
         "**/103-install-button.spec.js",
+        "**/119-pins-stay-visible.spec.js",
       ],
     },
   ],
