@@ -141,6 +141,19 @@ test.describe("The cluster grid on the real forest", () => {
     expectStrict(await page.evaluate(MEASURE, "tilted"), "tilted and zoomed out");
   });
 
+  test("trees only: clusters placed by spacing keep their footprints apart", async ({ page }) => {
+    await setup(page);
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    // One dense kind in a small view is too few grid cells, so its clusters are spaced by face instead: zoom through those views.
+    const base = await page.evaluate(() => { state.overviewFilters = ["trees"]; draw(); return state.viewport.scale; });
+    for (const factor of [0.25, 0.4, 0.6, 1]) {
+      await page.evaluate((scale) => { state.viewport.scale = scale; draw(); }, base * factor);
+      expectStrict(await page.evaluate(MEASURE, "flat"), `trees only x${factor}`);
+      expectFootprints(await page.evaluate(FOOTPRINTS, "flat"), `trees only x${factor}`);
+    }
+  });
+
   test("heading-up: a turned map still has no overlapping faces or footprints", async ({ page }) => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
