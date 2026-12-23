@@ -987,6 +987,23 @@ test.describe("Nearby row reward snapshots", () => {
     await expect(row).toHaveScreenshot("nearby-row-just-verified.png", { animations: "allow" });
   });
 
+  test("snapshot: Nearby, thank-you line after verifying a tree", async ({ page }) => {
+    // Hold the line's 7 s removal timer, so the frame cannot be taken after it has gone.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => (ms === 7000 ? 0 : real(fn, ms, ...args));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 0 });
+    const thanks = page.locator("#inspectorBody #communityThanks");
+    await expect(thanks).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect(row).not.toHaveClass(/is-just-verified/);
+    await settle(page);
+    await thanks.scrollIntoViewIfNeeded();
+    await expect(thanks).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("nearby-thanks-after-tree-check.png", { fullPage: false });
+  });
+
   test("snapshot: Nearby row just reported", async ({ page }) => {
     const row = await rewardRow(page, { status: "NOT_HERE", state: "is-just-reported", at: 360 });
     await expect(row).toHaveScreenshot("nearby-row-just-reported.png", { animations: "allow" });
