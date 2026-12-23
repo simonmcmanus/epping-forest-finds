@@ -3470,7 +3470,7 @@ test("a lone item stays an ordinary single-item map marker", () => {
   }
 });
 
-test("a mixed group's chips show one per category first, and its count is the exact member count", () => {
+test("a cluster that mixes tree species shows the generic tree icon, not the most common species, and its count is the exact member count", () => {
   const beech = { id: "beech", commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: 0, y: 0 } };
   const oaks = [1, 2, 3].map(n => ({ id: `oak${n}`, commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } }));
   const cow = { id: "cow", point: { x: 4, y: 0 } };
@@ -3479,10 +3479,10 @@ test("a mixed group's chips show one per category first, and its count is the ex
   assert.equal(markers.length, 1);
   const entries = Array.from(app.clusterPreviewEntries(markers[0]));
   assert.equal(entries.length, 2);
-  assert.equal(entries[0].src, app.ICON_PATHS["tree-english-oak"], "the biggest category shows its most common kind first");
+  assert.equal(entries[0].src, app.ICON_PATHS.tree, "trees of mixed species show the generic tree icon, so the cluster reads as mixed");
   assert.equal(entries[1].itemType, "cow", "a one-cow minority is not hidden behind a second tree species");
-  assert.deepEqual(Array.from(app.clusterOverflowEntries(markers[0]), entry => entry.src),
-    [app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")], "the stack uses the hidden visual kind");
+  assert.deepEqual(Array.from(app.clusterOverflowEntries(markers[0]), entry => entry.src), [],
+    "the generic tree and the cow are the two chips, so no kind is hidden in a stack");
 
   const texts = [];
   const ctx = {
@@ -3527,12 +3527,19 @@ test("the hidden category stack stays inside the face at every tilt scale", () =
   assert.deepEqual(ctx.labels, ["3"], "the stack adds no competing text");
 });
 
-test("a single-category group's second chip is its second most common kind", () => {
+test("a group of mixed tree species shows one generic tree chip, not a chip per species", () => {
   const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
   const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 0 } });
   const items = [oak(0), oak(1), oak(2), beech(3)].map(item => ({ type: "tree", item }));
   const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
-  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"], app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")]);
+  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS.tree]);
+});
+
+test("a group of one tree species keeps its species icon", () => {
+  const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
+  const items = [oak(0), oak(1), oak(2)].map(item => ({ type: "tree", item }));
+  const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
+  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"]]);
 });
 
 test("a row of pins merges only where neighbours overlap, however long it is", () => {
