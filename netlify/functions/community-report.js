@@ -135,9 +135,12 @@ exports.handler = async (event) => {
   // The authoritative duplicate check is the conditional create: of two concurrent requests for one id,
   // only one creates the report and counts it. The other gives its photo back and answers as a duplicate.
   if (!(await putIfNew(store, key, report))) {
-    // Best effort: a failed cleanup only leaves an unreferenced private photo.
-    if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
-    const stored = (await store.get(key)) || report;
+    const found = await store.get(key);
+    // The photo goes only when the stored report is seen not to use it: the store client retries a write whose answer
+    // was lost, and that retry is refused by this request's own report. Best effort: a kept or failed cleanup only
+    // leaves an unreferenced private photo.
+    if (report.photoId && found && found.photoId !== report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
+    const stored = found || report;
     await ensureMine(store, stored, report.deviceId);
     return respond(200, { ok: true, duplicate: true, ts: stored.ts });
   }

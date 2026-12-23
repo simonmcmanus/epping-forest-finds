@@ -465,6 +465,27 @@ test("Sign-up holds the hourly limit when one network sends many tries at once",
   });
 });
 
+test("Sign-up refuses the over-limit tries of a burst when the store is too slow to try every slot in time", async () => {
+  const sub = loadSubscribeWithUpstream();
+  const store = limitStore();
+  const create = store.putIfNew;
+  store.putIfNew = async (key, value) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return create(key, value);
+  };
+  sub.setStore(store);
+  await withBrevo(201, async (calls) => {
+    const results = await Promise.all(Array.from({ length: 50 }, () => sub.handler(from("203.0.113.5"), {})));
+    const accepted = results.filter((r) => r.statusCode === 200).length;
+    assert.ok(accepted > 0 && accepted <= 20, `accepted ${accepted}`);
+    assert.equal(results.filter((r) => r.statusCode === 429).length, 50 - accepted);
+    assert.equal(calls.length, accepted);
+    // Long enough for every abandoned attempt to have finished, had it carried on.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.ok(store.data.size <= accepted + 1, `refused tries took ${store.data.size - accepted} of the hour's slots`);
+  });
+});
+
 test("Sign-up's record of a network is keyed under a server secret and removed by the daily tidy-up", async () => {
   const { dailyKeyHash, pruneDailyCaps } = require("../netlify/functions/lib/report-rate-limit");
   const sub = loadSubscribeWithUpstream();

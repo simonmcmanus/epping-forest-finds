@@ -1300,9 +1300,11 @@ A public POST endpoint will be abused. Mitigations, in preference order:
   a legitimate immediate submission.
 - Per-IP rate limiting in the function: 20 sign-ups per network in a clock hour. Only a request that would reach
   Brevo counts (not a validation failure or a honeypot submission). Over it the answer is `429` "Too many tries. Try
-  again in an hour.", as JSON to the script and as the readable page to a posted form. It fails open: with no client
-  address, or a store that cannot be opened, read or written or does not answer within two seconds, the sign-up goes
-  through. The cap holds for requests sent together: each sign-up takes one of the network's 20 create-only keys for
+  again in an hour.", as JSON to the script and as the readable page to a posted form. The check has two seconds. If it
+  is still running then and one of the network's slots has already come back taken (a burst trying one after another),
+  the answer is the same `429`, even if a slot may still have been free, and that try takes no further slot. Otherwise
+  it fails open: with no client address, or a store that cannot be opened, listed or written or does not answer within
+  the two seconds, the sign-up goes through. The cap holds for requests sent together: each sign-up takes one of the network's 20 create-only keys for
   the hour (`ips/subscribe-try-…`, named with an HMAC of the address, the hour and the day, holding only the time) in
   the community store, which is branch-scoped so deploy previews never share production's. The daily counter tidy-up
   deletes them once their day is before yesterday (UTC), so within about two days.

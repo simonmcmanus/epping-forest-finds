@@ -22514,6 +22514,29 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
   }
 });
 
+test("a tree report whose create is answered as already there, though it was this request's own write, keeps its tag photo", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = memoryStore();
+  // The store client retries a write whose answer was lost, and the retry finds the key it just created.
+  store.putIfNew = async (key, value) => { await store.put(key, value); return false; };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-ownretry-1", deviceId: "device-ownretry-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.42" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 200);
+    const saved = await store.get("reports/report-ownretry-1");
+    assert.ok(photos.data.has(saved.photoId), "the stored report still has its photo");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
 test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
   const { parsePhoto } = require("../netlify/functions/lib/report-photo");
   const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };

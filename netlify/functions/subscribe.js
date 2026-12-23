@@ -17,7 +17,7 @@
 
 "use strict";
 
-const { openStore } = require("./lib/community-store");
+const { openStore, putIfNew } = require("./lib/community-store");
 const { claimSlot, takenSlots, clientIp } = require("./lib/report-rate-limit");
 
 const API_BASE = "https://api.brevo.com/v3";
@@ -128,16 +128,32 @@ async function takeSignUp(store, ip) {
   return Boolean(await claimSlot(store, { ...slot, skip: await takenSlots(store, slot) }));
 }
 
-// True only when this network has certainly used up its hour. It fails open: no address, or a store that cannot be
-// opened, listed or written, or does not answer in time, lets the sign-up through.
+// True when this network has used up its hour, or when the answer is late and a slot has already come back taken
+// (a burst trying one slot after another). Otherwise it fails open: no address, or a store that cannot be opened,
+// listed or written, or does not answer in time, lets the sign-up through.
 async function overLimit(event) {
   const ip = clientIp(event);
   if (!ip) return false;
   let timer;
+  let taken = false;
+  let refusedLate = false;
   try {
-    const check = takeSignUp(storeOverride || openStore(event), ip);
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, RATE_TIMEOUT_MS, true); });
-    return !(await Promise.race([check, late]));
+    const store = storeOverride || openStore(event);
+    const watched = {
+      list: (prefix) => store.list(prefix),
+      async putIfNew(key, value) {
+        // A try already refused takes no more of the hour's slots.
+        if (refusedLate) throw new Error("abandoned");
+        const created = await putIfNew(store, key, value);
+        if (!created) taken = true;
+        return created;
+      },
+    };
+    const check = takeSignUp(watched, ip).then((got) => !got);
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => { refusedLate = taken; resolve(taken); }, RATE_TIMEOUT_MS);
+    });
+    return await Promise.race([check, late]);
   } catch {
     return false;
   } finally {
