@@ -185,6 +185,20 @@ test.describe("walk checkpoint panel", () => {
     await expect(page.locator(".walk-checkpoint-panel .walk-fact")).toHaveCount(0);
   });
 
+  test("the age sheet on a veteran tree says the girth is recorded, and its button keeps focus when the panel redraws", async ({ page }) => {
+    await openCheckpoint(page, "golden-hill-trail", 4);
+    const button = page.locator(".walk-checkpoint-panel .tree-age-info-button");
+    const sheet = page.locator(".walk-checkpoint-panel .tree-age-info");
+    await button.click();
+    await expect(sheet.locator("p").first()).toHaveText("Girth is the distance around the trunk, as recorded in the veteran tree register.");
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(button).toBeFocused();
+    await page.evaluate(() => renderWalkScreen({ inPlace: true })); // late checkpoint data, a filter or a tick
+    await expect(button).toBeFocused();
+    await button.press("Enter");
+    await expect(sheet).toBeVisible();
+  });
+
   test("snapshot: checkpoint panel, a veteran tree with its technical data open", async ({ page }) => {
     await openCheckpoint(page, "golden-hill-trail", 4);
     await expect(page.locator(".walk-checkpoint-panel .technical-details summary")).toBeVisible();

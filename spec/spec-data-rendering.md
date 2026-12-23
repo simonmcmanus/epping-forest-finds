@@ -1247,6 +1247,16 @@ is never moved by this -- only the browse anchor, exactly as any other anchor mo
 - **Latin name** and **National tag** stay inside the collapsed "Technical data" accordion after named-tree notes, nearby finds and the issue-report control. National tag is often blank or `0` and is distinct from the physical tag number. Named-tree source blocks follow Technical data as the final panel.
 - Distance uses the shared rounded display: whole metres below 1 km, one decimal below 10 km, then whole kilometres.
 
+#### Town trees
+
+The public-realm and protected trees of the four beta towns (data and loading: spec-data-fetching.md "Town trees").
+
+- **Kind marks:** each list row and the tree page carry a small mark for the kind, with its label: "Public-realm tree" or "Protected tree (TPO)".
+- **Tree page:** the veteran tree page's layout (heading, walking distance, Maps and Share, age and girth card, record rows, how to identify, Nearby, reporting, Technical data, Sources with each source's credit and licence), with no verification or coins. It says the record is beta and that the position does not mean the tree is publicly accessible. "Maintained by" names the maintainer the source records (borough names in full); the row is left out when none is recorded. A veteran tree's page says "Maintained by City of London Corporation".
+- **Link:** `#towntree=<key>` opens the page again, including after a reload.
+- **Notable trees counts:** a town's About tab and the Nearby heading count veteran, public-realm and protected trees together as "notable trees"; a town with no protected tree data says so.
+- **Age and girth sheet:** the question-mark button beside "Estimated age" (veteran and town trees) opens "How we work out age and girth". Its first paragraph is, for a veteran tree, "Girth is the distance around the trunk, as recorded in the veteran tree register."; for a town tree, that the record gives a trunk size, treated as the width across it, that girth is worked out from that width, and that the source does not say how the trunk was measured. Both then say that age is girth divided by the species' typical growth rate, that years since a recorded measurement date are added, and that without a date the age is labelled "at today’s girth". The button keeps keyboard focus when a walk checkpoint panel redraws.
+
 #### Place Details
 
 - Name, category, address, contact, source

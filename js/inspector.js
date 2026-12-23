@@ -569,36 +569,41 @@ function treeFormLabel(treeForm) {
 // "(c.YYYY)" year the history sentence rests on. Shared by veteran trees and town trees (js/town-trees.js).
 // How an age is worked out, shown from a question-mark button beside "Estimated age" on every tree that has one. Each button opens its own
 // native modal dialog (the top layer, so no clipping), which closes with its Close button or Escape and returns focus to the button.
+// The first paragraph depends on what the record holds: a town tree has a trunk size (its card labels the girth an estimate), a
+// veteran record holds the girth itself.
+const TOWN_TREE_GIRTH_INFO = "Girth is the distance around the trunk. The record gives a trunk size, which we treat as the width across it, and the girth is worked out from that width. The source does not say how the trunk was measured.";
+const VETERAN_TREE_GIRTH_INFO = "Girth is the distance around the trunk, as recorded in the veteran tree register.";
 const TREE_AGE_INFO_PARAGRAPHS = [
-  "Girth is the distance around the trunk. The record gives a trunk size, which we treat as the width across it, and the girth is worked out from that width. The source does not say how the trunk was measured.",
   "Age is that girth divided by a typical yearly growth rate for the species, so it is an estimate, not a count of rings.",
   "Where the record says when the girth was measured, the years since then are added, because the tree keeps growing. Without a measurement date, the age is labelled “at today’s girth”.",
 ];
 let treeAgeInfoCount = 0;
 
-function treeAgeInfoButtonHtml() {
+function treeAgeInfoButtonHtml(girthInfo) {
   const id = `tree-age-info-${++treeAgeInfoCount}`;
-  const paragraphs = TREE_AGE_INFO_PARAGRAPHS.map((text) => `<p>${escapeHtml(text)}</p>`).join("");
-  return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info="${id}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
+  const paragraphs = [girthInfo, ...TREE_AGE_INFO_PARAGRAPHS].map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
     + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog>`;
 }
 
 document.addEventListener("click", (event) => {
   const button = event.target && event.target.closest ? event.target.closest("[data-tree-age-info]") : null;
   if (!button) return;
-  const dialog = document.getElementById(button.dataset.treeAgeInfo);
+  // The hook carries no id, so a redraw in place finds the same button again and keeps focus on it; its dialog is the next node.
+  const dialog = button.nextElementSibling;
   if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
 });
 
 function treeMeasurementStoryHtml(rows) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
+  const girthInfo = measurementRows.some(([name]) => name === "Girth (estimate)") ? TOWN_TREE_GIRTH_INFO : VETERAN_TREE_GIRTH_INFO;
   const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
     const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
       ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
       : escapeHtml(displayValue(value));
-    const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml() : "";
+    const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml(girthInfo) : "";
     return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>`;
   const ageRow = measurementRows.find(([name]) => name === "Estimated age");

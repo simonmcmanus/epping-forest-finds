@@ -134,7 +134,7 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 55,797 veteran trees | `data/trees/index.json` → `recordCount` |
+| 55,797 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |

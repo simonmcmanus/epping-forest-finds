@@ -609,6 +609,13 @@
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
     });
+    // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
+    demo("sheets-modals", {
+      title: "Age and girth info sheet",
+      html: frame(`<div class="tree-embedded"><dialog class="tree-age-info" open style="position:static"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title">How we work out age and girth</h3></div><p>Girth is the distance around the trunk, as recorded in the veteran tree register.</p><form method="dialog"><button class="tree-age-info-close">Close</button></form></div></dialog></div>`),
+      classes: [".tree-age-info", ".tree-age-info-head", ".tree-age-info-icon", ".tree-age-info-close"], source: "js/inspector.js treeAgeInfoButtonHtml(); css/inspector.css",
+      note: "A native modal dialog that rises from the bottom, opened by the question-mark button beside Estimated age.",
+    });
     // The overlay, card and cross come from the app's builder; here they sit in a frame, so they are not a real dialog.
     const modal = uiModalCard({ id: "", overlayClass: "badge-moment-overlay", cardClass: "badge-moment-card" });
     for (const name of ["id", "aria-modal", "aria-labelledby", "aria-describedby"]) modal.overlay.removeAttribute(name);

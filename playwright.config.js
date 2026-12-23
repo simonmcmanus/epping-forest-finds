@@ -52,6 +52,8 @@ const mobileTestMatch = [
   "**/107-nearby-radius-gesture.spec.js",
   "**/107-nearby-excluded-row.spec.js",
   "**/108-visit-log.spec.js",
+  "**/108-town-trees.spec.js",
+  "**/108-town-trees-loading.spec.js",
   "**/108-nearby-outside-search-area.spec.js",
   "**/108-map-recentre-community-far.spec.js",
   "**/109-row-icons-top.spec.js",
