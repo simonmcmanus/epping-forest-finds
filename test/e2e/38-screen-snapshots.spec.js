@@ -1113,3 +1113,30 @@ test.describe("Station pin snapshots", () => {
     await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
   });
 });
+
+test("snapshot: reload message when part of the app fails to load", async ({ page }) => {
+  await mockCowApi(page);
+  // app.js is the last script and starts everything: without it the screen is the bare shell, the same every time.
+  await page.route("**/js/app.js*", (route) => route.abort());
+  await page.goto("/nearby");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot("boot-part-missing.png", { fullPage: false });
+});
+
+test.describe("from far away", () => {
+  test.use({ geolocation: { latitude: 51.508, longitude: -0.1281, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("snapshot: walk stop that is too far to walk to", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
+    await page.waitForFunction(() => loadedWalks() && hasRealLocation());
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
+    await page.locator("#locationInviteBanner").evaluate((el) => { el.hidden = true; });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });
+  });
+});

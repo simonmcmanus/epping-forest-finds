@@ -541,7 +541,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await expectStaticIndex(page);
     await page.waitForFunction(() => routerBooting === false);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).not.toContainText("Couldn't load the map");
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
