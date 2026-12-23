@@ -35,6 +35,37 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
+  test("a shared invite link previews with the invite title, description and picture", async ({ page, request }) => {
+    const res = await request.get("/beta/a234e");
+    expect(res.ok()).toBe(true);
+    // Parsed without running scripts, which is how a chat app reads the link.
+    const meta = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const get = (sel) => doc.querySelector(sel)?.getAttribute("content") ?? null;
+      return {
+        title: get('meta[property="og:title"]'),
+        description: get('meta[property="og:description"]'),
+        plainDescription: get('meta[name="description"]'),
+        image: get('meta[property="og:image"]'),
+        card: get('meta[name="twitter:card"]'),
+        robots: get('meta[name="robots"]'),
+        url: doc.querySelectorAll('meta[property="og:url"], link[rel="canonical"]').length
+      };
+    }, await res.text());
+    const description = "Check the forest's veteran trees, follow walks and earn coins. Your invite is for you alone, so please don't pass it on.";
+    expect(meta.title).toBe("You’re invited to the Epping Forest Finds beta");
+    expect(meta.description).toBe(description);
+    expect(meta.plainDescription).toBe(description);
+    expect(meta.card).toBe("summary_large_image");
+    expect(meta.robots).toBe("noindex");
+    // Every invite has its own address: a fixed one would make apps drop the person's code.
+    expect(meta.url).toBe(0);
+    expect(meta.image).toMatch(/^https:\/\//);
+    const image = await request.get(new URL(meta.image).pathname);
+    expect(image.ok()).toBe(true);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
   test("signed in with a valid code, the code is redeemed and the person lands on Nearby", async ({ page }) => {
     await mockMe(page, true);
     await mockNearby(page);
