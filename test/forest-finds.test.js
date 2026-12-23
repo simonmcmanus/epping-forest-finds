@@ -14187,6 +14187,109 @@ test("the Gardeners Arms on York Hill has a walking route from the nearby road",
   }
 });
 
+// Buildings (ids) the straight leg from -> to runs through, apart from any the walker is standing in. Worked out here
+// by sampling points every ~10cm, independently of the app's own building guard.
+function buildingsOnLeg(features, from, to) {
+  const inside = (ring, p) => {
+    let within = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [a, b] = [ring[i], ring[j]];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) within = !within;
+    }
+    return within;
+  };
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 69000 / 0.1);
+  return features.filter((feature) => {
+    const ring = feature.geometry.coordinates[0].map(([lon, lat]) => app.projectLonLat(lon, lat));
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    if (Math.max(...xs) < Math.min(from.x, to.x) || Math.min(...xs) > Math.max(from.x, to.x)) return false;
+    if (Math.max(...ys) < Math.min(from.y, to.y) || Math.min(...ys) > Math.max(from.y, to.y)) return false;
+    if (inside(ring, from)) return false;
+    for (let i = 1; i < steps; i += 1) {
+      if (inside(ring, { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps })) return true;
+    }
+    return false;
+  }).map((feature) => feature.id);
+}
+
+test("the walking route from a garden never runs through a house on its first leg, also after the walker has moved a few metres", () => {
+  // Real roads, paths and outlines: gardens off Sedley Rise, Loughton, walking to the Gardeners Arms (#1389).
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", file), "utf8"));
+  const roads = readJson("local-roads.geojson").features.map((f) => app.toRoadFeature(f)).filter(Boolean);
+  const paths = readJson("local-paths.geojson").features.map((f) => app.toPathFeature(f)).filter(Boolean);
+  const buildings = readJson("local-environment-buildings.geojson").features;
+  const pub = { name: "Gardeners Arms", ...makePoint(app, 51.654488, 0.060058) };
+  const firstLegHouses = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    const [walker, join] = app.selectedRoutePoints(pub);
+    assert.equal(walker, app.state.userLocation.point, "the line starts where the walker is");
+    assert.equal(app.state.selectedRouteCache.routed, true, `a walk from ${latitude},${longitude} is found`);
+    return buildingsOnLeg(buildings, walker, join);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = buildings;
+    for (const [start, moved] of [
+      [[51.658035, 0.063226], [51.658003, 0.063341]],
+      [[51.658031, 0.063417], [51.657989, 0.063232]],
+      [[51.658200, 0.063070], [51.658147, 0.063219]],
+    ]) {
+      app.state.selectedRouteCache = null;
+      assert.deepEqual(firstLegHouses(...start), [], `standing at ${start}`);
+      assert.deepEqual(firstLegHouses(...moved), [], `after moving a few metres to ${moved}`);
+    }
+    // A walker 16cm from the wall of a house is beside it, not in it.
+    app.state.selectedRouteCache = null;
+    assert.deepEqual(firstLegHouses(51.656474, 0.061773), [], "standing right against a wall");
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
+test("a walk lost for a moment in a closed-in spot is found again a few metres on", () => {
+  // The walker drifts into a gap closed off by buildings on every side, then out of it again.
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0050) };
+  const block = (south, west, north, east) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
+    [[west, south], [east, south], [east, north], [west, north], [west, south]]] } });
+  const routedAt = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    return !app.selectedRouteIsFallback(target);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph([footway], [], app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = [
+      block(51.65010, 0.00190, 51.65012, 0.00210), // the four sides of the gap
+      block(51.65020, 0.00190, 51.65022, 0.00210),
+      block(51.65010, 0.00190, 51.65022, 0.00192),
+      block(51.65010, 0.00208, 51.65022, 0.00210),
+    ];
+    app.state.selectedRouteCache = null;
+    assert.equal(routedAt(51.65016, 0.00218), true, "beside the gap");
+    assert.equal(routedAt(51.65016, 0.00206), false, "inside it there is no way out");
+    assert.equal(routedAt(51.65016, 0.00218), true, "back out, eight metres on");
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
 test("a routing request leaves the graph exactly as it found it", () => {
   const path = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
   const graph = app.buildRoutingGraph([path], [], app.unprojectPoint, app.distanceMetres);

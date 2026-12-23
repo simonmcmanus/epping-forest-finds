@@ -476,6 +476,13 @@ When an item is selected, it gets a pulsing highlight overlay:
     list left the line starting at the spot the journey began and trailing further behind the
     walker with every step. The tail is recomputed after ~20m of movement
     (`SELECTED_ROUTE_RECOMPUTE_MIN_METRES`), not on every GPS fix or animation frame.
+    It is also recomputed as soon as the live first leg (walker to `tail[0]`) would cross a building:
+    a few metres along a garden can put a row of houses between the walker and the old joining point
+    (#1389). A "No walking route" answer is retried after 5m (`SELECTED_ROUTE_RETRY_MIN_METRES`), so one
+    stray fix in a closed-in garden does not hide the route for the next 20m.
+  - **The walker is a person, not a pin.** For the drawn line's first leg only a building the walker is
+    standing inside is exempt (`fromWalker` in `connectorBlockedByRings`); the 0.5m own-building tolerance
+    above is for pins, and is used for the walker only when the stricter rule finds no route at all.
   - The route line lives on the **main** canvas, which is only repainted when the viewport moves.
     While navigating with the camera settled, the `watchPosition` handler's heading-up branch
     therefore requests a full redraw whenever there is a selected target, not just when the
