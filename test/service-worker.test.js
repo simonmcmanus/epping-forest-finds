@@ -1558,6 +1558,48 @@ test.describe("saving for offline: one badge size per device", () => {
   });
 });
 
+test("after a first sync, the event, warning and walk action icons are there with no signal", async () => {
+  let offline = false;
+  const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+  await sw.dispatchLifecycle("install");
+  await sw.dispatchLifecycle("activate");
+  await sw.message({ type: "SYNC_DATA", force: true });
+  offline = true;
+  for (const icon of ["event.png", "community/warning-v1.png", "walk-open-in-maps.png", "walk-share.png", "walk-start.png"]) {
+    const { response } = await sw.request(`/data/icons/${icon}`);
+    assert.match(await body(response), new RegExp(icon), `${icon} should be saved`);
+  }
+});
+
+test.describe("a data file the site has removed", () => {
+  const stale = "./data/retired.json";
+  async function syncWith(status, file) {
+    const sw = loadServiceWorker({ update: true, network: (url) => (url.endsWith(file.slice(1)) ? new Response("gone", { status }) : new Response("body", { status: 200 })) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(file, new Response("old"));
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true, requestId: "r" });
+    return { reply, cache };
+  }
+
+  test("is dropped, and the sync still counts as complete", async () => {
+    const { reply, cache } = await syncWith(404, stale);
+    assert.equal(reply.ok, true);
+    assert.equal(await cache.match(stale), undefined);
+  });
+
+  test("a file this release still needs is kept when the server cannot give it", async () => {
+    const { reply, cache } = await syncWith(404, "./data/events.json");
+    assert.equal(reply.ok, false);
+    assert.equal(await body(await cache.match("./data/events.json")), "old");
+  });
+
+  test("a server error never drops a saved file", async () => {
+    const { reply, cache } = await syncWith(503, stale);
+    assert.equal(reply.ok, false);
+    assert.equal(await body(await cache.match(stale)), "old");
+  });
+});
+
 test.describe("saving for offline: progress", () => {
   async function warm(sw) {
     await sw.dispatchLifecycle("activate");

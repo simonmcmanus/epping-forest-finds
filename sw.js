@@ -418,6 +418,8 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/monarchs/anne.png",
   "./data/icons/monarchs/mary-i.png",
   "./data/icons/education.png",
+  "./data/icons/event.png",
+  "./data/icons/community/warning-v1.png",
   "./data/icons/favicon.png",
   "./data/icons/feedback.png",
   "./data/icons/film.png",
@@ -528,6 +530,9 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/walking-large.png",
   "./data/icons/walks-walking.png",
   "./data/icons/walk-start-large.png",
+  "./data/icons/walk-start.png",
+  "./data/icons/walk-open-in-maps.png",
+  "./data/icons/walk-share.png",
   "./data/icons/walks-waymarked.png",
   "./data/icons/map-you-are-here.png",
   "./data/icons/external-link.png",
@@ -944,6 +949,8 @@ function cachedCopyIsFresh(cached) {
   return Number.isFinite(stamp) && Math.abs(Date.now() - stamp) < DATA_SYNC_FRESH_MS;
 }
 
+const isListedDataUrl = (url) => ALL_DATA_URLS.some((listed) => absoluteWorkerUrl(listed) === url);
+
 let dataSyncInFlight = null;
 
 // Background freshness pass. The production fetch handler below is cache-first, so on its own it
@@ -1018,6 +1025,12 @@ async function syncData({ force = false, badgeSizes = null } = {}) {
           });
           clearTimeout(responseTimer);
           if (fresh.status === 304) return "unchanged";
+          // A file the site no longer has, and this release no longer lists, is forgotten rather than
+          // asked for again on every pass (which would leave the sync incomplete for good).
+          if ((fresh.status === 404 || fresh.status === 410) && !isListedDataUrl(requestUrl)) {
+            await cache.delete(request);
+            return "unchanged";
+          }
           if (!fresh.ok) return "failed";
           if (cached && !responseChanged(cached, fresh)) return "unchanged";
           // The deadline aborted this file and counted it failed; a fetch that ignored the abort
