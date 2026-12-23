@@ -2808,6 +2808,9 @@ test.describe("Free pan, limits", () => {
       for (let i = 1; i <= 8; i += 1) await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - i * 20);
       await page.mouse.up();
       await waitForSheetHeightStable(page);
+      // Letting go of the handle also glides the camera out to fit the shorter map. A drag begun during the glide stops
+      // it at a closer zoom, where 100 drags do not cross the data, so the drags wait for it to land.
+      await waitForUiToSettle(page);
     }
     const start = await blankAgainstLayout(page);
     expect(start.visibleCssHeight, "the sheet is raised: the visible map is shorter than the screen").toBeGreaterThan(0);
