@@ -11360,6 +11360,38 @@ test("a frame stall inside a live radius gesture continues the entry blend; a ga
   });
 });
 
+test("a radius zoom whose scale has arrived eases the rest of the way across, with no jump and no step back out", () => {
+  setUpWheelNearby(app);
+  withAppClock(({ at }) => {
+    const origin = app.cameraOriginPoint();
+    const viewWithOriginAt = (scale, x) => ({ scale, tx: x - origin.x * scale, ty: 100 - origin.y * scale });
+    const originX = () => origin.x * app.state.viewport.scale + app.state.viewport.tx;
+    const show = (view) => Object.assign(app.state.viewport, view);
+    app.beginZoomGesture("pinch");
+    at(0);
+    show(viewWithOriginAt(1000, 0));
+    const entry = app.beginRadiusEntryView();
+    let now = 0;
+    const blendTowards = (view) => { show(view); app.blendRadiusEntryView(entry); now += 30; at(now); };
+    for (let i = 0; i < 7; i += 1) blendTowards(viewWithOriginAt(4000, 300));
+    const reached = app.state.viewport.scale;
+    let x = originX();
+    assert.ok(reached > 1000 && reached < 4000 && x > 0 && x < 250, "sanity: part-way there");
+    // From here the fit holds the scale the map has reached; the ring's place on screen is still short of it.
+    let steps = 0;
+    while (originX() < 299.9 && steps < 40) {
+      blendTowards(viewWithOriginAt(reached, 300));
+      assert.equal(app.state.viewport.scale, reached, "the zoom stays where it arrived");
+      const next = originX();
+      assert.ok(next >= x - 1e-6 && next - x < 60, `the map eases across: ${x} to ${next}`);
+      x = next;
+      steps += 1;
+    }
+    assert.ok(steps > 3 && steps < 40, `it takes several frames and ends (${steps})`);
+    app.endZoomGesture("pinch");
+  });
+});
+
 test("a Safari gesturestart with no gestureend is ended by its inactivity watchdog", () => {
   setUpWheelNearby(app);
   app.selectOverview();
