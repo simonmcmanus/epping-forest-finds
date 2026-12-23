@@ -8,6 +8,9 @@
  * Without JavaScript the section stays as written: the whole inventory with its links, and the town links. Script reads that
  * markup, hides it and builds the box from it. If the outlines or grid cannot be loaded only the map is lost: the
  * categories and figures still work for the whole forest and the town links stand where the map was.
+ *
+ * Loaded as a plain script straight after the section's markup and data, so the box is in place before anything below it
+ * exists: the swap cannot move the rest of the page. It may therefore only read what is above it in index.html.
  * Pure geometry, words and decisions are exported for test/home-town-map.test.js.
  */
 (function () {
@@ -21,7 +24,7 @@
   var TOWN_SHARE = 0.3; // one town holds at least this much of the visible town area ...
   var TOWN_LEAD = 1.1; // ... and at least this many times the next town's share ...
   var TOWN_FILL = 0.55; // ... with this much of that town visible, makes it "the town in view"
-  var TOWN_FILL_STAY = 0.45; // a town already shown stays shown a little longer while zooming out
+  var TOWN_FILL_STAY = 0.45; // a town already shown stays shown a little longer as it leaves the frame, so it does not flicker
   var HIT_H = 44;
   // A few names sit off their town's centre so the label stays clear of its neighbours.
   var NUDGE = { "theydon-bois": [-20, 20], "high-beach": [-10, 20], chingford: [-18, 0], woodford: [0, 56], wanstead: [10, 10], leytonstone: [-6, 10], "buckhurst-hill": [4, -14] };
@@ -212,14 +215,17 @@
 
   // Honest rounding for counts that are estimated from area.
   function approx(n) { return n >= 1000 ? Math.round(n / 100) * 100 : n >= 100 ? Math.round(n / 10) * 10 : Math.round(n); }
-
-  // Where a category (a group such as "food" or a sub-category key such as "ponds_streams") links. In a town it is that town's
-  // own category page where the app has one (`pages`, the #townCounts list); everywhere else the forest-wide /nearby/<slug>/ page,
-  // which every category has, so a category is never without a link.
-  function categoryHref(key, pages) {
-    if (pages && pages[key]) return pages[key];
-    return "/nearby/" + String(key).replace(/_/g, "-") + "/";
+  // The "about" total for part of the forest: rounded, but never less than any category quoted beside it (rounding down can
+  // fall below one that is nearly everything in view) and never more than the forest holds.
+  function aboutTotal(found, groups, forestTotal) {
+    var most = Object.keys(groups).reduce(function (max, key) { return Math.max(max, groups[key]); }, 0);
+    var total = approx(found), step = most >= 1000 ? 100 : 10;
+    if (total < most) total = Math.ceil(most / step) * step;
+    return Math.min(total, forestTotal);
   }
+
+  // The forest-wide page of a category (a group such as "food" or a sub-category key such as "ponds_streams"). Every one has one.
+  function categoryHref(key) { return "/nearby/" + String(key).replace(/_/g, "-") + "/"; }
   // The always-shown facilities have no category of their own: they are the map itself, so the forest's Nearby or the town's.
   function facilitiesHref(slug) { return slug ? "/places/" + slug + "/nearby/" : "/nearby"; }
 
@@ -306,7 +312,7 @@
     module.exports = {
       categoryHref: categoryHref, facilitiesHref: facilitiesHref, ctaFor: ctaFor, wordsFor: wordsFor, WORDS: WORDS, dotsFor: dotsFor, inPolygon: inPolygon,
       layoutTowns: layoutTowns, regionOf: regionOf, visibleRect: visibleRect, boundsOf: boundsOf, fitBox: fitBox,
-      clampView: clampView, decide: decide, approx: approx, clippedArea: clippedArea, centreOf: centreOf, viewAround: viewAround
+      clampView: clampView, decide: decide, approx: approx, aboutTotal: aboutTotal, clippedArea: clippedArea, centreOf: centreOf, viewAround: viewAround
     };
   }
   if (typeof document === "undefined") return;
@@ -523,6 +529,7 @@
   function announce() {
     clearTimeout(liveTimer);
     liveTimer = setTimeout(function () {
+      if (dragging) return; // still held: letting go says it
       var now = summary();
       if (now !== said) { said = now; live.textContent = now; }
     }, 450);
@@ -533,7 +540,7 @@
     if (decision.mode === "forest") return { mode: "forest", slug: "", name: "", counts: forest, towns: decision.towns };
     var found = window.PlaceGridCount.countInBounds(grid, boundsOf(map, rect));
     // The total is rounded and called "about"; everything else is the grid's own count, so rows still add up to their category.
-    return { mode: "view", slug: "", name: "", towns: decision.towns, counts: { total: approx(found.total), groups: found.byGroup, keys: found.byKey, always: found.byKey.always || 0 } };
+    return { mode: "view", slug: "", name: "", towns: decision.towns, counts: { total: aboutTotal(found.total, found.byGroup, forest.total), groups: found.byGroup, keys: found.byKey, always: found.byKey.always || 0 } };
   }
 
   /* ----- the map ----- */
@@ -575,7 +582,7 @@
     var home = fitBox(map.box, region(), 1, extentFor(map.towns, map.box));
     var best = 0;
     map.towns.forEach(function (town) { best = Math.max(best, townView(items[town.slug]).k); });
-    limits = { home: home, kmin: home.k, kmax: Math.max(best * 1.15, home.k * 3) };
+    limits = { home: home, region: region(), kmin: home.k, kmax: Math.max(best * 1.15, home.k * 3) };
   }
 
   function clamp(v) { return clampView(v, limits, map.box, region()); }
@@ -589,8 +596,9 @@
       var item = items[town.slug];
       var x = next.tx + next.k * town.at[0], y = next.ty + next.k * town.at[1];
       item.label.style.transform = "translate(" + Math.round(x + item.extent.l) + "px, " + Math.round(y - HIT_H / 2) + "px)";
-      var off = x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20;
-      if (off !== item.off) { item.off = off; item.label.style.visibility = off ? "hidden" : ""; refreshTab(item); }
+      // A town on its way in, or left on the way out, can swing past the edge mid-move: that is not leaving the screen.
+      var off = !homing && town.slug !== pinned && (x + item.extent.r < 0 || x + item.extent.l > W || y < -20 || y > H + 20);
+      if (off !== item.off) { item.off = off; refreshTab(item); item.label.style.visibility = off ? "hidden" : ""; }
     });
     zoomInButton.setAttribute("aria-disabled", String(next.k >= limits.kmax * 0.998));
     zoomOutButton.setAttribute("aria-disabled", String(atHome()));
@@ -632,9 +640,11 @@
     requestAnimationFrame(emit);
   }
 
-  // Labels of towns other than the one shown are taken out of the way.
+  // Labels off screen, or of towns other than the one shown, are taken out of the way. One that has keyboard focus hands it to
+  // the map first, so the keys carry on working.
   function refreshTab(item) {
     var other = mode === "town" && item.town.slug !== shown;
+    if ((item.off || other) && document.activeElement === item.label) host.focus({ preventScroll: true });
     item.label.tabIndex = item.off || other ? -1 : 0;
     if (other) item.label.setAttribute("aria-hidden", "true"); else item.label.removeAttribute("aria-hidden");
   }
@@ -780,8 +790,9 @@
       b.addEventListener("blur", function () { hover(item, false); });
       stage.appendChild(b);
     });
-    svgRoot.addEventListener("click", function () { if (mode === "town") goHome(); });
-    // Only now is there a map to show, so only now do the plain town links give way.
+    svgRoot.addEventListener("click", function (e) { if (mode === "town" && e.detail < 2) goHome(); });
+    // Only now is there a map to show, so only now do the plain town links give way. One that has focus passes it to its town.
+    var held = list.contains(document.activeElement) ? items[document.activeElement.pathname.split("/")[2]] : null;
     host.replaceChildren(stage);
     host.removeAttribute("aria-busy");
     host.classList.remove("is-standby");
@@ -791,13 +802,15 @@
     controls();
     gestures();
     relayout(true);
+    if (held) held.label.focus();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { relayout(false); });
     if (window.ResizeObserver) new ResizeObserver(function () { relayout(false); }).observe(host);
   }
 
   function relayout(first) {
     if (!map || !zoomInButton || !host.clientWidth || !host.clientHeight) return;
-    var wasHome = !limits || view.k <= limits.kmin * 1.01;
+    // Where the map is, or is on its way to: a new size keeps the same middle at the same share of the zoom.
+    var before = limits, at = current(), wasHome = !before || homing || at.k <= before.kmin * 1.01;
     measureLabels();
     sizeCanvas();
     computeLimits();
@@ -805,7 +818,7 @@
     instantNext = first || instantNext;
     if (pinned) apply(clamp(townView(items[pinned])));
     else if (wasHome) apply(limits.home);
-    else apply(clamp(view));
+    else apply(clamp(viewAround(centreOf(at, before.region), at.k / before.kmin * limits.kmin, limits.region)));
   }
 
   /* ----- controls: zoom, and on phones Explore / Done ----- */
@@ -854,6 +867,7 @@
     host.classList.add("is-enhanced");
     syncGate();
     gated.addEventListener("change", syncGate);
+    touchFirst.addEventListener("change", syncGate);
   }
 
   // Phones and touch screens: gestures are off until the visitor chooses "Explore the map", so a swipe scrolls the page.
@@ -868,6 +882,7 @@
   }
   function syncGate() {
     host.classList.toggle("is-gated", gated.matches);
+    host.classList.toggle("is-touch-first", touchFirst.matches);
     if (!gated.matches) active = false;
     setActive(active);
     relayout(false); // Explore takes the foot of the map, so the fit changes
@@ -876,7 +891,7 @@
   /* ----- gestures: one pointer pans, two pinch, Ctrl/Cmd + wheel zooms, a double-click or double-tap zooms in one step ----- */
 
   function gestures() {
-    var pointers = new Map(), g = null;
+    var pointers = new Map(), g = null, onBareForest = false;
     function local(e) { var r = host.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
     function startDrag() { stopAnimation(); goal = null; pinned = ""; host.classList.add("is-dragging"); }
     function beginPan(id) { var p = pointers.get(id); g = { kind: "pan", id: id, sx: p.x, sy: p.y, v0: view, moved: false }; }
@@ -944,10 +959,14 @@
     host.addEventListener("lostpointercapture", function (e) { if (e.pointerType === "mouse") release(e); });
     // A drag that ends over a town is not a tap on it.
     host.addEventListener("click", function (e) { if (swallow && !(e.target.closest && e.target.closest(".map-ctl, .map-back, .map-explore"))) { e.stopPropagation(); e.preventDefault(); } }, true);
+    // What the first click of a double-click landed on, before anything acts on it (so while `mode` is still what was shown).
+    host.addEventListener("click", function (e) {
+      if (e.detail < 2) onBareForest = mode !== "town" && !(e.target.closest && e.target.closest("button, path.town-map-area"));
+    }, true);
     host.addEventListener("dragstart", function (e) { e.preventDefault(); });
     host.addEventListener("wheel", function (e) {
       // Plain scrolling belongs to the page; zooming needs Ctrl (or Cmd), and a hint says so.
-      if (!(e.ctrlKey || e.metaKey)) { if (!gated.matches) flashHint(); return; }
+      if (!(e.ctrlKey || e.metaKey)) { if (!touchFirst.matches) flashHint(); return; }
       var dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
       if (!dy) return;
       e.preventDefault();
@@ -955,12 +974,13 @@
       var p = local(e);
       zoomAt(p[0], p[1], Math.exp(-dy * 0.01), Math.abs(dy) >= 50 ? 160 : 0);
     }, { passive: false });
-    // A double-click zooms in one step about the pointer.
+    // A double-click on empty map zooms in one step about the pointer; if its first click chose or left a town, that is all it does.
     // A phone's map ignores it until Explore is on, so a double-tap on the page never zooms the map by surprise.
     host.addEventListener("dblclick", function (e) {
       if (e.target.closest && e.target.closest(".map-ctl, .map-back, .map-explore, .town-label, path.town-map-area")) return;
       if (touchFirst.matches && !active) return;
       e.preventDefault();
+      if (!onBareForest) return;
       var p = local(e);
       pinned = "";
       zoomAt(p[0], p[1], 1.5, 280);
@@ -1016,8 +1036,10 @@
   function standby(note, busy) {
     var line = make("p", "map-standby-note", note);
     if (busy) { line.setAttribute("data-map-loading", ""); line.setAttribute("role", "status"); }
+    var focused = list.contains(document.activeElement) ? document.activeElement : null;
     host.replaceChildren(line, list);
     host.classList.add("is-standby");
+    if (focused) focused.focus({ preventScroll: true }); // moving the list dropped it
   }
 
   // Only the map is lost: the categories and the forest's figures still work.

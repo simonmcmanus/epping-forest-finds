@@ -75,22 +75,24 @@ test("the whole forest in view is the forest, one town filling the view is that 
   assert.ok(decision.towns.length >= 2);
 });
 
-test("a chosen town is the town whatever is in view, and a shown town is kept a little longer while zooming out", () => {
+test("a chosen town is the town whatever is in view, and a shown town is kept a little longer as it leaves the frame", () => {
   const home = map.fitBox(laid.box, REGION, 1);
   assert.deepEqual(
     [map.decide(laid, map.visibleRect(home, REGION), { pinned: "epping" }).mode, map.decide(laid, map.visibleRect(home, REGION), { pinned: "epping" }).slug],
     ["town", "epping"]
   );
-  const t = town("loughton");
-  const fitted = map.fitBox(t.bbox, REGION, 0.9);
-  let k = fitted.k;
-  let firstFlip = null, firstFlipStay = null;
-  for (; k > fitted.k * 0.2; k *= 0.97) {
-    const rect = map.visibleRect(map.viewAround(map.centreOf(fitted, REGION), k, REGION), REGION);
-    if (firstFlip === null && map.decide(laid, rect).slug !== "loughton") firstFlip = k;
-    if (firstFlipStay === null && map.decide(laid, rect, { previous: "town" }).slug !== "loughton") firstFlipStay = k;
+  // Zooming in on a town, less and less of it is in view until it no longer fills the frame.
+  for (const t of ["loughton", "epping", "wanstead"].map(town)) {
+    const fitted = map.fitBox(t.bbox, REGION, 0.9);
+    const lostAt = (previous) => {
+      for (let k = fitted.k * 1.5; k < fitted.k * 5; k *= 1.01) {
+        const rect = map.visibleRect(map.viewAround(map.centreOf(fitted, REGION), k, REGION), REGION);
+        if (map.decide(laid, rect, { previous }).slug !== t.slug) return k;
+      }
+      return assert.fail(`${t.slug} is never lost`);
+    };
+    assert.ok(lostAt("town") > lostAt("view"), `${t.slug}, once shown, is kept further in`);
   }
-  assert.ok(firstFlipStay <= firstFlip, "the town stays at least as long once shown");
 });
 
 test("counts follow the view: zoomed in never has more than the forest, and the whole forest is exactly the forest's figure", () => {
@@ -144,14 +146,28 @@ test("estimated counts are rounded honestly", () => {
   assert.equal(map.approx(41), 41);
 });
 
-test("categoryHref: a town's own page where it has one, else the forest-wide /nearby/<slug>/ page, never nothing", () => {
-  const pages = { pubs: "/places/loughton/pubs/", history: "/places/loughton/history/" };
-  assert.equal(map.categoryHref("pubs", pages), "/places/loughton/pubs/");
-  assert.equal(map.categoryHref("history", pages), "/places/loughton/history/");
-  assert.equal(map.categoryHref("trees", pages), "/nearby/trees/");
-  assert.equal(map.categoryHref("ponds_streams", pages), "/nearby/ponds-streams/");
-  assert.equal(map.categoryHref("film_tv", null), "/nearby/film-tv/");
-  assert.equal(map.categoryHref("nature", undefined), "/nearby/nature/");
+test("the total for part of the forest is rounded, but never below a category beside it nor above the forest's", () => {
+  assert.equal(map.aboutTotal(4893, { nature: 4000, food: 893 }, 31800), 4900);
+  assert.equal(map.aboutTotal(1449, { nature: 1449, food: 0 }, 31800), 1500);
+  assert.equal(map.aboutTotal(144, { food: 144 }, 31800), 150);
+  assert.equal(map.aboutTotal(41, { food: 41 }, 31800), 41);
+  assert.equal(map.aboutTotal(31790, { nature: 25000 }, 31750), 31750);
+  // Every view of the real grid, right down to one small enough to be nearly all trees.
+  const forest = countInBounds(GRID, { south: -90, west: -180, north: 90, east: 180 });
+  const home = map.fitBox(laid.box, REGION, 1);
+  for (const t of laid.towns) {
+    for (let k = home.k; k < home.k * 14; k *= 1.07) {
+      const seen = countInBounds(GRID, map.boundsOf(laid, map.visibleRect(map.viewAround(t.at, k, REGION), REGION)));
+      const total = map.aboutTotal(seen.total, seen.byGroup, forest.total);
+      assert.ok(total <= forest.total && total >= Math.max(...Object.values(seen.byGroup)), `${t.slug} at ${k}: ${total} of ${JSON.stringify(seen.byGroup)}`);
+    }
+  }
+});
+
+test("every category has its forest-wide /nearby/<slug>/ page, and the facilities go to Nearby, the town's own in a town", () => {
+  assert.equal(map.categoryHref("ponds_streams"), "/nearby/ponds-streams/");
+  assert.equal(map.categoryHref("film_tv"), "/nearby/film-tv/");
+  assert.equal(map.categoryHref("nature"), "/nearby/nature/");
   assert.equal(map.facilitiesHref(""), "/nearby");
   assert.equal(map.facilitiesHref("wanstead"), "/places/wanstead/nearby/");
 });

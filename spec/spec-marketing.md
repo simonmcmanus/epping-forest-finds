@@ -459,7 +459,7 @@ generated report links back to the homepage. This is what lifts both.
 page's other h2s (`clamp(2rem, 5vw, 2.9rem)`), its intro reads "Choose a category to light it up. Pick a town to see just
 what's there.", and a clear gap (40px, 28px below 960px) separates them from the box. The section has the page's own
 background. It uses `assets/home/home.css` only (which copies the app's spacing and motion tokens): no app CSS, script or
-icon; the town badges (`assets/home/town-badges/`, byte copies of `data/icons/town-<slug>-badge-96/192.png`) are the
+icon; the town badges (`assets/home/town-badges/`, byte copies of `data/icons/town-<slug>-badge-96.png`) are the
 homepage's own.
 
 - **The box.** One bordered box (`--table-line`, 18px radius, `--shadow`). From 960px: the statement on the left, the map
@@ -480,7 +480,8 @@ homepage's own.
 - **Three views from one rule** (`decide` in `assets/home/town-map.js`, unit-tested in `test/home-town-map.test.js`).
   *Whole forest* (most of the forest in view): the exact inventory figures. *A town* (the visitor chose it, or one town
   fills and leads the view): "in <Town>" and that town's exact `#townCounts` figures. *Part of the forest* (anything
-  between): "of about N places and features in view", counted from the place grid (that total is rounded; every category
+  between): "of about N places and features in view", counted from the place grid (that total is rounded, but `aboutTotal`
+  keeps it no lower than any category beside it and no higher than the forest's; every category
   and sub-category figure is the grid's own count, so sub-categories always add up to their category). Counts never exceed
   the forest's. Figures ease to a new value in 300ms.
 - **Call to action** (`ctaFor`, unit-tested). It follows what is lit and where:
@@ -505,37 +506,47 @@ homepage's own.
   rows); figures are `tabular-nums` and rows never wrap. With doubled text, or at 320px, text wraps between words and the
   category buttons go fewer to a row: nothing is clipped and the page never scrolls sideways.
 - **Choosing and leaving a town.** Tapping a town's label (a 44px target) or its land chooses it and the map zooms to it;
-  its outline turns solid white. Choosing it again, Escape or "Whole forest" returns. Leaving eases the map straight out
+  its outline turns solid white. Choosing it again, a click on the empty map, Escape, 0 or "Whole forest" returns. Leaving eases the map straight out
   from the town's own view (the scale only falls), and the figures are the forest's from the first frame: the view sweeps
   over neighbouring towns on the way, and none of them is announced or highlighted. Zooming or panning onto one town also
   gives its figures.
 - **Controls.** + and − (44px, bottom right) zoom one 1.5x step; at its limit a button is `aria-disabled` rather than
   disabled, so it keeps its focus. Zooming all the way out is the whole forest, which cannot be lost. "Whole forest" (top left) shows whenever the
   view is not the whole forest; using it moves focus to the label of the town just left (the map itself if there was none).
-  Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return. A double-click on the map (not on a town or a control) zooms in one step.
-  Drag pans. A plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint.
+  Keyboard: Tab to a town and Enter, arrows pan, + and - zoom, 0 and Escape return. A double-click on the empty map zooms in one step; one whose first click chose or left a town does only that.
+  A town's label that goes out of view, or gives way to another town, passes its focus to the map, so the keys carry on.
+  Drag pans. A plain wheel scrolls the page and only Ctrl/Cmd + wheel zooms, with a hint (on a touchscreen laptop too, above
+  "Explore the map"; never on touch-first devices). When the map changes size a town chosen stays fitted, and any other view
+  keeps its middle and its share of the zoom.
 - **Announcements.** One polite summary once the visitor stops ("Loughton selected. 12,956 places. Food: 100."), never while
-  dragging and never before they have changed something.
+  a drag is held, however still, and never before they have changed something.
 - **Phones and touchscreens: tap to activate.** Any device with a touch pointer (`(any-pointer: coarse)`, so a
   touchscreen laptop too) is gated the same way; a mouse on a laptop still drags the map without Explore. The page scrolls
   normally: while inactive the map is `touch-action: pan-y`, so a vertical swipe on it scrolls the page and the map does not
   move; town taps, + and − and "Whole forest" always work. "Explore the map" (bottom left) switches gestures on
   (`touch-action: none`): one finger pans, two fingers pinch, the page does not scroll, the map has a gold ring, and
   a gold "Done" switches them off again (so does Escape or a tap outside the map).
+- **No flash.** `place-grid-count.js` and `town-map.js` are plain scripts directly after the `#townCounts` block, not deferred, so
+  the inventory is swapped for the box while the page is still being read, before anything below it exists: the rest of the page
+  never moves, and `/#signup` lands on sign-up.
 - **Loading and failure.** `data/towns.json` (outlines), `assets/home/place-grid.json` (counts and dots) and
   `data/forest-outline.json` (woodland) are fetched only as the map nears the screen, with a ten second timeout. The map's
   space is reserved, so nothing on the page moves when they arrive. Until then it holds "Loading the map…" (`aria-busy`) and
-  the plain town links, so a visitor is never left with neither. If the towns or the grid fail or time out only the map is
+  the plain town links, so a visitor is never left with neither. A town link that has keyboard focus when the map draws passes it to that
+  town's label, and keeps it if the map cannot load. If the towns or the grid fail or time out only the map is
   lost: "The map could not load." and the town links stay in its place, and the categories, rows, figures and call to action
   still work for the whole forest. A slow woodland never holds the towns back, and if only that file fails the towns
   draw without it.
 - **Reduced motion.** The map moves and the figures change at once, with no easing.
 
-- **Town counts, tagline, neighbours and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
+- **Town counts and category pages** are generated into `index.html` (`#townCounts`) by `scripts/sync-homepage-counts.js` (§4):
   `buildTownInventories` in `scripts/report/map-inventory.js` puts each place and water feature in the town whose
   border holds it, and takes trees from the town's stored `treeCount`.
 - **Counts that follow the map's view** come from `assets/home/place-grid.json` (§4), not from `#townCounts`, so
   every sub-category and group total reflects exactly what is inside the visible bounds.
+
+- **Targets.** At every width from 320px each town keeps an unobstructed target at least 24px square, its badge's centre included,
+  where neighbouring 44px labels overlap.
 
 Tests: `test/home-town-links.test.js`, `test/home-town-map.test.js`, `test/home-counts.test.js`,
 `test/e2e/33-homepage-town-map.spec.js`.
@@ -1463,8 +1474,8 @@ Per the project's completion checklist:
 - **Boundary checks** — `test/home-boundaries.test.js` verifies that marketing
   assets bypass app caches and the app entry point does not import marketing
   assets. Homepage browser tests verify local assets load only from
-  `assets/home/`, with no requests for app code or data other than
-  the town map's `data/towns.json`, on desktop and mobile.
+  `assets/home/`, with no requests for app code, on desktop and mobile. The only data files the page fetches are the
+  map's three, as the map nears the screen: `data/towns.json`, `data/forest-outline.json` and `assets/home/place-grid.json`.
   Parallel worktrees select different local ports via `PLAYWRIGHT_BASE_URL`;
   each test run starts its own server and refuses an already occupied port.
 - **E2E** — a spec covering: the homepage renders its copy with JavaScript

@@ -56,10 +56,12 @@ jobs:
             *) echo "Not a ledger branch; leaving it for a person."; exit 0 ;;
           esac
           HEAD_SHA=$(jq -r .head.sha <<<"$pr")
-          # A ledger PR changes data, the published report, the homepage counts and spec text, and
-          # nothing else. Anything outside those paths (workflows, scripts, app code) is for a person.
+          # A ledger PR changes data, the published report, the homepage counts (index.html and
+          # assets/home/place-grid.json, both written by sync-homepage-counts.js) and spec text, and
+          # nothing else. Anything outside those paths (workflows, scripts, app code, the rest of
+          # assets/home/) is for a person.
           outside=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename' |
-            grep -v -E '^(data/|reports/|spec/|index\.html$)' || true)
+            grep -v -E '^(data/|reports/|spec/|index\.html$|assets/home/place-grid\.json$)' || true)
           if [ -n "$outside" ]; then
             echo "PR changes files outside the ledger paths; leaving it for a person:"
             echo "$outside"

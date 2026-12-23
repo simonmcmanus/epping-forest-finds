@@ -2,7 +2,7 @@
 /**
  * Counts what is on the map inside a rectangle, from the baked grid in assets/home/place-grid.json
  * (scripts/build-home-place-grid.js writes it). Works in Node (require) and in the browser
- * (classic <script defer src="assets/home/place-grid-count.js">, which sets window.PlaceGridCount).
+ * (classic <script src="assets/home/place-grid-count.js">, which sets window.PlaceGridCount).
  *
  * A grid cell wholly inside the bounds counts in full. A cell the bounds only partly cover counts
  * its places times the fraction of the cell's area that is covered, so a count is exact for any

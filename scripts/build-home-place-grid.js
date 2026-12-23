@@ -86,8 +86,9 @@ function collectItems(root = ROOT) {
 function buildGrid(root = ROOT) {
   const { items, keys, groups } = collectItems(root);
   const placed = items.filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon) && !(item.lat === 0 && item.lon === 0));
+  const placedItems = new Set(placed);
   const unplaced = {};
-  for (const item of items) if (!placed.includes(item)) unplaced[item.key] = (unplaced[item.key] || 0) + 1;
+  for (const item of items) if (!placedItems.has(item)) unplaced[item.key] = (unplaced[item.key] || 0) + 1;
 
   const round = (n) => Number(n.toFixed(6));
   const south = round(Math.min(...placed.map((i) => i.lat)));

@@ -54,7 +54,10 @@ memory and an outcome.
 
 **One open ledger PR at a time.** The ledger job never merges; `ledger-merge.yml`
 merges a `weekly-data-report/*` PR only once CI is green on its exact head
-(`scripts/ready-gate.js`), so a previous run's `weekly-data-report/*` PR can still be open
+(`scripts/ready-gate.js`), and only when every file it changes is under `data/`,
+`reports/` or `spec/`, or is `index.html` or `assets/home/place-grid.json` (the homepage
+counts, `test/ledger-merge-workflow.test.js`); any other path leaves the PR for a person.
+So a previous run's `weekly-data-report/*` PR can still be open
 when the next run starts. Branching fresh from `main` every run would let
 two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the

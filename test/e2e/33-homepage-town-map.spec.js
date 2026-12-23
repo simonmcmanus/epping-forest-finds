@@ -244,7 +244,12 @@ test("the lit button stays solid green with light text while it is pointed at", 
   await page.mouse.move(0, 0);
   const before = await look();
   await lit.hover();
-  await page.waitForTimeout(300); // longer than the button's own transition
+  // The hover styles are in, and any transition they started has run its course.
+  await lit.evaluate(async (el) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all(el.getAnimations().map((a) => a.finished));
+  });
+  expect(await lit.evaluate((el) => el.matches(":hover"))).toBe(true);
   expect(await look()).toEqual(before);
   // The same green as the map it lights, and not an unlit button's colours.
   expect(before[0]).toBe(await host(page).evaluate((el) => getComputedStyle(el).backgroundColor));
@@ -313,8 +318,8 @@ test("a narrowed sub-category that is still there stays narrowed when a town is 
   await expect(kind(page)).toHaveText("Underground station"); // one of them
 });
 
-test("a category with nothing in view can still be lit: it reads 0 with no dots", async ({ page }) => {
-  // No town has an empty category today, so one is emptied here, in the page and in the grid it counts from.
+// No town has an empty category today, so Stories is emptied in the grid that part of the forest is counted from, then lit there.
+async function lightNothing(page) {
   await page.route("**/assets/home/place-grid.json", async (route) => {
     const grid = JSON.parse(JSON.stringify(require("../../assets/home/place-grid.json")));
     for (const key of Object.keys(grid.cells)) if (grid.groups[key] === "stories") grid.cells[key] = [];
@@ -324,6 +329,10 @@ test("a category with nothing in view can still be lit: it reads 0 with no dots"
   await zoomIn(page, 1);
   await back(page).waitFor();
   await cat(page, "stories").click();
+}
+
+test("a category with nothing in view can still be lit: it reads 0 with no dots", async ({ page }) => {
+  await lightNothing(page);
   await expect(cat(page, "stories")).toHaveAttribute("aria-pressed", "true");
   await expectView(page);
   await expect(figure(page)).toHaveText("0");
@@ -411,6 +420,39 @@ test("on a wide screen the box keeps one height whatever is lit and wherever the
     await expectView(page);
     expect(await look("part of the forest")).toEqual(first);
   }
+});
+
+test("the box replaces the written inventory before anything below it is laid out: sign-up never moves, and /#signup lands on it", { tag: "@desktop" }, async ({ page }) => {
+  // The script is slow to arrive, so a page that painted first and swapped later would be caught doing it.
+  await page.route("**/assets/home/town-map.js", async (route) => { await new Promise((resolve) => setTimeout(resolve, 800)); await route.continue(); });
+  await page.route("**/reports/", (route) => route.abort()); // the Ledger's own preview, between the map and sign-up, arrives when it can
+  await page.addInitScript(() => {
+    // Every frame from the first in which sign-up exists: the section's height, and how far below its top sign-up is.
+    window.seen = [];
+    const look = () => {
+      const signup = document.getElementById("signup"), section = document.querySelector("section.counts");
+      if (signup) { const s = section.getBoundingClientRect(); window.seen.push([s.height, signup.getBoundingClientRect().top - s.top, !!document.querySelector(".lit-box")]); }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+    window.shifts = [];
+    new PerformanceObserver((entries) => entries.getEntries().forEach((entry) => entry.sources.forEach((source) => {
+      if (source.node && source.node.nodeType === 1 && source.node.closest("section.counts, #signup, .ledger")) window.shifts.push(Math.abs(source.currentRect.y - source.previousRect.y));
+    }))).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.goto("/#signup");
+  await expect(page.locator("#signupForm")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+  const { seen, shifts } = await page.evaluate(() => ({ seen: window.seen, shifts: window.shifts }));
+  const spread = (values) => Math.max(...values) - Math.min(...values);
+  expect(seen.length).toBeGreaterThan(2);
+  expect(seen.every(([, , boxed]) => boxed), "the box is there from the first frame").toBe(true);
+  // A web font arriving may still nudge a line; the inventory and the box differ by far more.
+  expect(spread(seen.map(([height]) => height)), "the section keeps its height").toBeLessThanOrEqual(24);
+  expect(spread(seen.map(([, top]) => top)), "sign-up keeps its place").toBeLessThanOrEqual(24);
+  expect(Math.max(0, ...shifts), "nothing here or below shifted").toBeLessThanOrEqual(24);
+  const at = await page.locator("#signup").evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(at), "sign-up is at the top of the screen").toBeLessThan(60);
 });
 
 test("nothing on the page moves when the map's data arrives", { tag: "@desktop" }, async ({ page }) => {
@@ -554,6 +596,14 @@ const doubleTap = (page, point) => page.mouse.dblclick(point.x, point.y);
 test("a double-click on a town outline chooses the town and adds no zoom", async ({ page }) => {
   await openMap(page);
   if (isPhone()) await explore(page).click();
+  // Where choosing the town once leaves the map. (Reduced motion, so any zoom is there as soon as it is asked for.)
+  await town(page, "loughton").focus();
+  await page.keyboard.press("Enter");
+  await expectTown(page, "loughton");
+  const chosen = await scaleOf(page);
+  await host(page).focus();
+  await page.keyboard.press("0");
+  await expectForest(page);
   const spot = await page.evaluate(() => {
     const el = document.querySelector('path.town-map-area[data-town="loughton"]');
     const r = el.getBoundingClientRect();
@@ -566,9 +616,7 @@ test("a double-click on a town outline chooses the town and adds no zoom", async
   await page.mouse.dblclick(spot.x, spot.y);
   await expectTown(page, "loughton");
   await layerStill(page);
-  const k = await scaleOf(page);
-  await page.waitForTimeout(400);
-  expect(await scaleOf(page)).toBeCloseTo(k, 3);
+  expect(await scaleOf(page)).toBeCloseTo(chosen, 3);
   await expectTown(page, "loughton"); // still that town's summary, not a part of the forest
 });
 
@@ -595,6 +643,169 @@ test("a double-click or double-tap on the map zooms in one step, and Show the wh
   await back(page).click();
   await expectForest(page);
   await expect.poll(() => scaleOf(page)).toBeCloseTo(k0, 3);
+});
+
+test("a double-click on empty map while a town is shown just goes back to the forest, with no extra zoom", async ({ page }) => {
+  for (const motion of ["reduce", "no-preference"]) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await openMap(page, { calm: false });
+    if (isPhone()) await explore(page).click();
+    const home = await scaleOf(page);
+    await town(page, "wanstead").focus();
+    await page.keyboard.press("Enter");
+    await expectTown(page, "wanstead");
+    await doubleTap(page, await bareMapPoint(page));
+    await expectForest(page);
+    await layerStill(page);
+    await expectForest(page);
+    expect(await scaleOf(page), motion).toBeCloseTo(home, 3);
+  }
+});
+
+test("a town's label that leaves the screen, or gives way to another town, hands its focus to the map, so the keys keep working", { tag: "@desktop" }, async ({ page }) => {
+  await openMap(page);
+  // Off screen: zoomed and panned until the label is gone.
+  await town(page, "epping").focus();
+  for (const key of ["+", "+", "+", ...Array(6).fill("ArrowDown")]) await page.keyboard.press(key);
+  await layerStill(page);
+  await expect(town(page, "epping")).toBeHidden();
+  await expect(host(page)).toBeFocused();
+  const k = await scaleOf(page);
+  await page.keyboard.press("-");
+  await expect.poll(() => scaleOf(page)).toBeLessThan(k);
+  await page.keyboard.press("0");
+  await expectForest(page);
+  // Another town becomes the one shown while this one has the focus.
+  await town(page, "loughton").focus();
+  await page.evaluate(() => document.querySelector('path.town-map-area[data-town="epping"]').dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await expectTown(page, "epping");
+  await expect(host(page)).toBeFocused();
+  await page.keyboard.press("0");
+  await expectForest(page);
+});
+
+test("a town chosen by keyboard at the edge of the map keeps its focus all the way in and back out", { tag: "@desktop" }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openMap(page, { calm: false });
+  for (const slug of ["epping", "leytonstone"]) {
+    await town(page, slug).focus();
+    await page.keyboard.press("Enter");
+    await expectTown(page, slug);
+    await layerStill(page);
+    await expect(town(page, slug)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expectForest(page);
+    await layerStill(page);
+    await expect(town(page, slug)).toBeFocused();
+  }
+});
+
+for (const outcome of ["draws", "fails"]) {
+  test(`a town link focused while the map loads ${outcome === "draws" ? "passes its focus to that town's label when the map draws" : "keeps its focus when the map cannot load"}`, async ({ page }) => {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/towns.json", async (route) => { await held; if (outcome === "draws") await route.continue(); else await route.fulfill({ status: 500, body: "down" }); });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    await nearMap(page);
+    const link = list(page).getByRole("link", { name: "Places in Chingford" });
+    await link.focus();
+    release();
+    if (outcome === "fails") {
+      await expect(host(page).getByText(MAP_FAILED)).toBeVisible();
+      await expect(link).toBeFocused();
+      return;
+    }
+    await expect(labels(page)).toHaveCount(TOWNS.length);
+    await expect(town(page, "chingford")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expectTown(page, "chingford");
+  });
+}
+
+for (const width of [320, 360, 390]) {
+  test(`at ${width}px every town keeps a target of its own at least 24px square, the middle of its badge included`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openMap(page);
+    await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const own = await labels(page).evaluateAll((all) => all.map((label) => {
+      const box = label.getBoundingClientRect(), badge = label.querySelector("img").getBoundingClientRect();
+      const middle = [badge.left + badge.width / 2, badge.top + badge.height / 2];
+      const hits = (x, y) => label.contains(document.elementFromPoint(x, y));
+      // The unbroken height that is this town's own through its badge's middle, at a column of the label.
+      const run = (x) => {
+        if (!hits(x, middle[1])) return 0;
+        let top = middle[1], bottom = middle[1];
+        while (hits(x, top - 1)) top--;
+        while (hits(x, bottom + 1)) bottom++;
+        return bottom - top + 1;
+      };
+      let wide = 0, best = 0;
+      for (let x = Math.ceil(box.left) + 1; x < box.right - 1; x++) { wide = run(x) >= 24 ? wide + 1 : 0; best = Math.max(best, wide); }
+      return { town: label.dataset.town, badge: run(middle[0]), wide: best };
+    }));
+    expect(own).toHaveLength(TOWNS.length);
+    for (const target of own) {
+      expect(target.badge, `${target.town}: height at its badge`).toBeGreaterThanOrEqual(24);
+      expect(target.wide, `${target.town}: width that is at least 24px high`).toBeGreaterThanOrEqual(24);
+    }
+  });
+}
+
+test("resizing a zoomed map across the wide layout keeps the middle of the view and how far in it is", { tag: "@desktop" }, async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await openMap(page);
+  // The point of the forest in the middle of the clear part of the map (Explore takes the foot on a touch screen), and the scale.
+  const look = () => page.evaluate(() => {
+    const el = document.querySelector("[data-town-map]");
+    const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(document.querySelector(".map-layer").style.transform).slice(1).map(Number);
+    const foot = el.classList.contains("is-gated") ? 50 : 0;
+    return { x: (el.clientWidth / 2 - m[0]) / m[2], y: ((el.clientHeight - foot) / 2 - m[1]) / m[2], k: m[2], height: el.clientHeight };
+  });
+  const resize = async (width, height) => {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await look()).height).toBe(height);
+    await layerStill(page);
+  };
+  const narrowHome = (await look()).k;
+  await resize(1200, 660);
+  const wideHome = (await look()).k;
+  expect(wideHome).toBeGreaterThan(narrowHome * 1.2);
+  await zoomIn(page, 3);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await layerStill(page);
+  await expectView(page);
+  const before = await look();
+  await resize(900, 440);
+  const after = await look();
+  expect(after.k / narrowHome).toBeCloseTo(before.k / wideHome, 2);
+  expect(Math.abs(after.x - before.x) * after.k, "across, in pixels").toBeLessThan(2);
+  expect(Math.abs(after.y - before.y) * after.k, "down, in pixels").toBeLessThan(2);
+  await resize(1200, 660);
+  expect((await look()).k).toBeCloseTo(before.k, 2);
+});
+
+test("a drag held still says nothing until it is let go", { tag: "@desktop" }, async ({ page }) => {
+  test.skip(isPhone(), "pointer");
+  await page.clock.install();
+  await openMap(page);
+  await zoomIn(page, 4);
+  await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const live = page.locator("[data-map-live]");
+  await expect(live).toHaveText(/^In view/);
+  const before = await live.textContent();
+  const shift = await shiftOf(page);
+  const box = await host(page).boundingBox();
+  await page.mouse.move(box.x + 260, box.y + 330);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + 230, { steps: 5 });
+  await expect.poll(() => shiftOf(page)).not.toBe(shift);
+  await page.clock.runFor(2000);
+  await expect(live).toHaveText(before);
+  await page.mouse.up();
+  await expect(live).not.toHaveText(before);
+  await expect(live).toHaveText(/^In view|selected/);
 });
 
 test("panning to another part of the view changes what is counted", async ({ page }) => {
@@ -657,7 +868,7 @@ test("a town's outline is a target too, and choosing the chosen town again goes 
   await expectForest(page);
 });
 
-// Runs `act` in the page and records the camera and what the figures say they are for on every animation frame until the layer has been still for ten frames.
+// Runs `act` in the page and records the camera, what the figures say they are for and the time since `act` on every animation frame until the layer has been still for ten frames.
 const recordCamera = (page, act) => page.evaluate(async (actSrc) => {
   const layer = document.querySelector(".map-layer");
   const label = document.querySelector("[data-map-where]");
@@ -665,12 +876,13 @@ const recordCamera = (page, act) => page.evaluate(async (actSrc) => {
     const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(layer.style.transform);
     return { k: Number(m[3]), tx: Number(m[1]), ty: Number(m[2]), label: label.textContent };
   };
-  const frames = [read()];
+  const frames = [{ ...read(), t: 0 }];
+  const started = performance.now();
   (0, eval)(`(${actSrc})`)();
   let still = 0;
   while (still < 10 && frames.length < 400) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    const now = read(), last = frames[frames.length - 1];
+    const now = { ...read(), t: performance.now() - started }, last = frames[frames.length - 1];
     still = now.k === last.k && now.tx === last.tx && now.ty === last.ty ? still + 1 : 0;
     frames.push(now);
   }
@@ -687,22 +899,29 @@ test("leaving a town eases straight out to the forest: the scale only falls, the
     "Escape": () => document.querySelector("[data-town-map]").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
     "the 0 key": () => document.querySelector("[data-town-map]").dispatchEvent(new KeyboardEvent("keydown", { key: "0", bubbles: true })),
   };
+  // The point of the forest in the middle of the clear part of the map (Explore takes the foot on a phone).
+  const size = await host(page).evaluate((el) => [el.clientWidth, el.clientHeight - (el.classList.contains("is-gated") ? 50 : 0)]);
+  const middle = (f) => [(size[0] / 2 - f.tx) / f.k, (size[1] / 2 - f.ty) / f.k];
   for (const [how, act] of Object.entries(exits)) {
     await town(page, "epping").dispatchEvent("click");
     await expectTown(page, "epping");
     await layerStill(page);
     const frames = await recordCamera(page, act);
     const start = frames[0], end = frames[frames.length - 1];
-    const travel = Math.hypot(end.tx - start.tx, end.ty - start.ty);
-    expect(frames.length, `${how}: is an animation, not a jump`).toBeGreaterThan(4);
+    // How much of the way out a frame is, in zoom (log scale, as it is seen).
+    const progress = (f) => Math.log(start.k / f.k) / Math.log(start.k / end.k);
+    const from = middle(start), to = middle(end);
     expect(frames[frames.length - 1].k, `${how}: ends on the whole forest`).toBeLessThan(start.k / 2);
     frames.forEach((f, i) => {
       expect(f.k, `${how}: frame ${i} is no closer in than the town view`).toBeLessThanOrEqual(start.k * 1.001);
       if (i > 0) {
         expect(f.k, `${how}: frame ${i} never zooms back in`).toBeLessThanOrEqual(frames[i - 1].k * 1.001);
-        // No single frame covers most of the journey, in position or in zoom (log scale, as the ease travels).
-        expect(Math.hypot(f.tx - frames[i - 1].tx, f.ty - frames[i - 1].ty), `${how}: frame ${i} moves smoothly`).toBeLessThanOrEqual(travel * 0.6 + 1);
-        expect(Math.abs(Math.log(f.k / frames[i - 1].k)), `${how}: frame ${i} zooms smoothly`).toBeLessThanOrEqual(Math.log(start.k / end.k) * 0.6 + 0.001);
+        // Never further along than the time gone by allows, so it cannot jump; a frame that comes late may be further along.
+        expect(progress(f), `${how}: ${Math.round(f.t)}ms in, frame ${i} has not jumped ahead`).toBeLessThanOrEqual(f.t / 125 + 0.02);
+        // The middle of the view travels steadily from the town's to the forest's: no lurch sideways, no doubling back.
+        const here = middle(f);
+        const along = Math.hypot(here[0] - from[0], here[1] - from[1]) / Math.hypot(to[0] - from[0], to[1] - from[1]);
+        expect(along, `${how}: frame ${i} is where that much of the way out puts it`).toBeCloseTo(progress(f), 1);
       }
       // The view sweeps over other towns on the way out; the figures stay the forest's and never become one of them.
       expect(["in Epping", "across the forest"], `${how}: frame ${i} shows no other town (saw ${f.label})`).toContain(f.label);
@@ -860,6 +1079,7 @@ test("without JavaScript the section is the whole inventory with its links and t
     await expect(page.getByRole("heading", { name: "What\u2019s on the map" })).toBeVisible();
     await expect(section(page).locator(".counts-intro")).toContainText("Everything on the map");
     for (const { name, slug } of TOWNS) await expect(list(page).getByRole("link", { name: `Places in ${name}` })).toHaveAttribute("href", `/places/${slug}/`);
+    await expect(section(page).getByRole("list", { name: "Browse places" }).getByRole("link")).toHaveCount(TOWNS.length);
     await expect(section(page).getByRole("button")).toHaveCount(0);
     await expect(host(page)).toHaveCount(0);
     const inventory = buildInventory();
@@ -1205,6 +1425,30 @@ for (const scheme of ["light", "dark"]) {
   });
 }
 
+test("snapshot: homepage whats on the map, category with nothing in view", async ({ page }) => {
+  await lightNothing(page);
+  await expect(figure(page)).toHaveText("0");
+  await settleMap(page);
+  await readyToShoot(page);
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-none-in-view.png");
+});
+
+test("snapshot: homepage whats on the map, Ctrl + scroll hint", async ({ page }) => {
+  test.skip(isPhone(), "the hint is for a mouse wheel");
+  await page.clock.install();
+  await openMap(page);
+  await readyToShoot(page);
+  const box = await host(page).boundingBox();
+  await page.mouse.move(box.x + 200, box.y + 40);
+  await page.mouse.wheel(0, 40);
+  await expect(page.locator("[data-map-hint]")).toHaveClass(/is-on/);
+  // The clock is held so the hint cannot fade before the shot.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  await page.mouse.move(0, 0);
+  await expect(page.locator("[data-map-hint]")).toHaveCSS("opacity", "1");
+  await expect(section(page)).toHaveScreenshot("homepage-whats-on-the-map-scroll-hint.png");
+});
+
 test("snapshot: homepage whats on the map, phone gestures on", async ({ page }) => {
   test.skip(!isPhone(), "phone");
   await openMap(page);
@@ -1328,6 +1572,18 @@ test.describe("a touchscreen laptop (wide, mouse primary, touch present)", () =>
     const y0 = await scrollY(page);
     await gesture(page, [{ from: { x: box.x + 200, y: box.y + box.height - 120 }, to: { x: box.x + 200, y: box.y + 40 } }]);
     await expect.poll(() => scrollY(page)).toBeGreaterThan(y0 + 40);
+
+    // Its mouse wheel scrolls the page past the map, and is told how to zoom, clear of the Explore button.
+    await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const map = await host(page).boundingBox();
+    await page.mouse.move(map.x + 200, map.y + 200);
+    await page.mouse.wheel(0, 40);
+    const hint = page.locator("[data-map-hint]");
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveClass(/is-on/);
+    // Read together: the page is still scrolling.
+    const gap = await host(page).evaluate((el) => el.querySelector("[data-map-explore]").getBoundingClientRect().top - el.querySelector("[data-map-hint]").getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0);
 
     // A mouse on this same hybrid still drags the map without Explore.
     await host(page).evaluate((el) => el.scrollIntoView({ block: "center" }));

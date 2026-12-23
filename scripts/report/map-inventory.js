@@ -127,8 +127,8 @@ function buildInventory(root = APP_ROOT) {
 }
 
 /**
- * Each town's own counts, peek text and category pages, for the homepage's town filter:
- * { [slug]: { total, groups, keys, always, tagline, neighbours, pages } } in towns.json order.
+ * Each town's own counts and category pages, for the homepage's map:
+ * { [slug]: { total, groups, keys, always, pages } } in towns.json order.
  * `pages` is { [category key]: path } for the town category pages the build writes (scripts/lib/town-categories.js).
  * A place or water feature belongs to the first town whose border holds it (js/towns.js townForPoint, as the app lists it),
  * and a town's trees are its stored treeCount, the figure its About page shows.
@@ -152,8 +152,7 @@ function buildTownInventories(root = APP_ROOT) {
       groups[group.key] = group.count;
       for (const subfilter of group.subfilters) keys[subfilter.key] = subfilter.count;
     }
-    const neighbours = town.neighbours.map((slug) => towns.find((other) => other.slug === slug).name);
-    return [town.slug, { total: inventory.total, groups, keys, always: inventory.alwaysShown.count, tagline: town.tagline, neighbours, pages }];
+    return [town.slug, { total: inventory.total, groups, keys, always: inventory.alwaysShown.count, pages }];
   }));
 }
 

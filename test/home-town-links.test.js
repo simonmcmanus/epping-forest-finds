@@ -20,16 +20,9 @@ test("the homepage block uses no app CSS, script or icon", () => {
   assert.doesNotMatch(HOME, /css\/inspector|css\/app|js\/app\.js|data\/icons/);
 });
 
-test("each town's homepage badge is a copy of the app's art, at both sizes the map pills use", () => {
+test("each town's homepage badge is a copy of the app's art, at the size the map's labels use", () => {
   for (const town of TOWNS) {
-    for (const size of [96, 192]) {
-      const copy = fs.readFileSync(path.join(ROOT, "assets", "home", "town-badges", `${town.slug}-${size}.png`));
-      assert.ok(copy.equals(fs.readFileSync(path.join(ROOT, "data", "icons", `town-${town.slug}-badge-${size}.png`))), `${town.slug} ${size} is the app's art`);
-    }
+    const copy = fs.readFileSync(path.join(ROOT, "assets", "home", "town-badges", `${town.slug}-96.png`));
+    assert.ok(copy.equals(fs.readFileSync(path.join(ROOT, "data", "icons", `town-${town.slug}-badge-96.png`))), `${town.slug} is the app's art`);
   }
-});
-
-test("the list of town links stays in the markup as the no-JS and map-unavailable fallback, with no towns list of buttons", () => {
-  assert.doesNotMatch(HOME, /class="town-row|data-town-filter|data-town-taste/);
-  assert.match(HOME, /<ul class="town-browse" aria-label="Browse places" data-town-list>/);
 });

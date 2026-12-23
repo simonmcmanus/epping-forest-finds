@@ -60,7 +60,7 @@ function escapeRegExp(value) {
 }
 
 function updateHomepage(html, counts, inventory = buildInventory(ROOT), towns = buildTownInventories(ROOT)) {
-  // The per-town counts the homepage's town filter shows (assets/home/town-map.js).
+  // The per-town counts the homepage's map shows for a town (assets/home/town-map.js).
   let out = html.replace(
     /(<script type="application\/json" id="townCounts">)[\s\S]*?(<\/script>)/,
     (_, open, close) => `${open}${JSON.stringify(towns)}${close}`

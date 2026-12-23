@@ -36,7 +36,7 @@
   --shadow: 0 1px 2px rgba(24, 28, 17, .06), 0 16px 36px -20px rgba(24, 28, 17, .35);
   /* The app's spacing and motion scale (css/base.css), copied: this page imports no app CSS. */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
-  --motion-base: 200ms; --motion-slow: 280ms; --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --motion-base: 200ms; --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-family: "Public Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -512,7 +512,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .map-app .map-done, .map-app .map-done:hover { background: var(--gold); color: var(--map-ground); }
 .map-hint { position: absolute; z-index: 1; bottom: var(--space-3); left: var(--space-3); margin: 0; padding: var(--space-1) var(--space-3); border-radius: 99px; background: var(--cta-bg); color: var(--cta-ink); font-size: .85rem; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-out); }
 .map-hint.is-on { opacity: 1; }
-.is-gated > .map-hint { display: none; }
+/* On a touchscreen laptop it sits above the Explore button; touch-first devices have no use for it. */
+.is-gated > .map-hint { bottom: calc(44px + 2 * var(--space-3)); }
+.is-touch-first > .map-hint { display: none; }
 /* The town links: under the table without script, and standing where the map will be until it draws (or if it cannot). */
 .town-browse { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); gap: 0 var(--space-4); margin: var(--space-4) 0 0; padding: 0; list-style: none; }
 .town-browse a { display: inline-flex; align-items: center; min-height: 44px; }
