@@ -48,10 +48,11 @@ test("every dataset the homepage quotes can still be read", () => {
   }
 });
 
-test("the homepage's veteran-tree headline matches the dataset it describes", () => {
+test("the homepage's notable-tree headline matches the datasets it describes", () => {
   const html = readHomepageText();
   const counts = readCounts(ROOT);
-  assert.ok(html.includes(`${formatCount(counts.trees)} veteran trees`));
+  assert.ok(html.includes(`${formatCount(counts.trees)} notable trees`));
+  assert.ok(counts.trees > counts.veteranTrees, "the headline adds the public and protected trees to the veteran register");
 });
 
 test("the grouped homepage inventory matches the app's map inventory", () => {

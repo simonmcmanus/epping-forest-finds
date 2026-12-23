@@ -27940,6 +27940,14 @@ test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or miss
   assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
 });
 
+test("an age with no usable measurement date says it is at today's girth, and a dated age does not", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const label = (dateGpsd) => phone.estimateTreeAgeFromGirth({ commonName: "English Oak", girthMetres: 2.59, dateGpsd });
+  assert.match(label(undefined), /^~104 years at today’s girth \(c\.\d{4}\)$/, "no date: the girth is taken as today's");
+  assert.match(label("0"), /at today’s girth/, "a zero date is no date");
+  assert.match(label("2006-12-12"), /^~124 years \(c\.\d{4}\)$/, "a real date is not labelled as today's girth");
+});
+
 test("no tree in the register gains more than 40 years from its GPS date, whatever the browser makes of the date text", () => {
   const phone = loadAppForTests({ dateClass: strictDateClass() });
   const dir = path.join(__dirname, "..", "data", "trees");
@@ -29644,7 +29652,7 @@ const maple = { attributes: { maintainer: "LB Waltham Forest", trunkSize: "100 c
 
 test("a public tree's page works out girth, estimated age and the monarch badge from its recorded trunk size", async () => {
   const { html, text } = await townTreePage(maple);
-  assert.match(text, /Estimated age ~105 years \(c\.\d{4}\)/);
+  assert.match(text, /Estimated age ~105 years at today’s girth \(c\.\d{4}\)/);
   assert.match(text, /Girth \(estimate\) 3\.14m/);
   assert.match(text, /Trunk diameter \(recorded\) 100 cm/);
   assert.match(text, /Height 12 m/);

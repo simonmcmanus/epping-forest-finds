@@ -571,9 +571,9 @@ function treeMeasurementStoryHtml(rows) {
   const measurementRows = rows.filter(([, value]) => value != null && value !== "");
   if (!measurementRows.length) return "";
   const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
-    const age = name === "Estimated age" && String(value).match(/^(.*) (\(c\.-?\d+\))$/);
+    const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
     const shown = age
-      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(age[2])}</small>`
+      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(`${age[2] ? "at today’s girth " : ""}${age[3]}`)}</small>`
       : escapeHtml(displayValue(value));
     return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
   }).join("")}</dl></div>`;

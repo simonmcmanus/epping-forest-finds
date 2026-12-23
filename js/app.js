@@ -12921,7 +12921,9 @@ function estimateTreeAgeFromGirth(tree) {
   }
 
   const estimatedStartYear = today.getFullYear() - estimatedYearsToday;
-  return `~${estimatedYearsToday} years (c.${estimatedStartYear})`;
+  // Without a usable measurement date the girth is taken as today's, so the label says so.
+  const basis = gpsDate ? "" : " at today’s girth";
+  return `~${estimatedYearsToday} years${basis} (c.${estimatedStartYear})`;
 }
 
 function growthModelForTree(tree) {
