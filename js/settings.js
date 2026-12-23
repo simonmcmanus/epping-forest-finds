@@ -211,6 +211,10 @@ function settingsFormHtml() {
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
   return `<div class="settings-form">
     <p class="settings-intro">A little more you. Make Forest Finds fit the way you explore.</p>
+    <section class="settings-section" id="settingsAccount">
+      <h3 class="settings-section-title">Your account</h3>
+      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+    </section>
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
       <p class="settings-description">Set your pace. Nearby finds and the circle on your map follow this walking time.</p>
@@ -230,10 +234,6 @@ function settingsFormHtml() {
       <h3 class="settings-section-title">Map setup</h3>
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
-    </section>
-    <section class="settings-section" id="settingsAccount">
-      <h3 class="settings-section-title">Your access</h3>
-      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
     </section>
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
@@ -390,7 +390,7 @@ function settingsAccountHtml(account, note = "") {
     }
     const failed = typeof communityNativeSigninNote === "function" ? communityNativeSigninNote() : "";
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
-    ${communityNativeSigninButtonHtml("button button-ghost button-small settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
+    ${communityNativeSigninButtonHtml("button settings-btn", "Sign in").replace('id="nativeSigninButton"', 'id="settingsSignIn"')}${noteHtml || (failed ? `<p class="report-note" role="status">${escapeHtml(failed)}</p>` : "")}`;
   }
   if (account && account.signedIn) {
     return `<p class="settings-description">${accountAvatarHtml(account)}Signed in as <strong>${escapeHtml(account.name)}</strong>. Your coins follow you to any device you sign in on.${early ? " You have early access to Community." : ""}</p>
@@ -400,17 +400,18 @@ function settingsAccountHtml(account, note = "") {
   }
   if (early) {
     return `<p class="settings-description">You have early access to Community. Sign in to keep your coins on any device.</p>
-    <a id="settingsSignIn" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+    <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
   // Email updates are offered only when the answer is that Community is off; while it is unknown (no cache yet,
   // or the features request failed) a beta member must not be shown the prompt.
   if (typeof communityFeaturesKnown === "function" && !communityFeaturesKnown()) {
     return `<p class="settings-description">Sign in to keep your Community coins on any device. You can still use the app without signing in.</p>
-    <a id="settingsSignIn" class="button button-ghost button-small settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
+    <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>${noteHtml}`;
   }
-  return `<p class="settings-description">Sign up to get news and weekly Ledger updates by email.</p>
-    <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>
-    <p class="settings-description settings-signin-hint">Already have access? <a id="settingsSignIn" class="inline-text-button settings-inline-link" href="/api/auth/login?return=/settings">Sign in</a></p>${noteHtml}`;
+  return `<p class="settings-description">Already in the beta? Sign in to get it back on this phone.</p>
+    <a id="settingsSignIn" class="button settings-btn settings-btn-link" href="/api/auth/login?return=/settings">Sign in</a>
+    <p class="settings-description">Not in the beta yet? Get news and weekly Ledger updates by email.</p>
+    <a id="settingsSignup" class="button button-ghost button-small settings-btn settings-btn-link" href="/#signup" target="_blank" rel="noopener">Sign up for updates</a>${noteHtml}`;
 }
 
 function takeMergeOutcome() {

@@ -10443,7 +10443,7 @@ test("bus stop titles keep explicit directional wording", () => {
 
 test("settings form lists its sections in order, with About and its refresh buttons last", () => {
   const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
-  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
+  assert.deepEqual(titles, ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
@@ -10498,15 +10498,16 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access offers email updates only to someone who is not invited", () => {
+test("settings Your account offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
-    assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Already in the beta? Sign in to get it back on this phone.");
+    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });

@@ -1213,8 +1213,6 @@ button.settings-toggle.has-update::after {
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: var(--space-3); gap: 12px; }
 .settings-form #settingsAccountBody { display: grid; gap: var(--list-gap); }
-.settings-form .settings-signin-hint { margin: 0; }
-.settings-form .settings-inline-link { font: inherit; font-weight: 700; color: var(--nav); text-decoration: underline; }
 .settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
 .settings-troubleshooting summary {
   display: flex; align-items: center; gap: var(--space-2); min-height: 44px;

@@ -32,9 +32,9 @@ test.describe("Settings screen", () => {
     expect(Math.round((await icon.boundingBox())?.width || 0)).toBe(42);
   });
 
-  test("the sections read Walking radius, Map setup, Your access, Appearance, Reminders, Privacy, About", async ({ page }) => {
+  test("the sections read Your account, Walking radius, Map setup, Appearance, Reminders, Privacy, About", async ({ page }) => {
     await expect(page.locator("h3.settings-section-title")).toHaveText(
-      ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
+      ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
   });
 
   test("a beta member who is not signed in is offered Sign in and no sign-up link", async ({ page }) => {
@@ -695,7 +695,7 @@ test.describe("Settings screen", () => {
   });
 });
 
-test.describe("Settings Your access", () => {
+test.describe("Settings Your account", () => {
   const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
   // Opens Settings with a given feature answer and sign-in state, both fixed so the block is deterministic.
@@ -765,15 +765,33 @@ test.describe("Settings Your access", () => {
     });
   }
 
-  test("someone who is not invited is offered email updates and a light Sign in", async ({ page }) => {
+  for (const [who, community] of [["someone not known to be invited", false], ["a beta member", true]]) {
+    test(`on a small phone ${who} sees a prominent Sign in as soon as Settings opens`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await openAccess(page, { community });
+      await waitForUiToSettle(page);
+      const signIn = page.locator("#settingsSignIn");
+      // Without scrolling: wholly inside the viewport and the panel, with nothing drawn over it.
+      await expect(signIn).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => signIn.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(box.x + box.width / 2, box.bottom - 2));
+      })).toBe(true);
+      expect((await signIn.boundingBox())?.height || 0).toBeGreaterThanOrEqual(44);
+      // Filled, not the outlined quiet button.
+      expect(await signIn.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+    });
+  }
+
+  test("someone who is not invited is offered Sign in first, then email updates", async ({ page }) => {
     await openAccess(page, { community: false });
     const access = page.locator("#settingsAccount");
-    await expect(access).toContainText("Sign up to get news and weekly Ledger updates by email.");
+    await expect(access).toContainText("Already in the beta? Sign in to get it back on this phone.");
+    await expect(access).toContainText("Not in the beta yet? Get news and weekly Ledger updates by email.");
     await expect(access).not.toContainText("early access");
     const link = access.getByRole("link", { name: "Sign up for updates" });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/#signup");
-    await expect(access).toContainText("Already have access?");
     await expect(access.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/api/auth/login?return=/settings");
   });
 
