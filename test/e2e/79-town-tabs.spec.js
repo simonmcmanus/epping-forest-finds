@@ -166,7 +166,7 @@ test.describe("town sheet header", () => {
 
   // The forest-wide header says what people can do here under the product name on Places and Nearby alike.
   for (const [label, path] of [["Places", "/places/"], ["Nearby", "/nearby"]]) for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
-    test(`the forest ${label} header has a one-line tagline under Epping Forest Finds, unclipped, at ${size.width}px`, async ({ page }) => {
+    test(`the forest ${label} header has a one-line tagline under Epping Forest Finds, unclipped, at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, path);
       await waitForSheetStill(page);
@@ -1279,7 +1279,7 @@ test.describe("the town sheet's height and header picture", () => {
   });
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
-    test(`the tab strip keeps the same height and place on Places, Nearby and Walks at ${size.width}px`, async ({ page }) => {
+    test(`the tab strip keeps the same height and place on Places, Nearby and Walks at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const strip = () => page.evaluate(() => {
@@ -1299,7 +1299,7 @@ test.describe("the town sheet's height and header picture", () => {
   }
 
   for (const size of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1280, height: 800 }]) {
-    test(`the header's town picture is centred on the header block at ${size.width}px`, async ({ page }) => {
+    test(`the header's town picture is centred on the header block at ${size.width}px`, { tag: size.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, "/places/loughton/");
       const gap = await page.evaluate(() => {
@@ -1333,7 +1333,7 @@ test.describe("the town About tab's content", () => {
   });
 
   for (const width of [320, 360, 390, 1280]) {
-    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, async ({ page }) => {
+    test(`the royal box shows the monarch's badge at the bottom left with the sentence wrapping beside it and the year as bold inline text inside the sentence, ${width}px wide`, { tag: width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize({ width, height: width > 600 ? 800 : 740 });
       await open(page, "/places/epping/");
       const royal = page.locator("#inspectorBody [data-town-royal]");
@@ -1369,7 +1369,7 @@ test.describe("the town About tab's content", () => {
   }
 
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-    test(`the story text and the monarch box text share their left and right edges at ${viewport.width}px`, async ({ page }) => {
+    test(`the story text and the monarch box text share their left and right edges at ${viewport.width}px`, { tag: viewport.width === 1280 ? "@desktop" : [] }, async ({ page }) => {
       await page.setViewportSize(viewport);
       await open(page, "/places/loughton/");
       const edges = await page.evaluate(() => {
