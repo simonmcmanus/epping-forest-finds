@@ -146,11 +146,13 @@ test.describe("Category landing without a real location", () => {
     expect(from).not.toBeNull();
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
-    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x + i * 10, from.y + i * 8, { steps: 3 });
+    // Up and left: the survey frame already sits at the pan limit down and right, so that drag cannot move it.
+    for (let i = 1; i <= 12; i++) await page.mouse.move(from.x - i * 10, from.y - i * 8, { steps: 3 });
     await page.mouse.up();
     // The pan must have taken effect before the late data arrives.
     // The map slides along the axis the framed places leave free (a frame that fills the width only pans up and down).
-    await expect.poll(() => page.evaluate(({ tx, ty }) => state.viewport.tx !== tx || state.viewport.ty !== ty, { tx: framed.tx, ty: framed.ty }), { timeout: 10000 }).toBe(true);
+    // More than a pixel's worth, so floating-point noise in tx/ty does not count as a pan.
+    await expect.poll(() => page.evaluate(({ tx, ty }) => Math.hypot(state.viewport.tx - tx, state.viewport.ty - ty), { tx: framed.tx, ty: framed.ty }), { timeout: 10000 }).toBeGreaterThan(1);
     await waitForUiToSettle(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
     // A late dataset adds a place far outside the framed box, as trees or places arriving after boot do.
