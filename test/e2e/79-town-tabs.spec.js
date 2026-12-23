@@ -1426,10 +1426,10 @@ test.describe("the town About tab's content", () => {
     }
   });
 
-  test("every town's tagline sits on one line under its name, whole and unclipped, on a 360px phone", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    const slugs = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
-    for (const slug of slugs) {
+  // One test per town: each boots the app, and nine boots in one test ran past its time on a busy machine.
+  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+    test(`a town's tagline sits on one line under its name, whole and unclipped, on a 360px phone: ${slug}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
       await open(page, `/places/${slug}/`);
       const m = await page.evaluate(() => {
         const tag = document.querySelector("#inspectorType .town-sheet-tagline"), name = document.querySelector("#inspectorTitle .town-sheet-name"), header = document.querySelector(".inspector-title-section");
@@ -1438,8 +1438,8 @@ test.describe("the town About tab's content", () => {
       });
       expect(m.text, `${slug}: has a tagline`).not.toBe("");
       expect(m, `${slug}: one whole line under the name`).toMatchObject({ lines: 1, clipped: false, belowName: true, inHeader: true });
-    }
-  });
+    });
+  }
 
   test("a town row's tagline is one line, in the Places list and Neighbouring places", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
