@@ -1352,16 +1352,23 @@ test("losing the heading right after a fast turn starts the cone where it was sh
 
 test("turning 3D off during the ease back to north-up swaps the cone to the flat one without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
+  // Neither the ease nor the switch may race the machine: the ease moves on per frame drawn, and 3D is turned off in the page on the
+  // frame that finds the map part-way round, not by a message from the test that can arrive after the ease has finished.
+  await useDrawClock(page);
+  await page.evaluate(() => {
+    const switchPartWay = () => {
+      if (state.headingUpEntryAnim == null || !(state.renderedNavigationHeading < 100)) { requestAnimationFrame(switchPartWay); return; }
+      state.map3dEnabled = false; state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw();
+    };
+    requestAnimationFrame(switchPartWay);
+  });
   await loseHeading(page);
-  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100, null, { polling: "raf", timeout: 5000 });
-  await page.evaluate(() => { state.map3dEnabled = false; state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); });
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
   const painted = frames.filter((f) => f.easing && (f.cone || f.cone3d)).map((f) => ({ ...f, a: (f.cone || f.cone3d).alpha, at: (f.cone || f.cone3d).at }));
   expect(painted.some((f) => f.cone3d) && painted.some((f) => f.cone), "both painters showed the cone during the ease").toBe(true);
-  // The frame that swaps painters redraws the whole map, so it can run long: allow it a few frames of slack.
-  expectAlphaSteps(painted, "cone swapping painters", 100);
+  expectAlphaSteps(painted, "cone swapping painters");
   for (let i = 1; i < painted.length; i += 1) expect(painted[i].a, "it only fades").toBeLessThanOrEqual(painted[i - 1].a + 0.001);
   expect(frames[frames.length - 1].cone, "gone once north-up").toBeNull();
   expect(frames[frames.length - 1].cone3d, "gone once north-up").toBeNull();
