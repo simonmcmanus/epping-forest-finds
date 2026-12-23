@@ -1350,12 +1350,14 @@ test("every coin picture is precached so the coin still shows offline", () => {
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/coin/${file}`), `${file} is precached`);
 });
 
-test("every badge picture is precached so the badges still show offline", () => {
+test("every badge is saved ahead of use at its small sizes, so the badges still show offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
   const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "icons", "badges")).filter((f) => f.endsWith(".png"));
   assert.equal(onDisk.length, 30, "ten badges at three sizes");
-  for (const file of onDisk) assert.ok(urls.includes(`./data/icons/badges/${file}`), `${file} is precached`);
+  for (const file of onDisk) {
+    assert.equal(urls.includes(`./data/icons/badges/${file}`), !file.endsWith("-384.png"), `${file}: the 96 and 192 px copies only`);
+  }
 });
 
 test("every detail-field picture is precached for offline location details", () => {
@@ -1374,25 +1376,19 @@ test("the compact and large walking pictures are precached for offline walk UI",
   }
 });
 
-test("every walk badge has all three responsive sizes in the offline cache", () => {
+test("no walk badge is downloaded ahead of use: they are saved when first shown", () => {
   const sw = loadServiceWorker();
-  const urls = new Set(sw.constant("WALK_BADGE_URLS"));
-  const ids = sw.constant("WALK_BADGE_IDS");
-  assert.ok(ids.length > 0, "walk badges should be registered");
-  for (const id of ids) {
-    for (const size of [96, 192, 384]) {
-      assert.ok(urls.has(`./data/icons/walk-badges/${id}-${size}.png`), `${id}-${size}.png is precached`);
-    }
-  }
+  const urls = [...sw.constant("ALL_DATA_URLS")];
+  assert.deepEqual(urls.filter((url) => url.includes("/walk-badges/")), []);
 });
 
-test("every town badge has all three responsive sizes in the offline cache", () => {
+test("every town badge is saved ahead of use at 96 and 192 px, not 384", () => {
   const sw = loadServiceWorker();
-  const urls = new Set(sw.constant("TOWN_BADGE_URLS"));
+  const urls = new Set(sw.constant("RESPONSIVE_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
   assert.equal(ids.length, 9, "all town badges should be registered");
   for (const id of ids) {
-    for (const size of [96, 192, 384]) {
+    for (const size of [96, 192]) {
       assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);
     }
   }
@@ -1423,12 +1419,12 @@ test("the species identification guide is bundled in the app shell and loads bef
   assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
 });
 
-test("walk and town badges are fetched smallest size first", () => {
+test("town badges are fetched smallest size first", () => {
   const sw = loadServiceWorker();
   const urls = Array.from(sw.constant("RESPONSIVE_BADGE_URLS"));
   const sizeOf = (url) => Number(/-(\d+)\.png$/.exec(url)[1]);
   const sizes = urls.map(sizeOf);
-  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px, then 384 px");
+  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px");
   assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
 });
 
@@ -1470,12 +1466,12 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
   });
 
-  test("a device that never said what it needs still gets every badge size", async () => {
+  test("a device that never said what it needs gets the 96 and 192 px badges", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
     sw.requested.length = 0;
     await sw.message({ type: "SYNC_DATA", force: true });
-    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192, 384]);
+    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192]);
   });
 
   test("the sizes a device asked for are remembered by later syncs that do not repeat them", async () => {
@@ -1488,7 +1484,7 @@ test.describe("saving for offline: one badge size per device", () => {
 
   test("a badge size nobody precached is saved when it is first used, and then works offline", async () => {
     let offline = false;
-    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
     await warmWorker(sw);
     await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [96] });
     const url = "/data/icons/town-epping-badge-384.png";
@@ -1510,6 +1506,20 @@ test.describe("saving for offline: one badge size per device", () => {
     const result = await sw.request("/data/icons/town-epping-badge-384.png");
     assert.equal(result.response.status, 200);
     assert.match(await body(result.response), /town-epping-badge-192\.png/);
+  });
+
+  test("offline, a walk badge never seen is answered with a saved size, else the plain walk picture", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const seen = "/data/icons/walk-badges/oak-trail-192.png";
+    await sw.request(seen);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => Boolean(await dataCache.match(seen)));
+    offline = true;
+    assert.match(await body((await sw.request("/data/icons/walk-badges/oak-trail-384.png")).response), /oak-trail-192\.png/);
+    assert.match(await body((await sw.request("/data/icons/walk-badges/lime-trail-96.png")).response), /data\/icons\/walks-walking\.png/);
   });
 
   test("installing does not download the town trees' species pictures; each is saved when it is first shown", async () => {
@@ -1538,13 +1548,13 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.match(await body(result.response), /data\/icons\/tree\.png/);
   });
 
-  test("the amount a device has to save drops by two thirds of the badges when it needs one size", async () => {
+  test("the amount a device has to save drops by half of the badges when it needs one size", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
     const [all] = await sw.message({ type: "SAVE_STATUS" });
     const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [192] });
     const badges = Array.from(sw.constant("RESPONSIVE_BADGE_URLS")).length;
-    assert.equal(all.total - one.total, badges * 2 / 3);
+    assert.equal(all.total - one.total, badges / 2);
   });
 });
 

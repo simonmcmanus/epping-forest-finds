@@ -185,80 +185,19 @@ const WALK_STOP_BADGE_URLS = [
   "./data/icons/walk-stops/stop-20.png",
 ];
 
-// Walk badges are shown at 28–88 CSS pixels. Keep three responsive copies so a small
-// list row never downloads the 512px artwork used by the largest title treatment.
+// Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. Only the town badges' 96 and
+// 192 px copies are saved ahead of use. The walk badges (beta, ~18 MB) and every 384 px copy (town and achievement,
+// ~200 KB each) made a first visit much heavier: each is saved the first time it is shown (the runtime handler below),
+// and offline a copy never seen is answered by a saved size or a plain walk picture.
 const WALK_BADGE_SIZES = [96, 192, 384];
-const WALK_BADGE_IDS = [
-  "save-the-forest",
-  "royal-hunting-forest",
-  "turpins-trail",
-  "haunted-forest",
-  "boudica-and-the-hillforts",
-  "forest-at-war",
-  "loughton-pub-crawl",
-  "epping-pub-crawl",
-  "buckhurst-hill-pub-crawl",
-  "chingford-pub-crawl",
-  "loughton-pub-trail",
-  "pollard-trees-trail",
-  "lodge-and-connaught-water",
-  "forest-edge-ponds",
-  "chingford-cafe-stroll",
-  "turpin-in-the-suburbs",
-  "wanstead-flats-at-war",
-  "golden-hill-trail",
-  "warlies-park-trail",
-  "chestnut-trail",
-  "gifford-wood-trail",
-  "holly-trail",
-  "hornbeam-trail",
-  "lime-trail",
-  "oak-trail",
-  "rowan-trail",
-  "willow-trail",
-  "nazeing-country-walk",
-  "roydon-country-walk",
-  "sheering-country-walk",
-  "moreton-magdalen-laver-country-walk",
-  "ongar-to-moreton-country-walk",
-  "discovering-britain-chingford-plain-walk",
-  "green-link-walk-section-1",
-  "trxo-epping-forest-from-chingford",
-  "epping-forest-big-walk",
-  "big-walk-section-1",
-  "big-walk-section-2",
-  "big-walk-section-3",
-  "big-walk-section-4",
-  "big-walk-section-5",
-  "london-loop-section-19",
-  "london-loop-section-20",
-  "epping-theydon-country-walk",
-  "theydon-bois-country-walk",
-  "chigwell-country-walk",
-  "abridge-country-walk",
-  "lambourne-country-walk",
-  "waltham-abbey-gardens-dragonfly-sanctuary-cornmill-meadows",
-  "lee-valley-wild-fowl-walk",
-  "brambly-hedge-trail",
-  "greensted-country-walk",
-  "essex-way-epping-start",
-  "forest-way",
-  "beech-trail-legacy",
-];
-const WALK_BADGE_URLS = WALK_BADGE_IDS.flatMap((id) =>
-  WALK_BADGE_SIZES.map((size) => `./data/icons/walk-badges/${id}-${size}.png`)
-);
+const PRECACHE_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
   "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
   "loughton", "theydon-bois", "wanstead", "woodford",
 ];
-const TOWN_BADGE_URLS = TOWN_BADGE_IDS.flatMap((id) =>
-  WALK_BADGE_SIZES.map((size) => `./data/icons/town-${id}-badge-${size}.png`)
-);
-// Smallest sizes first: the install fetch and the data sync work through this list in order, so a visitor who taps Walks soon after
-// install finds every badge at its 96 and 192 px size (a few KB each) cached long before the 240 KB 384 px copies finish.
-const RESPONSIVE_BADGE_URLS = [...WALK_BADGE_SIZES].sort((a, b) => a - b).flatMap((size) =>
-  [...WALK_BADGE_URLS, ...TOWN_BADGE_URLS].filter((url) => url.endsWith(`-${size}.png`))
+// Smallest size first: the install fetch and the data sync work through this list in order.
+const RESPONSIVE_BADGE_URLS = PRECACHE_BADGE_SIZES.flatMap((size) =>
+  TOWN_BADGE_IDS.map((id) => `./data/icons/town-${id}-badge-${size}.png`)
 );
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
 // fetch lands them in the data cache once the gate is open, and the data sync then keeps those cached copies fresh.
@@ -362,34 +301,24 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/detail/type-v1.png",
   "./data/icons/detail/website-v1.png",
   "./data/icons/badges/epping-plaque-hunter-192.png",
-  "./data/icons/badges/epping-plaque-hunter-384.png",
   "./data/icons/badges/fifty-checks-96.png",
   "./data/icons/badges/fifty-checks-192.png",
-  "./data/icons/badges/fifty-checks-384.png",
   "./data/icons/badges/first-check-96.png",
   "./data/icons/badges/first-check-192.png",
-  "./data/icons/badges/first-check-384.png",
   "./data/icons/badges/loughton-plaque-hunter-96.png",
   "./data/icons/badges/loughton-plaque-hunter-192.png",
-  "./data/icons/badges/loughton-plaque-hunter-384.png",
   "./data/icons/badges/place-spotter-96.png",
   "./data/icons/badges/place-spotter-192.png",
-  "./data/icons/badges/place-spotter-384.png",
   "./data/icons/badges/plaque-completist-96.png",
   "./data/icons/badges/plaque-completist-192.png",
-  "./data/icons/badges/plaque-completist-384.png",
   "./data/icons/badges/second-opinion-96.png",
   "./data/icons/badges/second-opinion-192.png",
-  "./data/icons/badges/second-opinion-384.png",
   "./data/icons/badges/ten-checks-96.png",
   "./data/icons/badges/ten-checks-192.png",
-  "./data/icons/badges/ten-checks-384.png",
   "./data/icons/badges/tree-finder-96.png",
   "./data/icons/badges/tree-finder-192.png",
-  "./data/icons/badges/tree-finder-384.png",
   "./data/icons/badges/week-streak-96.png",
   "./data/icons/badges/week-streak-192.png",
-  "./data/icons/badges/week-streak-384.png",
   "./data/icons/coin/coin-back-16.png",
   "./data/icons/coin/coin-back-32.png",
   "./data/icons/coin/coin-back-64.png",
@@ -1430,13 +1359,21 @@ async function otherReleaseMatch(request, url) {
   return undefined;
 }
 
-// Offline, a species picture this device never saved is answered with the plain tree picture rather than a blank.
+// Offline, a species picture or walk badge this device never saved is answered with the plain tree or walk picture
+// rather than a blank. A walk badge's saved size, when there is one, comes first.
 async function cachedPictureFallback(cache, requestUrl, error) {
   if (/\/data\/icons\/trees\/[^/]+\.png$/.test(requestUrl.pathname)) {
     const hit = await cache.match(`${requestUrl.origin}/data/icons/tree.png`);
     if (hit) return hit;
   }
-  return badgeSiblingFromCache(cache, requestUrl, error);
+  try {
+    return await badgeSiblingFromCache(cache, requestUrl, error);
+  } catch (failure) {
+    const walkBadge = /\/data\/icons\/walk-badges\/[^/]+\.png$/.test(requestUrl.pathname);
+    const hit = walkBadge && (await cache.match(`${requestUrl.origin}/data/icons/walks-walking.png`));
+    if (hit) return hit;
+    throw failure;
+  }
 }
 
 // Offline, a badge size this device never saved (its screen density changed, or a size was only
