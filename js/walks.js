@@ -952,7 +952,7 @@ function walkCheckpointRowMarkup(walk, cp, number, reachedIds, escape, coinIconH
     `${walkStopBadgeMarkup(number, reached, escape, "walk-stop-num", "eager", justReached)}` +
     `<span class="walk-stop-text nearest-content"><span class="walk-stop-name nearest-name">${escape(checkpointTitleText(cp))}</span>` +
     `${checkpointSublineText(cp) ? `<span class="walk-stop-fact nearest-meta">${escape(checkpointSublineText(cp))}</span>` : ""}` +
-    `${coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(coinState, coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
+    `${coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward walk-coin-chip--bare" }) : walkCoinStateMarkup(coinState, coinIconHtml)}${reached && !checkpointEarnsCoin(cp) ? checkpointReachedMarkup(cp, escape, coinIconHtml) : ""}</span></button></li>`;
 }
 
 /**
