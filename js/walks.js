@@ -790,8 +790,8 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
   // A trail walk's credit sits ahead of the other walks; a curated walk's source note closes the page, so its place tiles stay directly above the other walks.
   const credit = trailCreditMarkup(walk, escape);
   const primary = complete
-    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
-    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || walkIconImg("walk-start-large", "walk-start-icon", 32)}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
+    ? `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart><span class="walk-btn-icon-slot" aria-hidden="true">\u21bb</span><span>Start again</span></button>`
+    : `<button class="button walk-btn walk-btn-primary" type="button" data-walk-start><span class="walk-btn-icon-slot" aria-hidden="true">${startIconHtml || walkIconImg("walk-start-large", "walk-start-icon", 32)}</span><span>${progress.count ? "Continue the walk" : "Start the walk"}</span></button>`;
   // The figures sit as tiles (the caller's `stats`; the plain summary line without them), and every chip (difficulty, coins) follows them, with Start
   // directly below the chips (a little more space above it).
   const figures = Array.isArray(stats) && stats.length
@@ -978,7 +978,7 @@ function walkStopsSectionMarkup(listHtml) {
  */
 function walkStartCardMarkup(walk, startLine, escape) {
   const start = walk.start || walk.stops[0];
-  return `<section class="walk-start-card" aria-labelledby="walkStartHeading"><h3 id="walkStartHeading" class="walk-start-heading">Getting to the start</h3>` +
+  return `<section class="walk-start-card" aria-labelledby="walkStartHeading"><h3 id="walkStartHeading" class="detail-section-heading walk-start-heading">Getting to the start</h3>` +
     `<p class="walk-start-name">${escape(start.name)}</p>` +
     `${startLine ? `<p class="walk-start-line">${escape(startLine.replace(start.name + " \u00b7 ", ""))}</p>` : ""}</section>`;
 }
@@ -1053,10 +1053,10 @@ function walkReachZoneMarkup(stop, metres, escape, fixTrusted = true, wasInRange
     return `<span class="walk-here walk-away" data-walk-here data-walk-zone="waiting">${text}</span>`;
   }
   if (state === "here") {
-    return `<span class="walk-here" data-walk-here data-walk-zone="here"><button class="walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
+    return `<span class="walk-here" data-walk-here data-walk-zone="here"><button class="button walk-btn walk-btn-primary" type="button" data-walk-reach aria-label="I'm here: mark ${name} as reached">I'm here</button></span>`;
   }
   if (state === "nolocation") {
-    return `<span class="walk-here" data-walk-here data-walk-zone="nolocation"><button class="walk-btn walk-btn-primary" type="button" data-walk-share-location>Use my location to check in</button></span>`;
+    return `<span class="walk-here" data-walk-here data-walk-zone="nolocation"><button class="button walk-btn walk-btn-primary" type="button" data-walk-share-location>Use my location to check in</button></span>`;
   }
   // Out of range: the travel chip beside the badge already says how far, so there is no guidance line (the control stays so it can swap to I'm here).
   return `<span class="walk-here walk-away" data-walk-here data-walk-zone="away"></span>`;
@@ -1113,8 +1113,8 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
   let action;
   if (!reached) action = walkReachZoneMarkup(stop, distanceMetres, escape, fixTrusted);
-  else if (nextIndex != null) action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
-  else action = `<button class="walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
+  else if (nextIndex != null) action = `<button class="button walk-btn walk-btn-primary" type="button" data-walk-next>Next: ${escape(walk.stops[nextIndex].name)}</button>`;
+  else action = `<button class="button walk-btn walk-btn-primary" type="button" data-walk-finish>Finish the walk</button>`;
   // The progress bars come first and stay put when the reader moves between stops: only the body under them (the title and the content) slides.
   // Each bar is a button: tapping one opens that stop (the start and the end are the first and last bars, previous and next sit either side).
   // With tree checkpoints (a curated walk) the bars, numbers and "Stop N of M" run over the one journey list.
@@ -1160,11 +1160,11 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
       `${walkProgressMarkup(nextProgress, escape)}</button>`
     : "";
   const primary = next
-    ? `<button class="walk-btn walk-btn-primary" type="button" data-walk-open-next="${escape(next.id)}">Next walk</button>`
-    : `<button class="walk-btn walk-btn-primary" type="button" data-walk-all>All walks</button>`;
+    ? `<button class="button walk-btn walk-btn-primary" type="button" data-walk-open-next="${escape(next.id)}">Next walk</button>`
+    : `<button class="button walk-btn walk-btn-primary" type="button" data-walk-all>All walks</button>`;
   return `<article class="walk-complete">${iconHtml ? `<div class="walk-complete-icon">${iconHtml}</div>` : ""}` +
     `<h3 class="walk-complete-title">Walk complete</h3><p class="walk-complete-sub">${escape(walk.title)} · ${escape(summary)}</p>` +
-    `${tiles}${nextCard}<div class="walk-actions"><button class="walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
+    `${tiles}${nextCard}<div class="walk-actions"><button class="button button-ghost walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
 }
 
 /** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
@@ -1211,19 +1211,13 @@ function walkShareCardMarkup({ walk, stopIndex, townName, iconHtml, summary, jou
     `<p class="walk-share-by">${iconHtml || ""}<span>${escape(townName)} · Epping Forest Finds</span></p></div></div>`;
 }
 
-// The walks empty state: the signpost, a line, a hint and, where there is somewhere else to go, its button.
-// `title` and `hint` are already escaped.
-function walksEmptyHtml({ iconHtml, title, hint, actionsHtml = "" }) {
-  return `<div class="walks-empty"><span class="walks-empty-icon" aria-hidden="true">${iconHtml}</span><p class="empty">${title}</p><p class="walks-empty-hint">${hint}</p>${actionsHtml ? `<p class="walks-empty-links">${actionsHtml}</p>` : ""}</div>`;
-}
-
 // "Walks couldn't be loaded." with a Retry button when online; the offline wording only when the device is offline. Both sit on the
 // same .town-notice surface the towns pages use for their own errors.
 function walksUnavailableHtml() {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return `<div class="town-notice" role="status"><p>Walks aren't available offline. They come back when you're online.</p></div>`;
   }
-  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button" data-walks-retry>Retry</button></div>`;
+  return `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button" data-walks-retry>Retry</button></div>`;
 }
 
 // Two card-shaped placeholders (the walk card's map and foot) while walks.json is on its way; a faint trail draws itself over each map

@@ -103,7 +103,7 @@ function handleMapClick(event) {
 
   const world = screenToWorld(screen.x, screen.y);
   const geometryHit = findHit(screen, world);
-  const foregroundPinTypes = ["tree", "addedtree", "cow", "landmark"];
+  const foregroundPinTypes = ["tree", "town-tree", "addedtree", "cow", "landmark"];
   // The Walks filter's walking lines (drawn only on the overview): a tap on one opens that walk. A pin under the finger wins
   // (a place on the line opens as a place, and a group above was already handled); roads and paths under the line do not.
   if (!foregroundPinTypes.includes(geometryHit.type)) {
@@ -148,7 +148,7 @@ function handleMapClick(event) {
   // streets and those terrain hits beyond it move the browse point, so a tap never opens a road by accident.
   // Far from the forest the ring is centred on High Beach, which a visitor cannot walk from, so the
   // ring does not decide what is worth opening: every location on screen is selectable there.
-  const isPinHit = ["tree", "addedtree", "cow", "landmark"].includes(hit.type);
+  const isPinHit = ["tree", "town-tree", "addedtree", "cow", "landmark"].includes(hit.type);
   const isLocationHit = isPinHit || ["path", "water", "environment"].includes(hit.type);
   // The Walks chip's route lines (Nearby only): a tap on a line opens that walk, but a pin under the finger always wins.
   const walkOnLine = !isPinHit && typeof walkStartAtScreenPoint === "function" ? walkStartAtScreenPoint(screen) : null;
@@ -184,6 +184,12 @@ function handleMapClick(event) {
     state.selected = { type: "addedtree", item: hit.item };
     syncHashFromSelection();
     showAddedTreeDetails(hit.item);
+    startCompassNavigation();
+    zoomToSelection();
+  } else if (hit.type === "town-tree") {
+    state.selected = { type: "town-tree", item: hit.item };
+    syncHashFromSelection();
+    showTownTreeDetails(hit.item, distanceFromUser(hit.item));
     startCompassNavigation();
     zoomToSelection();
   } else if (hit.type === "cow") {
@@ -350,6 +356,15 @@ function findHit(screen, world) {
     const distance = pinDistance(point, tree);
     if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
       bestTree = { type: "tree", item: tree, distance };
+    }
+  }
+  for (const tree of state.townTrees) {
+    if (!isTappablePin("town-tree", tree)) continue;
+    const point = toScreen(tree.point);
+    if (!isNearCanvas(point, 20 * dpr)) continue;
+    const distance = pinDistance(point, tree);
+    if (distance < mapMarkerPinHitRadius(dpr, pinScaleFor(tree)) && (!bestTree || distance < bestTree.distance)) {
+      bestTree = { type: "town-tree", item: tree, distance };
     }
   }
   if (bestTree) return bestTree;
@@ -550,6 +565,63 @@ function treeFormLabel(treeForm) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 }
 
+// The age and girth card with the monarch history badge, from rows of [label, value]. The row labelled "Estimated age" carries the
+// "(c.YYYY)" year the history sentence rests on. Shared by veteran trees and town trees (js/town-trees.js).
+// How an age is worked out, shown from a question-mark button beside "Estimated age" on every tree that has one. Each button opens its own
+// native modal dialog (the top layer, so no clipping), which closes with its Close button or Escape and returns focus to the button.
+// The first paragraph depends on what the record holds: a town tree has a trunk size (its card labels the girth an estimate), a
+// veteran record holds the girth itself.
+const TOWN_TREE_GIRTH_INFO = "Girth is the distance around the trunk. The record gives a trunk size, which we treat as the width across it, and the girth is worked out from that width. The source does not say how the trunk was measured.";
+const VETERAN_TREE_GIRTH_INFO = "Girth is the distance around the trunk, as recorded in the veteran tree register.";
+const TREE_AGE_INFO_PARAGRAPHS = [
+  "Age is that girth divided by a typical yearly growth rate for the species, so it is an estimate, not a count of rings.",
+  "Where the record says when the girth was measured, the years since then are added, because the tree keeps growing. Without a measurement date, the age is labelled “at today’s girth”.",
+];
+let treeAgeInfoCount = 0;
+
+function treeAgeInfoButtonHtml(girthInfo) {
+  const id = `tree-age-info-${++treeAgeInfoCount}`;
+  const paragraphs = [girthInfo, ...TREE_AGE_INFO_PARAGRAPHS].map((text) => `<p>${escapeHtml(text)}</p>`).join("");
+  return `<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth" aria-haspopup="dialog" aria-controls="${id}" data-tree-age-info><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></button>`
+    + `<dialog class="tree-age-info" id="${id}" aria-labelledby="${id}-title"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title" id="${id}-title">How we work out age and girth</h3></div>${paragraphs}<form method="dialog"><button class="button button-ghost tree-age-info-close">Close</button></form></div></dialog>`;
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target && event.target.closest ? event.target.closest("[data-tree-age-info]") : null;
+  if (!button) return;
+  // The hook carries no id, so a redraw in place finds the same button again and keeps focus on it; its dialog is the next node.
+  const dialog = button.nextElementSibling;
+  if (dialog && typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+});
+
+function treeMeasurementStoryHtml(rows) {
+  const measurementRows = rows.filter(([, value]) => value != null && value !== "");
+  if (!measurementRows.length) return "";
+  const girthInfo = measurementRows.some(([name]) => name === "Girth (estimate)") ? TOWN_TREE_GIRTH_INFO : VETERAN_TREE_GIRTH_INFO;
+  const measurementsHtml = `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
+    const age = name === "Estimated age" && String(value).match(/^(.*?)( at today’s girth)? (\(c\.-?\d+\))$/);
+    const shown = age
+      ? `<span class="tree-age-value"><span class="tree-age-number">${escapeHtml(age[1].replace(/ years$/, ""))}</span><span class="tree-measurement-unit"> years${age[2] ? " at today’s girth" : ""}</span></span> <small>${escapeHtml(age[3])}</small>`
+      : escapeHtml(displayValue(value));
+    const trigger = name === "Estimated age" ? treeAgeInfoButtonHtml(girthInfo) : "";
+    return `<div class="row"><dt>${escapeHtml(name)}${trigger}</dt><dd>${shown}</dd></div>`;
+  }).join("")}</dl></div>`;
+  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
+  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
+  const historyHtml = history
+    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
+  return `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`;
+}
+
+// The recorded facts under that card (who maintains the tree, sizes, preservation order), in the comments' row style.
+function treeRecordRowsHtml(rows) {
+  const present = rows.filter(([, value]) => value != null && value !== "");
+  return present.length ? `<div class="tree-comments">${detailsHtml(present)}</div>` : "";
+}
+
+// Who maintains the veteran register's trees.
+const VETERAN_TREE_MAINTAINER = "City of London Corporation";
+
 // The tree's own facts, built once for the tree page (showTreeDetails) and a veteran-tree checkpoint's panel (walkCheckpointTreeHtml,
 // js/app.js), so a tree reads the same wherever it is opened. `summary` is the tag number and status; `story` the age and girth card with
 // the monarch history badge, then the register's comments; `technical` the Technical data disclosure.
@@ -568,21 +640,8 @@ function treeDetailParts(tree) {
     ? `<div class="row tree-status"><dt>Status</dt><dd><span>${escapeHtml(displayValue(tree.status))}</span>${statusIcon}</dd></div>` : "";
   const commentsHtml = tree.comments
     ? `<div class="tree-comments">${detailsHtml([["Comments", tree.comments]])}</div>` : "";
-  const measurementRows = primaryRows.filter(([, value]) => value != null && value !== "");
-  const measurementsHtml = measurementRows.length ? `<div class="tree-measurements"><dl>${measurementRows.map(([name, value]) => {
-    const age = name === "Estimated age" && String(value).match(/^(.*) (\(c\.-?\d+\))$/);
-    const shown = age
-      ? `<span class="tree-age-value">${escapeHtml(age[1].replace(/ years$/, ""))}<span class="tree-measurement-unit"> years</span></span> <small>${escapeHtml(age[2])}</small>`
-      : escapeHtml(displayValue(value));
-    return `<div class="row"><dt>${escapeHtml(name)}</dt><dd>${shown}</dd></div>`;
-  }).join("")}</dl></div>` : "";
-  const ageRow = measurementRows.find(([name]) => name === "Estimated age");
-  const history = ageRow ? treeHistory(treeHistoryStartYear(ageRow[1])) : null;
-  const historyHtml = history
-    ? `<div class="tree-history"><p>${escapeHtml(history.line)}</p>${treeHistoryPictureHtml(history.icon)}</div>` : "";
-  const measurementStoryHtml = measurementRows.length
-    ? `<div class="tree-measurement-story">${measurementsHtml}${historyHtml}</div>`
-    : "";
+  const measurementStoryHtml = treeMeasurementStoryHtml(primaryRows);
+  const maintainerHtml = treeRecordRowsHtml([["Maintained by", VETERAN_TREE_MAINTAINER]]);
   const technicalRows = [
     ["Latin name", tree.latinName],
     ["National tag", tree.nationalDatabaseTagNumber],
@@ -594,7 +653,8 @@ function treeDetailParts(tree) {
   ].filter(([, value]) => value != null && value !== "");
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
-    storyHtml: `${measurementStoryHtml}${commentsHtml}`,
+    storyHtml: `${measurementStoryHtml}${maintainerHtml}${commentsHtml}`,
+    maintainerHtml,
     commentsHtml,
     measurementStoryHtml,
     technicalHtml: technicalRows.length
@@ -609,7 +669,7 @@ function treeCheckpointDetailsHtml(tree) {
   // No recorded girth (null, empty or 0): no girth line, and the age that rests on it goes too.
   const girth = Number(tree.girthMetres);
   const parts = treeDetailParts(tree.girthMetres != null && tree.girthMetres !== "" && girth > 0 ? tree : { ...tree, girthMetres: null });
-  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
+  return `<div class="tree-embedded"><section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${parts.commentsHtml}${parts.measurementStoryHtml}${parts.maintainerHtml}</section>${namedTreeDetailsHtml(tree)}${parts.technicalHtml}${namedTreeSourcesHtml(tree)}</div>`;
 }
 
 function showTreeDetails(tree, distance, label) {
@@ -630,8 +690,11 @@ function showTreeDetails(tree, distance, label) {
   const namedTreeSources = namedTreeSourcesHtml(tree);
   // Read the tree first; community checks follow the record and stay in the same host as
   // the live verification slots so saved-report updates can still find the header actions.
+  const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
+  const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
+  const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
 }
 
 function placeDetailTitle(place) {
@@ -723,6 +786,9 @@ function showLandmarkDetails(place, distance) {
   const descriptionHtml = description
     ? `${detailNoteHtml(description, escapeHtml)}`
     : "";
+  const visitEntry = isEvent || !visitLogEnabled() ? null : readVisitLog()[placeHashKey(place)];
+  const visitStamp = visitEntry ? visitStampHtml(visitEntry.count, visitEntry.firstAt) : "";
+  const visitLogHtml = isEvent ? "" : `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${visitStamp ? visitEntry.count : 0}"${visitStamp ? "" : " hidden"}>${visitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const confidenceExplanation = isEvent ? null : legendConfidenceExplanation(place);
   const confidenceNoteHtml = confidenceExplanation ? detailNoteHtml(confidenceExplanation, escapeHtml) : "";
   const ledgerHtml = ledgerMentionHtml(place);
@@ -746,7 +812,7 @@ function showLandmarkDetails(place, distance) {
   const walkRowsHtml = isEvent ? "" : placeWalkRowsHtml(place);
   // The "Walks" heading is styled like Nearest and Related and sits directly above the walk rows, ahead of Nearest.
   const townWalkRows = walkRowsHtml ? `<h3 class="detail-section-heading">Walks</h3>${walkRowsHtml}` : "";
-  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
+  const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
   // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
@@ -760,6 +826,37 @@ function showLandmarkDetails(place, distance) {
   if (navigator.onLine && (isBusCategory(place) || isTrainCategory(place))) {
     loadTransportDepartures(place);
   }
+}
+
+// The passport stamp on a place's screen (js/visit-log.js, "Visit stamp" in /design-system/). Hidden with no visits or with tracking
+// off. Opening a place only shows it; a visit recorded while the place is open plays the arrival (the count rolls up, a
+// "Welcome back" line stays) and gives one light haptic at the landing.
+function refreshVisitLogLine() {
+  const field = els.inspectorBody && els.inspectorBody.querySelector('[data-live-field="visit-log"]');
+  const visitKey = field ? visitKeyForSelected(state.selected) : "";
+  if (!visitKey) return;
+  const entry = visitLogEnabled() ? readVisitLog()[visitKey] : null;
+  const count = entry ? entry.count : 0;
+  const shown = field.hidden ? 0 : Number(field.dataset.visitCount) || 0;
+  if (count === shown) return;
+  const arrival = count > shown;
+  field.innerHTML = visitStampHtml(count, entry && entry.firstAt, { from: arrival ? shown : null, arrival });
+  field.dataset.visitCount = String(count);
+  field.hidden = !count;
+  // One announcement, from a live region that is never replaced: its text is set after the frame it was in, so screen readers see a change.
+  const announce = els.inspectorBody.querySelector("[data-visit-announce]");
+  if (announce) {
+    announce.textContent = "";
+    if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
+  }
+  if (!arrival) return;
+  // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
+  const ring = field.querySelector(".visit-stamp-ring");
+  const style = ring && getComputedStyle(ring);
+  if (!style || style.animationName === "none") return;
+  const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
+  if (!(duration > 0)) return;
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
 }
 
 function ledgerMentionHtml(place) {
@@ -1084,6 +1181,12 @@ let _landingBlurbSnapshot = null;
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
 let _loadingStatusSaid = null;
+// Every line said since it was last cleared, so one that stays on screen is said once however often it is redrawn (a line
+// that left with its screen is said again when the reader comes back to it).
+const _loadingStatusSpoken = new Set();
+function announceLoadingStatusOnce(text, stillShown) {
+  if (!_loadingStatusSpoken.has(text) || !els.inspectorBody?.querySelector(stillShown)) announceLoadingStatus(text, stillShown);
+}
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
@@ -1092,6 +1195,7 @@ function announceLoadingStatus(text, stillShown) {
     _loadingStatusTimers.delete(text);
     if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
       _loadingStatusSaid = { text, stillShown };
+      _loadingStatusSpoken.add(text);
       if (el.textContent !== text) el.textContent = text;
     }
   }, LOADING_STATUS_DELAY_MS));
@@ -1106,6 +1210,7 @@ function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.delete(text);
+  _loadingStatusSpoken.delete(text);
   if (el && el.textContent === text) el.textContent = "";
 }
 function nearbySkeletonHtml() {
@@ -1545,7 +1650,12 @@ function holdNearbyListFocus() {
   if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
   const focusVisible = focused.matches(":focus-visible");
   return () => {
-    if (focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true, focusVisible });
+    if (!focused.isConnected || document.activeElement !== document.body) return;
+    // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
+    const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
+    const at = scroller ? scroller.scrollTop : 0;
+    focused.focus({ preventScroll: true, focusVisible });
+    if (scroller) scroller.scrollTop = at;
   };
 }
 
@@ -2838,7 +2948,7 @@ function materializeScreenSnapshot(newHtml) {
   }
 }
 
-// The walk whose header is on screen (js/app.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
+// The walk whose header is on screen (js/walk-screen.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
 let walkChromeId = null;
 
 function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
@@ -2864,8 +2974,6 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   els.inspector.classList.remove("nearby-overview");
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
   setWalkStopClass(false);
-  els.inspector.style.removeProperty("--walk-colour");
-  els.inspector.style.removeProperty("--walk-colour-dark");
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
   // The town breadcrumb above the heading belongs to Nearby alone.
   if (!preserveHeaderAction) syncTownCrumb("");
@@ -2912,12 +3020,12 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
 }
 
 function markerOpacityFor(kind, item) {
-  if (kind === "tree") return 1;
+  if (kind === "tree" || kind === "town-tree") return 1;
   // Search results are their own set (buildSearchIconLookup, js/renderer.js), shown full
   // strength regardless of which category filters happen to be active -- a search should never
   // come back dimmed just because Map setup was last left on a different category.
   if (state.searchScreenOpen) return 1;
-  const locationSelected = state.selected && ["tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
+  const locationSelected = state.selected && ["tree", "town-tree", "landmark", "cow", "path", "water"].includes(state.selected.type);
   if (locationSelected) {
     if (state.selected.type === kind && state.selected.item === item) return 1;
     // The other members of the group the place was picked from are not drawn at all.
@@ -2977,6 +3085,19 @@ function focusOverviewItem(type, key) {
     startCompassNavigation();
     zoomToSelection();
     trackSelectionClick("tree", tree, "overview");
+    requestDraw();
+    return;
+  }
+
+  if (type === "town-tree") {
+    const tree = findTownTree(key);
+    if (!tree) return;
+    springInspectorBack({ reframe: false });
+    state.selected = { type: "town-tree", item: tree };
+    syncHashFromSelection();
+    showTownTreeDetails(tree, distanceFromUser(tree));
+    startCompassNavigation();
+    zoomToSelection();
     requestDraw();
     return;
   }
@@ -3175,7 +3296,7 @@ function walkHereHtml() {
 // "Here" when the selected item's arrival line is showing, so a card painted again (same pin tapped, route re-shown)
 // starts consistent with the line instead of waiting for the next fix. Empty otherwise.
 function arrivedPillHtml() {
-  return typeof arrivalCurrentStep === "function" && canGuideToPlaces() && arrivalLineText(arrivalCurrentStep()) ? walkHereHtml() : "";
+  return typeof arrivalPillShowsHere === "function" && arrivalPillShowsHere() ? walkHereHtml() : "";
 }
 
 function walkInfoExpandableHtml(distance) {
@@ -3285,7 +3406,7 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
   const seen = new Set();
   let within = 0;
   for (const key of filterKeys) {
-    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity)) {
+    for (const entry of nearestOverviewEntriesForFilter(key, latitude, longitude, Infinity, { townTrees: false })) {
       if (seen.has(entry.item)) continue;
       seen.add(entry.item);
       if (entry.metres <= limit) within += 1;

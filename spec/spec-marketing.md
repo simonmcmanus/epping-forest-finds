@@ -55,8 +55,10 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **24,906 veteran trees.** The complete Veteran Tree Register, searchable by
-   physical tag number, with navigation to individual trees and estimated ages.
+1. **55,797 notable trees.** Of them, 24,906 veteran trees make up the complete
+   Veteran Tree Register, searchable by physical tag number, with navigation to
+   individual trees and estimated ages. The rest are public and protected trees
+   in the four beta towns, which have no tag and are not in the register.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
    refreshed periodically over the network; offline positions may be out of date.
@@ -78,12 +80,12 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 24,906 veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 55,797 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 24,906 veteran trees in Epping Forest. Find trees by tag number,
-> navigate to them and discover their estimated ages with an offline map.
+> Explore 55,797 notable trees in Epping Forest. Find the 24,906 veteran trees by
+> tag number, navigate to them and see estimated ages, on an offline map.
 
 ### 3.4 Pillar headings and bodies
 
@@ -134,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 24,906 veteran trees | `data/trees/index.json` → `recordCount` |
+| 55,797 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
@@ -297,7 +299,7 @@ Sections, in order:
    text use the steps' own sizes (`.steps strong`, `.steps span`), so the card
    reads as one type scale.
 7. **FAQ** — headed “Good to know”, after the offline section, with `FAQPage` JSON-LD (§6.3).
-   Covers signal, cost/account, tree data, cattle positions and coverage.
+   Covers signal, cost/account, tree data, how a tree's age is estimated, cattle positions and coverage.
    The tree-data answer credits the City of London, acknowledges possible
    inaccuracies, and explains that we are working to understand and improve the
    data and report findings back to the City of London. The visible answer and
@@ -305,7 +307,7 @@ Sections, in order:
    associated with the City of London and that the City of London has not
    confirmed it will update its own data from our updates.
    Each question links to its own stable fragment: `#faq-offline`, `#faq-free`,
-   `#faq-tree-data`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
+   `#faq-tree-data`, `#faq-tree-age`, `#faq-cattle` and `#faq-coverage`. Direct links scroll to
    the answer with breathing room above it and highlight the targeted row in
    warm cream, including with JavaScript disabled.
    No battery-use question. All answers stay visible (no accordion) in one
@@ -767,8 +769,9 @@ branches.
   a card they cannot answer), and `data-server-rendered-nearby` on `#inspectorBody`. Boot keeps that list on screen, without rebuilding it,
   until a real location fix arrives, and only while the filters are still
   the default set, so nothing repaints as JS starts. The banner hides again
-  for a visitor who has already answered the cookie question, and on a
-  first visit the onboarding wizard takes its place. The list is trees
+  for a visitor who has already answered the cookie question. A first
+  visit gets the same non-blocking card for whichever of location and cookies
+  is still unanswered; boot does not wait for an answer. The list is trees
   only: cows and events join it only once a real fix rebuilds the list.
 - **The static page carries the Nearby filter rail at the very top of every `/nearby/<slug>/`
   landing and the bare `/nearby` index.** `staticFilterRailHtml()` (`scripts/generate-find-pages.js`)
@@ -995,10 +998,10 @@ Places beyond the map's reach (3.5 km from the forest outline, see `spec-data-re
   — so it was removed as dead weight.) The no-JS fallback is the
   server-rendered content itself. `isLandingPageArrival()` (`js/router.js`,
   "Onboarding" in `spec.md`) also recognises a `/find/<slug>/` path, the
-  same as `/nearby/<slug>/` — without it, a genuine first-time visitor
-  (not just a returning one) landed on the first-run onboarding wizard
-  instead of the business, since `boot()` awaits the wizard's own dismissal
-  before reaching the selection step above.
+  same as `/nearby/<slug>/`, so a first-time visit is a landing-page arrival,
+  not a first run: any unanswered location or cookie question is asked in the
+  non-blocking card, answering it does not mark onboarding as seen, and boot
+  reaches the selection step above without waiting for an answer.
 - **Related-content links, both server-rendered and live, as two headed
   sections.** The static page (`scripts/generate-business-pages.js`) renders
   the same inspector panel the live page does, with the same classes: header

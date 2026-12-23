@@ -502,7 +502,7 @@ test.describe("Screens that draw the ring still resize the radius", () => {
   }
 });
 
-// Screens that draw the ring frame it on their own (a taller visible area, and on Settings/Search the
+// Screens that draw the ring frame it on their own (a taller visible area, and on Search's recentre the
 // survey reach of the selected filters), but while the ring is being resized the camera follows the ring
 // alone, so the pinch or wheel visibly zooms the map the way it does on Nearby.
 test.describe("A radius pinch or wheel on Settings and Search zooms the map with the ring", () => {
@@ -776,8 +776,8 @@ test.describe("Opening a ring screen from a panned or zoomed camera refits to it
 
 });
 
-// A selected filter whose nearest match lies far outside the ring makes Settings open on a wide "survey" fit.
-// A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
+// A selected filter whose nearest match lies far outside the ring, and Settings on a wide "survey" camera (the
+// ring plus that match; Settings no longer frames it itself). A radius gesture from there frames the ring alone on every frame, including the frames after it goes quiet:
 // the scale follows the pinch in one direction and settles on the ring's fit, with no step back towards the survey.
 test.describe("A radius gesture from a survey fit on Settings follows the ring all the way", () => {
   // Camera logic, not pixel density: the entry blend is paced by animation frames and a pause over
@@ -825,10 +825,11 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await expect(page.locator("#settingsWalkMins")).toBeVisible();
     await waitForUiToSettle(page);
     await waitForCameraIdle(page);
-    // The camera on the survey fit: the ring plus the far match (what a filter change on this screen leaves).
-    await page.evaluate(() => ensureOverviewTargetsVisible({ animate: false, force: true }));
+    // The camera on a survey framing: the ring plus the far match, set directly.
+    await page.evaluate(() => fitToPoints(walkingRadiusCirclePoints(64).concat(nearestSelectedFilterPoints()), false,
+      { focusVisibleArea: true, assumeInspectorOpen: true }));
     await waitForCameraIdle(page);
-    // The fixture does what it says: the cows' nearest match is outside the ring, and the survey reach is in the fit.
+    // The fixture does what it says: the cows' nearest match is outside the ring, and the survey reach is past the ring.
     expect(await page.evaluate(() => nearestSelectedFilterEntries().some((entry) => entry.metres > walkingDistanceToMetres(state.walkingDistanceMinutes)))).toBe(true);
   }
 
@@ -877,11 +878,12 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
   // up to ~0.06% frame to frame on a headless runner, so it is allowed 0.2%: far below a step back to the survey fit.
   // The entry blend is one step per frame, so after the gesture the camera is at rest only once the scale has held
   // still for several frames (a loaded runner may take many frames to finish it).
-  const waitForScaleAtRest = (page) => page.waitForFunction(async () => {
+  // Polled with expect.poll: waitForFunction takes the promise an async predicate returns as already truthy.
+  const waitForScaleAtRest = (page) => expect.poll(() => page.evaluate(async () => {
     const before = state.viewport.scale;
     for (let i = 0; i < 4; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
-    return Math.abs(state.viewport.scale / before - 1) < 1e-6;
-  }, null, { timeout: 30000, polling: 100 });
+    return Math.abs(state.viewport.scale / before - 1);
+  }), { timeout: 30000 }).toBeLessThan(1e-6);
 
   function expectOneDirection(scales, tolerance = 1e-6) {
     let peak = scales[0];
@@ -957,6 +959,24 @@ test.describe("A radius gesture from a survey fit on Settings follows the ring a
     await expectCameraAimedOnTheRing(page);
     expectOneDirection(scales, 0.002);
     await waitForScaleAtRest(page);
+    const settled = await readZoom(page);
+    expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
+    expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);
+  });
+
+  test("a single wheel notch carries on to the ring's fit after the wheel goes quiet", { tag: "@desktop" }, async ({ page }) => {
+    await openSettingsWithFarFilter(page);
+    const start = await readZoom(page);
+    await startSampling(page);
+    await page.evaluate(() => {
+      const rect = els.canvas.getBoundingClientRect();
+      els.canvas.dispatchEvent(new WheelEvent("wheel", {
+        deltaY: -40, deltaMode: 0, clientX: rect.left + rect.width / 2, clientY: rect.top + 120, bubbles: true, cancelable: true,
+      }));
+    });
+    await expect.poll(async () => (await readZoom(page)).minutes).toBeLessThan(8);
+    await waitForScaleAtRest(page);
+    expectOneDirection(await stopSampling(page));
     const settled = await readZoom(page);
     expect(settled.scale).toBeGreaterThan(start.scale * 1.2);
     expect(Math.abs(settled.scale / (await ringFitScale(page)) - 1)).toBeLessThan(0.02);

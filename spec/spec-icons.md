@@ -582,10 +582,14 @@ The Nearby list's own per-row icon (`.nearest-icon`/`.nearest-icon .app-icon`,
 `css/map-ui.css`) is one size, `--row-icon` (32px, `css/base.css`), shared with
 the Your Finds tiles and the loading placeholders. It sits in its own grid column
 (`.nearest-item`'s `grid-template-columns: auto 1fr`) at the top of the row,
-beside the title only, never centred against the meta lines under it
-(`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
+never centred against the meta lines under it, and the title (the first line) is
+centred on it (`109-row-icons-top.spec.js`). Town rows keep their larger crest centred on the
 row. The Everything row's walking figure has wide empty margins, so its image is
 drawn at 220% of the box, out of flow and centred on it.
+
+## Town tree species pictures
+
+`data/icons/trees/<name>.png` (from the masters in `data/icons/src/trees/`, registered as `tree-<name>`) are used by public-realm and protected trees only, matched by common or Latin name in `TOWN_TREE_SPECIES_ICONS` (`js/town-trees.js`), falling back to the generic `tree` icon. Veteran trees keep `TREE_SPECIES_ICON_TOKENS`. The new pictures are in the service worker's optional data list.
 
 ## Generated app icon assets
 
@@ -616,7 +620,7 @@ top-left to #e2a13c bottom-right) and writes:
   page has no manifest, so only iOS (via the Apple touch icon) uses the second
   one. The in-page brand marks in `admin.html` still show the app icons.
 - `trees/logo.png` — a bare copy of the oak, used by the loading screen, the
-  onboarding welcome step and the Ledger editions' favicon.
+  first-visit card and the Ledger editions' favicon.
 - `assets/home/favicon.png` and `assets/home/apple-touch-icon.png` —
   independent homepage copies of the favicon and Apple touch icon, since the
   homepage never loads app assets.

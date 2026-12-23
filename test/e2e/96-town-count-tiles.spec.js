@@ -1,5 +1,5 @@
 /**
- * The town About tab's "In the parish" count tiles: always an even number, led by veteran trees, pubs, walks and history sites.
+ * The town About tab's "In the parish" count tiles: always an even number, led by notable trees, pubs, walks and history sites.
  * spec/spec-data-rendering.md "Place page tabs".
  */
 
@@ -30,8 +30,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     test.use({ viewport });
 
     for (const slug of TOWNS) {
-      test(`${slug} shows an even number of tiles in two equal columns, led by veteran trees, pubs, walks and history sites`, async ({ page }) => {
-        const order = ["veteran tree", "pub", "walk", "history site"];
+      test(`${slug} shows an even number of tiles in two equal columns, led by notable trees, pubs, walks and history sites`, async ({ page }) => {
+        const order = ["notable tree", "pub", "walk", "history site"];
         const { list, tiles } = await tileBoxes(page, slug);
         expect(tiles.length % 2, `${slug}: an even number of tiles`).toBe(0);
         expect(tiles.length, `${slug}: at most six tiles`).toBeLessThanOrEqual(6);

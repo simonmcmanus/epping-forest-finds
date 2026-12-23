@@ -294,7 +294,6 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
       if (id === "onboardingOverlay") {
         const overlay = elements.get(id);
         const parts = new Map([
-          [".onboarding-progress", createElementStub("onboarding-progress")],
           [".onboarding-content", createElementStub("onboarding-content")],
           [".onboarding-actions", createElementStub("onboarding-actions")],
         ]);
@@ -603,6 +602,7 @@ globalThis.__forestFindsTest = {
   townsRegistry,
   loadStepStatus,
   setLoadedTowns,
+  loadedTowns,
   nearbyLandingPathForFilters,
   filterKeysFromQuery,
   isLandingPageArrival,
@@ -612,6 +612,18 @@ globalThis.__forestFindsTest = {
   renderNearestItemsHtml,
   nearestTileHtml,
   nearestEntryTileHtml,
+  townTreeChunksAround,
+  townTreeChunkKey,
+  townTreeEntriesWithin,
+  townTreeIconSlug,
+  showTownTreeDetails,
+  showTreeDetails,
+  retryTownTrees,
+  resetTownTreeLoad,
+  townTreesStatus,
+  requestTownTreesForTown,
+  findTownTree,
+  townAboutMarkup,
   nearbyPlacesSectionHtml,
   fitMapToSingleFilterIfNoLocation,
   urlPartsForRouteValue,
@@ -680,6 +692,7 @@ globalThis.__forestFindsTest = {
   pinHeadExtent,
   dropProjectedMarkerCache,
   mapMarkersToPaint,
+  markerItemIconSrc,
   SAFARI_GESTURE_IDLE_MS,
   endAllZoomGestures,
   startFreePanPinch,
@@ -832,6 +845,7 @@ globalThis.__forestFindsTest = {
   projectCanvasPoint,
   handleMapClick,
   startCameraOriginTransition,
+  toggleWalkPageFilter,
   distanceFromUserToRoad,
   nearbyOrigin,
   isFarFromForest,
@@ -1048,8 +1062,6 @@ globalThis.__forestFindsTest = {
   railwayHashKey,
   findRoadByHashKey,
   findRailwayByHashKey,
-  ONBOARDING_STEPS,
-  compassStepMarkup,
   compassPermissionRequiresRequest,
   onDeviceOrientation,
   compassTargetDeadbandDeg,
@@ -1273,7 +1285,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-screen.js", "js/walk-share.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -3457,7 +3469,7 @@ test("a lone item stays an ordinary single-item map marker", () => {
   }
 });
 
-test("a mixed group's chips show one per category first, and its count is the exact member count", () => {
+test("a cluster that mixes tree species shows the generic tree icon, not the most common species, and its count is the exact member count", () => {
   const beech = { id: "beech", commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: 0, y: 0 } };
   const oaks = [1, 2, 3].map(n => ({ id: `oak${n}`, commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } }));
   const cow = { id: "cow", point: { x: 4, y: 0 } };
@@ -3466,10 +3478,10 @@ test("a mixed group's chips show one per category first, and its count is the ex
   assert.equal(markers.length, 1);
   const entries = Array.from(app.clusterPreviewEntries(markers[0]));
   assert.equal(entries.length, 2);
-  assert.equal(entries[0].src, app.ICON_PATHS["tree-english-oak"], "the biggest category shows its most common kind first");
+  assert.equal(entries[0].src, app.ICON_PATHS.tree, "trees of mixed species show the generic tree icon, so the cluster reads as mixed");
   assert.equal(entries[1].itemType, "cow", "a one-cow minority is not hidden behind a second tree species");
-  assert.deepEqual(Array.from(app.clusterOverflowEntries(markers[0]), entry => entry.src),
-    [app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")], "the stack uses the hidden visual kind");
+  assert.deepEqual(Array.from(app.clusterOverflowEntries(markers[0]), entry => entry.src), [],
+    "the generic tree and the cow are the two chips, so no kind is hidden in a stack");
 
   const texts = [];
   const ctx = {
@@ -3514,12 +3526,19 @@ test("the hidden category stack stays inside the face at every tilt scale", () =
   assert.deepEqual(ctx.labels, ["3"], "the stack adds no competing text");
 });
 
-test("a single-category group's second chip is its second most common kind", () => {
+test("a group of mixed tree species shows one generic tree chip, not a chip per species", () => {
   const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
   const beech = n => ({ commonName: "Common beech", latinName: "Fagus sylvatica", point: { x: n, y: 0 } });
   const items = [oak(0), oak(1), oak(2), beech(3)].map(item => ({ type: "tree", item }));
   const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
-  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"], app.treeSpeciesIconPath("Common beech", "Fagus sylvatica")]);
+  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS.tree]);
+});
+
+test("a group of one tree species keeps its species icon", () => {
+  const oak = n => ({ commonName: "English oak", latinName: "Quercus robur", point: { x: n, y: 0 } });
+  const items = [oak(0), oak(1), oak(2)].map(item => ({ type: "tree", item }));
+  const entries = Array.from(app.clusterPreviewEntries(app.buildMapMarkers(markerLookup(items), markerScreen)[0]));
+  assert.deepEqual(entries.map(e => e.src), [app.ICON_PATHS["tree-english-oak"]]);
 });
 
 test("a row of pins merges only where neighbours overlap, however long it is", () => {
@@ -4256,29 +4275,8 @@ test("the tree form label reads the register's spellings as plain words", () => 
   assert.equal(app.treeFormLabel(null), "");
 });
 
-test("guided onboarding keeps category groups separate and uses useful defaults", () => {
-  const { ONBOARDING_STEPS: steps } = app;
-  const compassStep = steps.findIndex((step) => step.type === "compass");
-  const groupSteps = steps.filter((step) => step.type === "group");
-
-  assert.equal(steps[0].type, "welcome", "permission questions belong to the non-blocking card, not the guided filter dialog");
-  assert.strictEqual(groupSteps.length, app.FILTER_GROUPS.length, "each group should keep its own onboarding screen");
-  assert.ok(groupSteps.every((step) => step.group.subfilters.every((sub) => sub.key !== "walks")), "the Walks chip lists walks, so map setup never offers it");
+test("a new reader starts with the useful default categories", () => {
   assert.deepEqual(Array.from(app.DEFAULT_FILTERS), ["trees", "cows", "events", "pubs", "churches", "campsites", "plaques", "parking"]);
-  assert.equal(compassStep, -1, "compass access is requested from the location card, not as a filter step");
-});
-
-test("compass onboarding renders permission and fallback states", () => {
-  const { compassStepMarkup: fn } = app;
-
-  const prompt = fn({});
-  assertShowsText(prompt.subtitle, "rotate to match the way you're facing");
-  assertHasElement(prompt.actionsHtml, "button.ob-compass-enable");
-  assertShowsText(prompt.actionsHtml, "Continue without compass");
-
-  const blocked = fn({ blocked: true });
-  assertShowsText(blocked.subtitle, "No compass access");
-  assertHasElement(blocked.actionsHtml, "button.ob-compass-finish");
 });
 
 test("stored compass permission is restored before nearby setup runs", () => {
@@ -6432,16 +6430,15 @@ test("a stored empty filter set loads as every category, so an empty saved set n
   assert.equal(storedApp.loadStoredOverviewFilters().length, storedApp.everythingFilterKeys().length);
 });
 
-test("an empty staged set, with every chip switched off in Map setup, saves every category rather than nothing", () => {
+test("an empty staged set, with every chip switched off in Map setup, leaves the saved set and the screen alone", () => {
   resetData(app);
   app.location.pathname = "/nearby";
   app.location.search = "";
   app.state.overviewFilters = ["trees"];
-  app.applyStagedFilterSet([]);
-  const everything = app.everythingFilterKeys().length;
-  assert.equal(app.state.overviewFilters.length, everything, "the set on screen is every category, not an empty one");
-  assert.equal(JSON.parse(app.localStorage.getItem("forest-finds-filter-state-v1")).filters.length, everything, "the stored set is every category");
-  assert.equal(app.loadStoredOverviewFilters().length, everything, "a reload shows the same set as the screen did");
+  app.localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["pubs"], version: 2 }));
+  assert.equal(app.applyStagedFilterSet([]), false);
+  assert.equal(Array.from(app.state.overviewFilters).join(","), "trees", "the set on screen is unchanged");
+  assert.equal(Array.from(app.loadStoredOverviewFilters()).join(","), "pubs", "the saved set is unchanged");
   app.localStorage.removeItem("forest-finds-filter-state-v1");
   app.state.overviewFilters = [];
   app.state.overviewFiltersEphemeral = false;
@@ -11364,6 +11361,38 @@ test("a frame stall inside a live radius gesture continues the entry blend; a ga
   });
 });
 
+test("a radius zoom whose scale has arrived eases the rest of the way across, with no jump and no step back out", () => {
+  setUpWheelNearby(app);
+  withAppClock(({ at }) => {
+    const origin = app.cameraOriginPoint();
+    const viewWithOriginAt = (scale, x) => ({ scale, tx: x - origin.x * scale, ty: 100 - origin.y * scale });
+    const originX = () => origin.x * app.state.viewport.scale + app.state.viewport.tx;
+    const show = (view) => Object.assign(app.state.viewport, view);
+    app.beginZoomGesture("pinch");
+    at(0);
+    show(viewWithOriginAt(1000, 0));
+    const entry = app.beginRadiusEntryView();
+    let now = 0;
+    const blendTowards = (view) => { show(view); app.blendRadiusEntryView(entry); now += 30; at(now); };
+    for (let i = 0; i < 7; i += 1) blendTowards(viewWithOriginAt(4000, 300));
+    const reached = app.state.viewport.scale;
+    let x = originX();
+    assert.ok(reached > 1000 && reached < 4000 && x > 0 && x < 250, "sanity: part-way there");
+    // From here the fit holds the scale the map has reached; the ring's place on screen is still short of it.
+    let steps = 0;
+    while (originX() < 299.9 && steps < 40) {
+      blendTowards(viewWithOriginAt(reached, 300));
+      assert.equal(app.state.viewport.scale, reached, "the zoom stays where it arrived");
+      const next = originX();
+      assert.ok(next >= x - 1e-6 && next - x < 60, `the map eases across: ${x} to ${next}`);
+      x = next;
+      steps += 1;
+    }
+    assert.ok(steps > 3 && steps < 40, `it takes several frames and ends (${steps})`);
+    app.endZoomGesture("pinch");
+  });
+});
+
 test("a Safari gesturestart with no gestureend is ended by its inactivity watchdog", () => {
   setUpWheelNearby(app);
   app.selectOverview();
@@ -11496,15 +11525,24 @@ test("panning the map moves the existing pins instead of regrouping them every f
   });
 });
 
+// Empties the map and builds once, so the next pause has no pins to hold and ends in a reveal.
+function holdNoPins() {
+  const trees = app.state.trees.splice(0);
+  app.resetMarkerGroupMemory();
+  assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "sanity: nothing on the map to hold");
+  app.state.trees.push(...trees);
+  app.resetMarkerGroupMemory();
+}
+
 test("selecting a place while the pins are fading back in still records the outgoing set, from the current opacity", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
+    holdNoPins();
     setFingers(100);
     app.startNearbyRadiusPinch();
     at(1000);
-    assert.equal(app.mapPinFadeOpacity(), 0);
     app.endNearbyRadiusPinch();
     at(1100);
     const midReveal = app.mapPinFadeOpacity();
@@ -11517,51 +11555,55 @@ test("selecting a place while the pins are fading back in still records the outg
   });
 });
 
-test("selecting a place while the pins are hidden, fading out or paused records no outgoing set", () => {
+test("selecting a place during a pause with no pins on screen records no outgoing set", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
     at(0);
+    holdNoPins();
     setFingers(100);
     app.startNearbyRadiusPinch();
     for (const ms of [30, 1000]) {
       at(ms);
       app.state.selectionTransition.outgoingIconLookup = null;
       app.startCameraOriginTransition();
-      assert.equal(app.state.selectionTransition.outgoingIconLookup, null, `no exit repaint at ${ms}ms into the hide`);
+      assert.equal(app.state.selectionTransition.outgoingIconLookup, null, `no exit repaint at ${ms}ms into a pause with nothing held`);
     }
     app.endNearbyRadiusPinch();
   });
 });
 
-test("pins leave in one quick fade, return in one ease-out reveal, and reverse from where they are", () => {
+test("selecting a place while pins are held through a pause records them as the outgoing set", () => {
   setUpWheelNearby(app);
   withoutRefitTween();
   withAppClock(({ at }) => {
-    assert.equal(app.mapPinFadeOpacity(), 1);
+    at(0);
+    assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
     setFingers(100);
     app.startNearbyRadiusPinch();
-    const out = [];
-    for (let t = 0; t <= 150; t += 10) { at(t); out.push(app.mapPinFadeOpacity()); }
-    assert.ok(out.every((value, i) => i === 0 || value <= out[i - 1]), "opacity only falls while hiding");
-    assert.equal(out[out.length - 1], 0, "fully hidden within the fade-out");
-    assert.ok(out[3] > 0 && out[3] < 1, "it is a fade, not a cut");
+    at(300);
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.startCameraOriginTransition();
+    assert.ok(app.state.selectionTransition.outgoingIconLookup, "the pins on screen exit in order");
+    assert.equal(app.state.selectionTransition.outgoingStartOpacity, 1);
+    app.state.selectionTransition.outgoingIconLookup = null;
+    app.endNearbyRadiusPinch();
+  });
+});
 
-    // Interrupt a reveal part-way and hide again: continues from the current opacity.
+test("pins with nothing held arrive in one ease-out reveal once the pause ends", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  withAppClock(({ at }) => {
+    at(0);
+    holdNoPins();
+    setFingers(100);
+    app.startNearbyRadiusPinch();
     at(1000);
     app.endNearbyRadiusPinch();
-    at(1100);
-    const midReveal = app.mapPinFadeOpacity();
-    assert.ok(midReveal > 0 && midReveal < 1, "mid-reveal");
-    setFingers(100);
-    app.startNearbyRadiusPinch();
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midReveal) < 1e-9, "no jump when a new gesture starts mid-reveal");
-    at(1400);
-    assert.equal(app.mapPinFadeOpacity(), 0);
-
-    app.endNearbyRadiusPinch();
     const back = [];
-    for (let t = 0; t <= 260; t += 10) { at(2000 + t); back.push(app.mapPinFadeOpacity()); }
+    for (let t = 0; t <= 260; t += 10) { at(1000 + t); back.push(app.mapPinFadeOpacity()); }
+    assert.equal(back[0], 0);
     assert.ok(back.every((value, i) => i === 0 || value >= back[i - 1]), "opacity only rises while revealing");
     assert.equal(back[back.length - 1], 1);
     // Ease-out: most of the way back early on (a linear reveal would be ~0.23 and ~0.45 here).
@@ -11570,7 +11612,42 @@ test("pins leave in one quick fade, return in one ease-out reveal, and reverse f
   });
 });
 
-test("while the pins fade out they are painted where the ground is but are never tappable, then nothing is painted", () => {
+test("the town choice leaves no earlier pins to come back during the move to the chosen town", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  assert.ok(app.mapMarkersToPaint(app.worldToScreen, false).length > 0, "sanity: pins are on the map");
+  app.state.townChoosing = true;
+  assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "the towns map shows no pins");
+  app.state.townChoosing = false;
+  setFingers(100);
+  app.startNearbyRadiusPinch();
+  assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "nor do they reappear while the map moves");
+  app.endNearbyRadiusPinch();
+});
+
+test("a walk page's chosen pins stay painted while the map zooms", () => {
+  setUpWheelNearby(app);
+  withoutRefitTween();
+  // The clock is frozen past any reveal the previous test left running, which would hide the held pins.
+  withAppClock(({ at }) => {
+    app.state.selected = { type: "walk", walkId: "golden-hill-trail" };
+    app.toggleWalkPageFilter("trees");
+    try {
+      at(0);
+      const shown = app.mapMarkersToPaint(app.worldToScreen, false).length;
+      assert.ok(shown > 0, "sanity: the category's pins are on the walk's map");
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, shown);
+      app.endNearbyRadiusPinch();
+    } finally {
+      app.toggleWalkPageFilter("trees");
+      app.state.selected = null;
+    }
+  });
+});
+
+test("while a zoom gesture runs the pins stay painted where the ground is, and are not tappable", () => {
   setUpWheelNearby(app);
   app.state.viewport = { scale: 1, tx: 0, ty: 0 };
   app.resetMarkerGroupMemory();
@@ -11580,17 +11657,16 @@ test("while the pins fade out they are painted where the ground is but are never
     assert.ok(settled.length > 0, "sanity: a pin is on the map");
     setFingers(100);
     app.startNearbyRadiusPinch();
-    app.state.viewport = { scale: 1, tx: 40, ty: -10 }; // the camera moves under the fading pins
-    at(60);
+    app.state.viewport = { scale: 1, tx: 40, ty: -10 }; // the camera moves under the held pins
+    at(1000);
     const painted = app.mapMarkersToPaint(app.worldToScreen, false);
-    assert.equal(painted.length, settled.length, "the frozen set is still painted for the short fade");
+    assert.equal(painted.length, settled.length, "the frozen set stays painted");
     painted.forEach((marker, index) => {
       assert.equal(marker.screenPt.x, settled[index].screenPt.x + 40, "pins stay on their ground as the camera moves");
       assert.equal(marker.screenPt.y, settled[index].screenPt.y - 10);
     });
-    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable during the fade");
-    at(200);
-    assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "once faded, nothing is painted");
+    assert.equal(app.buildActiveMapMarkers(app.worldToScreen, false).length, 0, "nothing is tappable while it is held");
+    assert.equal(app.mapPinFadeOpacity(), 1, "at full strength however long the gesture runs");
     app.endNearbyRadiusPinch();
   });
 });
@@ -11675,7 +11751,8 @@ test("while a zooming camera move is in flight the pins stay frozen on their gro
         assert.equal(marker.screenPt.y, ground.y);
       });
       stepCamera(300);
-      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "once faded, nothing is painted mid-move");
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, painted.length, "and stay painted as the move goes on");
+      assert.equal(app.mapPinFadeOpacity(), 1, "at full strength");
       assert.equal(counts.buildMapMarkers, 0, "no grouping happens during the move");
       assert.equal(counts.buildNearbyIconLookup, 0, "no icon lookup is rebuilt during the move");
       stepCamera(600);
@@ -11724,18 +11801,15 @@ test("a snapped camera move hides nothing, and a user taking over a tween brings
   });
 });
 
-test("a second camera move starting mid-fade or mid-reveal continues from the current opacity", () => {
+test("a second camera move continues one pause, and one starting mid-reveal lets the reveal finish", () => {
   setUpCameraTransition();
   withCameraFrames(({ at, stepCamera }) => {
     at(0);
-    app.buildActiveMapMarkers(app.worldToScreen, false);
+    holdNoPins();
     app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
     stepCamera(0);
     at(60);
-    const midFade = app.mapPinFadeOpacity();
-    assert.ok(midFade > 0 && midFade < 1, "mid-fade");
     app.moveCamera({ scale: 3, tx: 0, ty: 0 }, 600); // replaces the first move
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midFade) < 1e-9, "no jump when the next move replaces it");
     assert.equal(app.markerGroupingPaused(), true, "still one continuous pause");
     stepCamera(60);
     stepCamera(1000);
@@ -11744,14 +11818,15 @@ test("a second camera move starting mid-fade or mid-reveal continues from the cu
     const midReveal = app.mapPinFadeOpacity();
     assert.ok(midReveal > 0 && midReveal < 1, "mid-reveal");
     app.moveCamera({ scale: 1.2, tx: 0, ty: 0 }, 600);
-    assert.ok(Math.abs(app.mapPinFadeOpacity() - midReveal) < 1e-9, "a move starting mid-reveal hides from where it is");
+    at(1110);
+    assert.ok(app.mapPinFadeOpacity() > midReveal, "a move starting mid-reveal does not hide the pins");
     app.stopViewportAnimation();
     at(3000);
     assert.equal(app.mapPinFadeOpacity(), 1);
   });
 });
 
-test("a camera move overlapping a zoom gesture is one hide and one reveal, whichever ends first", () => {
+test("a camera move overlapping a zoom gesture keeps the pins visible and one pause, whichever ends first", () => {
   for (const gestureEndsFirst of [false, true]) {
     setUpCameraTransition();
     withoutRefitTween(); // the release's own refit would be a second move; this test starts the only one
@@ -11762,26 +11837,26 @@ test("a camera move overlapping a zoom gesture is one hide and one reveal, which
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
       stepCamera(0);
       at(200);
-      assert.equal(app.mapPinFadeOpacity(), 0, "hidden by the move");
+      assert.equal(app.mapPinFadeOpacity(), 1, "held by the move");
       setFingers(100);
       app.startNearbyRadiusPinch(); // the user pinches while the move is in flight
-      assert.equal(app.mapPinFadeOpacity(), 0, "the gesture does not hide a second time");
+      assert.equal(app.mapPinFadeOpacity(), 1, "and by the gesture");
       if (gestureEndsFirst) {
         app.endNearbyRadiusPinch();
         at(300);
-        assert.equal(app.mapPinFadeOpacity(), 0, "the move still holds the pins hidden");
+        assert.equal(app.mapPinFadeOpacity(), 1, "the move still shows them");
         assert.equal(app.markerGroupingPaused(), true);
         stepCamera(600);
       } else {
         stepCamera(600);
         at(700);
-        assert.equal(app.mapPinFadeOpacity(), 0, "the gesture still holds the pins hidden");
+        assert.equal(app.mapPinFadeOpacity(), 1, "the gesture still shows them");
         assert.equal(app.markerGroupingPaused(), true);
         app.endNearbyRadiusPinch();
       }
       assert.equal(app.markerGroupingPaused(), false);
       at(2000);
-      assert.equal(app.mapPinFadeOpacity(), 1, "one reveal at the end");
+      assert.equal(app.mapPinFadeOpacity(), 1, "fully visible at the end");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });
     app.state.activePointers.clear();
@@ -11808,7 +11883,7 @@ test("a browse-origin slide pauses grouping until it lands, then the pins come b
   });
 });
 
-test("tapping a cluster fades the old set out once like every other move, and the fresh set reveals once after the last leg", () => {
+test("tapping a cluster holds the old set on screen, and the fresh set replaces it after the last leg", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 51.65, 0.05);
   const oak1 = { id: "oak1", commonName: "Oak", ...makePoint(app, 51.6500, 0.0500) };
@@ -11828,8 +11903,8 @@ test("tapping a cluster fades the old set out once like every other move, and th
       assert.equal(app.markerGroupingPaused(), true, "the cluster tap's moves pause grouping");
       stepCamera(0);
       at(200);
-      assert.equal(app.mapPinFadeOpacity(), 0, "the old set has faded out: nothing is held at full opacity");
-      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, 0, "and nothing is painted for the flight");
+      assert.equal(app.mapPinFadeOpacity(), 1, "the old set is held at full opacity");
+      assert.equal(app.mapMarkersToPaint(app.worldToScreen, false).length, settled.length, "and painted for the flight");
       assert.equal(counts.buildMapMarkers, 0, "nothing is regrouped meanwhile");
     });
     app.stopViewportAnimation();
@@ -11922,7 +11997,7 @@ test("a pause hands the camera back after the slide lands: no extra frames are s
   });
 });
 
-test("a tap on a marker still painted while a move fades it out is swallowed, but open ground and live zoom gestures are not", () => {
+test("a tap on a marker held through a move is swallowed, but open ground and live zoom gestures are not", () => {
   setUpCameraTransition();
   withCameraFrames(({ at }) => {
     at(0);
@@ -11938,34 +12013,33 @@ test("a tap on a marker still painted while a move fades it out is swallowed, bu
     assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), true, "the painted marker is not open ground");
     assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x + 5000, y: painted.screenPt.y }), false, "empty ground is unchanged");
     at(400);
-    assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), false, "once faded out nothing is painted there");
+    assert.equal(app.tapLandsOnFrozenPaintedMarker({ x: painted.screenPt.x, y: painted.screenPt.y - 4 }), true, "the held marker is still not open ground later in the move");
     app.stopViewportAnimation();
   });
 });
 
 test("a pause that ends in a frame paints that frame with the new fade", () => {
   setUpCameraTransition();
-  const previous = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  const previous = app.swapGlobalFunction("prefersReducedMotion", () => false);
   try {
     withCameraFrames(({ at }) => {
       at(0);
-      app.buildActiveMapMarkers(app.worldToScreen, false);
+      holdNoPins();
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
-      assert.equal(app.mapPinFadeOpacity(), 0);
       // The tween is gone without going through endMarkerPause (the next draw has to notice).
       app.stopViewportAnimation({ keepMarkerPause: true });
       let fadeSeenByPaint = null;
       const realDraw = app.swapGlobalFunction("drawBase", () => { fadeSeenByPaint = app.framePinFade(); });
       try { app.draw(); } catch { /* the stub canvas may not paint further */ }
       app.swapGlobalFunction("drawBase", realDraw);
-      assert.equal(fadeSeenByPaint, 1, "the frame that ends the pause is painted at the revealed opacity");
+      assert.equal(fadeSeenByPaint, 0, "the frame that ends the pause is painted at the start of the reveal");
     });
   } finally {
     app.swapGlobalFunction("prefersReducedMotion", previous);
   }
 });
 
-test("with reduced motion a zooming camera move hides the pins at once and shows them after, without fades", () => {
+test("with reduced motion a zooming camera move keeps the pins shown, without fades", () => {
   setUpCameraTransition();
   const previous = app.swapGlobalFunction("prefersReducedMotion", () => true);
   try {
@@ -11973,10 +12047,10 @@ test("with reduced motion a zooming camera move hides the pins at once and shows
       at(0);
       app.buildActiveMapMarkers(app.worldToScreen, false);
       app.moveCamera({ scale: 2, tx: 0, ty: 0 }, 600);
-      assert.equal(app.mapPinFadeOpacity(), 0, "hidden straight away");
+      assert.equal(app.mapPinFadeOpacity(), 1, "not hidden");
       stepCamera(0);
       stepCamera(600);
-      assert.equal(app.mapPinFadeOpacity(), 1, "shown straight away on landing");
+      assert.equal(app.mapPinFadeOpacity(), 1, "still shown on landing");
       assert.ok(app.buildActiveMapMarkers(app.worldToScreen, false).length > 0);
     });
   } finally {
@@ -12015,18 +12089,19 @@ test("the outgoing selection markers and the exiting filter pins follow their ow
 
     setFingers(100);
     app.startNearbyRadiusPinch();
-    at(300);
-    assert.equal(app.mapPinFadeOpacity(), 0, "sanity: the zoom fade has fully hidden the pins");
+    const held = app.swapGlobalFunction("mapPinsHeld", () => false);
+    app.endNearbyRadiusPinch(); // a pause with nothing held ends in a reveal, at opacity 0 on this frame
+    app.swapGlobalFunction("mapPinsHeld", held);
+    assert.equal(app.mapPinFadeOpacity(), 0, "sanity: the reveal starts with the pins fully hidden");
     const faded = paintedAlphas();
     app.drawMapMarkers(faded.ctx, markers, app.worldToScreen, false);
     assert.equal(faded.alphas.filter((alpha) => alpha > 0).length, 0, "ordinary pins are hidden");
     const fadedExit = paintedAlphas();
     app.drawFilterTransitionPins(fadedExit.ctx, app.worldToScreen);
-    assert.equal(fadedExit.alphas.filter((alpha) => alpha > 0).length, 0, "exiting filter pins do not stay at full alpha mid-gesture");
+    assert.equal(fadedExit.alphas.filter((alpha) => alpha > 0).length, 0, "exiting filter pins follow the reveal");
     const selectionExit = paintedAlphas();
     app.drawMapMarkers(selectionExit.ctx, markers, app.worldToScreen, false, { allowSelectionExit: true });
-    assert.ok(selectionExit.alphas.some((alpha) => alpha > 0), "the outgoing selection set is not part of the radius hide");
-    app.endNearbyRadiusPinch();
+    assert.ok(selectionExit.alphas.some((alpha) => alpha > 0), "the outgoing selection set is not part of the reveal");
   });
 });
 
@@ -28041,6 +28116,25 @@ test("a tree's age ignores a GPS date that is zero, a spreadsheet serial or miss
   assert.equal(age("1850"), atMeasurement, "a year before the survey began is not a GPS date");
 });
 
+test("a public tree's age has an info button that opens a bottom sheet explaining girth and age, and no visible text line", async () => {
+  const { html, text } = await townTreePage(maple);
+  assert.doesNotMatch(text, /Estimated from the recorded trunk size/, "the note is not a visible line");
+  assert.doesNotMatch(text, /How we estimate this/, "no text link is shown");
+  assert.match(html, /<dt>Estimated age<button type="button" class="tree-age-info-button" aria-label="How we work out age and girth"[^>]*>/);
+  assert.match(html, /<dialog class="tree-age-info"[^>]*>/);
+  assert.match(html, /<span class="tree-age-info-icon" aria-hidden="true"><svg/);
+  assert.match(text, /the distance around the trunk/);
+  assert.match(text, /at today’s girth/);
+});
+
+test("an age with no usable measurement date says it is at today's girth, and a dated age does not", () => {
+  const phone = loadAppForTests({ dateClass: strictDateClass() });
+  const label = (dateGpsd) => phone.estimateTreeAgeFromGirth({ commonName: "English Oak", girthMetres: 2.59, dateGpsd });
+  assert.match(label(undefined), /^~104 years at today’s girth \(c\.\d{4}\)$/, "no date: the girth is taken as today's");
+  assert.match(label("0"), /at today’s girth/, "a zero date is no date");
+  assert.match(label("2006-12-12"), /^~124 years \(c\.\d{4}\)$/, "a real date is not labelled as today's girth");
+});
+
 test("no tree in the register gains more than 40 years from its GPS date, whatever the browser makes of the date text", () => {
   const phone = loadAppForTests({ dateClass: strictDateClass() });
   const dir = path.join(__dirname, "..", "data", "trees");
@@ -29406,6 +29500,559 @@ test("a veteran-tree checkpoint shows exactly one Verify card whose state follow
   const none = render(() => null);
   assert.equal((none.match(/data-community-target="tree:/g) || []).length, 1);
   assert.match(text(none), /Walk within 10m|Turn on location/);
+});
+
+// --- Public-realm and protected town trees (js/town-trees.js) ---
+
+const townTreeFixture = {
+  index: {
+    version: 1,
+    sources: [
+      { id: "gla-public-realm-2025-11", name: "London public realm trees", licence: "Open Government Licence v3.0", attribution: "Greater London Authority / GiGL", url: "https://example.org/gla" },
+      { id: "waltham-forest-tpo", name: "Waltham Forest tree preservation orders", licence: "Open Government Licence v3.0", attribution: "London Borough of Waltham Forest via Planning Data", url: "https://example.org/tpo" },
+    ],
+    towns: { chingford: { ordinary: 1, protected: 1 } },
+    chunks: [
+      { key: "lat5163_lon0", count: 2, file: "chunk-lat5163_lon0.json" },
+      { key: "lat5156_lon1", count: 1, file: "chunk-lat5156_lon1.json" },
+    ],
+  },
+  "lat5163_lon0": { trees: [
+    { id: "gla:1", kind: "ordinary", sourceIds: ["gla:1"], lat: 51.6321, lon: 0.0096, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, tpo: null, attributes: { location: "Highways" } },
+    { id: "tpo:9", kind: "protected", sourceIds: ["tpo:9"], lat: 51.6322, lon: 0.0097, towns: ["chingford"], species: null, tpo: { reference: "TPO_point_ref_9", order: "11/02", orderStatus: "matched" }, attributes: {} },
+  ] },
+  "lat5156_lon1": { trees: [] },
+};
+
+async function withTownTreeData(fetched, run, fixture = townTreeFixture) {
+  app.resetTownTreeLoad();
+  // Not booted: a file landing must not start the shared app drawing after the last test.
+  const booted = app.state.dataLoaded;
+  const location = app.state.userLocation;
+  app.state.dataLoaded = false;
+  const original = app.swapGlobalFunction("fetchMapData", async (url) => {
+    fetched.push(url);
+    const body = url.endsWith("index.json") ? fixture.index : fixture[/chunk-(.+)\.json/.exec(url)[1]];
+    return { ok: true, status: 200, json: async () => body };
+  });
+  try { return await run(); } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.userLocation = location; app.state.dataLoaded = booted; }
+}
+// The fetches here are stubs, so everything they start has settled once the promise queue has drained.
+const settleTownTrees = async () => { for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve)); };
+
+test("walking near town trees fetches only the cells the ring touches, never the whole dataset", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    assert.deepEqual(fetched, ["data/town-trees/index.json", "data/town-trees/chunk-lat5163_lon0.json"]);
+    assert.equal(app.townTreeEntriesWithin(51.632, 0.0095, 200).map((entry) => entry.item.id).join(), "gla:1,tpo:9");
+  });
+});
+
+test("a ring well away from the four towns asks for no town tree file", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    app.townTreeEntriesWithin(51.70, 0.05, 400);
+    await settleTownTrees();
+    assert.deepEqual(fetched, []);
+  });
+});
+
+test("a public-realm row and a protected row each say which kind they are, and are not listed as veteran trees", async () => {
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const rows = app.townTreeEntriesWithin(51.632, 0.0095, 200).map((entry) => visibleTextOf(app.nearestEntryTileHtml(entry, { cues: false })));
+    assert.match(rows[0], /Field Maple[\s\S]*Public-realm tree/);
+    assert.match(rows[1], /Protected tree[\s\S]*Protected tree \(TPO\)/);
+    for (const row of rows) assert.doesNotMatch(row, /veteran|coin/i);
+  });
+});
+
+test("a tree preservation order missing from the council's list is said in those words", async () => {
+  const fixture = { ...townTreeFixture, "lat5163_lon0": { trees: [{ ...townTreeFixture["lat5163_lon0"].trees[1], tpo: { reference: "TPO_point_ref_9", order: "11/02", orderStatus: "unmatched" } }] } };
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200)[0].item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5);
+    assert.match(visibleTextOf(app.els.inspectorBody.innerHTML), /Order not found in the council(?:'|&#39;)s published list/);
+    app.state.selected = null;
+  }, fixture);
+});
+
+test("a protected tree's page shows its TPO record and source, with no verification, coins or veteran wording", async () => {
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200).find((entry) => entry.item.kind === "protected").item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5); // five metres away: a veteran tree would offer Verify here
+    const page = visibleTextOf(app.els.inspectorBody.innerHTML);
+    assert.match(page, /TPO_point_ref_9/);
+    assert.match(page, /11\/02/);
+    assert.match(page, /London Borough of Waltham Forest via Planning Data/);
+    assert.match(page, /does not mean the tree is publicly accessible/);
+    assert.doesNotMatch(page, /verify|coin|veteran/i);
+    app.state.selected = null;
+  });
+});
+
+test("a town's About tab counts veteran, public and protected trees as one notable trees total, without dropping other tiles", () => {
+  const town = { slug: "chingford", name: "Chingford", treeCount: 3 };
+  const stats = ["pubs", "cafes", "shops", "restaurants", "history"].map((key, i) => ({ key, href: "#", count: 9 - i, label: key, iconHtml: "" }));
+  const tiles = (townTrees) => visibleTextOf(app.townAboutMarkup(town, [], 1, app.escapeHtml, () => "", { stats, townTrees }));
+  const withTrees = tiles({ ordinary: 1200, protected: 40 });
+  assert.match(withTrees, /1,243\s+notable trees/);
+  assert.doesNotMatch(withTrees, /veteran|public tree|protected tree/i);
+  const without = tiles({ ordinary: 0, protected: 0 });
+  assert.match(without, /3\s+notable trees/);
+  for (const label of ["pubs", "cafes", "history", "walk"]) assert.ok(withTrees.includes(label), `${label} tile kept`);
+});
+
+test("a town tree file that fails is not asked for again until Retry, and then its trees appear", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", async () => { throw new Error("unused"); });
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing && url.includes("chunk-")) { fetched.push(url); throw new Error("offline"); }
+      return good(url);
+    });
+    for (let i = 0; i < 3; i++) {
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+    }
+    assert.equal(fetched.filter((url) => url.includes("chunk-")).length, 1);
+    assert.equal(app.townTreesStatus(), "error");
+    failing = false;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.equal(app.townTreesStatus(), "");
+    assert.equal(app.townTreeEntriesWithin(51.632, 0.0095, 200).length, 2);
+  });
+});
+
+test("a list says the town trees are loading while their index is still on its way, not that there are none", async () => {
+  await withTownTreeData([], async () => {
+    let deliver;
+    const held = new Promise((resolve) => { deliver = resolve; });
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => { await held; return good(url); });
+    app.requestTownTreesForTown({ slug: "chingford", bounds: [-0.02, 51.55, 0.06, 51.64] });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "loading");
+    assert.equal(app.townTreesStatus(), "loading");
+    deliver();
+    await settleTownTrees();
+    assert.equal(app.townTreesStatus(), "");
+  });
+});
+
+test("coming back online retries every town tree cell that failed, not only the ones asked for last", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing && url.includes("chunk-")) throw new Error("offline");
+      return good(url);
+    });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    app.townTreeEntriesWithin(51.565, 0.015, 200);
+    await settleTownTrees();
+    failing = false;
+    fetched.length = 0;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.deepEqual(fetched.sort(), ["data/town-trees/chunk-lat5156_lon1.json", "data/town-trees/chunk-lat5163_lon0.json"]);
+  });
+});
+
+test("panning or zooming the map out fetches no town tree cell beyond the walking radius, and keeps the loaded trees", async () => {
+  const fetched = [];
+  const fixture = { ...townTreeFixture, index: { ...townTreeFixture.index, chunks: [townTreeFixture.index.chunks[0], { key: "lat5156_lon1", count: 0, file: "chunk-lat5156_lon1.json" }] } };
+  await withTownTreeData(fetched, async () => {
+    const filters = app.state.overviewFilters;
+    try {
+      app.state.overviewFilters = ["trees"];
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      const before = fetched.slice();
+      for (const chosen of [["trees"], []]) {
+        app.state.overviewFilters = chosen;
+        const pinned = app.panReachScanEntries({ latitude: 51.565, longitude: 0.015, metres: 12000 });
+        await settleTownTrees();
+        assert.deepEqual(fetched, before, `no new cell with ${chosen.length ? "Trees" : "no"} filters`);
+        assert.ok(pinned.some((entry) => entry.item.id === "gla:1"), "the loaded trees stay on the map");
+      }
+    } finally {
+      app.state.overviewFilters = filters;
+    }
+  }, fixture);
+});
+
+test("town trees that arrive during a pinch join the Nearby list only after the fingers lift", async () => {
+  setUpWheelNearby(app);
+  await withTownTreeData([], async () => {
+    let deliver;
+    const held = new Promise((resolve) => { deliver = resolve; });
+    const good = app.swapGlobalFunction("fetchMapData", null);
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (url.includes("chunk-")) await held;
+      return good(url);
+    });
+    const filters = app.state.overviewFilters;
+    try {
+      app.state.overviewFilters = ["trees"];
+      app.state.userLocation = makePoint(app, 51.632, 0.0095);
+      app.state.trees = [{ id: "close-tree", commonName: "Close tree", ...makePoint(app, 51.6325, 0.0095) }];
+      app.state.dataLoaded = true;
+      app.selectOverview();
+      await settleTownTrees();
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      // A clock of the test's own: the file lands, then every timer it sets (the late-data refresh and its debounce) is run
+      // while the fingers are down.
+      const armed = new Map();
+      let timerId = 0;
+      const realSet = app.swapGlobalFunction("setTimeout", (fn) => { armed.set(++timerId, fn); return timerId; });
+      const realClear = app.swapGlobalFunction("clearTimeout", (id) => { armed.delete(id); });
+      try {
+        deliver();
+        await settleTownTrees();
+        for (let round = 0; armed.size && round < 10; round++) {
+          const due = [...armed.values()];
+          armed.clear();
+          due.forEach((fn) => fn());
+        }
+      } finally {
+        app.swapGlobalFunction("setTimeout", realSet);
+        app.swapGlobalFunction("clearTimeout", realClear);
+      }
+      assert.ok(app.state.townTrees.length > 0, "sanity: the file landed mid-pinch");
+      assert.doesNotMatch(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/, "the list is left alone during the pinch");
+      app.endNearbyRadiusPinch();
+      assert.match(visibleTextOf(app.els.inspectorBody.innerHTML), /Field Maple/);
+    } finally {
+      app.endAllZoomGestures({ dropPointers: true });
+      const cancelRefresh = app.swapGlobalFunction("cancelOverviewRefreshAfterData", null);
+      app.swapGlobalFunction("cancelOverviewRefreshAfterData", cancelRefresh);
+      cancelRefresh();
+      app.state.overviewFilters = filters;
+    }
+  });
+});
+
+test("a town's Trees list still says how many places it leaves out, with town trees listed", async () => {
+  await withTownTreeData([], async () => {
+    withTownCategory(app, () => {
+      app.state.userLocation = makePoint(app, 51.5, 0.5);
+      app.state.overviewFilters = ["trees"];
+      app.state.townTrees = [1, 2, 3].map((i) => ({ townTree: true, id: `gla:${i}`, chunkKey: "lat5150_lon50", kind: "ordinary", ...makePoint(app, 51.501, 0.5), latitude: 51.501, longitude: 0.5, commonName: "Field Maple", latinName: "Acer campestre", attributes: {}, sourceIds: [`gla:${i}`] }));
+      const html = app.overviewNearestHtml();
+      assert.match(html, /Field Maple/);
+      assert.match(visibleTextOf(html), /Excluded 2 results that didn't match your filters\./);
+      app.state.overviewFilters = ["trees", "pubs"];
+      assert.doesNotMatch(visibleTextOf(app.overviewNearestHtml()), /Excluded/, "both of the town's places are listed");
+    });
+  });
+});
+
+test("a species with its own picture uses it, and an unknown one uses the generic tree", () => {
+  assert.equal(app.townTreeIconSlug("Field Maple", "Acer campestre"), "tree-field-maple");
+  assert.equal(app.townTreeIconSlug("Rowan", "Sorbus aucuparia"), "tree-rowan");
+  assert.equal(app.townTreeIconSlug("Ashleaf maple", "Acer negundo"), "tree-ashleaf-maple");
+  assert.equal(app.townTreeIconSlug("", "Ginkgo biloba"), "tree");
+});
+
+test("a wide walking ring lists every town tree inside it, however many cells it covers", async () => {
+  const fixture = { index: { version: 1, sources: [], towns: {}, chunks: [] } };
+  for (let i = 0; i < 6; i++) {
+    for (let j = 0; j < 4; j++) {
+      const key = `lat${5160 + i}_lon${j}`;
+      fixture.index.chunks.push({ key, count: 1, file: `chunk-${key}.json` });
+      fixture[key] = { trees: [{ id: `gla:${key}`, kind: "ordinary", lat: 51.605 + i / 100, lon: 0.005 + j / 100, species: { latin: "Acer campestre", common: "Field Maple" } }] };
+    }
+  }
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.63, 0.02, 5000);
+    await settleTownTrees();
+    assert.equal(app.townTreeEntriesWithin(51.63, 0.02, 5000).length, 24);
+  }, fixture);
+});
+
+test("a holm oak gets the oak picture and a holly gets the holly picture", () => {
+  assert.equal(app.townTreeIconSlug("Holm Oak", "Quercus ilex"), "tree-english-oak");
+  assert.equal(app.townTreeIconSlug("", "Quercus ilex"), "tree-english-oak");
+  assert.equal(app.townTreeIconSlug("Holly", "Ilex aquifolium"), "tree-holly");
+  assert.equal(app.townTreeIconSlug("", "Ilex aquifolium altaclerensis"), "tree-holly");
+});
+
+/** Stands the reader beside the fixture's trees with one veteran tree and the Trees chip on. */
+function standBesideTownTrees() {
+  resetData(app);
+  app.state.dataLoaded = false; // as withTownTreeData: nothing here may leave the shared app drawing
+  app.state.userLocation = makePoint(app, 51.632, 0.0095);
+  app.state.walkingDistanceMinutes = 5;
+  app.state.overviewFilters = ["trees"];
+  app.state.trees.push({ id: "veteran-1", recordNumber: 910, commonName: "Old Oak", ...makePoint(app, 51.6321, 0.0095) });
+}
+
+test("in a town with public and protected trees, the Nearby heading shows one combined notable trees figure", async () => {
+  const before = app.loadedTowns();
+  app.setLoadedTowns({ towns: [{ slug: "chingford", name: "Chingford", bounds: [0, 51.62, 0.02, 51.64], border: [[0, 51.62], [0.02, 51.62], [0.02, 51.64], [0, 51.64]], centre: [0.01, 51.63] }] });
+  try {
+    await withTownTreeData([], async () => {
+      standBesideTownTrees();
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      assert.equal(app.overviewHeadingText(), "3 notable trees around you");
+    });
+  } finally { app.setLoadedTowns(before ? { towns: before } : null); }
+});
+
+test("where a town has no protected tree data, the Nearby heading says so instead of counting none", async () => {
+  const fixture = {
+    index: { ...townTreeFixture.index, towns: { woodford: { ordinary: 1, protected: 0 } } },
+    lat5163_lon0: { trees: [townTreeFixture.lat5163_lon0.trees[0]] },
+  };
+  const before = app.loadedTowns();
+  app.setLoadedTowns({ towns: [{ slug: "woodford", name: "Woodford", bounds: [0, 51.62, 0.02, 51.64], border: [[0, 51.62], [0.02, 51.62], [0.02, 51.64], [0, 51.64]], centre: [0.01, 51.63] }] });
+  try {
+    await withTownTreeData([], async () => {
+      standBesideTownTrees();
+      app.townTreeEntriesWithin(51.632, 0.0095, 200);
+      await settleTownTrees();
+      assert.equal(app.overviewHeadingText(), "2 notable trees around you. No protected tree data yet for this town");
+    }, fixture);
+  } finally { app.setLoadedTowns(before ? { towns: before } : null); }
+});
+
+test("a Nearest card's tree count is the veteran count whether or not town trees have loaded", async () => {
+  await withTownTreeData([], async () => {
+    standBesideTownTrees();
+    const cards = () => visibleTextOf(app.nearbySectionsHtml({ latitude: 51.632, longitude: 0.0095, name: "here", subfilterKey: "trees" }));
+    const before = cards();
+    assert.match(before, /1 tree within 5 min walk of here/);
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    assert.equal(cards(), before);
+  });
+});
+
+test("with a filter other than Trees chosen, the Nearby list fetches no town tree file", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    standBesideTownTrees();
+    app.state.overviewFilters = ["pubs"];
+    app.state.landmarks.push({ name: "The Stag", category: "pub", ...makePoint(app, 51.6322, 0.0095) });
+    app.overviewNearestHtml();
+    await settleTownTrees();
+    assert.deepEqual(fetched, []);
+  });
+});
+
+test("after the town tree index fails, Retry fetches only the latest ring, not every ring asked for meanwhile", async () => {
+  const fetched = [];
+  await withTownTreeData(fetched, async () => {
+    let failing = true;
+    const good = app.swapGlobalFunction("fetchMapData", async () => { throw new Error("unused"); });
+    app.swapGlobalFunction("fetchMapData", async (url) => {
+      if (failing) throw new Error("offline");
+      return good(url);
+    });
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    app.townTreeEntriesWithin(51.565, 0.015, 200);
+    failing = false;
+    app.retryTownTrees();
+    await settleTownTrees();
+    assert.deepEqual(fetched, ["data/town-trees/index.json", "data/town-trees/chunk-lat5156_lon1.json"]);
+  });
+});
+
+test("a town with public trees but no protected data says so under its notable trees count, and no other town does", () => {
+  const town = { slug: "woodford", name: "Woodford", treeCount: 3 };
+  const about = (townTrees) => app.townAboutMarkup(town, [], 0, app.escapeHtml, () => "", { stats: [{ key: "pubs", href: "#", count: 2, label: "pubs", iconHtml: "" }], townTrees });
+  const treeTile = (html) => visibleTextOf(/<a class="town-stat"[^>]*data-town-chip="trees">[\s\S]*?<\/a>/.exec(html)[0]);
+  assert.match(treeTile(about({ ordinary: 12, protected: 0 })), /15\s+notable trees\s+No protected tree data yet for this town/);
+  assert.doesNotMatch(visibleTextOf(about({ ordinary: 12, protected: 5 })), /No protected tree data/);
+  assert.doesNotMatch(visibleTextOf(about(undefined)), /No protected tree data/);
+});
+
+/** The fixture with one public-realm tree that carries the given facts, and the page that opens for it. */
+async function townTreePage(overrides = {}, { index = townTreeFixture.index, kind = "ordinary" } = {}) {
+  const base = townTreeFixture.lat5163_lon0.trees[kind === "ordinary" ? 0 : 1];
+  const fixture = { index, lat5163_lon0: { trees: [{ ...base, ...overrides }] }, lat5156_lon1: { trees: [] } };
+  let html = "";
+  await withTownTreeData([], async () => {
+    app.townTreeEntriesWithin(51.632, 0.0095, 200);
+    await settleTownTrees();
+    const item = app.townTreeEntriesWithin(51.632, 0.0095, 200)[0].item;
+    app.state.selected = { type: "town-tree", item };
+    app.showTownTreeDetails(item, 5);
+    html = app.els.inspectorBody.innerHTML;
+    app.state.selected = null;
+  }, fixture);
+  return { html, text: visibleTextOf(html).replace(/\s+/g, " ") };
+}
+
+const maple = { attributes: { maintainer: "LB Waltham Forest", trunkSize: "100 cm", heightM: "12 m", ageCategory: "Veteran (over 150)", location: "Parks" } };
+
+test("a public tree's page works out girth, estimated age and the monarch badge from its recorded trunk size", async () => {
+  const { html, text } = await townTreePage(maple);
+  assert.match(text, /~105 years at today’s girth \(c\.\d{4}\)/);
+  assert.match(text, /Girth \(estimate\) 3\.14m/);
+  assert.match(text, /Trunk diameter \(recorded\) 100 cm/);
+  assert.match(text, /Height 12 m/);
+  assert.match(html, /class="tree-history-badge"/);
+  assert.match(text, /Probably took root in /);
+  assert.doesNotMatch(text, /veteran|verify|coin/i);
+  assert.match(text, /Recorded age band Over 150/);
+});
+
+test("a town tree with no recorded trunk size shows no girth, age or monarch badge", async () => {
+  const { html, text } = await townTreePage({ attributes: { maintainer: "LB Newham" } });
+  assert.doesNotMatch(text, /Girth|Estimated age|Trunk diameter/);
+  assert.doesNotMatch(html, /tree-history/);
+});
+
+test("a town tree's page names who maintains it, with the borough written in full", async () => {
+  for (const [recorded, shown] of [["LB Waltham Forest", "London Borough of Waltham Forest"], ["LB Redbridge", "London Borough of Redbridge"], ["Transport for London", "Transport for London"], ["LB Newham", "London Borough of Newham"]]) {
+    const { text } = await townTreePage({ attributes: { maintainer: recorded } });
+    assert.match(text, new RegExp(`Maintained by ${shown}`), recorded);
+  }
+  const { text } = await townTreePage({ attributes: {} });
+  assert.doesNotMatch(text, /Maintained by/);
+});
+
+test("a town tree's credit and licence sit in the Sources block at the foot of its page", async () => {
+  const { html } = await townTreePage(maple);
+  const blocks = html.match(/<section class="sources-block">[\s\S]*?<\/section>/g) || [];
+  const last = visibleTextOf(blocks[blocks.length - 1] || "");
+  assert.match(last, /Sources[\s\S]*London public realm trees[\s\S]*Greater London Authority \/ GiGL Open Government Licence v3\.0/);
+  assert.match(html, /<\/section><\/article>$/, "nothing follows the Sources block");
+});
+
+test("a protected tree's page links the council's page for its orders when the source gives one", async () => {
+  const url = "https://example.org/tree-preservation-orders";
+  const index = { ...townTreeFixture.index, sources: townTreeFixture.index.sources.map((source) => (source.id === "waltham-forest-tpo" ? { ...source, orderUrl: url } : source)) };
+  const linked = await townTreePage({}, { index, kind: "protected" });
+  assert.match(linked.html, new RegExp(`href="${url}"`));
+  assert.match(linked.text, /Council TPO page/);
+  const unlinked = await townTreePage({}, { kind: "protected" });
+  assert.doesNotMatch(unlinked.text, /Council TPO page/);
+});
+
+test("a town tree of a species with an identification guide offers it, as a veteran tree does", async () => {
+  const { html, text } = await townTreePage({ species: { latin: "Quercus robur", common: "English Oak" } });
+  assert.match(html, /<details class="tree-guide" data-guide="oak">/);
+  assert.match(text, /How to identify English Oak/);
+});
+
+test("a veteran tree's page says the City of London Corporation maintains it", () => {
+  app.showTreeDetails({ id: "v-9", recordNumber: 9, commonName: "Old Oak", girthMetres: 4, location: { britishNationalGrid: {} }, ...makePoint(app, 51.66, 0.05) }, null, "Tree record");
+  assert.match(visibleTextOf(app.els.inspectorBody.innerHTML).replace(/\s+/g, " "), /Maintained by City of London Corporation/);
+});
+
+// --- Performance bounds: town tree pins, held pins and arriving cells ---
+
+test("a town tree pin works out its species picture once, however often it is repainted", () => {
+  const item = { commonName: "Field Maple", latinName: "Acer campestre" };
+  let calls = 0;
+  const original = app.swapGlobalFunction("townTreeIconSlug", (...args) => { calls += 1; return original(...args); });
+  try {
+    const sources = [1, 2, 3].map(() => app.markerItemIconSrc("town-tree", item));
+    assert.match(sources[2], /field-maple\.png$/);
+    assert.equal(calls, 1);
+  } finally { app.swapGlobalFunction("townTreeIconSlug", original); }
+});
+
+function paintHeldPins(total, onScreen) {
+  setUpWheelNearby(app);
+  app.state.viewport = { scale: 1, tx: 0, ty: 0 };
+  app.resetMarkerGroupMemory();
+  // Lone pins 80 apart: the first ones across the screen, the rest far off it.
+  const trees = Array.from({ length: total }, (_, i) => i < onScreen
+    ? markerItem("tree", `t${i}`, 40 + (i % 4) * 80, 100 + Math.floor(i / 4) * 80) : markerItem("tree", `t${i}`, 50000 + i * 80, 100));
+  const lookup = app.swapGlobalFunction("activeIconLookup", () => markerLookup(trees));
+  try {
+    const result = {};
+    withAppClock(({ at }) => {
+      at(0);
+      result.settled = app.buildActiveMapMarkers(app.worldToScreen, false).length;
+      setFingers(100);
+      app.startNearbyRadiusPinch();
+      result.held = app.mapMarkersToPaint(app.worldToScreen, false).length;
+      app.endNearbyRadiusPinch();
+    });
+    return result;
+  } finally {
+    app.swapGlobalFunction("activeIconLookup", lookup);
+    app.endAllZoomGestures({ dropPointers: true });
+  }
+}
+
+test("a zoom that starts with thousands of pins holds only those on or near the screen", () => {
+  assert.deepEqual(paintHeldPins(2000, 8), { settled: 2000, held: 8 });
+});
+
+test("a zoom that starts with a few hundred pins or fewer keeps every one painted", () => {
+  assert.deepEqual(paintHeldPins(200, 8), { settled: 200, held: 200 });
+});
+
+test("a town's Trees list tests each town tree against the border once, not again for every batch of cells", async () => {
+  await withTownTreeData([], async () => {
+    withTownCategory(app, () => {
+      app.state.trees = [];
+      const tree = (i) => ({ townTree: true, id: `gla:${i}`, kind: "ordinary", ...makePoint(app, 51.501, 0.5), latitude: 51.501, longitude: 0.5, commonName: "Field Maple", latinName: "", attributes: {} });
+      app.state.townTrees = [tree(1), tree(2)];
+      const scope = { town: TOWN_FIXTURE_TOWNS()[0], def: app.TOWN_PLACES_DEF, filterKeys: ["trees"] };
+      let calls = 0;
+      const original = app.swapGlobalFunction("pointInTown", (...args) => { calls += 1; return original(...args); });
+      try {
+        const first = app.townScopeEntries(scope, 51.5, 0.5);
+        const afterFirst = calls;
+        app.state.townTrees = app.state.townTrees.concat(tree(3));
+        const second = app.townScopeEntries(scope, 51.5, 0.5);
+        assert.equal(second.filter((entry) => entry.type === "town-tree").length, first.filter((entry) => entry.type === "town-tree").length + 1);
+        assert.equal(calls - afterFirst, 1, "only the new tree is tested");
+      } finally { app.swapGlobalFunction("pointInTown", original); }
+    });
+  });
+});
+
+test("town trees from cells still arriving join the list in batches, without holding back the first cell or a linked tree", async () => {
+  app.resetTownTreeLoad();
+  const booted = app.state.dataLoaded;
+  app.state.dataLoaded = false;
+  const keys = [0, 1, 2, 3].map((i) => `lat5163_lon${i}`);
+  const open = {};
+  const original = app.swapGlobalFunction("fetchMapData", async (url) => {
+    if (url.endsWith("index.json")) return { ok: true, status: 200, json: async () => ({ version: 1, sources: [], towns: {}, chunks: keys.map((key) => ({ key, file: `chunk-${key}.json` })) }) };
+    const key = /chunk-(.+)\.json/.exec(url)[1];
+    await new Promise((resolve) => { open[key] = resolve; });
+    return { ok: true, status: 200, json: async () => ({ trees: [{ id: `gla:${key}`, kind: "ordinary", lat: 51.6321, lon: 0.0096, attributes: {} }] }) };
+  });
+  const arrive = async (key) => { open[key](); await settleTownTrees(); };
+  try {
+    app.requestTownTreesForTown({ slug: "chingford", bounds: [0, 51.63, 0.039, 51.639] });
+    await settleTownTrees();
+    await arrive(keys[0]);
+    assert.equal(app.state.townTrees.length, 1, "the first cell shows at once");
+    await arrive(keys[1]);
+    await arrive(keys[2]);
+    assert.equal(app.state.townTrees.length, 1, "later cells wait for the batch while one is still pending");
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "loading");
+    assert.equal(app.findTownTree(`${keys[1]}~gla:${keys[1]}`)?.id, `gla:${keys[1]}`, "a linked tree does not wait");
+    await arrive(keys[3]);
+    assert.equal(app.state.townTrees.length, 4);
+    assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
+  } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
 });
 
 runRegisteredTests().catch((error) => {

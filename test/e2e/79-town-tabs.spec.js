@@ -489,6 +489,8 @@ test.describe("town Nearby with no trees", () => {
     test(`snapshot: Wanstead's Nearby tab with the Trees chip on says there are no trees there, ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.clock.setFixedTime(FIXED_NOW);
+      // The shipped data has public trees here, so the empty state is reached with an index holding no town trees.
+      await page.route(/\/data\/town-trees\//, (route) => route.fulfill({ json: { version: 1, sources: [], towns: {}, chunks: [] } }));
       await open(page, "/places/wanstead/nearby/");
       await page.evaluate(() => { const card = document.getElementById("consentBanner"); if (card) card.hidden = true; });
       await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();

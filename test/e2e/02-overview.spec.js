@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, waitForNearbyListStable } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, FIXTURE_TREE, settleMapIconsAndDraw, waitForFrames, waitForUiToSettle, renderedColor, token, transparent, openMapSetup, expandCategoryGroup, waitForNearbyListStable } = require("./helpers");
 
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
@@ -170,11 +170,11 @@ test.describe("Overview / Nearby screen", () => {
 
     // Map setup opens a modal, so Nearby stays the current screen while the map setup is in progress.
     await openMapSetup(page);
-    await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
     await expect(page.locator("#inspectorTitle").last()).toContainText("Epping Forest Finds");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
-    await page.getByRole("button", { name: "Review each category" }).click();
-    await page.locator('.onboarding-chip[data-key="trees"]').click();
+    await expandCategoryGroup(page, "Nature");
+    await page.locator('#onboardingOverlay .rail-chip[data-key="trees"]').click();
     await page.getByRole("button", { name: "Close map setup" }).click();
     await page.click("#nearbyToggle");
     await expect(page.locator("#nearbyToggle")).toHaveAttribute("aria-current", "page");
@@ -1156,11 +1156,12 @@ test.describe("Nearby scroll position during live updates", () => {
 // beyond-radius rows are grey already, so a pressed row has to read as engaged instead: a green tint, a border
 // deeper than the hover's, and a small sink for visitors who allow motion.
 //
-// Why this is a held mouse button and not a held finger (#719, still open): the pressed look is the CSS :active
+// Why this is a held mouse button and not a held finger (#719): the pressed look is the CSS :active
 // state, and the Playwright/Chromium emulator never applies :active to a touch. On the mobile project
 // (maxTouchPoints 1), a CDP Input.dispatchTouchEvent touchStart held for 700 ms delivers pointerdown and
 // touchstart but leaves element.matches(":active") false, and so does Input.emulateTouchFromMouseEvent
-// (re-checked on this project). A finger press can only be checked on a real device.
+// (re-checked on this project). page.touchscreen.tap, Input.synthesizeTapGesture and a 1.5 s held touch behave the
+// same in both headless Chromium builds, sampled on every frame. A finger press can only be checked on a real device.
 test.describe("Pressing a Nearby row", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

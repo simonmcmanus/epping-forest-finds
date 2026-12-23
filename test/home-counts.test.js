@@ -48,10 +48,11 @@ test("every dataset the homepage quotes can still be read", () => {
   }
 });
 
-test("the homepage's veteran-tree headline matches the dataset it describes", () => {
+test("the homepage's notable-tree headline matches the datasets it describes", () => {
   const html = readHomepageText();
   const counts = readCounts(ROOT);
-  assert.ok(html.includes(`${formatCount(counts.trees)} veteran trees`));
+  assert.ok(html.includes(`${formatCount(counts.trees)} notable trees`));
+  assert.ok(counts.trees > counts.veteranTrees, "the headline adds the public and protected trees to the veteran register");
 });
 
 test("the grouped homepage inventory matches the app's map inventory", () => {
@@ -133,4 +134,15 @@ test("every quoted count already matches -- sync is a no-op on a clean tree", ()
   const { sync } = require("../scripts/sync-homepage-counts.js");
   const { stale } = sync({ check: true });
   assert.deepStrictEqual(stale, [], `these files quote a stale count: ${stale.join(", ")}`);
+});
+
+test("the search description ties tag numbers to the veteran trees, and the count sync keeps both figures", () => {
+  const { updateHomepage } = require("../scripts/sync-homepage-counts.js");
+  const counts = readCounts(ROOT);
+  const description = (html) => html.match(/<meta name="description" content="([^"]*)"/)[1];
+  const text = description(readHomepage());
+  assert.ok(text.includes(`${formatCount(counts.trees)} notable trees`));
+  assert.ok(text.includes(`${formatCount(counts.veteranTrees)} veteran trees by tag number`));
+  const stale = readHomepage().replaceAll(`${formatCount(counts.veteranTrees)} veteran trees`, "1 veteran trees");
+  assert.equal(description(updateHomepage(stale, counts)), text);
 });

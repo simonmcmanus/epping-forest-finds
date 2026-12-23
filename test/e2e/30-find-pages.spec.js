@@ -247,7 +247,8 @@ test.describe("generated find/nearby pages", () => {
       // boots. The comparison is against the live tree entries alone, uncapped by the 10-item
       // cap that the visible list shares with cows, so it is the same trees, not the same screen.
       // Bare /nearby is not a landing-page arrival (isLandingPageArrival, js/router.js), so a fresh
-      // profile's boot waits on the onboarding wizard -- skip it, as the /find/ tests do.
+      // profile gets the first-visit location card (boot does not wait for it). skipOnboarding starts
+      // the profile with onboarding already done, as the /find/ tests do.
       await skipOnboarding(page);
       await gotoAndWaitForMap(page, "/nearby");
       await expect.poll(() => page.evaluate(() => state.userLocation && state.userLocation.isDefault === true)).toBe(true);
@@ -472,10 +473,10 @@ test.describe("generated find/nearby pages", () => {
       // ordinary "landmark" selection route applySelectionFromHash already applies at boot for
       // any other deep link (#tree=..., #place=...) -- no separate anchoring mechanism needed.
       //
-      // Unlike /nearby/<slug>/, isLandingPageArrival() (js/router.js) does not recognise /find/<slug>/
-      // -- filterKeysFromFindPath only matches /nearby/... -- so boot() treats a fresh profile's
-      // first visit here as an ordinary first run and awaits the onboarding wizard's own dismissal
-      // before continuing. skipOnboarding is required on every /find/ test below for that reason.
+      // Like /nearby/<slug>/, a /find/<slug>/ business page is a landing-page arrival
+      // (isLandingPageArrival, js/router.js): a fresh profile is not treated as a first run, and boot
+      // does not wait on the non-blocking location card. skipOnboarding, here and on the /find/ tests
+      // below, starts the profile with onboarding already done.
       await skipOnboarding(page);
       const staticHtml = await (await page.request.get(`/find/${EXAMPLE_PUB.slug}/`)).text();
       const servedTitle = /<title>([^<]*)<\/title>/.exec(staticHtml)[1].replace(/&#39;/g, "'").replace(/&amp;/g, "&");

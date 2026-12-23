@@ -1,5 +1,5 @@
 /**
- * A direct /places/ load frames the towns with a gentle push, not a sweep from the forest's dot (js/app.js townsPageLoadReveal).
+ * A direct /places/ load frames the towns with a gentle push, not a sweep from the forest's dot (js/town-sheet.js townsPageLoadReveal).
  */
 
 const { test, expect } = require("@playwright/test");
@@ -52,24 +52,36 @@ test("leaving a town for Epping Forest pans the map out from the town's own view
   await page.goto("/places/loughton/");
   await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && !state.viewportAnimationTo);
   await waitForUiToSettle(page);
-  // Sample the camera on every frame from the click on, so a single-frame jump cannot hide between samples.
+  // Sample the camera, with each frame's own time, from before the click until the move has landed, so a single-frame jump
+  // cannot hide between samples and a slow click cannot outlast the sampling.
   await page.evaluate(() => {
     window.__backCamera = [];
-    const sample = () => {
-      window.__backCamera.push(state.viewport.scale);
-      if (window.__backCamera.length < 120) requestAnimationFrame(sample);
+    const sample = (time) => {
+      window.__backCamera.push({ time, scale: state.viewport.scale });
+      requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
   });
   await page.locator("#inspectorBack").click();
   await expect(page).toHaveURL(/\/places\/?$/);
-  await page.waitForFunction(() => window.__backCamera.length >= 120 || (!state.viewportAnimationTo && window.__backCamera.length > 30));
-  const frames = await page.evaluate(() => window.__backCamera.slice());
-  // The first frame that moves away from the town's scale must still be close to it. An eased move starts with a few percent
-  // of change in its first frame; the old one-frame cut landed on a scale about a quarter of the town's. This does not depend
-  // on how fast frames are drawn, unlike a limit on the change between neighbouring frames.
-  const start = frames[0];
-  const firstMove = frames.find((scale) => scale !== start);
-  expect(firstMove).toBeDefined();
-  expect(firstMove / start).toBeGreaterThan(0.8);
+  await page.waitForFunction(() => {
+    const frames = window.__backCamera;
+    return frames.length > 1 && frames.at(-1).scale !== frames[0].scale && !state.viewportAnimationTo;
+  });
+  const { frames, final, duration } = await page.evaluate(() => ({
+    frames: window.__backCamera.slice(),
+    final: state.viewport.scale,
+    duration: OVERVIEW_REFIT_ANIMATION_MS,
+  }));
+  const start = frames[0].scale;
+  const moved = frames.findIndex((frame) => frame.scale !== start);
+  // The towns map is far wider than one town, so there is a real move to judge.
+  expect(final / start).toBeLessThan(0.5);
+  // How much of the zoom the first moving frame has covered, against how much a smooth ease can cover in the time that frame
+  // took. A slow machine's long first frame covers more of the ease honestly; a cut covers nearly all of it whatever the time.
+  // The sample may read a frame before or after the camera's own step, so the time runs from two samples back.
+  const covered = Math.log(frames[moved].scale / start) / Math.log(final / start);
+  const progress = Math.min(1, (frames[moved].time - frames[Math.max(0, moved - 2)].time) / duration);
+  const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - (2 - 2 * progress) ** 3 / 2;
+  expect(covered).toBeLessThan(eased + 0.05);
 });

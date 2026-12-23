@@ -19,7 +19,7 @@
   <!-- The public front door. The map itself lives at /nearby (/app redirects there).
        This page carries the copy from spec/spec-marketing.md; the counts are checked
        against the real datasets by test/home-counts.test.js, so they cannot drift. -->
-  <meta name="description" content="Explore 24,906 veteran trees in Epping Forest. Find trees by tag number, navigate to them and discover their estimated ages with an offline map.">
+  <meta name="description" content="Explore 55,797 notable trees in Epping Forest. Find the 24,906 veteran trees by tag number, navigate to them and see estimated ages, on an offline map.">
   <meta name="geo.region" content="GB-ESS">
   <meta name="geo.placename" content="Epping Forest, Essex">
   <link rel="canonical" href="https://www.eppingforestfinds.uk/">
@@ -80,7 +80,12 @@
           {
             "@type": "Question",
             "name": "Where does the tree data come from?",
-            "acceptedAnswer": { "@type": "Answer", "text": "Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates." }
+            "acceptedAnswer": { "@type": "Answer", "text": "Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates." }
+          },
+          {
+            "@type": "Question",
+            "name": "How do you work out a tree’s age?",
+            "acceptedAnswer": { "@type": "Answer", "text": "An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”." }
           },
           {
             "@type": "Question",
@@ -120,7 +125,7 @@
     <section class="hero">
       <div class="hero-copy">
         <h1>Your guide to Epping Forest.<br><span class="h1-tagline">No Signal Necessary.</span></h1>
-        <p class="hero-sub">A free, offline map of Epping Forest, open to everyone. Find <strong>24,906</strong> veteran trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.</p>
+        <p class="hero-sub">A free, offline map of Epping Forest, open to everyone. Find <strong>55,797</strong> notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.</p>
         <!-- Hero call to action: the link to /nearby, the app's entry point, with the Ledger link secondary. -->
         <div class="cta">
           <a class="cta-btn cta-ghost hero-ledger-link" href="/reports/">Read the latest Ledger →</a>
@@ -371,7 +376,11 @@
         </div>
         <div class="faq-item" id="faq-tree-data">
           <dt><a href="#faq-tree-data">Where does the tree data come from?</a></dt>
-          <dd>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</dd>
+          <dd>Our tree data comes from the Epping Forest Veteran Tree Register, provided by the City of London. Public street and park trees come from the Greater London Authority, and protected trees from the London Borough of Waltham Forest. We know some of the data may not be completely accurate. We’re working to understand the issues and improve the data, and we’ll report our findings back to the City of London. Paths, pubs, car parks and transport come from OpenStreetMap contributors. Epping Forest Finds is not associated with the City of London. The City of London has not confirmed that it will update its own data based on our updates.</dd>
+        </div>
+        <div class="faq-item" id="faq-tree-age">
+          <dt><a href="#faq-tree-age">How do you work out a tree’s age?</a></dt>
+          <dd>An age is an estimate. We divide the trunk’s girth by a typical yearly growth rate for the tree’s species. Where the register records when the girth was measured, we add the years since then, because the tree will have kept growing. Where there is no usable measurement date, the estimate treats the recorded girth as today’s, and the age says “at today’s girth”.</dd>
         </div>
         <div class="faq-item" id="faq-correct">
           <dt><a href="#faq-correct">Can I correct something that’s wrong?</a></dt>

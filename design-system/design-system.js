@@ -85,7 +85,7 @@
   function spacing() {
     const live = getComputedStyle(document.documentElement);
     const withValues = [1, 2, 3, 4, 5].map((n) => `<code>--space-${n}</code><div style="display:flex;align-items:center;gap:var(--space-3)"><i style="display:block;height:18px;background:var(--accent);border-radius:3px;width:var(--space-${n})"></i><span class="ds-readout" style="font-size:.78rem;color:var(--muted)">${esc(live.getPropertyValue(`--space-${n}`).trim())}</span></div>`);
-    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--panel-pad-top</code> (20px under the header or tab strip, including the gap below <code>.town-tabs</code>) and <code>--panel-pad-bottom</code> (32px, above the sheet's bottom edge, which already clears the device safe area; set once on <code>.inspector-body</code>, so no screen adds its own), <code>--stat-chip-h</code>, <code>--row-icon</code> (32px, the picture of a Nearby or Your Finds row) and <code>--tile-padding</code> (12px 16px; Nearby rows use <code>--panel-row-padding</code>, 12px 10px)." });
+    demo("spacing", { title: "Scale", html: `<div class="ds-space">${withValues.join("")}</div>`, classes: ["--space-1", "--space-2", "--space-3", "--space-4", "--space-5"], source: "css/base.css :root", note: "Also <code>--list-gap</code> (12px, the gap between sibling rows, tiles and cards in any list), <code>--panel-pad-top</code> (20px under the header or tab strip, including the gap below <code>.town-tabs</code>) and <code>--panel-pad-bottom</code> (32px, above the sheet's bottom edge, which already clears the device safe area; set once on <code>.inspector-body</code>, so no screen adds its own), <code>--stat-chip-h</code>, <code>--row-icon</code> (32px, the picture of a Nearby or Your Finds row), <code>--row-field-icon</code> (36px, the picture of a place detail row) and <code>--tile-padding</code> (12px 16px; Nearby rows use <code>--panel-row-padding</code>, 12px 10px)." });
     const row = (name, meta) => `<li><span class="nearest-item"><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">${name}</span></span><span class="nearest-footer"><span class="nearest-meta">${meta}</span></span></span></span></li>`;
     demo("spacing", {
       title: "List gap",
@@ -221,7 +221,7 @@
     const root = getComputedStyle(document.documentElement);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
-      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, first-run steps, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
+      ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"]];
@@ -281,7 +281,7 @@
     demo("panel-header", {
       html: `<div class="ds-cols">${variants.map((v) => `<div class="ds-pair"><strong>${esc(v.title)}</strong>${frame("", { header: v.html })}<p class="ds-cap">${esc(v.note)}</p></div>`).join("")}</div>`,
       classes: [".inspector-title-section.panel-header", ".inspector-title-emoji", ".title-icon-sm", ".inspector-title-copy", ".type", ".community-signout"],
-      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/app.js townSheetIconHtml",
+      source: "app.html (header markup), js/inspector.js setInspectorSelectionChrome, js/town-sheet.js townSheetIconHtml",
       note: "The demos repeat <code>id=\"inspectorTitle\"</code> because the app's CSS keys the title size on it.",
       bare: true,
     });
@@ -342,6 +342,16 @@
   }
 
   /** The map's town label as a static rendition (the map draws the same shape on its canvas, js/renderer.js townLabelSprite). */
+  function treeKinds() {
+    const row = (kind, label) => `<p class="source-note"><span class="tree-kind-mark tree-kind-mark--${kind}" aria-hidden="true"></span>${label}</p>`;
+    demo("tree-kind", {
+      title: "Public-realm and protected",
+      html: frame(row("ordinary", "Public-realm tree") + row("protected", "Protected tree (TPO)")),
+      classes: [".tree-kind-mark", ".tree-kind-mark--protected"], source: "js/town-trees.js townTreeKindMarkHtml(); canvas twin drawTownTreeMark() in js/renderer.js",
+      note: "Shape differs as well as colour.",
+    });
+  }
+
   function townLabels(towns) {
     const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
     const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
@@ -387,7 +397,7 @@
       html: `<div style="max-width:420px;margin:0 auto">${walkStopRowMarkup(walk, 1, walkSummaryText(walk, undefined, 80), icon(walk.icon, "app-icon"), esc)}</div>`,
       classes: [".place-walk-row", ".place-walk-text", ".place-walk-title", ".place-walk-meta", ".place-walk-chev"],
       source: "js/walks.js walkStopRowMarkup()",
-      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed 72px badge, the size the Walk tile uses, never a badge inside a second box.",
+      note: "The compact walk tile for a place screen. The whole tile is one link to the walk (44px+ target, focus ring, named by its words); there is no \"See this walk\" text. One unframed badge, never a badge inside a second box.",
     });
   }
 
@@ -404,6 +414,29 @@
       source: "js/points-currency.js pointsCurrencyEarnHtml(), pointsCurrencyEarnLabel()",
       note: "Rule: an amount you can earn is always the coin followed by <code>+N</code>, everywhere. Never words (\"3 coins to earn\") and never \"up to\" in view: a range is still <code>+N</code> and says \"up to\" in the accessible name only. Totals already earned are a different display. Inside a sentence that already says \"earn\", pass <code>prefix: false</code> so the accessible name is just \"2 coins\" (never \"earn earn 2 coins\"). Plain-text places (a title, a notification) use <code>pointsCurrencyEarnLabel()</code>. Use the theme toggle above to see it in light and dark.",
     });
+  }
+
+  function visitStamp() {
+    const replay = '<button type="button" class="button button-ghost button-small" data-ds-replay>Replay the arrival</button>';
+    demo("visit-stamp", {
+      title: "Once, 20 times, 100 times, and the arrival",
+      html: `<div class="visit-stamp-slot">${visitStampHtml(1, 0)}</div><div class="visit-stamp-slot">${visitStampHtml(20, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot">${visitStampHtml(100, Date.UTC(2026, 2, 14))}</div>`
+        + `<div class="visit-stamp-slot" data-ds-arrival>${visitStampHtml(21, Date.UTC(2026, 2, 14), { from: 20, arrival: true })}</div>${replay}`,
+      classes: [".visit-stamp-slot", ".visit-stamp-wrap", ".visit-stamp", ".visit-stamp-ring", ".visit-stamp-ring::before", ".visit-stamp-odo", ".visit-stamp-copy", ".is-arriving"],
+      source: "js/visit-log.js visitStampHtml(), visitStampText(), visitWelcomeText()",
+      note: "The count of times this phone has been within about 10 metres of a place. Ink (<code>--visit-stamp-ink</code>, <code>--accent</code> at the chosen mix) and the panel heading font only; it is never a coin or a reward. Only a visit recorded while the place is open plays the arrival (about 1.3 s: the stamp lifts in large, lands with an ink ripple and a 2px thud of the stamp's row, the count rolls up, a welcome line fades in), with one light haptic (none under reduced motion). The visible welcome is <code>aria-hidden</code>; the place screen has one persistent <code>role=status</code> region that announces it. Reduced motion shows the final state at once. The ring is an ink impression: <code>--visit-stamp-noise</code> (a fixed-seed data-URI mask on <code>.visit-stamp-ring::before</code>) gives it an uneven stroke, a rough edge and a few ink dropouts (the same on every render, coverage only, the one ink colour; under forced colours the mask is dropped for a plain ring); the label and count stay clean. The stamp is decorative; the copy beside it carries a text equivalent.",
+    });
+    const arrival = document.querySelector("[data-ds-arrival]");
+    const again = document.querySelector("[data-ds-replay]");
+    if (arrival && again) {
+      again.addEventListener("click", () => {
+        const wrap = arrival.firstElementChild;
+        wrap.classList.remove("is-arriving");
+        void wrap.offsetWidth;
+        wrap.classList.add("is-arriving");
+      });
+    }
   }
 
   function stats(towns, walks) {
@@ -479,7 +512,7 @@
       html: frame(`<article class="place-detail place-detail--landmark">${note}<dl>${labelledRow("address-v1", "Address", "Forest Road, Loughton")}${labelledRow("hours-v1", "Opening hours", "Open today · 09:00–17:00")}${labelledRow("website-v1", "Website", "eppingforest.gov.uk")}</dl></article>`, { cls: "" }),
       classes: [".place-detail", ".details-description--note", ".detail-field-icon", ".row.row--with-icon"],
       source: "js/inspector.js showLandmarkDetails(), detailsHtml(); css/inspector.css",
-      note: "The 36px field picture shares one first column with the note and facts. Labels, values and multi-line copy all start on the same text grid.",
+      note: "The field picture (<code>--row-field-icon</code>, 36px) shares one first column with the note and facts. It stays at the top of its row, and the first line of each label, value and paragraph is centred on it.",
     });
     demo("detail-fields", {
       title: "Value-only facts",
@@ -505,9 +538,33 @@
     });
     demo("filters", {
       title: "Inline chips and pills",
-      html: frame(`<div class="ds-row"><span class="chip">Base chip</span><span class="walk-chip">3 min walk</span><span class="community-points-chip">+1</span><span class="community-pill">Waiting for others</span></div>`),
-      classes: [".chip", ".walk-chip", ".community-points-chip", ".community-pill"], source: "css/inspector.css",
-      note: "<code>.chip</code> is the shared base (inline, centred, heavy type); each variant sets its own shape, size and colour.",
+      html: frame(`<div class="ds-row"><span class="chip">Base chip</span><span class="walk-chip">3 min walk</span><span class="community-points-chip">+1</span><span class="community-pill">Waiting for others</span><span class="walks-count">45 walks</span><span class="report-location-pill">Near the car park</span></div>`),
+      classes: [".chip", ".walk-chip", ".community-points-chip", ".community-pill", ".walks-count", ".report-location-pill"], source: "css/inspector.css",
+      note: "<code>.chip</code> is the shared base (inline, centred, heavy type); each variant sets its own size and colour. Every text chip has the same square corner, <code>--stat-chip-radius</code>; circles are for icon discs and the nav coin count.",
+    });
+  }
+
+  function categoryList() {
+    const chip = (label, ico, on) => `<button class="rail-chip${on ? " is-on" : ""}" type="button" aria-pressed="${on}">${icon(ico)}<span>${esc(label)}</span>${typeof RAIL_CHIP_CHECK === "string" ? RAIL_CHIP_CHECK : ""}</button>`;
+    const chevron = '<svg class="rail-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    // A group with chips gets the expander; one without (a single type) is a static summary.
+    const group = (label, ico, count, on, chips = "", open = false) => {
+      const summary = `<span class="category-list-icon">${icon(ico)}</span><span class="category-list-text"><span class="category-list-name">${esc(label)}</span><span class="category-list-count">${count}</span></span>`;
+      const head = chips
+        ? `<button class="category-list-summary category-list-toggle" type="button" aria-expanded="${open}">${summary}${chevron}</button>`
+        : `<div class="category-list-summary">${summary}</div>`;
+      return `<div class="category-list-group" role="group" aria-label="${esc(label)}"><div class="category-list-row">${head}<label class="settings-switch"><input type="checkbox" aria-label="Show ${esc(label)}"${on ? " checked" : ""}></label></div>${chips ? `<div class="category-list-chips"${open ? "" : " hidden"}>${chips}</div>` : ""}</div>`;
+    };
+    const list = group("Nature", "nature", "2 of 3", true, chip("Trees", "tree", true) + chip("Cows", "cow", true) + chip("Ponds & streams", "ponds", false)) +
+      group("Food", "food", "1 of 4", true, chip("Pubs & bars", "beer", true) + chip("Restaurants", "restaurant", false) + chip("Cafés", "cafe", false) + chip("Shops", "shop", false), true) +
+      group("Stories", "stories", "Off", false, chip("Legends", "ghost", false)) +
+      group("Events", "event", "1 of 1", true);
+    demo("filters", {
+      title: "Category list (a switch per group, types behind an expander)",
+      html: frame(`<div class="category-list">${list}</div>`),
+      classes: [".category-list", ".category-list-group", ".category-list-row", ".category-list-summary", ".category-list-toggle", ".category-list-icon", ".category-list-text", ".category-list-name", ".category-list-count", ".category-list-chips", ".settings-switch", ".rail-chevron", ".rail-chip"],
+      source: "js/onboarding.js mapSetupCategoryListMarkup(); css/onboarding.css",
+      note: "The Map setup dialog: one row per group with the Settings switch, inside the onboarding card with one Done button. The name, count and chevron are one button that opens the group's rail chips; a single-type group has none. Only the list scrolls; on a short screen or with large text the heading scrolls with it.",
     });
   }
 
@@ -527,17 +584,21 @@
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
       ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
       ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Maybe later</button>`],
-      ["Settings action", ".settings-btn", `<button class="settings-btn" type="button">Map setup</button>`],
-      ["Walk primary", ".walk-btn.walk-btn-primary", `<div class="walk-actions"><button class="walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
-      ["Walk secondary", ".walk-btn", `<button class="walk-btn" type="button">Back to walks</button>`],
-      ["Retry (notice)", ".walks-retry", `<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div>`],
+      ["Small (ghost)", ".button.button-ghost.button-small", `<button class="button button-ghost button-small" type="button">Retry</button>`],
+      ["Small (gold)", ".button.button-small", `<button class="button button-small" type="button">Restart now</button>`],
+      ["Settings action", ".settings-btn", `<button class="button button-ghost button-small settings-btn" type="button">Map setup</button>`],
+      ["Walk primary", ".walk-btn-primary", `<div class="walk-actions"><button class="button walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
+      ["Walk secondary", ".walk-btn", `<div class="walk-actions"><button class="button button-ghost walk-btn" type="button">Share</button></div>`],
+      ["Share action", ".walk-share-action", `<button class="button button-ghost walk-share-action" type="button">Copy link</button>`],
+      ["Community send", ".community-send", `<button class="button community-send" type="button">Submit tree</button>`],
+      ["I found it", ".community-add", `<button class="button button-ghost button-small community-add" type="button">+ I found it</button>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
     ];
     demo("buttons", {
       html: frame(`<div style="display:grid;gap:var(--space-4)">${items.map(([label, cls, html]) => `<div class="ds-pair"><span class="ds-cap" style="margin:0">${esc(label)} ${code(cls)}</span>${html}</div>`).join("")}</div>`, { cls: "" }),
-      classes: items.map((i) => i[1]), source: "css/base.css .button; css/inspector.css; css/onboarding.css",
-      note: "The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
+      classes: items.map((i) => i[1]), source: "css/base.css .button, .button-ghost, .button-small; css/inspector.css; css/onboarding.css",
+      note: "One button: 12px corners, at least 44px tall, weight 800. Gold (<code>.button</code>) is the primary action, <code>.button-ghost</code> the quiet one, <code>.button-small</code> the size for lists, cards and settings rows. Other classes on a button are hooks for place and size only. The map's own controls (<code>.recentre-map-button</code> in css/map-ui.css) only exist over the live map and are not drawn here.",
     });
   }
 
@@ -547,6 +608,13 @@
       html: frame(`<ul class="nearest-list"><li><span class="nearest-item"><span class="nearest-icon" aria-hidden="true">${icon("beer")}</span><span class="nearest-content"><span class="nearest-header"><span class="nearest-name">Panel body</span></span><span class="nearest-footer"><span class="nearest-meta">on --surface-panel-body</span></span></span></span></li></ul>`, { header: header({ emojiHtml: icon("epping-forest-sign", "app-icon title-icon title-sign"), title: "A sheet", sub: "Header on --surface-soft" }) }),
       classes: [".inspector", ".inspector-scroll", ".inspector-screen", ".inspector-body", ".inspector-drag-handle"], source: "app.html #inspector; css/inspector.css",
       note: "On a phone the sheet docks to the bottom of the map with a drag handle (max-width 760px); on desktop it is a card at the right. Here it flows on the page.",
+    });
+    // The age and girth sheet, drawn open in place; in the app it is a modal dialog (top layer) opened by the info button.
+    demo("sheets-modals", {
+      title: "Age and girth info sheet",
+      html: frame(`<div class="tree-embedded"><dialog class="tree-age-info" open style="position:static"><div class="tree-age-info-grab" aria-hidden="true"></div><div class="tree-age-info-inner"><div class="tree-age-info-head"><span class="tree-age-info-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg></span><h3 class="tree-age-info-title">How we work out age and girth</h3></div><p>Girth is the distance around the trunk, as recorded in the veteran tree register.</p><form method="dialog"><button class="button button-ghost tree-age-info-close">Close</button></form></div></dialog></div>`),
+      classes: [".tree-age-info", ".tree-age-info-head", ".tree-age-info-icon", ".button-ghost", ".tree-age-info-close"], source: "js/inspector.js treeAgeInfoButtonHtml(); css/inspector.css",
+      note: "A native modal dialog that rises from the bottom, opened by the question-mark button beside Estimated age.",
     });
     // The overlay, card and cross come from the app's builder; here they sit in a frame, so they are not a real dialog.
     const modal = uiModalCard({ id: "", overlayClass: "badge-moment-overlay", cardClass: "badge-moment-card" });
@@ -561,7 +629,7 @@
       html: `<div class="ds-modal">${card}</div>`,
       classes: [".onboarding-overlay", ".onboarding-card", ".onboarding-close", ".badge-moment-card", ".badge-moment-title", ".badge-moment-actions"],
       source: "js/ui.js uiModalCard(), uiModalBehaviour(); filled by js/badge-moment.js, js/beta-notices.js, js/community.js",
-      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/app.js openTownPicker) and permission asks (js/permission-asks.js).",
+      note: "Other modals reuse the same overlay and card: map setup (js/onboarding.js), the town picker (js/town-sheet.js openTownPicker) and permission asks (js/permission-asks.js).",
       bare: true,
     });
   }
@@ -575,9 +643,9 @@
     });
     demo("headings", {
       title: "The shared base and the other headings",
-      html: frame(`<h3 class="section-heading">Base heading</h3><h3 class="departures-heading">Next departures</h3><div class="nearby-heading"><strong>12 results</strong></div><h3 class="walk-start-heading">Getting to the start</h3><div class="community-walks-heading"><h3>Your walks</h3><span class="walks-count">2 started · 1 done</span></div>`),
+      html: frame(`<h3 class="section-heading">Base heading</h3><h3 class="detail-section-heading departures-heading">Next departures</h3><div class="nearby-heading"><strong>12 results</strong></div><h3 class="detail-section-heading walk-start-heading">Getting to the start</h3><div class="community-walks-heading"><h3 class="detail-section-heading">Your walks</h3><span class="walks-count">2 started · 1 done</span></div>`),
       classes: [".section-heading", ".departures-heading", ".nearby-heading", ".walk-start-heading", ".community-walks-heading"], source: "css/inspector.css; js/app.js (departures), js/map-search.js, js/walks.js, js/community.js",
-      note: "<code>.section-heading</code> (muted, heavy capitals) is the base of the section and departures headings. The result-count, walk-start and Your walks headings have their own look.",
+      note: "<code>.section-heading</code> (muted, heavy capitals) is the base of <code>.detail-section-heading</code>, which departures, Getting to the start and Your walks use too. Only the result count has its own look.",
     });
   }
 
@@ -715,19 +783,19 @@
     });
     demo("states", {
       title: "Empty",
-      html: frame(`<p class="empty">No pubs found in this place.</p>${walksEmptyHtml({ iconHtml: icon("walking", "app-icon"), title: "No walks to show yet.", hint: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="walks-empty-pick" type="button">Choose another place</button>' })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty community-empty-filter">Nothing needs attention.</p>`),
-      classes: [".empty", ".walks-empty", ".walks-empty-hint", ".walks-empty-pick", ".departures-empty", ".community-empty-filter"], source: "js/walks.js walksEmptyHtml(); js/app.js, js/community.js",
-      note: "<code>.empty</code> is the base of every text-only empty line. <code>walksEmptyHtml()</code> is the illustrated one.",
+      html: frame(`<p class="empty">No pubs found in this place.</p>${uiEmptyStateHtml({ className: "walks-empty", title: "No walks to show yet.", hintHtml: "Walks will appear here as soon as they are ready.", actionsHtml: '<button class="button button-ghost button-small walks-empty-pick" type="button">Choose another place</button>' })}${uiEmptyStateHtml({ className: "community-empty", title: "No reports yet", hintHtml: "Open a tree or a place and tap “Help check”." })}${uiEmptyStateHtml({ title: "No matches", hintHtml: "Nothing on the map matches “zzzz”." })}<p class="empty departures-empty">No departures in the next few minutes.</p><p class="empty community-empty-filter">Nothing needs attention.</p>`),
+      classes: [".empty", ".empty-state", ".empty-state-icon", ".empty-state-title", ".empty-state-hint", ".empty-state-actions", ".walks-empty", ".departures-empty", ".community-empty-filter"], source: "js/ui.js uiEmptyStateHtml(); js/app.js, js/community.js, js/map-search.js",
+      note: "<code>uiEmptyStateHtml()</code> is the one empty screen (walks, Community reports, search): the forest sign at 64px, a bold title, a muted hint and any action. <code>.empty</code> is the base of a text-only empty line inside a screen.",
     });
     demo("states", {
       title: "Loading: the placeholder",
       html: frame(`<span class="nearby-skel-line skel" style="width:70%"></span><span class="nearby-skel-line nearby-skel-line--short skel"></span><span class="community-skel-text"></span>`),
       classes: [".skel", ".nearby-skel-line", ".community-skel-text"], source: "css/inspector.css; js/inspector.js nearbySkeletonHtml(), js/walks.js walksSkeletonHtml(), js/community.js",
-      note: "<code>.skel</code> is the one shimmer (still under reduced motion). <code>--skel-base</code> and <code>--skel-glint</code> set its colours.",
+      note: "<code>.skel</code> is the one shimmer (still under reduced motion). Nearby, Walks and Community use the same default pair; <code>--skel-base</code> and <code>--skel-glint</code> can retune it.",
     });
     demo("states", {
       title: "Error and notice",
-      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
+      html: frame(`<div class="town-notice" role="status"><p>Walks couldn't be loaded.</p><button class="button button-ghost button-small walks-retry" type="button">Retry</button></div><p class="empty">Could not fully load map data. Try a hard refresh.</p>`),
       classes: [".town-notice", ".walks-retry", ".empty"], source: "js/app.js (walks and towns notices, boot error)",
       note: "A failure says what happened and, where a retry can help, offers it. Errors use <code>--status-error</code> for emphasis only; the text is plain.",
     });
@@ -798,15 +866,17 @@
   }
 
   function onboarding() {
-    const dots = [1, 1, 0, 0].map((d) => `<span class="onboarding-dot${d ? " done" : ""}"></span>`).join("");
-    const card = `<div class="onboarding-overlay" role="presentation"><div class="onboarding-card"><div class="onboarding-progress">${dots}</div><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
-      `<div class="onboarding-content"><h2>Find places near you</h2><p>Epping Forest Finds shows trees, pubs, history and walks around where you are.</p></div>` +
-      `<div class="onboarding-actions"><button class="ob-back" type="button">Back</button><button class="button ob-next" type="button">Next</button></div></div></div>`;
+    const card = `<div class="onboarding-overlay filter-setup" role="presentation"><div class="onboarding-card"><button class="onboarding-close" type="button" aria-label="Close map setup">×</button>` +
+      `<div class="onboarding-content"><div class="onboarding-step-heading"><h2 class="onboarding-step-title">What would you like to see?</h2></div><p class="onboarding-step-subtitle">Choose what appears on the map and in your Nearby list.</p></div>` +
+      `<div class="onboarding-actions"><p class="onboarding-hint" role="status"></p><button class="button" type="button">Done</button></div></div></div>`;
+    const nothingPicked = card
+      .replace('role="status"></p>', 'role="status">Pick at least one</p>')
+      .replace('type="button">Done', 'type="button" disabled>Done');
     demo("onboarding", {
-      html: `<div class="ds-modal">${card}</div>`,
-      classes: [".onboarding-card", ".onboarding-progress", ".onboarding-dot", ".onboarding-content", ".onboarding-actions", ".ob-back", ".ob-next", ".onboarding-chip", ".onboarding-permission-option"],
-      source: "js/onboarding.js (steps), css/onboarding.css",
-      note: "One step shown with the real shell. The map-setup steps (permission options, category chips) fill <code>.onboarding-content</code> and are not each drawn here.",
+      html: `<div class="ds-modal">${card}</div><div class="ds-modal">${nothingPicked}</div>`,
+      classes: [".onboarding-card", ".onboarding-close", ".onboarding-content", ".onboarding-step-heading", ".onboarding-step-title", ".onboarding-step-subtitle", ".onboarding-actions", ".onboarding-hint"],
+      source: "js/onboarding.js, css/onboarding.css",
+      note: "The Map setup shell. Its content is the category list under Filter chips. With nothing picked (second card) Done is disabled and .onboarding-hint, a polite live region that takes no room while empty, says why.",
       bare: true,
     });
   }
@@ -897,7 +967,7 @@
     }
     demo("celebrations", { html: game.celebrationsHtml(), bare: true });
 
-    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
+    demo("community-screen", { title: "Signed out: account line", html: frame(account), classes: [".community-account", ".button", ".community-signin-button", ".community-recover"], source: "js/community.js communityAccountHtml(), communityRenderAccount()" });
     demo("community-screen", { title: "Hero, actions and Your Finds", html: frame(await game.render("community-screen")), classes: [".community-hero", ".community-rank-card", ".community-progress", ".community-stats", ".community-action-row", ".community-log", ".community-log-item", ".community-pill"], source: "js/community.js communityContributionsHtml(), communityPaintContributions(), communityActionsHtml()" });
     demo("community-screen", { title: "Check card on a tree", html: frame(await game.render("check-card")), classes: [".community-check", ".community-quiet-toggle", ".community-verify"], source: "js/community.js communitySectionHtml()" });
   }
@@ -1031,13 +1101,16 @@
     sectionTabs(towns);
     nearbyTiles(towns);
     townLabels(towns);
+    treeKinds();
     radiusGestureLabel();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();
+    visitStamp();
     stats(towns, walks);
     detailFields();
     filters();
+    categoryList();
     buttons();
     listCta();
     sheetsModals(towns);

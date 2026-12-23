@@ -224,6 +224,15 @@ async function openSpeciesLens(page, { count, loading = false }) {
 }
 
 
+test("the How to identify control reads as a quiet text link, not a filled button", async ({ page }) => {
+  await openTree(page, BEECH);
+  const guide = page.locator(".tree-guide");
+  const background = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+  // no fill of its own: the same (none) as the plain title beside it
+  expect(await background(guide.locator("> summary .tree-guide-toggle"))).toBe(await background(guide.locator("> summary .tree-guide-name")));
+  await expect(guide.locator("> summary")).toContainText("Explore");
+});
+
 test.describe("How to identify card", () => {
   test("a beech's card is collapsed by default under the community check, with its title, pill and photo stack laid out", async ({ page }) => {
     await test.step("collapsed by default: photo stack, species, hook and Explore pill, cues hidden", async () => {

@@ -126,12 +126,14 @@ test.describe("Selection and Inspector", () => {
       await show("11383", 4);
       const rows = page.locator("#inspectorBody .tree-measurements .row");
       await expect(rows).toHaveCount(2);
-      const measurement = rows.filter({ hasText: "Girth" });
+      const measurement = rows.filter({ has: page.locator("dt", { hasText: /^Girth/ }) });
       const card = await measurement.boundingBox();
       const label = await measurement.locator("dt").boundingBox();
       const value = await measurement.locator("dd").boundingBox();
-      // A value has balanced insets, rather than blank space below a fixed-height card.
-      expect(card.y + card.height - value.y - value.height).toBeCloseTo(label.y - card.y, 0);
+      // The value sits inside its card and clear of its label. The card may be taller than one line when the age row wraps, so its bottom inset is not checked.
+      expect(value.y).toBeGreaterThanOrEqual(card.y);
+      expect(value.y + value.height).toBeLessThanOrEqual(card.y + card.height + 1);
+      expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
       const pill = page.locator("#inspectorBody .walk-chip");
       expect((await pill.boundingBox()).height).toBeCloseTo((await page.locator("#inspectorBody .detail-map-link--icon").first().boundingBox()).height, 0);
       const tagFont = await page.locator("#inspectorBody .tree-tag dd").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
@@ -145,19 +147,27 @@ test.describe("Selection and Inspector", () => {
       // The inspector slides the new record in over ~310 ms; measure only once that has landed.
       await waitForUiToSettle(page);
       const age = page.locator("#inspectorBody .tree-age-value");
+      // Does the year's box overlap any line of the age (its number and unit, wrapped or not)?
+      const overlapsAge = () => page.evaluate(() => {
+        const year = document.querySelector("#inspectorBody .tree-measurements small").getBoundingClientRect();
+        return [...document.querySelectorAll("#inspectorBody .tree-age-value, #inspectorBody .tree-age-value *")]
+          .flatMap((el) => [...el.getClientRects()])
+          .some((r) => r.left < year.right && r.right > year.left && r.top < year.bottom && r.bottom > year.top);
+      });
       const year = page.locator("#inspectorBody .tree-measurements small");
       await expect(age).toBeVisible();
       const wideAge = await age.boundingBox();
       const wideYear = await year.boundingBox();
-      expect(wideYear.x).toBeGreaterThanOrEqual(wideAge.x + wideAge.width);
+      // The age can now read "at today’s girth", so the year sits beside it when the line has room and under it when it does not.
+      expect(wideYear).not.toBeNull();
+      expect(await overlapsAge()).toBe(false);
       // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
       await page.setViewportSize({ width: 320, height: 720 });
       await waitForUiToSettle(page);
-      const narrowAge = await age.boundingBox();
       const narrowYear = await year.boundingBox();
       const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
       expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
-      expect(narrowYear.y >= narrowAge.y + narrowAge.height - 2 || narrowYear.x >= narrowAge.x + narrowAge.width).toBe(true);
+      expect(await overlapsAge()).toBe(false);
     });
 
     test("URL hash reflects the selected tree", async ({ page }) => {
@@ -274,10 +284,10 @@ test.describe("Selection and Inspector", () => {
       await page.click("#nearbyToggle");
       await expect(page.locator("#inspectorBody .rail-strip")).toBeVisible();
       await openMapSetup(page);
-      await expect(page.getByRole("dialog", { name: "Set up Epping Forest Finds" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Map setup" })).toBeVisible();
       const setupCard = page.locator(".onboarding-card");
-      const setupHeight = await setupCard.evaluate((card) => card.getBoundingClientRect().height);
-      expect(setupHeight).toBeLessThan((await page.evaluate(() => window.innerHeight)) * 0.75);
+      // The dialog is its own card: it fits the screen whatever height the panel underneath holds.
+      await expect(setupCard).toBeInViewport({ ratio: 1 });
     });
   });
 

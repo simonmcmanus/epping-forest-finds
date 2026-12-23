@@ -33,10 +33,24 @@ const FEATURE_FILES = {
 
 const TREE_INDEX = "data/trees/index.json";
 
+// The public-realm and protected trees in the four beta towns (scripts/build-town-trees.js). Each record is counted once: the
+// chunks partition the records, and a tree in two towns is one record.
+const TOWN_TREE_INDEX = "data/town-trees/index.json";
+
 function countFeatures(filePath) {
   const contents = fs.readFileSync(filePath, "utf8");
   const matches = contents.match(/"Feature"/g);
   return matches ? matches.length : 0;
+}
+
+function countTownTrees(filePath) {
+  const index = JSON.parse(fs.readFileSync(filePath, "utf8"));
+  const chunks = Array.isArray(index.chunks) ? index.chunks : [];
+  const count = chunks.reduce((sum, chunk) => sum + Number(chunk.count || 0), 0);
+  if (!Number.isInteger(count) || count <= 0) {
+    throw new Error(`${filePath}: chunk counts are missing or not a positive total`);
+  }
+  return count;
 }
 
 function countTrees(filePath) {
@@ -53,7 +67,10 @@ function countTrees(filePath) {
  * @returns {{trees:number, paths:number, facilities:number, transport:number, food:number}}
  */
 function readCounts(root) {
-  const counts = { trees: countTrees(path.join(root, TREE_INDEX)) };
+  const veteranTrees = countTrees(path.join(root, TREE_INDEX));
+  const townTrees = countTownTrees(path.join(root, TOWN_TREE_INDEX));
+  // The homepage's "notable trees" headline: the veteran register plus the public and protected trees.
+  const counts = { trees: veteranTrees + townTrees, veteranTrees };
 
   for (const [name, relative] of Object.entries(FEATURE_FILES)) {
     const filePath = path.join(root, relative);
@@ -71,7 +88,7 @@ function formatCount(value) {
   return Number(value).toLocaleString("en-GB");
 }
 
-module.exports = { readCounts, formatCount, FEATURE_FILES, TREE_INDEX };
+module.exports = { readCounts, formatCount, FEATURE_FILES, TREE_INDEX, TOWN_TREE_INDEX };
 
 if (require.main === module) {
   const counts = readCounts(path.join(__dirname, ".."));
