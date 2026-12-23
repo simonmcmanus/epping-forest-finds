@@ -1910,17 +1910,15 @@ function resizeCanvas() {
   // sub-rect of the bitmap, which left the viewport fit solved against the pre-resize origin
   // (alignHeadingUpNavigationViewport runs before this in the same frame) until the next fit, and
   // spent the label and path culls on the hidden margin.
-  let bitmapWidth = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawWidth * requestedDpr)));
-  let bitmapHeight = Math.max(1, Math.min(MAX_CANVAS_DIMENSION, Math.round(rawHeight * requestedDpr)));
-  const cappedPixels = bitmapWidth * bitmapHeight;
-  if (cappedPixels > MAX_CANVAS_PIXEL_COUNT) {
-    const scaleDown = Math.sqrt(MAX_CANVAS_PIXEL_COUNT / cappedPixels);
-    bitmapWidth = Math.max(1, Math.floor(bitmapWidth * scaleDown));
-    bitmapHeight = Math.max(1, Math.floor(bitmapHeight * scaleDown));
-  }
-  // Derive effective DPR from the capped bitmap so bitmap allocation stays within safe limits
-  // while the bitmap still maps exactly onto the stage.
-  const dpr = Math.max(1, Math.min(requestedDpr, bitmapWidth / rawWidth, bitmapHeight / rawHeight));
+  // Both caps (longest side and pixel count) lower the one effective DPR, which scales both axes together. Capping an
+  // axis on its own would leave the other axis' CSS size larger than the stage, with everything framed in the overhang
+  // cut off by the window. The effective DPR may drop below 1 on a very large viewport.
+  const dpr = Math.min(requestedDpr, MAX_CANVAS_DIMENSION / rawWidth, MAX_CANVAS_DIMENSION / rawHeight,
+    Math.sqrt(MAX_CANVAS_PIXEL_COUNT / (rawWidth * rawHeight)));
+  // Capped sizes round down so the bitmap cannot exceed a budget by a rounded-up row or column.
+  const toBitmap = dpr < requestedDpr ? Math.floor : Math.round;
+  const bitmapWidth = Math.max(1, toBitmap(rawWidth * dpr));
+  const bitmapHeight = Math.max(1, toBitmap(rawHeight * dpr));
 
   state.canvasInsetX = 0;
   state.canvasInsetY = 0;
@@ -3413,7 +3411,9 @@ function prefersReducedMotion() {
 
 // pinTransition:false is for a screen or tab switch (the camera moves to a new frame anyway): the pins just settle, with no
 // 340 ms repaint burst and no two full pin lookups. A reader's own filter change keeps the animation.
-function setOverviewFilters(nextFilters, { persist = true, render = true, railTap = false, pinTransition = true } = {}) {
+// view: a set the address chose (a category page or link). Putting the reader's own set back is { persist: false,
+// view: false }: saving it would write the current default as a choice for a reader who never made one.
+function setOverviewFilters(nextFilters, { persist = true, view = !persist, render = true, railTap = false, pinTransition = true } = {}) {
   const previousFilters = state.overviewFilters;
   const sanitizedFilters = sanitizeOverviewFilters(nextFilters);
   const filtersChanged = previousFilters.length !== sanitizedFilters.length
@@ -3436,9 +3436,9 @@ function setOverviewFilters(nextFilters, { persist = true, render = true, railTa
   }
   // Marks the current filters as a view (a category landing or an old ?show= link) rather than the saved
   // set, so goToInitialView (the Nearby nav button) knows to put the saved filters back rather than carrying
-  // a view over to the plain Nearby screen. A save (persist) clears it: a rail pick is a save.
-  state.overviewFiltersEphemeral = !persist;
-  if (persist) railLensActive = false;
+  // a view over to the plain Nearby screen. A save (persist) or a restore clears it: a rail pick is a save.
+  state.overviewFiltersEphemeral = view;
+  if (!view) railLensActive = false;
   // Before the camera work below: secondary screens may reach a newly selected filter's nearest
   // match when it lies outside the walking radius (outOfRadiusFitPoints). Nearby stays framed on
   // the radius itself, even when its list is using an out-of-radius fallback entry.
@@ -5331,9 +5331,17 @@ function ensureWalkCheckpointsLoaded() {
   }).then((data) => {
     walkCheckpointsData = data;
     walkCheckpointsFailures = 0;
+    // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
+    const open = walkScreen();
+    const openWalkData = open && loadedWalkById(open.walkId);
+    if (open && Number.isInteger(open.checkpoint) && openWalkData && !walkCheckpointOrderValid(openWalkData, open.checkpoint)) {
+      open.checkpoint = null;
+      walkHighlightedCheckpoint = null;
+      replaceUrlWithCurrentScreenRoute();
+    }
     if (data && walkScreen()) renderWalkScreen({ inPlace: true });
     // "Your walks" on the Community page counts the merged list once the checkpoints are here.
-    else if (data && communityScreenOpen() && typeof communityPaintContributions === "function") communityPaintContributions(communityOutboxIds);
+    else if (data && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
     // Only walk tiles carry the coin chip these figures fill in: with none on screen, a redraw would only rebuild a list that cannot change.
     else if (data && document.querySelector(".walk-card")) {
       // A whole-screen slide still running (Back to the Walks list) is not cut short by the redraw: the figures fill in as it lands.
@@ -5570,6 +5578,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
 // (I'm here, Next, Start, Next walk...), or its heading when it has none, so a keyboard or switch user carries on from there.
 function focusWalkScreen() {
   const place = () => {
+    // The watch below outlives a tap that leaves the walk (a Nearby card): never pull focus into the panel that opens.
+    if (!walkScreen()) return;
     // At a stop out of range there is no primary button (I'm here waits for a fix), so use the stop's own heading.
     const target = (els.inspectorBody && els.inspectorBody.querySelector(".walk-btn-primary, .walk-stop-title")) || els.inspectorTitle;
     if (!target) return;
@@ -5582,6 +5592,17 @@ function focusWalkScreen() {
     const active = document.activeElement;
     if (!active || active === document.body || !active.isConnected) place();
   });
+  // A rebuild can also land a few frames later (a fix arriving after the stop changed), which the frame above misses. Watch the
+  // sheet for a moment and put focus back whenever a rebuild has left it on the page (the same watch as report.js uses).
+  const sheet = els.inspectorBody;
+  if (sheet && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body || !active.isConnected) place();
+    });
+    watch.observe(sheet, { childList: true, subtree: true });
+    setTimeout(() => watch.disconnect(), 1000);
+  }
 }
 
 // Back from a walk onto Nearby: focus the walk's own card (or the heading), not the page.
@@ -5600,12 +5621,14 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true } = {}) {
+function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
   if (screen) screen.mapExplored = false;
   syncWalkBackButton();
+  // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
+  if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
   fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
 }
@@ -5724,7 +5747,7 @@ function tiltFlatScreenActive() {
   return Boolean(townFrameScope()) && !placeOpen;
 }
 
-function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
+function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
@@ -5735,10 +5758,15 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
   exitClusterExpansion();
   clearSelectionClusterRecord();
   const validStop = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
-  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete) };
+  // A tree checkpoint (#checkpoint-<order>) opens its panel; one the walk does not have is dropped once the checkpoints have loaded.
+  const validCheckpoint = validStop === null && !complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = validCheckpoint;
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
   syncHashFromSelection();
+  // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
+  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -5750,25 +5778,33 @@ function openWalk(walkId, { stopIndex = null, complete = false } = {}) {
 // Moving inside the open walk (a stop, back to the walk, the complete card) keeps the walk's address and adds a fragment
 // (#stop-<n>, #complete) with a history entry of its own, so Back and Forward step between the stops and a reload or shared link
 // reopens the same one. Back/Forward arriving here (router applyRoute) writes nothing: the URL already says it.
-function setWalkView({ stopIndex = null, complete = false }) {
+function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
   if (!walk) return;
+  const wasFramed = Number.isInteger(screen.stopIndex) || screen.complete;
   // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
   screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
   screen.complete = Boolean(complete);
-  if (Number.isInteger(screen.stopIndex)) walkHighlightedCheckpoint = null;
+  // A tree checkpoint is one more view of the walk (#checkpoint-<order>); a stop or the finish card replaces it.
+  screen.checkpoint = screen.stopIndex === null && !screen.complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
+  walkHighlightedCheckpoint = screen.checkpoint;
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
   delete screen.navTarget;
-  clearWalkBanner();
+  // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
+  if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();
   syncHashFromSelection();
   if (routeApplyDepth > 0) replaceUrlWithCurrentScreenRoute();
-  frameWalk(walk, screen.stopIndex);
   // On a stop that is not reached yet the map navigates there by itself: the route from the reader to the stop, drawn and framed,
   // following them to the next stop. (Without a real location there is nothing to draw; "Use my location to check in" asks.)
-  if (Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation()) walkNavigateToStop();
+  const navigates = Number.isInteger(screen.stopIndex) && !screen.complete && !walkProgressOf(walk).reached.includes(screen.stopIndex) && hasRealLocation();
+  // Start the routing graph now: the framing is the straight-line guess until it is ready, so the sooner it is, the sooner the exact route is used.
+  if (hasRealLocation()) ensureRoutingGraph();
+  // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
+  if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
+  if (navigates) walkNavigateToStop();
   requestDraw();
 }
 
@@ -6047,19 +6083,18 @@ function walkNavigateToStop() {
 let walkPageFilterKeys = [];
 // The checkpoint the reader tapped: its marker on the map is drawn larger, like the stop being looked at.
 let walkHighlightedCheckpoint = null;
+// A checkpoint order the walk can open: any whole number until the checkpoints have loaded (a reloaded #checkpoint-<n> waits for them),
+// then only one the walk has.
+function walkCheckpointOrderValid(walk, order) {
+  if (!Number.isInteger(order)) return false;
+  return !walkCheckpointsData || checkpointsFor(walk.id, walkCheckpointsData).some((item) => item.order === order);
+}
+// Opening or leaving a tree's panel writes its own history entry, like a stop (setWalkView).
 function highlightWalkCheckpoint(order) {
-  walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
-  renderWalkScreen();
-  requestDraw();
+  setWalkView({ checkpoint: order });
 }
 // Opens a tree's panel from anywhere in the walk (its row, a progress bar, a step arrow), leaving an open stop if there is one.
 function walkOpenCheckpoint(order) {
-  const screen = walkScreen();
-  if (screen && Number.isInteger(screen.stopIndex)) {
-    walkHighlightedCheckpoint = Number.isInteger(order) ? order : null;
-    setWalkView({});
-    return;
-  }
   highlightWalkCheckpoint(order);
 }
 // The previous (-1) or next (+1) item of the journey from the stop or tree open, in the one numbered list.
@@ -6462,7 +6497,7 @@ function updateTownUserArrow() {
   const length = Math.hypot(dx, dy);
   dx /= length;
   dy /= length;
-  const margin = 28 * (cappedDevicePixelRatio() || 1);
+  const margin = 28 * pixelRatio();
   const reachX = Math.max(1, rect.width / 2 - margin);
   const reachY = Math.max(1, rect.height / 2 - margin);
   const t = Math.min(dx ? reachX / Math.abs(dx) : Infinity, dy ? reachY / Math.abs(dy) : Infinity);
@@ -7408,7 +7443,7 @@ function outsideSearchAreaHtml(entries) {
   if (!nearest) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
-  const noun = meta && meta.title ? meta.title.toLowerCase() : "matches";
+  const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const button = reach > state.walkingDistanceMinutes
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
@@ -10804,6 +10839,9 @@ function dropCompassHeading() {
   if (!wasRendered || !visible || prefersReducedMotion() || state.freePan) {
     state.renderedNavigationHeading = null;
     state.headingUpEntryAnim = null;
+    // No ease will drive the direction arrows, so put them on north-up now, without the tilt's smoothing.
+    updateOverviewDirectionArrows({ snap: true });
+    updateCompassOverlay({ snap: true });
     return;
   }
   beginHeadingUpExit(shownHeading, spunByCss);
@@ -11732,7 +11770,8 @@ function paintArrivalLine() {
   if (typeof communityUpdateRangeNotes === "function") communityUpdateRangeNotes();
 }
 
-function updateCompassOverlay() {
+// `snap` writes the final angle, skipping the tilted arrow's smoothing.
+function updateCompassOverlay({ snap = false } = {}) {
   syncNativeWalkingAids();
   const target = selectedCompassTarget();
   const arrow = els.compassArrow;
@@ -11760,7 +11799,7 @@ function updateCompassOverlay() {
   const relative = heading != null ? shortestCompassDelta(heading, bearingToTarget) : bearingToTarget;
   const projected = directionArrowAngleForWorldPoint(target.point, relative, state.compassArrowAngle);
   const unwrapped = unwrapAngle(state.compassArrowAngle, projected);
-  state.compassArrowAngle = tilted
+  state.compassArrowAngle = tilted && !snap
     ? smoothDirectionArrowAngle(state.compassArrowAngle, unwrapped)
     : unwrapped;
 
@@ -11797,7 +11836,7 @@ function updateCompassOverlay() {
   }
 }
 
-function updateOverviewDirectionArrows() {
+function updateOverviewDirectionArrows({ snap = false } = {}) {
   // A place panel keeps its "Places close by" arrows turning too; the only .nearest-arrow in a selected place's body are those.
   if (!state.userLocation || isFarFromForest() || !els.inspectorBody) return;
   const arrows = els.inspectorBody.querySelectorAll(".nearest-arrow[data-item-lat]");
@@ -11819,7 +11858,7 @@ function updateOverviewDirectionArrows() {
       previousAngle,
     );
     const unwrapped = unwrapAngle(previousAngle, projected);
-    const nextAngle = tilted
+    const nextAngle = tilted && !snap
       ? smoothDirectionArrowAngle(previousAngle, unwrapped)
       : unwrapped;
     arrow.dataset.currentAngle = String(nextAngle);

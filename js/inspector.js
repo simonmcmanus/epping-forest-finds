@@ -1120,14 +1120,24 @@ let _landingBlurbSnapshot = null;
 // Pending announcements are keyed by their text, so clearing one loading line never cancels another's.
 const _loadingStatusTimers = new Map();
 const LOADING_STATUS_DELAY_MS = 400;
+let _loadingStatusSaid = null;
 function announceLoadingStatus(text, stillShown) {
   const el = document.getElementById("inspectorStatus");
   if (!el) return;
   clearTimeout(_loadingStatusTimers.get(text));
   _loadingStatusTimers.set(text, setTimeout(() => {
     _loadingStatusTimers.delete(text);
-    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown) && el.textContent !== text) el.textContent = text;
+    if (els.inspectorBody && els.inspectorBody.querySelector(stillShown)) {
+      _loadingStatusSaid = { text, stillShown };
+      if (el.textContent !== text) el.textContent = text;
+    }
   }, LOADING_STATUS_DELAY_MS));
+}
+// Whether the status still holds a loading line whose line is on screen.
+function loadingStatusShowing() {
+  const said = _loadingStatusSaid;
+  return Boolean(said && document.getElementById("inspectorStatus")?.textContent === said.text
+    && els.inspectorBody?.querySelector(said.stillShown));
 }
 function clearLoadingStatus(text) {
   const el = document.getElementById("inspectorStatus");
@@ -1545,6 +1555,7 @@ function selectOverview(animate = false) {
   _overviewKeyRailHtml = lastOverviewRailHtml;
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
+  const restoreListFocus = animate ? null : holdNearbyListFocus();
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1561,12 +1572,24 @@ function selectOverview(animate = false) {
       animateNearestItemReorder(previousNearestPositions);
     }, { preserveScroll });
   }
+  restoreListFocus?.();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
   // /nearby/<slug>/ to /nearby?radius=30 and lose the category lens from the address bar.
   // goToInitialView() still calls syncHashFromSelection() after this function when the reader
   // explicitly navigates back to ordinary Nearby.
   if (!filterKeysFromFindPath(window.location.pathname).length) syncHashFromSelection();
+}
+
+// A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
+// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+function holdNearbyListFocus() {
+  const focused = document.activeElement;
+  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = focused.matches(":focus-visible");
+  return () => {
+    if (focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true, focusVisible });
+  };
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
@@ -1658,12 +1681,17 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
-  const keyOf = (li) => nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+  // The excluded-results line is kept like a row, so a data refresh rewords it in place instead of replacing it.
+  const keyOf = (li) => li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
     const key = keyOf(li);
-    if (key) oldItems.set(key, listMotion ? { el: li, top: li.getBoundingClientRect().top, width: li.offsetWidth } : { el: li });
+    if (!key) return;
+    if (!listMotion) { oldItems.set(key, { el: li }); return; }
+    const rect = li.getBoundingClientRect();
+    // left is from the list's edge: card rows sit 4px outside it (negative margin), the excluded line does not.
+    oldItems.set(key, { el: li, top: rect.top, left: rect.left - li.parentElement.getBoundingClientRect().left, width: li.offsetWidth });
   });
 
   patchRail(oldRail, newRail, { animate: motion });
@@ -2354,11 +2382,11 @@ function mergeNearestList(list, oldItems, keyOf, { animate = true } = {}) {
 
   // Leaving rows fade out as detached copies at their old spot, so the survivors can already slide
   // into their final layout without waiting for the fade.
-  oldItems.forEach(({ el, top, width }, key) => {
+  oldItems.forEach(({ el, top, left, width }, key) => {
     if (nextKeys.has(key) || !nearScreen(top)) return;
     const ghost = el.cloneNode(true);
     ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;left:-4px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
+    ghost.style.cssText = `position:absolute;left:${left}px;top:${top - listTop}px;width:${width}px;margin:0;pointer-events:none;`;
     list.appendChild(ghost);
     ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.94)" }], { duration: 170, easing: "ease-in" }).finished
       .then(() => ghost.remove(), () => ghost.remove());
@@ -3245,11 +3273,11 @@ function nearbyWithinWalkHtml(lat, lon, name = null) {
   // walk of The Foresters" -- so the number matches what the Nearby list shows once it is opened.
   const { within } = countNearbyEntries(everythingFilterKeys(), Number(lat), Number(lon));
   if (within === 0) return "";
-  // A view of every category: the reader's saved filters are not changed by it. With no location fix the
-  // view is not shown (focusNearbyWithinWalkMinutes asks for a location), so the copy says so instead.
-  const where = `${formatCount(within)} locations within ${minutes} walk of ${name || "this spot"}`;
+  // With a location the plain count is the whole line. With no location fix the view is not shown
+  // (focusNearbyWithinWalkMinutes asks for a location), so the copy says so.
+  const where = `${formatCount(within)} ${within === 1 ? "location" : "locations"} within ${minutes} walk of ${name || "this spot"}`;
   const copy = state.userLocation
-    ? `${where}. A view of every category; your saved filters stay as they are`
+    ? where
     : `${where}. Use your location to list them`;
   return `<li>${nearestTileHtml({
     attrs: `data-action="walk-radius" data-lat="${Number(lat)}" data-lon="${Number(lon)}"${nameAttr}`,
@@ -3301,21 +3329,21 @@ function countNearbyEntries(filterKeys, latitude, longitude) {
   return { within };
 }
 
-// One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The noun is
-// the category's own label in lower case; a count of exactly one drops a trailing "s".
+// One plain sentence for a category: "43 trees within 30 min walk of The Foresters." The words are
+// the category's own `nouns` (js/categories.js).
 function formatCount(count) {
   return count.toLocaleString("en-GB");
 }
 
-function nearbyCountCopy(noun, { within, beyond = 0 }, placeName) {
+function nearbyCountCopy(category, { within, beyond = 0 }, placeName) {
   const radius = formatWalkingRadius(state.walkingDistanceMinutes);
   const where = `within ${radius} walk of ${placeName}`;
+  const [one, many] = category.nouns;
   let sentence;
   if (within === 0) {
-    sentence = beyond === 0 ? `No ${noun} nearby.` : `No ${noun} ${where}.`;
+    sentence = beyond === 0 ? `No ${many} nearby.` : `No ${many} ${where}.`;
   } else {
-    const word = within === 1 ? noun.replace(/s$/, "") : noun;
-    sentence = `${formatCount(within)} ${word} ${where}.`;
+    sentence = `${formatCount(within)} ${within === 1 ? one : many} ${where}.`;
   }
   return sentence;
 }
@@ -3384,7 +3412,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
       if (!sub || (key === "cows" && !state.cows.length)) return "";
       const counts = countNearbyEntries([key], latitude, longitude);
       if (counts.within === 0) return "";
-      return cardHtml(`/nearby/${key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`, sub.icon, sub.label, nearbyCountCopy(sub.label.toLowerCase(), counts, placeName));
+      return cardHtml(`/nearby/${key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`, sub.icon, sub.label, nearbyCountCopy(sub, counts, placeName));
     })
     .join("");
   // The "Everything" card (nearbyWithinWalkHtml) joins the same list when at least one location
@@ -3405,7 +3433,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
         `/nearby/${subfilter.key.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`,
         subfilter.icon,
         subfilter.label,
-        nearbyCountCopy(subfilter.label.toLowerCase(), subfilterCounts, placeName)
+        nearbyCountCopy(subfilter, subfilterCounts, placeName)
       ));
     }
     const groupCounts = countNearbyEntries(group.subfilters.map((s) => s.key), latitude, longitude);
@@ -3414,7 +3442,7 @@ function nearbySectionsHtml({ latitude, longitude, name = null, subfilterKey = n
         `/nearby/${subfilter.groupKey.replace(/_/g, "-")}/${radiusQuery}#${anchorHash}`,
         group.icon,
         group.label,
-        nearbyCountCopy(group.label.toLowerCase(), groupCounts, placeName)
+        nearbyCountCopy(group, groupCounts, placeName)
       ));
     }
   }

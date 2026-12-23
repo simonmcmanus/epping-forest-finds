@@ -141,6 +141,7 @@ module.exports = defineConfig({
         "**/108-visit-log.spec.js",
         "**/108-nearby-outside-search-area.spec.js",
         "**/108-map-recentre-community-far.spec.js",
+        "**/109-row-icons-top.spec.js",
         "**/13-*.spec.js",
         "**/29-cookie-consent.spec.js",
         "**/39-permission-asks.spec.js",

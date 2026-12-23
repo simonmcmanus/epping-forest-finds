@@ -21,7 +21,7 @@ test("cleanTitle decodes entities, collapses whitespace and title-cases shouting
 });
 
 test("cleanTitle rejects empty and bot or error page titles", () => {
-  for (const bad of ["", "   ", "Just a moment...", "Access Denied", "404 Not Found", "Page not found", "Error", null, 5]) {
+  for (const bad of ["", "   ", "Just a moment...", "Access Denied", "404 Not Found", "Page not found", "Error", "Verifying Device", null, 5]) {
     assert.equal(cleanTitle(bad), null, String(bad));
   }
 });
@@ -49,4 +49,11 @@ test("cleanTitle keeps apostrophes inside words, handles accents and capitalises
   assert.equal(cleanTitle("HISTORY - A GUIDE"), "History - A Guide");
   assert.equal(cleanTitle("HISTORY \u2013 THE GUIDE"), "History \u2013 The Guide");
   assert.equal(cleanTitle("GHOSTS OF THE FOREST"), "Ghosts of the Forest");
+});
+
+test("a bot-check page never becomes a link's title", () => {
+  for (const bad of ["Checking your browser...", "Please Wait...", "Verify you are human", "Verifying your browser", "Robot Check", "Security Checkpoint", "Vercel Security Checkpoint", "PLEASE WAIT"]) {
+    assert.equal(cleanTitle(bad), null, bad);
+    assert.equal(extractTitle(`<head><title>${bad}</title></head>`), null, bad);
+  }
 });

@@ -226,6 +226,15 @@ function settingsFormHtml() {
       </label>
       <p class="source-note walk-radius-floor-note" id="settingsWalkMinsFloorNote" aria-live="polite" hidden>This is as close as it gets — nothing closer to show nearby.</p>
     </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">Map setup</h3>
+      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
+      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
+    </section>
+    <section class="settings-section" id="settingsAccount">
+      <h3 class="settings-section-title">Your access</h3>
+      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+    </section>
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
       <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
@@ -236,39 +245,8 @@ function settingsFormHtml() {
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
     </section>
     <section class="settings-section">
-      <h3 class="settings-section-title">Map setup</h3>
-      <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
-      <button id="settingsMapSetupButton" class="settings-btn" type="button">Map setup</button>
-    </section>
-    <section class="settings-section" id="settingsAccount">
-      <h3 class="settings-section-title">Your access</h3>
-      <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
-    </section>
-    <section class="settings-section">
       <h3 class="settings-section-title">Reminders</h3>
       <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">A gentle nudge to check trees you’re standing next to.</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>
-    </section>
-    <section class="settings-section">
-      <h3 class="settings-section-title">About</h3>
-      <p class="settings-description">App version: <span id="appVersionDisplay" class="app-version-display">${escapeHtml(state.swVersion || APP_VERSION)}</span></p>
-      ${Native.isNative ? "" : offlineSaveStatusHtml()}
-      ${Native.isNative ? "" : appUpdateStatusHtml()}
-      <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
-      <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
-      ${Native.data ? nativeDataHtml() : ""}
-      <details class="settings-troubleshooting" id="settingsTroubleshooting">
-        <summary>Troubleshooting</summary>
-        <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
-        <div class="settings-refresh-row">
-          <button id="refreshDataButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
-          <button id="refreshAppButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh app</button>
-          <button id="refreshAllButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh both</button>
-        </div>
-        <p class="settings-description"><strong>Data</strong> updates trees, paths and places. <strong>App</strong> reloads the app itself. <strong>Both</strong> refreshes everything. Your preferences stay with you.</p>
-        <p id="refreshStatus" class="report-note" role="status" aria-live="polite" hidden></p>
-        <p id="refreshOfflineNote" class="report-note report-offline-note"${online ? " hidden" : ""}>Refreshing needs an internet connection — you\'re offline right now.</p>
-        </div>
-      </details>
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Privacy</h3>
@@ -292,6 +270,28 @@ function settingsFormHtml() {
         </div>
       </div>
       <p id="visitLogNote" class="report-note" role="status" aria-live="polite" hidden></p>
+    </section>
+    <section class="settings-section">
+      <h3 class="settings-section-title">About</h3>
+      <p class="settings-description">App version: <span id="appVersionDisplay" class="app-version-display">${escapeHtml(state.swVersion || APP_VERSION)}</span></p>
+      ${Native.isNative ? "" : offlineSaveStatusHtml()}
+      ${Native.isNative ? "" : appUpdateStatusHtml()}
+      <p class="settings-description">Vibe coded by <a href="https://simonmcmanus.com" target="_blank" rel="noopener noreferrer">Simon McManus</a></p>
+      <p id="dataUpdateNote" class="report-note"${state.dataUpdateAvailable ? "" : " hidden"}>New map data has been downloaded. <button id="dataUpdateReloadButton" class="inline-text-button" type="button">Reload now</button> to see it.</p>
+      ${Native.data ? nativeDataHtml() : ""}
+      <details class="settings-troubleshooting" id="settingsTroubleshooting">
+        <summary>Troubleshooting</summary>
+        <div class="settings-refresh"${Native.isNative ? " hidden" : ""}>
+        <div class="settings-refresh-row">
+          <button id="refreshDataButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh data</button>
+          <button id="refreshAppButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh app</button>
+          <button id="refreshAllButton" class="settings-btn" type="button"${online ? "" : " disabled"}>Refresh both</button>
+        </div>
+        <p class="settings-description"><strong>Data</strong> updates trees, paths and places. <strong>App</strong> reloads the app itself. <strong>Both</strong> refreshes everything. Your preferences stay with you.</p>
+        <p id="refreshStatus" class="report-note" role="status" aria-live="polite" hidden></p>
+        <p id="refreshOfflineNote" class="report-note report-offline-note"${online ? " hidden" : ""}>Refreshing needs an internet connection — you\'re offline right now.</p>
+        </div>
+      </details>
     </section>
   </div>`;
 }

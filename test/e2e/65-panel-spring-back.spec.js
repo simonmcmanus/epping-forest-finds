@@ -225,6 +225,9 @@ test.describe("Panel and camera move together", () => {
       return pin ? { x: pin.screenPt.x, y: pin.screenPt.y } : null;
     });
     expect(target).not.toBeNull();
+    // The routing graph is built lazily and re-frames a selection when it lands; build it first so only the panel's own framing is counted.
+    await page.evaluate(() => ensureRoutingGraph());
+    await page.waitForFunction(() => state.routingGraphReady);
     await watchCamera(page);
     await tapCanvasPoint(page, target);
     await expectNoFitAfterPanelSettles(page);

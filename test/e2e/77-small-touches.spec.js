@@ -269,6 +269,8 @@ test.describe("Since you were last here", () => {
     const holdAuth = new Promise((resolve) => { release = resolve; });
     await openCommunity(page, { holdAuth });
     await page.waitForFunction(() => communityOverlay.generatedAt > 0);
+    // Walk figures arriving repaint the screen; they must not draw the hero before whose it is has been answered.
+    await page.waitForFunction(() => walkCheckpointsData !== null);
     await expect(page.locator("#communityContributions.is-loading")).toBeVisible();
     await expect(page.locator(LINE)).toBeHidden();
     release();
