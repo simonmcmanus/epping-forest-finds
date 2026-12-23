@@ -25,7 +25,7 @@ test.describe("Feedback / Report screen", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Feedback");
     await expect(page.locator("#reportForm")).toBeVisible();
     await expect(page.locator(".report-intro")).toHaveText(
-      "We welcome feedback, bug reports, and anything strange you have noticed. It helps us improve the data for everyone."
+      "We welcome comments and bug reports. It helps us improve the app for everyone."
     );
   });
 
@@ -450,8 +450,16 @@ test.describe("Reporting a mistake from a weekly report", () => {
   });
 });
 
+// Someone outside the beta has no check card, so "Noticed a problem" is their way to report.
+async function outsideBeta(page) {
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+  await page.route("**/api/features**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
+}
+
 test.describe("Reporting a problem with a selected location", () => {
   test.beforeEach(async ({ page }) => {
+    await outsideBeta(page);
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
   });
 
@@ -559,6 +567,7 @@ test.describe("Reporting a problem with a selected location", () => {
 
 test.describe("Reporting a problem with a landmark", () => {
   test("a landmark's detail view also offers the report-a-problem link", async ({ page }) => {
+    await outsideBeta(page);
     await setup(page);
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Railway Bell");
@@ -594,14 +603,116 @@ test.describe("Feedback sends without making the user wait", () => {
   });
 });
 
-test.describe("Photos on the missing tree and missing place forms", () => {
+async function openPlacePage(page) {
+  await page.click("#searchToggle");
+  await page.fill("#mapSearchInput", "Railway Bell");
+  await page.locator("#mapSearchResults .nearest-item").first().click();
+  await expect(page.locator("#inspectorBody .place-detail")).toBeVisible();
+}
+
+const problemToggle = (page) => page.locator("#inspectorBody [data-action='report-issue']");
+const card = (page) => page.locator("#inspectorBody .community-check");
+
+test.describe("One way to report a wrong tree or place", () => {
+  test("a beta member has the check card and no second problem link, on a tree and on a place", async ({ page }) => {
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(card(page)).toHaveCount(1);
+    await expect(problemToggle(page)).toBeHidden();
+    await openPlacePage(page);
+    await expect(card(page)).toHaveCount(1);
+    await expect(problemToggle(page)).toBeHidden();
+  });
+
+  test("someone outside the beta has the problem link and no check card, on a tree and on a place", async ({ page }) => {
+    await outsideBeta(page);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(problemToggle(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+    await openPlacePage(page);
+    await expect(problemToggle(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  for (const kind of ["tree", "place"]) {
+    test(`beta status arriving or leaving while a ${kind} page is open swaps the two without a reload`, async ({ page }) => {
+      let community = true;
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      await page.route("**/api/features**", async (route) => {
+        await gate;
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community }) });
+      });
+      // A first visit: no stored answer until the test allows one.
+      await page.addInitScript(() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (key === "ff-features-v1" && !window.__allowFeaturesCache) return;
+          return set.call(this, key, value);
+        };
+      });
+      await setup(page, kind === "tree" ? `/nearby#tree=${FIXTURE_TREE.hashKey}` : "/nearby");
+      if (kind === "place") await openPlacePage(page);
+      await expect(problemToggle(page)).toBeVisible();
+      await expect(card(page)).toHaveCount(0);
+      release();
+      await page.evaluate(() => communityRefreshFeatures());
+      await expect(card(page)).toHaveCount(1);
+      await expect(problemToggle(page)).toBeHidden();
+      community = false;
+      await page.evaluate(() => communityRefreshFeatures());
+      await expect(card(page)).toHaveCount(0);
+      await expect(problemToggle(page)).toBeVisible();
+    });
+  }
+
+  test("a member can still describe a problem the tree choices do not cover, from inside Something not right?", async ({ page }) => {
+    let posted;
+    await page.route("**/.netlify/functions/report-missing-data", async (route) => {
+      posted = route.request().postDataJSON();
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+    await expect(describe).toBeHidden();
+    const fold = page.locator("#inspectorBody .community-quiet-toggle");
+    if (await fold.isVisible()) await fold.click();
+    await page.getByRole("button", { name: "Something not right?" }).click();
+    await describe.click();
+    const box = page.getByRole("textbox", { name: "Describe the problem" });
+    await expect(box).toBeFocused();
+    await page.locator("[data-action='cancel-location-issue']").click();
+    await expect(describe).toBeFocused();
+    await expect(problemToggle(page)).toBeHidden();
+    await describe.click();
+    await box.fill("It is a beech, not an oak");
+    await page.locator("[data-action='submit-location-issue']").click();
+    await expect.poll(() => posted && posted.reportType).toBe("location-issue");
+    expect(posted.details).toBe("It is a beech, not an oak");
+  });
+});
+
+test.describe("Feedback leads to the one missing form", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
   const TAG_PHOTO = { name: "tag.png", mimeType: "image/png", buffer: Buffer.from("tag-image") };
+  const link = (page) => page.getByRole("button", { name: "Something missing from the map?" });
 
   test.beforeEach(async ({ page }) => {
     await setup(page, "/feedback");
-    await expect(page.locator("#reportType")).toBeVisible();
+    await expect(page.locator("#reportDetails")).toBeVisible();
+  });
+
+  test("Feedback has no type picker, and its link opens the missing form and takes focus back on close", async ({ page }) => {
+    await expect(page.locator("#reportType")).toHaveCount(0);
+    await link(page).click();
+    const dialog = page.getByRole("dialog", { name: "Report missing" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "Tree" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(link(page)).toBeFocused();
+    const box = await link(page).boundingBox();
+    expect(box && box.height).toBeGreaterThanOrEqual(44);
   });
 
   test("a missing tree report can carry a photo of its tag", async ({ page }) => {
@@ -610,13 +721,10 @@ test.describe("Photos on the missing tree and missing place forms", () => {
       posted = route.request().postDataJSON();
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
-
-    await page.selectOption("#reportType", "tree");
-    await expect(page.locator("#communityTreePhoto")).toBeAttached();
-    await page.setInputFiles("#communityTreePhoto", TAG_PHOTO);
-    await page.fill("#communityTagInput", "99901");
-    await expect(page.locator("#communityAddTreeSubmit")).toBeEnabled();
-    await page.click("#communityAddTreeSubmit");
+    await link(page).click();
+    await page.getByLabel("Tag number").fill("99901");
+    await page.getByRole("dialog").getByLabel(/Photo \(optional\)/).setInputFiles(TAG_PHOTO);
+    await page.getByRole("button", { name: "Send report" }).click();
 
     await expect.poll(() => posted && posted.kind).toBe("tree");
     expect(posted.tagNumber).toBe("99901");
@@ -630,12 +738,11 @@ test.describe("Photos on the missing tree and missing place forms", () => {
       posted = route.request().postDataJSON();
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
-
-    await page.selectOption("#reportType", "place");
-    await page.fill("#communityPlaceName", "The Test Cafe");
-    await page.setInputFiles("#communityPlacePhoto", TAG_PHOTO);
-    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
-    await page.click("#communityAddPlaceSubmit");
+    await link(page).click();
+    await page.getByRole("radio", { name: "Place" }).check();
+    await page.getByLabel("Name").fill("The Test Cafe");
+    await page.getByRole("dialog").getByLabel(/Photo \(optional\)/).setInputFiles(TAG_PHOTO);
+    await page.getByRole("button", { name: "Send report" }).click();
 
     await expect.poll(() => posted && posted.reportType).toBe("place-check");
     expect(posted.placeCheck).toMatchObject({ status: "NEW_PLACE", name: "The Test Cafe" });

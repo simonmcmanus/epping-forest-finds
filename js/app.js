@@ -3868,7 +3868,7 @@ function communityScreenHtml() {
     ${communityLogSectionHtml()}
     <a class="community-feedback-link" href="/feedback">
       <span class="community-feedback-icon">${communityIcon("help")}</span>
-      <span class="community-feedback-text"><strong>Feedback</strong><span>Report a bug, add a missing tree or place, or tell us anything</span></span>
+      <span class="community-feedback-text"><strong>Feedback</strong><span>Report a bug or send us a comment</span></span>
       ${communityIcon("chevron")}
     </a>`;
 }

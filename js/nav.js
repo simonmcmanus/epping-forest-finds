@@ -1922,8 +1922,6 @@ function setupSearchAndNavHandlers() {
     if (logFilter) { communityLogFilter = logFilter.dataset.filter; communityRenderContributions(); return; }
     const signinDismiss = event.target.closest("[data-action='community-signin-dismiss']");
     if (signinDismiss) { communityDismissSignin(); return; }
-    const addStart = event.target.closest("[data-action='community-add-start']");
-    if (addStart) { communityStartAddTree(); return; }
     const identityRetry = event.target.closest("[data-action='community-identity-retry']");
     if (identityRetry) { communityIdentityRetry(); return; }
     const retryButton = event.target.closest("[data-action='community-retry']");
@@ -1935,13 +1933,9 @@ function setupSearchAndNavHandlers() {
       return;
     }
     const confirmAdded = event.target.closest("[data-action='community-confirm-added']");
-    if (confirmAdded) { communityConfirmAddedTree(confirmAdded.dataset.tag); return; }
-    const addPlaceStart = event.target.closest("[data-action='community-addplace-start']");
-    if (addPlaceStart) { communityStartAddPlace(); return; }
-    const addPlaceCancel = event.target.closest("[data-action='community-addplace-cancel']");
-    if (addPlaceCancel) { communityCancelAddPlace(); return; }
-    const addCancel = event.target.closest("[data-action='community-add-cancel']");
-    if (addCancel) { communityCancelAddTree(); return; }
+    if (confirmAdded) { communityConfirmAddedTree(confirmAdded.dataset.tag, confirmAdded); return; }
+    const describe = event.target.closest("[data-action='community-describe']");
+    if (describe) { communityDescribeProblem(describe); return; }
     const placeChoice = event.target.closest("[data-action='community-place-choose']");
     if (placeChoice) { communityHandlePlaceChoice(placeChoice, event); return; }
     const placeSend = event.target.closest("[data-action='community-send-place']");

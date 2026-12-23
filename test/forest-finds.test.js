@@ -12332,6 +12332,8 @@ function nearbyMissingWrapper(kind, note) {
     ".nearby-missing-location": line,
     "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
     "input[name='nearbyMissingKind']:checked": { value: kind },
+    ".nearby-missing-name": Object.assign(app.documentStub.createElement("input"), { value: kind === "place" ? "Oak Cafe" : "", removeAttribute() {}, setAttribute() {}, focus() {} }),
+    ".nearby-missing-type": { value: "Café" },
   };
   return { status, line, wrapper: { dataset: {}, querySelector: (selector) => nodes[selector] || null } };
 }
@@ -12408,6 +12410,7 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
       assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(body.details, /searched for “oak cafe”/);
       assert.match(body.details, /Round the back of the church/);
+      if (kind === "place") assert.match(body.details, /Name: Oak Cafe \(Café\)/);
       assert.match(line.textContent, /don't need to be there/i);
       assert.match(status.textContent, /review/i);
     });
@@ -12417,7 +12420,7 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
 test("a missing report opened from Search attaches the location when there is a good fix", async () => {
   resetData(app);
   app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
-  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  const { wrapper, line } = nearbyMissingWrapper("other", "");
   wrapper.dataset.origin = "search";
   wrapper.dataset.query = "oak cafe";
   await withReportNetwork(app, okResponse, async (sent) => {
@@ -12473,6 +12476,19 @@ test("opened from Search the form starts on Place, says what it sends, and a Nea
   assert.doesNotMatch(nearby, /what you searched for/);
 });
 
+test("a missing place with no name is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-name").value = " ";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /place's name/);
+  });
+});
+
 test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
   resetData(app);
   app.state.userLocation = null;
@@ -12483,8 +12499,8 @@ test("a Search report whose Details still equal the query sends no extra note, a
     await withReportNetwork(app, okResponse, async (sent) => {
       await app.submitNearbyMissingReport(wrapper);
       assert.equal(sent.length, 1, `${kind} "${text}"`);
-      assert.equal(sent[0].body.details.trim().split("\n").length, 1, "query not repeated as a note");
-      assert.match(sent[0].body.details, /searched for “oak cafe”\.$/);
+      assert.equal(sent[0].body.details.split("oak cafe").length - 1, 1, "query not repeated as a note");
+      assert.match(sent[0].body.details, /searched for “oak cafe”\.(\n\nName: Oak Cafe \(Café\))?$/);
       assert.deepEqual(sent[0].body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(status.textContent, /review/i);
     });

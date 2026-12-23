@@ -88,23 +88,16 @@ test("snapshot: feedback screen", async ({ page }) => {
   await expect(page).toHaveScreenshot("feedback-screen.png", { fullPage: false });
 });
 
-test("snapshot: add a missing tree form, with its tag photo field", async ({ page }) => {
-  await setup(page, "/feedback");
-  await page.selectOption("#reportType", "tree");
-  await expect(page.locator("#communityTreePhoto")).toBeAttached();
-  await page.locator("#communityTreePhoto").scrollIntoViewIfNeeded();
-  await settle(page);
-  await expect(page).toHaveScreenshot("feedback-add-tree.png", { fullPage: false });
-});
-
-test("snapshot: add a missing place form, with its photo field", async ({ page }) => {
-  await setup(page, "/feedback");
-  await page.selectOption("#reportType", "place");
-  await expect(page.locator("#communityPlacePhoto")).toBeAttached();
-  await page.locator("#communityPlacePhoto").scrollIntoViewIfNeeded();
-  await settle(page);
-  await expect(page).toHaveScreenshot("feedback-add-place.png", { fullPage: false });
-});
+for (const [kind, name] of [["Tree", "tree"], ["Place", "place"]]) {
+  test(`snapshot: add a missing ${name} form, opened from Feedback`, async ({ page }) => {
+    await setup(page, "/feedback");
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await page.getByRole("radio", { name: kind }).check();
+    await expect(page.getByRole("dialog").getByLabel(/Photo \(optional\)/)).toBeAttached();
+    await settle(page);
+    await expect(page).toHaveScreenshot(`feedback-missing-${name}.png`, { fullPage: false });
+  });
+}
 
 test("snapshot: onboarding on a first visit", async ({ page }) => {
   // No skipOnboarding(): this is the first-visit state. The map remains usable beneath the
@@ -672,7 +665,10 @@ test.describe("Tree report-a-problem form states", () => {
   const issueForm = (page) => page.locator(".report-issue");
   const status = (page) => page.locator(".report-issue .report-status");
 
+  // Outside the beta: there is no check card, so the problem link is the way in.
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await page.click("[data-action='report-issue']");
     await expect(page.locator(".report-issue textarea")).toBeVisible();
@@ -1057,13 +1053,16 @@ test("snapshot: plaque page", async ({ page }) => {
   await expect(page).toHaveScreenshot("plaque-page.png", { fullPage: false });
 });
 
-// The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
+// The public-page notice on the feedback and missing-place forms (a tree report has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
 // scroll it into view rather than changing the existing form snapshots above.
 for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {
   test(`snapshot: ${reportType} form notice with its Privacy & Terms link`, async ({ page }) => {
     await setup(page, "/feedback");
-    await page.selectOption("#reportType", reportType);
-    const link = page.locator(".community-public-notice .ext-link:visible");
+    if (reportType === "place") {
+      await page.getByRole("button", { name: "Something missing from the map?" }).click();
+      await page.getByRole("radio", { name: "Place" }).check();
+    }
+    const link = page.locator(".community-public-notice .ext-link:visible").last();
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
     await expect(link).toContainText("Privacy & Terms");
@@ -1071,6 +1070,18 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
     await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
   });
 }
+
+// A member's way to describe what the tree choices do not cover, inside "Something not right?".
+test("snapshot: tree check, describe a problem link in Something not right", async ({ page }) => {
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  const fold = page.locator("#inspectorBody .community-quiet-toggle");
+  if (await fold.isVisible()) await fold.click();
+  await page.getByRole("button", { name: "Something not right?" }).click();
+  const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+  await describe.scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("tree-check-describe-link.png", { fullPage: false });
+});
 
 // Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
 // see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the

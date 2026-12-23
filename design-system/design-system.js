@@ -937,7 +937,7 @@
 
     demo("search", { title: "Before typing", html: frame(await game.render("search-empty")), classes: [".search-screen", ".search-field", ".search-number", ".search-examples", ".search-example"], source: "js/map-search.js searchScreenHtml(), searchExamplesHtml()" });
 
-    demo("forms", { title: "Feedback", html: frame(await game.render("report")), classes: [".report-form", ".report-type-field", ".report-textarea", ".report-photo-field", ".report-form-actions"], source: "js/report.js reportFormHtml(), reportPhotoFieldHtml()" });
+    demo("forms", { title: "Feedback", html: frame(await game.render("report")), classes: [".report-form", ".report-textarea", ".report-photo-field", ".report-form-actions"], source: "js/report.js reportFormHtml(), reportPhotoFieldHtml()" });
     demo("forms", { title: "Problem with a location", html: frame(`${await game.render("location-issue-toggle")}${await game.render("location-issue")}`), classes: [".report-issue-toggle", ".report-issue-question", ".report-status", ".report-note"], source: "js/report.js locationIssueFormHtml()" });
 
     demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });

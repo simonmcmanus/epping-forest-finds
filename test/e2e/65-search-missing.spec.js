@@ -38,11 +38,12 @@ test.describe("Search: something missing from here, without a location", () => {
     await searchForNothing(page);
     await toggle(page).click();
     await expect(page.getByRole("dialog", { name: "Report missing" })).toBeVisible();
-    await expect(page.locator(".nearby-missing .report-textarea")).toHaveValue(QUERY);
+    await expect(page.getByLabel("Name")).toHaveValue(QUERY);
+    await expect(page.locator(".nearby-missing .report-textarea")).toHaveValue("");
     await expect(page.getByRole("radio", { name: "Place" })).toBeChecked();
     await expect(page.locator(".nearby-missing-tree")).toBeHidden();
     await pickPlace(page);
-    await expect(page.locator(".nearby-missing-location")).toContainText("You don't need to be there");
+    await expect(page.locator(".nearby-missing-location")).toContainText("You don't need to be there, but coins need you to be standing at the place.");
     await expect(page.locator(".nearby-missing")).toContainText("We'll send what you searched for with the report.");
     await send(page);
     await expect(panelStatus(page)).toContainText(/review/i);
@@ -50,7 +51,7 @@ test.describe("Search: something missing from here, without a location", () => {
     expect(sent[0].reportType).toBe("missing-from-nearby");
     expect(sent[0].location).toBeUndefined();
     expect(sent[0].locationContext).toEqual({ type: "search", name: QUERY });
-    expect(sent[0].details).toBe(`Place missing, searched for “${QUERY}”.`);
+    expect(sent[0].details).toBe(`Place missing, searched for “${QUERY}”.\n\nName: ${QUERY} (Pub)`);
   });
 
   test("Something else is accepted on the query alone", async ({ page }) => {
@@ -101,12 +102,12 @@ test.describe("Search: something missing from here, without a location", () => {
     await captureReports(page);
     await searchForNothing(page);
     await toggle(page).click();
-    await expect(page.locator(".nearby-missing .report-textarea")).toHaveValue(QUERY);
+    await expect(page.getByLabel("Name")).toHaveValue(QUERY);
     await page.evaluate(() => {
       state.searchQuery = "something else entirely";
       renderSearchResults();
     });
-    await expect(page.locator(".nearby-missing .report-textarea")).toHaveValue(QUERY);
+    await expect(page.getByLabel("Name")).toHaveValue(QUERY);
     await page.getByRole("dialog", { name: "Report missing" }).getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(toggle(page)).toBeFocused();
@@ -116,17 +117,31 @@ test.describe("Search: something missing from here, without a location", () => {
 test.describe("Search: something missing from here, with a location", () => {
   test.use({ geolocation: HERE, permissions: ["geolocation"] });
 
-  test("the location is attached when there is a good fix", async ({ page }) => {
+  test("a place searched for is filed as a new place where the searcher stands", async ({ page }) => {
     const sent = await captureReports(page);
     await searchForNothing(page);
     await toggle(page).click();
-    await pickPlace(page);
+    await expect(page.locator(".nearby-missing-location")).toContainText("We'll mark the place where you're standing, accurate to about 10m.");
+    await expect(page.locator(".nearby-missing-search-note")).toBeHidden();
+    await send(page);
+    await expect(panelStatus(page)).toContainText("sent for review");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].placeCheck).toMatchObject({ status: "NEW_PLACE", name: QUERY });
+    expect(sent[0].location.latitude).toBeCloseTo(51.665123, 5);
+    expect(sent[0].location.longitude).toBeCloseTo(0.045123, 5);
+  });
+
+  test("Something else from Search attaches the location when there is a good fix", async ({ page }) => {
+    const sent = await captureReports(page);
+    await searchForNothing(page);
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await expect(page.locator(".nearby-missing .report-textarea")).toHaveValue(QUERY);
     await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10m.");
     await send(page);
     await expect(panelStatus(page)).toContainText(/review/i);
     expect(sent).toHaveLength(1);
     expect(sent[0].location.latitude).toBeCloseTo(51.665123, 5);
-    expect(sent[0].location.longitude).toBeCloseTo(0.045123, 5);
     expect(sent[0].locationContext.type).toBe("search");
   });
 });
@@ -215,8 +230,7 @@ test.describe("Search missing snapshots", () => {
     test("snapshot: search missing form, with location", async ({ page }) => {
       await searchForNothing(page);
       await toggle(page).click();
-      await expect(page.locator(".nearby-missing-location")).toContainText("We'll include where you are now, accurate to about 10m.");
-      await expect(page.locator(".nearby-missing")).toContainText("We'll send what you searched for with the report.");
+      await expect(page.locator(".nearby-missing-location")).toContainText("We'll mark the place where you're standing, accurate to about 10m.");
       await settle(page);
       await expect(page).toHaveScreenshot("search-missing-form-with-location.png", { fullPage: false });
     });

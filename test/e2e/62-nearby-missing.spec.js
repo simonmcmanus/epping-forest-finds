@@ -16,14 +16,22 @@ async function captureReports(page, status = 200) {
   return sent;
 }
 
-const pickPlace = (page) => page.getByRole("radio", { name: "Place" }).check();
+async function pickPlace(page) {
+  await page.getByRole("radio", { name: "Place" }).check();
+  await page.getByLabel("Name").fill("Test Cafe");
+}
 const tagField = (page) => page.getByLabel("Tag number");
 
 test.describe("Nearby: something missing from here", () => {
   test.use({ geolocation: HERE, permissions: ["geolocation"] });
 
-  test("a walker reports a missing place from the Nearby list", async ({ page }) => {
+  test("a place reported from the Nearby list is filed as a new place and shows in Your Finds", async ({ page }) => {
     const sent = await captureReports(page);
+    const ledger = [];
+    await page.route("**/api/community/report", async (route) => {
+      ledger.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+    });
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
 
@@ -31,16 +39,46 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.getByText("What's missing?")).toBeVisible();
     await pickPlace(page);
     await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10m/);
+    await page.getByLabel("Type of place").selectOption("Pub");
 
     await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].reportType).toBe("missing-from-nearby");
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("Test Cafe sent for review");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].reportType).toBe("place-check");
+    expect(sent[0].placeCheck).toMatchObject({ status: "NEW_PLACE", name: "Test Cafe", category: "Pub" });
     expect(sent[0].location.latitude).toBeCloseTo(51.665123, 5);
     expect(sent[0].location.longitude).toBeCloseTo(0.045123, 5);
-    expect(sent[0].locationContext.type).toBe("nearby");
-    expect(typeof sent[0].locationContext.name).toBe("string");
-    expect(sent[0].locationContext.name.length).toBeGreaterThan(0);
+    await expect.poll(() => ledger.length).toBe(1);
+    expect(ledger[0]).toMatchObject({ kind: "place", status: "NEW_PLACE", id: sent[0].requestId });
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.click("#reportToggle");
+    await expect(page.locator(".community-log-item").filter({ hasText: "Test Cafe" })).toContainText("Reported a missing place");
+  });
+
+  test("a place reported with no signal is saved and sent when the connection returns", async ({ page, context }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("sent automatically");
+    expect(sent).toHaveLength(0);
+    await context.setOffline(false);
+    await expect.poll(() => sent.filter((body) => body.reportType === "place-check").length).toBe(1);
+  });
+
+  test("outside the beta a missing place is filed the same way", async ({ page }) => {
+    const sent = await captureReports(page);
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await setup(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].placeCheck).toMatchObject({ status: "NEW_PLACE", name: "Test Cafe" });
   });
 
   test("choosing Tree states the tag and stand-by-it rules and the Place choice does not", async ({ page }) => {
@@ -108,7 +146,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator(".nearby-missing .report-photo-status")).toContainText("tag.png");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    expect(sent).toHaveLength(1);
+    await expect.poll(() => sent.length).toBe(1);
     expect(sent[0].photo.contentType).toMatch(/^image\//);
     expect(sent[0].photo.dataUrl).toMatch(/^data:image\/[a-z]+;base64,/);
   });
@@ -138,7 +176,7 @@ test.describe("Nearby: something missing from here", () => {
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    expect(sent).toHaveLength(1);
+    await expect.poll(() => sent.length).toBe(1);
     expect("photo" in sent[0] && sent[0].photo != null).toBe(false);
   });
 
@@ -214,7 +252,8 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.locator("#inspectorBody .filter-rail")).toBeVisible();
     const pressed = await page.locator("#inspectorBody .rail-ico.is-on").first().getAttribute("aria-label");
     await toggle(page).click();
-    await pickPlace(page);
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await page.locator(".nearby-missing .report-textarea").fill("A gate post");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
     expect(sent[0].locationContext.type).toBe("nearby");
@@ -435,7 +474,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
     await page.getByRole("button", { name: "Send report" }).click({ force: true });
     await waitForFrames(page, 20);
-    expect(sent).toHaveLength(1);
+    await expect.poll(() => sent.length).toBe(1);
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
   });
 
@@ -468,7 +507,7 @@ test.describe("Nearby: something missing from here", () => {
     await pickPlace(page);
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    expect(sent).toHaveLength(1);
+    await expect.poll(() => sent.length).toBe(1);
 
     await page.getByRole("button", { name: "Close" }).click();
     await toggle(page).click();
@@ -477,7 +516,7 @@ test.describe("Nearby: something missing from here", () => {
     await expect(page.getByRole("button", { name: "Send report" })).toBeEnabled();
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
-    expect(sent).toHaveLength(2);
+    await expect.poll(() => sent.length).toBe(2);
     expect(sent[1].details).toContain("old gate post");
     expect(sent[1].requestId).toBeTruthy();
     expect(sent[1].requestId).not.toBe(sent[0].requestId);
@@ -567,6 +606,43 @@ test.describe("Nearby missing snapshots", () => {
     await expect(page).toHaveScreenshot("nearby-missing-footer.png", { fullPage: false });
   });
 
+  for (const [kind, name] of [["Place", "place"], ["Something else", "other"]]) {
+    test(`snapshot: nearby missing form, ${name}`, async ({ page }) => {
+      await captureReports(page);
+      await openNearbyList(page);
+      await toggle(page).click();
+      await page.getByRole("radio", { name: kind }).check();
+      await expect(page.locator(".nearby-missing-location")).toContainText(/accurate to about 10m/);
+      await settle(page);
+      await expect(page).toHaveScreenshot(`nearby-missing-form-${name}.png`, { fullPage: false });
+    });
+  }
+
+  test("snapshot: nearby missing place, name not given", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Place" }).check();
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("place's name");
+    await page.locator(".nearby-missing .report-status").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-place-no-name.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing place, sent for review", async ({ page }) => {
+    await captureReports(page);
+    await page.route("**/api/community/report", (route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    await openNearbyList(page);
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("sent for review");
+    await page.locator(".nearby-missing .report-status").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-place-sent.png", { fullPage: false });
+  });
+
   test("snapshot: nearby missing form, accurate location", async ({ page }) => {
     await captureReports(page);
     await openNearbyList(page);
@@ -608,7 +684,8 @@ test.describe("Nearby missing snapshots", () => {
     });
     await openNearbyList(page);
     await toggle(page).click();
-    await pickPlace(page);
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await page.locator(".nearby-missing .report-textarea").fill("A gate post");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText("Sending report");
     await expect(page.getByRole("button", { name: "Send report" })).toBeDisabled();
@@ -622,7 +699,8 @@ test.describe("Nearby missing snapshots", () => {
     await captureReports(page);
     await openNearbyList(page);
     await toggle(page).click();
-    await pickPlace(page);
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await page.locator(".nearby-missing .report-textarea").fill("A gate post");
     await page.getByRole("button", { name: "Send report" }).click();
     await expect(page.locator(".nearby-missing .report-status")).toContainText(/review/i);
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();

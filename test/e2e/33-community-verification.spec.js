@@ -350,10 +350,8 @@ test.describe("Community tree verification", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
     await setup(page, "/feedback");
-    await page.selectOption("#reportType", "tree");
-    await expect(page.locator("#communityAddTreeForm")).toBeVisible();
-    await expect(page.locator("#communityLocationStatus")).toContainText("Turn on location");
-    await expect(page.locator("#communityAddTreeSubmit")).toBeDisabled();
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await expect(page.locator(".nearby-missing-location")).toContainText("Turn on location");
     expect(posted).toHaveLength(0);
     await expect(page.locator(".community-log-item")).toHaveCount(0);
   });
@@ -388,24 +386,24 @@ test.describe("Community tree verification with location shared", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
     });
     await setup(page, "/feedback");
-    await page.selectOption("#reportType", "tree");
-    await expect(page.locator("#communityLocationStatus")).toContainText("accurate to");
-    await expect(page.locator("#communityAddTreeSubmit")).toBeDisabled();
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await expect(page.locator(".nearby-missing-location")).toContainText("accurate to");
+    const send = page.getByRole("button", { name: "Send report" });
     // a tag that is already on the map is not added again
-    await page.fill("#communityTagInput", FIXTURE_TREE.tagNumber);
-    await page.click("#communityAddTreeSubmit");
-    await expect(page.locator("#communityAddTreeStatus")).toContainText("already on the map");
+    await page.getByLabel("Tag number").fill(FIXTURE_TREE.tagNumber);
+    await send.click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("already on the map");
     expect(posted).toHaveLength(0);
-    await page.fill("#communityTagInput", "T-9001");
-    await expect(page.locator("#communityAddTreeSubmit")).toBeEnabled();
+    await page.getByLabel("Tag number").fill("T-9001");
     expect(posted).toHaveLength(0);
-    await page.click("#communityAddTreeSubmit");
-    await expect(page.locator(".community-add-tree .community-mine")).toContainText("Tree T-9001 saved");
+    await send.click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("Thank you");
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0]).toMatchObject({ kind: "tree", status: "NEW_TREE", tagNumber: "T-9001" });
     expect(posted[0].lat).toBeCloseTo(51.665, 2);
     expect(posted[0].accuracy).toBeLessThanOrEqual(30);
     // The report shows in the log on the Community screen.
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toBeVisible();
@@ -1166,8 +1164,8 @@ test.describe("Community place checks", () => {
     await page.click("#searchToggle");
     await page.fill("#mapSearchInput", "Railway Bell");
     await page.locator("#mapSearchResults .nearest-item").first().click();
-    await expect(page.locator("[data-action='report-issue']")).toBeVisible();
     await expect(page.locator(".community-check-place")).toHaveCount(1);
+    await expect(page.locator("#inspectorBody [data-action='report-issue']")).toBeHidden();
   });
 });
 
@@ -2012,7 +2010,7 @@ test.describe("Trees added by walkers", () => {
 test.describe("Add a missing place", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
-  test("needs a name and a good fix, on one-line fields, then files a place report and logs it", async ({ page }) => {
+  test("needs a name and a good fix, then files a place report and logs it", async ({ page }) => {
     await page.route(OVERLAY_URL, (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: {} }) }));
     const posted = [];
@@ -2023,26 +2021,19 @@ test.describe("Add a missing place", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, issueUrl: "https://github.com/x/y/issues/1" }) });
     });
     await setup(page, "/feedback");
-    await page.selectOption("#reportType", "place");
-    // single-line place fields are one line tall, not textarea-sized
-    {
-      const name = page.locator("#communityPlaceName");
-      const note = page.locator("#communityPlaceNote");
-      await expect(name).toBeVisible();
-      const nameBox = await name.boundingBox();
-      const noteBox = await note.boundingBox();
-      expect(nameBox.height).toBeLessThan(60);
-      expect(noteBox.height).toBeLessThan(60);
-    }
-    await expect(page.locator("#communityPlaceLocationStatus")).toContainText("accurate to");
-    await expect(page.locator("#communityAddPlaceSubmit")).toBeDisabled();
-    await expect(page.locator("#communityAddPlaceForm .community-public-notice")).toContainText("public GitHub page");
-    await page.fill("#communityPlaceName", "The Test Tavern");
-    await page.selectOption("#communityPlaceType", "Pub");
-    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await page.getByRole("radio", { name: "Place" }).check();
+    await expect(page.locator(".nearby-missing-location")).toContainText("accurate to");
+    await expect(page.locator(".nearby-missing .community-public-notice")).toContainText("public GitHub page");
+    const send = page.getByRole("button", { name: "Send report" });
+    await send.click();
+    await expect(page.getByLabel("Name")).toBeFocused();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("place's name");
+    await page.getByLabel("Name").fill("The Test Tavern");
+    await page.getByLabel("Type of place").selectOption("Pub");
     expect(posted).toHaveLength(0);
-    await page.click("#communityAddPlaceSubmit");
-    await expect(page.locator(".community-add-place .community-mine")).toContainText("The Test Tavern sent for review");
+    await send.click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("The Test Tavern sent for review");
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0].placeCheck).toMatchObject({ status: "NEW_PLACE", name: "The Test Tavern", category: "Pub" });
     expect(posted[0].placeCheck.key).toMatch(/^new:51\.665\d*,0\.045\d*$/);
@@ -2052,6 +2043,7 @@ test.describe("Add a missing place", () => {
     expect(ledger[0].lat).toBeCloseTo(51.665, 3);
     expect(ledger[0].lon).toBeCloseTo(0.045, 3);
     // The report shows in the log on the Community screen.
+    await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
     await page.click("#reportToggle");
     await expect(page.getByRole("heading", { name: /Your Finds/ })).toBeVisible();
     await expect(page.locator(".community-log-item").first()).toBeVisible();
@@ -2154,6 +2146,30 @@ test.describe("Trees added by walkers: shared links", () => {
     await expect(page.locator("#inspectorTitle")).toHaveText("Tree T-77");
     await expect(page.locator("#inspectorBody")).toContainText("Waiting for a second walker");
     expect(await page.evaluate(() => window.location.hash)).toBe("#addedtree=T-77");
+  });
+
+  const addedTree = { "new:tree:tag:T-77": { s: "new", st: "NEW_TREE", n: 1, tag: "T-77", lat: 51.6651, lon: 0.0451, t: 1 } };
+  async function openAddedTree(page) {
+    await page.route(OVERLAY_URL, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ generatedAt: 1, entries: addedTree }) }));
+    await setup(page, "/nearby#addedtree=T-77");
+    await page.getByRole("button", { name: "I found it" }).click();
+  }
+
+  test("I found it opens the missing form on Tree with the tag filled in, and closing returns to the tree", async ({ page }) => {
+    await openAddedTree(page);
+    const dialog = page.getByRole("dialog", { name: "Report missing" });
+    await expect(dialog.getByRole("radio", { name: "Tree" })).toBeChecked();
+    await expect(dialog.getByLabel("Tag number")).toHaveValue("T-77");
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.getByRole("button", { name: "I found it" })).toBeFocused();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Tree T-77");
+  });
+
+  test("snapshot: missing form from I found it, tag filled in", async ({ page }) => {
+    await openAddedTree(page);
+    await expect(page.getByLabel("Tag number")).toHaveValue("T-77");
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("missing-form-found-it.png", { fullPage: false });
   });
 });
 
