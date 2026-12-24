@@ -352,6 +352,28 @@ test("turning the phone while a finger is on the map waits for it to lift before
   expectSmooth(await drawsOnceSettled(page), "fitted once the finger lifted");
 });
 
+test("turning the phone while two fingers pinch the map waits for both to lift before fitting", async ({ page }) => {
+  await openFacing(page, "/nearby", { compass: false });
+  const touch = (type, pointerId, x) => page.evaluate((e) => {
+    document.getElementById("mapCanvas").dispatchEvent(new PointerEvent(e.type, {
+      pointerId: e.pointerId, pointerType: "touch", isPrimary: e.pointerId === 61, bubbles: true, cancelable: true, clientX: e.x, clientY: 220,
+    }));
+  }, { type, pointerId, x });
+  const scale = () => page.evaluate(() => state.viewport.scale);
+  await touch("pointerdown", 61, 120);
+  await touch("pointerdown", 62, 270);
+  expect(await page.evaluate(() => state.activePointers.size), "sanity: both fingers are on the map").toBe(2);
+  const held = await scale();
+  await recordDraws(page);
+  await page.setViewportSize({ width: 780, height: 393 });
+  const from = await page.evaluate(() => performance.now());
+  await page.waitForFunction((until) => performance.now() > until, from + 1000);
+  expect(await scale(), "the map holds under the fingers").toBe(held);
+  await touch("pointerup", 62, 270);
+  await touch("pointerup", 61, 120);
+  await expect.poll(scale).not.toBe(held);
+});
+
 for (const { view, pitch } of COMPASS_VIEWS) {
   test(`choosing another walk stop after dragging the map ${view} turns back and follows in one smooth move`, async ({ page }) => {
     await openFacing(page, "/walks/golden-hill-trail", { pitch, laysFlat: true });

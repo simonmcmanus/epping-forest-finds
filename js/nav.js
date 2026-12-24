@@ -1418,7 +1418,7 @@ function refreshStageLayout() {
   if (state.bounds) {
     // A resize or rotation part-way through a camera move does not cut it, and one under the reader's finger waits for
     // it to lift: the map is fitted to its new room afterwards.
-    if (state.viewportAnimationTo != null || state.dragging) refitStageOnceLanded(widthChanged);
+    if (state.viewportAnimationTo != null || state.dragging || state.activePointers.size) refitStageOnceLanded(widthChanged);
     else refitStageCamera(widthChanged);
   }
   requestDraw();
@@ -1431,7 +1431,7 @@ function refitStageOnceLanded(widthChanged) {
   stageRefitWidthChanged = stageRefitWidthChanged || widthChanged;
   if (stageRefitFrame != null) return;
   const retry = () => {
-    if (selectionCameraTransitionActive() || state.dragging) {
+    if (selectionCameraTransitionActive() || state.dragging || state.activePointers.size) {
       stageRefitFrame = requestAnimationFrame(retry);
       return;
     }
@@ -4762,6 +4762,8 @@ function setupInspectorDragResize() {
     } else if (state.userLocation && isOverviewScreenActive()) {
       ensureOverviewTargetsVisible({ animate, durationMs });
     }
+    // A fit made at once (reduced motion) writes the camera without a tween to draw it.
+    requestDraw();
   }
 
   // The map is re-fitted once, on release, rather than on every pointer move: re-fitting the

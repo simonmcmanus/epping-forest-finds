@@ -9640,7 +9640,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
   // While the reader drags the sheet the map waits: it is fitted to the sheet once, on release, as one move (recenterMap).
-  if (state.inspectorDragging && !options.force && !options.animate) return false;
+  // The ahead view holds its dot low, so it (and the ease into or out of it) keeps fitting above a rising sheet.
+  if (state.inspectorDragging && !options.force && !options.animate && !state.aheadView && !state.aheadTransition) return false;
   // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
   // and that is the camera going back, so it ends free pan.
   if (state.freePan) {
