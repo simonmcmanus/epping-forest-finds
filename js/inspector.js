@@ -655,16 +655,20 @@ function treeOpeningMotionAllowed() {
     && typeof Element === "function" && typeof Element.prototype.animate === "function";
 }
 
-// A duration from the shared motion scale (css/base.css), in milliseconds.
+// A value from the shared motion scale (css/base.css), and a duration from it in milliseconds.
+function motionToken(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 function motionTokenMs(name) {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const value = motionToken(name);
   return (parseFloat(value) || 0) * (value.endsWith("ms") ? 1 : 1000);
 }
 
 // Every part fills backwards only, so a finished opening leaves nothing behind it and nothing loops. Only opacity, the
 // individual transform properties and the rings' dash move, so taps land throughout.
-function treeOpeningAnimate(element, keyframes, duration, delay = 0, easing = "cubic-bezier(0.2, 0.7, 0.2, 1)") {
-  if (element) treeOpeningAnimations.push(element.animate(keyframes, { duration, delay, easing, fill: "backwards" }));
+function treeOpeningAnimate(element, keyframes, duration, delay = 0, easing = "--ease-out") {
+  if (element) treeOpeningAnimations.push(element.animate(keyframes, { duration, delay, easing: motionToken(easing) || "ease", fill: "backwards" }));
 }
 
 function playTreeOpening() {
@@ -688,7 +692,7 @@ function playTreeOpening() {
 // writing from the live heading, so the two never fight and the swing ends on the true bearing.
 function swingCompassNeedle(arrow) {
   if (!treeOpeningMotionAllowed()) return;
-  treeOpeningAnimate(arrow, ["-150deg", "40deg", "-18deg", "7deg", "0deg"].map((rotate) => ({ rotate })), motionTokenMs("--motion-attention"), 0, "ease-in-out");
+  treeOpeningAnimate(arrow, ["-150deg", "40deg", "-18deg", "7deg", "0deg"].map((rotate) => ({ rotate })), motionTokenMs("--motion-attention"), 0, "--ease-in-out");
 }
 
 // Who maintains the veteran register's trees.
