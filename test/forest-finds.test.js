@@ -30189,13 +30189,15 @@ test("the entrance is full on the first open of a visit, short afterwards, and s
 });
 
 test("map pins drop in nearest the reader first and all end at rest", () => {
-  const { entrancePin } = require("../js/entrance.js");
-  const near = entrancePin(0.1, 600, "full");
-  const far = entrancePin(0.9, 600, "full");
+  const { entrancePin, entrancePinTiming } = require("../js/entrance.js");
+  const motion = { base: 200, slow: 280, entrance: 700, stagger: 60 };
+  const full = entrancePinTiming("full", motion);
+  const near = entrancePin(0.1, 600, full);
+  const far = entrancePin(0.9, 600, full);
   assert.ok(near.alpha > far.alpha, "the nearer pin is further on");
   assert.ok(near.lift < far.lift, "and nearer its resting place");
-  for (const ratio of [0, 0.5, 1, 7]) assert.deepEqual(entrancePin(ratio, 1500, "full"), { alpha: 1, lift: 0 });
-  assert.deepEqual(entrancePin(1, 500, "short"), { alpha: 1, lift: 0 }, "the later-open version is over in half a second");
+  for (const ratio of [0, 0.5, 1, 7]) assert.deepEqual(entrancePin(ratio, 1500, full), { alpha: 1, lift: 0 });
+  assert.deepEqual(entrancePin(1, 500, entrancePinTiming("short", motion)), { alpha: 1, lift: 0 }, "the later-open version is over in half a second");
 });
 
 runRegisteredTests().catch((error) => {

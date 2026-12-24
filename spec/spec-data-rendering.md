@@ -2460,7 +2460,8 @@ On the Community screen the map draws only what the user has marked, grouped by 
 The first open of a visit to the bare Nearby screen (`/nearby`, or the native entry page) plays an entrance of about 1.5 s (`js/entrance.js`, a blocking `<head>` script so it is in place before first paint).
 
 - Panel: rises (it only moves, being already on screen); the Epping Forest sign swings on its top edge; the title and the line under it rise; the current tab's bar grows; the first six list rows arrive one after another. Skeleton rows are not animated.
-- Map, started once the map is first framed: it spreads out from the reader (a clip on the canvases), the walking ring grows, the reader's dot ripples twice (only with a real fix) and pins drop in, nearest first.
+- Map, started once the map is first framed: it spreads out from the reader (a growing mask on the canvases, so the whole map takes taps and drags from the start), the walking ring grows, the reader's dot ripples twice (only with a real fix) and pins drop in, nearest first. While it redraws for this the map uses the same lighter resolution as a moving camera, and is sharp again when its part ends.
+- Durations come from the `--motion-*` tokens.
 - Later opens in the same browser session (`ff-entrance-seen-v1` in `sessionStorage`): about 0.5 s, the panel rise and the pin drop only.
 - No entrance under reduced motion, or when the address carries a hash or any query other than campaign tags (`utm_*`, `fbclid`, `gclid`), on any other path, or when the installed app reopens the last place.
 - Nothing covers the page. The first pointer, touch, wheel or key input finishes it at once. Each piece starts when it first appears and never restarts if it is redrawn; anything not there within 12 s simply appears. Nothing keeps running afterwards. Returning to Nearby inside the app never replays it. Camera moves and screen slides are unchanged.

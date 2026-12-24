@@ -27,16 +27,19 @@
   const clamp01 = (value) => Math.min(1, Math.max(0, value || 0));
   const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
 
+  // The pins' timing, built from the --motion-* tokens: a later open drops them straight away and close together.
+  function entrancePinTiming(mode, { base, slow, entrance, stagger }) {
+    return mode === "short" ? { from: 0, spread: base, drop: slow } : { from: stagger * 6, spread: entrance - stagger, drop: slow };
+  }
+
   // How a map pin looks `elapsed` ms after the map's cue. `ratio` is how far from the reader it is (0 near, 1 the edge
   // of the view): nearer pins start first. `lift` is how much of the drop is still to fall.
-  const PIN_TIMING = { full: { from: 350, spread: 650, drop: 280 }, short: { from: 0, spread: 220, drop: 280 } };
-  function entrancePin(ratio, elapsed, mode) {
-    const { from, spread, drop } = PIN_TIMING[mode] || PIN_TIMING.full;
+  function entrancePin(ratio, elapsed, { from, spread, drop }) {
     const eased = easeOut((elapsed - from - clamp01(ratio) * spread) / drop);
     return { alpha: eased, lift: 1 - eased };
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { entranceMode, entrancePin };
+  if (typeof module !== "undefined" && module.exports) module.exports = { entranceMode, entrancePin, entrancePinTiming };
   if (typeof document === "undefined" || !root.document || typeof MutationObserver !== "function") return;
 
   const html = document.documentElement;
@@ -58,10 +61,12 @@
     if (!Number.isFinite(value)) return fallback;
     return /ms$/.test(raw) ? value : value * 1000;
   };
+  const base = ms("--motion-base", 200);
   const slow = ms("--motion-slow", 280);
   const screen = ms("--motion-screen", 380);
   const stagger = ms("--motion-stagger", 60);
   const spread = ms("--motion-entrance", 700);
+  const pinTiming = entrancePinTiming(mode, { base, slow, entrance: spread, stagger });
   const easing = token("--ease-out", "cubic-bezier(0.2, 0.7, 0.2, 1)");
   const travel = token("--ease-in-out", "cubic-bezier(0.45, 0, 0.2, 1)");
 
@@ -166,12 +171,25 @@
     const x = centre ? centre.x : width / 2;
     const y = centre ? centre.y : height / 2;
     map = { at: performance.now(), x, y, reach: Math.hypot(width, height) / 2 };
-    map.end = map.at + (mode === "full" ? PIN_TIMING.full.from + PIN_TIMING.full.spread + PIN_TIMING.full.drop : 500);
+    map.end = map.at + pinTiming.from + pinTiming.spread + pinTiming.drop;
+    // One more frame once the map's part is over, sharp again, even while the list is still awaited.
+    setTimeout(() => { if (!done && typeof root.requestDraw === "function") root.requestDraw(); }, map.end - map.at + 30);
     if (mode === "full") {
-      // The map spreads out from the reader: one clip on the canvases, no extra drawing.
-      const at = `${((x / width) * 100).toFixed(2)}% ${((y / height) * 100).toFixed(2)}%`;
+      // The map spreads out from the reader: a growing round mask on the canvases. A mask, not a clip-path: a clip also
+      // takes the covered map out of hit testing, so a drag or tap begun outside the circle would be lost.
       for (const canvas of canvases) {
-        if (canvas) play(canvas, [{ clipPath: `circle(0% at ${at})` }, { clipPath: `circle(150% at ${at})` }], { delay: 0, duration: spread, ease: travel });
+        if (!canvas) continue;
+        const cx = (x / width) * canvas.clientWidth;
+        const cy = (y / height) * canvas.clientHeight;
+        // Wide enough to cover the canvas from any point inside it.
+        const across = 2 * Math.hypot(canvas.clientWidth, canvas.clientHeight);
+        const circle = (size) => ({
+          maskImage: "radial-gradient(circle closest-side, black 98%, transparent)",
+          maskRepeat: "no-repeat",
+          maskSize: `${size}px ${size}px`,
+          maskPosition: `${cx - size / 2}px ${cy - size / 2}px`,
+        });
+        play(canvas, [circle(0), circle(across)], { delay: 0, duration: spread, ease: travel });
       }
     }
     settleLater();
@@ -180,7 +198,7 @@
   root.entrancePinState = (point) => {
     const t = elapsed();
     if (t === null) return null;
-    const state = entrancePin(Math.hypot(point.x - map.x, point.y - map.y) / map.reach, t, mode);
+    const state = entrancePin(Math.hypot(point.x - map.x, point.y - map.y) / map.reach, t, pinTiming);
     return { alpha: state.alpha, lift: state.lift * PIN_LIFT_PX };
   };
   // The walking ring's size as a share of its own radius.

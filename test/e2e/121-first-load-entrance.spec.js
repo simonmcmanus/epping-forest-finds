@@ -5,6 +5,66 @@ const { skipOnboarding, mockCowApi, FIXTURE_TREE, waitForUiToSettle } = require(
 // The entrance on the first open of a visit to Nearby (js/entrance.js; spec/spec-data-rendering.md, "First-load entrance").
 // Every animation it starts has the id "entrance"; <html data-entrance> says "full" or "short" while it runs, then "done".
 
+// Slows the named motion tokens, so what a test does or looks at certainly falls inside the entrance.
+async function stretch(page, tokens) {
+  await page.addInitScript((css) => {
+    const style = document.createElement("style");
+    style.textContent = css;
+    new MutationObserver((_, observer) => {
+      if (document.head) { document.head.prepend(style); observer.disconnect(); }
+    }).observe(document, { childList: true, subtree: true });
+  }, `:root{${tokens.map((name) => `--motion-${name}:20000ms !important`).join(";")}}`);
+}
+
+// Notes what the map paints: each pin's and group's height and strength, the walking ring's size and the circles round the dot.
+async function recordMap(page) {
+  await page.addInitScript(() => {
+    window.__map = { pins: [], rings: [], circles: [] };
+    document.addEventListener("DOMContentLoaded", () => {
+      const wrap = (name, note) => {
+        const real = window[name];
+        window[name] = function wrapped(...args) { note(...args); return real.apply(this, args); };
+      };
+      wrap("drawItemPin", (ctx, type, item, x, y) => window.__map.pins.push({ key: `${type} ${Math.round(x)}`, y, alpha: ctx.globalAlpha }));
+      wrap("drawClusterMarker", (ctx, x, y, count) => window.__map.pins.push({ key: `group of ${count} ${Math.round(x)}`, y, alpha: ctx.globalAlpha }));
+      wrap("drawWalkingRadiusRimHighlight", (ctx, center, radiusPx) => window.__map.rings.push(radiusPx));
+      wrap("traceUserGroundCircle", (ctx, point, radius) => window.__map.circles.push(radius));
+    });
+  });
+}
+// waitForUiToSettle would sit out the stretched animations, so only the camera is waited for.
+async function cameraStill(page) {
+  let last = "";
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => JSON.stringify([state.viewport.scale, state.viewport.tx, state.viewport.ty]));
+    const same = now === last;
+    last = now;
+    return same;
+  }, { intervals: [500] }).toBe(true);
+}
+const forgetPaints = (page) => page.evaluate(() => { window.__map = { pins: [], rings: [], circles: [] }; });
+// How far above its resting place (`rest`) any pin was painted in `during`.
+const highestDrop = (during, rest) => {
+  const settled = new Map(rest.pins.map((pin) => [pin.key, pin.y]));
+  return Math.max(0, ...during.pins.filter((pin) => settled.has(pin.key)).map((pin) => settled.get(pin.key) - pin.y));
+};
+const painted = async (page) => {
+  await expect.poll(() => page.evaluate(() => window.__map.pins.length), { timeout: 20_000 }).toBeGreaterThan(0);
+  return page.evaluate(() => window.__map);
+};
+// The widest circle painted round the reader's dot, in dot radii (the halo at rest is 2.8).
+const widestCircle = (page) => page.evaluate(() => Math.max(0, ...window.__map.circles) / userDotSizing(pixelRatio(), 1).radius);
+// Finishes the entrance, clears the record and paints the settled map.
+async function paintAtRest(page) {
+  await page.evaluate(() => { entranceFinish(); });
+  await waitForUiToSettle(page);
+  return page.evaluate(() => {
+    window.__map = { pins: [], rings: [], circles: [] };
+    drawFrame();
+    return window.__map;
+  });
+}
+
 // A reader standing at High Beach, so the list, the walking ring and their dot are all there. (helpers' setup() is not
 // used: it takes the default location away after boot, which empties the list.)
 const HIGH_BEACH = { latitude: 51.6561, longitude: 0.0362, accuracy: 8 };
@@ -39,7 +99,7 @@ const html = (page) => page.locator("html");
 async function expectNormalState(page) {
   await expect(html(page)).toHaveAttribute("data-entrance", "done", { timeout: 15_000 });
   expect(await running(page)).toBe(0);
-  for (const selector of ["#mapCanvas", "#overlayCanvas"]) await expect(page.locator(selector)).toHaveCSS("clip-path", "none");
+  for (const selector of ["#mapCanvas", "#overlayCanvas"]) await expect(page.locator(selector)).toHaveCSS("mask-image", "none");
   await expect(page.locator("#inspector")).toHaveCSS("translate", "none");
   const row = page.locator("#inspectorBody .nearest-list > li").first();
   await expect(row).toHaveCSS("opacity", "1");
@@ -48,7 +108,7 @@ async function expectNormalState(page) {
 }
 
 test.describe("First-load entrance", () => {
-  test.use({ contextOptions: { reducedMotion: "no-preference" }, permissions: ["geolocation"], geolocation: HIGH_BEACH });
+  test.use({ contextOptions: { reducedMotion: "no-preference" }, permissions: ["geolocation"], geolocation: HIGH_BEACH, deviceScaleFactor: 2 });
 
   test("the first open of a visit brings the screen in, ends in the normal state and is not replayed on return", { tag: "@desktop" }, async ({ page }) => {
     await recordEntrance(page);
@@ -57,7 +117,7 @@ test.describe("First-load entrance", () => {
     const first = await played(page);
     const moved = (target, prop) => first.some((entry) => entry.target === target && entry.props.includes(prop));
     expect(moved("inspector", "translate")).toBe(true);
-    expect(moved("mapCanvas", "clipPath")).toBe(true);
+    expect(moved("mapCanvas", "maskSize")).toBe(true);
     expect(moved("inspectorTitle", "translate")).toBe(true);
     expect(moved("inspectorTitleEmoji", "rotate")).toBe(true);
     expect(moved("row", "opacity")).toBe(true);
@@ -72,14 +132,7 @@ test.describe("First-load entrance", () => {
 
   test("a tap during the entrance finishes it at once and still does its job", async ({ page }) => {
     await recordEntrance(page);
-    // Stretched timing, so the tap certainly lands while the entrance is running.
-    await page.addInitScript(() => {
-      const style = document.createElement("style");
-      style.textContent = ":root{--motion-entrance:20000ms !important;--motion-screen:10000ms !important}";
-      new MutationObserver((_, observer) => {
-        if (document.head) { document.head.prepend(style); observer.disconnect(); }
-      }).observe(document, { childList: true, subtree: true });
-    });
+    await stretch(page, ["entrance", "screen"]);
     await open(page);
     await expect(html(page)).toHaveAttribute("data-entrance", "full");
     expect(await running(page)).toBeGreaterThan(0);
@@ -87,7 +140,69 @@ test.describe("First-load entrance", () => {
     await expect(page).toHaveURL(/settings/);
     await expect(html(page)).toHaveAttribute("data-entrance", "done");
     expect(await running(page)).toBe(0);
-    await expect(page.locator("#mapCanvas")).toHaveCSS("clip-path", "none");
+    await expect(page.locator("#mapCanvas")).toHaveCSS("mask-image", "none");
+  });
+
+  test("a drag that starts at the edge of the map while it is still spreading out moves the map", async ({ page }) => {
+    await stretch(page, ["entrance"]);
+    await open(page);
+    await page.waitForFunction(() => document.getElementById("mapCanvas").getAnimations().some((a) => a.id === "entrance"));
+    // The spread is really on screen: the canvas is masked.
+    await expect(page.locator("#mapCanvas")).not.toHaveCSS("mask-image", "none");
+    const box = await page.locator("#mapCanvas").boundingBox();
+    // Near the edge of the map, clear of the cards that sit over it.
+    const from = { x: box.x + box.width - 30, y: box.y + 220 };
+    expect(await page.evaluate(() => state.freePan)).toBeFalsy();
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 120, from.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => Boolean(state.freePan))).toBe(true);
+  });
+
+  test("the pins drop in, the walking ring grows and the reader's dot ripples", async ({ page }) => {
+    await recordMap(page);
+    await stretch(page, ["entrance", "slow"]);
+    await open(page);
+    // Once the camera has framed the data, so what is recorded sits where the settled map has it.
+    await cameraStill(page);
+    await forgetPaints(page);
+    // A ripple reaches well beyond the dot's own circles.
+    await expect.poll(() => widestCircle(page), { timeout: 30_000 }).toBeGreaterThan(3.2);
+    const during = await painted(page);
+    const rest = await paintAtRest(page);
+    expect(highestDrop(during, rest)).toBeGreaterThan(5);
+    expect(Math.min(...during.rings)).toBeLessThan(Math.max(...rest.rings) * 0.8);
+  });
+
+  test("a later open in the same visit drops the pins in again, without the ring or ripples", async ({ page }) => {
+    await recordMap(page);
+    await stretch(page, ["slow"]);
+    await open(page);
+    await page.evaluate(() => { entranceFinish(); });
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded);
+    await expect(html(page)).toHaveAttribute("data-entrance", "short");
+    // Once the camera has framed the data, so what is recorded sits where the settled map has it.
+    await cameraStill(page);
+    await forgetPaints(page);
+    const during = await painted(page);
+    expect(await widestCircle(page)).toBeLessThan(3);
+    const rest = await paintAtRest(page);
+    expect(highestDrop(during, rest)).toBeGreaterThan(5);
+    expect(Math.min(...during.rings)).toBeGreaterThan(Math.max(...rest.rings) * 0.95);
+  });
+
+  test("the map is painted at the lighter moving resolution while the entrance runs, then sharp again", async ({ page }) => {
+    await stretch(page, ["entrance"]);
+    await open(page);
+    const widthPerCssPixel = () => page.evaluate(() => els.canvas.width / els.canvas.clientWidth);
+    // Past the moment a camera move on its own would have the map sharp again.
+    await cameraStill(page);
+    await page.waitForTimeout(800);
+    expect(await widthPerCssPixel()).toBeLessThanOrEqual(1.55);
+    await page.evaluate(() => { entranceFinish(); });
+    await expect.poll(widthPerCssPixel).toBeGreaterThan(1.9);
   });
 
   test("a later open in the same visit only raises the panel and drops the pins", async ({ page }) => {

@@ -1897,7 +1897,9 @@ function syncCanvasMotionResolution() {
     clearTimeout(m.stillTimer);
     m.stillTimer = setTimeout(() => { m.stillTimer = null; requestDraw(); }, MOTION_STILL_MS);
   }
-  const moving = now - m.lastMotionAt < MOTION_STILL_MS;
+  // The first-load entrance repaints the whole map every frame, so it gets the moving resolution too.
+  const moving = now - m.lastMotionAt < MOTION_STILL_MS
+    || (typeof entranceMapRunning === "function" && entranceMapRunning());
   if (moving !== m.capped) {
     m.capped = moving;
     m.scale = moving ? Math.min(1, MOTION_CANVAS_PIXEL_RATIO / Number(els.canvas.dataset.dpr || 1)) : 1;
