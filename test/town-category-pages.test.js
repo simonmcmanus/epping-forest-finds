@@ -341,3 +341,11 @@ test("category page rows do not repeat the category label after the distance", (
   assert.ok(metas.length > 0);
   for (const meta of metas) assert.ok(!/·[^<]*$/.test(meta.replace(/<span class="nearest-walk">[\s\S]*?<\/span>/, "")), `meta has only the walking metadata: ${meta}`);
 });
+
+test("a town page's folded filter bar names its filter groups, not a walk from High Beach", () => {
+  for (const { town, category } of WRITTEN) {
+    const bar = /<span class="rail-summary-text"[^>]*>([^<]*)</.exec(readPage(town, category));
+    assert.ok(bar, `${town.slug}/${category.slug}: the bar has words`);
+    assert.doesNotMatch(bar[1], /High Beach|walk of|within|nearest first/i, `${town.slug}/${category.slug}`);
+  }
+});

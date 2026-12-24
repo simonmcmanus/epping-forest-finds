@@ -324,7 +324,7 @@ function staticSummaryHtml(text) {
   return `<p class="source-note nearby-summary nearby-summary-unfolded"><span class="nearby-summary-sentence">${escapeHtml(text)}</span></p>`;
 }
 
-function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null } = {}) {
+function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = null, currentKey = null, currentGroupKey = null, sentence = false } = {}) {
   const allKeys = allFilterKeys(rules);
   const chosen = new Set(activeKeys.filter((key) => allKeys.includes(key)));
   const everything = chosen.size === 0 || chosen.size >= allKeys.length;
@@ -354,13 +354,18 @@ function staticFilterRailOnlyHtml(rules, { activeKeys = [], displayedGroup = nul
   // link, and the head script (RAIL_START_FOLDED_SCRIPT) adds .rail-start-folded to <html> before first paint
   // for everyone else; css/inspector.css then draws this stand-in bar, which carries the same summary the live
   // bar shows. A landing's open card means an unfolded rail, drawn as it always was.
-  // Bare /nearby says the live screen's sentence there, without the names (rules.nearbyPicks is "these" for its set).
+  // Bare /nearby (`sentence`) says the live screen's sentence there, without the names (rules.nearbyPicks is "these" for its set);
+  // a town page's bar names the groups, as its live bar does.
   let fold = RAIL_PLACEHOLDER_FOLD;
   if (!displayedGroup) {
     const groups = staticRailGroups(rules).filter((group) => group.subfilters.some((s) => chosen.has(s.key)));
-    const marks = everything ? "" : `<span class="rail-summary-icons rail-summary-fit" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
-    const text = staticNearbyIndexSentence(rules, chosen, { showing: false });
-    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text" data-full="${escapeHtml(text)}">${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
+    const marks = everything ? "" : `<span class="rail-summary-icons${sentence ? " rail-summary-fit" : ""}" aria-hidden="true">${groups.map((group) => rules.appIconHtml(group.icon)).join("")}</span>`;
+    const names = groups.slice(0, 2).map((group) => group.label).join(", ");
+    const rest = groups.length - 2;
+    const text = sentence ? staticNearbyIndexSentence(rules, chosen, { showing: false })
+      : everything ? "Everything" : (rest > 0 ? `${names} +${rest}` : names);
+    const full = sentence ? ` data-full="${escapeHtml(text)}"` : "";
+    fold = `<span class="rail-fold rail-ph" aria-hidden="true" inert><span class="rail-summary">${marks}<span class="rail-summary-text"${full}>${escapeHtml(text)}</span></span>${RAIL_STATIC_CHEVRON}</span>`;
   }
   return `<nav class="filter-rail nearby-category-nav" aria-label="Filter nearby places"><div class="rail-strip"><div class="rail-icons" id="railFold">${icons}<span class="rail-ind" aria-hidden="true"></span></div>${fold}</div>${peek}${liveCount}</nav>`;
 }
@@ -779,7 +784,7 @@ function renderNearbyIndexPage(appHtml, enrichment) {
   // and 10-item cap (natureNearestListHtml, shared with the category pages).
   // The forest-wide Nearby tab keeps the header every top-level tab shares (the product name, nothing under it); its summary line is
   // the first line of the content (overviewSummaryHtml, js/app.js).
-  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS }) +
+  const listHtml = staticFilterRailHtml(rules, { activeKeys: NEARBY_INDEX_FILTERS, sentence: true }) +
     staticSummaryHtml(staticNearbyIndexSentence(rules, NEARBY_INDEX_FILTERS, { showing: true })) +
     natureNearestListHtml(["trees"], { trees, waterFeatures: [] }, rules);
 
