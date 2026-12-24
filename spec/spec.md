@@ -1013,7 +1013,7 @@ Stored answer: `ff-location-v1` — `granted` (asked for location in the app), `
 
 ### Tree alerts (iPhone app only)
 
-Locked-phone tree alerts are a further opt-in under **Settings → Reminders → Tree check reminders**. The app's own card explains the background location, the battery cost and that it stays on the phone, and iOS's notification dialog follows only **Turn on alerts**. Location permission stays "While Using"; nothing seen in the background is sent or stored. Behaviour, limits and blocked states: [spec-native.md](spec-native.md) "Tree alerts".
+Locked-phone tree alerts, which also tell the story of a tree or plaque on arriving at it, are a further opt-in under **Settings → Reminders → Tree check reminders**. The app's own card explains the background location, the battery cost and that it stays on the phone, and iOS's notification dialog follows only **Turn on alerts**. Location permission stays "While Using"; nothing seen in the background is sent or stored. Behaviour, limits and blocked states: [spec-native.md](spec-native.md) "Tree alerts".
 
 ### Compass and motion access (browsers that ask: iOS Safari)
 
