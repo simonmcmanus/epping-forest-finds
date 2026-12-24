@@ -535,6 +535,30 @@ test.describe("a town's camera frame", () => {
       await waitForUiToSettle(page);
       expect(await frame(), "the town stays framed; the fixes do not pull the camera to the reader").toEqual(before);
     });
+
+    test(`${urlPath}: the map stays on the town while the reader travels past on a train`, async ({ page, context }) => {
+      await open(page, urlPath);
+      await settleCamera(page);
+      const frame = () => page.evaluate(() => {
+        const town = loadedTownBySlug("loughton");
+        const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+        return { scale: Math.round(state.viewport.scale), x: Math.round(at.x), y: Math.round(at.y) };
+      });
+      const before = await frame();
+      // The page's clock is handed over and stepped a frame at a time, so the fixes are about a second apart however slow the machine is.
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
+      let carried = 0;
+      for (let fix = 1; fix <= 14; fix += 1) {
+        const latitude = 51.6415 + 0.00015 * fix;
+        await context.setGeolocation({ latitude, longitude: 0.0780 + 0.00015 * fix, accuracy: 10 });
+        await expect.poll(() => page.evaluate((lat) => Math.abs(state.rawUserLocation.latitude - lat) < 1e-6, latitude), { message: "the fix arrived" }).toBe(true);
+        for (let tick = 0; tick < 60; tick += 1) await page.clock.runFor(16);
+        if (await page.evaluate(() => Boolean(state.locationGlide && state.locationGlide.track))) carried += 1;
+      }
+      expect(carried, "the reader was being carried along between fixes, as on a train").toBeGreaterThan(3);
+      expect(await frame(), "the town stays framed; the map does not slide along with the reader").toEqual(before);
+    });
   }
 });
 
