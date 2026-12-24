@@ -6238,7 +6238,7 @@ test("the Nearby heading sentence is left out when it would only repeat the filt
 
   // Each of these says something the filter bar does not.
   app.state.overviewFilters = ["pubs"];
-  assert.match(htmlNodeText(queryHtmlAll(app.overviewNearestHtml(), ".nearby-summary")[0]), /^\d+ Pubs and bars around you$/, "one category is counted");
+  assert.match(app.overviewHeadingText(), /^\d+ Pubs and bars around you$/, "one category is counted, in the header");
   app.state.overviewFilters = ["pubs", "cafes"];
   app.state.nearbyAnchor = { latitude: 0.12, longitude: 0, point: app.state.userLocation.point };
   assertElementText(app.overviewNearestHtml(), ".nearby-summary", "Nearest selected filters around this spot", "a spot on the map is not you");
