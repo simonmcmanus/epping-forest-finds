@@ -4951,7 +4951,7 @@ function communityAccountHtml() {
   return `<section class="community-account" id="communityAccount" aria-live="polite">
       <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
       <div data-account="note"></div>
-      <p class="community-account-note" data-account="offline" role="status" hidden></p>
+      <div data-account="offline" role="status"></div>
       <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
     </section>`;
 }
@@ -5036,8 +5036,7 @@ if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefin
 function communitySetOfflineNote(text) {
   const note = document.querySelector('#communityAccount [data-account="offline"]');
   if (!note) return;
-  note.textContent = text;
-  note.hidden = !text;
+  note.innerHTML = text ? `<p class="community-account-note">${escapeHtml(text)}</p>` : "";
   if (text) note.scrollIntoView({ block: "nearest" });
 }
 if (typeof Native !== "undefined" && !Native.isNative && typeof document !== "undefined" && typeof document.addEventListener === "function") {
