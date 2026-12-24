@@ -140,6 +140,86 @@ test("touching the screen again, the list included, starts the wait and the walk
   expect(await panned(page)).toBe(false);
 });
 
+test("a list row replaced under a finger does not leave the screen counted as touched", async ({ page, context }) => {
+  const box = await openMap(page);
+  await nudge(page, box);
+  const row = page.locator("#inspectorBody .nearest-item").first();
+  const rowBox = await row.boundingBox();
+  const at = { x: rowBox.x + rowBox.width / 2, y: rowBox.y + 12 };
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at }] });
+  await passSeconds(page, 11);
+  await fixAt(page, context, 40, 42);
+  expect(await panned(page), "a resting finger holds the map").toBe(true);
+  // The list is rebuilt meanwhile and the row under the finger goes, so the end of the touch never reaches the page.
+  // The finger slides before it lifts: a tap would open the place.
+  await row.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x - 60, y: at.y }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await passSeconds(page, 11);
+  await fixAt(page, context, 80, 82);
+  await expect.poll(() => panned(page), "the finger has gone").toBe(false);
+  expect(await page.evaluate(() => state.selected), "still on Nearby").toBeNull();
+});
+
+test("choosing a place while the map is on its way back to the walker ends on that place", async ({ page, context }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const box = await openMap(page);
+  // Everything that moves the map or its pins has finished; anything named here is still going.
+  const settled = () => expect.poll(() => page.evaluate(() => Object.entries({
+    camera: state.viewportAnimationTo != null || state.viewportAnimationFrame != null || state.selectionTransition.viewportPending,
+    glide: Boolean(state.locationGlide), heading: state.headingUpEntryAnim != null, pins: markerGroupingPaused(), ring: walkingRingFadeInProgress(),
+  }).filter(([, busy]) => busy).map(([what]) => what)), { timeout: 20000 }).toEqual([]);
+  const framing = async () => {
+    await settled();
+    await waitForFrames(page, 5);
+    return page.evaluate(() => {
+      const rect = bestVisibleCanvasRect();
+      const place = worldToScreen(state.selected.item.point);
+      const { x, y } = worldToScreen(state.userLocation.point);
+      return {
+        at: [state.selected.item.latitude, state.selected.item.longitude], scale: state.viewport.scale, place, you: { x, y }, free: state.freePan, ring: walkingRingOpacity(),
+        inView: place.x >= rect.x && place.x <= rect.x + rect.width && place.y >= rect.y && place.y <= rect.y + rect.height,
+      };
+    });
+  };
+  await nudge(page, box);
+  await passSeconds(page, 11);
+  await fixAt(page, context, 30);
+  // A place whose name is in the list once, so the same row can be found again below.
+  const names = await page.locator("#inspectorBody .nearest-item").locator(".nearest-name, strong").allInnerTexts();
+  const index = names.findIndex((name) => names.filter((other) => other.includes(name)).length === 1);
+  const name = names[index];
+  // The row is tapped on the first frame of the camera's move back, not whenever a later round trip gets there.
+  const tapped = page.evaluate((at) => new Promise((resolve) => {
+    const tick = () => {
+      if (state.freePan || state.viewportAnimationTo == null) return requestAnimationFrame(tick);
+      document.querySelectorAll("#inspectorBody .nearest-item")[at].click();
+      resolve(true);
+    };
+    tick();
+  }), index);
+  await fixAt(page, context, 32);
+  await tapped;
+  await expect(page.locator("#inspectorTitle")).toContainText(name);
+  const seen = await framing();
+  expect(seen, "the map is on the chosen place").toMatchObject({ free: false, inView: true });
+  await expect(page.getByRole("button", { name: "Recentre map" })).toBeHidden();
+
+  // Back on Nearby the ring and pins are there, and choosing the same place with nothing else moving frames it the same way.
+  await page.locator("#nearbyToggle").click();
+  await settled();
+  expect(await page.evaluate(() => ({ ring: walkingRingOpacity(), pins: _drawnMarkerSpecs.length > 0, free: state.freePan }))).toEqual({ ring: 1, pins: true, free: false });
+  await page.locator("#inspectorBody .nearest-item", { hasText: name }).first().click();
+  await expect(page.locator("#inspectorTitle")).toContainText(name);
+  const usual = await framing();
+  expect(usual.at, "the same place").toEqual(seen.at);
+  expect(seen.ring).toBe(usual.ring);
+  expect(Math.abs(seen.scale / usual.scale - 1)).toBeLessThan(0.02);
+  expect(Math.hypot(seen.place.x - usual.place.x, seen.place.y - usual.place.y)).toBeLessThan(8);
+  expect(Math.hypot(seen.you.x - usual.you.x, seen.you.y - usual.you.y)).toBeLessThan(8);
+});
+
 test("losing the heading, or leaving the app, calls it off for that pan", async ({ page, context }) => {
   const box = await openMap(page);
   await nudge(page, box);

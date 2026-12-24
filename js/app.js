@@ -1608,7 +1608,6 @@ function locateUser({ initial, preserveSelection = false }) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
         } else {
           ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-          keepOverviewCenteredOnUser(previousPoint);
         }
       }
       refitFramesIfOff();
@@ -6406,21 +6405,35 @@ function matchesWithinWiderRadius(minutes) {
   return count;
 }
 
+// Whether a radius of `minutes` takes in town trees that are not on the map: their file is still on its way, failed or has
+// never been asked for, so nothing can be said of how many trees that radius holds. Always false with Trees filtered out.
+function townTreesUnknownWithinRadius(minutes) {
+  if (activeOverviewFilterSet().size && !getActivePointFilterKeys().includes("trees")) return false;
+  const origin = stableNearbyOrigin();
+  if (!origin || townTreeLoad.indexState === "missing") return false;
+  const metres = walkingDistanceToMetres(minutes);
+  if (!townTreeRingReachesRegion(origin.latitude, origin.longitude, metres)) return false;
+  if (!townTreeIndex() || townTreeLoad.pending.length) return true;
+  return townTreeChunksAround(townTreeIndex(), origin.latitude, origin.longitude, metres)
+    .some((chunk) => townTreeLoad.chunks.get(chunk.key)?.state !== "done");
+}
+
 // What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
 // are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
 // offers that radius. When even the widest radius reaches none there is nothing to count or offer: it says how far the
-// closest is, with no button.
+// closest is, with no button. A radius holding trees not on the map yet is offered with that distance and no count, and
+// while the walking radius itself is waiting for its trees nothing is said: the note under the list says so.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
-  if (!nearest) return "";
+  if (!nearest || nearbyTownTreesStatus()) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
   const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const count = reach > state.walkingDistanceMinutes ? matchesWithinWiderRadius(reach) : 0;
   const [one, many] = meta ? meta.nouns : ["match", "matches"];
-  const where = count > 0
-    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} just outside your search area.`
+  const where = count > 0 && !townTreesUnknownWithinRadius(reach)
+    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} outside your search area.`
     : `The closest is ${formatDistance(nearest.metres)} away, outside your search area.`;
   const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
@@ -7461,7 +7474,7 @@ function ensureLocationWatch() {
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
-      if (isOverviewScreenActive() && !radiusGestureLive()) {
+      if (isOverviewScreenActive()) {
         selectOverview();
       }
       updateOverviewDirectionArrows();
@@ -7473,7 +7486,6 @@ function ensureLocationWatch() {
         requestDraw();
       } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         updateHeadingUpCanvasRotationTransform();
         // The route line lives on the main canvas, and the main canvas is only repainted when
@@ -7490,7 +7502,6 @@ function ensureLocationWatch() {
         if (!state.locationRevealAnimationActive) {
           ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
         }
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         requestDraw();
       }
@@ -10464,39 +10475,6 @@ function centerOverviewOnUserLocation(options = {}) {
   requestDraw();
 }
 
-function keepOverviewCenteredOnUser(previousPoint) {
-  if (state.freePan) return;
-  if (!overviewFollowsUser()) return;
-
-  const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
-  const nextScreen = worldToScreen(state.userLocation.point);
-  const screenMovement = previousScreen
-    ? Math.hypot(nextScreen.x - previousScreen.x, nextScreen.y - previousScreen.y)
-    : Infinity;
-
-  const significantMove = !previousPoint || screenMovement >= 24;
-  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-  // Skip the off-screen check while a programmatic animation is running — mid-animation
-  // the points are naturally mid-transition, and interrupting causes a visible snap.
-  const anyOffscreen = !significantMove && !state.viewportAnimationFrame && nearbyCameraFitPoints().some((pt) => {
-    const s = worldToScreen(pt);
-    return s.x < focusRect.x || s.x > focusRect.x + focusRect.width
-      || s.y < focusRect.y || s.y > focusRect.y + focusRect.height;
-  });
-  if (significantMove || anyOffscreen) {
-    // Always animate. Snapping sub-200px corrections instantly (as this used to) was meant
-    // to avoid jitter, but a 24-200px jump landing on each GPS fix *is* the jitter -- the
-    // map visibly ticked sideways once a second while walking. Easing the same correction
-    // over a short, distance-scaled duration covers it smoothly, and repeated fixes no
-    // longer restart the ease (see viewportAnimationAlreadyHeadedTo) so they blend instead
-    // of stacking. Only the very first fit, which has no previous position to ease from,
-    // stays instant.
-    const animate = Boolean(previousPoint);
-    const durationMs = screenMovement >= 200 ? 620 : 300;
-    ensureOverviewTargetsVisible({ animate, durationMs });
-  }
-}
-
 function centerViewportOnPointsKeepScale(points, options = {}) {
   if (!Array.isArray(points) || points.length === 0) return;
   const validPoints = points.filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y));
@@ -10865,7 +10843,7 @@ function refreshNearbyListForHeading() {
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive() || radiusGestureLive()) return;
+  if (!isOverviewScreenActive()) return;
   if (typeof selectOverview !== "function") return;
   selectOverview();
 }
@@ -10986,9 +10964,8 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) {
-    if (!radiusGestureLive()) selectOverview();
-  } else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
+  if (isOverviewScreenActive()) selectOverview();
+  else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();
   requestDraw();

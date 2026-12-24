@@ -2660,12 +2660,6 @@ function zoomGestureLive() {
   return _zoomGestureSources.size > 0;
 }
 
-// A gesture resizing the walking radius (not a plain map zoom). Its end always rebuilds the Nearby list
-// (finishRadiusGesture), so a GPS fix, a turn or fresh cow data meanwhile leaves the list for that one rebuild.
-function radiusGestureLive() {
-  return _zoomGestureSources.has("pinch") || _zoomGestureSources.has("wheel") || _zoomGestureSources.has("safari");
-}
-
 // --- Marker grouping pause ----------------------------------------------------------------------
 //
 // A zoom gesture is one reason item pins and clusters stop being rebuilt; a
@@ -3774,7 +3768,7 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 // navigation, pans it freely and it
 // stays where the finger left it, north-up and heading-up alike. While it is free-panned
 // (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
-// keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
+// the resize refit), the map keeps the heading it was explored at, and
 // the recentre button is shown. A deliberate move (a refit with force/animate, a selection, a
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
@@ -4131,7 +4125,12 @@ function cancelWalkOnRecentre() {
 
 // Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
 function restartWalkOnWait(event) {
-  if (event.touches) _touchesDown = event.touches.length;
+  if (event.touches) {
+    _touchesDown = event.touches.length;
+    // A row rebuilt under the finger leaves the page, and the end of the touch then reaches that row alone: hear it there.
+    const heard = event.type === "touchstart" ? "addEventListener" : event.targetTouches.length ? null : "removeEventListener";
+    if (heard) for (const type of ["touchend", "touchcancel"]) event.target[heard](type, restartWalkOnWait);
+  }
   if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
   _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
 }
