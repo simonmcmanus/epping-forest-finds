@@ -2598,9 +2598,10 @@
         "inscription_or_summary": "Lexicographer and naturalist Robert Hunter lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Candidate 1882 (Wikipedia says Hunter built Forest Retreat (now Forest Villa), Staples Road, in 1882) not accepted: not confirmed from an opened source, or not the year the connection began.",
-          "verifiedOn": "2026-12-13"
+          "year": 1882,
+          "basis": "Hunter built Forest Retreat (now Forest Villa), Staples Road, in 1882, per Wikipedia; the Loughton Town Council plaque document gives the same year.",
+          "source": "https://en.wikipedia.org/wiki/Robert_Hunter_(encyclop%C3%A6dist)",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Coordinates are a geocoded address point from Photon (OpenStreetMap), matching the house number and street (7 Staples Road, Loughton/IG10); not a GPS survey.",
@@ -2792,8 +2793,8 @@
         "public_location": true,
         "era": {
           "year": 1883,
-          "basis": "Lopping Hall was built in 1883, per the plaque inscription recorded on the Loughton Town Council plaque list (not re-opened here).",
-          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
+          "basis": "The Loughton Town Council plaque document says Lopping Hall was built in 1883 and opened in 1884.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
           "verifiedOn": "2026-12-24"
         }
       },
@@ -3658,9 +3659,10 @@
         "inscription_or_summary": "Pianist Gladys Mills lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Sources say she settled in Loughton after marrying in 1947 but give no move-in year for 43 Barncroft Close.",
-          "verifiedOn": "2026-12-13"
+          "year": 1947,
+          "basis": "The Loughton Town Council plaque document says she married in 1947 and the couple moved to Barncroft Close.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 1937, whose address matches this plaque.",
@@ -3811,9 +3813,10 @@
         "inscription_or_summary": "Suffragette Ethel Haslam lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Candidate 1939 (Loughton Town Council plaque document says she lived at 3 Spareleaze Hill from 1939 with friends Mr and Mrs Jacob (seen in search snippet; document itself blocked)) not accepted: not confirmed from an opened source, or not the year the connection began.",
-          "verifiedOn": "2026-12-13"
+          "year": 1939,
+          "basis": "The Loughton Town Council plaque document says she lived for a time from 1939 at 3 Spareleaze Hill.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55708, whose address matches this plaque.",
@@ -3964,9 +3967,10 @@
         "inscription_or_summary": "Author Donald W Gillingham lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Candidate 1934 (Essex Wildlife Trust says he returned to settle in Loughton in 1934 and lived at 28 Roding Road until his death in 1965 (single source; exact move into number 28 not separately dated)) not accepted: not confirmed from an opened source, or not the year the connection began.",
-          "verifiedOn": "2026-12-13"
+          "year": 1934,
+          "basis": "Essex Wildlife Trust says he returned to settle in Loughton in 1934 and lived at 28 Roding Road until 1965.",
+          "source": "https://www.essexwt.org.uk/node/12868",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55696, whose address matches this plaque.",
@@ -4222,9 +4226,10 @@
         "inscription_or_summary": "Urdu scholar Ralph Russell lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "He grew up at 6 Queens Road but no source found for the year the family moved there.",
-          "verifiedOn": "2026-12-13"
+          "year": 1925,
+          "basis": "The Loughton Town Council plaque document says he lived at 6 Queens Road from 1925, aged 7, until 1940.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55726, whose address matches this plaque.",
@@ -4324,9 +4329,10 @@
         "inscription_or_summary": "Crime novelist Ruth Rendell lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Sources say the family moved to Loughton during her childhood, with no year, and none dates 45 Millsmead Way.",
-          "verifiedOn": "2026-12-13"
+          "year": 1951,
+          "basis": "The Loughton Town Council plaque document says she lived at 45 Millsmead Way from 1951.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 40276, whose address matches this plaque.",
@@ -4473,9 +4479,10 @@
         "inscription_or_summary": "Trade unionist Lionel Lord Murray lived here.",
         "public_location": true,
         "era": {
-          "year": null,
-          "reason": "Candidate 1967 (Council plaque page and Visit Epping Forest say he lived in Loughton from 1954, residing at 29 The Crescent from 1967 until 2004) not accepted: not confirmed from an opened source, or not the year the connection began.",
-          "verifiedOn": "2026-12-13"
+          "year": 1967,
+          "basis": "The Loughton Town Council plaque document says he lived in Loughton from 1954, at 29 The Crescent from 1967.",
+          "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/LTC%20BLUE%20HERITAGE%20PLAQUES%20-%20Aug%202026.pdf",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address from the Loughton Town Council list. GPS point from OpenPlaques plaque 55697, whose address matches this plaque.",
@@ -4577,9 +4584,9 @@
         "public_location": true,
         "era": {
           "year": 1893,
-          "basis": "Tate research text says he moved to Epping in July 1893 and rented 44 Hemnall Street (source seen as a search-result excerpt).",
-          "source": "https://www.tate.org.uk/art/research-publications/camden-town-group/lucien-pissarro-r1105344",
-          "verifiedOn": "2026-12-13"
+          "basis": "The plaque inscription recorded on OpenPlaques says he lived here 1893-1897.",
+          "source": "https://openplaques.org/plaques/40979",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Coordinate corrected to the OpenPlaques point for plaque 40979; the house number 44 comes from this entry's existing address text; OpenPlaques 40979 gives only Hemnall Street, and the Epping Town Council plaque page (https://www.eppingtowncouncil.gov.uk/Blue_Plaque_Scheme_35202.aspx) was not re-checked.",
@@ -4680,9 +4687,9 @@
         "public_location": true,
         "era": {
           "year": 1924,
-          "basis": "He was elected MP for Epping in October 1924 and held the seat until 1945 (Hansard lists 29 Oct 1924 - 5 Jul 1945) (source seen as a search-result excerpt).",
+          "basis": "Hansard lists him as MP for Epping from 29 October 1924 to 5 July 1945.",
           "source": "https://api.parliament.uk/historic-hansard/people/mr-winston-churchill",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Coordinate corrected from a town-level placeholder to the OpenPlaques point for plaque 40980, which agrees with plaque 40977.",
@@ -4969,9 +4976,9 @@
         "public_location": true,
         "era": {
           "year": 1253,
-          "basis": "A charter granting a weekly market at Epping was made in 1253 (source seen as a search-result excerpt).",
+          "basis": "British History Online records a charter of 1253 granting a weekly market at Epping.",
           "source": "https://prod.british-history.ac.uk/node/35799",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Unverified placeholder coordinate awaiting a source; it is not a plaque-level point and should not be used for exact navigation.",
@@ -5060,9 +5067,9 @@
         "public_location": true,
         "era": {
           "year": 1965,
-          "basis": "The Epping Jaundice outbreak began in February 1965 and was investigated at St Margaret's Hospital (source seen as a search-result excerpt).",
-          "source": "https://issuu.com/eppingtowncouncil/docs/tae_winter_2022/s/22611014",
-          "verifiedOn": "2026-12-13"
+          "basis": "A published follow-up study traces 84 cases of jaundice from methylene dianiline ingestion in Epping in 1965.",
+          "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC1059592",
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Coordinate corrected from the earlier town-level guess (51.7122, 0.1226, outside the Epping town border) to the OpenStreetMap hospital site (way 863515003, The Plain, Epping). It marks the hospital, not the exact plaque position on the building.",
@@ -5108,9 +5115,9 @@
         "public_location": true,
         "era": {
           "year": 1834,
-          "basis": "William Morris was born at Elm House, Walthamstow, on 24 March 1834 (source seen as a search-result excerpt).",
+          "basis": "William Morris was born at Elm House, Walthamstow, on 24 March 1834.",
           "source": "https://www.marxists.org/archive/morris/works/chrono.htm",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
@@ -5240,9 +5247,9 @@
       "has_more_detail_links": true,
       "era": {
         "year": 1916,
-        "basis": "Opened summer 1916 as a Royal Flying Corps night landing ground. (source seen as a search-result excerpt)",
+        "basis": "Wikipedia says the Royal Flying Corps established the aerodrome in the summer of 1916.",
         "source": "https://en.wikipedia.org/wiki/North_Weald_Airfield",
-        "verifiedOn": "2026-12-13"
+        "verifiedOn": "2026-12-24"
       }
     },
     {
@@ -5632,9 +5639,9 @@
       "has_more_detail_links": true,
       "era": {
         "year": 1861,
-        "basis": "Cast-iron coal duty posts erected 1861 (Historic England listing). (source seen as a search-result excerpt)",
-        "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
-        "verifiedOn": "2026-12-13"
+        "basis": "The list entry for a coal duty marker dates it to 1861, under the London Coal and Wine Duties Continuance Act of that year.",
+        "source": "https://britishlistedbuildings.co.uk/101492241",
+        "verifiedOn": "2026-12-24"
       }
     },
     {
@@ -6015,9 +6022,9 @@
       "has_more_detail_links": true,
       "era": {
         "year": 1878,
-        "basis": "Epping Forest Act 1878 made the City Corporation conservators (assent 8 August 1878). (source seen as a search-result excerpt)",
+        "basis": "Wikipedia gives royal assent for the Epping Forest Act as 8 August 1878.",
         "source": "https://en.wikipedia.org/wiki/Epping_Forest_Act_1878",
-        "verifiedOn": "2026-12-13"
+        "verifiedOn": "2026-12-24"
       }
     },
     {
@@ -6515,9 +6522,9 @@
         "public_location": true,
         "era": {
           "year": 1923,
-          "basis": "The plaque summary held in this record reads 'Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
+          "basis": "Wikipedia gives her birth as 3 March 1923 in Loughton; the plaque records that she was born here.",
           "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "notes": "Coordinates set by hand to the house at 19 York Hill, confirmed by the owner; approximate, not GPS surveyed. The OSM plaque point was rejected because it sits on a building tagged 19 Forest Way, about 150 m north-west of the real house. The four plaques are spread about 4 m apart along the facade so their pins do not hide each other.",
@@ -7248,7 +7255,7 @@
       "has_more_detail_links": true,
       "era": {
         "year": 1752,
-        "basis": "The inscribed slab is dated 1752, per this record's cited source (not re-opened here).",
+        "basis": "Wikipedia says the plaque set into the side of The George dates from 1752.",
         "source": "https://en.wikipedia.org/wiki/Wanstead",
         "verifiedOn": "2026-12-24"
       }
@@ -7281,7 +7288,8 @@
       "confidence": "medium: the history is confirmed by the Wikipedia page; the location is only the park as a whole",
       "sources": [
         "https://en.wikipedia.org/wiki/Wanstead",
-        "https://en.wikipedia.org/wiki/Wanstead_Park"
+        "https://en.wikipedia.org/wiki/Wanstead_Park",
+        "https://en.wikipedia.org/wiki/James_Pound"
       ],
       "external_links": [
         {
@@ -7293,13 +7301,18 @@
           "title": "Wikipedia: Wanstead Park",
           "url": "https://en.wikipedia.org/wiki/Wanstead_Park",
           "type": "reference_source"
+        },
+        {
+          "title": "Wikipedia: James Pound",
+          "url": "https://en.wikipedia.org/wiki/James_Pound",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true,
       "era": {
         "year": 1717,
-        "basis": "Pound set up the telescope in Wanstead Park in 1717, per this record's cited source (not re-opened here).",
-        "source": "https://en.wikipedia.org/wiki/Wanstead_Park",
+        "basis": "Wikipedia says Huygens's object-glass was lent to Pound in 1717 and that he mounted it in the grounds of Wanstead House.",
+        "source": "https://en.wikipedia.org/wiki/James_Pound",
         "verifiedOn": "2026-12-24"
       }
     },
@@ -7355,7 +7368,7 @@
       "has_more_detail_links": true,
       "era": {
         "year": 2001,
-        "basis": "The mosaics were installed in 2001, per this record's cited source (not re-opened here).",
+        "basis": "Wikipedia says the mosaics were unveiled on 3 May 2001.",
         "source": "https://en.wikipedia.org/wiki/Leytonstone_tube_station",
         "verifiedOn": "2026-12-24"
       }
@@ -7401,9 +7414,9 @@
       "has_more_detail_links": true,
       "era": {
         "year": 1935,
-        "basis": "Anti-Air War Memorial, Woodford Green, unveiled 20 October 1935. (source seen as a search-result excerpt)",
-        "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
-        "verifiedOn": "2026-12-13"
+        "basis": "Wikipedia gives the opening date of the Anti-Air War Memorial as 20 October 1935.",
+        "source": "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial",
+        "verifiedOn": "2026-12-24"
       }
     },
     {
@@ -7961,6 +7974,7 @@
     "https://en.wikipedia.org/wiki/Theydon_Bois": "Theydon Bois - Wikipedia",
     "https://en.wikipedia.org/wiki/Tom_King_%28highwayman%29": "Tom King (highwayman) - Wikipedia",
     "https://en.wikipedia.org/wiki/Turpin%27s_Cave": "Turpin's Cave - Wikipedia",
+    "https://en.wikipedia.org/wiki/James_Pound": "James Pound - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead": "Wanstead - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Flats": "Wanstead Flats - Wikipedia",
     "https://en.wikipedia.org/wiki/Wanstead_Park": "Wanstead Park - Wikipedia",
