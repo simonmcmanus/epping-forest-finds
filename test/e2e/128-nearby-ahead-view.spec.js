@@ -658,9 +658,18 @@ for (const [way, play] of [
     await settled(page);
     await record(page);
     await move(page, play);
+    // A GPS fix comes part-way through the move, and is followed once that has landed.
+    await page.evaluate(() => {
+      const wait = () => {
+        if (state.viewportAnimationTo == null) { requestAnimationFrame(wait); return; }
+        alignHeadingUpNavigationViewport({ gpsFollow: true });
+        window.__fixed = true;
+      };
+      requestAnimationFrame(wait);
+    });
     await page.click("#nearbyToggle");
-    await page.waitForFunction(() => state.viewportAnimationTo != null);
-    await page.waitForFunction(() => state.viewportAnimationTo == null && !state.landingTiltFit && !tiltBetaInMotion());
+    await page.waitForFunction(() => window.__fixed);
+    await page.waitForFunction(() => state.viewportAnimationTo == null && !pendingNearbyRefitOptions && !state.landingTiltFit && !tiltBetaInMotion());
     await waitForFrames(page, 10);
     expect(await page.evaluate(() => state.compassHeading), "sanity: no heading is trusted yet").toBeNull();
     expectEased(await recorded(page), "coming back");

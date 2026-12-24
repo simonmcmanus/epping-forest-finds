@@ -9786,7 +9786,9 @@ function clearHeadingUpCanvasTransform() {
 
 // A camera move made while the map is still tilting is fitted for the pitch the phone is held at, and so is every fit after
 // it (alignHeadingUpNavigationViewport): one for the pitch drawn now would zoom out and back in as the map finishes tilting.
+// A second move meanwhile (a GPS fix) carries on from the fitted pitch.
 function landingTiltFitNow() {
+  if (state.landingTiltFit && state.landingTiltFit.target === state.selected) return state.landingTiltFit;
   return tiltLandingFitDue() ? { target: state.selected, beta: tiltBetaTargetNow(), velocity: 0, at: null } : null;
 }
 
@@ -9796,12 +9798,13 @@ function advanceLandingTiltFit() {
   const fit = state.landingTiltFit;
   if (!fit) return;
   const now = performance.now();
-  if (!selectionCameraTransitionActive()) {
-    if (fit.target !== state.selected || state.freePan || !navigationAnchorActive() || prefersReducedMotion()
-      || Math.abs(fit.beta - state.tiltBetaSmoothed) < 0.5) {
-      state.landingTiltFit = null;
-      return;
-    }
+  const landed = !selectionCameraTransitionActive();
+  if (fit.target !== state.selected || state.freePan || !navigationAnchorActive() || prefersReducedMotion()
+    || (landed && Math.abs(fit.beta - state.tiltBetaSmoothed) < 0.5)) {
+    state.landingTiltFit = null;
+    return;
+  }
+  if (landed) {
     const dt = fit.at == null ? 0 : Math.min(0.05, (now - fit.at) / 1000);
     const step = tiltBetaSpringStep(fit.beta, fit.velocity, tiltBetaTargetNow(), dt, tiltBetaSpringOmega());
     fit.beta = step.position;
@@ -9833,8 +9836,8 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // assumeInspectorOpen: a caller that has just expanded the panel (a followed link) fits against its
   // full footprint, as the flat fit does; measuring now would report the panel mid-transition.
   const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: Boolean(options.assumeInspectorOpen) });
-  const atFitTilt = tiltLandingFitDue() ? (solve) => atLandingTilt(solve) : (solve) => solve();
-  state.landingTiltFit = landingTiltFitNow();
+  const landingFit = state.landingTiltFit = landingTiltFitNow();
+  const atFitTilt = landingFit ? (solve) => atLandingTilt(solve, landingFit.beta) : (solve) => solve();
   const focus = atFitTilt(() => navigationFocusPoint(focusRect));
   const maxScale = atFitTilt(() => maxHeadingUpNavigationScale(focus, focusRect));
   // Fit the selected target even when coming from a wider zoom (e.g. walking-radius overview), at the
