@@ -6,13 +6,19 @@ const { test } = require("@playwright/test");
  * deadline if that is sooner, gets one "goto-stall.txt" attachment: the JavaScript the page was running, or that it was not
  * answering at all, and the requests still outstanding.
  *
- * It only ever adds the attachment. The goto keeps waiting afterwards and its result or error is the caller's, untouched;
- * the page is paused for the moment it takes to read the stack and then let go. Every step is bounded, so the report takes
- * at most a few seconds whatever state the page is in.
+ * It only ever adds the attachment, never time that could decide the test. A goto that succeeds returns at once and drops
+ * whatever report was under way; a goto that starts too near the deadline for a report to finish gets none; and the goto never
+ * waits more than DEBUGGER_HEAD_START_MS for the debugger. Its result or error is the caller's, untouched; the page is paused
+ * for the moment it takes to read the stack and then let go.
  */
 const STALLED_AFTER_MS = 20_000;
 const DEADLINE_MARGIN_MS = 10_000;
+// Close to the deadline a goto still gets this long before it counts as stalled.
+const MIN_STALL_MS = 2_000;
+// Up to four CDP answers and the attachment: a report is only begun with this long left.
+const REPORT_MS = 5_000;
 const CDP_ANSWER_MS = 1_000;
+const DEBUGGER_HEAD_START_MS = 250;
 const MAX_REQUESTS = 40;
 
 const NO_ANSWER = Symbol("no answer");
@@ -27,11 +33,15 @@ function answerWithin(promise, ms = CDP_ANSWER_MS) {
 // When each test was first seen here (its set-up is the first thing it does), to judge how near its deadline is.
 const firstSeen = new WeakMap();
 
-function msUntilReport(info, stalledAfterMs) {
+function msUntilDeadline(info) {
   if (!firstSeen.has(info)) firstSeen.set(info, Date.now());
-  if (!info.timeout) return stalledAfterMs;
-  const untilDeadline = firstSeen.get(info) + info.timeout - DEADLINE_MARGIN_MS - Date.now();
-  return Math.max(0, Math.min(stalledAfterMs, untilDeadline));
+  return info.timeout ? firstSeen.get(info) + info.timeout - Date.now() : Infinity;
+}
+
+/** How long the goto may run before it is reported, or null when a report could not finish before the deadline. */
+function msUntilReport(msLeft, stalledAfterMs) {
+  const wait = Math.min(stalledAfterMs, Math.max(MIN_STALL_MS, msLeft - DEADLINE_MARGIN_MS));
+  return wait + REPORT_MS <= msLeft ? wait : null;
 }
 
 /** Follows the page's requests until stop(). describe() lists those with no end yet, oldest first. */
@@ -58,14 +68,24 @@ function trackRequests(page) {
 
 /**
  * A CDP session that can still interrupt the page once it is stuck. The debugger has to be switched on beforehand: a page
- * busy in a loop answers Debugger.pause but not Debugger.enable. Null where there is no CDP.
+ * busy in a loop answers Debugger.pause but not Debugger.enable. Null where there is no CDP. Never rejects, but may take as
+ * long as the browser likes: callers bound their own wait.
  */
 async function openDebugger(page) {
-  const session = await answerWithin(page.context().newCDPSession(page));
-  if (session === NO_ANSWER) return null;
-  if (await answerWithin(session.send("Debugger.enable")) !== NO_ANSWER) return session;
-  session.detach().catch(() => {});
-  return null;
+  let session = null;
+  try {
+    session = await page.context().newCDPSession(page);
+    await session.send("Debugger.enable");
+    return session;
+  } catch {
+    closeDebugger(session);
+    return null;
+  }
+}
+
+/** Lets go of the page, resuming it if it is paused, without waiting for the answer. */
+function closeDebugger(session) {
+  if (session) session.detach().catch(() => {});
 }
 
 /**
@@ -73,7 +93,7 @@ async function openDebugger(page) {
  * runs, possibly long after this: every pause is answered with a resume, and the request is withdrawn before returning.
  */
 async function describeStack(session) {
-  if (!session) return "JavaScript: unknown, no debugger could be attached before the goto";
+  if (!session || session === NO_ANSWER) return "JavaScript: unknown, no debugger could be attached";
   const paused = new Promise((resolve) => session.on("Debugger.paused", (event) => {
     session.send("Debugger.resume").catch(() => {});
     resolve(event);
@@ -88,33 +108,40 @@ async function describeStack(session) {
   return ["JavaScript running when paused:", ...frames].join("\n");
 }
 
-async function gotoWithStallReport(page, path, { stalledAfterMs = STALLED_AFTER_MS } = {}) {
+async function gotoWithStallReport(page, path, { stalledAfterMs = STALLED_AFTER_MS, msLeft = msUntilDeadline(test.info()) } = {}) {
+  const reportIn = msUntilReport(msLeft, stalledAfterMs);
+  if (reportIn === null) return page.goto(path);
   const info = test.info();
-  const reportIn = msUntilReport(info, stalledAfterMs);
   const requests = trackRequests(page);
-  const session = await openDebugger(page);
+  const opening = openDebugger(page);
+  await answerWithin(opening, DEBUGGER_HEAD_START_MS);
   const startedAt = Date.now();
+  let loaded = false;
   let report = null;
   const writeReport = () => {
     report ??= (async () => {
       const waited = `page.goto("${path}") had not finished after ${Date.now() - startedAt} ms`;
       const outstanding = requests.describe();
-      const body = [waited, await describeStack(session), outstanding].join("\n\n");
-      await info.attach("goto-stall.txt", { body, contentType: "text/plain" });
+      const body = [waited, await describeStack(await answerWithin(opening)), outstanding].join("\n\n");
+      if (!loaded) await info.attach("goto-stall.txt", { body, contentType: "text/plain" });
     })().catch(() => {});
     return report;
   };
   const timer = setTimeout(writeReport, reportIn);
   try {
-    return await page.goto(path);
+    const response = await page.goto(path);
+    loaded = true;
+    return response;
   } catch (error) {
-    if (error.name === "TimeoutError") await writeReport();
+    // The goto has failed whatever happens next: a report has until the test's own deadline, no longer.
+    const left = msLeft - (Date.now() - startedAt);
+    if (error.name === "TimeoutError" && left >= REPORT_MS) writeReport();
+    if (report && left > 0) await answerWithin(report, Math.min(left, REPORT_MS));
     throw error;
   } finally {
     clearTimeout(timer);
-    await report;
     requests.stop();
-    if (session) session.detach().catch(() => {});
+    opening.then(closeDebugger);
   }
 }
 

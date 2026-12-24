@@ -52,3 +52,59 @@ test("a load that finishes leaves no report", async ({ page }) => {
   await gotoWithStallReport(page, "/stalled-page");
   expect(reports()).toHaveLength(0);
 });
+
+/** Stands in for the page's CDP session: `answer` decides how each command, or the opening ("open"), is answered. */
+function fakeDebugger(page, answer) {
+  const sent = /** @type {string[]} */ ([]);
+  const send = async (/** @type {string} */ method) => { sent.push(method); return answer(method); };
+  const session = { send, on: () => {}, detach: () => send("detach") };
+  // @ts-ignore only what goto-stall-report.js uses
+  page.context().newCDPSession = async () => { await send("open"); return session; };
+  return sent;
+}
+
+test("a load that succeeds near the deadline returns without waiting for the report under way", async ({ page }) => {
+  let release = () => {};
+  const released = new Promise((resolve) => { release = () => resolve(undefined); });
+  await serve(page, '<script src="/held-script.js"></script>');
+  await page.route("**/held-script.js", async (route) => { await released; await route.fulfill({ contentType: "text/javascript", body: "" }); });
+  // The page is let go as the report asks it to pause; the pause itself is never answered, so the report has to wait it out.
+  const sent = fakeDebugger(page, (method) => {
+    if (method !== "Debugger.pause") return undefined;
+    release();
+    return new Promise(() => {});
+  });
+  const response = await gotoWithStallReport(page, "/stalled-page", { stalledAfterMs: 500, msLeft: 9000 });
+  expect(response?.status()).toBe(200);
+  expect(sent, "a report was under way").toContain("Debugger.pause");
+  expect(reports(), "the load returned before it was written").toHaveLength(0);
+  await expect.poll(() => sent, "the page is let go").toContain("detach");
+  await page.waitForTimeout(1500);
+  expect(reports(), "and it is dropped, not written late").toHaveLength(0);
+});
+
+test("a load with too little time left for a report is not touched", async ({ page }) => {
+  await serve(page, "<p>Ready</p>");
+  const sent = fakeDebugger(page, () => undefined);
+  const response = await gotoWithStallReport(page, "/stalled-page", { msLeft: 3000 });
+  expect(response?.status()).toBe(200);
+  expect(sent, "no debugger is opened").toEqual([]);
+  expect(reports()).toHaveLength(0);
+});
+
+test("a load does not wait for a debugger that is slow to open, and its late failure goes unnoticed", async ({ page }) => {
+  let opened = false;
+  let failed = false;
+  let requestedAfterOpening = null;
+  await page.route(STAND_IN, (route) => { requestedAfterOpening = opened; return route.fulfill({ contentType: "text/html", body: "Ready" }); });
+  fakeDebugger(page, async (method) => {
+    if (method === "open") { await new Promise((resolve) => setTimeout(resolve, 900)); opened = true; return; }
+    if (method === "Debugger.enable") await new Promise((resolve) => setTimeout(resolve, 900));
+    failed = true;
+    throw new Error("Target page, context or browser has been closed");
+  });
+  await gotoWithStallReport(page, "/stalled-page");
+  expect(requestedAfterOpening, "the page was asked for before the debugger had opened").toBe(false);
+  await expect.poll(() => failed, "the late failure would fail this test if it were left unhandled").toBe(true);
+  await page.waitForTimeout(100);
+});
