@@ -25,8 +25,10 @@ let nearbyLockSentKey = "";
 let nearbyLockTimer = 0;
 let nearbyLockQueue = Promise.resolve();
 let nearbyLockTakeQueue = Promise.resolve();
-// The report ids the card's Verify button has used ("<device id>|<tree target>"), so a repeat in the app is not a second report.
-const nearbyLockReportIds = new Map();
+// Card checks that got no answer ("<device id>|<tree target>" -> record), so a repeat in the app is not a second report.
+const nearbyLockUnanswered = new Map();
+// The native side forgets one after this long too (ForestVerify.swift).
+const NEARBY_LOCK_UNANSWERED_MS = 24 * 60 * 60 * 1000;
 
 // { choice: "on" | "off" | null, since: the running session's start, or null }. No position is ever stored.
 function nearbyLockStored() {
@@ -107,7 +109,7 @@ function nearbyLockMaybeAsk() {
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
     body: "See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.",
-    small: "Location stays on for up to 3 hours. It is sent only when you verify a tree.",
+    small: "Location stays on for up to 3 hours. The card sends it only when you verify a tree.",
   }, (accepted) => {
     if (accepted) nearbyLockStart();
     else nearbyLockStore({ choice: "off" });
@@ -202,14 +204,30 @@ function nearbyLockVerifyContext(coins) {
   return { url: `${Native.apiBase}${COMMUNITY_REPORT_URL}`, deviceId: communityDeviceId() };
 }
 
-/** The id the card already sent this check under, or "". */
-function nearbyLockReportId(target, deviceId) {
-  return nearbyLockReportIds.get(`${deviceId}|${target}`) || "";
+/**
+ * The id to send a report under when the card already sent this check and got no answer, or "". Any report on the tree
+ * uses the card's check up: what is said after it is a new report.
+ */
+function nearbyLockUseReportId(target, deviceId, status) {
+  const key = `${deviceId}|${target}`;
+  const record = nearbyLockUnanswered.get(key);
+  if (!record) return "";
+  nearbyLockUnanswered.delete(key);
+  nearbyLockForget([record.id]);
+  const prior = communityReadLocal()[target];
+  const answeredSince = Boolean(prior && !prior.failed && Number(prior.ts) >= record.ts);
+  return status === "VERIFIED" && !answeredSince && Date.now() - record.ts < NEARBY_LOCK_UNANSWERED_MS ? record.id : "";
+}
+
+// The app has no more use for these: the phone need not keep them.
+function nearbyLockForget(ids) {
+  const plugin = walkLockPlugin();
+  if (plugin) Promise.resolve(plugin.ackNearbyVerified({ ids })).catch(() => {});
 }
 
 /**
  * Reads what the card's button did while the app was not looking. A check the server accepted is recorded as the app's
- * own would be; one with no answer only keeps its id.
+ * own would be (and sent again if the server could not list it for this device); one with no answer only keeps its id.
  */
 function nearbyLockTakeVerified() {
   const plugin = walkLockPlugin();
@@ -217,9 +235,14 @@ function nearbyLockTakeVerified() {
   nearbyLockTakeQueue = nearbyLockTakeQueue.then(async () => {
     const { records = [] } = (await plugin.getNearbyVerified()) || {};
     const done = [];
+    nearbyLockUnanswered.clear();
     for (const record of records) {
-      nearbyLockReportIds.set(`${record.deviceId}|${record.target}`, record.id);
-      if (record.confirmed && communityNoteLockScreenVerify(record)) done.push(record.id);
+      if (!record.confirmed) {
+        if (Date.now() - record.ts < NEARBY_LOCK_UNANSWERED_MS) nearbyLockUnanswered.set(`${record.deviceId}|${record.target}`, record);
+      } else if (communityNoteLockScreenVerify(record)) {
+        if (record.unlisted) await communityResendLockScreenVerify(record);
+        done.push(record.id);
+      }
     }
     if (done.length) await plugin.ackNearbyVerified({ ids: done });
   }).catch(() => {});

@@ -110,6 +110,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         }
         if let data = UserDefaults.standard.data(forKey: Self.recordsKey) {
             records = (try? JSONDecoder().decode([ForestVerifyRecord].self, from: data)) ?? []
+            prune()
         }
         // A card left from before a relaunch has no location behind it.
         if state?.ended == false, expired { finish() } else { refresh() }
@@ -216,10 +217,12 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     }
 
     var verifiedForClient: [[String: Any]] {
-        records.map { record in
+        prune()
+        return records.map { record in
             var out: [String: Any] = ["id": record.id, "key": record.key, "target": record.target, "deviceId": record.deviceId,
                                       "lat": record.lat, "lon": record.lon, "adventure": record.adventure, "ts": record.ts, "confirmed": record.confirmed]
             if let serverTs = record.serverTs { out["serverTs"] = serverTs }
+            if record.unlisted == true { out["unlisted"] = true }
             return out
         }
     }
@@ -249,6 +252,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
             await work?.value
             return
         }
+        prune()
         let earlier = ForestVerify.record(for: target, deviceId: context.deviceId, in: records)
         if earlier?.confirmed == true {
             show(key, "Tree verified", ForestVerify.earned(coins), verified: true)
@@ -273,9 +277,11 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         keep(record)
         show(key, "Verifying the tree", "Sending your check…", pending: true)
         var answer = await Self.post(body, to: url)
-        // Saved but not yet listed: the same report again lists it, and it is saved either way.
+        // Saved but not yet listed: the same report again lists it, and it is saved either way. If that does not, the app
+        // sends it once more.
         if case .saved(let stamp) = answer {
-            _ = await Self.post(body, to: url)
+            let again = await Self.post(body, to: url)
+            record.unlisted = ForestVerify.unlisted(after: again) ? true : nil
             answer = .confirmed(serverTs: stamp)
         }
         switch answer {
@@ -326,6 +332,15 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         saveRecords()
     }
 
+    /// Unanswered checks are kept for a day.
+    private func prune() {
+        let kept = ForestVerify.current(records, now: Date().timeIntervalSince1970 * 1000)
+        if kept != records {
+            records = kept
+            saveRecords()
+        }
+    }
+
     private func saveRecords() {
         if let data = try? JSONEncoder().encode(records) {
             UserDefaults.standard.set(data, forKey: Self.recordsKey)
@@ -348,6 +363,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     // MARK: The card
 
     /// A tree or place that could be shown.
+    @available(iOS 16.1, *)
     private struct Find {
         var item: ForestWalkActivityAttributes.NearbyItem
         var kind: String
@@ -359,6 +375,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         var tree: String? = nil
     }
 
+    @available(iOS 16.1, *)
     private func finds(from here: CLLocation, in list: ForestNearbyList) -> [Find] {
         let done = verifiedTargets(in: list)
         let trees = (list.trees ?? []).filter { !done.contains($0.target ?? "") }.map { tree -> Find in
@@ -382,6 +399,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         return (trees + places).sorted { $0.metres < $1.metres }
     }
 
+    @available(iOS 16.1, *)
     private func nearestWalk(from here: CLLocation, in list: ForestNearbyList) -> ForestWalkActivityAttributes.NearbyItem? {
         (list.walks ?? [])
             .map { (walk: $0, metres: here.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon))) }

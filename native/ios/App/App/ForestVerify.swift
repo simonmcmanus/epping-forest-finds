@@ -24,6 +24,8 @@ struct ForestVerifyRecord: Codable, Equatable {
     /// The server has said it holds the report.
     var confirmed: Bool
     var serverTs: Double?
+    /// Held by the server but not yet in this device's list: the app sends it again.
+    var unlisted: Bool? = nil
 }
 
 enum ForestVerifyAnswer: Equatable {
@@ -99,11 +101,20 @@ enum ForestVerify {
         records.first { $0.target == target && $0.deviceId == deviceId }
     }
 
+    /// Whether a report first answered "saved" is still missing from this device's list after being sent again.
+    static func unlisted(after again: ForestVerifyAnswer) -> Bool {
+        if case .confirmed = again { return false }
+        return true
+    }
+
+    /// `records` without the unanswered ones more than a day old.
+    static func current(_ records: [ForestVerifyRecord], now: Double) -> [ForestVerifyRecord] {
+        records.filter { $0.confirmed || now - $0.ts < unansweredLifetimeMs }
+    }
+
     /// `records` with this one in place of any for the same tree and device, without old unanswered ones.
     static func keeping(_ record: ForestVerifyRecord, in records: [ForestVerifyRecord], now: Double) -> [ForestVerifyRecord] {
-        let others = records.filter {
-            !($0.target == record.target && $0.deviceId == record.deviceId) && ($0.confirmed || now - $0.ts < unansweredLifetimeMs)
-        }
+        let others = current(records, now: now).filter { !($0.target == record.target && $0.deviceId == record.deviceId) }
         return Array((others + [record]).suffix(keptRecords))
     }
 }

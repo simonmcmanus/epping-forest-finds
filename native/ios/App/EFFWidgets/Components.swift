@@ -81,6 +81,7 @@ struct Chevron: View {
 }
 
 /// Opens the app's filters screen, from a header row: a glyph no taller than the text beside it, in a wider frame to tap.
+/// The tap area reaches above and below the row into the spacing around it, so the row is no taller.
 struct FiltersLink: View {
     var font = Fonts.rowTitle
     var height: CGFloat? = nil
@@ -91,8 +92,10 @@ struct FiltersLink: View {
                 .font(font)
                 .foregroundStyle(Theme.forestInk)
                 .frame(width: 32, height: height)
+                .padding(.vertical, Space.s3)
                 .contentShape(Rectangle())
         }
+        .padding(.vertical, -Space.s3)
         .accessibilityLabel("Filters")
     }
 }
