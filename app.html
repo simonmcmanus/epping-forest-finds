@@ -77,6 +77,9 @@
   <link rel="stylesheet" href="css/map-ui.css">
   <link rel="stylesheet" href="css/onboarding.css">
   <link rel="stylesheet" href="css/tracking.css">
+  <!-- Blocking on purpose, and after the stylesheets: the first-load entrance must be watching before the page's first
+       element exists, so each piece is animated from its first paint (it reads the motion tokens). -->
+  <script src="js/entrance.js"></script>
 </head>
 <body>
   <!-- Shown by js/theme.js when one of the scripts below does not load, which would otherwise leave a blank screen. -->
@@ -325,6 +328,7 @@
   <script src="js/badge-moment.js"></script>
   <script src="js/arrival.js"></script>
   <script src="js/sunset.js"></script>
+  <script src="js/christmas-robin.js"></script>
   <script src="js/adventure.js"></script>
   <script src="js/map-gestures.js"></script>
   <script src="js/nav.js"></script>
@@ -351,6 +355,7 @@
   <script src="js/beta-notices.js"></script>
   <script src="js/report.js"></script>
   <script src="js/town-sheet.js"></script>
+  <script src="js/town-entrance.js"></script>
   <script src="js/walk-confetti.js"></script>
   <script src="js/walk-recording.js"></script>
   <script src="js/walk-screen.js"></script>

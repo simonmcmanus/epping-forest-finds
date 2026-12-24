@@ -29,7 +29,11 @@ const settled = (page) => page.waitForFunction(() => {
   return window.__still >= 40;
 }, null, { polling: "raf", timeout: 25_000 });
 
-async function open(page, { theme = "light", frozen = false } = {}) {
+async function open(page, { theme = "light", frozen = false, robin = false } = {}) {
+  if (robin) {
+    await page.clock.setFixedTime(new Date("2026-12-28T12:00:00Z"));
+    await page.addInitScript(() => { window.__ffChristmasRobinOn = true; });
+  }
   if (frozen) await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z")); // daylight, for the list's sunset line
   await page.emulateMedia({ colorScheme: theme });
   await skipOnboarding(page);
@@ -124,6 +128,19 @@ for (const [width, height] of [[393, 727], [320, 568]]) {
     });
   }
 }
+
+test("at Christmas, pins that push the pill off the left do not send it over the robin", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 727 });
+  await openAhead(page, 0, 40, { near: [[10, 285], [25, 295], ...treeBehind(0, 12)], robin: true });
+  const robin = page.getByRole("button", { name: "Christmas robin" });
+  await expect(robin).toBeVisible();
+  await expect(pill(page)).toBeVisible();
+  const box = await pill(page).boundingBox();
+  const bird = await robin.boundingBox();
+  const apart = box.x >= bird.x + bird.width || bird.x >= box.x + box.width
+    || box.y >= bird.y + bird.height || bird.y >= box.y + box.height;
+  expect(apart, "the pill leaves the robin showing and tappable").toBe(true);
+});
 
 test("the pill names the nearest find out of view, says where it is, and opens it as its row does", async ({ page }) => {
   await openAhead(page, 180, 40, { near: treeBehind(180) });

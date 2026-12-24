@@ -26,16 +26,30 @@ function routeInView(page) {
   });
 }
 
+async function openWalk(page) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, "/nearby");
+  await page.getByRole("link", { name: "Walks", exact: true }).first().click();
+  await page.waitForFunction(() => loadedWalks());
+  await waitForUiToSettle(page);
+  await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
+  await expect(page.locator("#inspectorTitle")).toContainText(/save the forest/i);
+  await settled(page);
+}
+
+async function dragSheet(page, dy) {
+  const handle = await page.locator("#inspectorDragHandle").boundingBox();
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + dy, { steps: 6 });
+  await page.mouse.up();
+}
+
 for (const [how, resize] of /** @type {const} */ ([
-  ["dragged", async (page) => {
-    const handle = await page.locator("#inspectorDragHandle").boundingBox();
-    const x = handle.x + handle.width / 2;
-    const y = handle.y + handle.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x, y - 190, { steps: 6 });
-    await page.mouse.up();
-  }],
+  ["dragged", (page) => dragSheet(page, -190)],
   ["resized from the keyboard", async (page) => {
     await page.locator("#inspectorDragHandle").focus();
     await page.keyboard.press("End");
@@ -43,15 +57,7 @@ for (const [how, resize] of /** @type {const} */ ([
 ])) {
   test(`on a walk the route refits into the map left when the sheet is ${how}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page, "/nearby");
-    await page.getByRole("link", { name: "Walks", exact: true }).first().click();
-    await page.waitForFunction(() => loadedWalks());
-    await waitForUiToSettle(page);
-    await page.locator(".walk-card[data-walk-id='save-the-forest']").first().click();
-    await expect(page.locator("#inspectorTitle")).toContainText(/save the forest/i);
-    await settled(page);
+    await openWalk(page);
     const before = await routeInView(page);
     expect(before.hidden, "the whole route is above the sheet to begin with").toBe(0);
 
@@ -62,3 +68,64 @@ for (const [how, resize] of /** @type {const} */ ([
     expect((await routeInView(page)).scale, "the walk is zoomed out to the smaller map").toBeLessThan(before.scale * 0.9);
   });
 }
+
+/** How far, at worst, the zoom strays from a plain ease over the camera move that `act` starts. */
+async function worstEaseGap(page, act) {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // On every frame of a plain ease the zoom is exactly where the easing puts it; the journey's arc pulls it back from there.
+  await page.evaluate(() => {
+    const gaps = /** @type {any} */ (window).easeGaps = [];
+    const sample = () => {
+      const from = state.viewportAnimationFrom;
+      const to = state.viewportAnimationTo;
+      if (from && to) gaps.push(Math.abs(1 - state.viewport.scale / zoomAlongTween(from.scale, to.scale, _viewportTweenEased)));
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await act();
+  await page.waitForFunction(() => /** @type {any} */ (window).easeGaps.length > 5);
+  await settled(page);
+  return page.evaluate(() => Math.max(.../** @type {any} */ (window).easeGaps));
+}
+
+test("growing the sheet on a walk zooms and slides as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+  await openWalk(page);
+  await page.locator("#inspectorDragHandle").focus();
+  await page.keyboard.press("End");
+  await settled(page);
+
+  expect(await worstEaseGap(page, () => page.keyboard.press("Home"))).toBeLessThan(0.01);
+});
+
+test("resizing the window on a walk refits the route as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "a phone-sized walk screen");
+  await openWalk(page);
+  const before = await routeInView(page);
+
+  expect(await worstEaseGap(page, () => page.setViewportSize({ width: 393, height: 600 }))).toBeLessThan(0.01);
+
+  expect((await routeInView(page)).scale, "the walk is zoomed out to the smaller window").toBeLessThan(before.scale * 0.9);
+});
+
+test("after the reader pans the walk map, dragging the sheet leaves the map where they put it", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+  await openWalk(page);
+  const viewport = () => page.evaluate(() => ({ ...state.viewport }));
+  const framed = await viewport();
+  const sheet = await page.locator("#inspector").boundingBox();
+  await page.mouse.move(200, sheet.y - 150);
+  await page.mouse.down();
+  await page.mouse.move(140, sheet.y - 90, { steps: 6 });
+  await page.mouse.up();
+  await settled(page);
+  const panned = await viewport();
+  expect(panned.tx, "the drag moved the map").not.toBe(framed.tx);
+
+  await dragSheet(page, -190);
+  await settled(page);
+
+  expect((await page.locator("#inspector").boundingBox()).height, "the sheet grew").toBeGreaterThan(sheet.height + 100);
+  expect(await viewport()).toEqual(panned);
+});

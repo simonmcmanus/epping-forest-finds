@@ -750,6 +750,39 @@ function drawForestOverviewFill(ctx, alpha) {
   ctx.restore();
 }
 
+// The towns map entrance (js/town-entrance.js): the forest's edge inks itself round, then clears. Nothing once it is over.
+function drawTownEntranceBoundary(ctx) {
+  if (!state.townChoosing || typeof townMapEntranceState !== "function") return;
+  const entrance = townMapEntranceState();
+  const outline = state.forestOutline;
+  if (entrance.phase !== "running" || !outline || !outline.length) return;
+  const pose = townBoundaryPose(entrance.t);
+  if (!(pose.draw > 0) || !(pose.alpha > 0)) return;
+  ctx.save();
+  ctx.globalAlpha = pose.alpha;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = MP.townBorder;
+  ctx.lineWidth = 1.5 * pixelRatio();
+  for (const ring of outline) {
+    ctx.beginPath();
+    let length = 0, first = null, last = null;
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      const x = point.x, y = point.y;
+      if (!first) { ctx.moveTo(x, y); first = { x, y }; }
+      else { ctx.lineTo(x, y); length += Math.hypot(x - last.x, y - last.y); }
+      last = { x, y };
+    }
+    if (!first) continue;
+    ctx.closePath();
+    length += Math.hypot(first.x - last.x, first.y - last.y);
+    ctx.setLineDash([length * pose.draw, length]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Graded detail. Below DETAIL_HIDE_METRES_PER_PX the map is the silhouette alone; from there in to DETAIL_FULL_HIDE_METRES_PER_PX
 // it is the "base": the land, the big areas (water, nature, open ground) and the major roads (motorway to tertiary), which is
 // all a town-level view needs; closer than that the "extras" join it and fade in: minor roads, paths, rail, gardens and
@@ -1032,6 +1065,7 @@ function drawFrame() {
       drawOverviewDetail(ctx);
     }
   }
+  drawTownEntranceBoundary(ctx);
   drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
@@ -1052,6 +1086,7 @@ function drawFrame() {
   drawOverlay();
 
   if (filterPinTransitionActive()) requestDraw();
+  if (typeof entranceMapRunning === "function" && entranceMapRunning()) requestDraw();
   if (aheadPinScaleEasing()) requestDraw();
   if (aheadConeEasing()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
@@ -1969,7 +2004,11 @@ function drawTownChoiceAreas(ctx) {
 }
 // The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
 function drawTownChoiceNames(ctx) {
-  if (!state.townChoosing) { townLabelHitRects = null; return; }
+  if (!state.townChoosing) {
+    townLabelHitRects = null;
+    if (typeof finishTownMapEntrance === "function") finishTownMapEntrance();
+    return;
+  }
   const towns = loadedTowns();
   if (!towns) { townLabelHitRects = null; return; }
   const dpr = pixelRatio();
@@ -2012,10 +2051,11 @@ function townLabelImage(town, tier, dpr) {
 }
 // Draws one town's label into an offscreen canvas (cached) so a frame only blits it. Box-relative: the label's top-left is (PAD, PAD).
 const _townLabelSprites = new Map();
-function townLabelSprite(box, spot, tier, dpr) {
+// `part` draws the crest ("badge") or the name ("pill") alone, for the entrance; without it the two are one sprite.
+function townLabelSprite(box, spot, tier, dpr, part = "") {
   const image = townLabelImage(box.town, tier, dpr);
   const hot = box.current || box.hover;
-  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, part, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
   let sprite = _townLabelSprites.get(key);
   if (sprite) return sprite;
   if (_townLabelSprites.size > 120) _townLabelSprites.clear();
@@ -2033,7 +2073,7 @@ function townLabelSprite(box, spot, tier, dpr) {
   // Badges differ in shape, so each is fitted inside the badge's box, never stretched to it. Beside a name it sits against the box's name
   // side, so the gap to the name is the same for every town; on its own it is centred.
   let art = null;
-  if (image) {
+  if (image && part !== "pill") {
     const fit = Math.min(box.badgeWidth / image.naturalWidth, h / image.naturalHeight);
     const drawW = image.naturalWidth * fit, drawH = image.naturalHeight * fit;
     const spare = box.badgeWidth - drawW;
@@ -2045,7 +2085,7 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.drawImage(image, ...art);
     c.restore();
   }
-  if (spot.named) {
+  if (spot.named && part !== "badge") {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
     const pillY = pad + (h - pillH) / 2; // the pill's middle is the badge's middle
     const pillX = right ? pad + box.badgeWidth - overlap : pad;
@@ -2080,7 +2120,9 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
-  if (image) {
+  if (part === "pill") {
+    // the crest is its own sprite
+  } else if (image) {
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
@@ -2147,10 +2189,41 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   const plan = townLabelPlan(ctx, labels, view, dpr);
   const pad = TOWN_LABEL_PAD * dpr;
   townLabelHitRects = townLabelRectsFor(plan);
+  // Taps use the resting rects above, so the entrance never moves or delays a target.
+  let t = null;
+  if (typeof townMapEntranceProgress === "function") {
+    const artReady = plan.boxes.map((box) => townLabelImage(box.town, plan.tier, dpr)).every(Boolean);
+    t = townMapEntranceProgress(artReady && Boolean(state.dataLoaded));
+  }
+  const order = t === null ? null : townCrestOrder(labels);
   for (const box of plan.boxes) {
     const spot = plan.spots[box.slug];
-    ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
+    if (order) drawTownLabelArriving(ctx, box, spot, plan.tier, dpr, townCrestPose(order[box.slug], labels.length, t));
+    else ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
   }
+}
+// One label part way through the entrance: the name slides out after its crest, which drops in swinging from its top.
+function drawTownLabelArriving(ctx, box, spot, tier, dpr, pose) {
+  const pad = TOWN_LABEL_PAD * dpr;
+  const x = Math.round(spot.x - pad), y = Math.round(spot.y - pad);
+  if (pose.rise === 0 && pose.angle === 0 && pose.alpha === 1 && pose.pillAlpha === 1) {
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr), x, y);
+    return;
+  }
+  ctx.save();
+  if (spot.named && pose.pillAlpha > 0) {
+    ctx.globalAlpha = pose.pillAlpha;
+    const towardsCrest = spot.side === "left" ? 1 : -1;
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr, "pill"), x + towardsCrest * pose.pillShift * tier.badge * dpr * 0.5, y);
+  }
+  if (pose.alpha > 0) {
+    ctx.globalAlpha = pose.alpha;
+    const pivotX = spot.x + (spot.named && spot.side === "left" ? box.width - box.badgeWidth : 0) + box.badgeWidth / 2;
+    ctx.translate(pivotX, spot.y - pose.rise * box.height);
+    ctx.rotate(pose.angle);
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr, "badge"), x - pivotX, -pad);
+  }
+  ctx.restore();
 }
 
 function drawTownBorder(ctx) {
@@ -3237,8 +3310,10 @@ function drawWalkingRadius(ctx) {
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
-  drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
-  drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  // The ring grows out from its centre during the first-load entrance.
+  const ringPx = radiusPx * (typeof entranceRingScale === "function" ? entranceRingScale() : 1);
+  drawWalkingRadiusDimming(ctx, center, ringPx, tilted, nearbyUserCone(center, ringPx, tilted));
+  drawWalkingRadiusRimHighlight(ctx, center, ringPx, tilted, dpr);
   ctx.globalAlpha = alpha;
 }
 
@@ -7055,12 +7130,16 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
       ? options.markerOpacity(markerIndex, visible.length, marker)
       : 1;
     if (transitionOpacity <= 0) continue;
-    const { screenPt, items, worldPt } = marker;
+    const { items, worldPt } = marker;
+    // The first-load entrance drops the pins in, nearest the reader first (js/entrance.js).
+    const arriving = typeof entrancePinState === "function" ? entrancePinState(marker.screenPt) : null;
+    const screenPt = arriving ? { x: marker.screenPt.x, y: marker.screenPt.y - arriving.lift * dpr } : marker.screenPt;
+    const arrivalAlpha = arriving ? arriving.alpha : 1;
     const tiltScale = tilted ? tiltPinScale(worldPt) : 1;
     const joinState = clusterJoinAnimationState(marker);
     const joinScale = joinState ? joinState.badgeScale : 1;
     if (items.length > 1) {
-      const fade = reveal * transitionOpacity * groupMemberOpacity(marker);
+      const fade = reveal * arrivalAlpha * transitionOpacity * groupMemberOpacity(marker);
       ctx.globalAlpha = fade * (clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1);
       const groupScale = clusterFaceScale(worldPt, tilted) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
@@ -7071,7 +7150,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);
-      ctx.globalAlpha = reveal * transitionOpacity * lonePinOpacity(type, items[0]) * (animation ? animation.alpha : 1);
+      ctx.globalAlpha = reveal * arrivalAlpha * transitionOpacity * lonePinOpacity(type, items[0]) * (animation ? animation.alpha : 1);
       const pinSize = loneSize * tiltScale * joinScale * (animation ? animation.scale : 1);
       _drawnMarkerSpecs.push({ worldPt, count: 1, scale: pinSize / (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * dpr) });
       drawItemPin(ctx, type, items[0], screenPt.x, screenPt.y, pinSize);
@@ -7978,6 +8057,14 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     ctx.fillStyle = halo;
     ctx.fill();
 
+    // The dot's first-load ripples.
+    for (const progress of typeof entranceRipples === "function" ? entranceRipples() : []) {
+      traceUserGroundCircle(ctx, flatPoint, radius * (1.55 + 5 * progress), isTilted);
+      ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${0.55 * (1 - progress)})`;
+      ctx.lineWidth = 2 * dpr;
+      ctx.stroke();
+    }
+
     traceUserGroundCircle(ctx, flatPoint, radius * 1.55, isTilted);
     ctx.fillStyle = `rgba(${MP.userBlueRgb}, 0.14)`;
     ctx.fill();
@@ -8069,7 +8156,8 @@ function drawSelectedOverlay(ctx, toScreen) {
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
       let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
-      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
+      const lift = typeof arrivalPinLiftFor === "function" ? arrivalPinLiftFor(selectedTree) * dpr : 0;
+      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y - lift, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
       if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedTree);
     }
     ctx.restore();
@@ -8093,32 +8181,34 @@ function drawSelectedOverlay(ctx, toScreen) {
     drawDestinationIcon(ctx, iconPath("ponds"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
   } else if (state.selected.type === "landmark") {
     const selectedPlace = state.selected.item;
+    // The pin itself hops on arrival (js/arrival.js); the ripple stays on the ground.
+    const pinY = point.y - (typeof arrivalPinLiftFor === "function" ? arrivalPinLiftFor(selectedPlace) * dpr : 0);
 
     const iconSlug = placeIconSlug(selectedPlace);
 
     if (iconSlug) {
       // Generic landmark with PNG icon
-      drawDestinationIcon(ctx, iconPath(iconSlug), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath(iconSlug), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isPubCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("beer"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("beer"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isCafeCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("cafe"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("cafe"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isShopCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("shop"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("shop"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isTransportCategory(selectedPlace)) {
       const transportType = getTransportType(selectedPlace);
       if (transportType === "underground") {
-        drawUndergroundRoundel(ctx, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
+        drawUndergroundRoundel(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
       } else if (transportType === "national_rail") {
-        drawNationalRailLogo(ctx, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
+        drawNationalRailLogo(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
       } else if (transportType === "parking") {
-        drawDestinationIcon(ctx, iconPath("landmark-parking"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+        drawDestinationIcon(ctx, iconPath("landmark-parking"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
       } else {
-        drawDestinationIcon(ctx, iconPath("bus"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+        drawDestinationIcon(ctx, iconPath("bus"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
       }
     } else {
       // No artwork for this one: the same pointer, with the glyph inside it.
-      drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, point.y,
+      drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, pinY,
         MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     }
     if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedPlace);

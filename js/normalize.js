@@ -65,7 +65,7 @@ function formatWalkingRadius(minutes) {
 // --- Tree identity and display helpers ---
 
 // The identity of a tree, used for the #tree= deep link, for the Nearby list's own
-// de-duplication (overviewEntryKey/uniqueSortedOverviewEntries) and for resolving a tapped
+// de-duplication (overviewDedupeKey/uniqueSortedOverviewEntries) and for resolving a tapped
 // list row back to a tree (findTreeByHashKey). recordNumber first, and only recordNumber:
 // it is the one field the Veteran Tree Register guarantees unique (verified: 24,906 records,
 // 24,906 distinct recordNumbers). `id` -- which this used to prefer -- is "0" on the 6,504
