@@ -67,7 +67,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     func checkIn() {
         guard case .arrived = screen, let position = walk.nextStop else { return }
-        guard walk.checkIn(position, nowMs: nowMs) else { return }
+        guard walk.checkIn(position, fix: fix, nowMs: nowMs) else { return }
         didCheckIn()
         refresh()
     }

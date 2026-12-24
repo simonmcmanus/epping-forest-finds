@@ -114,7 +114,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 - **Location: one system dialog, never two.** `navigator.geolocation` inside `WKWebView` shows the app's own location prompt and then WebKit's per-origin "localhost would like to use your current location" prompt on top, every launch. Location therefore always goes through `@capacitor/geolocation` (via `Native.geolocation`), which asks once, through the OS, and is remembered by the OS.
 - **Compass: no ask.** Capacitor's `WKWebView` delegate grants device-orientation access without a dialog; WebKit still only accepts `requestPermission()` from a tap, so `Native.unlockMotionOnFirstGesture` collects the grant silently on the first tap of a session and re-attaches the listeners. Android needs no permission for orientation.
-- **Foreground only on the phone.** Nothing in the app records a walk, so the phone apps have no background location, no foreground service and no notification permission. The Watch app alone keeps its own location running while the walker follows a walk on it (see [Apple Watch](#apple-watch)). They are added only together with a user-started walk-recording feature, never for analytics (see below).
+- **Foreground only on the phone.** Nothing in the app records a walk, so the phone apps have no background location, no foreground service and no notification permission. They are added only together with a user-started walk-recording feature, never for analytics (see below). The Watch app alone keeps its own location running while the walker follows a walk on it (see [Apple Watch](#apple-watch)).
 
 ### iOS (`ios/App/App/Info.plist`)
 
@@ -255,7 +255,7 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
 - **Arrival** matches the phone's check-in rule (`js/walks.js`): within 75 m, lost again beyond 90 m, on a fix accurate to 75 m and no older than 2 minutes. Anything else is Weak signal, and neither gains nor loses the stop.
 - **Automatic check-in.** A fix within 10 m of the next stop, accurate to 20 m or better and no more than 15 seconds old, checks the walker in: one haptic tap, the stop is marked reached and sent to the iPhone as **I'm here** does, and the "checked in" screen (or Walk finished) shows. **I'm here** within 75 m stays for a weaker fix.
   - A stop checks in once. While the "checked in" screen is up nothing else checks in, so a following stop also within 10 m waits for **Next stop** (kept across a relaunch).
-  - **Next stop** need not be tapped: a fix good enough to check in by itself that puts the walker more than 15 m from the checked-in stop clears the screen too. If the next stop is already within 10 m at that moment, it does not check in by itself until the walker has been more than 15 m from it.
+  - **Next stop** need not be tapped: a fix good enough to check in by itself that puts the walker more than 15 m further from the checked-in stop than they were at the check-in clears the screen too, so **I'm here** from 40 m away keeps the screen until more than 55 m away (the distance is kept across a relaunch; after a check-in on a weaker fix, it is taken from the first good one). If the next stop is already within 10 m at that moment, it does not check in by itself until the walker has been more than 15 m from it.
   - After "Start again" on the iPhone, a stop does not check in by itself until the walker has been more than 15 m from it. The same applies to the next stop when the one before it was reached on the iPhone.
 - **Next stop** matches `walkNextStopIndex`: the first stop not reached after the last one reached, wrapping.
 - **Stops only.** Tree checkpoints and coins are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints.
@@ -285,6 +285,7 @@ The Swift has no automated tests, and the Linux dev environment cannot compile i
 - A check-in with the iPhone away (or its app closed) appears on the iPhone when it is next opened, once.
 - "Start again" on the iPhone clears the Watch, including when a Watch check-in made before it arrives afterwards.
 - Check in a stop, leave **Next stop** alone and walk on: the screen clears by itself and the following stop checks in.
+- Tap **I'm here** well short of a stop (about 40 m): the "checked in" screen shows and stays while you stand still, and clears by itself only after walking more than 15 m further away.
 - **End walk** (scroll down) shows No walk yet, the arrow and workout stop, walking onto a stop does nothing, and opening the walk on the iPhone again brings it back.
 - Refuse location, and separately Health: the stated screens show, and without Health the arrow still works on screen.
 - The workout session ends when the walk finishes, nothing appears in Health or Fitness, and battery use over a one-hour walk is acceptable.
