@@ -20,6 +20,8 @@ async function runInApp(page, { platform }) {
       calls: (name) => read().calls.filter((call) => !name || call.name === name),
       nearby: (changes) => { const value = read(); Object.assign(value.nearby, changes); write(value); },
       refuse: (code) => sessionStorage.setItem("fake-nearby-refuse", code),
+      // Checks the card's own Verify button made, as the phone holds them until the app has read them.
+      verified: (records) => sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records)),
       open: (url) => (listeners.appUrlOpen || []).forEach((handler) => handler({ url })),
     };
     const fix = { timestamp: Date.now(), coords: { ...here, accuracy: 8 } };
@@ -51,6 +53,12 @@ async function runInApp(page, { platform }) {
           updateNearby: async (options) => log("updateNearby", options),
           stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
           getNearbyState: async () => read().nearby,
+          getNearbyVerified: async () => ({ records: JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]") }),
+          ackNearbyVerified: async ({ ids }) => {
+            log("ackNearbyVerified", { ids });
+            const records = JSON.parse(sessionStorage.getItem("fake-nearby-verified") || "[]");
+            sessionStorage.setItem("fake-nearby-verified", JSON.stringify(records.filter((record) => !ids.includes(record.id))));
+          },
         },
       },
     };
@@ -86,13 +94,14 @@ test.describe("nearby trees on the iPhone lock screen", () => {
   test("asks once on Nearby; saying yes hands over the nearest trees and the row turns them off and on", async ({ page }) => {
     await openNearby(page);
     await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
-    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours and is used only on your phone.");
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. It is sent only when you verify a tree.");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
     expect(list).toMatchObject({ v: 2, coins: true });
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
-    expect(Object.keys(list.trees[0]).sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag"]);
+    // `adventure` marks the one tree that pays the first-adventure reward.
+    expect(Object.keys(list.trees[0]).filter((field) => field !== "adventure").sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag", "target"]);
     const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
     // Tree data only: nothing kept on the phone says where the person is.
@@ -293,6 +302,69 @@ test.describe("nearby trees on the iPhone lock screen", () => {
       await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     });
   }
+
+  // What the phone holds after the card's own Verify button was used on a tree the app listed.
+  const cardCheck = (page, tree, confirmed) => page.evaluate(([tree, confirmed]) => {
+    const record = { id: "cardcheck00000000000001a", key: tree.key, target: tree.target, deviceId: communityDeviceId(), lat: tree.lat, lon: tree.lon, ts: Date.now(), confirmed, ...(confirmed ? { serverTs: Date.now() } : {}) };
+    window.__lock.verified([record]);
+    return record;
+  }, [tree, confirmed]);
+  const reportsSent = (page) => {
+    const sent = [];
+    page.on("request", (request) => { if (request.url().includes("/api/community/report")) sent.push(request.postDataJSON()); });
+    return sent;
+  };
+
+  test("a tree verified from the lock screen card shows as verified in the app, with its coin, and is not sent again", async ({ page }) => {
+    const sent = reportsSent(page);
+    await openNearby(page);
+    await accept(page);
+    const list = await lastList(page);
+    expect(list.verify.url).toMatch(/^https:\/\/.+\/api\/community\/report$/);
+    expect(list.verify.deviceId).toBe(await page.evaluate(() => communityDeviceId()));
+    const [tree] = list.trees;
+    const record = await cardCheck(page, tree, true);
+    const points = () => page.evaluate(() => communityDisplayScore(communityReadScore(), communityReadLocal(), new Set()).points);
+    const before = await points();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
+    expect(await points()).toBe(before + 1);
+    await expect.poll(async () => (await lastList(page)).trees.map((t) => t.key)).not.toContain(tree.key);
+    await page.evaluate((key) => window.__lock.open(`eppingforestfinds://tree/${key}`), tree.key);
+    await expect(page.locator("#inspectorBody .community-check")).toContainText("Verified");
+    expect(sent).toEqual([]);
+  });
+
+  test("a tree verified from the card while the app was closed is verified when it opens", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    await cardCheck(page, tree, true);
+    await page.reload();
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).length).toBe(1);
+    expect(await page.evaluate((target) => communityReadLocal()[target].status, tree.target)).toBe("VERIFIED");
+  });
+
+  test("a check the card could not confirm is not shown as verified, and verifying in the app sends the same report", async ({ page }) => {
+    const sent = reportsSent(page);
+    await page.route("**/api/community/report", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ts: Date.now() }) }));
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitForUiToSettle(page);
+    expect(await page.evaluate((target) => communityReadLocal()[target], tree.target)).toBeUndefined();
+    await page.evaluate((tree) => communitySubmitReport({ target: tree.target, status: "VERIFIED", targetLat: tree.lat, targetLon: tree.lon }), tree);
+    await expect.poll(() => sent.map((report) => report.id)).toEqual([record.id]);
+    expect(await calls(page, "ackNearbyVerified")).toEqual([]);
+  });
+
+  test("without the community beta the card is given nothing to send a check with", async ({ page }) => {
+    await openNearby(page, { community: false });
+    await accept(page);
+    expect(await lastList(page)).not.toHaveProperty("verify");
+  });
 
   test("tapping the card opens the app at that tree", async ({ page }) => {
     await openNearby(page);

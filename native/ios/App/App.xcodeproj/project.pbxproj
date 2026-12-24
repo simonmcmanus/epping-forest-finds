@@ -74,6 +74,9 @@
 		B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
 		B2C0000000000000000000F2 /* ForestGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0000000000000000000F1 /* ForestGlance.swift */; };
 		B2C0000000000000000000F3 /* ForestGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0000000000000000000F1 /* ForestGlance.swift */; };
+		B2C0000000000000000000E2 /* ForestVerify.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0000000000000000000E1 /* ForestVerify.swift */; };
+		B2C0000000000000000000E5 /* ForestVerifyTreeIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0000000000000000000E4 /* ForestVerifyTreeIntent.swift */; };
+		B2C0000000000000000000E6 /* ForestVerifyTreeIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C0000000000000000000E4 /* ForestVerifyTreeIntent.swift */; };
 		B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
 		B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */; };
 		B2C000000000000000000007 /* ForestWalkController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000006 /* ForestWalkController.swift */; };
@@ -232,6 +235,8 @@
 		C11F000000140000C11F0000 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityAttributes.swift; sourceTree = "<group>"; };
 		B2C0000000000000000000F1 /* ForestGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestGlance.swift; sourceTree = "<group>"; };
+		B2C0000000000000000000E1 /* ForestVerify.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestVerify.swift; sourceTree = "<group>"; };
+		B2C0000000000000000000E4 /* ForestVerifyTreeIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestVerifyTreeIntent.swift; sourceTree = "<group>"; };
 		B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityPlugin.swift; sourceTree = "<group>"; };
 		B2C000000000000000000006 /* ForestWalkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkController.swift; sourceTree = "<group>"; };
 		B2C000000000000000000008 /* ForestNearbyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestNearbyController.swift; sourceTree = "<group>"; };
@@ -338,6 +343,8 @@
 				C11F000000140000C11F0000 /* App.entitlements */,
 				B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */,
 				B2C0000000000000000000F1 /* ForestGlance.swift */,
+				B2C0000000000000000000E1 /* ForestVerify.swift */,
+				B2C0000000000000000000E4 /* ForestVerifyTreeIntent.swift */,
 				B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */,
 				B2C000000000000000000006 /* ForestWalkController.swift */,
 				B2C000000000000000000008 /* ForestNearbyController.swift */,
@@ -662,6 +669,8 @@
 				EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */,
 				B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */,
 				B2C0000000000000000000F2 /* ForestGlance.swift in Sources */,
+				B2C0000000000000000000E2 /* ForestVerify.swift in Sources */,
+				B2C0000000000000000000E5 /* ForestVerifyTreeIntent.swift in Sources */,
 				B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */,
 				B2C000000000000000000007 /* ForestWalkController.swift in Sources */,
 				B2C000000000000000000009 /* ForestNearbyController.swift in Sources */,
@@ -704,6 +713,7 @@
 				EFF000000000000000000028 /* WidgetInputs.swift in Sources */,
 				B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */,
 				B2C0000000000000000000F3 /* ForestGlance.swift in Sources */,
+				B2C0000000000000000000E6 /* ForestVerifyTreeIntent.swift in Sources */,
 				B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

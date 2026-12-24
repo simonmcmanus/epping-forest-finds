@@ -111,7 +111,7 @@ test("each target compiles its own folder's Swift files, and the extension no on
 test("the app and the extension both compile what the walk card shows on iPhone and Watch", () => {
   for (const name of ["App", "EFFWidgets"]) {
     const compiled = phaseFiles(name, "PBXSourcesBuildPhase");
-    for (const file of ["App/ForestWalkActivityAttributes.swift", "App/ForestGlance.swift"]) assert.ok(compiled.includes(file), `${name} compiles ${file}`);
+    for (const file of ["App/ForestWalkActivityAttributes.swift", "App/ForestGlance.swift", "App/ForestVerifyTreeIntent.swift"]) assert.ok(compiled.includes(file), `${name} compiles ${file}`);
   }
 });
 

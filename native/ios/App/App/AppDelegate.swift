@@ -12,6 +12,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if #available(iOS 16.0, *) {
             ForestShortcuts.updateAppShortcutParameters()
         }
+        // The lock screen card's Verify button, which may be what launched the app.
+        if #available(iOS 17.0, *) {
+            ForestVerifyTreeIntent.run = { key in await ForestNearbyController.shared.verify(key: key) }
+        }
         return true
     }
 

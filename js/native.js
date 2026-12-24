@@ -460,6 +460,9 @@
       updateNearby: (options) => Activity.updateNearby(options),
       stopNearby: () => Activity.stopNearby(),
       getNearbyState: () => Activity.getNearbyState(),
+      // Verifications the nearby card's own button made (spec/spec-native.md "Verify on the card").
+      getNearbyVerified: () => Activity.getNearbyVerified(),
+      ackNearbyVerified: (options) => Activity.ackNearbyVerified(options),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;
