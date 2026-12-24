@@ -88,12 +88,16 @@ function expectSmooth(draws, label) {
     const zoom = Math.log(draws[i].scale / draws[i - 1].scale);
     const x = draws[i].x - draws[i - 1].x;
     const y = draws[i].y - draws[i - 1].y;
-    // A draw a few frames late is allowed that time. A longer wait is a still map, and moving after it is judged as one
-    // frame's move: dividing by the whole wait would let a jump from a still map pass.
+    // A draw a few frames late may carry that many frames' movement, or only one (the draw paints the step taken on the
+    // frame before it), so either reading may be smooth. A longer wait is a still map, and moving after it is judged as
+    // one frame's move: dividing by the whole wait would let a jump from a still map pass.
     const late = Math.round((draws[i].t - draws[i - 1].t) / 16);
-    const frames = late >= 1 && late <= 3 ? late : 1;
-    expect(Math.abs(zoom / frames - zoomSpeed), `${label}: the zoom snaps at draw ${i} (${Math.exp(zoom).toFixed(3)}x)`).toBeLessThan(0.045);
-    expect(Math.hypot(x / frames - dx, y / frames - dy), `${label}: the map snaps at draw ${i} (${Math.round(Math.hypot(x, y))} px)`).toBeLessThan(28);
+    const readings = late >= 2 && late <= 3 ? [1, late] : [1];
+    const jerk = (n) => Math.abs(zoom / n - zoomSpeed);
+    const push = (n) => Math.hypot(x / n - dx, y / n - dy);
+    const frames = readings.reduce((best, n) => (jerk(n) < jerk(best) ? n : best));
+    expect(jerk(frames), `${label}: the zoom snaps at draw ${i} (${Math.exp(zoom).toFixed(3)}x)`).toBeLessThan(0.045);
+    expect(Math.min(...readings.map(push)), `${label}: the map snaps at draw ${i} (${Math.round(Math.hypot(x, y))} px)`).toBeLessThan(28);
     zoomSpeed = zoom / frames;
     dx = x / frames;
     dy = y / frames;
@@ -224,7 +228,17 @@ for (const { view, pitch, compass } of VIEWS) {
     await page.waitForFunction((until) => performance.now() >= until, from + 250);
     await page.setViewportSize({ width: 780, height: 393 });
     expectSmooth(await drawsOnceSettled(page, 3000), "rotated 250 ms in");
-    expect(await page.evaluate(() => townFrameOffScreen()), "the town fills the turned phone").toBe(false);
+    // Every place of the town is in the room the sheet leaves, centred in it.
+    const off = await page.evaluate(() => {
+      const rect = townFocusRect();
+      const points = townFitPoints(townFrameScope()).map((point) => worldToScreen(point));
+      const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+      const slack = Math.min(rect.width, rect.height) * 0.04;
+      const outside = Math.max(rect.x - Math.min(...xs), Math.max(...xs) - rect.x - rect.width, rect.y - Math.min(...ys), Math.max(...ys) - rect.y - rect.height);
+      const offCentre = Math.hypot((Math.min(...xs) + Math.max(...xs)) / 2 - rect.x - rect.width / 2, (Math.min(...ys) + Math.max(...ys)) / 2 - rect.y - rect.height / 2);
+      return Math.max(outside, offCentre) - slack;
+    });
+    expect(off, "the town is framed on the turned phone").toBeLessThanOrEqual(0);
   });
 }
 
@@ -303,7 +317,9 @@ for (const { view, pitch, compass } of VIEWS) {
     await recordDraws(page);
     await go(page, "/settings");
     const draws = await drawsOnceSettled(page, 3000);
-    expect(zoomedBy(draws), "sanity: the map was framed on the ring").toBeGreaterThan(0.1);
+    // A tilted map mostly slides to the ring's framing; a flat one mostly zooms.
+    const [first, last] = [draws[0], draws[draws.length - 1]];
+    expect(zoomedBy(draws) > 0.1 || Math.hypot(last.x - first.x, last.y - first.y) > 100, "sanity: the map was framed on the ring").toBe(true);
     expectSmooth(draws, "Search to Settings");
   });
 }
@@ -319,8 +335,10 @@ test("with reduced motion, turning the phone at a place in 2D fits it at once", 
 
 test("turning the phone while a finger is on the map waits for it to lift before fitting", async ({ page }) => {
   await openFacing(page, PLACE, { compass: false });
-  await page.mouse.move(200, 120);
+  // Clear of the 3D view question at the top of the map.
+  await page.mouse.move(200, 220);
   await page.mouse.down();
+  expect(await page.evaluate(() => state.dragging), "sanity: the finger is on the map").toBe(true);
   const scale = () => page.evaluate(() => state.viewport.scale);
   const held = await scale();
   await recordDraws(page);
@@ -330,6 +348,7 @@ test("turning the phone while a finger is on the map waits for it to lift before
   expect(await scale(), "the map holds under the finger").toBe(held);
   await page.mouse.up();
   await expect.poll(scale).not.toBe(held);
+  expect(await page.evaluate(() => Boolean(state.selected && state.selected.item)), "the place stays open").toBe(true);
   expectSmooth(await drawsOnceSettled(page), "fitted once the finger lifted");
 });
 

@@ -8707,6 +8707,8 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 function advanceHeadingUpScaleEase() {
   // The anchor is only damped for a selected place: an ease cut off by leaving it must not keep every draw fitting.
   if (!selectedNavigationHeadingUpActive()) state.headingUpAnchorEasing = false;
+  // Nor does a zoom ease outlive heading-up (a town opens north-up): there is nothing left for it to move.
+  if (!navigationAnchorActive()) state.headingUpScaleEasing = false;
   if (!state.headingUpScaleEasing && !state.headingUpAnchorEasing && !(tiltActive() && tiltBetaInMotion())) return;
   // The ahead view drives its own ease (advanceAheadView).
   if (state.aheadView || state.aheadTransition || state.nearbyOriginTransition || state.headingUpEntryFitPending) return;
