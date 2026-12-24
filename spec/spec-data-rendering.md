@@ -670,7 +670,7 @@ moving the real GPS fix:
   on the ground plane instead, attached to the ring's far edge: `placeRadiusGestureLabelOnGround` (`js/nav.js`)
   projects the label's four ground corners through `tiltProjectScreenPoint`, the projection the ring is drawn with, and
   warps the same HTML box onto them with one `matrix3d` (class `is-on-ground`), so it foreshortens and shrinks with
-  distance like the ring. Its ground is lengthened (up to 3x) until it is drawn about as tall as the upright label, as
+  distance like the ring. Its ground is lengthened (up to 4x) until it is drawn about as tall as the upright label, as
   road lettering is, so it stays readable at a steep tilt; it stays one line, is shifted whole to stay on the map and
   clear of the Nearby panel, and only a transform is written per frame (no layout reads). The first time a reader ever does it, the label also carries one line,
   "Pinch to change how far you're searching" (`#radiusGestureHint`; seen flag
