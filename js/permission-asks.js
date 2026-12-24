@@ -362,6 +362,30 @@ async function answerMotionRequest(request) {
   }
 }
 
+// The 3D offer would cover the first-load entrance (js/entrance.js), so while one is running it is held back and
+// raised once <html data-entrance> says "done", however it ended. The pause lets a tap that finished the entrance end
+// before the card can appear under it.
+const MOTION_PROMPT_AFTER_ENTRANCE_MS = 400;
+let motionPromptHeld = false;
+function holdMotionPromptForEntrance() {
+  const html = document.documentElement;
+  const entrance = html.dataset?.entrance;
+  if (!entrance || entrance === "done") return false;
+  if (!motionPromptHeld) {
+    motionPromptHeld = true;
+    const observer = new MutationObserver(() => {
+      if (html.dataset.entrance !== "done") return;
+      observer.disconnect();
+      setTimeout(() => {
+        motionPromptHeld = false;
+        showMotionPrompt();
+      }, MOTION_PROMPT_AFTER_ENTRANCE_MS);
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ["data-entrance"] });
+  }
+  return true;
+}
+
 // iPhone's motion access (needed for the 3D tilt and the compass) can only be requested from a tap.
 // A returning visitor whose location is already allowed never meets the first card's tap, so once a
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
@@ -370,6 +394,7 @@ async function answerMotionRequest(request) {
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
+  if (holdMotionPromptForEntrance()) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
   if (compassRequestInFlight) return;
   // Someone who switched the Settings "3D view" off is not offered it again.
