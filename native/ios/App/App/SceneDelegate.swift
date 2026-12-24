@@ -12,6 +12,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+        // A Spotlight result tapped with the app closed.
+        connectionOptions.userActivities.forEach { ForestOpenLink.continueSpotlight($0) }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -19,6 +21,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if ForestOpenLink.continueSpotlight(userActivity) { return }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 }

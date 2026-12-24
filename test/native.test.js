@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -41,6 +41,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     addEventListener(type, fn) { listeners.set(type, [...(listeners.get(type) || []), fn]); },
     removeEventListener(type, fn) { listeners.set(type, (listeners.get(type) || []).filter((f) => f !== fn)); },
     location: new URL(location),
+    sessionStorage: { getItem: (key) => (session.has(key) ? session.get(key) : null), setItem: (key, value) => session.set(key, String(value)) },
     open: (url, target) => opened.push({ url, target }),
   };
   if (capacitor) window.Capacitor = capacitor;
@@ -68,6 +69,8 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     URL,
     Promise,
   };
+  // js/native.js marks the page on Android.
+  if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
@@ -1147,4 +1150,87 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
   cancelled.runTimers();
   await settle();
   assert.equal(cancelled.Native.auth.status, "signedOut");
+});
+
+// --- Opening a screen from outside (Siri, Shortcuts, Spotlight) ------------------------------
+
+// An iPhone shell with an App plugin: `listeners` are every appUrlOpen listener added, `launch` the URL it was started with.
+function openLinkShell({ launch = null, platform = "ios", session = new Map(), extra = {} } = {}) {
+  const listeners = [];
+  const App = {
+    addListener: async (event, callback) => { if (event === "appUrlOpen") listeners.push(callback); return { remove() {} }; },
+    getLaunchUrl: async () => (launch ? { url: launch } : null),
+  };
+  const capacitor = fakeCapacitor({ platform, plugins: { App, ...extra } });
+  const loaded = loadNative({ capacitor, session });
+  const paths = [];
+  return { ...loaded, listeners, paths, subscribe: () => loaded.Native.openLinks.subscribe((path) => paths.push(path)), emit: (url) => listeners.forEach((fn) => fn({ url })) };
+}
+
+
+const LINK = "eppingforestfinds://open/walks/golden-hill-trail?start=1";
+
+test("a link from Siri while the app runs hands the website path to the app, through one listener", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(LINK);
+  shell.emit("eppingforestfinds://open/nearby#place=id%3A7");
+  assert.equal(shell.listeners.length, 1);
+  assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1", "/nearby#place=id%3A7"]);
+});
+
+test("a link that launched the app is delivered once, whichever way it arrives first, after the app is ready", async () => {
+  for (const eventFirst of [true, false]) {
+    const shell = openLinkShell({ launch: LINK });
+    if (eventFirst) shell.emit(LINK);
+    await settle();
+    if (!eventFirst) shell.emit(LINK);
+    shell.subscribe();
+    await settle();
+    assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1"], eventFirst ? "event first" : "launch URL first");
+    shell.emit(LINK);
+    assert.equal(shell.paths.length, 2, "asking again later is a new request");
+  }
+});
+
+test("a reload of the page does not replay the link that launched the app", async () => {
+  const session = new Map();
+  const first = openLinkShell({ launch: LINK, session });
+  first.subscribe();
+  await settle();
+  const reloaded = openLinkShell({ launch: LINK, session });
+  reloaded.subscribe();
+  await settle();
+  assert.deepEqual(first.paths, ["/walks/golden-hill-trail?start=1"]);
+  assert.deepEqual(reloaded.paths, []);
+});
+
+test("only the app's own open links are passed on", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  for (const url of ["https://open/nearby", "eppingforestfinds://auth?code=a&state=b", "eppingforestfinds://user@open/nearby", "eppingforestfinds://open:9/nearby", "not a url"]) shell.emit(url);
+  assert.deepEqual(shell.paths, []);
+});
+
+test("sign-in links still reach sign-in, from the same single listener", async () => {
+  const opened = [];
+  const shell = openLinkShell({
+    launch: null,
+    extra: {
+      Browser: { open: async ({ url }) => { opened.push(url); }, close: async () => {}, addListener: async () => ({}) },
+      SecureStorage: { internalGetItem: async () => ({ data: null }), internalSetItem: async () => {}, internalRemoveItem: async () => ({}) },
+    },
+  });
+  await shell.Native.auth.start();
+  const state = new URL(opened[0]).searchParams.get("nstate");
+  shell.emit(`eppingforestfinds://auth?error=denied&state=${state}`);
+  assert.equal(shell.listeners.length, 1);
+  assert.equal(shell.Native.auth.status, "failed");
+});
+
+test("the web and Android have no open links or Siri", () => {
+  for (const loaded of [loadNative(), openLinkShell({ platform: "android", extra: { ForestIntents: {} } })]) {
+    assert.equal(loaded.Native.openLinks, null);
+    assert.equal(loaded.Native.siri, null);
+  }
 });

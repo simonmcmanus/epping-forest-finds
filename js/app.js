@@ -1266,6 +1266,9 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    // Links from outside (Siri, Shortcuts, Spotlight) wait until here: the screen they ask for replaces the launch one.
+    if (Native.openLinks) Native.openLinks.subscribe(handleOpenPath);
+    scheduleNativeIndex();
     prepareNavScreensWhenIdle();
   }
 }
@@ -1435,6 +1438,8 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed);
   tickOpenWalkCheckpoints(latitude, longitude);
   if (enteringTilt) {
+    // The walks Siri offers are nearest first once there is a fix.
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
     state.tiltBetaSmoothed = 0;
@@ -3724,6 +3729,8 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The walks Siri and Spotlight offer come and go with the beta too.
+  if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.

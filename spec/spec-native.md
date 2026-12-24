@@ -84,9 +84,30 @@ Native.websiteUrl(path?)         // the website address of a path (the page's ow
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
 Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
+Native.openLinks                 // iPhone app only, else null; { subscribe(fn) } (see Opening a screen from outside)
+Native.siri                      // iPhone app only, else null; { available(), setWalks(walks), setSpotlight(items), openShortcuts() }
 ```
 
-Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession` and `ForestIntents`.
+
+## Opening a screen from outside
+
+iPhone app only. One URL opens any of the app's screens: `eppingforestfinds://open/<website path with query and hash>` (the same scheme as sign-in, host `open`; `auth` links are unchanged). Siri, Shortcuts, the Action button and Spotlight use it, and later sources should too.
+
+- **Delivery.** `js/native.js` adds one `appUrlOpen` listener for both kinds of link (Capacitor gives a retained cold-launch event to the first listener only) and also asks `App.getLaunchUrl()`. The launch link arriving both ways is acted on once, and a page reload does not replay it. The latest path is held until the app has booted.
+- **`handleOpenPath(path)`** (`js/router.js`). Any other app can open the scheme, so only the app's own screens are accepted (`/nearby`, `/nearby/<slug or search or filter>`, `/walks`, `/walks/<id>`, `/places/…`, `/find/<slug>/`, `/plaques/<slug>/`, `/settings`, `/feedback`, `/community`), with only the `filters`, `q`, `radius`, `show` and `species` query keys and the hash. Anything else opens Nearby. A link naming a place waits for the place data. Nothing is done beyond navigating, apart from two one-shot flags.
+- **`/walks/<id>?start=1`** opens the walk and presses its "Start the walk" / "Continue the walk" button (a finished walk just opens). Without the walks beta the usual walks-off behaviour applies and nothing is started.
+- **`/nearby?nearest=1`** opens Nearby and, once there is a real location and the list is built, selects the first row as tapping it does (current filters apply). With location refused, or not allowed yet, the app's own location message or ask shows and nothing is selected.
+- A flag is dropped by a newer link, by any tap, key, scroll-wheel or Back, by leaving the screen, or after 20 seconds, so it never fires later.
+
+## Siri, Shortcuts and Spotlight
+
+iPhone app only; website and Android users see no change. No entitlement or signing change.
+
+- **App Shortcuts (iOS 16+, `ForestAppIntents.swift`)**, each opening the app: **Nearest find** (`/nearby?nearest=1`), **Start a walk** (`/walks/<id>?start=1`; asks "Which walk?" when none is named) and **Search the forest** (`/nearby/search`). Phrases name the app, including "Epping Forest Finds" (`INAlternativeAppNames`), for example "Nearest find in Epping Forest Finds" and "Start the Golden Hill walk in Epping Forest Finds". Siri says "Starting the <walk>.", "Walks aren't turned on for you yet." when there are no walks, and for Nearest find "Turn on location so I can find what's nearest." when location is refused, otherwise "Finding what's nearest."
+- **Walk list.** The web app saves the walks Siri may offer through `setWalks`, nearest first when it has a real location, with a short spoken form where only one walk has it (iOS 17+ synonyms; also matched by name on 16). The list is empty when walks are off.
+- **Spotlight** (`setSpotlight`, `js/native-index.js`): walks (only while they are on for the person) and named places, never individual trees; bus stops, events and unnamed items are left out. A walk reads "Walk · <town> · <km> km", a place "<category> · <town>", with its bundled badge or icon. Tapping a result opens its path, with the app running or closed. The index is rewritten only when its content changes.
+- **Settings** has a "Siri and Action button" section above Appearance, only where the plugin is present and the iOS has App Shortcuts, with **Open in Shortcuts**.
 
 ## Changes to the Existing Client
 
@@ -105,6 +126,7 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
 12. **Version** — Settings → About and bug reports show `1.0.0 (build) · data vNN` from `Native.appInfo()` and `Native.data.activeVersion` (`setupPwa`, `js/nav.js`).
 13. **Safe areas** — the compass and nearby-event banners pinned to the top of the map clear `env(safe-area-inset-top)`.
+14. **Opening from outside, Siri and Spotlight** — `handleOpenPath` (`js/router.js`), subscribed at the end of boot; the index builder `js/native-index.js`; Settings' "Siri and Action button" section.
 
 ## Permissions Model
 
@@ -229,7 +251,7 @@ A one-time invitation inside the native app for someone who is already in the be
 
 ## Not in the first release
 
-- **Opening website links in the app.** Website-only pages open in the system browser; a shared website link opens the website, not the app, until universal links / app links are set up with signing.
+- **Opening website links in the app** (universal links). Website-only pages open in the system browser; a shared website link opens the website, not the app, until universal links / app links are set up with signing.
 
 ## Versioning and the Update Story
 
@@ -244,6 +266,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - **Unit** — `test/native.test.js` (in `npm test`): `js/native.js` executed against a fake Capacitor (web identity; API URLs sent to the site and bundled files kept local; the plugin behind the browser's callback API, including refusal vs time-out codes and clearing a watch; permission states; the silent first-tap motion grant); the sync's output (entry page is the app, nothing forbidden ships, every file `app.html` links and every dataset the service worker caches is present, geometry-only rounding); and the CORS edge function (both native origins, preflight never reaching the function, only `Content-Type` granted as a request header, no grant for any other origin, no credentials).
   It also covers the heading adapter (one listener however often started, location re-sent only after a real move), keep-awake (each change sent once), share (the website address), app info, and data updates (only changed files downloaded, a checksum mismatch never adopted, files used from the next launch only, at most one check a day, downloads dropped after an app update).
 - **BDD** — `test/e2e/40-native-shell.spec.js` runs the client's native branches under `__FORCE_NATIVE_SHIM__` with fake plugins: location only through the plugin, no service worker, no compass card, live data from the site's origin, no web update controls, the native heading turning the map and outranking WebKit's, keep-awake and the arrival haptic while walking to a find, share with the website address, website-only links opening in the browser, and Settings' version and map-data rows. `test/e2e/41-native-signin.spec.js` covers native sign-in with fake Browser, App and SecureStorage plugins (and, for the iOS path, a fake `ForestAuthSession` whose sheet the test ends with a callback, `cancelled` or another error) and route-mocked `/api/auth/*`: sign in, wrong state ignored, cancel, failure and retry, offline, restore, sign out (server reachable or not), a rejected token, Settings, the bearer going only to the session-reading endpoints, no Cancel mid-exchange, a remembered sign-in surviving an unreachable or 503 `/me`, and the "sign-in ended" line; plus `"snapshot: ..."` tests for signed out, signing in, failed, offline, ended and signed in (Community, signed in also in dark) and signed out, signing in, failed, offline and signed in (Settings, signed in also in dark); the controls reuse the web's classes and theme variables, so dark needs no CSS of its own. The unit suite also covers the PKCE challenge against the RFC 7636 vector, replay and state checks, and token scoping. The no-plugin fallback copy is covered by the two `40-native-shell` specs, whose shim has no sign-in plugins. The ask rules themselves are covered on the web in `test/e2e/39-permission-asks.spec.js`.
+- **Opening from outside** — `test/native.test.js` covers link delivery, the cold-launch de-duplication and the single listener; `test/e2e/130-open-from-siri.spec.js` covers the flags, the refused paths, the Spotlight and walk lists, and the Settings section (with `"snapshot: settings Siri and Action button"`). The Swift half is covered only by the manual checklist.
 - **Build** — `.github/workflows/native-build.yml` compiles both apps and keeps installable artifacts.
 
 **Manual device checklist** — before each store submission, since nothing automated covers the native half:
@@ -257,6 +280,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Sign in with an existing session (real devices): on iOS with the person already signed in to the site's Auth0 login in Safari, tapping Sign in shows one system "Sign In" confirmation and finishes signed in with no password; on Android with a Chrome session, the Custom Tab likewise finishes with no password. Cancelling the iOS system sheet (or closing the Custom Tab) returns signed out with no error line. The iOS plugin cannot be compiled or run in the Linux dev environment: run `native-build.yml` manually and check this on a device before relying on it.
 - Sign in on iOS and Android (real devices): the system browser (iOS: web authentication sheet) opens, finishing the provider login returns to the app signed in (including the redirect to the custom scheme, and Chrome Custom Tabs on a cold and a warm app); closing the browser leaves no error; airplane mode shows the offline line; sign out then sign in again; kill the app mid-sign-in and the return link does nothing; the token survives a relaunch and is gone after sign out.
 - Usage analytics asked once alongside the first-run location choice; "Maybe later" sends nothing (verify no `/api/track` requests).
+- Siri, Shortcuts and Spotlight (iOS 16+ device): the three shortcuts appear in the Shortcuts app; each Siri phrase works with the app running and closed; "Start a walk" asks which walk; the Action button runs Nearest find; a Spotlight walk and place result open their screen from cold and warm; walks leave Spotlight when turned off; the sign-in return link still works.
 - Android back button walks the screen history and exits at the end.
 - Android cold start on an API 31+ device and an API 30-or-lower device: no blank or white frame between tap and first paint; the launch screen releases once the first page has loaded; with the first page load blocked or delayed (a debug build that blocks or delays the first page, or a remote `server.url` pointing at an unreachable host; airplane mode alone does not stall it because Capacitor serves the bundle locally) it still releases after about 3 s rather than hanging.
 - Oldest supported OS on both platforms; one small and one tall screen (the tilt horizon is screen-height dependent).

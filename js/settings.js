@@ -196,6 +196,23 @@ function settingsFloorMinutes() {
   return _settingsFloorMemo.value;
 }
 
+// The iPhone app's Siri and Action button section, hidden until the shell says this iOS has App Shortcuts (iOS 16).
+function siriSettingsHtml() {
+  return `<section class="settings-section" id="settingsSiri" hidden>
+      <h3 class="settings-section-title">Siri and Action button</h3>
+      <p class="settings-description">Say “Start the Golden Hill walk in Epping Forest Finds”, or “Nearest find in Epping Forest Finds”.</p>
+      <p class="settings-description">To use the Action button, open iPhone Settings, choose Action Button, then Shortcut, and pick Nearest find.</p>
+      <button id="settingsShortcutsButton" class="button button-ghost button-small settings-btn" type="button">Open in Shortcuts</button>
+    </section>`;
+}
+
+function setupSettingsSiriRow() {
+  const section = document.getElementById("settingsSiri");
+  if (!section || !Native.siri) return;
+  document.getElementById("settingsShortcutsButton").addEventListener("click", () => Native.siri.openShortcuts());
+  Native.siri.available().then((available) => { section.hidden = !available; });
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -236,6 +253,7 @@ function settingsFormHtml() {
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
+    ${Native.siri ? siriSettingsHtml() : ""}
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
       <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
@@ -595,6 +613,7 @@ function bindSettingsHandlers() {
   setupSettingsAccountRow();
   setupSettingsVisitLogRow();
   setupSettingsAppearanceRow();
+  setupSettingsSiriRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();

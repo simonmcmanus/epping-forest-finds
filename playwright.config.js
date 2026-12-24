@@ -41,6 +41,7 @@ const launchOptions = chromiumExecutablePath
 // One entry per line so concurrent PRs adding a spec do not conflict (#959).
 const mobileTestMatch = [
   "**/0[12345]-*.spec.js",
+  "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
   "**/94-places-close-by-tile.spec.js",
   "**/94-panel-body-spacing.spec.js",
