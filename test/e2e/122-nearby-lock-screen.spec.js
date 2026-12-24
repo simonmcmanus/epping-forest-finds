@@ -57,7 +57,9 @@ async function runInApp(page, { platform }) {
   }, [platform, HERE]);
 }
 
-async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null } = {}) {
+async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false } = {}) {
+  // The helpers otherwise treat every badge as already celebrated, which would keep the card shut.
+  if (badgeCards) await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
@@ -149,6 +151,37 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await waitForUiToSettle(page);
     await expect(sheet(page)).toHaveCount(0);
     await expect(row(page)).toHaveCount(0);
+  });
+
+  test("the question waits while a new badge card is open", async ({ page }) => {
+    await openNearby(page, { filters: ["pubs"], badgeCards: true });
+    await page.evaluate(() => {
+      badgeMomentState.queue = [{ kind: "badge", id: "first-check", points: 1 }];
+      badgeMomentOpenNext(null);
+    });
+    await expect(page.locator("#badgeMomentOverlay")).toBeVisible();
+    await page.evaluate(() => { setOverviewFilters(["trees"]); });
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    await page.locator("#badgeMomentKeep").click();
+    await page.evaluate(() => selectOverview());
+    await expect(sheet(page)).toBeVisible();
+  });
+
+  test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await row(page).getByRole("button", { name: "Turn off" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeFocused();
+    // A refusal arrives later and redraws the row again.
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.__lock.refuse("denied"));
+    await page.keyboard.press("Enter");
+    await expect(row(page)).toContainText("Location is turned off");
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
   });
 
   test("starting a walk on the lock screen replaces it", async ({ page }) => {

@@ -67,8 +67,16 @@ function nearbyLockRowHtml() {
     `<button class="button button-ghost" type="button" data-nearby-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
 }
 
-function nearbyLockRedraw() {
-  if (nearbyLockScreenShowing()) selectOverview();
+// The redraw replaces the row, so keyboard and VoiceOver focus goes back to its new button: always after that button
+// was used (`pressed`), otherwise only if it had it.
+function nearbyLockRedraw(pressed = false) {
+  if (!nearbyLockScreenShowing()) return;
+  const refocus = pressed || Boolean(document.activeElement && document.activeElement.closest("[data-nearby-lock-toggle]"));
+  // A deliberate tap redraws now, even straight after a scroll.
+  if (pressed) overviewRefreshNow = true;
+  try { selectOverview(); } finally { if (pressed) overviewRefreshNow = false; }
+  const button = refocus && els.inspectorBody.querySelector("[data-nearby-lock-toggle]");
+  if (button) button.focus({ preventScroll: true });
 }
 
 /** After Nearby is drawn: a changed filter or position goes to the card at once, and the question is asked if it is due. */
@@ -81,7 +89,9 @@ function nearbyLockAfterRender() {
 function nearbyLockMaybeAsk() {
   if (!nearbyLockAvailable() || nearbyLockStored().choice !== null || !nearbyLockScreenShowing()) return;
   if (!state.dataLoaded || !hasRealLocation() || !hasCompletedOnboarding() || nearbyLockWalkFollowed()) return;
-  if (!loadStoredOverviewFilters().includes("trees") || document.visibilityState !== "visible" || badgeMomentCovering()) return;
+  if (!loadStoredOverviewFilters().includes("trees") || document.visibilityState !== "visible") return;
+  // badgeMomentCovering() leaves out the badge or rank card itself.
+  if (badgeMomentCovering() || document.getElementById(BADGE_MOMENT_ID)) return;
   openLockScreenSheet({
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show nearby trees on your lock screen?",
@@ -203,7 +213,7 @@ function nearbyLockToggle() {
   } else {
     nearbyLockStart();
   }
-  nearbyLockRedraw();
+  nearbyLockRedraw(true);
 }
 
 // Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.
