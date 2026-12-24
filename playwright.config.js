@@ -147,6 +147,7 @@ const mobileTestMatch = [
   "**/102-map-detail-stays-through-moves.spec.js",
   "**/103-install-button.spec.js",
   "**/119-pins-stay-visible.spec.js",
+  "**/125-tree-photos.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It

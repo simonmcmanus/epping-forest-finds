@@ -815,6 +815,22 @@ If enriched named-tree data exists, include:
 
 For the common species a bundled "How to identify" card (bark, leaf, buds and fruit cues, with outbound links) is shown under the "Help verify this tree" community check box; no card when the species is unrecognised (see spec-data-rendering.md, Tree Details). While the device is offline (`navigator.onLine` false, updated on the online/offline events) a hint beside the outside links says "Offline: these links open when you're back online."; it is hidden when online.
 
+### Tree photos
+
+A veteran tree's page has a **Your photos** section after the visit stamp and before "How to identify" (`js/tree-photos.js`, `css/tree-photos.css`; town trees and walk checkpoint panels have none). Photos are for matching the same tree across seasons. They stay on the phone: no upload, no network request, no analytics about the picture, no coins.
+
+- **None yet:** "Line the trunk up with an outline, then come back another season and match it.", **Take a photo of this tree**, "Photos stay on this phone."
+- **With photos:** thumbnails with their date, oldest first, two to a row; **Take another**; "Tap a photo to share or delete it."
+- **Unreadable store:** "Your photos could not be read from this phone."; the button stays.
+- **Camera:** a full-screen dialog, dark in both themes: **Cancel**, the tree's name, the live rear camera, a dashed trunk outline, a round shutter. First photo: "Stand back until the trunk fits between the lines". Later: the newest kept photo is faded over the live view, "Match your photo from 12 October" (with the year when it is not this year) and **Hide old** / **Show old**. While the camera has not answered: "Starting the camera..." and the shutter is off.
+- **Keep or retake:** the still, **Retake**, **Keep photo**. The saved picture is the part of the camera picture that was on screen.
+- **Camera refused, missing or failing:** says which, how to allow it where that can help (not in the Android app, which cannot be given the camera), **Use your phone's camera** (the phone's own camera or picker, with no outline) and **Try again**. That picture goes to the same keep or retake step; one that cannot be read says so.
+- **Save failure** (storage full or blocked): the taken photo stays on screen with "The photo could not be saved", **Save a copy** (share or download, when either works), **Retake** and **Try again**.
+- **One photo:** its date, **Close**, the whole photo, **Delete** (a second tap, "Tap again to delete"; a failure is said and the photo stays), and **Share** (the image file through the share sheet, "The shared copy carries no location."), or **Download** where the browser cannot share a file, or, in an app that can do neither, "This app cannot share photos yet." and no button.
+- **Privacy:** every stored picture is redrawn through a canvas into a JPEG with a long edge of at most 1600px, so no EXIF or GPS position is stored or shared.
+- **Storage:** IndexedDB database `ff-tree-photos` (store `photos`, keyed per photo, indexed by the tree's `treeVisitKey`), each record holding the JPEG, a small thumbnail, size and date. `?nuke=true` keeps it; `?nuke=all` deletes it with everything else. Clearing the browser's site data or removing the app removes the photos.
+- **Camera off:** every camera track stops on Cancel, Escape, keeping, leaving the page (including Back) and when the app is hidden (it restarts on return); a camera that answers late is stopped. A repaint of the same tree page keeps the section and any open dialog.
+
 ### Place details
 
 Show place name/category/address/contact/source and appropriate emoji by type.

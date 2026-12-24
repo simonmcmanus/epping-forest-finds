@@ -117,13 +117,14 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
-- `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
+- `NSCameraUsageDescription` — "Lets you take photos of trees, which stay on your phone, and add a photo of a tree tag, sign or place to your report. A report photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
 - No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
 - `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `INTERNET`; `android.hardware.location.gps` declared not required.
+- No `CAMERA` permission: tree photos (spec.md, Tree photos) use the phone's own camera app through the file input, not the live outline view, and are not shared from the app (the WebView has no file share).
 - Portrait only.
 - `allowBackup="false"`: nothing is restored from an Android backup onto a new install, so a fresh install always starts from its bundled data (see Delta updates) and never from stale downloaded data or stored settings carried over from another device.
 

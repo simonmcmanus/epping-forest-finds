@@ -4,7 +4,7 @@ const { test, expect } = require("@playwright/test");
 const SECTIONS = [
   "Spacing", "Colours", "Typography", "Radii and shadows", "Motion", "Main navigation bar", "Search", "Report forms",
   "Settings rows", "Banners and notices", "The journey", "Celebrations", "Community screen",
-  "Panel header", "Section tabs", "Nearby tile", "Walk tile", "Buttons", "Sheets and modals",
+  "Panel header", "Section tabs", "Nearby tile", "Walk tile", "Buttons", "Sheets and modals", "Tree photos and camera",
 ];
 
 /** Every demo is drawn: the guide loads the icon inventory and a sandboxed stage, which is slow on a loaded runner. */

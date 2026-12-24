@@ -1208,9 +1208,7 @@
       "width": 512,
       "height": 512,
       "usedIn": [
-        "app.html",
-        "manifest.webmanifest",
-        "scripts/generate-find-pages.js"
+        "manifest.webmanifest"
       ]
     },
     {
@@ -3294,7 +3292,8 @@
         "js/inspector.js",
         "js/map-search.js",
         "js/renderer.js",
-        "js/towns.js"
+        "js/towns.js",
+        "js/tree-photos.js"
       ]
     },
     {
