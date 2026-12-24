@@ -911,12 +911,20 @@
   // getLaunchUrl and appUrlOpen: its path is opened too, for the www host only.
   const WEB_LINK_HOST = "www.eppingforestfinds.uk";
 
+  // A trail sign's address, /sign/<walk id>: opens that walk, marked so the app knows the reader came from the sign.
+  const SIGN_PATH_PATTERN = /^\/sign\/([^/]+)\/?$/;
+
   function openLinkPath(raw) {
     let url;
     try { url = new URL(String(raw)); } catch { return null; }
     const own = url.protocol === AUTH_LINK_PROTOCOL && url.hostname === OPEN_LINK_HOST;
     const web = url.protocol === "https:" && url.hostname === WEB_LINK_HOST;
     if ((!own && !web) || url.port || url.username || url.password) return null;
+    const sign = SIGN_PATH_PATTERN.exec(url.pathname);
+    if (sign) {
+      url.pathname = `/walks/${sign[1]}`;
+      url.searchParams.set("from", "sign");
+    }
     return `${url.pathname || "/"}${url.search}${url.hash}`;
   }
 

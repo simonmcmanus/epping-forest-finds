@@ -1451,6 +1451,19 @@ test("every quick action icon the app names is a vector template image in the iO
 
 const WEB = "https://www.eppingforestfinds.uk";
 
+test("a trail sign's link opens its walk, marked as arriving from the sign, keeping other query keys and the hash", () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(`${WEB}/sign/golden-hill-trail`);
+  shell.emit("eppingforestfinds://open/sign/golden-hill-trail");
+  shell.emit(`${WEB}/sign/golden-hill-trail/?show=pubs&from=elsewhere#stop-2`);
+  assert.deepEqual(shell.paths, [
+    "/walks/golden-hill-trail?from=sign",
+    "/walks/golden-hill-trail?from=sign",
+    "/walks/golden-hill-trail?show=pubs&from=sign#stop-2",
+  ]);
+});
+
 test("a shared website link tapped while the app runs hands its path, query and hash to the app", async () => {
   const shell = openLinkShell();
   shell.subscribe();

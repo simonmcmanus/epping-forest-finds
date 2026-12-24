@@ -59,6 +59,11 @@ test("a shared place page, plaque page or walk link opens the app", () => {
   }
 });
 
+test("a trail sign's link opens the app", () => {
+  assert.equal(opensApp("/sign/x"), true);
+  for (const href of ["/sign", "/sign/"]) assert.equal(opensApp(href), false, href);
+});
+
 test("lists, sign-in, beta and API addresses stay in the browser", () => {
   for (const href of [
     "/", "/app", "/nearby", "/nearby/", "/nearby/search", "/nearby/plaques/", "/nearby#near=51.6,0.05", "/nearby#report=x",
@@ -68,6 +73,12 @@ test("lists, sign-in, beta and API addresses stay in the browser", () => {
   ]) {
     assert.equal(opensApp(href), false, href);
   }
+});
+
+test("an old /find/ address that the website redirects opens the website, not the app", () => {
+  const renamed = [...read("netlify.toml").matchAll(/^\s*from = "(\/find\/[^"]+)"/gm)].map((m) => m[1]);
+  assert.ok(renamed.length > 0);
+  assert.deepEqual(renamed.filter((from) => opensApp(from)), []);
 });
 
 test("the association names the iOS app, and the app claims the website's domain", () => {

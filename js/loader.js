@@ -59,7 +59,7 @@ function scheduleOverviewRefreshAfterData() {
     // applying that would nudge the anchor the reader tapped.
     const route = routeValueFromLocation();
     const anchorShown = new URLSearchParams(route).has(NEARBY_ANCHOR_PARAM) && urlMatchesCurrentScreen(route);
-    if (launchRouteStillToApply() && !anchorShown) applySelectionFromHash(false);
+    if ((launchRouteStillToApply() || townTreeLinkHeld()) && !anchorShown) applySelectionFromHash(false);
     else selectOverview();
   }, wait);
 }

@@ -460,6 +460,10 @@ function walkLinkPending() {
 // The address of a #towntree= link still waiting for its file (applyRouteToScreen): an incidental render of Nearby (late
 // data, a card, a location fix) must not write /nearby over it. The reader's own Nearby or Back tap drops it.
 let heldTownTreeLink = "";
+// Applied when its file arrives even if the reader left the launch screen during boot: the link may have come after that.
+function townTreeLinkHeld() {
+  return Boolean(heldTownTreeLink) && window.location.hash === heldTownTreeLink;
+}
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
     if (!heldTownTreeLink || !event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
@@ -713,7 +717,7 @@ function migrateLegacyWalkHash() {
 // later source. Any other app can open that scheme, so only the app's own screens are accepted, anything else is Nearby, and
 // nothing happens beyond navigating except the two one-shot flags: /walks/<id>?start=1 and /nearby?nearest=1.
 const OPEN_PATH_PATTERN = /^\/(nearby(\/[a-z0-9-]+)?|walks(\/[A-Za-z0-9_%-]+)?|places(\/[a-z0-9-]+){0,2}|find\/[a-z0-9-]+|plaques\/[a-z0-9-]+|settings|feedback|community)\/?$/;
-const OPEN_QUERY_KEYS = ["filters", "q", "radius", "show", "species"];
+const OPEN_QUERY_KEYS = ["filters", "from", "q", "radius", "show", "species"];
 const OPEN_POLL_MS = 150;
 // How long a flag (or a link waiting for its data) is kept before it is dropped.
 const OPEN_WAIT_MS = 20000;

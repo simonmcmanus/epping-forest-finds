@@ -37,11 +37,11 @@ test("the app and the App Clip name each other, and the Clip claims the sign's d
   assert.ok(plistValues("Clip/Clip.entitlements", "com.apple.developer.associated-domains").includes("appclips:www.eppingforestfinds.uk"));
 });
 
-// The installed app has no handler for a sign's address, so claiming it would open the app and lose the walk.
-test("the website links the installed app claims leave out the sign's address", () => {
+// With the app installed a sign's address opens the app, not the Clip, so the app claims it (js/native.js opens the walk).
+test("the installed app claims the sign's address, never the whole site", () => {
   const association = JSON.parse(read(ROOT, ".well-known", "apple-app-site-association"));
   const claimed = association.applinks.details.flatMap((detail) => detail.components.map((component) => component["/"]));
-  assert.deepEqual(claimed.filter((path) => path.startsWith("/sign") || path === "*" || path === "/*"), []);
+  assert.deepEqual(claimed.filter((path) => path.startsWith("/sign") || path === "*" || path === "/*"), ["/sign/?*"]);
 });
 
 test("the Clip asks for when-in-use location only and registers no URL scheme", () => {
