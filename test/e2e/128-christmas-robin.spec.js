@@ -317,3 +317,73 @@ test("snapshot: Nearby with the Christmas robin", async ({ page }) => {
   await expectPerched(page);
   await expect(page).toHaveScreenshot("nearby-christmas-robin.png", { fullPage: false });
 });
+
+// Everything pressable or readable that the robin's box touches (text by its own extent, not its block's).
+const underRobin = () => {
+  const bird = document.querySelector(".christmas-robin");
+  const a = bird.getBoundingClientRect();
+  const touches = (b) => b.width > 1 && b.height > 1 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const seen = (el) => !bird.contains(el) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const found = [...document.querySelectorAll("button, a[href], input, [role=status]")]
+    .filter((el) => seen(el) && touches(el.getBoundingClientRect())).map((el) => el.id || el.className);
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    if (!node.textContent.trim() || !seen(el) || el.closest(".sr-only, script, style")) continue;
+    range.selectNodeContents(node);
+    if ([...range.getClientRects()].some(touches)) found.push(node.textContent.trim());
+  }
+  return found;
+};
+
+test("the robin never perches over the anchor bar or its button, and goes back when the bar goes", { tag: "@desktop" }, async ({ page }) => {
+  await open(page);
+  await expectPerched(page);
+  await waitForUiToSettle(page);
+  await page.evaluate(() => {
+    setNearbyAnchor(51.66, 0.02, projectLonLat(0.02, 51.66));
+  });
+  const bar = page.locator("#nearbyAnchorBar");
+  await expect(bar).toBeVisible();
+  await waitForUiToSettle(page);
+  const mobile = (page.viewportSize()?.width ?? 0) <= 760;
+  if (mobile) {
+    // The sheet's top edge is above the bar, so there is still room for it.
+    await expect(robin(page)).toBeVisible();
+    await expect.poll(() => page.evaluate(underRobin)).toEqual([]);
+  } else {
+    // The bar fills the top of the side panel: no spot, and nothing left to focus or press.
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expect(robin(page)).toHaveCount(0);
+  }
+  await bar.getByRole("button").click();
+  await expect(bar).toBeHidden();
+  await expect(robin(page)).toBeVisible();
+  await expectPerched(page);
+});
+
+test("the robin moves aside for a button in its usual place, or hides when there is no room", { tag: "@desktop" }, async ({ page }) => {
+  await open(page);
+  await expectPerched(page);
+  await waitForUiToSettle(page);
+  const usual = await robin(page).boundingBox();
+  await page.evaluate((box) => {
+    const button = document.createElement("button");
+    button.id = "inTheWay";
+    button.setAttribute("aria-label", "In the way");
+    Object.assign(button.style, { position: "fixed", left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px`, zIndex: "50" });
+    document.body.append(button);
+  }, usual);
+  if ((page.viewportSize()?.width ?? 0) <= 760) {
+    // The sheet's top edge is clear further left, so it stands there.
+    await expect.poll(async () => (await robin(page).boundingBox())?.x).toBeLessThan(usual.x - usual.width);
+    expect((await robin(page).boundingBox()).y).toBeCloseTo(usual.y, 0);
+    await expect.poll(() => page.evaluate(underRobin)).toEqual([]);
+    await page.evaluate(() => Object.assign(document.getElementById("inTheWay").style, { left: "0px", width: "100vw" }));
+  }
+  // In the side panel's corner the title is next along, so there is nowhere else to go.
+  await expect(page.locator(".christmas-robin")).toBeHidden();
+  await page.evaluate(() => document.getElementById("inTheWay").remove());
+  await expectPerched(page);
+});
