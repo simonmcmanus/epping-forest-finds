@@ -318,7 +318,7 @@ a.nearest-item {
   .nearest-excluded .nearest-more-btn:active { transform: none; }
 }
 
-/* The same row at the head of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
+/* The same row near the top of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
    filterNudgeRowHtml): the sentence and its button side by side, so it takes little of the sheet; the button wraps below when the sentence would be squeezed. */
 .nearest-hidden-near {
   display: flex;

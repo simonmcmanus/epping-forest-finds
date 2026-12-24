@@ -1,6 +1,6 @@
 // @ts-check
 // Nearby trees on the iPhone lock screen (spec/spec-native.md "Nearby trees on the lock screen"), as the client sees it: the
-// sheet that asks, the row on Nearby and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
+// sheet that asks, the switch in Settings and the list of trees, places and walks handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
 // iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
@@ -81,7 +81,13 @@ async function openNearby(page, { shim = true, platform = "ios", community = tru
 }
 
 const sheet = (page) => page.getByRole("dialog", { name: "Show what is near you on your lock screen?" });
-const row = (page) => page.locator(".nearby-lock-row");
+const row = (page) => page.locator(".nearby-lock-setting");
+const toggle = (page) => page.getByRole("checkbox", { name: /^Nearby on your lock screen/ });
+const openSettings = async (page) => {
+  await page.locator("#settingsToggle").click();
+  await expect(page.locator("#inspectorTitle")).toHaveText("Settings");
+  await waitForUiToSettle(page);
+};
 const calls = (page, name) => page.evaluate((n) => window.__lock.calls(n), name);
 const lastList = async (page) => (await calls(page)).filter((call) => call.list).at(-1).list;
 const accept = async (page) => {
@@ -107,26 +113,30 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     // Tree data only: nothing kept on the phone says where the person is.
     expect(Object.keys(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORE_KEY)).sort()).toEqual(["choice", "since"]);
 
-    await expect(row(page)).toContainText("Nearby on your lock screen");
-    await row(page).getByRole("button", { name: "Turn off" }).click();
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
-    expect((await calls(page, "stopNearby")).length).toBe(1);
-    await row(page).getByRole("button", { name: "Turn on" }).click();
-    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeVisible();
+    // Nearby carries no row for it: the switch is in Settings.
+    await expect(page.locator("#inspectorBody")).not.toContainText("Nearby on your lock screen");
+    await openSettings(page);
+    await expect(row(page)).toContainText("Location stays on for up to 3 hours");
+    await expect(toggle(page)).toBeChecked();
+    await toggle(page).click();
+    await expect(toggle(page)).not.toBeChecked();
+    await expect.poll(async () => (await calls(page, "stopNearby")).length).toBe(1);
+    await toggle(page).click();
+    await expect(toggle(page)).toBeChecked();
     await expect(sheet(page)).toBeHidden();
     await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(2);
   });
 
-  test("Not now is remembered and the row can still turn it on", async ({ page }) => {
+  test("Not now is remembered and the Settings switch can still turn it on", async ({ page }) => {
     await openNearby(page);
     await sheet(page).getByRole("button", { name: "Not now" }).click();
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     expect(await calls(page, "startNearby")).toEqual([]);
     await page.reload();
     await page.waitForFunction(() => state.dataLoaded && hasRealLocation());
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
-    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
+    await toggle(page).click();
     await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(1);
   });
 
@@ -240,30 +250,29 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
-  test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
+  test("the Settings switch keeps keyboard focus, and says why it did not turn on", async ({ page }) => {
     await openNearby(page);
     await accept(page);
-    await row(page).getByRole("button", { name: "Turn off" }).focus();
-    await page.keyboard.press("Enter");
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeFocused();
-    // A refusal arrives later and redraws the row again.
-    await page.keyboard.press("Enter");
+    await openSettings(page);
+    await toggle(page).focus();
+    await page.keyboard.press("Space");
+    await expect(toggle(page)).not.toBeChecked();
+    await expect(toggle(page)).toBeFocused();
     await page.evaluate(() => window.__lock.refuse("denied"));
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
     await expect(row(page)).toContainText("Location is turned off");
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+    await expect(toggle(page)).not.toBeChecked();
+    await expect(toggle(page)).toBeFocused();
   });
 
-  test("Nearby refreshing by itself leaves keyboard focus on the row's button", async ({ page }) => {
+  test("the switch goes off in an open Settings when the session ends behind its back", async ({ page }) => {
     await openNearby(page);
     await accept(page);
-    await row(page).getByRole("button", { name: "Turn off" }).focus();
-    // The session ends behind the row's back, and an ordinary refresh of Nearby (not the row's own) redraws it.
-    await page.waitForFunction(() => !overviewListIsScrolling());
-    await page.evaluate(() => { nearbyLockStore({ since: null }); selectOverview(); });
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+    await openSettings(page);
+    await toggle(page).focus();
+    await page.evaluate(() => { window.__lock.nearby({ active: false, running: false }); document.dispatchEvent(new Event("visibilitychange")); });
+    await expect(toggle(page)).not.toBeChecked();
+    await expect(toggle(page)).toBeFocused();
   });
 
   test("starting a walk on the lock screen replaces it", async ({ page }) => {
@@ -275,8 +284,8 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await page.getByRole("button", { name: "Show on lock screen" }).click();
     await expect.poll(async () => (await calls(page, "start")).length).toBe(1);
     expect((await calls(page, "stopNearby")).length).toBe(1);
-    await page.evaluate(() => goToInitialView(false));
-    await expect(page.locator("#inspectorBody .overview-list")).toBeVisible();
+    // While the walk has the lock screen there is nothing to switch.
+    await openSettings(page);
     await expect(row(page)).toHaveCount(0);
   });
 
@@ -294,12 +303,13 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     ["the card was swiped away", (page) => page.evaluate(() => window.__lock.nearby({ active: false, running: false }))],
     ["three hours are up", (page) => page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ choice: "on", since: Date.now() - 3 * 60 * 60 * 1000 - 1 })), STORE_KEY)],
   ]) {
-    test(`when ${reason} the row offers to turn it on again`, async ({ page }) => {
+    test(`when ${reason} the Settings switch is off`, async ({ page }) => {
       await openNearby(page);
       await accept(page);
       await end(page);
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+      await openSettings(page);
+      await expect(toggle(page)).not.toBeChecked();
     });
   }
 
@@ -448,12 +458,14 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await page.evaluate(() => selectOverview());
     await waitForUiToSettle(page);
     await expect(sheet(page)).toHaveCount(0);
+    await openSettings(page);
     await expect(row(page)).toHaveCount(0);
     const context = await page.context().browser().newContext({ serviceWorkers: "block" });
     const android = await context.newPage();
     await openNearby(android, { platform: "android" });
     await waitForUiToSettle(android);
     await expect(sheet(android)).toHaveCount(0);
+    await openSettings(android);
     await expect(row(android)).toHaveCount(0);
     await context.close();
   });
@@ -473,7 +485,8 @@ test.describe("lock-screen nearby trees snapshots", () => {
   };
   const notNow = async (page) => {
     await sheet(page).getByRole("button", { name: "Not now" }).click();
-    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    await openSettings(page);
+    await expect(toggle(page)).not.toBeChecked();
   };
 
   test("snapshot: nearby lock screen sheet", async ({ page }) => {
@@ -482,27 +495,28 @@ test.describe("lock-screen nearby trees snapshots", () => {
     await shoot(page, "nearby-lock-sheet.png");
   });
 
-  test("snapshot: nearby lock screen row, off", async ({ page }) => {
+  test("snapshot: nearby lock screen switch, off", async ({ page }) => {
     await openNearby(page);
     await notNow(page);
     await shoot(page, "nearby-lock-row-off.png");
   });
 
-  test("snapshot: nearby lock screen row, on", async ({ page }) => {
+  test("snapshot: nearby lock screen switch, on", async ({ page }) => {
     await openNearby(page);
     await accept(page);
-    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeVisible();
+    await openSettings(page);
+    await expect(toggle(page)).toBeChecked();
     await shoot(page, "nearby-lock-row-on.png");
   });
 
   for (const [code, name] of [["denied", "location off"], ["disabled", "could not start"]]) {
-    test(`snapshot: nearby lock screen row, ${name}`, async ({ page }) => {
+    test(`snapshot: nearby lock screen switch, ${name}`, async ({ page }) => {
       await openNearby(page);
       await notNow(page);
       await page.evaluate((c) => window.__lock.refuse(c), code);
-      await row(page).getByRole("button", { name: "Turn on" }).click();
+      await toggle(page).click();
       await expect(row(page)).toContainText(PROBLEMS[code]);
-      await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+      await expect(toggle(page)).not.toBeChecked();
       await shoot(page, `nearby-lock-row-${code === "denied" ? "denied" : "failed"}.png`);
     });
   }
