@@ -50,6 +50,7 @@ function memoryStore() {
         const seen = store.versions.get(key) || 0;
         const next = await fn(data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null);
         if ((store.versions.get(key) || 0) !== seen) continue;
+        if (store.failWrite?.(key)) throw new Error(`storage write failed: ${key}`);
         data.set(key, JSON.parse(JSON.stringify(next)));
         store.versions.set(key, seen + 1);
         return next;
@@ -97,6 +98,73 @@ test("a failed read in the daily register check stops it and keeps the stored re
   await assert.rejects(runValidation({ store, fetchJson: registerOf([{ rn: "1" }]), github: null }), /storage read failed/);
   store.failRead = null;
   assert.deepEqual((await store.get("validations")).items, state.items);
+});
+
+test("a deletion made while the register check is running is not undone when the check saves", async () => {
+  const store = memoryStore();
+  const reward = (n) => ({ kind: "register", deviceId: dev(n), target: "tree:9", status: "NOT_HERE" });
+  await store.put("validations", { items: [reward(1), reward(2)], register: null, processedIssues: {} });
+  const register = registerOf([{ rn: "1" }]);
+  let deleted = false;
+  const fetchJson = async (url) => {
+    if (!deleted) { deleted = true; await deleteCommunityData(store, { deviceId: dev(1) }); }
+    return register(url);
+  };
+  await runValidation({ store, fetchJson, github: null });
+  assert.deepEqual((await store.get("validations")).items.map((item) => item.deviceId), [dev(2)]);
+});
+
+const rewardOf = (n, target = "tree:9") => ({ kind: "register", deviceId: dev(n), target, status: "NOT_HERE" });
+const storedRewards = async (store) => (await store.get("validations")).items.map((item) => `${item.deviceId} ${item.target}`);
+
+test("a deletion that lands as the register check is saving is not undone", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  // The check has read the stored rewards and the tombstones when the deletion lands.
+  let deleted = false;
+  const racing = Object.create(store);
+  racing.list = async (prefix) => {
+    const keys = await store.list(prefix);
+    if (prefix === "deleted-coins/" && !deleted) { deleted = true; await deleteCommunityData(store, { deviceId: dev(1) }); }
+    return keys;
+  };
+  await runValidation({ store: racing, fetchJson: registerOf([{ rn: "1" }]), github: null });
+  assert.ok(deleted);
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`]);
+});
+
+test("a register check that saves as soon as a deletion has removed rewards does not bring them back", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  let started;
+  let release;
+  const reading = new Promise((resolve) => { started = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const register = registerOf([{ rn: "1" }]);
+  const run = runValidation({ store, fetchJson: async (url) => { started(); await gate; return register(url); }, github: null });
+  await reading; // the check holds the rewards as they were before the deletion
+  const finishRun = async (key) => { if (key === "validations") { release(); await run; } };
+  const deleting = Object.create(store);
+  deleting.put = async (key, value) => { await store.put(key, value); await finishRun(key); };
+  deleting.update = async (key, fn) => { const next = await store.update(key, fn); await finishRun(key); return next; };
+  await deleteCommunityData(deleting, { deviceId: dev(1) });
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`]);
+});
+
+test("a reward saved while a deletion is removing another device's rewards is kept", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  let saved = false;
+  const racing = Object.create(store);
+  racing.getStrict = async (key) => {
+    const value = await store.getStrict(key);
+    if (key === "validations" && !saved) { saved = true; await store.put(key, { ...value, items: [...value.items, rewardOf(2, "tree:10")] }); }
+    return value;
+  };
+  const summary = await deleteCommunityData(racing, { deviceId: dev(1) });
+  assert.ok(saved);
+  assert.equal(summary.rewards, 1);
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`, `${dev(2)} tree:10`]);
 });
 
 // --- a register reward needs a real change in the register ---
@@ -397,6 +465,24 @@ test("a rebuild just after a data deletion does not pay for a deleted report it 
   await rebuildComputed(store);
   assert.deepEqual([...new Set((await store.get("paid-coins")).entries.map((e) => e.d))], [dev(2)]);
   assert.equal((await loadScore(store, dev(1))).points, 0);
+});
+
+test("a rebuild just after a data deletion publishes nothing from deleted reports or rewards it can still read", async () => {
+  const store = memoryStore();
+  // Place reports, because only they become admin-reports pins (tree reports never do).
+  const gone = report({ kind: "place", target: "place:id:node/1", status: "CLOSED" });
+  const reward = { kind: "fix", issue: 7, deviceId: dev(1), points: 10 };
+  await addReports(store, [gone, report({ deviceId: dev(2), kind: "place", target: "place:id:node/2", status: "CLOSED" })]);
+  await deleteCommunityData(store, { deviceId: dev(1) });
+  tick();
+  await addReports(store, [gone]); // reads that lag the deletion still return the report and the reward record
+  await store.put("validations", { items: [reward] });
+  const computed = await rebuildComputed(store);
+  assert.equal(computed.reportCount, 1);
+  assert.deepEqual(Object.keys(computed.overlay).filter((key) => key === "place:id:node/1"), [], "no overlay entry");
+  assert.equal(computed.rewards.fix, 0);
+  assert.equal((await store.get("admin-stats")).reports, 1);
+  assert.deepEqual((await store.get("admin-reports")).pins.map((pin) => pin.key), ["place:id:node/2"]);
 });
 
 test("a deletion marker with no usable time is treated as expired and removed", async () => {
