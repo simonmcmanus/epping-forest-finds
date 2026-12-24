@@ -9634,7 +9634,9 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
   const slideProgress = options.animate ? null : nearbyOriginTransitionEasedProgress();
   const slideFromScale = state.nearbyOriginTransition ? state.nearbyOriginTransition.fromScale : null;
-  if (slideProgress != null && slideFromScale > 0 && targetScale > 0) {
+  // The change to or from the ahead view eases its own zoom, on that slide's clock (easedAheadFraming).
+  const slideZoomInAheadChange = Boolean(aheadChange && aheadChange.withSlide);
+  if (slideProgress != null && slideFromScale > 0 && targetScale > 0 && !slideZoomInAheadChange) {
     targetScale = zoomAlongTween(slideFromScale, targetScale, slideProgress);
   }
   // The scale above is fit against the instantaneous anchor (focus.y) so it always keeps the
@@ -9759,11 +9761,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     // target would overwrite it on its next frame.
     cancelZoomChase();
     if (aheadChange) {
-      const eased = aheadTransitionProgress();
-      // On a browse slide's clock the zoom has already been eased with it (above).
-      if (!aheadChange.withSlide) targetViewport.scale = zoomAlongTween(aheadChange.fromScale, targetScale, eased);
-      targetViewport.tx = aheadChange.fromFocus.x + (focus.x - aheadChange.fromFocus.x) * eased - userPoint.x * targetViewport.scale;
-      targetViewport.ty = aheadChange.fromFocus.y + (focusY - aheadChange.fromFocus.y) * eased - userPoint.y * targetViewport.scale;
+      const drawn = easedAheadFraming(
+        aheadChange,
+        { scale: targetScale, x: focus.x, y: focusY },
+        slideZoomInAheadChange ? slideFromScale : aheadChange.fromScale,
+      );
+      targetViewport.scale = drawn.scale;
+      targetViewport.tx = drawn.x - userPoint.x * drawn.scale;
+      targetViewport.ty = drawn.y - userPoint.y * drawn.scale;
     }
     state.viewport.scale = targetViewport.scale;
     state.viewport.tx = targetViewport.tx;

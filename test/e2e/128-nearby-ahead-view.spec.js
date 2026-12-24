@@ -444,6 +444,13 @@ const loseHeading = (page) => page.evaluate(() => {
   state.orientationLastEventAt = state.compassLastEventAt;
   state.backgroundedUserLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.003 };
   recoverStalledCompass();
+  // The frame the map gets to north on, noted here: recording goes on during a round trip to the test.
+  window.__northFrame = null;
+  const north = () => {
+    if (state.renderedNavigationHeading == null && !Number.isFinite(state.compassHeading)) window.__northFrame = window.__frames.length;
+    else requestAnimationFrame(north);
+  };
+  north();
 });
 
 for (const beta of [0, 60]) {
@@ -452,8 +459,8 @@ for (const beta of [0, 60]) {
     const home = await look(page);
     await record(page);
     await loseHeading(page);
-    await page.waitForFunction(() => state.renderedNavigationHeading == null && !Number.isFinite(state.compassHeading), null, { timeout: 20_000 });
-    expect(await page.evaluate(() => window.__frames.length), "north-up in under two seconds of frames").toBeLessThan(62);
+    await page.waitForFunction(() => window.__northFrame != null, null, { timeout: 20_000 });
+    expect(await page.evaluate(() => window.__northFrame), "north-up in under two seconds of frames").toBeLessThan(62);
     await expect(page.locator("#aheadHint"), "nothing says left or right without a heading").toBeHidden();
     await aim(page, 200, beta);
     await page.waitForFunction(() => Number.isFinite(state.compassHeading));
@@ -737,6 +744,77 @@ test("lifting a flat phone and laying it down again keeps every find on the map 
   await settled(page);
   expect(await page.evaluate(() => window.__off)).toEqual([]);
   expectAheadView(await look(page));
+});
+
+test.describe("the framing changing while the map is still closing in", () => {
+  // The finds to the west are much farther off than those to the south-east.
+  test.use({ geolocation: { latitude: 51.68, longitude: 0.06, accuracy: 10 } });
+
+  for (const share of [0.4, 0.9]) {
+    test(`turning to far finds ${share * 100}% of the way there carries on without a step`, async ({ page }) => {
+      await open(page);
+      await record(page);
+      await page.evaluate((part) => {
+        window.__turnAt = part;
+        window.__heading = () => {
+          if (window.__turned == null && state.aheadTransition && aheadTransitionProgress() > window.__turnAt) window.__turned = aheadTransitionProgress();
+          return window.__turned == null ? 120 : 270;
+        };
+      }, share);
+      await move(page, () => ({ heading: window.__heading(), beta: 0 }));
+      await page.waitForFunction(() => window.__turned != null && Math.abs(shortestCompassDelta(state.compassHeading, 270)) < 1);
+      await settled(page);
+      expect(await page.evaluate(() => window.__turned), "sanity: the map was still closing in").toBeLessThan(1);
+      expectEased(await recorded(page), "closing in, then turning");
+      expect(await page.evaluate(() => state.aheadTransition), "no change of view is left running").toBeNull();
+      expectAheadView(await look(page));
+    });
+  }
+
+  test("turning a quarter round while the map closes in is smooth all the way", async ({ page }) => {
+    await open(page);
+    await record(page);
+    await move(page, (t) => ({ heading: 180 + 90 * Math.min(1, Math.max(0, t - 200) / 800), beta: 0 }));
+    await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 270)) < 1);
+    await settled(page);
+    expectEased(await recorded(page), "closing in while turning");
+    expectAheadView(await look(page));
+  });
+
+  test("the map still tilting up as it closes in on a find straight ahead has no step in its zoom", async ({ page }) => {
+    await open(page);
+    await record(page);
+    await page.evaluate(() => {
+      state.tiltBetaSensor = state.tiltBetaTarget = 50;
+      startCompassSmoothing();
+      const tick = () => {
+        // The first heading comes as the map starts up, so the pitch gets near its own late in the ease.
+        if (window.__drawnPitch == null && state.tiltBetaSmoothed >= 5) window.__drawnPitch = state.tiltBetaSmoothed;
+        if (window.__drawnPitch != null) {
+          window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", { alpha: 225, beta: 50, gamma: 0, absolute: true }));
+        }
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await page.waitForFunction(() => state.aheadView);
+    const ahead = await page.evaluate(() => Math.max(...aheadChoice().finds.map(({ point }) => {
+      const dx = point.x - state.userLocation.point.x;
+      const dy = point.y - state.userLocation.point.y;
+      // Forward is south-east, 135 degrees, and y runs south.
+      return dx + dy > 10 * Math.abs(dx - dy) ? Math.hypot(dx, dy) * metresPerWorldUnit(state.userLocation.latitude) : 0;
+    })));
+    expect(ahead, "sanity: a find lies straight ahead, 60 m off or more").toBeGreaterThan(60);
+    await settled(page);
+    expect(await page.evaluate(() => window.__drawnPitch), "sanity: the map had far to tilt yet").toBeLessThan(30);
+    const frames = await recorded(page);
+    // The zoom is fast here, so a step hides among big ones: each is also held close to the two beside it.
+    const zooms = frames.slice(1).map((f, i) => Math.log(f.scale / frames[i].scale));
+    const kinks = zooms.slice(1, -1).map((z, i) => Math.abs(z - (zooms[i] + zooms[i + 2]) / 2));
+    expect(Math.max(...kinks), "the zoom's speed never jumps").toBeLessThan(0.06);
+    expectEased(frames, "closing in while tilting");
+    expectAheadView(await look(page));
+  });
 });
 
 test("a phone that bobs as its reader walks changes neither the finds nor the zoom", async ({ page }) => {
