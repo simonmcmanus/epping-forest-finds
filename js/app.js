@@ -1529,14 +1529,6 @@ function locateUser({ initial, preserveSelection = false }) {
     return;
   }
 
-  // An interactive location invite can be accepted while a reader is looking at a find. Keep
-  // that detail open while the first fix is being obtained; applyLocationFix() normally clears a
-  // live selection because locating from a detail view historically meant returning to Nearby.
-  // The permission prompt is an enhancement to the current view, not navigation away from it.
-  const selectionToPreserve = preserveSelection && state.selected && state.selected.item
-    ? state.selected
-    : null;
-
   // Nearby never stops showing content while a request runs. Without a real fix the list shows the High Beach default
   // (the same one a refusal leaves), and one line above it says the request is pending (js/inspector.js
   // nearbyLocatingLineHtml). The fix re-sorts the list in place; a refusal or giving up removes the line.
@@ -1584,7 +1576,8 @@ function locateUser({ initial, preserveSelection = false }) {
       if (abandonPendingLocationRequest === abandon) abandonPendingLocationRequest = null;
       setLocationRequestPending(false);
       clearNearbyLocatingLine();
-      const shouldPreserveSelection = selectionToPreserve && state.selected === selectionToPreserve;
+      // Whatever is open now stays open, including a find picked while the request was out.
+      const shouldPreserveSelection = preserveSelection && Boolean(state.selected && state.selected.item);
       const { latitude, longitude, previousPoint } = applyLocationFix(position, {
         preserveSelection: Boolean(shouldPreserveSelection),
       });
@@ -1672,7 +1665,8 @@ function settleNearbyLocatingLine() {
 // "Finding your location..." above the same list.
 function retryNearbyLocation() {
   endNearbyHold();
-  locateUser({ initial: false });
+  if (typeof betaTreeWishRestart === "function") betaTreeWishRestart();
+  locateUser({ initial: false, preserveSelection: true });
   focusNearbyBodyAfterAction();
 }
 
@@ -1687,6 +1681,7 @@ function focusNearbyBodyAfterAction() {
 
 // "Continue without location" gives up now and shows the High Beach list. A late fix still applies.
 function continueWithoutLocation() {
+  if (typeof betaTreeWishDrop === "function") betaTreeWishDrop();
   const wasHolding = nearbySkeletonHolding();
   endNearbyHold();
   if (abandonPendingLocationRequest) abandonPendingLocationRequest();
@@ -1768,16 +1763,11 @@ const FAR_FROM_FOREST_NOTICE_TEXT = "We're showing you finds around High Beach. 
 // Raised once per page load, and held back while the consent card is up so the two never overlap.
 function showFarFromForestNotice() {
   if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest()) return;
-  if (els.consentBanner && !els.consentBanner.hidden) {
-    if (typeof MutationObserver !== "function") return;
+  if (whenCardSlotFree(() => {
+    state.farNoticeWaiting = false;
+    showFarFromForestNotice();
+  })) {
     state.farNoticeWaiting = true;
-    const observer = new MutationObserver(() => {
-      if (!els.consentBanner.hidden) return;
-      observer.disconnect();
-      state.farNoticeWaiting = false;
-      showFarFromForestNotice();
-    });
-    observer.observe(els.consentBanner, { attributes: true, attributeFilter: ["hidden"] });
     return;
   }
   state.farNoticeShown = true;
@@ -1816,7 +1806,8 @@ function openNearestTownWhenFar() {
   // A town tree link still waiting for its file keeps the address it came with.
   if (window.location.hash.startsWith("#towntree=")) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  if (town) chooseTown(town.slug, { automatic: true });
+  // A pending "Find my nearest tree" (js/beta-notices.js) is the visitor's own choice: it is not moved away from.
+  if (town && !(typeof betaTreeWish !== "undefined" && betaTreeWish)) chooseTown(town.slug, { automatic: true });
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -9661,7 +9652,9 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
   const slideProgress = options.animate ? null : nearbyOriginTransitionEasedProgress();
   const slideFromScale = state.nearbyOriginTransition ? state.nearbyOriginTransition.fromScale : null;
-  if (slideProgress != null && slideFromScale > 0 && targetScale > 0) {
+  // The change to or from the ahead view eases its own zoom, on that slide's clock (easedAheadFraming).
+  const slideZoomInAheadChange = Boolean(aheadChange && aheadChange.withSlide);
+  if (slideProgress != null && slideFromScale > 0 && targetScale > 0 && !slideZoomInAheadChange) {
     targetScale = zoomAlongTween(slideFromScale, targetScale, slideProgress);
   }
   // The scale above is fit against the instantaneous anchor (focus.y) so it always keeps the
@@ -9786,11 +9779,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     // target would overwrite it on its next frame.
     cancelZoomChase();
     if (aheadChange) {
-      const eased = aheadTransitionProgress();
-      // On a browse slide's clock the zoom has already been eased with it (above).
-      if (!aheadChange.withSlide) targetViewport.scale = zoomAlongTween(aheadChange.fromScale, targetScale, eased);
-      targetViewport.tx = aheadChange.fromFocus.x + (focus.x - aheadChange.fromFocus.x) * eased - userPoint.x * targetViewport.scale;
-      targetViewport.ty = aheadChange.fromFocus.y + (focusY - aheadChange.fromFocus.y) * eased - userPoint.y * targetViewport.scale;
+      const drawn = easedAheadFraming(
+        aheadChange,
+        { scale: targetScale, x: focus.x, y: focusY },
+        slideZoomInAheadChange ? slideFromScale : aheadChange.fromScale,
+      );
+      targetViewport.scale = drawn.scale;
+      targetViewport.tx = drawn.x - userPoint.x * drawn.scale;
+      targetViewport.ty = drawn.y - userPoint.y * drawn.scale;
     }
     state.viewport.scale = targetViewport.scale;
     state.viewport.tx = targetViewport.tx;

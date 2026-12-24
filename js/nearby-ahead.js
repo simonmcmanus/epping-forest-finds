@@ -352,6 +352,41 @@ function aheadTransitionProgress(now = performance.now()) {
   return progress >= 1 ? 1 : headingUpEntryEase(Math.max(0, progress));
 }
 
+// The zoom and the dot's place part-way through a change of view, on their way to `target` ({ scale, x, y }). The framing can
+// change on the way: the reader turns and the finds are chosen again, or the map tilts up. Each change then has an ease of
+// its own, from rest, on top of what is already moving, so neither the place nor the speed of anything on screen steps, and a
+// change that comes late in the first ease still has its full time. The zoom is added up as a logarithm (zoomAlongTween).
+function easedAheadFraming(transition, target, fromScale) {
+  const now = performance.now();
+  const to = { zoom: Math.log(target.scale), x: target.x, y: target.y };
+  const from = transition.to || { zoom: fromScale > 0 ? Math.log(fromScale) : to.zoom, ...transition.fromFocus };
+  const by = { zoom: to.zoom - from.zoom, x: to.x - from.x, y: to.y - from.y };
+  if (!transition.to) {
+    transition.first = by;
+    transition.changes = [];
+  } else if (!state.aheadView) {
+    // Going out to the ring, whose own framing never steps: it follows the pitch and a browse slide continuously, so the one
+    // ease simply heads for where it is now.
+    const { first } = transition;
+    transition.first = { zoom: first.zoom + by.zoom, x: first.x + by.x, y: first.y + by.y };
+  } else if (by.zoom || by.x || by.y) {
+    transition.changes.push({ ...by, startedAt: now });
+  }
+  transition.to = to;
+  transition.changes = transition.changes.filter((change) => now - change.startedAt < AHEAD_VIEW_EASE_MS);
+  const progress = aheadTransitionProgress(now);
+  transition.landed = progress >= 1 && !transition.changes.length;
+  const left = { zoom: 0, x: 0, y: 0 };
+  const add = (change, share) => {
+    left.zoom += change.zoom * share;
+    left.x += change.x * share;
+    left.y += change.y * share;
+  };
+  add(transition.first, 1 - progress);
+  for (const change of transition.changes) add(change, 1 - headingUpEntryEase((now - change.startedAt) / AHEAD_VIEW_EASE_MS));
+  return { scale: target.scale * Math.exp(-left.zoom), x: to.x - left.x, y: to.y - left.y };
+}
+
 // A camera tween is taking the zoom and the dot the rest of the way: only the 3D camera distance still eases, inside it.
 function handAheadTransitionToTween(durationMs) {
   if (!state.aheadTransition) return;
@@ -385,18 +420,21 @@ function advanceAheadView() {
   if (!nearbyNavigationAnchorActive() || secondaryScreenActive() || state.anchoredDragHold || selectionCameraTransitionActive()) return;
   if (aheadChangeLeftToQueuedRefit()) return;
   startAheadTransition();
-  const moving = state.aheadTransition && !state.aheadTransition.anchorOnly;
-  if (moving) {
-    // The last frame lands exactly on the framing rather than within its hold band.
-    if (aheadTransitionProgress() >= 1) {
-      state.aheadTransition = null;
-      state.aheadRefitDue = true;
-    }
-  }
+  const transitionNow = state.aheadTransition;
+  const moving = transitionNow && !transitionNow.anchorOnly;
+  if (moving) transitionNow.landed = null;
   const choice = state.aheadView ? aheadChoice() : null;
   if (!moving && !state.aheadRefitDue && !state.headingUpScaleEasing && (!choice || choice.id === state.aheadAlignedId)) return;
   if (!moving && !state.aheadRefitDue && !state.aheadView) return;
   alignHeadingUpNavigationViewport(state.aheadRefitDue ? { force: true, animate: false } : {});
+  if (moving && state.aheadTransition === transitionNow) {
+    if (transitionNow.landed) state.aheadTransition = null; // the camera stands exactly on the framing
+    else if (transitionNow.landed == null && aheadTransitionProgress() >= 1) {
+      // The fit was held off (Search is open): the framing lands when it next may.
+      state.aheadTransition = null;
+      state.aheadRefitDue = true;
+    }
+  }
   if (state.aheadTransition || state.headingUpScaleEasing) requestDraw();
 }
 
@@ -438,9 +476,11 @@ function aheadFitFrame(heading, focusRect) {
 }
 
 // The held scale, or less while the map has yet to tilt to the pitch the finds were chosen for: a flatter map shows less of
-// what is ahead, so the zoom comes in no faster than the finds stay on it.
+// what is ahead, so the zoom comes in no faster than the finds stay on it. The limit lets go over a second
+// AHEAD_TILT_STEP_DEG of pitch, so the zoom does not step where it ends, and small wavers of the phone never move it.
 function aheadScaleAtPitch(choice, focusRect) {
-  if (Math.abs(state.tiltBetaSmoothed - choice.beta) <= AHEAD_TILT_STEP_DEG) return choice.scale;
+  const limited = Math.min(1, Math.abs(state.tiltBetaSmoothed - choice.beta) / AHEAD_TILT_STEP_DEG - 1);
+  if (!(limited > 0)) return choice.scale;
   const frame = aheadFitFrame(choice.heading, focusRect);
   let scale = choice.scale;
   for (const { point } of choice.finds) {
@@ -449,7 +489,7 @@ function aheadScaleAtPitch(choice, focusRect) {
     const ry = dx * frame.sin + dy * frame.cos;
     if (ry < 0) scale = Math.min(scale, headingUpOffsetMaxScale(frame, dx * frame.cos - dy * frame.sin, ry));
   }
-  return scale;
+  return zoomAlongTween(choice.scale, scale, limited);
 }
 
 function makeAheadChoice(now, focusRect, previous) {
