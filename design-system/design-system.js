@@ -822,6 +822,12 @@
       classes: [".town-royal", ".town-royal-fact", ".town-royal-year", ".town-royal-aside", ".town-royal-spacer", ".tree-history-badge"], source: "js/towns.js townRoyalMarkup()",
       note: `Real data for ${esc(town.name)}: one sentence with the year in bold, slightly larger text inline, and the monarch's portrait on its round badge at the bottom left (mirrored so the monarch faces the words), the text wrapping around it.`,
     });
+    demo("monarch", {
+      title: "Place era badge",
+      html: frame(`<div class="tree-history place-era"><p>From 1933, in George V's reign.</p><span class="tree-history-badge"><span class="tree-history-disc"></span><span class="tree-history-shine"></span><span class="tree-history-ring"></span><span class="tree-history-clip">${icon("monarch-george-v", "tree-history-icon tree-history-portrait")}</span></span></div>`),
+      classes: [".tree-history", ".place-era", ".tree-history-badge"], source: "js/inspector.js placeEraHtml()",
+      note: "On a place card whose connection to a year is sourced, in the tree history card's badge. Before 1066 the badge gives way to the history scroll at the same size.",
+    });
   }
 
   function sources(towns) {

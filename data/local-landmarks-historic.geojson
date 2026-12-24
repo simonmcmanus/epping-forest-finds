@@ -52,7 +52,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 138.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -85,7 +90,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 36.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1925,
+          "basis": "Leytonstone War Memorial and Gardens was unveiled in November 1925.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418327",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -118,7 +129,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 75.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1921,
+          "basis": "Chingford War Memorial cross was unveiled in 1921 (listed Grade II).",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418307",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -151,7 +168,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 267.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; no source identifies it or dates it.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -184,7 +206,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 457.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source gives an erection year.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -217,7 +244,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 450.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source found.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -250,7 +282,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 450.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources give a construction span (1751-58) rather than one year.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -283,7 +320,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 38.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1921,
+          "basis": "Epping War Memorial (Town Green, Palmer's Hill; coordinates 51.7032, 0.1168 match) was built in 1921, Grade II listed.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1393692",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -316,7 +359,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 285.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -349,7 +397,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (1949, memorial stone unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -382,7 +435,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 301.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -415,7 +473,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "ancient": true,
+          "basis": "Loughton Camp is a Late Bronze/Early Iron Age hillfort of the 8th-5th centuries BC (about 500 BC).",
+          "source": "https://www.ancientmonuments.uk/111733-loughton-camp-slight-univallate-hillfort-loughton",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -448,7 +512,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 388.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No listing or source gives a construction year (only \"18th century\").",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -481,7 +550,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 412.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Sources conflict (1737 vs likely 18th/early 19th century); Historic England history unavailable.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -514,7 +588,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 465.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The memorial was unveiled in 1921 but moved to this site later, and no source gives the year of the move, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -547,7 +626,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 453.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1959,
+          "basis": "Churchill statue at Woodford Green was unveiled on 31 October 1959.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -580,7 +665,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 456.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "ancient": true,
+          "basis": "Ambresbury Banks is a hillfort of the 8th-5th centuries BC (about 500 BC).",
+          "source": "https://ancientmonuments.uk/111732-ambresbury-banks-slight-univallate-hillfort-epping-upland",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -613,7 +704,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 464.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -646,7 +742,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -679,7 +780,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 466.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (1909, plaque erected by LUDRA) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -715,7 +821,13 @@
         "distanceLimitFromForestBoundaryMetres": 466.7,
         "aliasIds": [
           "woodford-anti-air-war-memorial"
-        ]
+        ],
+        "era": {
+          "year": 1935,
+          "basis": "Anti-Air War Memorial, Woodford Green, unveiled 20 October 1935.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -748,7 +860,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 462.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Link between this sundial and the 1997 garden opening is not confirmed.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -781,7 +898,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 395.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1824,
+          "basis": "Ordnance Survey Obelisk on Pole Hill was erected in 1824.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1065598",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -814,7 +937,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 458.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -847,7 +975,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 451.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -880,7 +1013,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 453.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -913,7 +1051,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 454.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -946,7 +1089,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -979,7 +1127,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 459.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1012,7 +1165,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 391.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source found.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1045,7 +1203,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 267.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1078,7 +1241,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 230.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1111,7 +1279,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 368.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (2009, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1144,7 +1317,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 439.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (2013, blue plaque unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1177,7 +1355,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 406.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (1997, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1210,7 +1393,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 286.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (1986, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1243,7 +1431,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 374.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1922,
+          "basis": "Wanstead War Memorial was unveiled on 30 April 1922.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1455386",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1276,7 +1470,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 198.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The memorial is identified by location only, so no year is recorded until it is confirmed.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1309,7 +1508,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 466.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1918,
+          "basis": "Buckhurst Hill War Memorial was unveiled on 9 June 1918.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1342,7 +1547,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 349.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No source dates the marker.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1375,7 +1585,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 359.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1408,7 +1623,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 391.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1441,7 +1661,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 464.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Installation date of this copy not found.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1474,7 +1699,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 409.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Erection year not found.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1507,7 +1737,13 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 453.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1920,
+          "basis": "John Travers Cornwell VC memorial and family grave marker dates from 1920.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1433403",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1540,7 +1776,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 247.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1573,7 +1814,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 361.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1606,7 +1852,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 465.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1639,7 +1890,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 407.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1672,7 +1928,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 330.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source for this memorial.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1705,7 +1966,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The year found (2012, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1738,7 +2004,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 466.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1771,7 +2042,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 445.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Article undated in search results.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1804,7 +2080,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 395.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1837,7 +2118,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 464.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Plaque erection year not found; mill date 1676 is for the mill, not this memorial.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1874,7 +2160,13 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-153"
-        ]
+        ],
+        "era": {
+          "year": 1923,
+          "basis": "The plaque summary held in this record reads 'Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
+          "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1911,7 +2203,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-148"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 19 York Hill but give no year he moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1948,7 +2245,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-156"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -1985,7 +2287,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-157"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2022,7 +2329,13 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-81"
-        ]
+        ],
+        "era": {
+          "year": 1913,
+          "basis": "Plaque marks his birth at the address; the inscription gives 1913-91.",
+          "source": "https://openplaques.org/plaques/1927",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2055,7 +2368,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2088,7 +2406,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 45.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2121,7 +2444,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 416.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Only \"First World War\"; no specific year.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2154,7 +2482,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 465.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Could not identify (Wanstead Park Grotto boathouse is c1760-62 but location match not confirmed).",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2187,7 +2520,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 455.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The only year found (1950) is the date in the monument's listing summary, which is not confirmed as when the memorial was put up, so no era is shown until it is.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2220,7 +2558,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 463.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "It is a Roman road, so it predates 1066, but no source could be opened to cite a date, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2253,7 +2596,12 @@
         "phone": null,
         "address": null,
         "distanceToForestBoundaryMetres": 460.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       }
     },
     {
@@ -2288,7 +2636,12 @@
         "address": null,
         "area": "Between Theydon Bois and Epping, Essex",
         "distanceToForestBoundaryMetres": 4.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the 13th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2323,7 +2676,13 @@
         "address": null,
         "area": "Abridge, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 2336.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "ancient": true,
+          "basis": "A Roman villa, occupied until the fourth century. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1008893",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2358,7 +2717,13 @@
         "address": null,
         "area": "Loughton, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1013.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "ancient": true,
+          "basis": "Buried remains of a Roman villa. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1008896",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2392,7 +2757,12 @@
         "phone": null,
         "address": "Abridge Road, Theydon Bois, Essex",
         "distanceToForestBoundaryMetres": 1367.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the late 18th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2426,7 +2796,12 @@
         "phone": null,
         "address": "Stewards Green Road",
         "distanceToForestBoundaryMetres": 981.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The record gives no date.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2461,7 +2836,12 @@
         "address": null,
         "area": "Latton, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1365.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only as probably late 12th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2496,7 +2876,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 802.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The record gives no date.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2531,7 +2916,12 @@
         "address": null,
         "area": "North Weald Bassett, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 104.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Medieval; 1280 records the family holding land, not when the site began.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2566,7 +2956,12 @@
         "address": null,
         "area": "Nazeing, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 985.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Second World War, with no year recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2601,7 +2996,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 797.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The record gives no start year.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2635,7 +3035,12 @@
         "phone": null,
         "address": "Metropolitan Police Cadet Training Centre, Lippitts Hill, Loughton, Essex, IG10 4AL",
         "distanceToForestBoundaryMetres": 196.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Second World War, with no year recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2670,7 +3075,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1207.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "The record gives no date.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2705,7 +3115,12 @@
         "address": null,
         "area": "North Weald Bassett and Epping Upland, Essex",
         "distanceToForestBoundaryMetres": 491.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Medieval, with no year recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2740,7 +3155,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 801.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Second World War, with no year recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2775,7 +3195,13 @@
         "address": null,
         "area": "Waltham Cross, Broxbourne, Hertfordshire",
         "distanceToForestBoundaryMetres": 2737.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1291,
+          "basis": "Raised by Edward I in 1291. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1017471",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2810,7 +3236,12 @@
         "address": null,
         "area": "Ilford, London Borough of Redbridge",
         "distanceToForestBoundaryMetres": 1287.1,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Opened between 1899 and 1913; no single year is recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2845,7 +3276,12 @@
         "address": null,
         "area": "Epping, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 953.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the late 17th and 18th centuries.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2880,7 +3316,12 @@
         "address": null,
         "area": "Wanstead, Redbridge and Waltham Forest, London",
         "distanceToForestBoundaryMetres": 75.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "A 16th-century deer park, partly public from 1882; no single year the connection began.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2915,7 +3356,13 @@
         "address": null,
         "area": "Tanners Lane, Barkingside, Redbridge, London",
         "distanceToForestBoundaryMetres": 2971.7,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1908,
+          "basis": "The memorial was erected in 1908. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081001",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2950,7 +3397,12 @@
         "address": null,
         "area": "Valentines Park, Ilford, Redbridge, London",
         "distanceToForestBoundaryMetres": 1115.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the late 17th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -2985,7 +3437,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1303.4,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the mid-14th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3019,7 +3476,12 @@
         "phone": null,
         "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 450.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only as about 1797.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3053,7 +3515,12 @@
         "phone": null,
         "address": "St Mary’s Church, 207 High Road, South Woodford, London E18 2PA",
         "distanceToForestBoundaryMetres": 458.3,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only as about 1742.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3088,7 +3555,13 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1060.2,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1861,
+          "basis": "A building of 1861. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1140098",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3123,7 +3596,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1271.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Built between 1787 and 1800; no single year is recorded.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3158,7 +3636,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1168.9,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Dated only to the mid-19th century.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3193,7 +3676,12 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 958.0,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": null,
+          "reason": "Begun only as about 1869.",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3228,7 +3716,13 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1022.8,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1867,
+          "basis": "Built 1867-8; 1867 is when building began. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1251162",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3263,7 +3757,13 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 995.6,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1888,
+          "basis": "Built 1888-9; 1888 is when building began. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1262902",
+          "verifiedOn": "2026-12-24"
+        }
       }
     },
     {
@@ -3298,7 +3798,13 @@
         "address": null,
         "area": "Waltham Abbey, Epping Forest district, Essex",
         "distanceToForestBoundaryMetres": 1181.5,
-        "distanceLimitFromForestBoundaryMetres": 466.7
+        "distanceLimitFromForestBoundaryMetres": 466.7,
+        "era": {
+          "year": 1857,
+          "basis": "The boiler house dates from 1857. From this record's description of the list entry; the list entry itself could not be opened (HTTP 403), so it is unconfirmed here.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1329390",
+          "verifiedOn": "2026-12-24"
+        }
       }
     }
   ]

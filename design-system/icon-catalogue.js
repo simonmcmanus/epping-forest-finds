@@ -61,7 +61,7 @@
     {
       id: "monarchs", title: "Monarchs",
       purpose: "A portrait-style picture per monarch, used for the royal facts.",
-      whereUsed: "The Monarch box on a town page and the history-by-era card on a tree page. Looked up by the monarch's name as monarch-<name> (js/categories.js, js/inspector.js, js/towns.js).",
+      whereUsed: "The Monarch box on a town page, the history-by-era card on a tree page and the era badge on a place card. Looked up by the monarch's name as monarch-<name> (js/categories.js, js/inspector.js, js/towns.js).",
       dynamicNeedles: ["monarch-"],
     },
     {

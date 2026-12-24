@@ -1127,6 +1127,8 @@ globalThis.__forestFindsTest = {
   COMMUNITY_PLACE_NEAR_METRES,
   treeHistoryLine,
   treeHistory,
+  reignForYear,
+  placeEraHistory,
   treeHistoryStartYear,
   appHaptic,
   communityNudgeDismiss,
@@ -25654,6 +25656,30 @@ test("badges are earned from the score and the local log, and the rest stay lock
   assert.equal(JSON.stringify(names({ verified: 0, confirmed: 0 })), JSON.stringify(["tree-finder", "place-spotter"]));
   assert.equal(JSON.stringify(names({ verified: 10, confirmed: 1 })), JSON.stringify(["first-check", "ten-checks", "second-opinion", "tree-finder", "place-spotter"]));
   assert.ok(app.communityBadges({ verified: 1, confirmed: 0 }, {}, day(3)).locked.length > 0);
+});
+
+test("place era: a sourced year names the reign it began in, with that reign's portrait", () => {
+  const src = (extra) => ({ basis: "b", source: "https://example.org/s", verifiedOn: "2026-01-01", ...extra });
+  const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
+  const line = (era) => app.placeEraHistory({ era });
+  assert.deepEqual(plain(line(src({ year: 1933 }))), { line: "From 1933, in George V's reign.", icon: "monarch-george-v" });
+  assert.deepEqual(plain(line(src({ year: 1066 }))), { line: "From 1066, in William I's reign.", icon: "monarch-william-i" });
+  assert.equal(line(src({ year: 1649 })).line, "From 1649, during the Commonwealth, when England had no monarch.");
+  assert.equal(line(src({ year: 1649 })).icon, "monarch-oliver-cromwell");
+  assert.equal(line(src({ year: 1689 })).line, "From 1689, in the reign of William III and Mary II.");
+  assert.deepEqual(plain(line(src({ year: 2022 }))), { line: "From 2022, in Charles III's reign.", icon: "monarch-charles-iii" });
+  assert.equal(line(src({ year: 2021 })).icon, "monarch-elizabeth-ii");
+});
+
+test("place era: before 1066 or ancient shows the history scroll, and no reliable year shows nothing", () => {
+  assert.deepEqual(plain(app.placeEraHistory({ era: { year: 1065, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "From 1065.", icon: "history" });
+  assert.deepEqual(plain(app.placeEraHistory({ era: { ancient: true, basis: "b", source: "https://example.org", verifiedOn: "2026-01-01" } })), { line: "Ancient site, from before 1066.", icon: "history" });
+  assert.equal(app.placeEraHistory({ era: { year: null, reason: "r", verifiedOn: "2026-01-01" } }), null);
+  assert.equal(app.placeEraHistory({}), null);
+  assert.equal(app.placeEraHistory(null), null);
+  assert.equal(app.reignForYear(1041), null);
+  assert.equal(app.reignForYear(null), null);
+  assert.equal(app.reignForYear(1066).icon, "monarch-william-i");
 });
 
 test("a streak counts days in a row, stays alive until a full day is missed, and ignores restored and feedback entries", () => {

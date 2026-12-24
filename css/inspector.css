@@ -5075,6 +5075,14 @@ body.nearby-missing-open { overflow: hidden; }
 @media (hover: hover) {
   :root[data-theme="dark"] .detail-map-link.nearby-link--current:hover { background: var(--tree-fill); border-color: var(--tree); }
 }
+/* A place's era badge: the tree history card's sentence and portrait, as its own row in a place card (no age/girth card above it). */
+.place-era {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); box-sizing: border-box;
+  margin: var(--space-3) 0;
+}
+.place-era > .tree-history-icon { width: var(--monarch-pic); height: var(--monarch-pic); }
+/* The badge's portrait rises above its disc (the tree card's own head-room). */
+.place-era:has(.tree-history-badge) { margin-top: calc(var(--monarch-pic) * 0.31 + var(--space-2)); }
 
 /* ---- Coin motion (js/points-hud.js; ported from the coin art pack's motion styles) ----
    The shimmer is a cross-fade to the coin's baked shimmer frame (js/points-currency.js), never a gradient or a moving

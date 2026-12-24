@@ -65,7 +65,7 @@ long-lived work needs direct coordination. Use Sonnet for judgment and Haiku for
 agent frontmatter sets the normal model and turn budget. Escalate for a concrete unresolved problem.
 
 - `implementer`: a scoped code/test/spec part of the batch; commits locally, never pushes.
-- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs.
+- `data-curator`: place-fact correction in the authoritative data source and regenerated outputs, including each place's sourced `era` (`plaque.era` and top-level `era` in the folklore dataset, `data/landmark-corrections.json` and `data/local-landmarks-historic.geojson` for OSM historic features). An implementer changes how the era is shown (`spec/spec-data-rendering.md`, "Place era badge"), never its facts; `test/era-data.test.js` guards the data's shape.
 - `reviewer`: independent correctness, state-transition regression and test-contract review.
 - Conditional reviewers: `security-reviewer` for auth, endpoints, uploads, private data and privileged
   workflows; `offline-reviewer` for caching, fetch/failure paths, outbox and native parity;

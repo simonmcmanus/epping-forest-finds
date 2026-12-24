@@ -5,7 +5,13 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-81"
-        ]
+        ],
+        "era": {
+          "year": 1913,
+          "basis": "Plaque marks his birth at the address; the inscription gives 1913-91.",
+          "source": "https://openplaques.org/plaques/1927",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Aug%202024.pdf",
       "verifiedOn": "2026-10-31",
@@ -16,7 +22,13 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-153"
-        ]
+        ],
+        "era": {
+          "year": 1923,
+          "basis": "The plaque summary held in this record reads 'Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
+          "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-12-13",
@@ -33,7 +45,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-148"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "Sources confirm he lived at 19 York Hill but give no year he moved there.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-12-13",
@@ -50,7 +67,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-156"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-12-13",
@@ -67,7 +89,12 @@
         "memorial": "blue_plaque",
         "aliasIds": [
           "folklore-157"
-        ]
+        ],
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
       "verifiedOn": "2026-12-13",
@@ -150,6 +177,761 @@
       "source": "https://www.homiesondonkeys.com/",
       "verifiedOn": "2026-12-20",
       "reason": "OSM spells the name 'Homies on Donkies'; the restaurant's own website and the hand-added duplicate spell it 'Homies on Donkeys'. Name corrected when the two records were merged."
+    },
+    "node/33996174": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/6907992759": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/6907992760": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/6907992761": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/6907992762": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/6907992763": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Not matched to an individual list entry; Historic England dates sibling posts 1861 (Debden Lane) and c1861-62 (Waltham Abbey), so 1861 is likely but unconfirmed for this post.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1492241",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/279150459": {
+      "properties": {
+        "era": {
+          "year": 1925,
+          "basis": "Leytonstone War Memorial and Gardens was unveiled in November 1925.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418327",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418327",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/454971117": {
+      "properties": {
+        "era": {
+          "year": 1921,
+          "basis": "Chingford War Memorial cross was unveiled in 1921 (listed Grade II).",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418307",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418307",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/482150945": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; no source identifies it or dates it.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/608688087": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No source gives an erection year.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/victorian-drinking-fountain/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/992820949": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source found.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/buffalo-statue/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/1320937317": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Sources give a construction span (1751-58) rather than one year.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://en.wikipedia.org/wiki/Copped_Hall",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/2504935568": {
+      "properties": {
+        "era": {
+          "year": 1921,
+          "basis": "Epping War Memorial (Town Green, Palmer's Hill; coordinates 51.7032, 0.1168 match) was built in 1921, Grade II listed.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1393692",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1393692",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/2866627640": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/2871078304": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (1949, memorial stone unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://londonremembers.com/memorials/rodney-smith",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/3072398876": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/3136624128": {
+      "properties": {
+        "era": {
+          "ancient": true,
+          "basis": "Loughton Camp is a Late Bronze/Early Iron Age hillfort of the 8th-5th centuries BC (about 500 BC).",
+          "source": "https://www.ancientmonuments.uk/111733-loughton-camp-slight-univallate-hillfort-loughton",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.ancientmonuments.uk/111733-loughton-camp-slight-univallate-hillfort-loughton",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/3235187235": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No listing or source gives a construction year (only \"18th century\").",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.parksandgardens.org/places/warlies-park",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/3235223876": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Sources conflict (1737 vs likely 18th/early 19th century); Historic England history unavailable.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1002167",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/3397702892": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The memorial was unveiled in 1921 but moved to this site later, and no source gives the year of the move, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1419819",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/3590858249": {
+      "properties": {
+        "era": {
+          "year": 1959,
+          "basis": "Churchill statue at Woodford Green was unveiled on 31 October 1959.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/4461738405": {
+      "properties": {
+        "era": {
+          "ancient": true,
+          "basis": "Ambresbury Banks is a hillfort of the 8th-5th centuries BC (about 500 BC).",
+          "source": "https://ancientmonuments.uk/111732-ambresbury-banks-slight-univallate-hillfort-epping-upland",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://ancientmonuments.uk/111732-ambresbury-banks-slight-univallate-hillfort-epping-upland",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/5004018848": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://waymarking.com/waymarks/wmPZC9_Sir_Morell_MacKenzie_Browning_Road_London_UK",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/5008503002": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/5015614102": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (1909, plaque erected by LUDRA) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://londonremembers.com/memorials/mary-fletcher",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/5398965157": {
+      "properties": {
+        "era": {
+          "year": 1935,
+          "basis": "Anti-Air War Memorial, Woodford Green, unveiled 20 October 1935.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/5535338966": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Link between this sundial and the 1997 garden opening is not confirmed.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.warmemorialsonline.org.uk/memorial/195761",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/5714876747": {
+      "properties": {
+        "era": {
+          "year": 1824,
+          "basis": "Ordnance Survey Obelisk on Pole Hill was erected in 1824.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1065598",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1065598",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/6611045030": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/7847693607": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No source found.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/7997135907": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/forest-ramblers-club-centenary/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8043996056": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No source was found for when this person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.loughton-tc.gov.uk/Blue_Heritage_Plaques_2586.aspx",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8044465136": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (2009, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.english-heritage.org.uk/visit/blue-plaques/stanley-holloway",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8063200491": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (2013, blue plaque unveiled) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://english-heritage.org.uk/visit/blue-plaques/harry-beck",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8063200494": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (1997, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.english-heritage.org.uk/visit/blue-plaques/james-hilton",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8063200495": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (1986, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.english-heritage.org.uk/visit/blue-plaques/solomon-plaatje/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8102380503": {
+      "properties": {
+        "era": {
+          "year": 1922,
+          "basis": "Wanstead War Memorial was unveiled on 30 April 1922.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1455386",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1455386",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/8225854906": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The memorial is identified by location only, so no year is recorded until it is confirmed.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.roll-of-honour.org/Essex/Loughton.html",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/8295173963": {
+      "properties": {
+        "era": {
+          "year": 1918,
+          "basis": "Buckhurst Hill War Memorial was unveiled on 9 June 1918.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/8595311855": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No source dates the marker.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://walthamforestecho.co.uk/2019/12/26/where-east-meets-west/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/9458512861": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/9587309939": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/10005216805": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Installation date of this copy not found.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/baden-powells-boot/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/10018641866": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Erection year not found.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.thegreatbritainguide.com/place/joseph-fry-memorial-drinking-fountain/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/10084891806": {
+      "properties": {
+        "era": {
+          "year": 1920,
+          "basis": "John Travers Cornwell VC memorial and family grave marker dates from 1920.",
+          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1433403",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1433403",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records the sourced era (year or ancient) for this historic feature."
+    },
+    "node/10891203169": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/11052728324": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/11561841291": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/john-thurman-shelter/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/11776359499": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12189667107": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source for this memorial.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://londonremembers.com/memorials/captain-blaney-colleagues-e7",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12227791430": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The year found (2012, blue plaque erected) is when the plaque or memorial was put up, not when the person's connection with the place began, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://wiki.riteme.site/wiki/Bearmans",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12441822503": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12441822510": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Article undated in search results.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://romfordrecorder.co.uk/news/24749822.bethnal-green-tube-station-disaster-new-memorial-manor-park",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12828364754": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/12983153101": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Plaque erection year not found; mill date 1676 is for the mill, not this memorial.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://londonremembers.com/memorials/11000",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "node/13718216628": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Unnamed; could not identify.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "way/108167279": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://thegreatbritainguide.com/place/former-nuclear-bunker/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "way/151151097": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Only \"First World War\"; no specific year.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.thegreatbritainguide.com/place/ww1-anti-aircraft-gun-emplacement/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "way/275043843": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "Could not identify (Wanstead Park Grotto boathouse is c1760-62 but location match not confirmed).",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "way/875469843": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "The only year found (1950) is the date in the monument's listing summary, which is not confirmed as when the memorial was put up, so no era is shown until it is.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://historicengland.org.uk/listing/the-list/list-entry/1389372",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "relation/7723359": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "It is a Roman road, so it predates 1066, but no source could be opened to cite a date, so no era is shown.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.openstreetmap.org/relation/7723359",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
+    },
+    "relation/18452567": {
+      "properties": {
+        "era": {
+          "year": null,
+          "reason": "No dated source.",
+          "verifiedOn": "2026-12-13"
+        }
+      },
+      "source": "https://www.mpark.co.uk/",
+      "verifiedOn": "2026-12-13",
+      "reason": "Records that no reliable era year is known for this historic feature."
     }
   },
   "mergedDuplicates": {
