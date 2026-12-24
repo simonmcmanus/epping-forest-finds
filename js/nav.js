@@ -1485,8 +1485,7 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
   const move = { animate, durationMs };
   const explored = walkMapExplored();
   if (walkScreen() && !state.selected.navTarget) {
-    if (explored) keepMapCentred(fromRect, move);
-    else frameWalk(loadedWalkById(state.selected.walkId), null, { animate, deliberate: false });
+    if (!explored) frameWalk(loadedWalkById(state.selected.walkId), null, { animate, deliberate: false });
     return;
   }
   const scope = townFrameScope();
