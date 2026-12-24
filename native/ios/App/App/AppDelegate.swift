@@ -1,4 +1,5 @@
 import UIKit
+import AppIntents
 import Capacitor
 
 @UIApplicationMain
@@ -7,7 +8,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        // An app update brings new phrases: register their values again, even if the saved lists do not change.
+        if #available(iOS 16.0, *) {
+            ForestShortcuts.updateAppShortcutParameters()
+        }
         return true
     }
 

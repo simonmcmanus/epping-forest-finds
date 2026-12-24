@@ -12,8 +12,9 @@ const NATIVE_INDEX_TREES_KEY = "ff-native-trees-v1";
 // Set while the categories and Spotlight the shell holds may list walks.
 const NATIVE_INDEX_WALKS_LISTED_KEY = "ff-native-walks-listed-v1";
 const NATIVE_INDEX_DELAY_MS = 2000;
-// Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift).
-const NATIVE_SPOKEN_SYNONYMS = 2;
+// Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift). There are many
+// categories, so each gets one synonym, or two for an "&" title ("pub", "pubs" for "Pubs & bars"), which is awkward to say;
+// the few tree species get two ("oak tree", "oak").
 
 // The words someone might search for each category (and for any place listed under it), singular and plural.
 const NATIVE_CATEGORY_WORDS = {
@@ -65,7 +66,8 @@ function nativeCategoryWords(key) {
 
 // The words Siri also takes for an entry: the first few beside its title.
 function nativeSpokenWords(title, words) {
-  return words.filter((word) => word.toLowerCase() !== title.toLowerCase()).slice(0, NATIVE_SPOKEN_SYNONYMS);
+  // An "&" title takes the first two words, which are its singular and plural.
+  return words.filter((word) => word.toLowerCase() !== title.toLowerCase()).slice(0, title.includes("&") ? 2 : 1);
 }
 
 function nativeCategoryPath(key) {
