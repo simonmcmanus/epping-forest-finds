@@ -9,7 +9,7 @@ enum WalkScreen: Equatable {
     case locationOff
     case preciseLocationOff
     case healthOff
-    case finished(title: String, stops: Int)
+    case finished(title: String, stops: Int, story: String?)
     case checkedIn(number: Int, total: Int, next: String, story: String?)
     case weakSignal(name: String)
     case arrived(number: Int, name: String)
@@ -206,7 +206,11 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private func makeScreen(following: Bool) -> WalkScreen {
         guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isEnded, !walk.isStale(nowMs: nowMs) else { return .noWalk }
         let total = walk.stops.count
-        if walk.isFinished { return .finished(title: snapshot.title, stops: total) }
+        if walk.isFinished {
+            // The last stop has no "checked in" screen, so its story is told here.
+            let story = walk.justCheckedIn.flatMap { walk.stops.indices.contains($0) ? walk.stops[$0].story : nil }
+            return .finished(title: snapshot.title, stops: total, story: story)
+        }
         if let done = walk.justCheckedIn, let next = walk.nextStop {
             return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name, story: walk.stops[done].story)
         }

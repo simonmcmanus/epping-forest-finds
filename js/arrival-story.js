@@ -2,6 +2,8 @@
 // or a walk stop (spec/spec-native.md "Tree alerts"). Pure: "" means there is nothing true to say.
 
 const ARRIVAL_STORY_MAX = 140;
+// A sentence cut keeping less than this says too little ("Royal Gunpowder Mills."), so words are kept instead.
+const ARRIVAL_STORY_MIN_SENTENCES = 60;
 // A full stop after one of these, or after initials ("W. W."), does not end a sentence.
 const ARRIVAL_STORY_ABBREVIATION = /(?:^|[\s("'‘“])(?:(?:[A-Z]\.)*[A-Z]|St|Mr|Mrs|Dr|Rev|Revd|Sir|Lt|Col|Capt|Gen|Prof|Mt|Jr|Sr|Co|Ltd|No|c|ca)\.$/;
 
@@ -17,13 +19,13 @@ function arrivalStorySentenceEnds(text) {
   return ends;
 }
 
-// At most ARRIVAL_STORY_MAX characters: whole sentences where one fits, else whole words and "…".
+// At most ARRIVAL_STORY_MAX characters: whole sentences where enough of them fit, else whole words and "…".
 function capArrivalStory(value) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   if (!text) return "";
   if (text.length <= ARRIVAL_STORY_MAX) return /[.!?…]["'’”)]*$/.test(text) ? text : `${text}.`;
   const end = arrivalStorySentenceEnds(text).filter((at) => at <= ARRIVAL_STORY_MAX).pop();
-  if (end) return text.slice(0, end);
+  if (end >= ARRIVAL_STORY_MIN_SENTENCES) return text.slice(0, end);
   const cut = text.slice(0, ARRIVAL_STORY_MAX);
   const space = cut.lastIndexOf(" ");
   return `${(space > 0 ? cut.slice(0, space) : cut.slice(0, ARRIVAL_STORY_MAX - 1)).replace(/[\s,;:(–—-]+$/, "")}…`;

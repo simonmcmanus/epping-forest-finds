@@ -183,6 +183,9 @@ struct WalkState: Codable, Equatable {
         } else if reachedElsewhere, let position = nextStop {
             // Reached on the iPhone: the stop after it must not follow on the spot.
             held = (held ?? []).union([stops[position].stopIndex!])
+        } else if reachedElsewhere && isFinished {
+            // Finished on the iPhone: an earlier stop's story does not belong on "Walk finished".
+            justCheckedIn = nil
         }
         return restarted
     }

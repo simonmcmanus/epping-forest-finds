@@ -42,3 +42,9 @@ test("a walk stop tells its fact unless the fact is doubtful", () => {
   assert.equal(walkStopArrivalStory({ fact: "Boudica fought here.", confidence: "Low-medium" }), "");
   assert.equal(walkStopArrivalStory({}), "");
 });
+
+test("a long story is not cut down to a first sentence that says next to nothing", () => {
+  const story = plaqueArrivalStory({ folkloreSummary: `Royal Gunpowder Mills. ${"Powder ".repeat(30)}` });
+  assert.ok(story.startsWith("Royal Gunpowder Mills. Powder"), story);
+  assert.ok(story.endsWith("Powder…") && story.length <= 140, story);
+});

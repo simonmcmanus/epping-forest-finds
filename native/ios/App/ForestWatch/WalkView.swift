@@ -70,9 +70,20 @@ struct WalkView: View {
                     primaryButton("Continue") { model.dismissHealthNotice() }
                 }
             }
-        case let .finished(title, stops):
-            message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
+        case let .finished(title, stops, story):
+            let summary = message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
                 tick
+            }
+            if let story = story {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        summary
+                        storyText(story)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                summary
             }
         case let .checkedIn(number, total, next, story):
             VStack(spacing: 2) {
@@ -82,11 +93,7 @@ struct WalkView: View {
                         VStack(spacing: 2) {
                             tick
                             subtitle("Stop \(number) of \(total) reached")
-                            Text(story)
-                                .font(.footnote)
-                                .multilineTextAlignment(.center)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.vertical, 4)
+                            storyText(story)
                             subtitle("Next")
                             name(next)
                         }
@@ -180,6 +187,14 @@ struct WalkView: View {
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
+    }
+
+    private func storyText(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
     }
 
     private func subtitle(_ text: String) -> some View {
