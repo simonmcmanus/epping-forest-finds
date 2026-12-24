@@ -167,7 +167,12 @@ test("labelled detail rows centre both the field name and its value on the icon"
   await mockCowApi(page);
   await setup(page, "/app.html");
   await waitForUiToSettle(page);
-  await page.evaluate(() => showRoadDetails(state.roads.find((r) => r.name), 100));
+  // Selected, as a tap on it would leave it: with nothing selected, a late location fix redraws the Nearby list over it.
+  await page.evaluate(() => {
+    const road = state.roads.find((r) => r.name);
+    state.selected = { type: "road", item: road };
+    showRoadDetails(road, 100);
+  });
   const rows = page.locator(".place-detail--road > dl > .row--with-icon");
   await expect(rows.first()).toBeVisible();
   await waitForUiToSettle(page);

@@ -10,12 +10,13 @@ accuracy signal this project has -- a person in front of the thing, with
 coordinates -- and until now the weekly run never read a single one of them.
 Reports sat in the issue tracker; the map stayed as it was.
 
-This reads the open ones and folds them into the same watchlist the
+This reads the open, approved ones and folds them into the same watchlist the
 OpenStreetMap and food-hygiene checks feed (see scripts/business_watch.py),
 under "reportedMissing". They are not signals to be escalated: a person has
 already seen it, so there is nothing to grow more confident about. They are
 standing instructions -- look this up, put it on the map, close the issue --
-and they stay on the list until one of those happens.
+and they stay on the list until one of those happens or the report stops being
+open and approved.
 
 What it deliberately does not do is act on them by itself. A report is free
 text ("Tree 04406 is missing", "Show me horses"), which is not a name, a
@@ -43,6 +44,11 @@ and an Actions runner's IP is shared. A token that cannot see issues gets a
 403 rather than an empty list, and that is reported loudly -- "not allowed to
 look" must never pass for "nothing to report". Parsing takes plain Python
 data and has no network dependency -- see scripts/test_user_reports.py.
+
+Only approved reports are input: an issue counts when it carries both
+`user-report` and `ledger-approved`, which a maintainer applies. A run that
+reads the open reports also takes off the watchlist any app report whose issue
+is not currently open and approved; hand-written entries stay.
 """
 import argparse
 import json
@@ -68,6 +74,8 @@ REQUEST_TIMEOUT_S = 30
 # they are filtered out by their own label below.
 REPORT_LABEL = "user-report"
 FEATURE_LABEL = "feature-request"
+# A maintainer applies this to a report before the weekly run may read it.
+APPROVED_LABEL = "ledger-approved"
 
 SOURCE = "report"
 
@@ -90,19 +98,29 @@ def is_authenticated():
 
 
 def fetch_open_reports(repo=DEFAULT_REPO, timeout=REQUEST_TIMEOUT_S):
-    """Network call. Open issues carrying the app's report label."""
-    url = f"{API_BASE}/repos/{repo}/issues?state=open&labels={REPORT_LABEL}&per_page=100"
-    request = urllib.request.Request(url, headers=_auth_headers())
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    """Network call. Every open, approved report. All pages are read, because
+    prune_unapproved treats anything missing from this list as not approved."""
+    url = (
+        f"{API_BASE}/repos/{repo}/issues?state=open&labels={REPORT_LABEL},{APPROVED_LABEL}"
+        "&per_page=100"
+    )
+    issues, page = [], 1
+    while True:
+        request = urllib.request.Request(f"{url}&page={page}", headers=_auth_headers())
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            batch = json.loads(response.read().decode("utf-8"))
+        issues += batch
+        if len(batch) < 100:
+            return issues
+        page += 1
 
 
 def fetch_closed_reports(repo=DEFAULT_REPO, timeout=REQUEST_TIMEOUT_S):
-    """Network call. Closed issues carrying the app's report label, newest
+    """Network call. Closed, approved reports, newest
     first -- however they were closed (by hand, or by the issue-fix
     automation's own pull request)."""
     url = (
-        f"{API_BASE}/repos/{repo}/issues?state=closed&labels={REPORT_LABEL}"
+        f"{API_BASE}/repos/{repo}/issues?state=closed&labels={REPORT_LABEL},{APPROVED_LABEL}"
         "&per_page=100&sort=updated&direction=desc"
     )
     request = urllib.request.Request(url, headers=_auth_headers())
@@ -134,7 +152,7 @@ def is_map_data_report(issue):
     if issue.get("pull_request"):
         return False
     labels = _labels_of(issue)
-    return REPORT_LABEL in labels and FEATURE_LABEL not in labels
+    return {REPORT_LABEL, APPROVED_LABEL} <= labels and FEATURE_LABEL not in labels
 
 
 def parse_report(issue):
@@ -166,15 +184,32 @@ def merge_into_ledger(ledger, reports):
     cannot list the same one twice, and leaves every existing entry alone --
     including the ones written by hand, which have no issue behind them.
 
-    Nothing is ever removed here. A report leaves this list when the weekly
-    run has actually dealt with it and taken it off, which is the point: an
-    entry that keeps reappearing is one nobody has answered.
+    Nothing is removed here (see prune_unapproved for the one removal this
+    script makes). Otherwise a report leaves this list when the weekly run has
+    dealt with it and taken it off: an entry that keeps reappearing is one
+    nobody has answered.
     """
     existing = business_watch.reported_missing(ledger)
     known = {e.get("issue") for e in existing if e.get("issue") is not None}
     added = [r for r in reports if r.get("issue") not in known]
     ledger["reportedMissing"] = existing + added
     return added
+
+
+def prune_unapproved(ledger, reports):
+    """Takes off the list every app report (source "report" with an issue
+    number) that is not in `reports`, the current open and approved set. Call
+    it only after that set was read successfully. Entries written by hand have
+    no issue behind them and stay. Returns the issue numbers removed."""
+    approved = {r.get("issue") for r in reports}
+    kept, removed = [], []
+    for entry in business_watch.reported_missing(ledger):
+        if entry.get("source") == SOURCE and entry.get("issue") is not None and entry["issue"] not in approved:
+            removed.append(entry["issue"])
+        else:
+            kept.append(entry)
+    ledger["reportedMissing"] = kept
+    return removed
 
 
 def main():
@@ -246,6 +281,7 @@ def main():
 
     if not args.no_record:
         ledger = business_watch.load_ledger(args.ledger)
+        result["pruned"] = prune_unapproved(ledger, reports)
         added = merge_into_ledger(ledger, reports)
         business_watch.save_ledger(ledger, args.ledger)
         result["newly_added"] = [r["issue"] for r in added]

@@ -80,11 +80,12 @@ test('the Playwright list report is read for the requested project only', () => 
   assert.deepEqual(listedTests(report, 'desktop'), [t('a.spec.js', 3, 'desktop')]);
 });
 
-test('timings are read from CI list-reporter logs and averaged across runs', () => {
+test('timings are read from CI list-reporter logs, first attempts only, and averaged across runs', () => {
   const run1 = [
     '2026-12-11T04:09:45.6Z   ✓    1 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (1.9s)',
     '2026-12-11T04:09:46.0Z   ✓    2 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in again (100ms)',
     '2026-12-11T04:09:47.0Z   ✘    3 [mobile] › test/e2e/66-pan.spec.js:707:5 › Pan › far (1.5m)',
+    '2026-12-11T04:09:47.5Z   ✘    4 [mobile] › test/e2e/66-pan.spec.js:707:5 › Pan › far (retry #1) (1.5m)',
     '2026-12-11T04:09:48.0Z Running 365 tests using 2 workers',
   ].join('\n');
   const run2 = '   ✓    9 [desktop] › test/e2e/34-admin.spec.js:1090:3 › Admin › signs in (4.0s)\n';

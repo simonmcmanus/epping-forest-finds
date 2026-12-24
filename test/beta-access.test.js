@@ -24,6 +24,7 @@ function memoryStore(initial = {}) {
     async getStrict(key) { return this.get(key); },
     async put(key, value) { data.set(key, JSON.parse(JSON.stringify(value))); },
     async delete(key) { data.delete(key); },
+    async putIfNew(key, value) { if (data.has(key)) return false; data.set(key, JSON.parse(JSON.stringify(value))); return true; },
     async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
   };
 }
@@ -47,12 +48,12 @@ const redeemAs = (sub, code) => redeem.handler({ httpMethod: "POST", headers: su
 const communityFor = async (sub) => JSON.parse((await features.handler({ httpMethod: "GET", headers: sub ? { cookie: cookieFor(sub) } : {} })).body).community;
 const create = async (note = "Sam") => JSON.parse((await adminPost({ action: "create", note })).body);
 
-test("an admin creates a five-character beta code that is easy to read aloud", async () => {
+test("an admin creates a ten-character beta code that is easy to read aloud", async () => {
   await withStore(memoryStore(), async () => {
     const response = await adminPost({ action: "create", note: "Sam" });
     assert.equal(response.statusCode, 200);
     const made = JSON.parse(response.body);
-    assert.match(made.code, /^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/);
+    assert.match(made.code, /^[abcdefghjkmnpqrstuvwxyz2-9]{10}$/);
     assert.equal(made.status, "open");
     assert.equal(made.note, "Sam");
   });
@@ -241,22 +242,6 @@ test("an admin change that cannot reach storage is a 503", async () => {
   });
 });
 
-test("when two accounts race for one code, only the one that holds the claim is let in", async () => {
-  const inner = memoryStore();
-  await withStore(inner, async () => {
-    const { code } = await create();
-    // The rival's claim lands between our write and our re-read.
-    let rival = false;
-    const racing = { ...inner, async put(key, value) {
-      await inner.put(key, value);
-      if (key === `beta-code/${code}` && !rival) { rival = true; await inner.put(key, { ...value, claimedBy: "someone-else" }); }
-    } };
-    const result = await beta.redeem(racing, { sub: "auth0|a" }, code);
-    assert.equal(result.status, 409);
-    assert.equal(await inner.get(`beta-user/${require("../netlify/functions/lib/community-account").accountKey("auth0|a")}`), null);
-  });
-});
-
 test("an account whose code was revoked has no Community access even if its beta record was left behind", async () => {
   const inner = memoryStore();
   await withStore(inner, async () => {
@@ -274,8 +259,8 @@ test("an account whose beta record names a code it does not hold has no Communit
   await withStore(inner, async () => {
     const { code } = await create();
     await redeemAs("auth0|a", code);
-    await inner.put(`beta-code/${code}`, { ...(await inner.get(`beta-code/${code}`)), claimedBy: "someone-else" });
-    assert.equal(await communityFor("auth0|a"), false);
+    await inner.put(`beta-user/${require("../netlify/functions/lib/community-account").accountKey("auth0|b")}`, { code, at: 1 });
+    assert.equal(await communityFor("auth0|b"), false);
   });
 });
 
@@ -442,21 +427,150 @@ test("revoking an earlier code does not take away access an account got from a l
   });
 });
 
-test("when a rival's claim overwrites ours before the access is written, the loser is 409 and has no access", async () => {
+// --- The deployed store is eventually consistent: an update to an existing key reaches readers late ---
+const { staleStore } = require("./helpers/stale-store.js");
+
+test("a new tester's first redeem is accepted and Community shows at once, though the store is slow to update", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
+test("when two accounts race for one code, exactly one is let in", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    const results = await Promise.all(["auth0|a", "auth0|b"].map((sub) => redeemAs(sub, code)));
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
+    const access = [await communityFor("auth0|a"), await communityFor("auth0|b")];
+    assert.deepEqual(access, results.map((r) => r.statusCode === 200));
+  });
+});
+
+test("a used code is refused to a second person while the store still shows it as unused", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    await redeemAs("auth0|a", code);
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal(await communityFor("auth0|b"), false);
+    const again = await redeemAs("auth0|a", code);
+    assert.equal(again.statusCode, 409);
+    assert.equal(JSON.parse(again.body).member, true);
+  });
+});
+
+test("the admin list shows a code as claimed as soon as it is redeemed", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await adminList())[0].status, "open");
+    await redeemAs("auth0|a", code);
+    const [row] = await adminList();
+    assert.equal(row.status, "claimed");
+    assert.equal(typeof row.claimedAt, "number");
+  });
+});
+
+test("revoking a just-redeemed code removes access at once", async () => {
+  await withStore(staleStore(), async () => {
+    const { code } = await create();
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    await adminPost({ action: "revoke", code });
+    assert.equal(await communityFor("auth0|a"), false);
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 410);
+    assert.equal((await adminList())[0].status, "revoked");
+  });
+});
+
+test("a claimant whose access failed to save can retry at once, and nobody else can take the code", async () => {
+  const inner = staleStore();
+  await withStore(inner, async () => {
+    const { code } = await create();
+    let failed = false;
+    const flaky = { ...inner, async put(key, value) {
+      if (key.startsWith("beta-user/") && !failed) { failed = true; throw new Error("transient"); }
+      return inner.put(key, value);
+    } };
+    await assert.rejects(beta.redeem(flaky, { sub: "auth0|a" }, code));
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
+test("a code claimed before claims had their own record stays claimed by the same person", async () => {
+  const claimant = accountKeyOf("auth0|a");
+  const store = staleStore({ "beta-code/abcde": { note: "old", createdAt: 1, claimedBy: claimant, claimedAt: 2 },
+    [`beta-user/${claimant}`]: { code: "abcde", at: 2 } });
+  await withStore(store, async () => {
+    assert.equal(await communityFor("auth0|a"), true);
+    assert.equal((await redeemAs("auth0|b", "abcde")).statusCode, 409);
+    assert.equal(await communityFor("auth0|b"), false);
+    assert.equal((await adminList())[0].status, "claimed");
+    await adminPost({ action: "revoke", code: "abcde" });
+    assert.equal(await communityFor("auth0|a"), false);
+  });
+});
+
+test("when who holds a code cannot be read, nobody is given access", async () => {
   const inner = memoryStore();
   await withStore(inner, async () => {
     const { code } = await create();
-    const { accountKey } = require("../netlify/functions/lib/community-account");
-    // The rival's claim lands after our claim was verified, just before our access is written.
-    let rival = false;
-    const racing = { ...inner, async put(key, value) {
-      if (key.startsWith("beta-user/") && !rival) { rival = true; await inner.put(`beta-code/${code}`, { ...(await inner.get(`beta-code/${code}`)), claimedBy: "someone-else" }); }
-      await inner.put(key, value);
+    await redeemAs("auth0|a", code);
+    const down = { ...inner, async getStrict(key) { if (key.startsWith("beta-claim/")) throw new Error("down"); return inner.get(key); } };
+    assert.equal(await beta.betaMember(down, { sub: "auth0|a" }), false);
+    await assert.rejects(beta.redeem(down, { sub: "auth0|b" }, code));
+  });
+});
+
+// Reads of the given keys fail until `down` is cleared, as in a storage blip.
+function readsFail(store, prefix) {
+  const flaky = { ...store, down: true };
+  flaky.getStrict = async (key) => {
+    if (flaky.down && key.startsWith(prefix)) throw new Error("blip");
+    return store.getStrict(key);
+  };
+  flaky.get = (key) => flaky.getStrict(key).catch(() => null); // the real store's `get` reads a failure as nothing
+  return flaky;
+}
+
+// Every read redeem makes to decide whether the caller is already a member.
+for (const prefix of ["beta-user/", "accountalias/"]) {
+  test(`a tester opening a used link while ${prefix} cannot be read is asked to try again, not told it is used`, async () => {
+    const inner = memoryStore();
+    const account = require("../netlify/functions/lib/community-account.js");
+    await withStore(inner, async () => {
+      const { code } = await create();
+      await redeemAs("auth0|old", code);
+      // The claim is spent once the sign-ins are merged, so only the membership check can let this person on.
+      await account.mergeAccounts(inner, accountKeyOf("auth0|old"), accountKeyOf("auth0|a"));
+      const flaky = readsFail(inner, prefix);
+      redeem.setStore(flaky);
+      const sub = prefix === "accountalias/" ? "auth0|old" : "auth0|a";
+      const response = await redeemAs(sub, code);
+      assert.equal(response.statusCode, 503);
+      assert.equal(JSON.parse(response.body).error, "Storage unavailable. Try again.");
+      flaky.down = false;
+      const again = await redeemAs(sub, code);
+      assert.equal(again.statusCode, 409);
+      assert.equal(JSON.parse(again.body).member, true);
+    });
+  });
+}
+
+test("a claimant's retry is let in when the store still remembers the code as unclaimed", async () => {
+  const inner = staleStore({}, { cachedMisses: ["beta-claim/"] });
+  await withStore(inner, async () => {
+    const { code } = await create();
+    let failed = false;
+    const flaky = { ...inner, async put(key, value) {
+      if (key.startsWith("beta-user/") && !failed) { failed = true; throw new Error("transient"); }
+      return inner.put(key, value);
     } };
-    const result = await beta.redeem(racing, { sub: "auth0|a" }, code);
-    assert.equal(result.status, 409);
-    assert.equal(result.error, "That beta link has already been used.");
-    assert.equal(await inner.get(`beta-user/${accountKey("auth0|a")}`), null);
+    await assert.rejects(beta.redeem(flaky, { sub: "auth0|a" }, code));
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
   });
 });
 
@@ -556,4 +670,106 @@ test("a refused redeem never sets the alpha cookie", async () => {
       assert.equal(alphaCookieOf(res), undefined, "storage failure (503)");
     });
   }));
+});
+
+// --- Codes already issued were five characters; new ones are ten ---
+test("a five-character code issued earlier still redeems, lists, names its tester and can be revoked", async () => {
+  const issued = () => memoryStore({ "beta-code/abcde": { note: "Early tester", createdAt: 1 } });
+  // The local development store flattens "/" in listed keys.
+  const flatten = (inner) => ({ ...inner, async list(prefix) { return (await inner.list(prefix)).map((k) => k.replace("/", "_")); } });
+  for (const store of [issued(), flatten(issued())]) {
+    await withStore(store, async () => {
+      const made = await create("New tester");
+      assert.deepEqual((await adminList()).map((r) => r.code).sort(), ["abcde", made.code].sort());
+      assert.equal((await redeemAs("auth0|early", "ABCDE")).statusCode, 200);
+      assert.equal((await redeemAs("auth0|new", made.code)).statusCode, 200);
+      assert.equal(await communityFor("auth0|early"), true);
+      const notes = await beta.loadBetaNotes(store);
+      assert.equal(notes.get(accountKeyOf("auth0|early")), "Early tester");
+      assert.equal(notes.get(accountKeyOf("auth0|new")), "New tester");
+      assert.equal((await adminPost({ action: "revoke", code: "abcde" })).statusCode, 200);
+      assert.equal(await communityFor("auth0|early"), false);
+    });
+  }
+});
+
+// --- Unrecognised links are limited per account and per address ---
+const tryFrom = (sub, code, ip) => redeem.handler({ httpMethod: "POST",
+  headers: { cookie: cookieFor(sub), ...(ip ? { "x-nf-client-connection-ip": ip } : {}) }, body: JSON.stringify({ code }) });
+const unknown = (i) => `zzzzzzzz${"abcdefghjk"[Math.floor(i / 10)]}${"abcdefghjk"[i % 10]}`;
+const HOUR_START = Date.UTC(2026, 11, 25, 10, 0, 0);
+
+test("an account is paused after ten unrecognised links in an hour, and let back in the next hour", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: HOUR_START });
+  await withStore(memoryStore(), async () => {
+    const { code } = await create();
+    for (let i = 0; i < 10; i += 1) assert.equal((await tryFrom("auth0|a", unknown(i), `10.0.0.${i}`)).statusCode, 404);
+    const paused = await tryFrom("auth0|a", code, "10.0.1.1");
+    assert.equal(paused.statusCode, 429);
+    assert.equal(JSON.parse(paused.body).error, "Too many tries. Try again in an hour.");
+    assert.equal(paused.headers["Retry-After"], "3600");
+    assert.equal(await communityFor("auth0|a"), false);
+    t.mock.timers.setTime(HOUR_START + 60 * 60 * 1000);
+    assert.equal((await tryFrom("auth0|a", code, "10.0.1.1")).statusCode, 200);
+  });
+});
+
+test("an address is paused after thirty unrecognised links, without affecting testers elsewhere", async () => {
+  await withStore(memoryStore(), async () => {
+    const first = await create("first");
+    const second = await create("second");
+    for (let i = 0; i < 30; i += 1) assert.equal((await tryFrom(`auth0|x${i}`, unknown(i), "203.0.113.9")).statusCode, 404);
+    assert.equal((await tryFrom("auth0|new", first.code, "203.0.113.9")).statusCode, 429);
+    assert.equal((await tryFrom("auth0|new", first.code, "198.51.100.4")).statusCode, 200);
+    for (let i = 0; i < 12; i += 1) await tryFrom("auth0|x0", unknown(i), "203.0.113.9");
+    assert.equal((await tryFrom("auth0|other", second.code, "198.51.100.5")).statusCode, 200);
+  });
+});
+
+test("opening real links, however often, never pauses anyone", async () => {
+  await withStore(memoryStore(), async () => {
+    const mine = await create("mine");
+    const theirs = await create("theirs");
+    const gone = await create("gone");
+    await adminPost({ action: "revoke", code: gone.code });
+    await tryFrom("auth0|b", theirs.code, "203.0.113.9");
+    assert.equal((await tryFrom("auth0|a", mine.code, "203.0.113.9")).statusCode, 200);
+    for (let i = 0; i < 40; i += 1) {
+      assert.equal((await tryFrom("auth0|a", mine.code, "203.0.113.9")).statusCode, 409);
+      assert.equal((await tryFrom("auth0|a", gone.code, "203.0.113.9")).statusCode, 410);
+      assert.equal((await tryFrom("auth0|a", "nope", "203.0.113.9")).statusCode, 400);
+    }
+    assert.equal((await tryFrom("auth0|a", unknown(0), "203.0.113.9")).statusCode, 404);
+  });
+});
+
+test("unrecognised links sent all at once are held to the same limit", async () => {
+  await withStore(staleStore(), async () => {
+    const results = await Promise.all(Array.from({ length: 25 }, (_, i) => tryFrom("auth0|a", unknown(i), "203.0.113.9")));
+    assert.equal(results.filter((r) => r.statusCode === 404).length, 10);
+    assert.equal(results.filter((r) => r.statusCode === 429).length, 15);
+  });
+});
+
+test("when the limit cannot be recorded, redeeming is a 503 and nothing is claimed", async () => {
+  const inner = memoryStore();
+  await withStore(inner, async () => {
+    const { code } = await create();
+    redeem.setStore({ ...inner, async putIfNew(key, value) { if (key.startsWith("ips/")) throw new Error("down"); return inner.putIfNew(key, value); } });
+    assert.equal((await tryFrom("auth0|a", code, "203.0.113.9")).statusCode, 503);
+    assert.deepEqual(await inner.list("beta-claim/"), []);
+    assert.deepEqual(await inner.list("accounts/"), [], "the failed request is not counted");
+  });
+});
+
+test("the limit's records name neither the account nor the address, and are cleared by the daily tidy-up", async () => {
+  const inner = memoryStore();
+  await withStore(inner, async () => {
+    await tryFrom("auth0|a", unknown(0), "203.0.113.9");
+    const keys = [...(await inner.list("accounts/")), ...(await inner.list("ips/"))];
+    assert.equal(keys.length, 2);
+    for (const key of keys) assert.ok(!key.includes("203.0.113.9") && !key.includes(accountKeyOf("auth0|a")) && !key.includes("auth0"), key);
+    const { pruneDailyCaps } = require("../netlify/functions/lib/report-rate-limit");
+    assert.equal(await pruneDailyCaps(inner, Date.now() + 3 * 24 * 60 * 60 * 1000), 2);
+  });
 });

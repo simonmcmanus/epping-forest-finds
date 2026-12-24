@@ -27,11 +27,11 @@ function skipProductionCacheMergeBuild() {
   }
 
   try {
-    // -m compares a merge commit to each parent, so a conventional GitHub
-    // merge cannot hide its PR's changed paths from this guard.
+    // What this commit brought to the main line: its diff against the first
+    // parent, which for a GitHub merge is the PR's changed paths.
     const changed = execFileSync(
       "git",
-      ["diff-tree", "--no-commit-id", "--name-only", "-r", "-m", ref],
+      ["diff-tree", "--no-commit-id", "--name-only", "-r", `${ref}^1`, ref],
       { encoding: "utf8" }
     );
     if (/^(app\.html|manifest\.webmanifest|tree-icon\.svg|css\/|js\/|sw\.js|data\/)/m.test(changed)) {

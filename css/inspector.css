@@ -5271,30 +5271,31 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 28px; height: 28px; display: block; }
-/* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out
-   with a small overshoot, then the text fades up out of a slight blur, ~140ms apart (under ~700ms in all). Later renders (a GPS
-   fix, a refresh) draw the settled list. */
+/* "The walk draws itself": a card's entrance, played once when it is first seen (js/app.js armWalkEntrances sets .is-waiting until
+   then, .is-entering while it plays): the map fades in as the route draws from its start to its end, then the badge pops out with a
+   small overshoot and the text fades up out of a slight blur (about a second in all). --walk-order staggers cards seen together;
+   --walk-elapsed carries an entrance on across a re-render. Without the classes a card is simply complete. */
 @keyframes walk-map-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes walk-route-draw { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
 @keyframes walk-icon-pop { 0% { opacity: 0; transform: scale(0.9); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
 @keyframes walk-text-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
-.walk-list--enter > li { --walk-seq: 0ms; }
-.walk-list--enter > li:nth-child(2) { --walk-seq: 40ms; }
-.walk-list--enter > li:nth-child(3) { --walk-seq: 80ms; }
-.walk-list--enter > li:nth-child(n+4) { --walk-seq: 100ms; }
-.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
-.walk-list--enter .walk-card-icon { --walk-pop: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; animation: var(--walk-pop); }
-.walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-list > li.is-waiting :is(.walk-card-map > svg, .walk-card-progress, .walk-card-icon, .walk-card-foot) { opacity: 0; }
+  .walk-list > li:is(.is-waiting, .is-entering) .walk-map-draw { stroke-dasharray: 1 2; stroke-dashoffset: 1.05; }
+  .walk-list > li.is-entering { --walk-seq: calc(min(var(--walk-order, 0), 3) * var(--motion-fast) / 3 - var(--walk-elapsed, 0ms)); }
+  .walk-list > li.is-entering :is(.walk-card-map > svg, .walk-card-progress) { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering .walk-map-draw { animation: walk-route-draw calc(var(--motion-slow) * 2) var(--ease-in-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering .walk-card-icon { --walk-pop: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + var(--motion-slow) * 2) both; animation: var(--walk-pop); }
+  .walk-list > li.is-entering .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2 + var(--motion-fast)) both; }
+}
 /* The Walks page, on each open: every badge swells a little and settles, one after another down the page (--walk-pulse, a step of
    --motion-fast each), after the entrance has finished. No fill, so it never overrides the entrance before it starts. */
 @keyframes walk-icon-pulse { 0%, 100% { transform: none; } 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: no-preference) {
   .walk-list--pulse .walk-card-icon { animation: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
-  .walk-list--enter.walk-list--pulse .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
+  .walk-list--pulse > li.is-entering .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
-}
-/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. */
+/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. js/app.js takes .walk-list--enter off once they have risen, so showing them again replays nothing. */
 @media (prefers-reduced-motion: no-preference) {
   .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
   /* An open walk's stops slide up into place the same way. */
@@ -5849,11 +5850,22 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
 /* Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walk-skel-card { overflow: hidden; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); box-shadow: var(--walk-card-shadow); }
-.walk-skel-map { aspect-ratio: 320 / 150; border-radius: 0; }
+/* height: auto undoes .nearby-skel-line's text-line height, so the block is the real card's map shape. */
+.walk-skel-map { position: relative; height: auto; aspect-ratio: 320 / 150; border-radius: 0; }
+/* The loading trail: a faint walk drawing itself over the map block, round and round; still (drawn whole) under reduced motion. */
+.walk-skel-trail { position: absolute; inset: 0; width: 100%; height: 100%; }
+.walk-skel-trail path { stroke: var(--walk-route); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+:root[data-theme="dark"] .walk-skel-trail path { stroke: var(--walk-route-dark); }
+@keyframes walk-skel-draw { 0% { stroke-dashoffset: 1.05; opacity: 0.35; } 70% { stroke-dashoffset: 0; opacity: 0.35; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-skel-trail path { stroke-dasharray: 1 2; animation: walk-skel-draw var(--motion-attention) var(--ease-in-out) infinite; }
+}
 .walk-skel-foot { display: flex; align-items: center; gap: 12px; padding: 12px var(--space-3) var(--space-3); }
 .walk-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; }
 .walk-skel-lines { flex: 1; display: grid; gap: 8px; }
 .walks-skeleton .walk-list > li { animation: none; }
+/* The /walks town heading's place: one line of the heading's own height. */
+.walk-skel-heading { width: 30%; height: 1.2em; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: var(--space-2) var(--space-3); }
 /* Start-point-only walks as compact rows. */

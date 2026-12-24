@@ -161,7 +161,13 @@ function buildIndexHtml(files) {
 <meta property="og:title" content="Epping Forest Ledger — weekly Epping Forest news">
 <meta property="og:description" content="${escapeHtml(INDEX_DESCRIPTION)}">
 <meta property="og:url" content="${SITE_ORIGIN}/reports/">
-<meta property="og:image" content="${SITE_ORIGIN}/data/icons/icon-512.png">
+<meta property="og:image" content="${SITE_ORIGIN}/assets/home/epping-longhorns-social.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="GPS-collared English Longhorn cattle grazing in Epping Forest.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${SITE_ORIGIN}/assets/home/epping-longhorns-social.jpg">
+<meta name="twitter:image:alt" content="GPS-collared English Longhorn cattle grazing in Epping Forest.">
 <link rel="preload" href="/assets/home/fonts/RobotoSlab-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/home/fonts/PublicSans-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 <style>

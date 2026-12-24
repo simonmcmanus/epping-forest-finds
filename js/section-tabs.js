@@ -138,6 +138,7 @@ function installSectionTabSlide(body, { reducedMotion = () => window.matchMedia(
     layer.style.cssText = `position:absolute;left:0;right:0;top:${Math.round(strip.getBoundingClientRect().bottom - body.getBoundingClientRect().top)}px;pointer-events:none;`;
     // The moved panel is only a picture of the old content: its ids must not duplicate the new panel's.
     outgoing.forEach((node) => {
+      if (typeof settleWalkEntrances === "function") settleWalkEntrances(node);
       if (node.hasAttribute("id")) node.removeAttribute("id");
       node.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
       layer.appendChild(node);

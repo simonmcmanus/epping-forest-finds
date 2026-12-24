@@ -6,6 +6,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { render } = require('../.github/scripts/render-visual-section.cjs');
 const Reporter = require('../.github/scripts/visual-reporter.cjs');
+const { mergeProject } = require('../.github/scripts/merge-visual-evidence.cjs');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'visual-review-'));
@@ -469,4 +470,30 @@ test('the stale reset does not add a visual review block to a description that h
   await resetStale({ ...fixture, context, prNumber: 1, expectedSha: 'newhead1234567' });
   assert.equal(fixture.pr.body, 'Human summary only');
   assert.equal(fixture.updates.length, 0);
+});
+
+test('shards that numbered their images alike publish as one device, each screen with its own images', (t) => {
+  const root = fixture(t);
+  const changed = (name) => ({ name, status: 'failed', images: [{ name: `${name}-actual.png`, file: '0.png' }, { name: `${name}-expected.png`, file: '1.png' }] });
+  for (const [shard, name] of [[1, 'search'], [2, 'settings']]) {
+    manifest(root, `mobile-${shard}`, [changed(name), { name: 'map', status: 'passed', images: [] }],
+      [{ name: `new-${name}-mobile-linux.png`, file: 'added-0.png' }]);
+    for (const file of ['0.png', '1.png', 'added-0.png']) fs.writeFileSync(path.join(root, `visual-evidence-mobile-${shard}`, file), `${name} ${file}`);
+  }
+  mergeProject(root, 'mobile', 2);
+  const output = path.join(root, 'published');
+  const section = render(root, output, options);
+  assert.match(section, /\*\*mobile:\*\* 2 changed · 2 added screenshots · 2 passed/);
+  assert.deepEqual(comparisonRows(section).map((row) => row.label), ['search', 'settings', 'new-search-mobile-linux.png', 'new-settings-mobile-linux.png']);
+  const published = fs.readdirSync(output).map((file) => fs.readFileSync(path.join(output, file), 'utf8')).sort();
+  assert.deepEqual(published, ['search 0.png', 'search 1.png', 'search added-0.png', 'settings 0.png', 'settings 1.png', 'settings added-0.png']);
+});
+
+test('a shard that left no results is reported instead of the rest passing for the whole run', (t) => {
+  const root = fixture(t);
+  manifest(root, 'desktop-1', [{ name: 'map', status: 'passed', images: [] }]);
+  mergeProject(root, 'desktop', 2);
+  const section = render(root, path.join(root, 'published'), options);
+  assert.match(section, /\*\*desktop:\*\* 1 failed captures · 1 passed\. Run status: \*\*failed\*\*/);
+  assert.match(section, /Shard 2 of 2 left no results/);
 });
