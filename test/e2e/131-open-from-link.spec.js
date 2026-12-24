@@ -4,15 +4,16 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
 
-async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true, holdBootFix = false } = {}) {
+async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true, holdBootFix = false, choice = null } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript((community) => localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 })), walks);
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
+  if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
   await page.addInitScript(({ permission, launchUrl, holdBootFix }) => {
     // Every call that would raise the system location prompt, or follow the reader. holdBootFix keeps boot waiting on
     // its first fix until releaseBoot().
-    window.__native = { open: null, locationAsks: 0, releaseBoot: () => {} };
+    window.__native = { open: null, positionAsks: 0, releaseBoot: () => {} };
     const booted = holdBootFix ? new Promise((resolve) => { window.__native.releaseBoot = resolve; }) : null;
     const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
     window.__FORCE_NATIVE_SHIM__ = {
@@ -20,8 +21,8 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
       plugins: {
         Geolocation: {
           checkPermissions: async () => ({ location: permission }),
-          getCurrentPosition: async () => { window.__native.locationAsks += 1; await booted; if (permission === "denied") throw new Error("Location permission was denied"); return fix(); },
-          watchPosition: (options, callback) => { window.__native.locationAsks += 1; if (permission !== "denied") setTimeout(() => callback(fix()), 0); return "w1"; },
+          getCurrentPosition: async () => { window.__native.positionAsks += 1; await booted; if (permission === "denied") throw new Error("Location permission was denied"); if (permission !== "granted") throw new Error("Location request timed out"); return fix(); },
+          watchPosition: (options, callback) => { window.__native.positionAsks += 1; if (permission === "granted") setTimeout(() => callback(fix()), 0); return "w1"; },
           clearWatch: async () => {},
         },
         App: {
@@ -63,16 +64,17 @@ test.describe("opening the iPhone app from a link", () => {
     await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
   });
 
-  for (const [name, choice] of [["a reader who declined location", "declined"], ["a reader not yet asked about location", null]]) {
-    test(`"start a walk" from a link opens the first stop without asking ${name}`, async ({ page }) => {
-      await runAsIPhoneApp(page, { permission: "prompt" });
-      if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
+  for (const [name, choice] of [["not yet answered", null], ["declined", "declined"]]) {
+    test(`a "start a walk" link with location ${name} opens the first stop without asking for location`, async ({ page }) => {
+      await runAsIPhoneApp(page, { permission: "prompt", choice });
       await gotoAndWaitForMap(page);
       await ready(page);
+      const asks = await page.evaluate(() => window.__native.positionAsks);
       await openLink(page, `/walks/${GOLDEN}?start=1`);
       await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Use my location to check in" })).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}#stop-1$`));
-      expect(await page.evaluate(() => [window.__native.locationAsks, storedLocationChoice()])).toEqual([0, choice]);
+      expect(await page.evaluate(() => [window.__native.positionAsks, localStorage.getItem("ff-location-v1")])).toEqual([asks, choice]);
     });
   }
 
@@ -118,6 +120,18 @@ test.describe("opening the iPhone app from a link", () => {
       await openLink(page, path);
       await expect(page).toHaveURL(`${origin}/nearby`);
     }
+  });
+
+  test("a link cannot pre-fill the Feedback form", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, "/feedback#report=Send%20me%20money");
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expect(page.locator("#reportDetails")).toHaveValue("");
+    await openLink(page, "/nearby#report=Send%20me%20money");
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#reportDetails")).toBeHidden();
   });
 
   const WEB = "https://www.eppingforestfinds.uk";

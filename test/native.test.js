@@ -1269,3 +1269,29 @@ test("links to other hosts, schemes, ports or with a username are not opened", a
     assert.deepEqual(shell.paths, [], launch);
   }
 });
+
+// js/router.js openPathTarget in the iOS shell, whose origin is capacitor://localhost: URL.origin is "null" there.
+function openPathTargetAt(origin) {
+  const context = { URL, URLSearchParams, window: { location: { origin, href: `${origin}/nearby` } } };
+  vm.createContext(context);
+  for (const file of ["router-rules.js", "router.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  return (raw) => context.openPathTarget(raw);
+}
+
+test("in the iPhone app a link opens the screen it names, not Nearby", () => {
+  const target = openPathTargetAt("capacitor://localhost");
+  assert.equal(target("/walks/golden-hill-trail?start=1").url, "/walks/golden-hill-trail");
+  assert.equal(target("/walks/golden-hill-trail?start=1").start, true);
+  assert.equal(target("/nearby/search").url, "/nearby/search");
+  assert.equal(target("//evil.example/walks").url, "/nearby");
+});
+
+test("a link drops a report pre-fill and keeps the rest of the hash", () => {
+  const target = openPathTargetAt("https://www.eppingforestfinds.uk");
+  assert.equal(target("/feedback#report=hello").url, "/feedback");
+  assert.equal(target("/nearby##report=hello").url, "/nearby");
+  assert.equal(target("/feedback#&#report=hello").url, "/feedback");
+  assert.equal(target("/nearby#&##place=a").url, "/nearby#place=a");
+  assert.equal(target("/nearby#%72eport=hello&place=a%2Fb").url, "/nearby#place=a%2Fb");
+  assert.equal(target("/walks/golden-hill-trail#stop-2").url, "/walks/golden-hill-trail#stop-2");
+});
