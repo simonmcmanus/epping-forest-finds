@@ -108,7 +108,8 @@ async function describeStack(session) {
   return ["JavaScript running when paused:", ...frames].join("\n");
 }
 
-async function gotoWithStallReport(page, path, { stalledAfterMs = STALLED_AFTER_MS, msLeft = msUntilDeadline(test.info()) } = {}) {
+/** `onReport` is handed the promise of the report when one is begun: it settles once the report is written or dropped, and never rejects. */
+async function gotoWithStallReport(page, path, { stalledAfterMs = STALLED_AFTER_MS, msLeft = msUntilDeadline(test.info()), onReport = (_report) => {} } = {}) {
   const reportIn = msUntilReport(msLeft, stalledAfterMs);
   if (reportIn === null) return page.goto(path);
   const info = test.info();
@@ -119,13 +120,14 @@ async function gotoWithStallReport(page, path, { stalledAfterMs = STALLED_AFTER_
   let loaded = false;
   let report = null;
   const writeReport = () => {
-    report ??= (async () => {
+    if (report) return;
+    report = (async () => {
       const waited = `page.goto("${path}") had not finished after ${Date.now() - startedAt} ms`;
       const outstanding = requests.describe();
       const body = [waited, await describeStack(await answerWithin(opening)), outstanding].join("\n\n");
       if (!loaded) await info.attach("goto-stall.txt", { body, contentType: "text/plain" });
     })().catch(() => {});
-    return report;
+    onReport(report);
   };
   const timer = setTimeout(writeReport, reportIn);
   try {

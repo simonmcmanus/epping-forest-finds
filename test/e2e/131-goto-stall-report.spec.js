@@ -74,12 +74,16 @@ test("a load that succeeds near the deadline returns without waiting for the rep
     release();
     return new Promise(() => {});
   });
-  const response = await gotoWithStallReport(page, "/stalled-page", { stalledAfterMs: 500, msLeft: 9000 });
+  let settled = false;
+  let report = /** @type {Promise<void> | null} */ (null);
+  const onReport = (/** @type {Promise<void>} */ begun) => { report = begun.then(() => { settled = true; }); };
+  const response = await gotoWithStallReport(page, "/stalled-page", { stalledAfterMs: 500, msLeft: 9000, onReport });
   expect(response?.status()).toBe(200);
   expect(sent, "a report was under way").toContain("Debugger.pause");
-  expect(reports(), "the load returned before it was written").toHaveLength(0);
+  expect(settled, "the load returned while it was still under way").toBe(false);
   await expect.poll(() => sent, "the page is let go").toContain("detach");
-  await page.waitForTimeout(1500);
+  await report;
+  expect(settled, "the report has run its course").toBe(true);
   expect(reports(), "and it is dropped, not written late").toHaveLength(0);
 });
 
@@ -94,17 +98,17 @@ test("a load with too little time left for a report is not touched", async ({ pa
 
 test("a load does not wait for a debugger that is slow to open, and its late failure goes unnoticed", async ({ page }) => {
   let opened = false;
-  let failed = false;
   let requestedAfterOpening = null;
   await page.route(STAND_IN, (route) => { requestedAfterOpening = opened; return route.fulfill({ contentType: "text/html", body: "Ready" }); });
-  fakeDebugger(page, async (method) => {
+  const sent = fakeDebugger(page, async (method) => {
     if (method === "open") { await new Promise((resolve) => setTimeout(resolve, 900)); opened = true; return; }
     if (method === "Debugger.enable") await new Promise((resolve) => setTimeout(resolve, 900));
-    failed = true;
     throw new Error("Target page, context or browser has been closed");
   });
   await gotoWithStallReport(page, "/stalled-page");
   expect(requestedAfterOpening, "the page was asked for before the debugger had opened").toBe(false);
-  await expect.poll(() => failed, "the late failure would fail this test if it were left unhandled").toBe(true);
-  await page.waitForTimeout(100);
+  // Letting go of the page is the last thing it does, and that fails too. Node raises a failure nobody handled before it runs
+  // the next setImmediate, and the runner then fails this test.
+  await expect.poll(() => sent, "the debugger failed to open and was let go").toContain("detach");
+  await new Promise((resolve) => setImmediate(resolve));
 });
