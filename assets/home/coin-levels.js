@@ -8,6 +8,8 @@
   const say = document.querySelector('.coin-say');
   const cards = [...document.querySelectorAll('.rank-card')];
   if (!fan || !say || !cards.length) return;
+  // Browsers that do not know the scripting media query show the line from here instead.
+  say.classList.add('is-live');
 
   const FLAVOUR = {
     seedling: 'A shoot pushes up.', sapling: 'The wind catches it.', woodward: 'Count the rings.',

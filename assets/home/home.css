@@ -405,8 +405,9 @@ section { padding: 52px 0; border-top: 1px solid var(--line); }
 .rank-card .coin-btn { width: 88px; margin: 0 auto 10px; }
 .rank-card .coin-btn .info-icon.rank-coin { margin: 0; }
 /* The line's room is held from the first paint wherever scripts run, so nothing jumps when they do. */
-.coin-say { display: none; }
-@media (scripting: enabled) { .coin-say { display: block; min-height: 7.5rem; margin: 16px 0 0; text-align: center; color: #d8e5d3; font-size: .95rem; line-height: 1.45; animation-delay: .32s; } }
+.coin-say { display: none; min-height: 7.5rem; margin: 16px 0 0; text-align: center; color: #d8e5d3; font-size: .95rem; line-height: 1.45; animation-delay: .32s; }
+.coin-say.is-live { display: block; }
+@media (scripting: enabled) { .coin-say { display: block; } }
 @media (min-width: 390px) { .coin-say { min-height: 4.5rem; } }
 @media (min-width: 640px) { .coin-say { text-align: left; } }
 .coin-say > span, .coin-say b, .coin-say span span, .coin-say em { display: block; }
