@@ -564,9 +564,9 @@ test.describe("serving requests", () => {
     const { loadTowns } = require("../scripts/lib/towns.js");
     const { ICON_PATHS } = require("../scripts/report/map-inventory.js").loadAppRules();
     const towns = loadTowns(root);
-    assert.ok(towns.length >= 9);
+    assert.ok(towns.length >= 10);
     for (const town of towns) {
-      for (const name of [town.icon, town.signpost].filter(Boolean)) {
+      for (const name of [town.icon, town.signpost]) {
         assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
       }
     }

@@ -832,7 +832,7 @@ test.describe("the town's landmark picture", () => {
 });
 
 test.describe("the town About tab's royal box", () => {
-  const TOWNS_WITH_ROYAL = require("../../data/towns.json").towns.filter((town) => town.royal);
+  const TOWNS_WITH_ROYAL = require("../../data/towns.json").towns;
   for (const town of TOWNS_WITH_ROYAL) {
     test(`${town.slug}: the royal fact and its monarch show on the generated page and on the booted About tab`, async ({ page, browser, baseURL }) => {
       const noJs = await browser.newContext({ javaScriptEnabled: false, baseURL });

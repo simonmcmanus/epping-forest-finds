@@ -348,14 +348,14 @@ test("a real town's counts add up to the places inside its border", () => {
   }
 });
 
-test("every v1 town has a text-free signpost, and a landmark picture where it has one, a signpost registered as a 256x256 transparent PNG", () => {
+test("every v1 town has a landmark icon and a text-free signpost, a signpost registered as a 256x256 transparent PNG", () => {
   const towns = loadTowns(ROOT);
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
   for (const town of towns) {
-    assert.equal(town.icon, town.slug === "leyton" ? null : `town-${town.slug}`, `${town.slug} landmark icon`);
+    assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
     assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
-    for (const name of [town.icon, town.signpost].filter(Boolean)) {
+    for (const name of [town.icon, town.signpost]) {
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");
@@ -620,14 +620,10 @@ test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact 
   assert.equal(royalSourcesMarkup({}), "");
 });
 
-test("a town with no About picture shows its story without one, and every other picture is shown at its own proportions, so it never stretches or shifts", () => {
+test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const towns = loadTowns(ROOT);
-  const leyton = towns.find((town) => town.slug === "leyton");
-  const bare = townAboutMarkup(leyton, [], 0, (v) => String(v), (name, cls) => `<img class="${cls}" src="${name}.png">`, {});
-  assert.ok(bare.includes(leyton.story.text), "Leyton shows its story");
-  assert.doesNotMatch(bare, /town-about-image/, "Leyton has no About picture");
-  for (const town of towns.filter((t) => t.icon)) {
+  for (const town of towns) {
     const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
     const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
     const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;
