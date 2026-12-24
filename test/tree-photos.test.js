@@ -46,6 +46,9 @@ test("a photo is shared where the phone can share files, downloaded in a browser
   assert.equal(photos.treePhotoShareWay({ share() {}, canShare: () => false }, file, false), "download");
   assert.equal(photos.treePhotoShareWay({ share() {} }, file, false), "download");
   assert.equal(photos.treePhotoShareWay({}, file, true), "none");
+  // In the app, its own share plugin takes the file, whatever the WebView offers.
+  assert.equal(photos.treePhotoShareWay(sharing, file, true, true), "app");
+  assert.equal(photos.treePhotoShareWay({}, file, false, true), "download");
 });
 
 test("a camera problem is said plainly, with how to allow it when it was refused", () => {

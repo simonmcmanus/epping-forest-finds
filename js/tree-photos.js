@@ -48,8 +48,12 @@ function treePhotoFileName(treeName, at) {
   return `${slug}-${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}.jpg`;
 }
 
-/** "share" (the phone's share sheet takes the file), "download" (a browser that cannot) or "none" (the app, which has no downloads). */
-function treePhotoShareWay(nav, file, native) {
+/**
+ * "app" (the native shell's Share plugin, `appShares`), "share" (the browser's share sheet takes the file), "download"
+ * (a browser that cannot) or "none" (the app without that plugin, which has no downloads).
+ */
+function treePhotoShareWay(nav, file, native, appShares = false) {
+  if (native && appShares) return "app";
   let shares = false;
   try { shares = Boolean(nav && nav.share && nav.canShare && nav.canShare({ files: [file] })); } catch { shares = false; }
   if (shares) return "share";
@@ -126,10 +130,14 @@ const treePhotoDelete = (id) => treePhotoRequest("readwrite", (store) => store.d
 /** What the page last read, so a repaint draws the same section at once: tree key -> { photos } or { failed: true }. */
 const treePhotoCache = new Map();
 
+/** False in the Android app, which does not declare the camera permission: no live view, so no outline or faded photo. */
+const treePhotoLiveView = () => !(typeof Native !== "undefined" && Native.isNative && Native.platform === "android");
+
 function treePhotosSectionHtml(key, name, known) {
   const photos = (known && known.photos) || [];
   const failed = Boolean(known && known.failed);
-  const signature = failed ? "failed" : photos.map((p) => p.id).join(" ");
+  const signature = !known ? "reading" : failed ? "failed" : photos.map((p) => p.id).join(" ");
+  const none = treePhotoLiveView() ? "Line the trunk up with an outline, then come back another season and match it." : "Take a photo of this tree and keep it here.";
   const thumbs = photos.map((p) => {
     const date = treePhotoDateText(p.takenAt);
     return `<li><button type="button" class="tree-photo" data-tree-photo-open="${escapeHtml(p.id)}"><img class="tree-photo-thumb" src="${escapeHtml(p.thumb)}" alt="Your photo, "><span class="tree-photo-date">${escapeHtml(date)}</span></button></li>`;
@@ -137,7 +145,8 @@ function treePhotosSectionHtml(key, name, known) {
   const lead = failed
     ? `<p class="tree-photos-text" role="status">Your photos could not be read from this phone.</p>`
     : photos.length ? `<ul class="tree-photo-grid">${thumbs}</ul>`
-      : `<p class="tree-photos-text">Line the trunk up with an outline, then come back another season and match it.</p>`;
+      // Until the store has answered, the empty text holds its place unseen: the section claims nothing yet.
+      : `<p class="tree-photos-text${known ? "" : " is-reading"}">${none}</p>`;
   const action = photos.length ? "Take another" : "Take a photo of this tree";
   const foot = photos.length ? "Tap a photo to share or delete it." : "Photos stay on this phone.";
   return `<section class="tree-photos" data-tree-photos="${escapeHtml(key)}" data-tree-name="${escapeHtml(name)}" data-signature="${escapeHtml(signature)}"><h3 class="detail-section-heading">Your photos</h3>${lead}<button type="button" class="button tree-photos-take" data-tree-photo-take>${action}</button><p class="tree-photos-text">${foot}</p></section>`;
@@ -152,7 +161,10 @@ function treePhotosPaint(key) {
     const holder = document.createElement("template");
     holder.innerHTML = treePhotosSectionHtml(key, section.dataset.treeName, treePhotoCache.get(key));
     const next = holder.content.firstElementChild;
-    if (next.dataset.signature !== section.dataset.signature) section.replaceWith(next);
+    if (next.dataset.signature === section.dataset.signature) continue;
+    const focused = section.contains(document.activeElement);
+    section.replaceWith(next);
+    if (focused) next.querySelector("[data-tree-photo-take]").focus({ preventScroll: true });
   }
 }
 
@@ -209,7 +221,9 @@ async function treePhotoFromFile(file) {
 
 let treePhotoScreen = null; // the open dialog's session
 
-const TREE_PHOTO_OUTLINE = `<svg class="tree-camera-outline" viewBox="0 0 390 520" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><path d="M135 470C165 445 164 380 160 290C158 245 150 215 130 190"/><path d="M265 470C233 445 228 380 230 290C231 245 240 215 262 190"/><path class="tree-camera-ground" d="M95 470H305"/></svg>`;
+const TREE_PHOTO_TRUNK = `<path d="M135 470C165 445 164 380 160 290C158 245 150 215 130 190"/><path d="M265 470C233 445 228 380 230 290C231 245 240 215 262 190"/><path class="tree-camera-ground" d="M95 470H305"/>`;
+// Drawn twice: a wider dark casing under the white dashes, so they show against a bright sky.
+const TREE_PHOTO_OUTLINE = `<svg class="tree-camera-outline" viewBox="0 0 390 520" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false"><g class="tree-camera-casing">${TREE_PHOTO_TRUNK}</g><g>${TREE_PHOTO_TRUNK}</g></svg>`;
 
 function treePhotoEl(html) {
   const holder = document.createElement("template");
@@ -217,9 +231,24 @@ function treePhotoEl(html) {
   return holder.content.firstElementChild;
 }
 
-/** Opens the dialog. `screen.close()` is safe to call twice; `screen.onClose` collects what has to be let go. */
+let treePhotoOpened = 0;
+
+/**
+ * Opens the dialog, on a history entry of its own (the same address), so Back closes it and nothing else; closing it any
+ * other way steps back off that entry. `screen.close()` is safe to call twice; `screen.onClose` collects what has to be let go.
+ */
 function treePhotoOpenScreen({ key, title, closeLabel, opener }) {
-  if (treePhotoScreen) treePhotoScreen.close();
+  if (treePhotoScreen) treePhotoScreen.teardown();
+  // Only an entry carrying this open's own token keeps it open; a mark left by a reload or Forward is dropped first.
+  const token = `tree-photo-${Date.now()}-${(treePhotoOpened += 1)}`;
+  const mine = () => Boolean(history.state) && history.state.treePhoto === token;
+  let pushed = false;
+  try {
+    if (history.state && history.state.treePhoto) { const { treePhoto, ...rest } = history.state; history.replaceState(rest, "", location.href); }
+    history.pushState({ ...(history.state || {}), treePhoto: token }, "", location.href);
+    pushed = true;
+  } catch {}
+  let open = true;
   const dialog = treePhotoEl(`<dialog class="tree-camera" aria-labelledby="treeCameraTitle"><div class="tree-camera-top"><button type="button" class="button button-ghost button-small" data-camera-close>${closeLabel}</button><h2 class="tree-camera-title" id="treeCameraTitle">${escapeHtml(title)}</h2></div><div class="tree-camera-view"></div><div class="tree-camera-bar"></div></dialog>`);
   const screen = {
     key, dialog, closed: false, onClose: [], urls: [],
@@ -228,6 +257,16 @@ function treePhotoOpenScreen({ key, title, closeLabel, opener }) {
     url(blob) { const url = URL.createObjectURL(blob); this.urls.push(url); return url; },
     close() {
       if (this.closed) return;
+      this.closed = true;
+      if (pushed && mine()) {
+        history.back();
+        // Where no popstate follows, it still closes.
+        setTimeout(() => this.teardown(), 600);
+      } else this.teardown();
+    },
+    teardown() {
+      if (!open) return;
+      open = false;
       this.closed = true;
       this.onClose.forEach((done) => done());
       this.urls.forEach((url) => URL.revokeObjectURL(url));
@@ -241,14 +280,15 @@ function treePhotoOpenScreen({ key, title, closeLabel, opener }) {
   };
   // Leaving the tree page, however it happens, closes the dialog. A repaint of the same tree keeps the section, so keeps the dialog.
   const leave = () => screen.close();
+  const onPop = () => { if (!mine()) screen.teardown(); };
   const body = document.getElementById("inspectorBody");
   const watcher = new MutationObserver(() => { if (!treePhotoSections(key).length) screen.close(); });
   watcher.observe(body, { childList: true, subtree: true });
-  window.addEventListener("popstate", leave);
+  window.addEventListener("popstate", onPop);
   window.addEventListener("hashchange", leave);
   screen.onClose.push(() => {
     watcher.disconnect();
-    window.removeEventListener("popstate", leave);
+    window.removeEventListener("popstate", onPop);
     window.removeEventListener("hashchange", leave);
   });
   dialog.addEventListener("close", leave);
@@ -296,10 +336,13 @@ async function openTreeCamera(key, name, opener) {
   const focusOn = (element) => { if (!dialog.contains(document.activeElement) || document.activeElement === document.body) element.focus({ preventScroll: true }); };
 
   function hint() {
-    const ghost = previous && showPrevious;
-    view.querySelector(".tree-camera-ghost")?.toggleAttribute("hidden", !ghost);
-    view.querySelector(".tree-camera-hint").textContent = !stream ? "Starting the camera..."
+    const line = view.querySelector(".tree-camera-hint");
+    if (!line) return;
+    view.querySelector(".tree-camera-ghost")?.toggleAttribute("hidden", !(previous && showPrevious));
+    const text = !stream ? "Starting the camera..."
       : previous ? `Match your photo from ${treePhotoHintDate(previous.takenAt)}` : "Stand back until the trunk fits between the lines";
+    // Written only when it changes, so hiding or showing the old photo does not read it out again.
+    if (line.textContent !== text) line.textContent = text;
   }
 
   function showGhost() {
@@ -337,7 +380,8 @@ async function openTreeCamera(key, name, opener) {
     };
     if (stream) attach();
     else start(attach);
-    hint();
+    // A moment later: text already in a status region when it appears is not announced.
+    setTimeout(() => { if (!screen.closed && mode === "live") hint(); }, 100);
     showGhost();
   }
 
@@ -352,7 +396,12 @@ async function openTreeCamera(key, name, opener) {
         return;
       }
       stream = got;
-      got.getVideoTracks()[0]?.addEventListener("ended", () => { if (stream === got && mode === "live") showProblem({ name: "NotReadableError" }); });
+      // A camera the phone takes away is let go in any mode, so a retake asks for it afresh.
+      got.getVideoTracks()[0]?.addEventListener("ended", () => {
+        if (stream !== got) return;
+        stop();
+        if (mode === "live") showProblem({ name: "NotReadableError" });
+      });
       attach();
       hint();
     } catch (error) {
@@ -364,10 +413,10 @@ async function openTreeCamera(key, name, opener) {
     mode = "problem";
     stop();
     const { title, text } = treePhotoCameraProblem(error, { native: Native.isNative, platform: Native.platform });
-    view.replaceChildren(treePhotoEl(`<div class="tree-camera-message" role="alert"><p class="tree-camera-message-title">${escapeHtml(title)}</p><p>${escapeHtml(text)}</p><button type="button" class="button" data-camera-picker>Use your phone's camera</button><button type="button" class="button button-ghost" data-camera-retry>Try again</button></div>`));
+    view.replaceChildren(treePhotoEl(`<div class="tree-camera-message" role="alert"><p class="tree-camera-message-title">${escapeHtml(title)}</p><p>${escapeHtml(text)}</p><button type="button" class="button" data-camera-picker>Use your phone's camera</button>${treePhotoLiveView() ? `<button type="button" class="button button-ghost" data-camera-retry>Try again</button>` : ""}</div>`));
     bar.replaceChildren();
     view.querySelector("[data-camera-picker]").addEventListener("click", () => picker.click());
-    view.querySelector("[data-camera-retry]").addEventListener("click", showLive);
+    view.querySelector("[data-camera-retry]")?.addEventListener("click", showLive);
     focusOn(view.querySelector("[data-camera-picker]"));
   }
 
@@ -390,15 +439,17 @@ async function openTreeCamera(key, name, opener) {
     const again = treePhotoEl(`<button type="button" class="button button-ghost">Retake</button>`);
     const keep = treePhotoEl(`<button type="button" class="button">Keep photo</button>`);
     again.addEventListener("click", retake);
-    keep.addEventListener("click", () => save(keep));
+    keep.addEventListener("click", () => save(keep, again));
     bar.replaceChildren(again, keep);
     focusOn(keep);
   }
 
-  async function save(keep) {
+  async function save(keep, again) {
     if (saving || !shot) return;
     saving = true;
-    keep.disabled = true;
+    // Not `disabled`, which would drop the focus Keep holds.
+    keep.setAttribute("aria-disabled", "true");
+    again.disabled = true;
     view.querySelector(".tree-camera-message")?.remove();
     const picture = shot;
     const takenAt = Date.now();
@@ -410,11 +461,17 @@ async function openTreeCamera(key, name, opener) {
       if (screen.closed) return;
       // The photo stays on screen: it can be tried again, or saved somewhere else.
       const message = treePhotoEl(`<div class="tree-camera-message is-over" role="alert"><p class="tree-camera-message-title">The photo could not be saved</p><p>This phone's storage may be full or blocked. Your photo is still here.</p></div>`);
-      const copy = treePhotoShareControl(screen, picture.blob, treePhotoFileName(name, takenAt), "Save a copy");
+      const failure = treePhotoEl(`<p role="status"></p>`);
+      const copy = treePhotoShareControl(screen, picture.blob, treePhotoFileName(name, takenAt), "Save a copy", () => {
+        failure.textContent = "Could not share that photo.";
+        message.insertBefore(failure, message.lastElementChild);
+      });
       if (copy) message.append(copy);
       view.append(message);
-      keep.disabled = false;
+      again.disabled = false;
+      keep.removeAttribute("aria-disabled");
       keep.textContent = "Try again";
+      keep.focus({ preventScroll: true });
     } finally {
       saving = false;
     }
@@ -434,6 +491,10 @@ async function openTreeCamera(key, name, opener) {
     }
   });
 
+  if (!treePhotoLiveView()) {
+    showProblem({ name: "NotSupportedError" });
+    return;
+  }
   showLive();
   try {
     const latest = (await treePhotoList(key)).at(-1);
@@ -446,10 +507,13 @@ async function openTreeCamera(key, name, opener) {
   }
 }
 
-/** A Share button, a download link where the browser cannot share a file, or null where neither would do anything. */
-function treePhotoShareControl(screen, blob, fileName, downloadLabel) {
+/**
+ * A Share button, a download link where the browser cannot share a file, or null where neither would do anything.
+ * `told(failed, control)` hears how each share went, with the control now shown (a browser's failed share becomes the link).
+ */
+function treePhotoShareControl(screen, blob, fileName, downloadLabel, told) {
   const file = new File([blob], fileName, { type: "image/jpeg" });
-  const way = treePhotoShareWay(navigator, file, Native.isNative);
+  const way = treePhotoShareWay(navigator, file, Native.isNative, Native.canShareFile);
   if (way === "none") return null;
   const download = () => {
     const link = treePhotoEl(`<a class="button" data-photo-download>${downloadLabel}</a>`);
@@ -459,13 +523,28 @@ function treePhotoShareControl(screen, blob, fileName, downloadLabel) {
   };
   if (way === "download") return download();
   const button = treePhotoEl(`<button type="button" class="button">Share</button>`);
+  let sharing = false;
   button.addEventListener("click", async () => {
+    if (sharing) return;
+    sharing = true;
+    let outcome = "shared";
     try {
-      await navigator.share({ files: [file] });
+      if (way === "app") outcome = await Native.shareFile({ name: fileName, blob });
+      else await navigator.share({ files: [file] });
     } catch (error) {
-      if (error && error.name === "AbortError") return;
-      if (!Native.isNative) button.replaceWith(download());
+      outcome = error && error.name === "AbortError" ? "cancelled" : "failed";
     }
+    sharing = false;
+    if (outcome === "cancelled" || screen.closed) return;
+    if (outcome === "shared" || Native.isNative) {
+      told(outcome === "failed", button);
+      return;
+    }
+    const link = download();
+    const focused = document.activeElement === button;
+    button.replaceWith(link);
+    if (focused) link.focus({ preventScroll: true });
+    told(true, link);
   });
   return button;
 }
@@ -480,17 +559,22 @@ async function openTreePhoto(key, name, id, opener) {
   const remove = treePhotoEl(`<button type="button" class="button button-ghost" aria-live="polite">Delete</button>`);
   const note = treePhotoEl(`<p class="tree-camera-note" role="status"></p>`);
   let armed = false;
+  let armedAt = 0;
   let deleting = false;
-  remove.addEventListener("click", async () => {
+  remove.addEventListener("click", async (event) => {
     if (deleting) return;
     if (!armed) {
       armed = true;
+      armedAt = event.timeStamp;
       remove.textContent = "Tap again to delete";
       return;
     }
+    // A double tap, or a second tap too soon to have read the button, is not a confirmation.
+    if (event.detail > 1 || event.timeStamp - armedAt < 400) return;
     deleting = true;
     try {
       await treePhotoDelete(id);
+      await Native.clearSharedFiles();
       await treePhotosRefresh(key);
       screen.close();
     } catch {
@@ -506,10 +590,14 @@ async function openTreePhoto(key, name, id, opener) {
     const record = await treePhotoRead(id);
     if (screen.closed) return;
     view.replaceChildren(treePhotoEl(`<img class="tree-camera-picture is-whole" alt="Your photo of this tree" src="${screen.url(record.blob)}">`));
-    const share = treePhotoShareControl(screen, record.blob, treePhotoFileName(name, record.takenAt), "Download");
+    // The note is always about the copy the button shown would make.
+    const about = (control) => (control.tagName === "A" ? "The downloaded copy carries no location." : "The shared copy carries no location.");
+    const share = treePhotoShareControl(screen, record.blob, treePhotoFileName(name, record.takenAt), "Download", (failed, control) => {
+      note.textContent = !failed ? about(control) : control.tagName === "A" ? `Could not share that photo. ${about(control)}` : "Could not share that photo.";
+    });
     if (share) {
       bar.append(share);
-      note.textContent = share.tagName === "A" ? "The downloaded copy carries no location." : "The shared copy carries no location.";
+      note.textContent = about(share);
     } else {
       note.textContent = "This app cannot share photos yet.";
     }

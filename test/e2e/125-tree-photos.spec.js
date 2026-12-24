@@ -91,6 +91,70 @@ async function openCamera(page) {
   await expect(dialog(page)).toBeVisible();
 }
 
+/** The second tap on Delete, after the 400ms in which it is not taken as a confirmation. */
+async function confirmDelete(page) {
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(dialog(page).getByRole("button", { name: "Tap again to delete" })).toBeVisible();
+  await page.waitForTimeout(450);
+  await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
+}
+
+/** A native shell with the Share and Filesystem plugins; what they were asked is kept in window.__files. */
+const inAppThatShares = (page, platform = "ios") => page.addInitScript((os) => {
+  window.__files = [];
+  window.__shareError = null;
+  window.__FORCE_NATIVE_SHIM__ = { platform: os, plugins: {
+    Filesystem: {
+      writeFile: async (o) => { window.__files.push(["write", o.directory, o.path, o.data.slice(0, 4)]); return { uri: `file:///cache/${o.path}` }; },
+      rmdir: async (o) => { window.__files.push(["rmdir", o.directory, o.path]); },
+    },
+    Share: { share: async (o) => {
+      window.__files.push(["share", ...o.files]);
+      if (window.__shareError) throw new Error(window.__shareError);
+    } },
+  } };
+  Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined });
+  Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+}, platform);
+
+/** A share sheet that takes files and then fails. */
+const failingShare = (page) => page.addInitScript(() => {
+  Object.defineProperty(navigator, "canShare", { configurable: true, value: (data) => Boolean(data.files) });
+  Object.defineProperty(navigator, "share", { configurable: true, value: async () => { throw new DOMException("no", "DataError"); } });
+});
+
+const failReadOne = () => { IDBObjectStore.prototype.get = () => { throw new DOMException("blocked", "UnknownError"); }; };
+
+/** Holds the photo store shut until window.__openStore() is called. */
+const holdStore = () => {
+  const open = IDBFactory.prototype.open;
+  const wait = window.setTimeout.bind(window);
+  // The store's own 5s give-up would end the hold.
+  window.setTimeout = (fn, ms, ...rest) => (ms === 5000 ? 0 : wait(fn, ms, ...rest));
+  const held = [];
+  window.__openStore = () => held.splice(0).forEach((go) => go());
+  IDBFactory.prototype.open = function (...args) {
+    const real = open.apply(this, args);
+    if (args[0] !== "ff-tree-photos") return real;
+    const proxy = {};
+    real.onupgradeneeded = () => { proxy.result = real.result; proxy.onupgradeneeded(); };
+    real.onsuccess = () => held.push(() => { proxy.result = real.result; proxy.onsuccess(); });
+    return proxy;
+  };
+};
+
+/** The clock goes in first: it replaces setTimeout, and holdStore has to wrap the replacement. */
+async function holdTheStore(page) {
+  await page.clock.setFixedTime(OCTOBER);
+  await page.addInitScript(holdStore);
+}
+
+const historyLength = (page) => page.evaluate(() => history.length);
+const onTreePage = async (page) => {
+  await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+  expect(page.url()).toContain(TREE);
+};
+
 async function takeAndKeep(page) {
   const before = await thumbs(page).count();
   await openCamera(page);
@@ -294,8 +358,11 @@ test("an open photo is shared as a file, and deleted only on a second tap", { ta
   await expect(dialog(page)).toContainText("The shared copy carries no location.");
   await dialog(page).getByRole("button", { name: "Share" }).click();
   await expect.poll(() => page.evaluate(() => window.__shared)).toEqual([[["common-beech-2026-10-12.jpg", "image/jpeg"]]]);
-  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  // A double tap only arms the button: the second click is not a confirmation.
+  await dialog(page).getByRole("button", { name: "Delete" }).dblclick();
+  await expect(dialog(page).getByRole("button", { name: "Tap again to delete" })).toBeVisible();
   expect(await stored(page)).toHaveLength(1);
+  await page.waitForTimeout(450);
   await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(section(page)).toContainText(EMPTY);
@@ -340,8 +407,7 @@ test("a picture that cannot be read, and a photo that cannot be deleted, are sai
   await openTree(page);
   await takeAndKeep(page);
   await thumbs(page).first().click();
-  await dialog(page).getByRole("button", { name: "Delete" }).click();
-  await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
+  await confirmDelete(page);
   await expect(dialog(page)).toContainText("The photo could not be deleted. Try again.");
   await expect(dialog(page).getByRole("button", { name: "Delete" })).toBeVisible();
   await dialog(page).getByRole("button", { name: "Close" }).click();
@@ -354,18 +420,165 @@ test("a picture that cannot be read, and a photo that cannot be deleted, are sai
   await expect(dialog(page).getByRole("button", { name: "Keep photo" })).toHaveCount(0);
 });
 
-test("the Android app offers the phone's own camera, and no share button that would do nothing", async ({ page }) => {
+test("the Android app promises no outline, offers the phone's own camera at once, and no share button that would do nothing", async ({ page }) => {
   await inAndroidApp(page);
   await openTree(page);
-  await page.evaluate(() => { window.__cam.mode = "denied"; });
+  await expect(section(page)).toContainText("Take a photo of this tree and keep it here.");
+  await expect(section(page)).toContainText("Photos stay on this phone.");
+  await expect(section(page)).not.toContainText("outline");
   await openCamera(page);
   await expect(dialog(page).getByRole("alert")).toContainText("The live camera is not available in this app");
+  await expect(dialog(page).getByRole("button", { name: "Try again" })).toHaveCount(0);
+  expect(await page.evaluate(() => window.__cam.tracks.length)).toBe(0);
   await choosePicture(page, await exifJpeg(page));
   await dialog(page).getByRole("button", { name: "Keep photo" }).click();
   await thumbs(page).first().click();
   await expect(dialog(page)).toContainText("This app cannot share photos yet.");
   await expect(dialog(page).getByRole("button", { name: "Share" })).toHaveCount(0);
   await expect(dialog(page).getByRole("link")).toHaveCount(0);
+});
+
+test("Back closes only the camera, keep or retake, or a photo, and stays on the tree page with nothing left behind", { tag: "@desktop" }, async ({ page }) => {
+  await openTree(page);
+  const back = async () => {
+    await page.goBack();
+    await expect(dialog(page)).toHaveCount(0);
+    await onTreePage(page);
+    await expect.poll(() => liveTracks(page)).toBe(0);
+  };
+  await openCamera(page);
+  await expect(shutter(page)).toBeEnabled();
+  await back();
+  await openCamera(page);
+  await shutter(page).click();
+  await expect(dialog(page).getByRole("button", { name: "Keep photo" })).toBeVisible();
+  await back();
+  expect(await stored(page)).toEqual([]);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await back();
+  // Cancel, Close and keeping step back off their own entry, so the next Back is not spent on it.
+  const length = await historyLength(page);
+  const marked = () => page.evaluate(() => Boolean(history.state?.treePhoto));
+  for (const [open, button] of [[() => openCamera(page), "Cancel"], [() => thumbs(page).first().click(), "Close"]]) {
+    await open();
+    expect(await marked()).toBe(true);
+    await dialog(page).getByRole("button", { name: button }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect.poll(marked).toBe(false);
+    await onTreePage(page);
+  }
+  await takeAndKeep(page);
+  await expect.poll(marked).toBe(false);
+  expect(await historyLength(page)).toBeLessThanOrEqual(length);
+});
+
+test("moving to another tree closes the camera and turns it off", async ({ page }) => {
+  await openTree(page);
+  await openCamera(page);
+  await expect(shutter(page)).toBeEnabled();
+  await page.evaluate((hash) => { location.hash = hash; }, "#tree=r20646");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => liveTracks(page)).toBe(0);
+});
+
+test("in the app a photo is shared as a file through the phone's share sheet, and a cancelled share says nothing", async ({ page }) => {
+  await inAppThatShares(page);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  const share = dialog(page).getByRole("button", { name: "Share" });
+  const asked = () => page.evaluate(() => window.__files);
+  await share.click();
+  await expect.poll(async () => (await asked()).filter((c) => c[0] === "share")).toEqual([["share", "file:///cache/shared-files/common-beech-2026-10-12.jpg"]]);
+  // The last shared copy is removed before the next is written; the bytes are a JPEG in the cache directory.
+  expect((await asked()).slice(0, 2)).toEqual([["rmdir", "CACHE", "shared-files"], ["write", "CACHE", "shared-files/common-beech-2026-10-12.jpg", "/9j/"]]);
+  await page.evaluate(() => { window.__files = []; window.__shareError = "Share canceled"; });
+  await share.click();
+  await expect.poll(async () => (await asked()).map((c) => c[0])).toEqual(["rmdir", "write", "share", "rmdir"]);
+  await expect(dialog(page)).not.toContainText("Could not share");
+  await page.evaluate(() => { window.__shareError = "boom"; });
+  await share.click();
+  await expect(dialog(page)).toContainText("Could not share that photo.");
+  await expect(share).toBeVisible();
+  await page.evaluate(() => { window.__files = []; });
+  await confirmDelete(page);
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await asked()).toEqual([["rmdir", "CACHE", "shared-files"]]);
+});
+
+test("a share that fails says so and offers a download, with the note about that copy", { tag: "@desktop" }, async ({ page }) => {
+  await failingShare(page);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await dialog(page).getByRole("button", { name: "Share" }).click();
+  await expect(dialog(page)).toContainText("Could not share that photo. The downloaded copy carries no location.");
+  await expect(dialog(page)).not.toContainText("The shared copy");
+  await expect(dialog(page).getByRole("link", { name: "Download" })).toBeFocused();
+});
+
+test("a photo that cannot be opened is said so", async ({ page }) => {
+  await page.addInitScript(failReadOne);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await expect(dialog(page).getByRole("alert")).toContainText("This photo could not be opened");
+});
+
+test("a camera that stops while a photo is being decided on is started again for a retake", async ({ page }) => {
+  await openTree(page);
+  await openCamera(page);
+  await shutter(page).click();
+  await expect(dialog(page).getByRole("button", { name: "Keep photo" })).toBeVisible();
+  await page.evaluate(() => window.__cam.tracks.forEach((t) => { t.stop(); t.dispatchEvent(new Event("ended")); }));
+  await dialog(page).getByRole("button", { name: "Retake" }).click();
+  await expect.poll(() => liveTracks(page)).toBe(1);
+  await expect(shutter(page)).toBeEnabled();
+});
+
+test("before the phone's photos are read the section claims nothing, and keeps its height", async ({ page }) => {
+  await holdTheStore(page);
+  await openTree(page);
+  await expect(section(page).getByText(EMPTY)).toBeHidden();
+  const height = () => section(page).evaluate((el) => el.getBoundingClientRect().height);
+  const before = await height();
+  await page.evaluate(() => window.__openStore());
+  await expect(section(page).getByText(EMPTY)).toBeVisible();
+  expect(Math.abs((await height()) - before)).toBeLessThan(1);
+});
+
+test("at 320px with text at twice the size, the camera's controls do not overlap or clip and its message can be read from the top", async ({ page }) => {
+  await fileSharing(page);
+  await openTree(page);
+  await takeAndKeep(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  const clipped = () => dialog(page).locator(".tree-camera-bar > *").evaluateAll((all) => all.filter((el) => {
+    const r = el.getBoundingClientRect();
+    const bar = el.parentElement.getBoundingClientRect();
+    return el.scrollWidth > el.clientWidth + 1 || r.top < bar.top - 1 || r.bottom > bar.bottom + 1 || r.left < 0 || r.right > innerWidth + 1;
+  }).map((el) => el.textContent || el.className));
+  await openCamera(page);
+  await expect(dialog(page).locator(".tree-camera-toggle")).toBeVisible();
+  const toggle = await dialog(page).locator(".tree-camera-toggle").boundingBox();
+  const round = await shutter(page).boundingBox();
+  expect(toggle.x + toggle.width).toBeLessThan(round.x);
+  expect(await clipped()).toEqual([]);
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await thumbs(page).first().click();
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(dialog(page).getByRole("button", { name: "Tap again to delete" })).toBeVisible();
+  expect(await clipped()).toEqual([]);
+  await dialog(page).getByRole("button", { name: "Close" }).click();
+  await page.evaluate(() => { window.__cam.mode = "denied"; });
+  await openCamera(page);
+  const message = dialog(page).locator(".tree-camera-message");
+  await expect(message).toBeVisible();
+  expect(await message.evaluate((el) => {
+    el.scrollTop = 0;
+    return el.firstElementChild.getBoundingClientRect().top - el.getBoundingClientRect().top;
+  })).toBeGreaterThanOrEqual(0);
 });
 
 const failWrites = () => {
@@ -378,6 +591,7 @@ const failWrites = () => {
 };
 
 test("a photo the phone cannot store stays on screen, to save a copy or try again", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined }));
   await page.addInitScript(failWrites);
   await openTree(page);
   await openCamera(page);
@@ -386,8 +600,34 @@ test("a photo the phone cannot store stays on screen, to save a copy or try agai
   await expect(dialog(page).getByRole("alert")).toContainText("The photo could not be saved");
   await expect(dialog(page).getByRole("img", { name: "The photo you just took" })).toBeVisible();
   await expect(dialog(page).getByRole("alert").locator("a, button")).toHaveCount(1);
+  await expect(dialog(page).getByRole("button", { name: "Try again" })).toBeFocused();
+  await expect(dialog(page).getByRole("button", { name: "Retake" })).toBeEnabled();
   await page.evaluate(() => { window.__fail = false; });
   await dialog(page).getByRole("button", { name: "Try again" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(thumbs(page)).toHaveCount(1);
+});
+
+/** Holds every save back until window.__commit() is called. */
+const holdSaves = () => {
+  const done = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
+  const held = [];
+  window.__commit = () => held.splice(0).forEach((go) => go());
+  Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...done, set(handler) {
+    done.set.call(this, this.mode === "readwrite" ? (event) => held.push(() => handler.call(this, event)) : handler);
+  } });
+};
+
+test("while a photo is being saved it cannot be retaken, and focus stays on Keep", async ({ page }) => {
+  await page.addInitScript(holdSaves);
+  await openTree(page);
+  await openCamera(page);
+  await shutter(page).click();
+  const keep = dialog(page).getByRole("button", { name: "Keep photo" });
+  await keep.click();
+  await expect(dialog(page).getByRole("button", { name: "Retake" })).toBeDisabled();
+  await expect(keep).toBeFocused();
+  await page.evaluate(() => window.__commit());
   await expect(dialog(page)).toHaveCount(0);
   await expect(thumbs(page)).toHaveCount(1);
 });
@@ -431,6 +671,7 @@ async function seedTwo(page) {
 
 test("snapshot: tree photos, section empty", async ({ page }) => {
   await openTree(page);
+  await expect(section(page)).toContainText(EMPTY);
   await showSection(page);
   await snap(page, "section-empty", { map: true });
 });
@@ -514,6 +755,7 @@ test("snapshot: tree photos, camera unavailable", async ({ page }) => {
 });
 
 test("snapshot: tree photos, save failure", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined }));
   await page.addInitScript(failWrites);
   await openTree(page);
   await openCamera(page);
@@ -539,8 +781,7 @@ test("snapshot: tree photos, viewer delete failure", async ({ page }) => {
   await takeAndKeep(page);
   await thumbs(page).first().click();
   await expect(dialog(page).locator(".tree-camera-picture")).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Delete" }).click();
-  await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
+  await confirmDelete(page);
   await expect(dialog(page)).toContainText("could not be deleted");
   await snap(page, "viewer-delete-failure");
 });
@@ -548,7 +789,9 @@ test("snapshot: tree photos, viewer delete failure", async ({ page }) => {
 test("snapshot: tree photos, viewer in an app that cannot share", async ({ page }) => {
   await inAndroidApp(page);
   await openTree(page);
-  await takeAndKeep(page);
+  await openCamera(page);
+  await choosePicture(page, await exifJpeg(page));
+  await dialog(page).getByRole("button", { name: "Keep photo" }).click();
   await thumbs(page).first().click();
   await expect(dialog(page)).toContainText("This app cannot share photos yet.");
   await snap(page, "viewer-no-share");
@@ -569,4 +812,91 @@ test("snapshot: tree photos, section with photos dark", async ({ page }) => {
   await showSection(page);
   await page.evaluate(() => document.activeElement?.blur());
   await snap(page, "section-photos-dark", { map: true });
+});
+
+test("snapshot: tree photos, section being read", async ({ page }) => {
+  await holdTheStore(page);
+  await openTree(page);
+  await showSection(page);
+  await snap(page, "section-reading", { map: true });
+});
+
+test("snapshot: tree photos, section in the Android app", async ({ page }) => {
+  await inAndroidApp(page);
+  await openTree(page);
+  await expect(section(page)).toContainText("Take a photo of this tree and keep it here.");
+  await showSection(page);
+  await snap(page, "section-android", { map: true });
+});
+
+test("snapshot: tree photos, photo could not be opened", async ({ page }) => {
+  await fileSharing(page);
+  await page.addInitScript(failReadOne);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await expect(dialog(page).getByRole("alert")).toContainText("could not be opened");
+  await snap(page, "viewer-unreadable");
+});
+
+test("snapshot: tree photos, camera with the last photo hidden", async ({ page }) => {
+  await openTree(page);
+  await takeAndKeep(page);
+  await openCamera(page);
+  await expect(shutter(page)).toBeEnabled();
+  await dialog(page).getByRole("button", { name: "Hide old" }).click();
+  await expect(dialog(page).locator(".tree-camera-ghost")).toBeHidden();
+  await snap(page, "camera-ghost-hidden");
+});
+
+for (const [snapshot, errorName, title] of [["camera-none", "NotFoundError", "No camera can be used here"], ["camera-did-not-start", "NotReadableError", "The camera did not start"]]) {
+  test(`snapshot: tree photos, ${snapshot}`, async ({ page }) => {
+    await openTree(page);
+    await page.evaluate((name) => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no", name)); }, errorName);
+    await openCamera(page);
+    await expect(dialog(page).getByRole("alert")).toContainText(title);
+    await snap(page, snapshot);
+  });
+}
+
+test("snapshot: tree photos, camera in the Android app", async ({ page }) => {
+  await inAndroidApp(page);
+  await openTree(page);
+  await openCamera(page);
+  await expect(dialog(page).getByRole("alert")).toContainText("not available in this app");
+  await snap(page, "camera-android");
+});
+
+test("snapshot: tree photos, save failure with share sheet", async ({ page }) => {
+  await fileSharing(page);
+  await page.addInitScript(failWrites);
+  await openTree(page);
+  await openCamera(page);
+  await shutter(page).click();
+  await dialog(page).getByRole("button", { name: "Keep photo" }).click();
+  await expect(dialog(page).getByRole("alert").getByRole("button", { name: "Share" })).toBeVisible();
+  await snap(page, "save-failure-share");
+});
+
+test("snapshot: tree photos, share failed", async ({ page }) => {
+  await failingShare(page);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await dialog(page).getByRole("button", { name: "Share" }).click();
+  await expect(dialog(page)).toContainText("Could not share that photo.");
+  await page.evaluate(() => document.activeElement?.blur());
+  await snap(page, "viewer-share-failed");
+});
+
+test("snapshot: tree photos, share failed in the app", async ({ page }) => {
+  await inAppThatShares(page);
+  await openTree(page);
+  await takeAndKeep(page);
+  await thumbs(page).first().click();
+  await page.evaluate(() => { window.__shareError = "boom"; });
+  await dialog(page).getByRole("button", { name: "Share" }).click();
+  await expect(dialog(page)).toContainText("Could not share that photo.");
+  await page.evaluate(() => document.activeElement?.blur());
+  await snap(page, "viewer-share-failed-app");
 });
