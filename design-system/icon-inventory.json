@@ -9,8 +9,8 @@
       "group": "brand",
       "file": "assets/home/add-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -35,8 +35,8 @@
       "group": "brand",
       "file": "assets/home/check-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -61,8 +61,8 @@
       "group": "brand",
       "file": "assets/home/flag-place.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -107,8 +107,8 @@
       "group": "brand",
       "file": "assets/home/next-to-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -118,8 +118,8 @@
       "group": "brand",
       "file": "assets/home/register.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -129,8 +129,8 @@
       "group": "brand",
       "file": "assets/home/review-place.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -140,8 +140,8 @@
       "group": "brand",
       "file": "assets/home/two-people.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -745,8 +745,8 @@
       "group": "status",
       "file": "data/icons/community/warning-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": [
         "js/community.js"
       ]
@@ -760,8 +760,8 @@
       "slugs": [
         "compass"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "app.html"
       ]
@@ -807,8 +807,8 @@
       "group": "detail",
       "file": "data/icons/detail/access-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -818,8 +818,8 @@
       "group": "detail",
       "file": "data/icons/detail/address-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -829,8 +829,8 @@
       "group": "detail",
       "file": "data/icons/detail/distance-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -840,8 +840,8 @@
       "group": "detail",
       "file": "data/icons/detail/hours-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -851,8 +851,8 @@
       "group": "detail",
       "file": "data/icons/detail/phone-professional.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -862,8 +862,8 @@
       "group": "detail",
       "file": "data/icons/detail/railway-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -873,8 +873,8 @@
       "group": "detail",
       "file": "data/icons/detail/record-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -884,8 +884,8 @@
       "group": "detail",
       "file": "data/icons/detail/register-match-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -895,8 +895,8 @@
       "group": "detail",
       "file": "data/icons/detail/source-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -906,8 +906,8 @@
       "group": "detail",
       "file": "data/icons/detail/surface-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -917,8 +917,8 @@
       "group": "detail",
       "file": "data/icons/detail/type-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -928,8 +928,8 @@
       "group": "detail",
       "file": "data/icons/detail/website-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -941,8 +941,8 @@
       "slugs": [
         "did-you-know"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "js/walks.js"
       ]
@@ -956,8 +956,8 @@
       "slugs": [
         "difficulty-mountain"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -1524,8 +1524,8 @@
       "slugs": [
         "loading"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -1539,8 +1539,8 @@
       "slugs": [
         "map-you-are-here"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "app.html"
       ]
@@ -2249,8 +2249,8 @@
       "slugs": [
         "tick"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -5400,8 +5400,8 @@
       "slugs": [
         "walk-open-in-maps"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/inspector.js"
       ]
@@ -5415,8 +5415,8 @@
       "slugs": [
         "walk-share"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/inspector.js",
         "js/walk-share.js"
@@ -5431,8 +5431,8 @@
       "slugs": [
         "walk-start-large"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5459,8 +5459,8 @@
       "slugs": [
         "walk-stat-distance"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5474,8 +5474,8 @@
       "slugs": [
         "walk-stat-stops"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5489,8 +5489,8 @@
       "slugs": [
         "walk-stat-time"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5504,8 +5504,8 @@
       "slugs": [],
       "sizes": [
         "48x48",
-        "256x256",
-        "512x171"
+        "240x80",
+        "256x256"
       ],
       "count": 23,
       "gallery": true,
@@ -5650,8 +5650,8 @@
         {
           "file": "data/icons/walk-stops/waymark-ground-grass.png",
           "slug": null,
-          "width": 512,
-          "height": 171
+          "width": 240,
+          "height": 80
         }
       ]
     },
