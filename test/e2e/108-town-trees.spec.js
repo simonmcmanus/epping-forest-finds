@@ -190,7 +190,7 @@ test("snapshot: public-realm tree page", async ({ page }) => {
   await snapshot(page, "town-tree-public-page.png");
 });
 
-test("snapshot: Nearby heading where the town has no protected tree data", async ({ page }) => {
+test("snapshot: Nearby Trees summary where the town has no protected tree data, open and folded", async ({ page }) => {
   // The same spot, counted as a Woodford-style town: public trees there, no protected records.
   await page.context().setGeolocation({ latitude: 51.6065, longitude: 0.0299, accuracy: 10 });
   const tree = { ...CHUNK.trees[0], lat: 51.60655, lon: 0.02992, towns: ["woodford"] };
