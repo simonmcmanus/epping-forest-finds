@@ -79,6 +79,7 @@ Native.unlockMotionOnFirstGesture(onGranted)
 Native.heading                   // null on web; { start(onReading), stop(), setLocation(lat, lon) } in the shell
 Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
 Native.haptics.select() / .arrive()  // no-op on web
+Native.walkRecorder              // null except in an iOS build with the recorder; see "Recording a walk for Apple Health"
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
@@ -86,7 +87,7 @@ Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
 ```
 
-Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession` and `ForestWalkRecorder`.
 
 ## Changes to the Existing Client
 
@@ -112,14 +113,17 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 - **Location: one system dialog, never two.** `navigator.geolocation` inside `WKWebView` shows the app's own location prompt and then WebKit's per-origin "localhost would like to use your current location" prompt on top, every launch. Location therefore always goes through `@capacitor/geolocation` (via `Native.geolocation`), which asks once, through the OS, and is remembered by the OS.
 - **Compass: no ask.** Capacitor's `WKWebView` delegate grants device-orientation access without a dialog; WebKit still only accepts `requestPermission()` from a tap, so `Native.unlockMotionOnFirstGesture` collects the grant silently on the first tap of a session and re-attaches the listeners. Android needs no permission for orientation.
-- **Foreground only.** Nothing in the app records a walk, so there is no background location, no foreground service and no notification permission. They are added only together with a user-started walk-recording feature, never for analytics (see below).
+- **Background location only for a walk the person is recording.** On iOS, a user-started walk recording (see [Recording a walk for Apple Health](#recording-a-walk-for-apple-health)) keeps location updates running with the screen locked, under When In Use permission. Nothing else uses background location. Android records no walks, so it has no background location and no foreground service. Neither platform asks for notification permission. Background location is never used for analytics (see below).
 
 ### iOS (`ios/App/App/Info.plist`)
 
-- `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
+- `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map, points you toward trees and places nearby, and records a walk when you ask it to."
 - `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
-- No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
+- `NSHealthUpdateUsageDescription` — "Saves walks you record to Apple Health, with their distance, time and route. Forest Finds does not read your Health data."
+- `UIBackgroundModes`: `location`, for walk recording only.
+- `App/App.entitlements`: `com.apple.developer.healthkit`, named by `CODE_SIGN_ENTITLEMENTS` in both build configurations.
+- No `NSLocationAlways…`, no `NSHealthShareUsageDescription` (Health is never read), no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
@@ -130,6 +134,19 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 ### Hard constraint: background location is for the user, not for analytics
 
 Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a user-started walk recording whose result the user can see; usage analytics stays a separate, independently revocable, foreground-only consent.
+
+## Recording a walk for Apple Health
+
+iOS only. `ForestWalkRecorderPlugin.swift` (jsName `ForestWalkRecorder`), registered in `MainViewController`, reached through `Native.walkRecorder`. That is `null` on the web, on Android and in an iOS build without the plugin. None of its promises reject.
+
+- **Only when the person starts it.** `start({ walkId, title })` → `{ started }`, with `reason: "location"` when location is denied, restricted or has Precise Location off. It may show the system location dialog, and never a Health one. Starting the walk already being recorded answers `started: true`; a different walk never replaces one being recorded, but does replace a finished or saved one.
+- **Location** — When In Use only, never Always. `ForestWalkLocation.shared` owns one `CLLocationManager` (best accuracy, fitness activity, no automatic pausing) that updates only while a listener is registered, continues with the screen locked and shows the system's location indicator. It is shared by walk features.
+- **Filtering** — only fixes 0–50 m accurate and newer than the start are used. Distance grows when a fix is at least 5 m and at least its own accuracy from the last counted point, the reported speed is not standing still (under 0.3 m/s) and the step is not a jump (over 12 m/s). The route is the counted points.
+- `status()` and `finish()` → `{ state: "idle" | "recording" | "finished" | "saved", walkId, title, distanceMetres, durationSeconds }`; `finish()` stops listening. A failed call answers `{ state: "idle" }` only.
+- `save()` → `{ saved: true, route }` or `{ saved: false, reason: "denied" | "unavailable" | "failed" }`, for a finished walk. Only here does iOS ask to write workouts, routes and walking distance. It saves an outdoor walking workout with its distance and route; `title` is not written to Health. Refusing workouts is `denied`; refusing route or distance saves without it. A failed save keeps the walk for another try; repeat calls never save twice.
+- `discard()` drops the walk. `available()` → `{ available }`, whether the device has Apple Health.
+- **Write only, on the device.** Nothing is read from Health. The walk is held in memory, written to no file and sent nowhere; its points are cleared once saved.
+- **Limitation** — if iOS ends the app, an unsaved walk is lost.
 
 ## Native Heading Plugin (`forest-heading`)
 
@@ -242,7 +259,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 ## Testing
 
 - **Unit** — `test/native.test.js` (in `npm test`): `js/native.js` executed against a fake Capacitor (web identity; API URLs sent to the site and bundled files kept local; the plugin behind the browser's callback API, including refusal vs time-out codes and clearing a watch; permission states; the silent first-tap motion grant); the sync's output (entry page is the app, nothing forbidden ships, every file `app.html` links and every dataset the service worker caches is present, geometry-only rounding); and the CORS edge function (both native origins, preflight never reaching the function, only `Content-Type` granted as a request header, no grant for any other origin, no credentials).
-  It also covers the heading adapter (one listener however often started, location re-sent only after a real move), keep-awake (each change sent once), share (the website address), app info, and data updates (only changed files downloaded, a checksum mismatch never adopted, files used from the next launch only, at most one check a day, downloads dropped after an app update).
+  It also covers the heading adapter (one listener however often started, location re-sent only after a real move), keep-awake (each change sent once), share (the website address), app info, the walk recorder wrapper (`null` outside an iOS build with the plugin; failures answer plainly), and data updates (only changed files downloaded, a checksum mismatch never adopted, files used from the next launch only, at most one check a day, downloads dropped after an app update).
 - **BDD** — `test/e2e/40-native-shell.spec.js` runs the client's native branches under `__FORCE_NATIVE_SHIM__` with fake plugins: location only through the plugin, no service worker, no compass card, live data from the site's origin, no web update controls, the native heading turning the map and outranking WebKit's, keep-awake and the arrival haptic while walking to a find, share with the website address, website-only links opening in the browser, and Settings' version and map-data rows. `test/e2e/41-native-signin.spec.js` covers native sign-in with fake Browser, App and SecureStorage plugins (and, for the iOS path, a fake `ForestAuthSession` whose sheet the test ends with a callback, `cancelled` or another error) and route-mocked `/api/auth/*`: sign in, wrong state ignored, cancel, failure and retry, offline, restore, sign out (server reachable or not), a rejected token, Settings, the bearer going only to the session-reading endpoints, no Cancel mid-exchange, a remembered sign-in surviving an unreachable or 503 `/me`, and the "sign-in ended" line; plus `"snapshot: ..."` tests for signed out, signing in, failed, offline, ended and signed in (Community, signed in also in dark) and signed out, signing in, failed, offline and signed in (Settings, signed in also in dark); the controls reuse the web's classes and theme variables, so dark needs no CSS of its own. The unit suite also covers the PKCE challenge against the RFC 7636 vector, replay and state checks, and token scoping. The no-plugin fallback copy is covered by the two `40-native-shell` specs, whose shim has no sign-in plugins. The ask rules themselves are covered on the web in `test/e2e/39-permission-asks.spec.js`.
 - **Build** — `.github/workflows/native-build.yml` compiles both apps and keeps installable artifacts.
 
@@ -256,6 +273,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Settings → About shows `1.0.0 (build) · data vNN`; after a data release on the website, "Check for map updates" downloads it and the next launch shows the new data version.
 - Sign in with an existing session (real devices): on iOS with the person already signed in to the site's Auth0 login in Safari, tapping Sign in shows one system "Sign In" confirmation and finishes signed in with no password; on Android with a Chrome session, the Custom Tab likewise finishes with no password. Cancelling the iOS system sheet (or closing the Custom Tab) returns signed out with no error line. The iOS plugin cannot be compiled or run in the Linux dev environment: run `native-build.yml` manually and check this on a device before relying on it.
 - Sign in on iOS and Android (real devices): the system browser (iOS: web authentication sheet) opens, finishing the provider login returns to the app signed in (including the redirect to the custom scheme, and Chrome Custom Tabs on a cold and a warm app); closing the browser leaves no error; airplane mode shows the offline line; sign out then sign in again; kill the app mid-sign-in and the return link does nothing; the token survives a relaunch and is gone after sign out.
+- Walk recording (real iPhone, iOS): start a walk, lock the screen and walk; the location indicator shows and distance grows; standing still adds none. Finish and save: the Health sheet appears only now, and Fitness shows the walk with its route. Refusing route or distance still saves the walk; refusing workouts reports denied.
 - Usage analytics asked once alongside the first-run location choice; "Maybe later" sends nothing (verify no `/api/track` requests).
 - Android back button walks the screen history and exits at the end.
 - Android cold start on an API 31+ device and an API 30-or-lower device: no blank or white frame between tap and first paint; the launch screen releases once the first page has loaded; with the first page load blocked or delayed (a debug build that blocks or delays the first page, or a remote `server.url` pointing at an unreachable host; airplane mode alone does not stall it because Capacitor serves the bundle locally) it still releases after about 3 s rather than hanging.
