@@ -797,14 +797,18 @@ function badgeImageAttributes(src, className) {
   const isTownBadge = /\/town-[a-z-]+-badge\.png$/.test(src);
   if ((!isWalkBadge && !isTownBadge) || !src.endsWith(".png")) return { src, srcset: "", sizes: "" };
   const stem = src.slice(0, -4);
-  const displaySize = /(^|\s)walk-card-app-icon(\s|$)/.test(className) ? "88px"
-    : /(^|\s)walk-title-icon(\s|$)/.test(className) ? "80px"
-      : /(^|\s)walk-panel-icon(\s|$)/.test(className) ? "56px"
-        : /(^|\s)walk-next-icon(\s|$)/.test(className) ? "40px"
-          : /(^|\s)walk-share-icon(\s|$)/.test(className) ? "28px"
-            : /(^|\s)title-icon(\s|$)/.test(className) ? "84px"
-              : /(^|\s)walk-place-shield-icon(\s|$)/.test(className) ? "64px"
-                : isTownBadge ? "48px" : "64px";
+  const has = (name) => new RegExp(`(^|\\s)${name}(\\s|$)`).test(className);
+  // `sizes` is the width the art is painted at, not its box: a town badge is taller than wide, so inside a row's or
+  // header's 84px contain box its widest art is 60px (spec-icons.md "Town icons").
+  const displaySize = isTownBadge
+    ? (has("town-link-badge") ? "18px" : has("walk-place-shield-icon") ? "48px" : "60px")
+    : has("walk-card-app-icon") ? "88px"
+      : has("walk-title-icon") ? "80px"
+        : has("walk-panel-icon") ? "56px"
+          : has("walk-next-icon") ? "40px"
+            : has("walk-share-icon") ? "28px"
+              : has("title-icon") ? "84px"
+                : "64px";
   return {
     src: isTownBadge ? src : `${stem}-${RESPONSIVE_BADGE_SIZES[0]}.png`,
     srcset: RESPONSIVE_BADGE_SIZES.map((size) => `${stem}-${size}.png ${size}w`).join(", "),
@@ -842,7 +846,7 @@ function headerUiIconHtml(name, className = "app-icon title-icon title-icon-sm")
 
 // A town's sign without its post, for buttons and list rows (the sign with its post heads panels). Falls back to the name given.
 function townButtonIconName(signpost) {
-  // The UI badge (the no-post sign filling its square) first, then the no-post sign, then the sign itself.
+  // The UI badge (the painted town badge, taller than wide) first, then the no-post sign, then the sign itself.
   const noPost = signpost ? `${signpost}-no-post` : "";
   const badge = signpost ? signpost.replace(/-sign$/, "-badge") : "";
   if (badge !== signpost && iconPath(badge)) return badge;
