@@ -62,9 +62,9 @@ test.describe("Community tree verification", () => {
       await openCheck(page);
       await box.locator(".community-or").click();
       await expect(box.locator(".community-choices")).toBeVisible();
-      const boxTop = (await box.boundingBox()).y;
-      const nearestTop = (await page.locator('h3.detail-section-heading:has-text("Nearest")').boundingBox()).y;
-      expect(boxTop).toBeLessThan(nearestTop);
+      const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
+      // The check comes before the list of nearby places.
+      await expectAbove(box, nearest);
     });
     await test.step("a fresh overlay pushed by the service worker shows without a reload", async () => {
       await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
