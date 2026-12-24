@@ -1350,6 +1350,46 @@ test.describe("Settings Your account", () => {
     expect(await page.evaluate(async () => (await outboxList()).map((item) => item.id))).toEqual(["anonymous-report"]);
   });
 
+  test("a deleted account with no devices leaves this browser's own anonymous reports", async ({ page }) => {
+    await openSignedIn(page);
+    await page.route("**/api/community/report", (route) => route.abort());
+    const own = await page.evaluate(() => {
+      localStorage.removeItem("ff-community-account-devices-v1");
+      return communityPrimaryDeviceId();
+    });
+    await holdReport(page, "anonymous-report", own);
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json({ signedIn: false, accountDeleted: true, accounts: ["acct-aaaa"], devices: [] })));
+    await page.evaluate(() => communityRefreshAccount());
+    expect(await page.evaluate(() => communityDeviceId())).toBe(own);
+    expect(await stillHeld(page, "anonymous-report")).toBe(true);
+  });
+
+  test("a recovery code restored in another tab replaces the spare id this tab had taken", async ({ page, context }) => {
+    await openSignedIn(page);
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false })));
+    await page.evaluate(async () => {
+      await communityRefreshAccount();
+      localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-someone-else": communityPrimaryDeviceId() }));
+      await communityForgetDevices(new Set(["some_deleted_device_id"]));
+    });
+    const spare = await page.evaluate(() => communityDeviceId());
+    expect(spare).not.toBe(await page.evaluate(() => communityPrimaryDeviceId()));
+    const other = await context.newPage();
+    await openSignedIn(other);
+    const code = "restoredid1234567890abcd";
+    await other.route("**/api/community/**", (route) =>
+      route.fulfill(json({ mine: [{ id: "r1", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }] })));
+    await other.evaluate(async (code) => {
+      const input = document.createElement("input");
+      input.id = "communityRestoreInput";
+      input.value = code;
+      document.body.prepend(input);
+      await communityRestore();
+    }, code);
+    await expect.poll(() => page.evaluate(() => communityDeviceId())).toBe(code);
+  });
+
   // Someone else's account made this browser's first id; the signed-in person has their own. Their report is refused
   // because that id was deleted, and they press Send again.
   for (const [name, afterwards] of [

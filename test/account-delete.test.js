@@ -13,6 +13,7 @@ const beta = require("../netlify/functions/lib/beta-access.js");
 const endpoint = require("../netlify/functions/auth-delete-account.js");
 const me = require("../netlify/functions/auth-me.js");
 const link = require("../netlify/functions/auth-link.js");
+const { deleteAccountData } = require("../netlify/functions/lib/community-delete.js");
 const { pruneNativeRecords } = require("../netlify/functions/auth-native-prune-scheduled.js");
 const communityReport = require("../netlify/functions/community-report.js");
 const missingData = require("../netlify/functions/report-missing-data.js");
@@ -482,5 +483,31 @@ test("a deletion that was never finished leaves no list behind once every old si
     assert.strictEqual((await store.list("account-leaving/")).length, 1);
     await pruneNativeRecords(store, Date.now() + auth.SESSION_MS + 1000);
     assert.deepStrictEqual(await store.list("account-leaving/"), []);
+  });
+});
+
+test("a deletion sees records written moments before it, where ordinary reads still lag", async () => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    const unfiled = `photo-unfiled/${MINE}/cccc-3333.jpg`;
+    await store.put(`issues/${MINE}/7`, { ts: 1, photos: ["aaaa-1111.jpg"] });
+    await store.put(`mine/${MINE}`, [{ id: "f", kind: "feedback", issue: 8, ts: 1 }]);
+    await store.put(unfiled, { ts: 1 });
+    await store.put(`account-leaving/${mine}`, { accounts: [mine], devices: ["f".repeat(32)], exp: Date.now() + auth.SESSION_MS });
+    const lagging = (key) => [`issues/${MINE}/`, `mine/${MINE}`, "photo-unfiled/", "account-leaving/"].some((prefix) => key.startsWith(prefix));
+    const latest = { get: store.getStrict, list: store.list };
+    store.getLatest = (key) => latest.get(key);
+    store.listLatest = (prefix) => latest.list(prefix);
+    store.get = store.getStrict = async (key) => (lagging(key) ? null : latest.get(key));
+    store.list = async (prefix) => (await latest.list(prefix)).filter((key) => !lagging(key));
+
+    const photos = [];
+    let hashes = [];
+    const summary = await deleteAccountData(store, mine, { photos: { delete: async (id) => photos.push(id) }, afterRemoved: async (logins, devices) => { hashes = devices; } });
+
+    assert.deepStrictEqual([...summary.issues.pending].sort(), [7, 8]);
+    assert.deepStrictEqual(photos.sort(), ["aaaa-1111.jpg", "cccc-3333.jpg"]);
+    assert.ok(hashes.includes("f".repeat(32)), "what an earlier attempt listed is carried on");
+    assert.ok(!store.data.has(unfiled) && !store.data.has(`issues/${MINE}/7`) && !store.data.has(`mine/${MINE}`));
   });
 });

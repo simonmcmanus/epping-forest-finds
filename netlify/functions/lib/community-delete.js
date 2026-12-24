@@ -23,7 +23,7 @@ const { mapLimit } = require("./map-limit");
 const { isDeviceId } = require("./device-id");
 const { dailyKeyHash } = require("./report-rate-limit");
 const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
-const { updateKey } = require("./community-store");
+const { updateKey, readLatest } = require("./community-store");
 const { reporterRef, refSecret, lastReporterRef } = require("./reporter-ref");
 const { eraseBetaNames } = require("./beta-access");
 const { writeDeviceTombstones, deviceHash } = require("./deleted-devices");
@@ -39,6 +39,9 @@ const REDACTED_BODY = "_The reporter asked for this report to be removed._";
 // wrapper's plain `get` turns one into "not found"). A store without `getStrict` (a test double) is used as is.
 const listAll = (store, prefix) => store.list(prefix);
 const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.get(key));
+// For what an upload or an earlier attempt may have written a moment ago (`issues/`, `mine/`, `photo-unfiled/`,
+// `account-leaving/`): the tombstone is written first and these are read after it, so they must not lag.
+const listLatest = (store, prefix) => (store.listLatest ? store.listLatest(prefix) : store.list(prefix));
 
 const PHOTO_LINK = /\?photo=([a-f0-9-]+\.(?:jpg|png|webp))/g;
 // No new issue is started this long into a request, so that it can answer within the function's time limit.
@@ -94,7 +97,7 @@ async function mergedAccounts(store, account, known = []) {
 // loses its beta membership and invite name.
 async function deleteAccountData(store, account, options = {}) {
   // What an earlier attempt listed: it may have removed the aliases and links that said so.
-  const earlier = (await strict(store, `account-leaving/${account}`)) || {};
+  const earlier = (await readLatest(store, `account-leaving/${account}`)) || {};
   const { merged } = await mergedAccounts(store, account, earlier.accounts);
   const keys = await listAll(store, "devicelink/");
   const owners = await mapLimit(keys, READ_CONCURRENCY, (key) => strict(store, key));
@@ -131,10 +134,10 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   const holders = (number) => issues.get(number) || issues.set(number, new Map()).get(number);
   for (const device of devices) {
     // The uncapped per-issue records, plus the older capped log for issues filed before those existed.
-    const keys = await listAll(store, `issues/${device}/`);
-    const records = await mapLimit(keys, READ_CONCURRENCY, (key) => strict(store, key));
+    const keys = await listLatest(store, `issues/${device}/`);
+    const records = await mapLimit(keys, READ_CONCURRENCY, (key) => readLatest(store, key));
     for (const [i, key] of keys.entries()) { const n = /(\d+)$/.exec(key); if (n) holders(Number(n[1])).set(device, records[i] || {}); }
-    for (const entry of (await strict(store, `mine/${device}`)) || []) {
+    for (const entry of (await readLatest(store, `mine/${device}`)) || []) {
       const number = Number(entry && entry.issue);
       if (number && !holders(number).has(device)) holders(number).set(device, {});
     }
@@ -154,7 +157,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
 
   // Photos kept for a report GitHub may have accepted although its answer never arrived: no issue record names them.
   if (photos) for (const device of devices) {
-    for (const key of await listAll(store, `photo-unfiled/${device}/`)) {
+    for (const key of await listLatest(store, `photo-unfiled/${device}/`)) {
       await photos.delete(key.slice(`photo-unfiled/${device}/`.length));
       await store.delete(key);
     }
@@ -274,8 +277,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   const unresolved = new Set(summary.issues.failed);
   const kept = new Set();
   for (const device of devices) {
-    const keys = await listAll(store, `issues/${device}/`);
-    const mine = (await strict(store, `mine/${device}`)) || [];
+    const keys = await listLatest(store, `issues/${device}/`);
+    const mine = (await readLatest(store, `mine/${device}`)) || [];
     const holdsFailed = unresolved.size && (keys.some((k) => unresolved.has(Number((/(\d+)$/.exec(k) || [])[1]))) || mine.some((e) => e && unresolved.has(Number(e.issue))));
     if (holdsFailed) { kept.add(device); continue; }
     await store.delete(`mine/${device}`);

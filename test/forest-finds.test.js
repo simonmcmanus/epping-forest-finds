@@ -31178,16 +31178,28 @@ test("a second report of a place whose reply was lost has its comment erased", a
   });
 });
 
+test("a second report of a place whose reply was lost is erased even if the app never sends it again", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 test("sending someone else's request id records nothing against the sender", async () => {
   for (const openIssue of [null, someoneElsesPlace()]) {
     await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
       const event = openIssue ? placeCheckEvent : feedbackEvent;
       await handler(event(extra));
+      const before = ["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix));
       const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
       assert.equal(JSON.parse(attacker.body).duplicate, true);
-      assert.deepEqual(keysWith(store, "issues/"), []);
-      assert.deepEqual(keysWith(store, "mine/"), []);
-      assert.deepEqual(keysWith(store, "refs/"), []);
+      // Only what the first sender's own lost send left behind (a lost comment's issue number is known).
+      assert.deepEqual(["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix)), before);
+      assert.deepEqual(keysWith(store, `issues/${OTHER_B1}/`), []);
+      assert.deepEqual(keysWith(store, `mine/${OTHER_B1}`), []);
     });
   }
 });
@@ -31342,6 +31354,42 @@ test("a comment answered with a server error while its account is deleted files 
     assert.deepEqual(namesDevice(store), []);
   });
 });
+
+test("a filed report whose deleted-account check cannot be read is logged by number to check by hand", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "never" }, async (filer, warnings) => {
+    let filed = false;
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) filed = true; return reach(url, options); };
+    for (const method of ["get", "getStrict", "getLatest"]) {
+      const read = filer.store[method];
+      if (read) filer.store[method] = async (key) => { if (filed && key.startsWith("deleted-device/")) throw new Error("store down"); return read.call(filer.store, key); };
+    }
+    assert.equal((await filer.handler(feedbackEvent(withPhoto))).statusCode, 200);
+    assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[41\]/);
+  });
+});
+
+for (const failing of ["write", "read"]) {
+  test(`a report taken back after its issue record could not be ${failing === "write" ? "written" : "read"} leaves an earlier report's record`, async () => {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production: false }, async (filer) => {
+      const key = `issues/${ERASED_A1}/7`;
+      await filer.store.put(key, { ts: 1, photos: ["aaaa-1111.jpg"] });
+      let broken = true;
+      const methods = failing === "write" ? ["put", "update"] : ["get", "getStrict"];
+      for (const method of methods) {
+        const real = filer.store[method];
+        if (!real) continue;
+        filer.store[method] = async (k, ...rest) => {
+          // The first touch only: the take-back that follows can read and write again.
+          if (broken && k === key) { broken = false; throw new Error("store down"); }
+          return real.call(filer.store, k, ...rest);
+        };
+      }
+      assert.equal((await filer.handler(placeCheckEvent(withPhoto))).statusCode, 410);
+      assert.deepEqual((await filer.store.get(key))?.photos, ["aaaa-1111.jpg"]);
+    });
+  });
+}
 
 test("an account deleted just as a lost report's photo is noted leaves neither the photo nor the note", async () => {
   await withReportDuringDeletion({ tombstoneOn: "records" }, async (filer) => {

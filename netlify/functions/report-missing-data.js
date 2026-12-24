@@ -1,6 +1,6 @@
 const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
 const { randomUUID } = require("crypto");
-const { openStore, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, readStrict, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
@@ -98,7 +98,8 @@ async function indexIssue(store, deviceId, ref, issue, photoId) {
   // clears `done`, so an earlier, unfinished deletion looks at the issue again.
   if (!Number.isInteger(issue)) return false;
   const key = `issues/${deviceId}/${issue}`;
-  const existed = Boolean(await store.get(key));
+  // A record that cannot be read counts as there, so that taking this report back never deletes an earlier one's.
+  const existed = await readStrict(store, key).then(Boolean, () => true);
   await updateKey(store, key, (current) => {
     const { done, photos = [], ...rest } = current || {};
     // The change can run again on its own saved result, which already holds this photo.
@@ -111,11 +112,14 @@ async function indexIssue(store, deviceId, ref, issue, photoId) {
 // Whether the account was deleted while a report was being filed. Asked only after the report's records are written:
 // a deletion that lists them later finds them, and one that listed them earlier had written its marker first. When it
 // was, what was just filed is taken back: redacted or closed on the live site (else left for a person, by number),
-// its photo deleted and the records naming the device removed. False when the marker cannot be read.
+// its photo deleted and the records naming the device removed. False when the marker cannot be read, which leaves
+// the issue's number in the log for a person.
 async function withdrawIfDeleted(event, store, { deviceId, ref, issue, photoId, entry, existed }) {
+  const byHand = (numbers) => console.warn("[account-delete] check by hand", JSON.stringify({ pending: numbers, photosToCheck: [] }));
   try {
     if (!(await deviceDeleted(store, deviceId))) return false;
   } catch {
+    if (Number.isInteger(issue)) byHand([issue]);
     return false;
   }
   const photos = new Set(photoId ? [photoId] : []);
@@ -124,7 +128,6 @@ async function withdrawIfDeleted(event, store, { deviceId, ref, issue, photoId, 
   if (github && Number.isInteger(issue)) {
     try { redacted = (await redactIssue(github, issue, new Set([ref]), photos, async () => {})) === "redacted"; } catch {}
   }
-  const byHand = (numbers) => console.warn("[account-delete] check by hand", JSON.stringify({ pending: numbers, photosToCheck: [] }));
   if (!redacted && Number.isInteger(issue)) byHand([issue]);
   try {
     if (photoId) await photoStoreFor(event).delete(`photos/${photoId}`);
@@ -149,7 +152,8 @@ async function withdrawIfDeleted(event, store, { deviceId, ref, issue, photoId, 
 // True when the report was taken back because its account was deleted meanwhile.
 async function recordReporter(event, deviceId, ref, entry, photoId) {
   let store;
-  let existed = false;
+  // True until the index write answers: a failed one may sit beside an earlier report's record, which must stay.
+  let existed = true;
   try {
     store = openStore(event);
     existed = await indexIssue(store, deviceId, ref, entry.issue, photoId);
@@ -576,8 +580,12 @@ exports.handler = async (event) => {
     });
   } catch (error) {
     console.error(`report-missing-data: request to GitHub failed: ${error && error.message}`);
-    // A comment whose answer was lost may be on the issue: its number is known, so it can still be taken back.
-    if (ref && commentingOn && await withdrawIfDeleted(event, openStore(event), { deviceId, ref, issue: commentingOn, photoId: storedPhoto, existed: true })) return refuseDeleted();
+    // A comment whose answer was lost may be on the issue: its number is known, so an erasure can be pointed at it.
+    if (ref && commentingOn) {
+      const store = openStore(event);
+      const existed = await indexIssue(store, deviceId, ref, commentingOn, storedPhoto).catch(() => true);
+      if (await withdrawIfDeleted(event, store, { deviceId, ref, issue: commentingOn, photoId: storedPhoto, existed })) return refuseDeleted();
+    }
     await dropOrKeepPhoto();
     await releaseClaim();
     return response(502, { error: REPORT_UNAVAILABLE });

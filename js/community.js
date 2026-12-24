@@ -238,6 +238,7 @@ function communitySaveAccountDevice(account, deviceId) {
 
 // The id this browser uses when no account has its own: the first one it made, or the spare it took when a deletion
 // left that one to another account (communityForgetDevices).
+// Held in the page only when it could not be stored: a stored spare that another tab removes (a restored code) is gone.
 let communitySpareDeviceMemory = "";
 
 function communityBrowserDeviceId() {
@@ -5217,8 +5218,13 @@ async function communityForgetDevices(gone) {
   try { if (gone.has(localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY))) localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY); } catch {}
   // Someone else's account holds the id this browser would fall back to: nothing more is sent under it.
   if (Object.values(communityAccountDevices()).includes(communityBrowserDeviceId())) {
-    communitySpareDeviceMemory = communityRandomId();
-    try { localStorage.setItem(COMMUNITY_SPARE_DEVICE_KEY, communitySpareDeviceMemory); } catch {}
+    const spare = communityRandomId();
+    let kept = false;
+    try {
+      localStorage.setItem(COMMUNITY_SPARE_DEVICE_KEY, spare);
+      kept = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY) === spare;
+    } catch {}
+    communitySpareDeviceMemory = kept ? "" : spare;
   }
   communityPreviousVisits.clear();
   communityOutboxIds = new Set();
@@ -5248,8 +5254,10 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   const primary = communityPrimaryDeviceId();
   const others = new Set(Object.entries(devices).filter(([key]) => !accounts.has(key)).map(([, id]) => id));
   const gone = new Set([...accounts].map((key) => devices[key]).filter(Boolean));
-  // An account with no device record here acts as the browser's own id.
-  if (account && accounts.has(account) && !devices[account] && !others.has(primary)) gone.add(primary);
+  // An account with no device record here acts as the browser's own id. Where the server names the devices that went
+  // (none included) and this browser can hash, only those names say whether that id goes.
+  const named = Array.isArray(answer.devices) && Boolean(await communityDeviceHash(primary));
+  if (!named && account && accounts.has(account) && !devices[account] && !others.has(primary)) gone.add(primary);
   for (const id of new Set([primary, communityBrowserDeviceId(), ...Object.values(devices)])) {
     if (hashes.has(await communityDeviceHash(id))) gone.add(id);
   }
