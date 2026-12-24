@@ -8,6 +8,8 @@ const assert = require("node:assert/strict");
 const consensus = require("../netlify/functions/lib/community-consensus.js");
 const { validateAgainstRegister } = require("../netlify/functions/lib/community-validation.js");
 const { buildReportData, reportToCsv, reportToGeoJson, renderReportHtml } = require("../netlify/functions/lib/community-report-data.js");
+const { rebuildComputed } = require("../netlify/functions/lib/community-computed.js");
+const { deleteCommunityData } = require("../netlify/functions/lib/community-delete.js");
 
 const LISTED = { lat: 51.65, lon: 0.04 };
 const north = (metres) => LISTED.lat + metres / 111195;
@@ -69,4 +71,28 @@ test("the register moving the pin towards the reported spot pays the reward and 
   assert.equal(validateAgainstRegister([report], before, 5000, before).length, 0, "unchanged");
   const state = compute([report], [{ kind: "register", deviceId: report.deviceId, target: "tree:42", status: "VERIFIED_OFFSET" }]);
   assert.equal(state.overlay["tree:42"].off, undefined);
+});
+
+test("a deleted person's position leaves the map even while the tree register cannot be read", async () => {
+  const data = new Map();
+  const store = {
+    async get(key) { return data.has(key) ? structuredClone(data.get(key)) : null; },
+    async put(key, value) { data.set(key, structuredClone(value)); },
+    async list(prefix) { return [...data.keys()].filter((k) => k.startsWith(prefix)); },
+    async delete(key) { data.delete(key); },
+  };
+  const register = async (url) => url === "data/trees/index.json"
+    ? { chunks: [{ url: "chunk" }] }
+    : { trees: [{ recordNumber: 42, latitude: LISTED.lat, longitude: LISTED.lon }] };
+  await store.put("reports/report-0001", offset("report-0001", "a", {}, 24));
+  await store.put("reports/report-0002", offset("report-0002", "b", { ts: 2000 }, 12));
+  await rebuildComputed(store, { fetchJson: register });
+  assert.equal((await store.get("computed")).overlay["tree:42"].off.n, 2);
+
+  await deleteCommunityData(store, { deviceId: device("a"), fetchJson: async () => { throw new Error("register down"); } });
+  const entry = (await store.get("computed")).overlay["tree:42"];
+  assert.equal(entry.off, undefined, "no average that still holds the deleted position");
+
+  await rebuildComputed(store, { fetchJson: register });
+  assert.equal((await store.get("computed")).overlay["tree:42"].off.n, 1, "the other report returns with the register");
 });

@@ -473,7 +473,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
   // photo or report id); `d` is the distance in metres between the listed and the reported spot.
   const adminMoved = [];
   for (const [target, entry] of Object.entries(overlay)) {
-    if (entry.s !== "questioned" || entry.st !== "MOVED" || !target.startsWith("tree:")) continue;
+    if (entry.s !== "questioned" || entry.st !== "MOVED" || !target.startsWith("tree:") || !Number.isFinite(entry.lat)) continue;
     const tagged = (byTarget.get(target) || []).filter((r) => movedAgreed.has(r.id) && normalizeTag(r.tagNumber))
       .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)))[0];
     adminMoved.push({

@@ -111,6 +111,13 @@ function carriedMovedReports(previous, reports) {
   return carried;
 }
 
+// The overlay without the positions worked out from people's own fixes. After a data deletion they must not be carried
+// over from the last snapshot (the register may be unreadable): they can still hold the deleted person's position.
+function withoutReportedPositions(overlay) {
+  return Object.fromEntries(Object.entries(overlay || {}).map(([target, { off, moved, lat, lon, ...entry }]) =>
+    [target, target.startsWith("tree:") ? entry : { off, moved, lat, lon, ...entry }]));
+}
+
 // `strict` (used when rebuilding after a data deletion) makes a failed read abort the rebuild, so a snapshot is
 // never published from a partial ledger. The routine hourly rebuild keeps skipping records it cannot read.
 // The register is fetched only when the ledger holds adventure claims or a tree position is to be published. If it is missing or unavailable, the rebuild
@@ -150,7 +157,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting: its recorded ids,
   // plus (for a snapshot without them) the reports that sit in a MOVED overlay entry it published.
   const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed, previousOverlay: previous?.overlay });
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed, previousOverlay: strict ? withoutReportedPositions(previous?.overlay) : previous?.overlay });
   const { payouts, overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
   // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
   // before the scores so a failed write leaves the old scores in place.
