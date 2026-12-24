@@ -5,7 +5,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
 
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
@@ -56,9 +56,17 @@ test("any input finishes the towns map entrance and the same tap still opens the
   await holdEntrance(page);
   await gotoAndWaitForMap(page, "/places/");
   await page.waitForFunction(() => townMapEntranceState().phase === "running" && townLabelHitRects && townLabelHitRects.length > 0);
-  await page.keyboard.press("Shift");
-  expect(await page.evaluate(() => townMapEntranceState().phase)).toBe("done");
-  await page.locator("[data-forest-town='loughton']").first().click();
+  // Tap the Loughton label on the map itself: the press is the input that finishes the entrance, and the same tap opens the town.
+  const label = await page.evaluate(() => {
+    const hit = townLabelHitRects.find((l) => l.slug === "loughton");
+    const rect = document.querySelector(".map-stage").getBoundingClientRect();
+    const dpr = pixelRatio();
+    return { x: rect.left + (hit.x + hit.w / 2) / dpr, y: rect.top + (hit.y + hit.h / 2) / dpr };
+  });
+  await page.mouse.move(label.x, label.y);
+  await page.mouse.down();
+  expect(await page.evaluate(() => townMapEntranceState().phase), "the press finishes the entrance").toBe("done");
+  await page.mouse.up();
   await expect(page).toHaveURL(/\/places\/loughton\/$/);
 });
 
@@ -76,7 +84,7 @@ test("a town page swings its crest and counts the About tiles up, reading out on
 
   await gotoAndWaitForMap(page, "/places/loughton/");
   await expect(page.locator(".town-stat-count").first()).toHaveText(text);
-  await page.waitForTimeout(500);
+  await waitForUiToSettle(page);
   expect(await page.evaluate(() => window.__entrance), "neither replays in the session").toMatchObject({ counts: [], swings: 0 });
 });
 
@@ -95,7 +103,7 @@ test("reduced motion shows the finished town page and towns map", async ({ page 
   await record(page);
   await gotoAndWaitForMap(page, "/places/loughton/");
   await expect(page.locator(".town-stat-count").first()).toBeVisible();
-  await page.waitForTimeout(500);
+  await waitForUiToSettle(page);
   expect(await page.evaluate(() => window.__entrance)).toMatchObject({ counts: [], swings: 0 });
   await gotoAndWaitForMap(page, "/places/");
   await page.waitForFunction(() => townLabelHitRects && townLabelHitRects.length > 0);
