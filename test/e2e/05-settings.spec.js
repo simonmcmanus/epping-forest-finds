@@ -1241,7 +1241,7 @@ test.describe("Settings Your account", () => {
   });
 
   test("while one tab is deleting the account, another tab sends nothing that is queued", async ({ page, context }) => {
-    const { release } = await openSignedIn(page, { hold: true });
+    const { posted, release } = await openSignedIn(page, { hold: true });
     const other = await context.newPage();
     const sent = [];
     await openSignedIn(other);
@@ -1249,6 +1249,8 @@ test.describe("Settings Your account", () => {
     await askToDelete(page);
     await confirmDelete(page);
     await expect(page.getByRole("button", { name: "Deleting…" })).toBeVisible();
+    // The button says so before the queue is held: the request itself only goes out once it is.
+    await expect.poll(() => posted.length).toBe(1);
     await other.evaluate(async () => {
       await outboxAdd({ id: "from-other-tab", url: "/api/community/report", payload: { id: "from-other-tab", deviceId: communityDeviceId() } });
       await outboxFlush();
