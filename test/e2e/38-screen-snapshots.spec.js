@@ -99,24 +99,7 @@ for (const [kind, name] of [["Tree", "tree"], ["Place", "place"]]) {
   });
 }
 
-// The field messages and the Place checkbox on the missing report.
-for (const [name, file, kind, fill, shown] of [
-  ["place name needed", "missing-name-needed", "Place", "", "#nearbyMissingNameError"],
-  ["place type needed", "missing-type-needed", "Place", "Test Cafe", "#nearbyMissingTypeError"],
-  ["details needed", "missing-details-needed", "Something else", "", "#nearbyMissingDetailsError"],
-]) {
-  test(`snapshot: missing report, ${name}`, async ({ page }) => {
-    await setup(page, "/feedback");
-    await page.getByRole("button", { name: "Something missing from the map?" }).click();
-    await page.getByRole("radio", { name: kind }).check();
-    if (fill) await page.getByLabel("Name").fill(fill);
-    await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(shown)).toBeVisible();
-    await settle(page);
-    await expect(page).toHaveScreenshot(`${file}.png`, { fullPage: false });
-  });
-}
-
+// The tag message and the Place checkbox on the missing report (the other field messages are in 62-nearby-missing).
 test.describe("Missing report snapshots with a location", () => {
   test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 

@@ -510,12 +510,7 @@ function nearbyMissingHere(root) {
 }
 
 // What Details must say where the place is, for a place the walker is not at.
-function nearbyMissingWhereText() {
-  const coins = typeof communityEnabled === "function" && communityEnabled();
-  return coins
-    ? `Tell us where it is in the details. We won't send your position, and ${POINTS_CURRENCY.plural} need you to be at the place.`
-    : "Tell us where it is in the details. We won't send your position.";
-}
+const NEARBY_MISSING_WHERE_TEXT = "Tell us where it is in the details. We won't send your position.";
 
 function nearbyMissingLocationText(fix = nearbyMissingFix(), kind = "tree", away = false) {
   const m = fix.ok ? Math.max(1, Math.round(fix.accuracy)) : 0;
@@ -557,12 +552,23 @@ function nearbyMissingSyncLocation(wrapper, fix = nearbyMissingFix()) {
   }
   const state = fix.ok ? "good" : "wait";
   const announce = wrapper.querySelector(".nearby-missing-announce");
-  if (announce && wrapper.dataset.fixState && wrapper.dataset.fixState !== state) announce.textContent = text;
+  // A hidden line is not spoken: a place the walker is not at has nothing to say about where they are.
+  if (announce && !(box && box.hidden) && wrapper.dataset.fixState && wrapper.dataset.fixState !== state) announce.textContent = text;
   wrapper.dataset.fixState = state;
+  nearbyMissingSyncNotice(wrapper, kind === "place" ? here : !nearbyMissingAway(wrapper) || fix.ok);
   if (fix.ok) nearbyMissingClearStatus(wrapper, "location");
   // A place filed where the walker stands carries its name, not the search.
   const note = wrapper.querySelector(".nearby-missing-search-note");
   if (note) note.hidden = kind === "place" && here;
+}
+
+// The public notice names a map position only when the report will carry one. Redrawn only when that changes, so
+// focus on its link survives the fix ticking over.
+function nearbyMissingSyncNotice(wrapper, position) {
+  const notice = wrapper.querySelector(".nearby-missing-public");
+  if (!notice || typeof communityPublicNoticeHtml !== "function" || notice.dataset.position === String(position)) return;
+  notice.dataset.position = String(position);
+  notice.innerHTML = communityPublicNoticeHtml({ position });
 }
 
 // Clears an error at the foot of the form (only a location one, when `reason` says so); progress and thanks stay.
@@ -628,7 +634,7 @@ function nearbyMissingFormHtml(search = false, prefill = "", { kind = search ? "
           <select class="report-input nearby-missing-type" required>${types}</select>
         </label>`)}
         <label class="nearby-missing-choice"><input type="checkbox" class="nearby-missing-here"${away ? "" : " checked"}> I'm at this place now</label>
-        <p class="report-note nearby-missing-where"${away ? "" : " hidden"}>${escapeHtml(nearbyMissingWhereText())}</p>
+        <p class="report-note nearby-missing-where"${away ? "" : " hidden"}>${escapeHtml(NEARBY_MISSING_WHERE_TEXT)}</p>
       </div>
       ${nearbyMissingFieldHtml("Details", `<label><span>Details <span class="community-optional nearby-missing-details-hint">(optional)</span></span>
         <textarea class="report-textarea" placeholder="What is it, and where exactly?"></textarea>
@@ -702,6 +708,7 @@ function openNearbyMissingForm(toggleButton, { origin = "", kind, tag = "" } = {
       nearbyMissingClearErrors(wrapper);
       nearbyMissingSyncKind(wrapper);
     }
+    if (event.target.classList.contains("nearby-missing-here")) nearbyMissingAnnounceHere(wrapper);
   });
   overlay.addEventListener("input", (event) => nearbyMissingClearFieldError(event.target));
   overlay.addEventListener("keydown", (event) => {
@@ -764,6 +771,13 @@ function nearbyMissingSyncKind(wrapper) {
   const notice = wrapper.querySelector(".nearby-missing-public");
   if (notice) notice.hidden = kind === "tree";
   nearbyMissingSyncLocation(wrapper);
+}
+
+// Ticking or unticking "I'm at this place now" swaps the line that explains where the place is: say the new one.
+function nearbyMissingAnnounceHere(wrapper) {
+  const announce = wrapper.querySelector(".nearby-missing-announce");
+  const line = wrapper.querySelector(nearbyMissingHere(wrapper) ? ".nearby-missing-location" : ".nearby-missing-where");
+  if (announce && line) announce.textContent = line.textContent;
 }
 
 function cancelNearbyMissingForm(wrapper) {

@@ -603,11 +603,14 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   Place adds *Not there? Untick “I'm at this place now”.*) and do not send. Something else from Search or Feedback, and
   a Place with the box unticked, need no GPS. The location line (`.community-location`) follows the fix while the form
   is open, for beta members and everyone else, and is hidden for a Place with the box unticked. Screen readers hear it
-  only when it turns between good and waiting (`.nearby-missing-announce`), not as the accuracy figure changes. The
+  only when it turns between good and waiting (`.nearby-missing-announce`), not as the accuracy figure changes, and
+  never while the line is hidden; ticking or unticking the box announces the line that replaces the other, once. The
+  public notice says *a map position* only when the report will carry one (not for a Place with the box unticked, nor
+  Something else from Search or Feedback without a good fix). The
   location message at the foot of the form goes once the fix is good.
-- **A Place the walker is not at** (box unticked) is sent for review with **no position**, earns no coins, and needs
-  Details (hint *(needed)*). A line above Details reads *Tell us where it is in the details. We won't send your position,
-  and coins need you to be at the place.* (outside the beta, without the coins clause).
+- **A Place the walker is not at** (box unticked) is sent for review with **no position**, earns no place coins (it
+  can still earn the +1 feedback coin once fixed), and needs Details (hint *(needed)*). A line above Details reads
+  *Tell us where it is in the details. We won't send your position.*
 - **Field messages** (tag, name, type, details) appear directly under the field, which gets an error-colour border and
   `aria-invalid`, is tied to the message with `aria-describedby`, takes focus and is scrolled into view with the message.
   A message goes when its field is edited, or when the kind or the checkbox changes. Location and send failures stay in

@@ -48,7 +48,7 @@ test.describe("Search: something missing from here, without a location", () => {
     await expect(page.getByRole("radio", { name: "Place" })).toBeFocused();
     await pickPlace(page);
     await expect(page.getByRole("checkbox", { name: "I'm at this place now" })).not.toBeChecked();
-    await expect(page.locator(".nearby-missing-where")).toContainText("coins need you to be at the place");
+    await expect(page.locator(".nearby-missing-where")).toHaveText("Tell us where it is in the details. We won't send your position.");
     await expect(page.locator(".nearby-missing-details-hint")).toHaveText("(needed)");
     await expect(page.locator(".nearby-missing")).toContainText("We'll send what you searched for with the report.");
     await page.locator(".nearby-missing .report-textarea").fill("Behind the church");
