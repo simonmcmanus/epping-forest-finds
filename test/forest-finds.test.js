@@ -25371,7 +25371,20 @@ test("arrival sync: a coarse fix shows the line but does not celebrate, and an u
   } finally { rig2.restore(); }
 });
 
-test("haptics: in the native shell a tick with no native mapping falls through to vibrate", () => {
+test("haptics: on the web the walk checkpoint tick does nothing, even where the browser can vibrate", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const calls = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    assert.equal(app.appHaptic("checkpoint"), false);
+    assert.deepEqual(calls, []);
+  } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+  }
+});
+
+test("haptics: in the native shell every tick is felt natively, and one the plugin wrapper cannot play falls back to vibrate", () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const realMatch = app.windowStub.matchMedia;
@@ -25382,14 +25395,17 @@ test("haptics: in the native shell a tick with no native mapping falls through t
     nav.vibrate = (pattern) => { calls.push(pattern); return true; };
     app.windowStub.matchMedia = () => ({ matches: false });
     app.Native.isNative = true;
-    app.Native.haptics = { select: () => native.push("select"), arrive: () => native.push("arrive") };
-    app.appHaptic("select");
-    app.appHaptic("arrive");
-    assert.deepEqual(native, ["select", "arrive"], "mapped ticks use the native impact");
-    assert.equal(calls.length, 0, "and do not also vibrate");
+    const names = ["rail", "select", "arrive", "reward", "checkpoint"];
+    app.Native.haptics = Object.fromEntries(names.map((name) => [name, () => native.push(name)]));
+    for (const name of names) assert.equal(app.appHaptic(name), true);
+    assert.deepEqual(native, names, "every tick uses its native feedback");
+    assert.equal(calls.length, 0, "and does not also vibrate");
+    app.Native.haptics = {};
     app.appHaptic("rail");
     app.appHaptic("reward");
-    assert.equal(calls.length, 2, "rail and reward have no native impact, so they vibrate");
+    assert.deepEqual(calls, [8, 12], "a missing method leaves the web vibration");
+    assert.equal(app.appHaptic("checkpoint"), false, "checkpoint has no web vibration to fall back to");
+    assert.equal(calls.length, 2);
   } finally {
     app.Native.isNative = realNative.isNative;
     app.Native.haptics = realNative.haptics;

@@ -242,7 +242,25 @@ test("on the web there is no native heading, and keep-awake and haptics do nothi
   assert.equal(Native.heading, null);
   Native.keepAwake.set(true);
   assert.equal(Native.keepAwake.active, false);
-  Native.haptics.arrive();
+  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) Native.haptics[tick]();
+});
+
+test("in the shell each tick has its own strength: light for taps, medium for coins, success for arriving and checkpoints", async () => {
+  const felt = [];
+  const Haptics = {
+    impact: async ({ style }) => felt.push(`impact ${style}`),
+    notification: async ({ type }) => felt.push(`notification ${type}`),
+  };
+  const { Native } = loadNative({ capacitor: withPlugins({ Haptics }) });
+  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) Native.haptics[tick]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(felt, ["impact LIGHT", "impact LIGHT", "notification SUCCESS", "impact MEDIUM", "notification SUCCESS"]);
+});
+
+test("a shell built without the haptics plugin stays quiet rather than failing", async () => {
+  const { Native } = loadNative({ capacitor: withPlugins({}) });
+  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) assert.doesNotThrow(() => Native.haptics[tick]());
+  await new Promise((resolve) => setImmediate(resolve));
 });
 
 test("the screen is asked to stay awake once when navigation starts and released once when it ends", async () => {
