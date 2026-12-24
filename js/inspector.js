@@ -1648,7 +1648,7 @@ function selectOverview(animate = false) {
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
 // the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived. A Show everything
 // button that went (the line about the filters and the count at the foot stand in for each other) passes it to the other one, else
-// to the first row, else to the category rail.
+// to the first row, else to the category rail, and brings it into view: it is not where the reader was.
 function holdNearbyListFocus() {
   const focused = document.activeElement;
   if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
@@ -1662,7 +1662,8 @@ function holdNearbyListFocus() {
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const at = scroller ? scroller.scrollTop : 0;
     target.focus({ preventScroll: true, focusVisible });
-    if (scroller) scroller.scrollTop = at;
+    if (target !== focused) target.scrollIntoView({ block: "nearest" });
+    else if (scroller) scroller.scrollTop = at;
   };
 }
 

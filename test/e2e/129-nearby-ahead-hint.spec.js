@@ -321,11 +321,14 @@ test("focus on Show everything passes between the line at the top and the count 
   await expect(nudge(page)).toHaveCount(0);
   const foot = page.locator("#inspectorBody .nearest-excluded").getByRole("button", { name: /^Show everything/ });
   await expect(foot).toBeFocused();
+  await expect(foot, "scrolled into view").toBeInViewport({ ratio: 0.99 });
   await page.evaluate(() => { window.hiddenFindMetres = window.__metres; requestDraw(); });
   await expect(nudge(page).getByRole("button", { name: "Show everything" })).toBeFocused();
+  await expect(nudge(page).getByRole("button", { name: "Show everything" })).toBeInViewport({ ratio: 0.99 });
   await page.evaluate(() => { window.hiddenFindMetres = () => null; window.nearbyExcludedRowHtml = () => ""; requestDraw(); });
   await expect(nudge(page)).toHaveCount(0);
   await expect(page.locator("#inspectorBody .nearest-list > li:not(.nearest-more) .nearest-item").first()).toBeFocused();
+  await expect(page.locator("#inspectorBody .nearest-list > li:not(.nearest-more) .nearest-item").first()).toBeInViewport({ ratio: 0.99 });
 });
 
 test("the line about the filters is announced once as it arrives, not for each new distance", async ({ page }) => {
@@ -335,14 +338,26 @@ test("the line about the filters is announced once as it arrives, not for each n
     const status = document.getElementById("inspectorStatus");
     new MutationObserver(() => { if (/hiding something/.test(status.textContent)) window.__said.push(status.textContent); })
       .observe(status, { childList: true, characterData: true, subtree: true });
-    window.hiddenFindMetres = () => 20;
+    window.hiddenFindMetres = () => null;
   });
   await only(page, ["pubs"]);
+  await expect(page.locator("#inspectorStatus"), "the new filters' own count is said first").toContainText(/\d+ results?$/);
+  await page.evaluate(() => { window.hiddenFindMetres = () => 20; requestDraw(); });
   await expect.poll(() => page.evaluate(() => window.__said)).toEqual(["Your filters are hiding something 20m away."]);
   await page.evaluate(() => { window.hiddenFindMetres = () => 14; requestDraw(); });
   await expect(nudge(page)).toContainText("14m away");
-  await page.waitForTimeout(700); // longer than the status waits before it speaks
+  await page.waitForFunction(() => _loadingStatusTimers.size === 0); // nothing is waiting to be said
   expect(await page.evaluate(() => window.__said.length)).toBe(1);
+  // It leaves the status with the list that drops it, and is said again when it comes back.
+  const left = await page.evaluate(() => {
+    window.hiddenFindMetres = () => null;
+    selectOverview();
+    return { line: document.querySelectorAll("#inspectorBody .nearest-hidden-near").length, status: document.getElementById("inspectorStatus").textContent };
+  });
+  expect(left.line).toBe(0);
+  expect(left.status).not.toContain("hiding something");
+  await page.evaluate(() => { window.hiddenFindMetres = () => 20; requestDraw(); });
+  await expect.poll(() => page.evaluate(() => window.__said.length)).toBe(2);
 });
 
 test("the pill is announced again when it turns to another find, never sooner than ten seconds after the last time", async ({ page }) => {
@@ -359,11 +374,82 @@ test("the pill is announced again when it turns to another find, never sooner th
     selectOverview();
     requestDraw();
   });
-  await expect.poll(() => page.evaluate(() => _aside.shown && _aside.item !== window.__gone)).toBe(true);
+  await expect.poll(() => page.evaluate(() => _aside.shown && _aside.entry.item !== window.__gone)).toBe(true);
   await expect.poll(() => page.evaluate(() => window.__said.length), { timeout: 15_000 }).toBe(1);
   const [at, words, first, now] = await page.evaluate(() => [...window.__said[0], window.__first, _aside.text]);
   expect(at - first).toBeGreaterThanOrEqual(9990);
   expect(words).toBe(now);
+});
+
+test("a cow the pill names is still the same cow when the herd is reported afresh", async ({ page }) => {
+  await open(page);
+  const bearing = await page.evaluate(() => {
+    const { latitude, longitude } = state.userLocation;
+    state.cows = [state.cows.find((cow) => cow.serialNo === "E2E-002")];
+    setOverviewFilters(["cows"], { persist: false });
+    return bearingDegrees(latitude, longitude, state.cows[0].latitude, state.cows[0].longitude);
+  });
+  await aim(page, (bearing + 180) % 360);
+  await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+  await settled(page);
+  await expect(pill(page)).toContainText(/behind you/);
+  await page.evaluate(() => {
+    window.__swings = 0;
+    const arrow = document.querySelector(".ahead-hint-arrow");
+    new MutationObserver(() => { if (arrow.classList.contains("is-swinging")) window.__swings += 1; }).observe(arrow, { attributeFilter: ["class"] });
+    applyCowData(state.cows.map((cow) => ({ ...cow })), state.cowPastures, Date.now(), { persist: false });
+    requestDraw();
+  });
+  await page.waitForFunction(() => _aside.entry.item === state.cows[0]);
+  await waitForFrames(page, 5);
+  expect(await page.evaluate(() => window.__swings), "it does not turn as if to another find").toBe(0);
+  await expect(pill(page)).toBeVisible();
+});
+
+test("dragging the sheet does not write the pill's words again", async ({ page }) => {
+  await openAhead(page, 0, 0);
+  await expect(pill(page)).toBeVisible();
+  const seen = await page.evaluate(async () => {
+    let writes = 0;
+    new MutationObserver((changes) => { writes += changes.length; }).observe(document.querySelector(".ahead-hint-name"), { childList: true, characterData: true, subtree: true });
+    const real = bestVisibleCanvasRect;
+    const words = _aside.text;
+    const places = new Set();
+    for (let px = 1; px <= 20; px += 1) {
+      window.bestVisibleCanvasRect = () => { const rect = real(); return { ...rect, height: rect.height - px * pixelRatio() }; };
+      syncAheadHint();
+      places.add(document.getElementById("aheadHint").style.transform);
+      await Promise.resolve();
+    }
+    return { writes, places: places.size, same: words === _aside.text };
+  });
+  expect(seen.places, "the pill follows the height").toBeGreaterThan(10);
+  expect(seen).toMatchObject({ writes: 0, same: true });
+});
+
+test("a pill grown for large text shortens as the map gets too short for it, and grows back", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await onePlace(page, { name: "The Railway Arms", categoryLabel: "Pub" }, 90);
+  await expect(pill(page)).toHaveClass(/is-wide/);
+  const seen = await page.evaluate(async () => {
+    const button = document.getElementById("aheadHint");
+    const name = button.querySelector(".ahead-hint-name");
+    let writes = 0;
+    new MutationObserver((changes) => { writes += changes.length; }).observe(name, { childList: true, characterData: true, subtree: true });
+    const real = bestVisibleCanvasRect;
+    const at = async (height) => {
+      window.bestVisibleCanvasRect = () => ({ ...real(), height: height * pixelRatio() });
+      syncAheadHint();
+      await Promise.resolve();
+      const was = writes;
+      writes = 0;
+      return { short: button.classList.contains("is-short"), wrote: was > 0 };
+    };
+    return [await at(400), await at(399), await at(60), await at(59), await at(400)];
+  });
+  expect(seen.map((step) => step.short)).toEqual([false, false, true, true, false]);
+  expect(seen.map((step) => step.wrote), "only as it crosses its own height").toEqual([false, false, true, false, true]);
 });
 
 async function still(page) {
@@ -479,4 +565,19 @@ test("snapshot: nearby nothing found, the filters are hiding something", async (
   await still(page);
   await expect(page.locator("#inspectorBody .empty")).toHaveText(/No nearby courts found/);
   await expect(page).toHaveScreenshot("nearby-ahead-empty-filters-hiding.png");
+});
+
+test("snapshot: nearby hint and filter line with large text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, { frozen: true });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  await onePlace(page, { name: "The Railway Arms", categoryLabel: "Pub" }, 90);
+  // The heading and tabs fill the sheet at this size: scrolled to the line.
+  await nudge(page).evaluate((row) => row.scrollIntoView({ block: "end" }));
+  await page.waitForFunction(() => !overviewListIsScrolling());
+  await still(page);
+  await expect(pill(page)).toBeVisible();
+  await expect(pill(page)).toHaveClass(/is-wide/);
+  await expect(nudge(page).locator(".source-note")).toBeInViewport({ ratio: 0.99 });
+  await expect(page).toHaveScreenshot("nearby-ahead-large-text.png");
 });
