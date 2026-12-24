@@ -6532,6 +6532,15 @@ function summaryRestatesFilterBar() {
     && railSelection().length > 0 && getActivePointFilterKeys().length !== 1
     && !state.nearbyAnchor && !nearbyOrigin().isDefault;
 }
+// A line the reader is waiting on or reading as a stand-in (the trees wait, the High Beach sentence, the generated /nearby
+// page's own) may be replaced by one that is left out: its space is then kept, empty, so that no row moves.
+function summarySpaceTaken() {
+  const body = els.inspectorBody;
+  if (!body || typeof body.querySelector !== "function") return false;
+  if (body.querySelector(".nearby-summary-loading") || body.querySelector(".nearby-summary-held")) return true;
+  const line = body.querySelector(".nearby-summary");
+  return Boolean(line) && /around High Beach$/.test(String(line.textContent).trim());
+}
 function overviewSummaryHtml(withTreesLoading = true) {
   if (!forestTopLevelHeader()) return "";
   const text = overviewHeadingText();
@@ -6542,7 +6551,7 @@ function overviewSummaryHtml(withTreesLoading = true) {
     return `<p class="source-note nearby-summary"><span class="nearby-summary-loading">${TREES_LOADING_TEXT}</span></p>`;
   }
   if (withTreesLoading) clearLoadingStatus(TREES_LOADING_TEXT);
-  if (summaryRestatesFilterBar()) return "";
+  if (summaryRestatesFilterBar()) return summarySpaceTaken() ? '<p class="source-note nearby-summary-held" aria-hidden="true">&nbsp;</p>' : "";
   return `<p class="source-note nearby-summary">${escapeHtml(text)}</p>`;
 }
 // How many places of a town the category filters leave out of its list: everything the Everything set lists in that town

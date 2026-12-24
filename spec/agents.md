@@ -167,7 +167,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/walk-snapshot.js` — the description of a walk in progress for its lock-screen card (`walkSnapshotFor`; `buildWalkSnapshot` is pure): stops and tree checkpoints in journey order, which are reached or verified, and coins; never the reader's position. Loaded after `walk-screen.js`, before `walk-lockscreen.js`
 - `js/watch-destination.js` — the place being navigated to, sent to the Apple Watch with its name, position and icon key; inert without `Native.watch`. Loaded before `app.js`
 - `js/walk-lockscreen.js` — walk on the iPhone lock screen: the consent sheet (`openLockScreenSheet`, shared with the nearby card), the walk screen row, starting and stopping, and merging the native check-ins. Does nothing without `Native.walkActivity`. Loaded after `walk-snapshot.js`, before `app.js`
-- `js/nearby-lockscreen.js` — what is near you on the iPhone lock screen when not on a walk: when to ask, the Nearby row, the trees, places and walks handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
+- `js/nearby-lockscreen.js` — what is near you on the iPhone lock screen when not on a walk: when to ask, the Settings switch, the trees, places and walks handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
 - `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
