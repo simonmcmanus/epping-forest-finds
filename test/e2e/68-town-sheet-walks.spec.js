@@ -6,7 +6,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { contrastOver } = require("./contrast-audit");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove } = require("./helpers");
 
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 const SHEET_TITLE = "#inspectorTitle";
@@ -262,9 +262,9 @@ test.describe("town sheet and walks", () => {
     await expect(page.locator(".place-walk-row")).toContainText("On the Loughton pub crawl");
     await expect(page.locator(".place-walk-row")).toContainText(/Stop 4 of 5/);
     // The Walks section sits above Nearest, not at the foot of the screen.
-    const walksTop = (await page.locator(".place-detail h3.detail-section-heading", { hasText: "Walks" }).boundingBox()).y;
-    const nearestTop = (await page.locator(".place-detail h3.detail-section-heading", { hasText: "Nearest" }).boundingBox()).y;
-    expect(walksTop).toBeLessThan(nearestTop);
+    const walksHeading = page.locator(".place-detail h3.detail-section-heading", { hasText: "Walks" });
+    const nearestHeading = page.locator(".place-detail h3.detail-section-heading", { hasText: "Nearest" });
+    await expectAbove(walksHeading, nearestHeading);
     // Non-vacuous: the same scope does hold real controls (the walk row is one), and none of them is a save control.
     await expect(page.locator(".place-detail").getByRole("link", { name: /On the Loughton pub crawl/ })).toHaveCount(1);
     await expect(page.locator(".place-detail").getByText("See this walk")).toHaveCount(0);
