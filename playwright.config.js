@@ -54,6 +54,7 @@ const mobileTestMatch = [
   "**/107-nearby-excluded-row.spec.js",
   "**/108-visit-log.spec.js",
   "**/135-arrival-celebration.spec.js",
+  "**/136-contribute-coins.spec.js",
   "**/108-town-trees.spec.js",
   "**/108-town-trees-loading.spec.js",
   "**/108-nearby-outside-search-area.spec.js",
