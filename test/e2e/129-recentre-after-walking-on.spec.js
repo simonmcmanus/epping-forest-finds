@@ -186,21 +186,24 @@ test("choosing a place while the map is on its way back to the walker ends on th
   await nudge(page, box);
   await passSeconds(page, 11);
   await fixAt(page, context, 30);
-  // A place whose name is in the list once, so the same row can be found again below.
-  const names = await page.locator("#inspectorBody .nearest-item").locator(".nearest-name, strong").allInnerTexts();
-  const index = names.findIndex((name) => names.filter((other) => other.includes(name)).length === 1);
-  const name = names[index];
+  // A place whose name is in the list once. Each fix can re-sort the list, so its row is always found by that name.
+  const names = await page.locator("#inspectorBody .nearest-item .nearest-name").allTextContents();
+  const name = names.find((candidate) => names.filter((other) => other === candidate).length === 1);
+  expect(name, `a name that is in the list once: ${names.join(", ")}`).toBeTruthy();
   // The row is tapped on the first frame of the camera's move back, not whenever a later round trip gets there.
-  const tapped = page.evaluate((at) => new Promise((resolve) => {
+  const tap = page.evaluate((wanted) => new Promise((resolve) => {
     const tick = () => {
       if (state.freePan || state.viewportAnimationTo == null) return requestAnimationFrame(tick);
-      document.querySelectorAll("#inspectorBody .nearest-item")[at].click();
-      resolve(true);
+      const listed = [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")];
+      const matches = listed.filter((el) => el.textContent === wanted);
+      if (matches.length === 1) matches[0].closest(".nearest-item").click();
+      resolve({ tapped: matches.map((el) => el.textContent), listed: listed.map((el) => el.textContent) });
     };
     tick();
-  }), index);
+  }), name);
   await fixAt(page, context, 32);
-  await tapped;
+  const { tapped, listed } = await tap;
+  expect(tapped, `one row to tap for "${name}" in: ${listed.join(", ")}`).toEqual([name]);
   await expect(page.locator("#inspectorTitle")).toContainText(name);
   const seen = await framing();
   expect(seen, "the map is on the chosen place").toMatchObject({ free: false, inView: true });
@@ -210,7 +213,8 @@ test("choosing a place while the map is on its way back to the walker ends on th
   await page.locator("#nearbyToggle").click();
   await settled();
   expect(await page.evaluate(() => ({ ring: walkingRingOpacity(), pins: _drawnMarkerSpecs.length > 0, free: state.freePan }))).toEqual({ ring: 1, pins: true, free: false });
-  await page.locator("#inspectorBody .nearest-item", { hasText: name }).first().click();
+  const sameName = page.locator(".nearest-name").and(page.getByText(name, { exact: true }));
+  await page.locator("#inspectorBody .nearest-item").filter({ has: sameName }).click();
   await expect(page.locator("#inspectorTitle")).toContainText(name);
   const usual = await framing();
   expect(usual.at, "the same place").toEqual(seen.at);
