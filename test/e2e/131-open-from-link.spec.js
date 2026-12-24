@@ -66,7 +66,7 @@ test.describe("opening the iPhone app from a link", () => {
   for (const [name, choice] of [["a reader who declined location", "declined"], ["a reader not yet asked about location", null]]) {
     test(`"start a walk" from a link opens the first stop without asking ${name}`, async ({ page }) => {
       await runAsIPhoneApp(page, { permission: "prompt" });
-      if (choice) await page.addInitScript((value) => localStorage.setItem("forest-finds-location-choice-v1", value), choice);
+      if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
       await gotoAndWaitForMap(page);
       await ready(page);
       await openLink(page, `/walks/${GOLDEN}?start=1`);
