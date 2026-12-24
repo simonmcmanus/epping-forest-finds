@@ -832,5 +832,28 @@ class MapProjectionConsistencyTests(unittest.TestCase):
         self.assertNotIn("Loughton thing", html)
 
 
+class SharePreviewAndHeadingTests(unittest.TestCase):
+    def render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_root = make_repo_root(Path(tmp), ["Pub"])
+            icons = repo_root / "data" / "icons"
+            icons.mkdir()
+            shutil.copy(REAL_COW_ICON, icons / "cow.png")
+            return rr.render_report(BASE_REPORT_DATA, repo_root)
+
+    def test_a_shared_edition_previews_the_wide_longhorn_photograph(self):
+        html = self.render()
+        card = "https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg"
+        self.assertIn(f'<meta property="og:image" content="{card}">', html)
+        self.assertIn(f'<meta name="twitter:image" content="{card}">', html)
+        self.assertIn('<meta property="og:image:width" content="1200">', html)
+        self.assertIn('<meta property="og:image:height" content="630">', html)
+        self.assertIn('<meta property="og:image:alt" content="GPS-collared English Longhorn cattle grazing in Epping Forest.">', html)
+
+    def test_the_heading_names_the_publication_and_the_date(self):
+        heading = re.search(r"<h1[^>]*>(.*?)</h1>", self.render(), re.S).group(1)
+        self.assertEqual(re.sub(r"<[^>]+>", "", heading), "Epping Forest Ledger, Wednesday, 3 September 2026")
+
+
 if __name__ == "__main__":
     unittest.main()

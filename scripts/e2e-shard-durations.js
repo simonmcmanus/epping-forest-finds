@@ -1,8 +1,8 @@
 'use strict';
 // Rebuilds scripts/e2e-shard-durations.json, the per-test timings scripts/e2e-shard-plan.js
-// balances CI's E2E shards with, from the logs of the CI "E2E tests" jobs.
+// balances CI's E2E and visual snapshot shards with, from the logs of those CI jobs.
 //
-// Download every E2E job log of one or more recent green runs (repeat -f for each job):
+// Download every "E2E tests" and "Visual snapshots" job log of one or more recent green runs (repeat -f for each job):
 //   gh api repos/<owner>/<repo>/actions/jobs/<job-id>/logs > logs/<job-id>.log
 // then run:
 //   node scripts/e2e-shard-durations.js logs/*.log
@@ -29,7 +29,7 @@ function durationsFromLogs(texts) {
     const perLog = new Map();
     for (const raw of text.split(/\r?\n/)) {
       const m = raw.match(LINE);
-      if (!m) continue;
+      if (!m || / \(retry #\d+\) /.test(raw)) continue;
       const key = `${m[1]}|${m[2]}:${m[3]}`;
       perLog.set(key, (perLog.get(key) || 0) + seconds(m[4], m[5]));
     }

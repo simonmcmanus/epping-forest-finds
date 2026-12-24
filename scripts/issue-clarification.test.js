@@ -262,3 +262,82 @@ test("a human-approved label still accepts an external reporter's issue", async 
     assert.equal((await prepareImplementation({ ...fake, outputPath: path.join(folder, "issue.json") })).run, true);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+const reportIssue = (labels = []) => ({ ...issue(), labels: ["user-report", ...labels].map(name => ({ name })) });
+const dataReadyResult = () => ({ ...ready(), automatic_data_kind: "existing_place", data_evidence: "Mapped record confirmed" });
+
+test("an app report is never clarified", () => {
+  assert.equal(planClarification(event(), reportIssue(), []).run, false);
+  assert.equal(planClarification({ sender: user, comment: comment(3, "/clarify") }, reportIssue(["claude"]), []).run, false);
+});
+
+test("an app report gets no publication or handoff, with or without the claude label", async () => {
+  for (const labels of [[], ["claude"]]) {
+    const value = reportIssue(labels);
+    const fake = fakeGitHub(value);
+    const outcome = await publish({ ...fake, result: dataReadyResult(), expectedHash: inputHash(value, []) });
+    assert.equal(outcome.published, false);
+    assert.deepEqual(fake.calls, []);
+  }
+});
+
+test("a pending handoff on an app report is not retried", async () => {
+  const value = reportIssue();
+  const summary = comment(8, `Ready\n<!-- issue-clarification:${JSON.stringify({
+    input_hash: inputHash(value, []), status: "ready", handoff: "pending", handoff_eligible: true,
+  })} -->`, { login: "github-actions[bot]", type: "Bot" });
+  const fake = fakeGitHub(value, [summary]);
+  fake.core = { setOutput() {}, info() {} };
+  await prepare({ ...fake, outputPath: "/tmp/unused-clarification.json" });
+  assert.deepEqual(fake.calls, []);
+});
+
+test("an app report is implemented only when a person asks, not on a bot dispatch", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "app-report-"));
+  const outputPath = path.join(folder, "issue.json");
+  try {
+    const bot = implementationFake(reportIssue(["claude"]));
+    bot.context.payload.sender = { login: "github-actions[bot]", type: "Bot" };
+    assert.equal((await prepareImplementation({ ...bot, outputPath })).run, false);
+    const manual = implementationFake(reportIssue(["claude"]));
+    assert.equal((await prepareImplementation({ ...manual, outputPath })).run, true);
+    const labelled = implementationFake(reportIssue(["claude"]));
+    delete labelled.context.payload.inputs;
+    labelled.context.payload.issue = { number: 17 };
+    assert.equal((await prepareImplementation({ ...labelled, outputPath })).run, true);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
+const byLogin = permissions => async ({ username }) => ({ data: { permission: permissions[username] } });
+const helper = { login: "helper", type: "User" };
+
+test("automatic handoff needs write access for everyone who commented, not only the author", async () => {
+  for (const [permission, handedOff] of [["read", false], ["write", true]]) {
+    const comments = [comment(3, "Here are some more details", helper)];
+    const fake = fakeGitHub(issue(), comments);
+    fake.github.rest.repos.getCollaboratorPermissionLevel = byLogin({ walker: "write", helper: permission });
+    const outcome = await publish({ ...fake, result: dataReadyResult(), expectedHash: inputHash(issue(), comments) });
+    assert.equal(outcome.published, true);
+    assert.equal(outcome.dispatched, handedOff);
+    assert.equal(fake.calls.some(([kind]) => kind === "addLabels" || kind === "dispatch"), handedOff);
+    const summary = fake.calls.find(([kind]) => kind === "createComment")[1].body;
+    assert.equal(/maintainer must explicitly apply/.test(summary), !handedOff);
+  }
+});
+
+test("a pending handoff is not retried when a commenter lacks write access", async () => {
+  const value = issue();
+  const comments = [comment(3, "Here are some more details", helper)];
+  comments.push(comment(8, `Ready\n<!-- issue-clarification:${JSON.stringify({
+    input_hash: inputHash(value, comments), status: "ready", handoff: "pending", handoff_eligible: true,
+  })} -->`, { login: "github-actions[bot]", type: "Bot" }));
+  const fake = fakeGitHub(value, comments);
+  fake.core = { setOutput() {}, info() {} };
+  fake.github.rest.repos.getCollaboratorPermissionLevel = byLogin({ walker: "write", helper: "read" });
+  const outcome = await prepare({ ...fake, outputPath: "/tmp/unused-clarification.json" });
+  assert.equal(outcome.recoveredHandoff, false);
+  assert.deepEqual(fake.calls, []);
+});

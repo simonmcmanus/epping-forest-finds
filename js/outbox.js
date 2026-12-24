@@ -1,7 +1,8 @@
 // Offline outbox: reports and feedback that could not be sent are kept in IndexedDB (photos make
 // them too big for localStorage) and re-sent when the connection returns. Each item carries a
 // client-generated id the server already uses to de-duplicate, so a retry can never double-post.
-// Fires "outbox:change" ({pending, ids}) and "outbox:sent" ({item, response}) on window.
+// Fires "outbox:change" ({pending, ids}) and "outbox:sent" ({item, ok, response, saved?}) on window. `saved`
+// ({ts}) is set on a refused item the server has said it already holds.
 const OUTBOX_DB = "ff-outbox";
 const OUTBOX_STORE = "items";
 const OUTBOX_MAX_ITEMS = 50;
@@ -152,13 +153,19 @@ function outboxRemove(sent) {
   return outboxResolve(sent, (store) => store.delete(sent.id), (at) => outboxMemory.splice(at, 1));
 }
 
+// What a refusal says the server already holds: {ts}, its time there, or null.
+function outboxSavedBy(body) {
+  return body && body.saved === true ? { ts: Number(body.ts) || 0 } : null;
+}
+
 // Counts a refused attempt on the queued item (its attempt count, and when it was first refused). Returns
 // { state, updated }: state is as for outboxRemove, and a newer same-id add is left untouched and uncounted
 // (the refusal belongs to the old payload).
 // Network errors are not counted: they never reached the server.
-async function outboxRecordRefusal(item, retryAfterMs) {
+async function outboxRecordRefusal(item, retryAfterMs, saved) {
   const now = Date.now();
   const updated = { ...item, attempts: (item.attempts || 0) + (retryAfterMs ? 0 : 1), firstAttemptAt: item.firstAttemptAt || now };
+  if (saved) updated.saved = saved; // kept: a later refusal for another reason does not unsay it
   if (retryAfterMs) {
     // Never wait past the end of the age window: the attempt made then is the one that gives the item up.
     updated.nextAttemptAt = now + Math.min(retryAfterMs, Math.max(updated.firstAttemptAt + OUTBOX_MAX_AGE_MS - now, 1000));
@@ -225,9 +232,10 @@ async function outboxFlush() {
       }
       // 5xx / 408 / 429 are worth retrying until the ceiling; any other 4xx will never succeed, so drop it.
       // A given-up item is dropped the same way a 4xx is: removed, and reported with ok:false.
+      const saved = outboxSavedBy(body) || item.saved;
       if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
         const retryAfterMs = response.status === 429 ? outboxRetryAfterMs(response) : 0;
-        const refused = await outboxRecordRefusal(item, retryAfterMs);
+        const refused = await outboxRecordRefusal(item, retryAfterMs, saved);
         if (refused.state === "replaced") { outboxFlushAgain = true; continue; } // a newer add: send that one next
         if (refused.state === "gone") continue; // already dealt with elsewhere (another tab): nothing to keep
         const giveUp = refused.state === "done" && (refused.updated.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.updated.firstAttemptAt >= OUTBOX_MAX_AGE_MS);
@@ -250,7 +258,7 @@ async function outboxFlush() {
         break;
       }
       outboxFailures = 0;
-      window.dispatchEvent(new CustomEvent("outbox:sent", { detail: { item, ok: response.ok, response: body } }));
+      window.dispatchEvent(new CustomEvent("outbox:sent", { detail: { item, ok: response.ok, response: body, ...(saved && !response.ok ? { saved } : {}) } }));
     }
   } finally {
     outboxFlushing = false;

@@ -241,7 +241,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
         s: near.length >= 2 ? "new-confirmed" : "new",
         st: sample.status,
         n: near.length,
-        ...(sample.tagNumber ? { tag: String(sample.tagNumber).trim().slice(0, 20) } : {}),
+        ...(normalizeTag(sample.tagNumber) ? { tag: normalizeTag(sample.tagNumber) } : {}),
         lat: Number(sample.lat.toFixed(6)),
         lon: Number(sample.lon.toFixed(6)),
         t,

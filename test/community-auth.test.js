@@ -357,12 +357,63 @@ test("login redirects to the provider with a fresh state that is also in a signe
     assert.strictEqual(first.location.searchParams.get("scope"), "openid profile");
     assert.ok(first.state && first.state.length >= 16);
     const attributes = first.stateCookie.split(";").map((p) => p.trim());
-    for (const attribute of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=600"]) assert.ok(attributes.includes(attribute), `state cookie has ${attribute}`);
+    for (const attribute of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/", "Max-Age=3600"]) assert.ok(attributes.includes(attribute), `state cookie has ${attribute}`);
     const payload = auth.verify(cookieValue(first.stateCookie), KEY);
     assert.strictEqual(payload.state, first.state);
     assert.strictEqual(payload.ret, "/community");
     const second = await startLogin();
     assert.notStrictEqual(second.state, first.state, "every sign-in gets its own state");
+  });
+});
+
+test("someone who takes most of an hour to create their account still lands on their invite, but not after an hour", async () => {
+  await withAuthEnv(async () => {
+    const realNow = Date.now;
+    const finishAfter = async (minutes) => {
+      const { state, stateCookie } = await startLogin("/beta/a234e");
+      const later = realNow() + minutes * 60 * 1000;
+      Date.now = () => later;
+      try {
+        return await callback.handler(callbackEvent({ code: "c", state }, `ff_auth_state=${encodeURIComponent(cookieValue(stateCookie))}`));
+      } finally {
+        Date.now = realNow;
+      }
+    };
+    const inTime = await finishAfter(59);
+    assert.strictEqual(inTime.headers.Location, "/beta/a234e");
+    assert.ok(cookieNamed(inTime, "ff_session"), "signed in");
+    const tooLate = await finishAfter(61);
+    assert.strictEqual(cookieNamed(tooLate, "ff_session"), undefined);
+  }, { fetchImpl: providerOk() });
+});
+
+test("Switch account asks the provider for a fresh login and returns to the invite, without signing out first", async () => {
+  await withAuthEnv(async () => {
+    const signedIn = { ...HOST, cookie: sessionCookieFor("auth0|old") };
+    const result = await login.handler({ queryStringParameters: { return: "/beta/a234e", switch: "1" }, headers: signedIn });
+    const url = new URL(result.headers.Location);
+    assert.strictEqual(url.pathname, "/authorize");
+    assert.strictEqual(url.searchParams.get("prompt"), "login");
+    assert.strictEqual(url.searchParams.get("max_age"), null);
+    assert.strictEqual(cookieNamed(result, "ff_session"), undefined, "the current sign-in is left alone");
+    const payload = auth.verify(cookieValue(cookieNamed(result, "ff_auth_state")), KEY);
+    assert.strictEqual(payload.ret, "/beta/a234e");
+    assert.strictEqual(payload.admin, undefined);
+    const plain = await login.handler({ queryStringParameters: { return: "/beta/a234e" }, headers: signedIn });
+    assert.strictEqual(new URL(plain.headers.Location).searchParams.get("prompt"), null);
+  });
+});
+
+test("switch=1 changes nothing about the dashboard, merge or app sign-ins", async () => {
+  await withAuthEnv(async () => {
+    const native = { native: "1", challenge: "c".repeat(43), nstate: "n".repeat(20) };
+    const cases = { admin: { admin: "1" }, merge: { merge: "1", return: "/settings" }, native };
+    for (const [name, query] of Object.entries(cases)) {
+      const without = new URL((await login.handler({ queryStringParameters: query, headers: HOST })).headers.Location);
+      const withSwitch = new URL((await login.handler({ queryStringParameters: { ...query, switch: "1" }, headers: HOST })).headers.Location);
+      for (const u of [without, withSwitch]) u.searchParams.delete("state");
+      assert.strictEqual(withSwitch.toString(), without.toString(), name);
+    }
   });
 });
 
