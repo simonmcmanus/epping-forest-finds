@@ -287,6 +287,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/admin/feedback"
+  to = "/.netlify/functions/admin-feedback"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/admin/reports"
   to = "/.netlify/functions/admin-reports"
   status = 200

@@ -229,7 +229,7 @@ function shortUid(uid) {
 // ---- State ----
 
 // rawData is what the server returned; allData is what the dashboard shows (rawData, or only beta members' events when the beta filter is on).
-let rawData = { locations: [], clicks: [], navigation: [], walks: [] };
+let rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [] };
 let allData = rawData;
 let lastMeta = null;
 let selectedUid = null; // null = show all users
@@ -254,7 +254,7 @@ const rangeSignature = () => (tl.range ? `${tl.mode}:${tl.range.from}:${tl.range
 let viewMode = "tracks"; // "tracks" | "heatmap" (the last map view; the Navigation page is a separate page-level view, not a map mode)
 // Routes are `#<view>` or `#<view>/<param>`. Map views (tracks, heatmap) show the map; every other view is a page shown instead of it.
 // `#stats` is an old alias for Overview.
-const PAGE_VIEWS = ["overview", "people", "places", "navigation", "walks", "community", "beta"];
+const PAGE_VIEWS = ["overview", "people", "places", "navigation", "walks", "errors", "community", "beta", "feedback"];
 const MAP_VIEWS = ["tracks", "heatmap"];
 let activePage = null; // one of PAGE_VIEWS while that page is shown instead of the map
 let routeSort = ""; // the `?sort=` of `#places?sort=taps`
@@ -2846,6 +2846,7 @@ function buildUserList({ reveal = false } = {}) {
   refreshScrollCues();
   refreshNavigationView();
   refreshWalksView();
+  refreshErrorsView();
 }
 
 // Fade cue: mark the nav row and user strip with cue-start / cue-end while more of them is scrolled out of view at that edge.
@@ -3169,6 +3170,7 @@ const PACKED_FIELDS = {
   click: ["userLat", "userLng", "targetLat", "targetLng", "itemType", "itemId", "itemName", "source"],
   navigation: ["navId", "navName", "navType", "targetLat", "targetLng", "userLat", "userLng", "routeM", "walkedM", "remainingM", "reason"],
   walk: ["walkId", "stageIndex", "stageCount"],
+  error: ["message", "source", "line", "column", "screen", "appVersion", "device"],
 };
 
 function unpackTrackingEvents(packed) {
@@ -3184,6 +3186,7 @@ function unpackTrackingEvents(packed) {
     if (packed.type === "navigation") event.type = `navigation_${row[fields.length + 2]}`;
     // A walk row ends with its kind (start, stage or complete); it becomes walk_<kind>.
     if (packed.type === "walk") event.type = `walk_${row[fields.length + 2]}`;
+    if (packed.type === "error") event.type = "app_error";
     if (packed.type === "location") {
       const target = row[fields.length + 2];
       event.navTarget = target >= 0 ? packed.targets[target] : null;
@@ -3237,6 +3240,7 @@ async function loadData(requested = requestedWindow) {
   data.clicks = unpackTrackingEvents(data.clicks);
   data.navigation = unpackTrackingEvents(data.navigation);
   data.walks = unpackTrackingEvents(data.walks); // absent from an older server: no walks
+  data.errors = unpackTrackingEvents(data.errors); // likewise
   data.loadedWindow = loaded;
   return data;
 }
@@ -3251,12 +3255,12 @@ function setLoadedData(data) {
 }
 
 function userHasData(uid) {
-  return allData.locations.some((e) => e.uid === uid) || allData.clicks.some((e) => e.uid === uid) || (allData.navigation || []).some((e) => e.uid === uid);
+  return allData.locations.some((e) => e.uid === uid) || allData.clicks.some((e) => e.uid === uid) || (allData.navigation || []).some((e) => e.uid === uid) || (allData.errors || []).some((e) => e.uid === uid);
 }
 
 function applyDataFilter() {
   allData = betaOnly
-    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []) }
+    ? { ...rawData, locations: AdminTools.onlyBeta(rawData.locations), clicks: AdminTools.onlyBeta(rawData.clicks), navigation: AdminTools.onlyBeta(rawData.navigation), walks: AdminTools.onlyBeta(rawData.walks || []), errors: AdminTools.onlyBeta(rawData.errors || []) }
     : rawData;
   // A selected user the filter or the new window hides would leave an empty map with no way to see why: clear the selection.
   if (selectedUid && !userHasData(selectedUid)) selectedUid = null;
@@ -3303,14 +3307,37 @@ function renderCommunityFigures(stats) {
       ${card("Trees questioned", stats.questioned)}
       ${card("Trees verified", stats.verified)}
       ${card("New trees (unconfirmed / confirmed)", `${stats.newTreesUnconfirmed} / ${stats.newTreesConfirmed}`)}
-      ${card("Conflicts awaiting review", stats.conflicts)}
+      ${card("Conflicts awaiting review", Array.isArray(stats.conflictList) ? stats.conflictList.length : stats.conflicts)}
       ${card("Coins awarded", stats.totalPoints)}
     </ul>
+    <div class="nav-grid">${renderCommunityConflicts(stats.conflictList)}</div>
     <div class="nav-grid">
       <section class="nav-panel"><h3>By report type</h3><table class="nav-trend-table">${statusRows || row("None yet", "")}</table></section>
       <section class="nav-panel"><h3>Last 7 days with reports</h3><table class="nav-trend-table">${days || row("None yet", "")}</table></section>
     </div>
     <div class="nav-grid">${renderCommunityLeaderboard(stats.leaderboard)}</div>`;
+}
+
+const CONFLICT_STATUS_TEXT = {
+  VERIFIED: "confirmed as recorded", OPEN_CONFIRMED: "still right", NO_TAG_LIKELY_SAME: "no tag, likely the same tree",
+  NO_TAG_UNSURE: "no tag, not sure", DIFFERENT_TREE: "a different tree", NOT_HERE: "not there", MOVED: "moved",
+  CLOSED: "closed", RENAMED: "name changed", DETAILS_CHANGED: "details wrong", WRONG_CATEGORY: "wrong type of place",
+};
+
+// Which targets the reports disagree about. A snapshot from before the list existed has none to show.
+function renderCommunityConflicts(list) {
+  const panel = (content) => `<section class="nav-panel nav-panel-wide admin-conflicts"><h3>What conflicts</h3>${content}</section>`;
+  if (!Array.isArray(list)) return panel(`<p class="admin-leaderboard-empty">This snapshot doesn't list conflicts yet. Use Rebuild snapshot now to see them.</p>`);
+  if (!list.length) return panel(`<p class="admin-leaderboard-empty">No conflicts to review.</p>`);
+  const body = list.map((c) => {
+    const counts = Object.entries(c.counts || {}).sort((a, b) => b[1] - a[1]);
+    const says = counts.map(([status, n]) => `${n} ${n === 1 ? "says" : "say"} ${CONFLICT_STATUS_TEXT[status] || status}`).join(", ");
+    const total = counts.reduce((sum, [, n]) => sum + Number(n), 0);
+    const name = c.kind === "tree" ? `Tree ${c.ref}` : `Place ${c.ref}`;
+    return `<tr><th scope="row">${escapeHtml(name)}</th><td>${escapeHtml(says)}</td><td>${escapeHtml(total)}</td><td>${escapeHtml(dateText(c.t ? new Date(c.t).toISOString() : ""))}</td></tr>`;
+  }).join("");
+  return panel(`<div class="nav-table-wrap" tabindex="0" role="region" aria-label="Conflicts, scrollable"><table class="nav-trend-table"><caption class="sr-only">Targets with conflicting community reports, latest first</caption>
+    <thead><tr><th scope="col">Target</th><th scope="col">Reports disagree</th><th scope="col">Reports</th><th scope="col">Latest</th></tr></thead><tbody>${body}</tbody></table></div>`);
 }
 
 // Admin-only: the top contributors by all-time coins, from the last snapshot. Every value is escaped.
@@ -3599,6 +3626,59 @@ function refreshWalksView() {
   refreshScrollCues();
 }
 
+// ---- Errors page: uncaught app errors, grouped ----
+
+const ERRORS_COVERAGE_TEXT = "Only people who agreed to usage tracking are covered.";
+
+function errorsViewHtml(now) {
+  const events = (allData.errors || []).filter((e) => !selectedUid || e.uid === selectedUid);
+  const rows = AdminInsights.summariseErrors(events);
+  const partial = lastMeta?.partial ? `<p class="nav-note">Partial: too much data for one read, newest shown.</p>` : "";
+  if (!rows.length) {
+    const who = selectedUid ? " for the selected user" : betaOnly ? " for beta users" : "";
+    return `${partial}<p class="nav-empty nav-empty-state">No app errors recorded in this window${who}. ${ERRORS_COVERAGE_TEXT} Errors on other people's devices are not recorded.</p>`;
+  }
+  const source = (r) => (r.source === "other" ? "Other or external script" : r.line ? `${r.source}:${r.line}` : r.source);
+  const body = rows.map((r) => `<tr><th scope="row" class="errors-message">${escapeHtml(r.message)}</th>`
+    + `<td>${escapeHtml(source(r))}${r.versions.length ? `<span class="errors-version">${escapeHtml(r.versions.join(", "))}</span>` : ""}</td>`
+    + `<td>${escapeHtml(r.screens.join(", "))}</td><td>${escapeHtml(r.devices.join(", "))}</td>`
+    + `<td class="num">${r.times}</td><td class="num">${r.people}</td><td>${escapeHtml(upFirst(relativeAgo(r.lastSeen, now)))}</td></tr>`).join("");
+  return `${partial}<p class="nav-note">${ERRORS_COVERAGE_TEXT} Screen is the part of the app that was open.</p>`
+    + `<div class="pp-table-wrap" tabindex="0" role="region" aria-label="Errors, scrollable"><table class="pp-table errors-table"><caption class="sr-only">App errors in this time frame, most recently seen first, ${rows.length} shown</caption>`
+    + `<thead><tr><th scope="col">Message</th><th scope="col">Where</th><th scope="col">Screen</th><th scope="col">Device</th><th scope="col" class="num">Times</th><th scope="col" class="num">People</th><th scope="col">Last seen</th></tr></thead>`
+    + `<tbody>${body}</tbody></table></div><p class="ov-scroll-hint" aria-hidden="true">Scroll for more →</p>`;
+}
+
+function refreshErrorsView() {
+  const el = document.getElementById("adminErrors");
+  const body = document.getElementById("adminErrorsBody");
+  if (!el || !body || el.hidden) return;
+  body.innerHTML = errorsViewHtml(Date.now());
+  const sub = document.getElementById("adminErrorsSub");
+  if (sub) sub.textContent = `Errors the app ran into over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
+  refreshScrollCues();
+}
+
+// ---- Feedback page: open feedback and place reports (GitHub issues) ----
+
+const FEEDBACK_KIND_TEXT = { "place-check": "Place check", "feature-request": "Feature request", "location-issue": "Location issue", "missing-data": "Missing map data", other: "Report" };
+
+function feedbackHtml(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length) return `<p class="nav-empty nav-empty-state">No open feedback or place reports.</p>`;
+  const count = `${items.length} open ${items.length === 1 ? "report" : "reports"}`;
+  const note = data.capped ? `Showing the newest ${count}. There are more on GitHub.` : `${count}, newest first.`;
+  const rows = items.map((item) => {
+    // Only an https link is made clickable.
+    const title = /^https:\/\//.test(item.url)
+      ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}<span class="sr-only"> (opens GitHub in a new tab)</span></a>`
+      : escapeHtml(item.title);
+    const comments = `${item.comments} ${item.comments === 1 ? "comment" : "comments"}`;
+    return `<li><span class="admin-beta-note">${title}</span><span class="admin-beta-state">#${escapeHtml(item.number)} · ${escapeHtml(FEEDBACK_KIND_TEXT[item.kind] || FEEDBACK_KIND_TEXT.other)} · ${escapeHtml(dateText(item.createdAt))} · ${escapeHtml(comments)}</span></li>`;
+  }).join("");
+  return `<p class="admin-community-asof">${escapeHtml(note)}</p><section class="nav-panel"><ul class="admin-beta-list" aria-label="Open feedback">${rows}</ul></section>`;
+}
+
 // ---- Overview (the landing page: headlines, KPI tiles and charts) ----
 
 const OV_NEW_COLOUR = "var(--chart-new)";
@@ -3819,7 +3899,7 @@ function overviewFunnelHtml(funnel) {
   const rows = funnel.map((s) => `<li class="ov-funnel-row"><span class="ov-funnel-label">${escapeHtml(s.label)}</span>`
     + `<span class="ov-funnel-track" aria-hidden="true"><span style="width:${s.people ? Math.max(1.5, Math.round(s.shareOfFirst * 1000) / 10) : 0}%"></span></span>`
     + `<span class="ov-funnel-figure">${escapeHtml(ovPlural(s.people, "person", "people"))}, ${Math.round(s.shareOfFirst * 100)}%</span></li>`).join("");
-  return `<ol class="ov-funnel">${rows}</ol><p class="nav-note">Each step counts people on their own, as a share of everyone who opened the app.</p>`;
+  return `<ol class="ov-funnel">${rows}</ol><p class="nav-note">Each step counts people on their own, as a share of everyone who agreed to usage tracking and sent a location or tap.</p>`;
 }
 
 function overviewPlacesHtml(places) {
@@ -3872,7 +3952,7 @@ function overviewHtml(now) {
 
   const minutes = (v) => (v == null ? "—" : `${v < 10 ? Math.round(v * 10) / 10 : Math.round(v)} min`);
   const tiles = [
-    { label: "Active people", def: "Opened the app in this period", item: kpis.activePeople, format: ovCount, href: "#people?seg=active" },
+    { label: "Active people", def: "Agreed to usage tracking and sent a location or tap", item: kpis.activePeople, format: ovCount, href: "#people?seg=active" },
     { label: "New people", def: "First seen in this period (within the loaded data)", item: kpis.newPeople, format: ovCount, href: "#people?seg=new" },
     { label: "Returning", def: "Share who had been active on an earlier day", item: kpis.returningShare, format: (v) => (v == null ? "—" : `${Math.round(v * 100)}%`), href: "#people?seg=returning", trendText: "", count: false },
     { label: "Walks", def: "Separate outings, split after 30 min breaks", item: kpis.walks, format: ovCount, href: "#tracks" },
@@ -4472,7 +4552,7 @@ async function adminBoot() {
 
   // Beta users only, with nothing to show: say why (events are only marked from the release of beta tagging on).
   function updateFilterNote() {
-    const empty = betaOnly && !allData.locations.length && !allData.clicks.length && !(allData.navigation || []).length;
+    const empty = betaOnly && !allData.locations.length && !allData.clicks.length && !(allData.navigation || []).length && !(allData.errors || []).length;
     setStatusText(filterNote, empty ? BETA_EMPTY_TEXT : betaOnly ? BETA_CAVEAT_TEXT : "");
   }
 
@@ -4482,6 +4562,7 @@ async function adminBoot() {
     refreshOverview();
     refreshPeople();
     refreshPlaces();
+    refreshErrorsView();
     renderFocusChips();
     refreshClickDetails();
     refreshTrackDetails();
@@ -4585,7 +4666,7 @@ async function adminBoot() {
     setRefreshing(false); // an answer still on its way is ignored, so it can no longer re-enable the button
     communityAction = null;
     communityResultStash = "";
-    rawData = { locations: [], clicks: [], navigation: [], walks: [] };
+    rawData = { locations: [], clicks: [], navigation: [], walks: [], errors: [] };
     allData = rawData;
     resetDataCaches(); // location pings must not stay in memory after sign-out
     loadedWindow = null;
@@ -4609,6 +4690,9 @@ async function adminBoot() {
     for (const id of ["adminInViewPlaces", "adminInViewSummary"]) { const el = document.getElementById(id); if (el) el.textContent = ""; }
     _inView.locations = null;
     resetBetaPanel();
+    feedbackToken++;
+    for (const id of ["adminFeedbackBody", "adminFeedbackStatus", "adminErrorsBody"]) document.getElementById(id).textContent = "";
+    document.getElementById("adminFeedbackRetry").hidden = true;
     communityToken++;
     communityBody.textContent = "";
     communityStatus.textContent = "";
@@ -4656,6 +4740,8 @@ async function adminBoot() {
     places: document.getElementById("placesBtn"),
     navigation: document.getElementById("navigationBtn"),
     walks: document.getElementById("walksBtn"),
+    errors: document.getElementById("errorsBtn"),
+    feedback: document.getElementById("feedbackBtn"),
     map: document.getElementById("mapBtn"),
     community: document.getElementById("communityBtn"),
     beta: document.getElementById("betaBtn"),
@@ -4670,8 +4756,10 @@ async function adminBoot() {
     places: { el: document.getElementById("adminPlaces"), title: "adminPlacesTitle", link: navLinks.places, filters: true, label: "Places" },
     navigation: { el: document.getElementById("adminNavigation"), title: "adminNavigationTitle", link: navLinks.navigation, filters: true, label: "Navigation" },
     walks: { el: document.getElementById("adminWalks"), title: "adminWalksTitle", link: navLinks.walks, filters: true, label: "Walks" },
+    errors: { el: document.getElementById("adminErrors"), title: "adminErrorsTitle", link: navLinks.errors, filters: true, label: "Errors" },
     community: { el: document.getElementById("adminCommunity"), title: "adminCommunityTitle", link: navLinks.community, filters: false, label: "Community" },
     beta: { el: document.getElementById("adminBeta"), title: "adminBetaTitle", link: navLinks.beta, filters: false, label: "Beta" },
+    feedback: { el: document.getElementById("adminFeedback"), title: "adminFeedbackTitle", link: navLinks.feedback, filters: false, label: "Feedback" },
   };
   const ROUTE_VIEWS = [...MAP_VIEWS, ...PAGE_VIEWS];
 
@@ -4716,12 +4804,13 @@ async function adminBoot() {
       setActiveView(name);
       focus.uid = name === "people" ? param : null;
       focus.placeKey = name === "places" ? param : null;
-      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView, walks: refreshWalksView };
+      const refreshers = { overview: refreshOverview, people: refreshPeople, places: refreshPlaces, navigation: refreshNavigationView, walks: refreshWalksView, errors: refreshErrorsView };
       if (refreshers[name]) {
         refreshers[name]();
         if (ovChartNeedsWidth.has(`admin${name[0].toUpperCase()}${name.slice(1)}Body`)) refreshers[name](); // its charts were first drawn while hidden (no width): draw them again at the shown width
       }
-      if (name === "community" || name === "beta") { if (wasPage !== name) (name === "community" ? loadCommunity : loadBeta)(); }
+      const loaders = { community: loadCommunity, beta: loadBeta, feedback: loadFeedback };
+      if (loaders[name] && wasPage !== name) loaders[name]();
       renderFocusChips();
       if (focusHeading) document.getElementById(PAGES[name].title).focus({ preventScroll: true });
       return;
@@ -4935,6 +5024,44 @@ async function adminBoot() {
   communityRetry.addEventListener("click", () => {
     document.getElementById("adminCommunityTitle").focus({ preventScroll: true });
     loadCommunity();
+  });
+
+  // ---- Feedback page ----
+  let feedbackToken = 0;
+  const feedbackStatus = document.getElementById("adminFeedbackStatus");
+  const feedbackBody = document.getElementById("adminFeedbackBody");
+  const feedbackRetry = document.getElementById("adminFeedbackRetry");
+
+  async function loadFeedback() {
+    const token = ++feedbackToken;
+    const sid = sessionId;
+    feedbackRetry.hidden = true;
+    feedbackBody.textContent = "";
+    feedbackStatus.textContent = "Loading…";
+    let status = 0;
+    try {
+      const resp = await adminFetch("/api/admin/feedback", { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
+      status = resp.status;
+      if (!resp.ok) throw new Error(`Server error ${resp.status}`);
+      const html = feedbackHtml(await resp.json());
+      if (token !== feedbackToken || sid !== sessionId) return;
+      feedbackStatus.textContent = "";
+      feedbackBody.innerHTML = html;
+    } catch (error) {
+      if (token !== feedbackToken || sid !== sessionId) return;
+      if (status === 401) {
+        forgetSession("Admin session expired. Sign in again.");
+        return;
+      }
+      console.error("[admin] feedback failed:", error.message);
+      feedbackStatus.textContent = status ? "Could not load the feedback." : "Could not load the feedback. Check your connection.";
+      feedbackRetry.hidden = false;
+    }
+  }
+
+  feedbackRetry.addEventListener("click", () => {
+    document.getElementById("adminFeedbackTitle").focus({ preventScroll: true });
+    loadFeedback();
   });
 
   // ---- Beta codes: one code per person, shared as /beta/<code>. Revoking a claimed code removes that person's access. ----

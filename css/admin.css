@@ -745,6 +745,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .admin-page .admin-btn-primary:disabled:hover, .admin-page .admin-btn-primary:disabled:active { background: var(--tree); }
 
 .admin-page .nav-panel h3 { margin-bottom: var(--sp-2); }
+.admin-page .admin-conflicts td:nth-child(2), .admin-page .admin-conflicts th:nth-child(2) { text-align: left; }
 .admin-page .nav-trend-table th, .admin-page .nav-trend-table td { white-space: normal; }
 
 .admin-beta-create { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); margin: 0 0 var(--sp-3); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; }
@@ -1451,6 +1452,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .pp-table th, .pp-table td { padding: 6px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; font-weight: 400; }
 .pp-table thead th { background: var(--paper); color: var(--muted); font-size: var(--fs-xs); font-weight: 700; padding: 0; }
 .pp-table th.num, .pp-table td.num { text-align: right; }
+/* Errors: headings like the sortable tables' (their buttons carry the padding), and messages wrap. */
+.pp-table.errors-table thead th { padding: var(--sp-2) var(--sp-3); }
+.pp-table tbody th.errors-message { position: static; min-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.pp-table.errors-table tbody tr { cursor: auto; }
+.errors-version { display: block; color: var(--muted); font-size: var(--fs-xs); }
 .pp-table tbody th { font-weight: 700; position: sticky; left: 0; background: var(--card); }
 .pp-table tbody tr { cursor: pointer; transition: background var(--ease); }
 .pp-table tbody tr:hover, .pp-table tbody tr:hover th { background: var(--paper); }
