@@ -608,6 +608,75 @@ test.describe("town About tab entrance", () => {
     await page.waitForFunction(() => window.__shimmerStarts === 1, null, { timeout: 8000 });
   });
 
+  // The lowest opacity each part of the outgoing copy showed, over every frame the copy was on screen (its own fade left out).
+  async function watchOutgoingCopy(page, selectors) {
+    await page.evaluate((parts) => {
+      window.__copy = { frames: 0, done: false, lowest: {} };
+      const tick = () => {
+        const copy = document.querySelector("[data-tab-slide-layer], .inspector-screen-ghost");
+        if (copy) {
+          window.__copy.frames += 1;
+          for (const part of parts) {
+            for (const found of copy.querySelectorAll(part)) {
+              let opacity = 1;
+              for (let el = found; el !== copy && !el.matches(".inspector-body"); el = el.parentElement) opacity *= +getComputedStyle(el).opacity;
+              window.__copy.lowest[part] = Math.min(window.__copy.lowest[part] ?? 1, opacity);
+            }
+          }
+        } else if (window.__copy.frames) { window.__copy.done = true; return; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, selectors);
+  }
+  async function expectCopyStaysWhole(page, selectors) {
+    await page.waitForFunction(() => window.__copy.done);
+    const copy = await page.evaluate(() => window.__copy);
+    expect(copy.lowest, `over ${copy.frames} frames of the slide`).toEqual(Object.fromEntries(selectors.map((part) => [part, 1])));
+  }
+  const ABOUT_PARTS = [".tree-history-badge", ".tree-history-portrait", ".free-text", ".town-royal", ".town-stats-list > li"];
+  const LEAVING_ABOUT = [
+    ["for its Nearby tab", (page) => page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click()],
+    ["for the places page", (page) => page.locator("#inspectorBack").click()],
+  ];
+
+  for (const [where, leave] of LEAVING_ABOUT) {
+    test(`leaving a town's About ${where} slides it away as it was, with nothing in it fading in again`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openLoughtonFromPlaces(page);
+      await waitForUiToSettle(page);
+      await page.waitForFunction(() => !document.getAnimations().some((a) => /^(town-|tree-history-)/.test(a.animationName || "") && a.playState !== "finished"));
+      await watchOutgoingCopy(page, ABOUT_PARTS);
+      await leave(page);
+      await expectCopyStaysWhole(page, ABOUT_PARTS);
+    });
+
+    test(`leaving a town's About ${where} part-way through its entrance slides it away finished`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+        const slow = document.createElement("style");
+        slow.textContent = ".town-about, .town-about *, .town-about *::before { animation-duration: 120s !important; }";
+        document.head.append(slow);
+      }));
+      await openLoughtonFromPlaces(page);
+      await page.waitForFunction(() => !screenSlideRunning() && +getComputedStyle(document.querySelector("#inspectorBody .town-about .free-text")).opacity > 0);
+      await watchOutgoingCopy(page, ABOUT_PARTS);
+      await leave(page);
+      await expectCopyStaysWhole(page, ABOUT_PARTS);
+    });
+  }
+
+  test("opening a stop from a walk's page slides the page away as it was, with no row fading in again", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/walks/golden-hill-trail");
+    const parts = [".walk-detail .walk-stop-item"];
+    await expect(page.locator(parts[0]).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await watchOutgoingCopy(page, parts);
+    await page.locator("#inspectorBody .walk-stop-item .walk-stop-row").first().click();
+    await expectCopyStaysWhole(page, parts);
+  });
+
   test("under reduced motion the count tiles and monarch card show at once with no pop or replay", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "/places/loughton/");
