@@ -25,9 +25,9 @@
         ],
         "era": {
           "year": 1923,
-          "basis": "The plaque summary held in this record reads 'Diana Kennedy née Southwood (1923-2022), Mexicanist, was born here', so 1923 is the birth year it gives. The source page also gives this birth year; it could not be opened here and no openplaques.org page for this plaque was found.",
+          "basis": "Wikipedia gives her birth as 3 March 1923 in Loughton; the plaque records that she was born here.",
           "source": "https://en.wikipedia.org/wiki/Diana_Kennedy",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Agendas/183704-E_and_H_Agenda_18.9.24.pdf",
@@ -254,9 +254,9 @@
       "properties": {
         "era": {
           "year": 1925,
-          "basis": "Leytonstone War Memorial and Gardens was unveiled in November 1925. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418327",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the memorial was unveiled on 21 November 1925.",
+          "source": "https://britishlistedbuildings.co.uk/101418327-leytonstone-war-memorial-and-gardens-cann-hall-ward",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418327",
@@ -267,9 +267,9 @@
       "properties": {
         "era": {
           "year": 1921,
-          "basis": "Chingford War Memorial cross was unveiled in 1921 (listed Grade II). (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418307",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the memorial cross was unveiled in September 1921.",
+          "source": "https://britishlistedbuildings.co.uk/101418307-chingford-war-memorial-endlebury-ward",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1418307",
@@ -328,9 +328,9 @@
       "properties": {
         "era": {
           "year": 1921,
-          "basis": "Epping War Memorial (Town Green, Palmer's Hill; coordinates 51.7032, 0.1168 match) was built in 1921, Grade II listed. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1393692",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the memorial on Palmer's Hill was built in 1921 and unveiled on 8 May 1921.",
+          "source": "https://britishlistedbuildings.co.uk/101393692-war-memorial-epping",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1393692",
@@ -377,9 +377,9 @@
       "properties": {
         "era": {
           "ancient": true,
-          "basis": "Loughton Camp is a Late Bronze/Early Iron Age hillfort of the 8th-5th centuries BC (about 500 BC). (source seen as a search-result excerpt)",
-          "source": "https://www.ancientmonuments.uk/111733-loughton-camp-slight-univallate-hillfort-loughton",
-          "verifiedOn": "2026-12-13"
+          "basis": "Wikipedia describes Loughton Camp as an Iron Age hillfort of about 500 BC.",
+          "source": "https://en.wikipedia.org/wiki/Loughton_Camp",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://www.ancientmonuments.uk/111733-loughton-camp-slight-univallate-hillfort-loughton",
@@ -426,9 +426,9 @@
       "properties": {
         "era": {
           "year": 1959,
-          "basis": "Churchill statue at Woodford Green was unveiled on 31 October 1959. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the statue was unveiled on Woodford Green on 31 October 1959.",
+          "source": "https://britishlistedbuildings.co.uk/101430402-statue-of-winston-churchill-and-plinth-church-end-ward",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1430402",
@@ -439,9 +439,9 @@
       "properties": {
         "era": {
           "ancient": true,
-          "basis": "Ambresbury Banks is a hillfort of the 8th-5th centuries BC (about 500 BC). (source seen as a search-result excerpt)",
+          "basis": "The Ancient Monuments page on Ambresbury Banks dates the hillfort to the second half of the 1st millennium BC.",
           "source": "https://ancientmonuments.uk/111732-ambresbury-banks-slight-univallate-hillfort-epping-upland",
-          "verifiedOn": "2026-12-13"
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://ancientmonuments.uk/111732-ambresbury-banks-slight-univallate-hillfort-epping-upland",
@@ -488,9 +488,9 @@
       "properties": {
         "era": {
           "year": 1935,
-          "basis": "Anti-Air War Memorial, Woodford Green, unveiled 20 October 1935. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
-          "verifiedOn": "2026-12-13"
+          "basis": "Wikipedia gives the opening date of the Anti-Air War Memorial as 20 October 1935.",
+          "source": "https://en.wikipedia.org/wiki/Anti-Air_War_Memorial",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1081040",
@@ -513,9 +513,9 @@
       "properties": {
         "era": {
           "year": 1824,
-          "basis": "Ordnance Survey Obelisk on Pole Hill was erected in 1824. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1065598",
-          "verifiedOn": "2026-12-13"
+          "basis": "Wikipedia quotes the obelisk inscription: the pillar was erected in 1824.",
+          "source": "https://en.wikipedia.org/wiki/Pole_Hill",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1065598",
@@ -622,9 +622,9 @@
       "properties": {
         "era": {
           "year": 1922,
-          "basis": "Wanstead War Memorial was unveiled on 30 April 1922. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1455386",
-          "verifiedOn": "2026-12-13"
+          "basis": "War Memorials Register entry: unveiled 30 April 1922.",
+          "source": "https://www.warmemorialsonline.org.uk/memorial/120440",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1455386",
@@ -647,9 +647,9 @@
       "properties": {
         "era": {
           "year": 1918,
-          "basis": "Buckhurst Hill War Memorial was unveiled on 9 June 1918. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the memorial was unveiled on 9 June 1918.",
+          "source": "https://britishlistedbuildings.co.uk/101436445-buckhurst-hill-war-memorial-buckhurst-hill",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1436445",
@@ -720,9 +720,9 @@
       "properties": {
         "era": {
           "year": 1920,
-          "basis": "John Travers Cornwell VC memorial and family grave marker dates from 1920. (source seen as a search-result excerpt)",
-          "source": "https://historicengland.org.uk/listing/the-list/list-entry/1433403",
-          "verifiedOn": "2026-12-13"
+          "basis": "The list entry says the family grave memorial was unveiled on 22 December 1920.",
+          "source": "https://britishlistedbuildings.co.uk/101433403",
+          "verifiedOn": "2026-12-24"
         }
       },
       "source": "https://historicengland.org.uk/listing/the-list/list-entry/1433403",
