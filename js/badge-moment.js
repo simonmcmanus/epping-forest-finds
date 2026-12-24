@@ -151,8 +151,13 @@ function badgeMomentSyncLog(write) {
   try { if (before) badgeMomentAbsorb(before, badgeMomentCurrent()); } catch {}
 }
 
-// The most one report made here can add to the score at the next snapshot (verify, first check, confirmation, adventure).
-const badgeMomentReportMax = () => COMMUNITY_POINTS.verify + COMMUNITY_POINTS.firstCheck + COMMUNITY_POINTS.verifyConfirmed + COMMUNITY_POINTS.adventure;
+// The most one report made here can add to the score at the next snapshot (verify, first check, confirmation; adventure
+// only on the report that carries it; a new tree found by two, or a moved tree confirmed at its spot, pay more).
+function badgeMomentReportMax(entry) {
+  if (entry.status === "NEW_TREE") return COMMUNITY_POINTS.newTree + COMMUNITY_POINTS.newTreeSecondFinder;
+  if (entry.status === "MOVED_CONFIRMED") return COMMUNITY_POINTS.movedConfirm;
+  return COMMUNITY_POINTS.verify + COMMUNITY_POINTS.firstCheck + COMMUNITY_POINTS.verifyConfirmed + (entry.adventure ? COMMUNITY_POINTS.adventure : 0);
+}
 
 // True when the rise from `previous` to `next` can be this device's own doing: `next` is the first snapshot to include
 // a report made here, and it rose by no more than such reports can pay (the server's first-check coin, say).
@@ -164,7 +169,7 @@ function badgeMomentOwnRise(previous, next, local) {
     return madeAt > previous.generatedAt && madeAt <= next.generatedAt;
   });
   return own.length > 0
-    && next.points - previous.points <= own.length * badgeMomentReportMax()
+    && next.points - previous.points <= own.reduce((sum, entry) => sum + badgeMomentReportMax(entry), 0)
     && next.verified - previous.verified <= own.filter((entry) => communityIsVerifyStatus(entry.status)).length
     && next.confirmed - previous.confirmed <= own.length;
 }

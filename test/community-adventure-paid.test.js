@@ -10,6 +10,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const overlay = require("../netlify/functions/community-overlay.js");
+const { POINTS } = require("../netlify/functions/lib/community-points.js");
 
 function memoryStore() {
   const data = new Map();
@@ -78,4 +79,33 @@ test("a Your Finds row shows +10 for an adventure check only once the server pai
   const paid = context.communityReadAdventurePaid();
   assert.equal(paid.has("r1"), true);
   assert.equal(paid.has("r2"), false);
+});
+
+// A rank-up card shows for a server rise only when this device's own reports can have paid it, so points brought over
+// from another device that arrive with one own check are not celebrated (js/badge-moment.js).
+function loadOwnRise() {
+  const context = {
+    console, COMMUNITY_POINTS: { ...POINTS },
+    communityIsVerifyStatus: (status) => status === "VERIFIED" || status === "VERIFIED_OFFSET",
+    document: { addEventListener: () => {} }, window: { addEventListener: () => {} },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, "..", "js/badge-moment.js"), "utf8")}\nglobalThis.__own = badgeMomentOwnRise;`, context);
+  return context.__own;
+}
+
+const score = (generatedAt, points) => ({ generatedAt, points, verified: points ? 1 : 0, confirmed: 0 });
+const rise = (own, entry, points) => own(score(10, 0), score(30, points), { "tree:1": { ts: 20, ...entry } });
+
+test("adventure coins count towards a report's own rise only when it carries the adventure", () => {
+  const own = loadOwnRise();
+  assert.equal(rise(own, { status: "VERIFIED" }, 3), true, "verify, first check and confirmation");
+  assert.equal(rise(own, { status: "VERIFIED" }, 13), false, "12 coins from elsewhere arrived with it");
+  assert.equal(rise(own, { status: "VERIFIED", adventure: true }, 13), true);
+});
+
+test("a new tree and a moved-tree confirmation keep their own larger ceilings", () => {
+  const own = loadOwnRise();
+  assert.equal(own(score(10, 0), { ...score(30, POINTS.newTree + POINTS.newTreeSecondFinder), verified: 0 }, { "tree:1": { ts: 20, status: "NEW_TREE" } }), true);
+  assert.equal(own(score(10, 0), { ...score(30, POINTS.movedConfirm), verified: 0 }, { "tree:1": { ts: 20, status: "MOVED_CONFIRMED" } }), true);
 });

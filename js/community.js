@@ -829,6 +829,9 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   // accuracy is sent), not on the You marker, which is still gliding toward it.
   // A pin-off report's position and reported spot must be one fix (the server checks), so it too takes the raw one.
   const here = real ? (kind === "tree" && (status === "MOVED_CONFIRMED" || status === "VERIFIED_OFFSET") ? communityFixLatLon() : state.userLocation) : null;
+  // The server pays the adventure reward only within COMMUNITY_NEAR_METRES of the listed position (a pin-off check
+  // may be made from further), so only such a check carries the flag and promises the reward.
+  adventure = adventure && Boolean(here) && distanceMetres(here.latitude, here.longitude, Number(targetLat), Number(targetLon)) <= COMMUNITY_NEAR_METRES;
   const id = communityRandomId();
   const payload = {
     id,
@@ -1987,10 +1990,16 @@ function communityArrivalLineShowing(rangeState) {
   return rangeState === "near" && typeof arrivalLineShowingForTree === "function" && arrivalLineShowingForTree();
 }
 
-function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue = "", payout = highValue) {
+// A pin-off check from beyond the near zone verifies the tree but earns no adventure reward (server rule).
+function communityAdventurePays(adventure, lat, lon, status) {
+  return adventure && !(status === "VERIFIED_OFFSET" && communityRange(lat, lon).state !== "near");
+}
+
+function communityRangeNoteHtml(lat, lon, status, adventureTree = false, highValue = "", payout = highValue) {
+  const adventure = communityAdventurePays(adventureTree, lat, lon, status);
   const range = communityRangeFor(lat, lon, status);
   const arrived = communityArrivalLineShowing(range.state);
-  const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}`;
+  const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}${adventureTree && !adventure ? "|beyond" : ""}`;
   // The arrival line already says "You've arrived": the card does not repeat "you're within 10m" under it.
   const text = arrived && highValue && !adventure && (!status || communityIsVerifyStatus(status)) && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
@@ -2020,7 +2029,8 @@ function communityUpdateRangeNotes() {
     const highValue = communityCardSentenceKind(section.dataset.adventure === "1", communityCardHighValue(section.dataset.communityTarget, section.dataset.adventure === "1", local));
     const payout = communityPayoutKind(section.dataset.communityTarget);
     const rangeState = communityRangeFor(lat, lon, status).state;
-    const key = `${rangeState}|${status || ""}|${highValue}|${payout}|${communityArrivalLineShowing(rangeState) ? "arrived" : ""}`;
+    const beyond = section.dataset.adventure === "1" && !communityAdventurePays(true, lat, lon, status);
+    const key = `${rangeState}|${status || ""}|${highValue}|${payout}|${communityArrivalLineShowing(rangeState) ? "arrived" : ""}${beyond ? "|beyond" : ""}`;
     if (note.dataset.rangeKey !== key) note.outerHTML = communityRangeNoteHtml(lat, lon, status, section.dataset.adventure === "1", highValue, payout);
   });
 }
