@@ -139,6 +139,15 @@ jobs:
           xcrun altool --upload-app --type ios --file "${ipas[0]}" --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
           version=$(node -p "require('../../package.json').version")
           echo "Uploaded version $version, build $BUILD_NUMBER to App Store Connect. It appears under TestFlight once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+      # The development certificate Xcode made above dies with this runner; left standing it can stop a later run signing.
+      - name: Revoke this run's development certificate
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: node native/scripts/revoke-run-certificate.js
       - name: Remove the API key
         if: always()
         run: rm -rf "$HOME/.appstoreconnect/private_keys"
