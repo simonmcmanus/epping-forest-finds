@@ -246,7 +246,7 @@ test.describe("the native app shell", () => {
     await expect.poll(async () => (await calls(page)).keepAwake.at(-1)).toBe("sleep");
   });
 
-  test("tapping a filter chip and collecting a coin are felt as native impacts", async ({ page }) => {
+  test("tapping a filter chip is felt as a light native impact", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -256,9 +256,30 @@ test.describe("the native app shell", () => {
     expect((await calls(page)).haptics).toEqual([]);
     await page.locator("#inspectorBody .rail-chip[data-rail-sub]").first().click();
     await expect.poll(async () => (await calls(page)).haptics).toEqual(["impact:LIGHT"]);
+  });
 
-    await page.evaluate(() => appHaptic("reward"));
-    await expect.poll(async () => (await calls(page)).haptics).toEqual(["impact:LIGHT", "impact:MEDIUM"]);
+  test("collecting a coin for checking a tree is felt as a medium native impact", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-track-v1", "0");
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    });
+    // The shell calls the production origin, so the mocked answers carry the CORS header.
+    const answer = (body) => (route) => route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    await page.route("**/api/features**", answer({ community: true }));
+    await page.route("**/api/auth/me", answer({ signedIn: false }));
+    await page.route("**/api/community/overlay**", answer({ generatedAt: 1, entries: {}, points: 0 }));
+    await page.route("**/api/community/report", answer({ ok: true }));
+    await gotoAndWaitForMap(page, "/nearby#tree=r17338");
+    const tree = await page.evaluate(() => ({ latitude: state.selected.item.latitude, longitude: state.selected.item.longitude }));
+    await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
+    const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
+    await expect(page.locator("#inspectorBody .community-check[data-tier='near']")).toBeAttached();
+    expect((await calls(page)).haptics).not.toContain("impact:MEDIUM");
+    await verify.click();
+    await expect.poll(async () => (await calls(page)).haptics).toContain("impact:MEDIUM");
   });
 
   test("walking up to walk checkpoints is felt once per tick, however many checkpoints it covers", async ({ page }) => {
