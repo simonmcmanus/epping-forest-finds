@@ -60,7 +60,9 @@ two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the
 workflow prompt looks for an already-open PR (head branch in this repository; cross-repository PRs are ignored) whose branch changed a `data/`
 file (closing any empty leftover from a prior attempt) and, if one exists,
-checks it out, merges current `main` into it, and applies that run's
+checks it out, merges current `main` into it, runs `scripts/user_reports.py`
+again (so the branch's own, older `data/business-watch.json` loses any withdrawn
+approval), and applies that run's
 changeset on top of it rather than starting a new branch — pushing to the
 same branch and folding the new findings into the same PR body (via `gh pr
 edit`) rather than opening a second one. A night with no new candidates still

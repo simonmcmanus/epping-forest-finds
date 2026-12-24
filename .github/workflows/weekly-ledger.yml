@@ -185,9 +185,10 @@ jobs:
             of it, the two would edit the same data files on diverging
             branches and conflict with each other the moment either one is
             merged. Run `gh pr list --state open --json
-            number,headRefName,title,isCrossRepository` and ignore every PR
-            with isCrossRepository true: only branches in this repository
-            count. Look at EVERY remaining open PR whose head
+            number,headRefName,title,isCrossRepository --jq
+            '[.[] | select(.isCrossRepository | not)]'` (the filter drops
+            cross-repository PRs: only branches in this repository count).
+            Look at EVERY open PR it returns whose head
             branch matches `weekly-data-report/*` (any date, not just
             today's -- an older unmerged one is exactly the case to avoid
             conflicting with).
@@ -715,6 +716,15 @@ jobs:
                     changeset on top of whatever that branch already has on
                     disk -- it already carries the previous run(s)' additions,
                     so do not re-read main's copy of the data files.
+                    Right after that merge, run step 2g's user_reports.py
+                    command again, unchanged, on this branch:
+
+                      python3 scripts/user_reports.py --out /tmp/reports.json --closed-since-days 7 || true
+
+                    The first run only saw main's checkout; this branch has
+                    its own older data/business-watch.json, and this is what
+                    takes withdrawn approvals off it. If it fails, the same
+                    rule as in step 2g applies.
                   - No OPEN LEDGER PR: git checkout -b
                     weekly-data-report/<date>-$RUN_NUMBER (the run-number
                     suffix keeps this collision-free from any branch a
