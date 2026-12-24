@@ -60,6 +60,8 @@ function chooseAheadFinds(points, view) {
   const nearestAhead = []; // the nearest finds ahead, one more than can be chosen, so at least one of them is not
   let elsewhere = null;
   let elsewhereMetres = Infinity;
+  const reach = aheadReach(view.fit) * view.metresPerUnit * AHEAD_HELD_RATIO;
+  let enoughMetres = Infinity; // farther than this, no find ahead can take a place
   for (const point of points) {
     const dx = point.x - from.x;
     const dy = point.y - from.y;
@@ -83,6 +85,7 @@ function chooseAheadFinds(points, view) {
       }
       continue;
     }
+    if (metres > enoughMetres && !isHeld) continue;
     const scale = inSector ? view.fit(rx, ry) : view.fit(0, -metres / view.metresPerUnit);
     if (!(scale > 0) || (view.minScale > 0 && scale < view.minScale)) continue;
     if (nearestAhead.length <= AHEAD_MAX_FINDS || metres < nearestAhead[AHEAD_MAX_FINDS].metres) keepNearest(nearestAhead, point, metres);
@@ -97,6 +100,7 @@ function chooseAheadFinds(points, view) {
     while (at > 0 && best[at - 1].rank < rank) at -= 1;
     best.splice(at, 0, { point, metres, rank, scale: Math.min(scale, tightest), isHeld, room: ry > 0 ? room : Infinity });
     if (best.length > AHEAD_MAX_FINDS) best.pop();
+    if (best.length === AHEAD_MAX_FINDS) enoughMetres = reach / best[AHEAD_MAX_FINDS - 1].rank;
   }
   const finds = [];
   let scale = null;
@@ -116,6 +120,17 @@ function chooseAheadFinds(points, view) {
     elsewhereMetres = passedOver.metres;
   }
   return { finds, scale, elsewhere: elsewhere && { point: elsewhere, metres: elsewhereMetres }, roomMetres };
+}
+
+// The most scale any bearing ahead allows a find one unit away. A find twice as far allows half of it, so this bounds what
+// a find can need by its distance alone. Read a degree at a time, with 5% over for a peak between two readings.
+function aheadReach(fit) {
+  let most = 0;
+  for (let deg = -AHEAD_SECTOR_DEG; deg <= AHEAD_SECTOR_DEG; deg += 1) {
+    const radians = deg * Math.PI / 180;
+    most = Math.max(most, fit(Math.sin(radians), -Math.cos(radians)));
+  }
+  return most * 1.05;
 }
 
 // Adds to a nearest-first list of at most AHEAD_MAX_FINDS + 1 places, each once.

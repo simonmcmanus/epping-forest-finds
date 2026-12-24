@@ -86,6 +86,25 @@ test("a find ahead that loses its place to five others though nearer than one of
   assert.equal(choose([...points.slice(0, 5), at("sixth", 95, 0)]).elsewhere, null, "a find past the ones shown is not");
 });
 
+test("a whole forest of finds is gone through without working out the fit of each, and none that belongs is missed", () => {
+  let seed = 7;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const forest = Array.from({ length: 25000 }, (_, i) => at(`t${i}`, 700 + random() * 9000, random() * 360));
+  const fit = (x, y) => Math.min(x ? 160 / Math.abs(x) : Infinity, y < 0 ? 240 / -y : Infinity);
+  for (const heading of [0, 100, 250]) {
+    let fits = 0;
+    const { names } = choose(forest, { heading, keep: 1, straggler: 1.25, fit: (x, y) => { fits += 1; return fit(x, y); } });
+    assert.ok(fits < 1500, `${fits} fits worked out`);
+    const ranked = forest.map((point) => {
+      const r = -heading * Math.PI / 180;
+      const x = point.x * Math.cos(r) - point.y * Math.sin(r);
+      const y = point.x * Math.sin(r) + point.y * Math.cos(r);
+      return { item: point.item, scale: Math.abs(Math.atan2(x, -y)) <= 75 * Math.PI / 180 ? fit(x, y) : 0 };
+    }).sort((a, b) => b.scale - a.scale);
+    assert.deepEqual(names, ranked.slice(0, 5).filter((find) => find.scale * 1.25 >= ranked[0].scale).map((find) => find.item));
+  }
+});
+
 test("the zoom is kept while the new finds fit it, and given up as soon as one would not", () => {
   // A tall map: 700px of it ahead of the dot. Drawn with 4% to spare inside the held scale; hold within 13%.
   const tall = { fit: (x, y) => Math.min(x ? 160 / Math.abs(x) : Infinity, y < 0 ? 700 / -y : Infinity) };
