@@ -72,6 +72,14 @@ check("the report is one the server accepts and counts as a near verify", async 
   assert.equal(validateReport({ ...report, ts: NOW }), null);
 });
 
+check("an unanswered check is forgotten after a day, a confirmed one kept for the app", () => {
+  assert.deepEqual(out.current.map((r) => r.target), ["tree:5750", "tree:2", "tree:3"]);
+});
+
+check("a report saved but not listed stays flagged for the app to send again", () => {
+  assert.deepEqual(out.unlisted, [false, true, true, true, false]);
+});
+
 check("a second try sends the same report, and only unanswered checks go stale", () => {
   assert.deepEqual(out.kept.map((r) => [r.target, r.confirmed]), [["tree:2", true], ["tree:3", false], ["tree:5750", true]]);
   assert.equal(out.kept.at(-1).id, record.id);

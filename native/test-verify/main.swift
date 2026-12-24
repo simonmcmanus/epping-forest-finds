@@ -35,6 +35,8 @@ struct Output: Codable {
     var body: String
     var kept: [ForestVerifyRecord]
     var ids: [String]
+    var current: [ForestVerifyRecord]
+    var unlisted: [Bool]
 }
 
 func verdict(_ answer: ForestVerifyAnswer) -> Verdict {
@@ -55,5 +57,8 @@ let out = Output(
     answers: input.answers.map { verdict(ForestVerify.answer(status: $0.status, body: Data($0.body.utf8))) },
     body: String(decoding: try ForestVerify.body(input.record, lat: input.lat, lon: input.lon), as: UTF8.self),
     kept: ForestVerify.keeping(input.ledger.adding, in: input.ledger.records, now: input.ledger.now),
-    ids: [ForestVerify.newId(), ForestVerify.newId()])
+    ids: [ForestVerify.newId(), ForestVerify.newId()],
+    current: ForestVerify.current(input.ledger.records, now: input.ledger.now),
+    // What the second send of a saved report answered.
+    unlisted: [.confirmed(serverTs: 1), .saved(serverTs: 1), .offline, .unknown, .confirmed(serverTs: nil)].map { ForestVerify.unlisted(after: $0) })
 FileHandle.standardOutput.write(try JSONEncoder().encode(out))

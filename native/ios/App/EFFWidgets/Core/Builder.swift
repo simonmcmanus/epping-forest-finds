@@ -251,7 +251,7 @@ struct Builder {
             }
             let listing = short ? "Listing \(Format.joined(wanted.map { $0.many }, "and"))." : "Listing your chosen filters."
             card = Model.Card(title: nearest == nil ? "Nothing matches" : "Nothing else matches",
-                              text: filters.isEmpty ? "Choose what this widget lists." : listing,
+                              text: filters.isEmpty ? "Choose your filters in the app." : listing,
                               button: Model.Button(title: "Change filters", url: AroundYou.filtersURL))
         } else {
             let url = headline.map { AroundYou.url($0.item.path) }

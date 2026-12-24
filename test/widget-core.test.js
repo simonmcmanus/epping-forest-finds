@@ -249,6 +249,10 @@ check("nothing matches the filters: the nearest beyond and Change filters", () =
   assert.equal(m.large.walk.stops[0].name, "Loughton Camp");
 });
 
+check("with no filters on, the card sends the reader to the app's filters", () => {
+  assert.deepEqual(models.noFilters.large.card, { title: "Nothing matches", text: "Choose your filters in the app.", button: { title: "Change filters", url: open("/nearby/filter") } });
+});
+
 check("away: distance, Central line, station, last visit, View and the towns", () => {
   const m = models.away;
   assert.equal(m.kind, "away");

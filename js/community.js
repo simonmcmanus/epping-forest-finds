@@ -802,7 +802,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const real = typeof hasRealLocation === "function" && hasRealLocation();
   // The iPhone lock screen card may already have sent this check without an answer: the same id, so it counts once.
-  const sentFromCard = status === "VERIFIED" && typeof nearbyLockReportId === "function" ? nearbyLockReportId(target, communityDeviceId()) : "";
+  const sentFromCard = kind === "tree" && target && typeof nearbyLockUseReportId === "function" ? nearbyLockUseReportId(target, communityDeviceId(), status) : "";
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
   // accuracy is sent), not on the You marker, which is still gliding toward it.
   const here = real ? (kind === "tree" && status === "MOVED_CONFIRMED" ? communityFixLatLon() : state.userLocation) : null;
@@ -868,7 +868,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
 }
 
 // A verify the iPhone lock screen card sent and the server accepted (js/nearby-lockscreen.js): recorded here as the app's
-// own verify is, under the device id it was sent with, and never queued, since the server has it. `lat`/`lon` are the
+// own verify is, under the device id it was sent with, and not queued, since the server has it. `lat`/`lon` are the
 // tree's. True once it is on record.
 function communityNoteLockScreenVerify({ id, target, deviceId, lat, lon, ts, serverTs, adventure }) {
   if (!id || !target || !deviceId) return false;
@@ -896,6 +896,14 @@ function communityNoteLockScreenVerify({ id, target, deviceId, lat, lon, ts, ser
     communityMarksInvalidate();
   }
   return Boolean(read()[target] && read()[target].id === id);
+}
+
+// The server holds the card's report but could not add it to this device's list: the same id sent again does that. It
+// carries no position, as the server keeps the report it has.
+async function communityResendLockScreenVerify({ id, target, deviceId, lat, lon, adventure }) {
+  const payload = { id, deviceId, kind: "tree", target, status: "VERIFIED", targetLat: lat, targetLon: lon, ...(adventure ? { adventure: true } : {}) };
+  await outboxAdd({ id, url: COMMUNITY_REPORT_URL, payload });
+  if (navigator.onLine) outboxFlush();
 }
 
 // A place report is also posted to the community ledger (the admin map's Reports layer reads it; nothing

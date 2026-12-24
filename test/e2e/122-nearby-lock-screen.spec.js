@@ -94,7 +94,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
   test("asks once on Nearby; saying yes hands over the nearest trees and the row turns them off and on", async ({ page }) => {
     await openNearby(page);
     await expect(sheet(page)).toContainText("See the closest things that match your filters, and get asked to verify a tree when you are within 10 m.");
-    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. It is sent only when you verify a tree.");
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours. The card sends it only when you verify a tree.");
     await accept(page);
     const [{ list }] = await calls(page, "startNearby");
     expect(list).toMatchObject({ v: 2, coins: true });
@@ -304,11 +304,11 @@ test.describe("nearby trees on the iPhone lock screen", () => {
   }
 
   // What the phone holds after the card's own Verify button was used on a tree the app listed.
-  const cardCheck = (page, tree, confirmed) => page.evaluate(([tree, confirmed]) => {
-    const record = { id: "cardcheck00000000000001a", key: tree.key, target: tree.target, deviceId: communityDeviceId(), lat: tree.lat, lon: tree.lon, ts: Date.now(), confirmed, ...(confirmed ? { serverTs: Date.now() } : {}) };
+  const cardCheck = (page, tree, confirmed, extra = {}) => page.evaluate(([tree, confirmed, extra]) => {
+    const record = { id: "cardcheck00000000000001a", key: tree.key, target: tree.target, deviceId: communityDeviceId(), lat: tree.lat, lon: tree.lon, ts: Date.now(), confirmed, ...(confirmed ? { serverTs: Date.now() } : {}), ...extra };
     window.__lock.verified([record]);
     return record;
-  }, [tree, confirmed]);
+  }, [tree, confirmed, extra]);
   const reportsSent = (page) => {
     const sent = [];
     page.on("request", (request) => { if (request.url().includes("/api/community/report")) sent.push(request.postDataJSON()); });
@@ -357,7 +357,73 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     expect(await page.evaluate((target) => communityReadLocal()[target], tree.target)).toBeUndefined();
     await page.evaluate((tree) => communitySubmitReport({ target: tree.target, status: "VERIFIED", targetLat: tree.lat, targetLon: tree.lon }), tree);
     await expect.poll(() => sent.map((report) => report.id)).toEqual([record.id]);
-    expect(await calls(page, "ackNearbyVerified")).toEqual([]);
+    // The app has used the id, so the phone need not keep the check.
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
+  });
+
+  const submit = (page, tree, status) => page.evaluate(([tree, status]) => communitySubmitReport({ target: tree.target, status, targetLat: tree.lat, targetLon: tree.lon }), [tree, status]);
+  const takeCardChecks = async (page) => {
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await waitForUiToSettle(page);
+  };
+  const acceptReports = (page) => page.route("**/api/community/report", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ts: Date.now() }) }));
+
+  test("after an unconfirmed card check and a problem report, verifying the tree again is a new report", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false, { ts: Date.now() - 60000 });
+    await takeCardChecks(page);
+    await submit(page, tree, "NOT_HERE");
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.map((report) => report.status)).toEqual(["NOT_HERE", "VERIFIED"]);
+    expect(sent.map((report) => report.id)).not.toContain(record.id);
+  });
+
+  test("a second verify in the app does not reuse the card's report id", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false);
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[0].id).toBe(record.id);
+    expect(sent[1].id).not.toBe(record.id);
+  });
+
+  test("an unconfirmed card check more than a day old is not sent again under its id", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, false, { ts: Date.now() - 25 * 60 * 60 * 1000 });
+    await takeCardChecks(page);
+    await submit(page, tree, "VERIFIED");
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].id).not.toBe(record.id);
+  });
+
+  test("a card check the server holds but has not listed for this device is sent again by the app, without a position", async ({ page }) => {
+    const sent = reportsSent(page);
+    await acceptReports(page);
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    const record = await cardCheck(page, tree, true, { unlisted: true });
+    await takeCardChecks(page);
+    await expect.poll(() => sent.map((report) => report.id)).toEqual([record.id]);
+    expect(sent[0]).toMatchObject({ deviceId: record.deviceId, kind: "tree", target: tree.target, status: "VERIFIED", targetLat: tree.lat, targetLon: tree.lon });
+    expect(sent[0]).not.toHaveProperty("lat");
+    expect(await page.evaluate((target) => communityReadLocal()[target].status, tree.target)).toBe("VERIFIED");
+    await expect.poll(async () => (await calls(page, "ackNearbyVerified")).map((call) => call.ids)).toEqual([[record.id]]);
   });
 
   test("without the community beta the card is given nothing to send a check with", async ({ page }) => {
