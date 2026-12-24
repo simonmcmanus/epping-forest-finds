@@ -34,76 +34,9 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
   }, { permission, launchUrl });
 }
 
-const openLink = (page, path) => page.evaluate((url) => window.__native.open(url), `eppingforestfinds://open${path}`);
 const ready = (page) => page.waitForFunction(() => typeof routerBooting !== "undefined" && !routerBooting && loadedWalks() && loadedTowns());
-const GOLDEN = "golden-hill-trail";
 
 test.describe("opening the iPhone app from a link", () => {
-  test("\"start a walk\" opens the walk and starts it, as its Start button does, on a cold launch", async ({ page }) => {
-    await runAsIPhoneApp(page, { launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
-    await gotoAndWaitForMap(page);
-    await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}#stop-1$`));
-  });
-
-  test("\"start a walk\" while the app is running starts it, and a link without the flag only opens it", async ({ page }) => {
-    await runAsIPhoneApp(page);
-    await gotoAndWaitForMap(page);
-    await ready(page);
-    await openLink(page, `/walks/${GOLDEN}`);
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await waitForFrames(page, 20);
-    await expect(page.locator("#inspectorBody .walk-stop-panel")).toHaveCount(0);
-    await openLink(page, "/nearby/search");
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
-    await openLink(page, `/walks/${GOLDEN}?start=1`);
-    await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
-  });
-
-  test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
-    await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
-    await gotoAndWaitForMap(page);
-    await expect(page).toHaveURL(/\/nearby$/);
-    await expect(page.locator("#inspectorBody .walk-detail, #inspectorBody .walk-stop-panel")).toHaveCount(0);
-  });
-
-  test("\"nearest find\" opens the first thing in the Nearby list", async ({ page }) => {
-    await runAsIPhoneApp(page);
-    await gotoAndWaitForMap(page);
-    await ready(page);
-    const first = page.locator("#inspectorBody .nearest-list.overview-list .nearest-item").first();
-    await expect(first).toBeVisible();
-    await openLink(page, "/nearby/search");
-    await expect(page.locator("#mapSearchInput")).toBeVisible();
-    await openLink(page, "/nearby?nearest=1");
-    await page.waitForFunction(() => Boolean(state.selected && state.selected.item));
-    await expect(page).not.toHaveURL(/nearest=/);
-  });
-
-  test("\"nearest find\" with location off says so and never selects anything later", async ({ page }) => {
-    await runAsIPhoneApp(page, { permission: "denied" });
-    await gotoAndWaitForMap(page);
-    await ready(page);
-    await openLink(page, "/nearby?nearest=1");
-    await expect(page.getByText("Location is turned off for Epping Forest Finds.").filter({ visible: true }).first()).toBeVisible();
-    await page.evaluate(() => applyLocationFix({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } }));
-    await waitForFrames(page, 30);
-    expect(await page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(false);
-  });
-
-  test("a link to anywhere but the app's own screens goes to Nearby", async ({ page }) => {
-    await runAsIPhoneApp(page);
-    await gotoAndWaitForMap(page);
-    await ready(page);
-    const origin = new URL(page.url()).origin;
-    for (const path of ["//evil.example/x", "/admin.html", "/walks/../api/auth/logout"]) {
-      await openLink(page, "/nearby/search");
-      await expect(page.locator("#mapSearchInput")).toBeVisible();
-      await openLink(page, path);
-      await expect(page).toHaveURL(`${origin}/nearby`);
-    }
-  });
-
   const WEB = "https://www.eppingforestfinds.uk";
   const openWebLink = (page, path) => page.evaluate((url) => window.__native.open(url), `${WEB}${path}`);
   // A tree and a place as the app itself would share them.

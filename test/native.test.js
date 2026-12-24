@@ -71,9 +71,6 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   };
   // js/native.js marks the page on Android.
   if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
-
-  // The Android shell marks <html>, so it needs a document to exist.
-  if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: null, addEventListener() {} };
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);

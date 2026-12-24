@@ -29,9 +29,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// deep link: Capacitor's App plugin keeps the appUrlOpen event until the page listens.
     @discardableResult
     private func openShortcut(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
-        guard shortcutItem.type.hasPrefix("/"),
-              let url = URL(string: "eppingforestfinds://open" + shortcutItem.type) else { return false }
-        return ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
+        guard shortcutItem.type.hasPrefix("/") else { return false }
+        ForestOpenLink.open(shortcutItem.type)
+        return true
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
