@@ -750,6 +750,39 @@ function drawForestOverviewFill(ctx, alpha) {
   ctx.restore();
 }
 
+// The towns map entrance (js/town-entrance.js): the forest's edge inks itself round, then clears. Nothing once it is over.
+function drawTownEntranceBoundary(ctx) {
+  if (!state.townChoosing || typeof townMapEntranceState !== "function") return;
+  const entrance = townMapEntranceState();
+  const outline = state.forestOutline;
+  if (entrance.phase !== "running" || !outline || !outline.length) return;
+  const pose = townBoundaryPose(entrance.t);
+  if (!(pose.draw > 0) || !(pose.alpha > 0)) return;
+  ctx.save();
+  ctx.globalAlpha = pose.alpha;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = MP.townBorder;
+  ctx.lineWidth = 1.5 * pixelRatio();
+  for (const ring of outline) {
+    ctx.beginPath();
+    let length = 0, first = null, last = null;
+    for (let index = 0; index < ring.count; index += 1) {
+      const point = environmentVertexToScreen(ring.flat, index);
+      const x = point.x, y = point.y;
+      if (!first) { ctx.moveTo(x, y); first = { x, y }; }
+      else { ctx.lineTo(x, y); length += Math.hypot(x - last.x, y - last.y); }
+      last = { x, y };
+    }
+    if (!first) continue;
+    ctx.closePath();
+    length += Math.hypot(first.x - last.x, first.y - last.y);
+    ctx.setLineDash([length * pose.draw, length]);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Graded detail. Below DETAIL_HIDE_METRES_PER_PX the map is the silhouette alone; from there in to DETAIL_FULL_HIDE_METRES_PER_PX
 // it is the "base": the land, the big areas (water, nature, open ground) and the major roads (motorway to tertiary), which is
 // all a town-level view needs; closer than that the "extras" join it and fade in: minor roads, paths, rail, gardens and
@@ -1032,6 +1065,7 @@ function drawFrame() {
       drawOverviewDetail(ctx);
     }
   }
+  drawTownEntranceBoundary(ctx);
   drawTownEdgeDimming(ctx);
   drawTownBorder(ctx);
   drawTownChoiceAreas(ctx);
@@ -1941,7 +1975,11 @@ function drawTownChoiceAreas(ctx) {
 }
 // The town names are drawn after the reader's dot and the map pins, so they sit above both (the "You" chip is kept clear by the layout).
 function drawTownChoiceNames(ctx) {
-  if (!state.townChoosing) { townLabelHitRects = null; return; }
+  if (!state.townChoosing) {
+    townLabelHitRects = null;
+    if (typeof finishTownMapEntrance === "function") finishTownMapEntrance();
+    return;
+  }
   const towns = loadedTowns();
   if (!towns) { townLabelHitRects = null; return; }
   const dpr = pixelRatio();
@@ -1984,10 +2022,11 @@ function townLabelImage(town, tier, dpr) {
 }
 // Draws one town's label into an offscreen canvas (cached) so a frame only blits it. Box-relative: the label's top-left is (PAD, PAD).
 const _townLabelSprites = new Map();
-function townLabelSprite(box, spot, tier, dpr) {
+// `part` draws the crest ("badge") or the name ("pill") alone, for the entrance; without it the two are one sprite.
+function townLabelSprite(box, spot, tier, dpr, part = "") {
   const image = townLabelImage(box.town, tier, dpr);
   const hot = box.current || box.hover;
-  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, part, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
   let sprite = _townLabelSprites.get(key);
   if (sprite) return sprite;
   if (_townLabelSprites.size > 120) _townLabelSprites.clear();
@@ -2005,7 +2044,7 @@ function townLabelSprite(box, spot, tier, dpr) {
   // Badges differ in shape, so each is fitted inside the badge's box, never stretched to it. Beside a name it sits against the box's name
   // side, so the gap to the name is the same for every town; on its own it is centred.
   let art = null;
-  if (image) {
+  if (image && part !== "pill") {
     const fit = Math.min(box.badgeWidth / image.naturalWidth, h / image.naturalHeight);
     const drawW = image.naturalWidth * fit, drawH = image.naturalHeight * fit;
     const spare = box.badgeWidth - drawW;
@@ -2017,7 +2056,7 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.drawImage(image, ...art);
     c.restore();
   }
-  if (spot.named) {
+  if (spot.named && part !== "badge") {
     const pillH = tier.pill * dpr, overlap = tier.overlap * dpr;
     const pillY = pad + (h - pillH) / 2; // the pill's middle is the badge's middle
     const pillX = right ? pad + box.badgeWidth - overlap : pad;
@@ -2052,7 +2091,9 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.fillText(box.town.name, textX, textY);
   }
   const badgeOnlyHot = hot && !spot.named;
-  if (image) {
+  if (part === "pill") {
+    // the crest is its own sprite
+  } else if (image) {
     // A badge-only town that is current or hovered has no pill border to thicken, so its badge gets a gold glow instead (drawn twice to read).
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
@@ -2119,10 +2160,41 @@ function drawTownChoiceLabels(ctx, labels, view, dpr) {
   const plan = townLabelPlan(ctx, labels, view, dpr);
   const pad = TOWN_LABEL_PAD * dpr;
   townLabelHitRects = townLabelRectsFor(plan);
+  // Taps use the resting rects above, so the entrance never moves or delays a target.
+  let t = null;
+  if (typeof townMapEntranceProgress === "function") {
+    const artReady = plan.boxes.map((box) => townLabelImage(box.town, plan.tier, dpr)).every(Boolean);
+    t = townMapEntranceProgress(artReady && Boolean(state.dataLoaded));
+  }
+  const order = t === null ? null : townCrestOrder(labels);
   for (const box of plan.boxes) {
     const spot = plan.spots[box.slug];
-    ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
+    if (order) drawTownLabelArriving(ctx, box, spot, plan.tier, dpr, townCrestPose(order[box.slug], labels.length, t));
+    else ctx.drawImage(townLabelSprite(box, spot, plan.tier, dpr), Math.round(spot.x - pad), Math.round(spot.y - pad));
   }
+}
+// One label part way through the entrance: the name slides out after its crest, which drops in swinging from its top.
+function drawTownLabelArriving(ctx, box, spot, tier, dpr, pose) {
+  const pad = TOWN_LABEL_PAD * dpr;
+  const x = Math.round(spot.x - pad), y = Math.round(spot.y - pad);
+  if (pose.rise === 0 && pose.angle === 0 && pose.alpha === 1 && pose.pillAlpha === 1) {
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr), x, y);
+    return;
+  }
+  ctx.save();
+  if (spot.named && pose.pillAlpha > 0) {
+    ctx.globalAlpha = pose.pillAlpha;
+    const towardsCrest = spot.side === "left" ? 1 : -1;
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr, "pill"), x + towardsCrest * pose.pillShift * tier.badge * dpr * 0.5, y);
+  }
+  if (pose.alpha > 0) {
+    ctx.globalAlpha = pose.alpha;
+    const pivotX = spot.x + (spot.named && spot.side === "left" ? box.width - box.badgeWidth : 0) + box.badgeWidth / 2;
+    ctx.translate(pivotX, spot.y - pose.rise * box.height);
+    ctx.rotate(pose.angle);
+    ctx.drawImage(townLabelSprite(box, spot, tier, dpr, "badge"), x - pivotX, -pad);
+  }
+  ctx.restore();
 }
 
 function drawTownBorder(ctx) {
