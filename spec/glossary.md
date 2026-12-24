@@ -100,7 +100,7 @@ The configurable distance (in minutes of walking time) used to filter nearby ite
 What the plain Nearby map shows in the forest while the compass is live: up to five of the nearest finds in front of where the phone points, as close in as they allow, with the blue dot low on the visible map (`aheadViewActive()`, `js/nearby-ahead.js`). No ring and no big clusters; a pinch, wheel or drag is a free pan and leaves the walking radius alone. The ring view remains without a compass, around a browsed spot and on the secondary screens.
 
 **Behind hint**
-The small pill over the ahead view that says something close is not on the map: "Common Beech 40m behind you", "to your left" or "to your right", with an arrow that turns to it (`#aheadHint`, `js/ahead-hint.js`). Tapping it opens that place.
+The small pill over the ahead view (the Nearby map while the phone is held up with a live compass) that says something within 20 m is not on the map: "Common Beech 15m behind you", "to your left" or "to your right", with an arrow that turns to it (`#aheadHint`, `js/ahead-hint.js`). Tapping it opens that place.
 
 **Filter nudge**
 The first row of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.

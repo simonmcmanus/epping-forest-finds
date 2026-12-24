@@ -18,6 +18,7 @@ async function hold3d(page) {
     state.compassHeadingTarget = 0;
     state.compassHeading = 0;
     state.renderedNavigationHeading = 0;
+    state.aheadHeldUp = true; // what a reading at this pitch sets (noteAheadPitch)
     state.tiltBetaTarget = 60;
     state.tiltBetaSmoothed = 60;
     window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);

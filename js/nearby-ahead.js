@@ -1,11 +1,15 @@
-// Epping Forest Finds — The ahead view: which finds the Nearby map shows while the phone's compass is live, and the state of
-// that choice. The map sits as close as it can while showing up to five finds in front of the reader, with the blue dot
+// Epping Forest Finds — The ahead view: which finds the Nearby map shows while the phone's compass is live and the phone is
+// held up, and the state of that choice. The map sits as close as it can while showing up to five finds in front of the reader, with the blue dot
 // low on the visible map. js/app.js turns the choice into a camera (alignHeadingUpNavigationViewport) and js/renderer.js
 // draws its pins (buildNearbyIconLookup).
 //
 // chooseAheadFinds and what it calls are pure; the rest reads the app's state. A classic script loaded before js/app.js.
 
 const AHEAD_MAX_FINDS = 5;
+// Held up, the map comes to the front; held flat, it is the ordinary Nearby view. Two pitches (the phone's own, in degrees
+// from flat) so a phone held near the line does not flip between them.
+const AHEAD_ENTER_PITCH_DEG = 25; // above this the view is entered
+const AHEAD_LEAVE_PITCH_DEG = 15; // below this it is left
 // The first few finds are always kept; one after them is left out when reaching it would need the map this many
 // times wider than the ones before it do (a straggler).
 const AHEAD_ALWAYS_KEPT = 3;
@@ -26,8 +30,8 @@ const AHEAD_HELD_RATIO = 1.15;
 const AHEAD_BEHIND_ROOM_METRES = 1;
 const AHEAD_HELD_BEHIND_ROOM_METRES = 0.5;
 // What is left off the map and still worth a mention (asideWorthSaying), here and in the pill beside the dot (js/ahead-hint.js).
-const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past the farthest one ahead
-const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahead (ASIDE_SHOWN_RATIO further to stay)
+const ASIDE_NEAR_METRES = 20; // only something this close and out of view is said
+const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past ASIDE_NEAR_METRES
 // When to choose again. Between two choices the finds and the scale are held.
 const AHEAD_TURN_DEG = 10;
 const AHEAD_MOVE_METRES = 4;
@@ -120,18 +124,16 @@ function chooseAheadFinds(points, view) {
     scale = scale == null ? find.scale : Math.min(scale, find.scale);
   }
   const passedOver = nearestAhead.find((near) => !finds.some((find) => find.point.item === near.point.item));
-  if (passedOver && passedOver.metres < farthest && !asideWorthSaying(elsewhereMetres, finds.map((find) => find.metres), false)) {
+  if (passedOver && passedOver.metres < farthest && !asideWorthSaying(elsewhereMetres, false)) {
     elsewhere = passedOver.point;
     elsewhereMetres = passedOver.metres;
   }
   return { finds, scale, elsewhere: elsewhere && { point: elsewhere, metres: elsewhereMetres }, roomMetres };
 }
 
-// Something aside is worth saying when it is close by, or nearer than the farthest find ahead, or nothing is ahead.
-function asideWorthSaying(metres, aheadMetres, shown) {
-  if (!Number.isFinite(metres)) return false;
-  if (!aheadMetres.length) return true;
-  return metres <= Math.max(ASIDE_ALWAYS_METRES, ...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
+// Something out of view is worth saying only when it is really close.
+function asideWorthSaying(metres, shown) {
+  return Number.isFinite(metres) && metres <= ASIDE_NEAR_METRES * (shown ? ASIDE_SHOWN_RATIO : 1);
 }
 
 // The most scale any bearing ahead allows a find one unit away. A find twice as far allows half of it, so this bounds what
@@ -166,6 +168,11 @@ function aheadHeldScale(scale, heldScale, hold, buffer) {
   return heldScale * (1 - buffer) <= scale && scale <= heldScale * (1 + hold) ? heldScale : scale;
 }
 
+// Whether the phone counts as held up, given whether it did a reading ago. No pitch reading is flat.
+function aheadHeldUp(wasUp, pitchDeg) {
+  return wasUp ? pitchDeg >= AHEAD_LEAVE_PITCH_DEG : pitchDeg > AHEAD_ENTER_PITCH_DEG;
+}
+
 // Whether a held choice no longer describes where the phone is. was/now: { source, heading, x, y, metresPerUnit, width,
 // height, at }, was.beta the pitch it was made for, now.phoneBeta and now.drawnBeta the phone's and the map's (a choice for
 // any pitch the map still has to pass through is good); turning is true while heading readings are still arriving.
@@ -182,11 +189,21 @@ function aheadChoiceStale(was, now, turning) {
 
 // --- The app's side ------------------------------------------------------------------------------------------------
 
-// The plain Nearby map of a reader in the forest with a live compass. A free pan suspends the view (aheadViewActive)
+// Called for each pitch reading (onDeviceOrientation, js/app.js). The phone's pitch, not the drawn one: it is eased, and
+// held flat while the 3D view switch is off. A change is drawn even when the map has no pitch to ease (that switch).
+function noteAheadPitch(pitchDeg) {
+  const up = aheadHeldUp(state.aheadHeldUp, pitchDeg);
+  if (up === state.aheadHeldUp) return;
+  state.aheadHeldUp = up;
+  requestDraw();
+}
+
+// The plain Nearby map of a reader in the forest with a live compass and the phone held up. A free pan suspends the view (aheadViewActive)
 // but does not end it: Recentre comes back here.
 function aheadViewWanted() {
   return Boolean(
     state.dataLoaded
+    && state.aheadHeldUp
     && hasRealLocation() && !visitorOffMap() && !isFarFromForest()
     && (nearbyHeadingUpActive() || aheadGraceActive())
     && !state.selected && !state.nearbyAnchor && !state.clusterExpanded && !state.clusterZoomed
@@ -480,10 +497,29 @@ function aheadChoice(focusRect = bestVisibleCanvasRect()) {
   return _aheadChoice;
 }
 
+// The status bar and notch cover the top of the map by this much, in CSS px (--safe-top, css/base.css). Measured once
+// per canvas size (resizeCanvas, js/app.js), since reading it is a layout.
+let _aheadSafeTop = null;
+function forgetAheadSafeTop() {
+  _aheadSafeTop = null;
+}
+
+function aheadSafeTopPx() {
+  if (_aheadSafeTop == null) {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;height:var(--safe-top)";
+    document.body.appendChild(probe);
+    _aheadSafeTop = probe.getBoundingClientRect().height;
+    probe.remove();
+  }
+  return _aheadSafeTop;
+}
+
 function aheadFitFrame(heading, focusRect) {
+  const covered = Math.max(0, aheadSafeTopPx() * pixelRatio() - focusRect.y);
   return headingUpFitFrame(aheadFocusPoint(focusRect), focusRect, {
     projectTilt: true, useFinalBrowseState: true, rotationDegrees: -normalizeDegrees(heading),
-    topRoomPx: Math.min(markerCollisionTop(pixelRatio(), 1), focusRect.height / 4),
+    topRoomPx: covered + Math.min(markerCollisionTop(pixelRatio(), 1), Math.max(0, focusRect.height - covered) / 4),
   });
 }
 
@@ -628,4 +664,4 @@ function aheadPinGroups(tips, held = new Map()) {
   return groups;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadChoiceStale, aheadPinGroups };
+if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadHeldUp, aheadChoiceStale, aheadPinGroups };

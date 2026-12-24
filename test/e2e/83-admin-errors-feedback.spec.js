@@ -142,6 +142,12 @@ test.describe("Admin Feedback page", () => {
     await expect(page.locator("#adminToolbar")).toBeHidden();
   });
 
+  test("general feedback is labelled Feedback in its row", async ({ page }) => {
+    const item = { number: 43, title: "Feedback: lovely map", kind: "feedback", createdAt: "2026-10-22T10:00:00Z", comments: 0, url: "https://github.com/example/repo/issues/43" };
+    await openAdmin(page, "#feedback", { feedback: (r) => json(r, 200, { items: [item] }) });
+    await expect(page.getByRole("list", { name: "Open feedback" }).getByRole("listitem")).toContainText("#43 · Feedback · 22 Oct 2026");
+  });
+
   test("a capped list says there are more on GitHub", async ({ page }) => {
     await openAdmin(page, "#feedback", { feedback: (r) => json(r, 200, { items: ITEMS, capped: true }) });
     await expect(page.locator("#adminFeedback")).toContainText("Showing the newest 2 open reports. There are more on GitHub.");

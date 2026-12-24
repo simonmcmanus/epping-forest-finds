@@ -374,13 +374,13 @@
     });
   }
 
-  /** The pill over the Nearby map for something close that is out of view (css/map-ui.css .ahead-hint). */
+  /** The pill over the Nearby map for something within 20 m that is out of view (css/map-ui.css .ahead-hint). */
   function aheadHint() {
     const pill = (name, where, angle, short = "") => `<button type="button" class="ahead-hint is-shown${short}"><span class="ahead-hint-arrow" style="transform: rotate(${angle}deg)" aria-hidden="true">\u2191</span><span class="ahead-hint-text"><span class="ahead-hint-name">${name}</span> <span class="ahead-hint-where">${where}</span></span></button>`;
     const spare = (words) => `<span class="ahead-hint-spare">${words}</span>`;
     demo("ahead-hint", {
       title: "Behind you, to one side, and shortened on a narrow map",
-      html: `<div class="ds-ahead-hint-stage">${pill("Common Beech", "40m behind you", 170)}${pill("Pub", "25m to your left", -100)}${pill("English Oak", `19m behind${spare(" you")}`, 200, " is-short")}${pill("Church", `356m to ${spare("your ")}right`, 95, " is-short")}</div>`,
+      html: `<div class="ds-ahead-hint-stage">${pill("Common Beech", "15m behind you", 170)}${pill("Pub", "18m to your left", -100)}${pill("English Oak", `12m behind${spare(" you")}`, 200, " is-short")}${pill("Church", `17m to ${spare("your ")}right`, 95, " is-short")}</div>`,
       classes: [".ahead-hint", ".ahead-hint.is-short", ".ahead-hint.is-wide"], source: "js/ahead-hint.js, css/map-ui.css",
       note: "In a bottom corner beside the blue dot. The arrow turns with the phone. A long name gives way to the kind of place. Text too large to fit there goes across the top of the map (is-wide).",
     });
@@ -595,14 +595,14 @@
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
       ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
-      ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Maybe later</button>`],
+      ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Not now</button>`],
       ["Small (ghost)", ".button.button-ghost.button-small", `<button class="button button-ghost button-small" type="button">Retry</button>`],
       ["Small (gold)", ".button.button-small", `<button class="button button-small" type="button">Restart now</button>`],
       ["Settings action", ".settings-btn", `<button class="button button-ghost button-small settings-btn" type="button">Map setup</button>`],
       ["Walk primary", ".walk-btn-primary", `<div class="walk-actions"><button class="button walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
       ["Walk secondary", ".walk-btn", `<div class="walk-actions"><button class="button button-ghost walk-btn" type="button">Share</button></div>`],
       ["Share action", ".walk-share-action", `<button class="button button-ghost walk-share-action" type="button">Copy link</button>`],
-      ["Community send", ".community-send", `<button class="button community-send" type="button">Submit tree</button>`],
+      ["Community send", ".community-send", `<button class="button community-send" type="button">Send report</button>`],
       ["I found it", ".community-add", `<button class="button button-ghost button-small community-add" type="button">+ I found it</button>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],
@@ -949,7 +949,7 @@
 
     demo("search", { title: "Before typing", html: frame(await game.render("search-empty")), classes: [".search-screen", ".search-field", ".search-number", ".search-examples", ".search-example"], source: "js/map-search.js searchScreenHtml(), searchExamplesHtml()" });
 
-    demo("forms", { title: "Feedback", html: frame(await game.render("report")), classes: [".report-form", ".report-type-field", ".report-textarea", ".report-photo-field", ".report-form-actions"], source: "js/report.js reportFormHtml(), reportPhotoFieldHtml()" });
+    demo("forms", { title: "Feedback", html: frame(await game.render("report")), classes: [".report-form", ".report-textarea", ".report-photo-field", ".report-form-actions"], source: "js/report.js reportFormHtml(), reportPhotoFieldHtml()" });
     demo("forms", { title: "Problem with a location", html: frame(`${await game.render("location-issue-toggle")}${await game.render("location-issue")}`), classes: [".report-issue-toggle", ".report-issue-question", ".report-status", ".report-note"], source: "js/report.js locationIssueFormHtml()" });
 
     demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });
