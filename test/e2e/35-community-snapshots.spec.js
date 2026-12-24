@@ -93,7 +93,7 @@ test.describe("Community screen snapshots", () => {
     await expect(hero.locator(".community-rank-card")).toContainText("Sapling");
     await expect(hero.locator(".community-rank-card")).toContainText("49 coins to Woodward");
     await settle(page);
-    await expect(page).toHaveScreenshot("community-rank-kept.png", { fullPage: false });
+    await expect(hero).toHaveScreenshot("community-rank-kept.png");
   });
 
   test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {

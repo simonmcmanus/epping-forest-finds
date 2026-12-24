@@ -3170,7 +3170,7 @@ async function communityRefreshScore(force = true) {
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
       return;
     }
-    // The server leaves `keptRank` out when there is none; stored as 0, so it is not mistaken for an older score.
+    // Always stored with `keptRank`, so it is never mistaken for a score stored before the targets were raised.
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify({ ...score, keptRank: Number(score.keptRank) || 0 }));
     communityHighValueChanged();
     communityPointsHudSync();

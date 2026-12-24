@@ -550,7 +550,7 @@ test("a walker keeps the rank their coins had already reached when the targets w
   assert.ok(!("legacy" in kept), "the earlier coin count is not published");
   const fresh = await myScore(store, dev(2));
   assert.equal(fresh.points, 2);
-  assert.ok(!("keptRank" in fresh));
+  assert.equal(fresh.keptRank, 0);
 
   const board = (await store.get("admin-leaderboard")).rows;
   assert.deepEqual(board.map((r) => r.rankName), ["Sapling", "Seedling"]);
@@ -565,7 +565,7 @@ test("coins earned after the change never raise the kept rank, however many rebu
   await rebuildComputed(store);
   const score = await myScore(store, dev(1));
   assert.equal(score.points, 6, "4 earlier coins and 2 new ones");
-  assert.ok(!("keptRank" in score), "only the 4 earlier coins count, one short of Sapling's old 5");
+  assert.equal(score.keptRank, 0, "only the 4 earlier coins count, one short of Sapling's old 5");
 });
 
 test("a score stored before the change still keeps its rank until the next rebuild", async () => {
@@ -588,5 +588,16 @@ test("linked devices add their earlier coins together, and deleting the data rem
   assert.equal((await store.get("admin-leaderboard")).rows[0].rankName, "Sapling");
 
   await deleteCommunityData(store, { deviceId: dev(1) });
-  assert.ok(!("keptRank" in (await myScore(store, dev(1)))));
+  assert.equal((await myScore(store, dev(1))).keptRank, 0);
+});
+
+test("a walker with no rank to keep is told so, so a score an older app stores is not judged by the old targets", async () => {
+  const store = memoryStore();
+  await addReports(store, Array.from({ length: 6 }, (_, i) => report({ target: `tree:${i + 1}` })));
+  await rebuildComputed(store);
+  const score = await myScore(store, dev(1));
+  assert.ok(score.points >= 5, "enough coins to have been a Sapling under the old target");
+  assert.equal(score.keptRank, 0);
+  const unknown = await myScore(store, dev(9));
+  assert.equal(unknown.keptRank, 0, "a device with no coins yet is told the same");
 });

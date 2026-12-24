@@ -67,8 +67,9 @@ exports.handler = async (event) => {
     const store = open(event);
     const devices = await devicesForRequest(store, me, await sessionFromStore(event, () => open(event)));
     const { legacy, ...score } = mergeScores(await Promise.all(devices.map((d) => loadScore(store, d))));
-    const keptRank = keptRankOf(legacy);
-    if (keptRank) score.keptRank = keptRank;
+    // Always sent, 0 included: an app cached from before stores this as it is, and a score without the field is
+    // read as one earned under the old rank targets (communityReadScore).
+    score.keptRank = keptRankOf(legacy);
     return {
       statusCode: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
