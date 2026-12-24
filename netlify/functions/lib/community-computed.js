@@ -11,7 +11,7 @@ const { loadDeviceOwners } = require("./community-links");
 const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
 const { readStrict } = require("./community-store");
-const { loadPaidCoins, mergePaidCoins, pointsByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
+const { loadPaidCoins, mergePaidCoins, pointsByDevice, legacyByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
 
@@ -63,7 +63,8 @@ function adminReportsBlob(places, generatedAt, moved = []) {
   return { generatedAt, pins: pins.slice(0, ADMIN_REPORTS_MAX_PINS), unplaced, truncated, moved: movedRowsOf(moved).slice(0, ADMIN_REPORTS_MAX_PINS) };
 }
 
-const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 };
+// `legacy` (coins paid before the rank targets were raised) is for working out the kept rank; it is never published.
+const EMPTY_SCORE = { points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, legacy: 0 };
 
 // The adventure reward is the one client-visible bonus that needs a server-side identity check.
 // Keep the register lookup out of the request path: rebuilds already run on a schedule and can
@@ -168,6 +169,8 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const earned = pointsByDevice(ledger);
   for (const [id, score] of Object.entries(scores)) score.points = earned[id] || 0;
   for (const id of Object.keys(earned)) if (!scores[id] && !ignored.has(id)) scores[id] = { ...EMPTY_SCORE, points: earned[id] };
+  const legacy = legacyByDevice(ledger);
+  for (const [id, score] of Object.entries(scores)) score.legacy = legacy[id] || 0;
   const shards = {};
   for (const [id, score] of Object.entries(scores)) (shards[scoreShard(id)] ||= Object.create(null))[id] = score;
   await mapLimit(Object.entries(shards), 25, ([shard, map]) => store.put(`scores/${shard}`, { generatedAt, scores: map }));
@@ -222,7 +225,9 @@ async function loadAdminLeaderboard(store, { fetchJson = null } = {}) {
 
 async function loadScore(store, deviceId) {
   const shard = await store.get(`scores/${scoreShard(deviceId)}`);
-  return { ...EMPTY_SCORE, ...((shard && shard.scores && shard.scores[deviceId]) || {}), generatedAt: shard ? shard.generatedAt : 0 };
+  const stored = (shard && shard.scores && shard.scores[deviceId]) || {};
+  // A score stored before the targets were raised has no `legacy`: all of its coins were earned under the old ones.
+  return { ...EMPTY_SCORE, legacy: stored.points || 0, ...stored, generatedAt: shard ? shard.generatedAt : 0 };
 }
 
 module.exports = { ADMIN_REPORTS_MAX_PINS, loadComputed, rebuildComputed, loadAdminStats, loadAdminReports, adminReportsBlob, movedRowsOf, loadAdminLeaderboard, loadScore, scoreShard, EMPTY_SCORE, loadAdventureTargets };

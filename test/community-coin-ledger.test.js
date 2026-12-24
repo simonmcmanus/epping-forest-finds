@@ -524,3 +524,69 @@ test("two rebuilds running at once keep each other's coins", async () => {
   const owners = new Set((await store.get("paid-coins")).entries.map((e) => e.d));
   assert.deepEqual([...owners].sort(), [dev(1), dev(2)]);
 });
+
+// --- kept rank: the raised rank targets take no rank away (spec-community.md, "Kept rank") ---
+
+const overlayEndpoint = require("../netlify/functions/community-overlay.js");
+
+async function myScore(store, device) {
+  overlayEndpoint.setStore(store);
+  try {
+    return JSON.parse((await overlayEndpoint.handler({ httpMethod: "GET", queryStringParameters: { me: device }, headers: {} })).body);
+  } finally { overlayEndpoint.setStore(null); }
+}
+// Coins paid before the targets were raised: entries with no marker.
+const paidBefore = (n, points, key = "verify|tree:900") => ({ d: dev(n), k: key, p: points });
+
+test("a walker keeps the rank their coins had already reached when the targets went up, and a new walker does not", async () => {
+  const store = memoryStore();
+  await store.put("paid-coins", { entries: [paidBefore(1, 11)] });
+  await addReports(store, [report({ deviceId: dev(2), target: "tree:2" })]);
+  await rebuildComputed(store);
+
+  const kept = await myScore(store, dev(1));
+  assert.equal(kept.points, 11);
+  assert.equal(kept.keptRank, 1, "11 coins was a Sapling before the change");
+  assert.ok(!("legacy" in kept), "the earlier coin count is not published");
+  const fresh = await myScore(store, dev(2));
+  assert.equal(fresh.points, 2);
+  assert.ok(!("keptRank" in fresh));
+
+  const board = (await store.get("admin-leaderboard")).rows;
+  assert.deepEqual(board.map((r) => r.rankName), ["Sapling", "Seedling"]);
+  assert.ok(board.every((r) => !("legacy" in r) && !("keptRank" in r)));
+});
+
+test("coins earned after the change never raise the kept rank, however many rebuilds run", async () => {
+  const store = memoryStore();
+  await store.put("paid-coins", { entries: [paidBefore(1, 4)] });
+  await addReports(store, [report({})]);
+  await rebuildComputed(store);
+  await rebuildComputed(store);
+  const score = await myScore(store, dev(1));
+  assert.equal(score.points, 6, "4 earlier coins and 2 new ones");
+  assert.ok(!("keptRank" in score), "only the 4 earlier coins count, one short of Sapling's old 5");
+});
+
+test("a score stored before the change still keeps its rank until the next rebuild", async () => {
+  const store = memoryStore();
+  await store.put("paid-coins", { entries: [paidBefore(1, 20)] });
+  await rebuildComputed(store);
+  const shardKey = [...store.data.keys()].find((k) => k.startsWith("scores/"));
+  const shard = store.data.get(shardKey);
+  delete shard.scores[dev(1)].legacy; // as the previous release stored it
+  assert.equal((await myScore(store, dev(1))).keptRank, 2);
+});
+
+test("linked devices add their earlier coins together, and deleting the data removes the kept rank", async () => {
+  const store = memoryStore();
+  await link(store, "acc", dev(1), dev(2));
+  await store.put("paid-coins", { entries: [paidBefore(1, 3), paidBefore(2, 3, "verify|tree:901")] });
+  await rebuildComputed(store);
+  const merged = mergeScores([await loadScore(store, dev(1)), await loadScore(store, dev(2))]);
+  assert.equal(merged.legacy, 6);
+  assert.equal((await store.get("admin-leaderboard")).rows[0].rankName, "Sapling");
+
+  await deleteCommunityData(store, { deviceId: dev(1) });
+  assert.ok(!("keptRank" in (await myScore(store, dev(1)))));
+});

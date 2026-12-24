@@ -39,7 +39,7 @@
 
   function seed({ points = 0, verified = points, confirmed = 0 } = {}) {
     localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: Date.now(), v: 2 }));
-    localStorage.setItem(communityScoped("ff-community-score-v1"), JSON.stringify({ points, verified, confirmed, generatedAt: Date.now() }));
+    localStorage.setItem(communityScoped("ff-community-score-v1"), JSON.stringify({ points, verified, confirmed, keptRank: 0, generatedAt: Date.now() }));
   }
 
   /** A real panel (the sheet) holding `html`, as the app's screens are built. */

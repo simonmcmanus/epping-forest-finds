@@ -10,6 +10,7 @@ const { loadComputed, loadAdminStats, loadAdminLeaderboard, loadScore } = requir
 const { makeFetchJson } = require("./lib/community-fetch");
 const { sessionFromStore } = require("./lib/auth-session");
 const { devicesForRequest, mergeScores } = require("./lib/community-account");
+const { keptRankOf } = require("./lib/community-points");
 const { isDeviceId } = require("./lib/device-id");
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
@@ -65,7 +66,9 @@ exports.handler = async (event) => {
   if (me && !queryParam(event, "list")) {
     const store = open(event);
     const devices = await devicesForRequest(store, me, await sessionFromStore(event, () => open(event)));
-    const score = mergeScores(await Promise.all(devices.map((d) => loadScore(store, d))));
+    const { legacy, ...score } = mergeScores(await Promise.all(devices.map((d) => loadScore(store, d))));
+    const keptRank = keptRankOf(legacy);
+    if (keptRank) score.keptRank = keptRank;
     return {
       statusCode: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },

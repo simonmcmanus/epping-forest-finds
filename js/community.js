@@ -130,13 +130,23 @@ const COMMUNITY_STATUS_ICON = {
 
 const COMMUNITY_RANKS = [
   { min: 0, name: "Seedling", coin: "seedling" },
-  { min: 5, name: "Sapling", coin: "sapling" },
-  { min: 20, name: "Woodward", coin: "woodward" },
-  { min: 50, name: "Warden", coin: "warden" },
-  { min: 100, name: "Verderer", coin: "verderer" },
-  { min: 250, name: "Conservator", coin: "conservator" },
-  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
+  { min: 25, name: "Sapling", coin: "sapling" },
+  { min: 60, name: "Woodward", coin: "woodward" },
+  { min: 120, name: "Warden", coin: "warden" },
+  { min: 250, name: "Verderer", coin: "verderer" },
+  { min: 500, name: "Conservator", coin: "conservator" },
+  { min: 1000, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
+// The rank targets before they were raised (mirrors KEPT_RANK_MINS in netlify/functions/lib/community-points.js).
+// Only used for a score this device stored before then: the server decides the kept rank for every newer one.
+const COMMUNITY_KEPT_RANK_MINS = [0, 5, 20, 50, 100, 250, 500];
+
+// The index of the rank a walker holds: by their coins, or the higher one kept from before the targets were raised.
+function communityRankIndex(points, keptRank = 0) {
+  let index = Math.min(COMMUNITY_RANKS.length - 1, Math.max(0, Math.floor(Number(keptRank) || 0)));
+  COMMUNITY_RANKS.forEach((rank, i) => { if (points >= rank.min && i > index) index = i; });
+  return index;
+}
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
   pending: "Awaiting a second opinion",
@@ -395,7 +405,11 @@ function communityReadScore() {
   try {
     const raw = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_SCORE_KEY)));
     if (!raw || typeof raw !== "object") return null;
-    return { points: Number(raw.points) || 0, verified: Number(raw.verified) || 0, confirmed: Number(raw.confirmed) || 0, generatedAt: Number(raw.generatedAt) || 0 };
+    const points = Number(raw.points) || 0;
+    // Stored before the targets were raised (no `keptRank` at all): its coins keep the rank they had reached.
+    const keptRank = "keptRank" in raw ? Number(raw.keptRank) || 0
+      : COMMUNITY_KEPT_RANK_MINS.reduce((index, min, i) => (points >= min ? i : index), 0);
+    return { points, verified: Number(raw.verified) || 0, confirmed: Number(raw.confirmed) || 0, generatedAt: Number(raw.generatedAt) || 0, ...(keptRank ? { keptRank } : {}) };
   } catch { return null; }
 }
 
@@ -3156,7 +3170,8 @@ async function communityRefreshScore(force = true) {
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
       return;
     }
-    localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    // The server leaves `keptRank` out when there is none; stored as 0, so it is not mistaken for an older score.
+    localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify({ ...score, keptRank: Number(score.keptRank) || 0 }));
     communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
@@ -4223,11 +4238,10 @@ function communityLegendHtml(marks) {
 
 // --- "Your contributions": rank, score and a log of the user's own reports (Settings screen) ---
 
-function communityRank(points) {
-  let current = COMMUNITY_RANKS[0];
-  for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
-  const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, coin: current.coin, min: current.min, next };
+function communityRank(points, keptRank = 0) {
+  const index = communityRankIndex(points, keptRank);
+  const current = COMMUNITY_RANKS[index];
+  return { name: current.name, coin: current.coin, min: current.min, next: COMMUNITY_RANKS[index + 1] || null };
 }
 
 function communityReadLog() {
@@ -4691,12 +4705,13 @@ function communityPaintContributions(waitingIds) {
   if (!host) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
-  const rank = communityRank(score.points);
+  const rank = communityRank(score.points, score.keptRank);
   const outcomes = communityReadLog();
   const adventurePaid = communityReadAdventurePaid();
   const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
-  const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
+  // A kept rank can sit above the coins so far: the bar stays empty until they pass its own target.
+  const progress = rank.next ? Math.min(100, Math.max(0, Math.round(((score.points - rank.min) / span) * 100))) : 100;
   const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {

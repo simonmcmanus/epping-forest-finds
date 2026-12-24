@@ -84,6 +84,18 @@ test.describe("Community screen snapshots", () => {
     expect(secondary.alpha, "the disclosure has no fill").toBe(0);
   });
 
+  test("snapshot: community screen, a rank kept from before the targets went up", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 11, keptRank: 1 } });
+    await setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    await expect(hero.locator(".community-rank-points")).toContainText("11 coins");
+    await expect(hero.locator(".community-rank-card")).toContainText("Sapling");
+    await expect(hero.locator(".community-rank-card")).toContainText("49 coins to Woodward");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-rank-kept.png", { fullPage: false });
+  });
+
   test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
