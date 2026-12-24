@@ -1300,7 +1300,11 @@ async function boot() {
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
     // Links from outside (Siri, Shortcuts, Spotlight) wait until here: the screen they ask for replaces the launch one.
-    if (Native.openLinks) Native.openLinks.subscribe(handleOpenPath);
+    if (Native.openLinks) Native.openLinks.subscribe((path) => {
+      // A cold launch starts on bare Nearby, so its first-load entrance must not play over the linked screen.
+      if (typeof entranceFinish === "function") entranceFinish();
+      handleOpenPath(path);
+    });
     scheduleNativeIndex();
     prepareNavScreensWhenIdle();
   }

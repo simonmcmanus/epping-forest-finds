@@ -320,6 +320,8 @@ function treeAlertsOpenPending() {
   const id = treeAlertsPendingTree;
   treeAlertsPendingTree = "";
   if (!findTreeByHashKey(id)) return;
+  // An alert that launched the app lands on bare Nearby first: the first-load entrance must not play over the tree.
+  if (typeof entranceFinish === "function") entranceFinish();
   applyRoute(routeParam("tree", id), false);
   syncHashFromSelection();
 }

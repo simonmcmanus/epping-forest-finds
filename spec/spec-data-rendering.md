@@ -2511,5 +2511,6 @@ The first open of a visit to the bare Nearby screen (`/nearby`, or the native en
 - Later opens in the same browser session (`ff-entrance-seen-v1` in `sessionStorage`): about 0.5 s, the panel rise and the pin drop only.
 - No entrance under reduced motion, or when the address carries a hash or any query other than campaign tags (`utm_*`, `fbclid`, `gclid`), on any other path, or when the installed app reopens the last place.
 - Nothing covers the page. The first pointer, touch, wheel or key input finishes it at once. Each piece starts when it first appears and never restarts if it is redrawn; anything not there within 12 s simply appears. Nothing keeps running afterwards. Returning to Nearby inside the app never replays it. Camera moves and screen slides are unchanged.
+- In the native app, a link, trail sign or tapped tree alert that opens a screen finishes the entrance first, so it never plays over the target.
 - `<html data-entrance>` is `full` or `short` while it runs and `done` afterwards.
 - The "Turn on the 3D view" offer is not shown while an entrance runs: it appears just after the entrance ends, however it ended.
