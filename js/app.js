@@ -8451,8 +8451,9 @@ function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
 // instantaneous anchor exactly as before (smoothing that input regressed the walking
 // zoom-glide tests -- a scale fit chasing a *lagging* anchor swung further, and more often
 // urgently, than one chasing the live anchor directly). Only where the anchor is actually
-// used to *place the camera* -- here -- does the lag matter for the reported bug: the
-// destination's on-screen position, still solved by the fresh fit above, is unaffected.
+// used to *place the camera* -- here -- does the lag matter for the reported bug: it shifts
+// the whole map vertically, walker and destination together (up to 12% of the focus rect's height
+// while held, briefly more while easing); scale and horizontal position are unaffected.
 function dampedHeadingUpFocusY(rawFocus, focusRect, force) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.height > 0)) return rawFocus.y;
   const targetFraction = (rawFocus.y - focusRect.y) / focusRect.height;

@@ -723,9 +723,9 @@ test.describe("town About tab entrance", () => {
       await page.evaluate(() => { const card = document.querySelector("#inspectorBody .town-royal"); if (!document.getElementById("ff-test-spacer")) { const sp = document.createElement("div"); sp.style.height = "2000px"; sp.id = "ff-test-spacer"; card.parentNode.insertBefore(sp, card); } });
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     }
-    const live = () => page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal") && t.isConnected)).length);
-    expect(await live(), "one live watcher on the card in the page").toBeLessThanOrEqual(1);
-    expect(await page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal"))).length), "earlier watchers were disconnected").toBeLessThanOrEqual(1);
+    const live = () => page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".town-royal .tree-history-badge") && t.isConnected)).length);
+    expect(await live(), "one live watcher on the badge in the page").toBe(1);
+    expect(await page.evaluate(() => window.__io.filter((o) => [...o.__targets].some((t) => t.matches && t.matches(".tree-history-badge"))).length), "earlier watchers were disconnected").toBe(1);
     // A freshly drawn card plays the badge's ordinary load animation (0.38s delay), which the counter also sees: let it finish, then count only what scrolling in adds.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
