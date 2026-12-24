@@ -31,6 +31,8 @@
 		FA7C0A7C2F00000100000042 /* WalkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000022 /* WalkModel.swift */; };
 		FA7C0A7C2F00000100000043 /* WalkLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000023 /* WalkLogic.swift */; };
 		FA7C0A7C2F00000100000044 /* WorkoutKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */; };
+		FA7C0A7C2F00000100000045 /* CoinMoment.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000025 /* CoinMoment.swift */; };
+		FA7C0A7C2F00000100000046 /* CoinMomentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000026 /* CoinMomentView.swift */; };
 		FA7C0A7C2F00000100000061 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000060 /* Assets.xcassets */; };
 		FA7C0A7C2F00000100000063 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */; };
 		FA7C0A7C2F00000100000010 /* ForestWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000004 /* ForestWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -167,6 +169,8 @@
 		FA7C0A7C2F00000100000022 /* WalkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkModel.swift; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000023 /* WalkLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkLogic.swift; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutKeeper.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000025 /* CoinMoment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoinMoment.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000026 /* CoinMomentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoinMomentView.swift; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000064 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -323,6 +327,8 @@
 				FA7C0A7C2F00000100000022 /* WalkModel.swift */,
 				FA7C0A7C2F00000100000023 /* WalkLogic.swift */,
 				FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */,
+				FA7C0A7C2F00000100000025 /* CoinMoment.swift */,
+				FA7C0A7C2F00000100000026 /* CoinMomentView.swift */,
 				FA7C0A7C2F00000100000060 /* Assets.xcassets */,
 				FA7C0A7C2F00000100000064 /* Info.plist */,
 				FA7C0A7C2F00000100000065 /* ForestWatch.entitlements */,
@@ -603,6 +609,8 @@
 				FA7C0A7C2F00000100000042 /* WalkModel.swift in Sources */,
 				FA7C0A7C2F00000100000043 /* WalkLogic.swift in Sources */,
 				FA7C0A7C2F00000100000044 /* WorkoutKeeper.swift in Sources */,
+				FA7C0A7C2F00000100000045 /* CoinMoment.swift in Sources */,
+				FA7C0A7C2F00000100000046 /* CoinMomentView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

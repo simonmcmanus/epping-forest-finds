@@ -84,7 +84,7 @@ Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web (the w
 Native.keepAwake.supported       // the shell has the KeepAwake plugin
 Native.haptics.rail() / .select() / .arrive() / .reward() / .tap() / .celebrate()  // no-op on web
 Native.homeShortcuts.set({ walks })  // iOS app-icon quick actions; no-op elsewhere
-Native.watch                     // the Apple Watch link in the iOS shell, else null: { send(snapshot), opened(), walkId, onCheckIn(fn), ack(checkIn) }
+Native.watch                     // the Apple Watch link in the iOS shell, else null: { send(snapshot, { coinOnly }), opened(), walkId, activeAt, onCheckIn(fn), ack(checkIn) }
 Native.walkRecorder              // null except in an iOS build with the recorder; see "Recording a walk for Apple Health"
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
@@ -477,13 +477,14 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
   - **Next stop** need not be tapped: a fix good enough to check in by itself that puts the walker more than 15 m further from the checked-in stop than they were at the check-in clears the screen too, so **I'm here** from 40 m away keeps the screen until more than 55 m away (the distance is kept across a relaunch; after a check-in on a weaker fix, it is taken from the first good one). If the next stop is already within 10 m at that moment, it does not check in by itself until the walker has been more than 15 m from it.
   - After "Start again" on the iPhone, a stop does not check in by itself until the walker has been more than 15 m from it. The same applies to the next stop when the one before it was reached on the iPhone.
 - **Next stop** matches `walkNextStopIndex`: the first stop not reached after the last one reached, wrapping.
-- **Stops only.** Tree checkpoints and coins are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints.
+- **Stops only.** Tree checkpoints are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints. Coins show only as the coin-earned moment below.
+- **Coin earned** (`CoinMoment.swift`, `CoinMomentView.swift`). When a snapshot for the same walk has a higher `coins.earned` than the one held, a short overlay (about 2.4 seconds) plays over the walk screen: the app's coin springs up and spins once, throws green and gold leaves and a gold ring, shows "+N" (the difference) and drops away. One success haptic on receipt, left out if a check-in or arrival tapped in the last 2 seconds. Never on the first sight of a walk's coins, a walk change, a decrease or an ended walk. A snapshot with `coins.total` 0 is ignored (the iPhone sends that until the coin trees have loaded), and so is a rise in one sent more than 2 minutes earlier. With the screen not active, the moment plays when it next is, if within 2 minutes, otherwise it is dropped; several waiting are added together. **Reduce Motion**: the coin and "+N" only fade in and out. VoiceOver announces "1 coin earned" or "N coins earned". A tap dismisses it.
 - **Background.** While a walk is being followed the app runs an outdoor-walking `HKWorkoutSession`, started only while the app is on screen and ended when the walk is finished, cleared or stale. No workout is saved to Health (no workout builder). **End walk** ends it too. Only one workout session can run on a Watch, so starting this one ends another app's.
-- **Stale walk.** A walk with no snapshot or Watch check-in for 12 hours is no longer followed (No walk yet) until it is opened on the iPhone again.
+- **Stale walk.** A walk with no snapshot or Watch check-in for 12 hours (a coin-only snapshot counts from its `activeAt`, not when it was sent) is no longer followed (No walk yet) until it is opened on the iPhone again.
 
 ### Phone and Watch
 
-- **Phone to Watch**: when a walk screen opens and on every change of its progress (including "Start again"), the client sends `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", stopIndex (stops only), name, lat, lon, reached }], completedAt: ms | null, updatedAt: ms, openedAt: ms }` (`openedAt`: when the walk screen was last opened or started again, 0 if not since the app launched; added by `Native.watch`) as JSON in `WCSession.updateApplicationContext` (only the newest is kept). `walkSnapshotOf` (`js/walks.js`) is the one builder.
+- **Phone to Watch**: when a walk screen opens and on every change of its progress (including "Start again"), the client sends `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", stopIndex (stops only), name, lat, lon, reached }], completedAt: ms | null, updatedAt: ms, openedAt: ms }` (`openedAt`: when the walk screen was last opened or started again, 0 if not since the app launched; added by `Native.watch`) as JSON in `WCSession.updateApplicationContext` (only the newest is kept). `walkSnapshotOf` (`js/walks.js`) is the one builder. A tree verified with the walk screen closed sends it too, when that tree pays a coin on the walk the Watch follows and the walk was last sent for any other reason no more than 12 hours ago (kept across launches as `ff-watch-walk-at-v1`; the walk's trees are loaded first if need be). That coin send carries `activeAt`, that earlier time, so it does not renew the walk.
 - **Watch to phone**: a check-in is `{ walkId, stopIndex, checkedAt }` through `transferUserInfo`, which is queued until the iPhone app runs; `ForestWatchPlugin` (`App/ForestWatchPlugin.swift`, registered by `MainViewController`) keeps it in `UserDefaults` until the client acknowledges it, and hands over those still kept each time the client listens. The client ignores one made before that walk was last started again (`ff-watch-resets-v1`; **Start again** also drops any still waiting), and otherwise stores it (`ff-watch-checkins-v1`) until the walks have loaded, then records it exactly as "I'm here" does (stop, walk completion, walk events, redraw), with the walk screen open or not; a stop already reached is ignored. No distance check is repeated on the phone.
 - **Merging**: the Watch marks its own check-ins reached at once, so it works with the phone away, and keeps them until a snapshot shows them reached. A snapshot that un-reaches a stop, or one with nothing reached sent after a check-in was delivered, is "Start again" and clears them.
 
@@ -493,7 +494,7 @@ The Watch asks for location while in use, and Health permission to run a workout
 
 ### What can only be tested on a real Watch
 
-The Watch app's Swift has no automated tests, and the Linux dev environment cannot compile it: `native-build.yml` is the first compile. The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
+The Watch app's screens have no automated tests, and the Linux dev environment cannot compile them: `native-build.yml` is the first compile. The walk state's coin rules are covered by `test/watch-coins.test.js` (compiled with swiftc through `native/test-watch`). The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
 
 - The app installs with the iPhone app and shows its icon; opening a walk on the iPhone brings it to the Watch.
 - The arrow points at the stop as the wrist turns, and the distance falls while walking.
@@ -509,6 +510,9 @@ The Watch app's Swift has no automated tests, and the Linux dev environment cann
 - Refuse location, and separately Health: the stated screens show, and without Health the arrow still works on screen.
 - The workout session ends when the walk finishes, nothing appears in Health or Fitness, and battery use over a one-hour walk is acceptable.
 - Smallest and largest Watch sizes: no clipped names or buttons.
+- Verify a coin tree on the iPhone (from the walk, and from the tree's card with the walk screen closed): the Watch taps once and plays the coin moment with the right "+N"; nothing covers **I'm here** afterwards, and a tap dismisses it early.
+- With the wrist down when the coin is earned, the tap is felt at once and the moment plays on raising the wrist within 2 minutes, and not after.
+- The leaves, ring and "+N" fit on the smallest Watch; with Reduce Motion only fades; VoiceOver says "1 coin earned".
 
 For the [Smart Stack card](#the-card-on-apple-watch) (iPhone on iOS 18 or later):
 
