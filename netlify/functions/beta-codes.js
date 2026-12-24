@@ -1,5 +1,5 @@
 // GET  /api/beta/codes   the beta codes and their status (admin only)
-// POST /api/beta/codes   { action: "create", note } or { action: "revoke", code } (admin only)
+// POST /api/beta/codes   { action: "create", note, greeting? } or { action: "revoke", code } (admin only)
 const { isAdminRequest } = require("./lib/admin-auth");
 const gate = require("./lib/feature-gate");
 const beta = require("./lib/beta-access");
@@ -21,7 +21,10 @@ exports.handler = async (event) => {
     const store = gate.storeFor(event);
     if (!body) return reply(200, { codes: await beta.listCodes(store) });
     if (body.action === "create") {
-      const made = await beta.createCode(store, body.note);
+      if (beta.cleanGreeting(body.greeting) === null) {
+        return reply(400, { error: "Use up to 30 letters, with spaces, apostrophes, hyphens or full stops (like J. R.). Or leave it blank.", field: "greeting" });
+      }
+      const made = await beta.createCode(store, body.note, body.greeting);
       return made ? reply(200, made) : reply(400, { error: "Add a name for the person this code is for." });
     }
     const result = await beta.revokeCode(store, body.code);
