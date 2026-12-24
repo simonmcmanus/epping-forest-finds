@@ -345,7 +345,7 @@ test.describe("the native app shell", () => {
     expect((await calls(page)).haptics, "the chip's own tick, not that and a tap's").toEqual(["impact:LIGHT", "impact:LIGHT"]);
   });
 
-  test("verifying a tree is felt as one long, strong celebration", async ({ page }) => {
+  for (const [status, name] of [["VERIFIED", "verifying a tree"], ["VERIFIED_OFFSET", "verifying a tree whose pin is a bit off"]]) test(`${name} is felt as the celebration, once`, async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -362,8 +362,13 @@ test.describe("the native app shell", () => {
     await gotoAndWaitForMap(page, "/nearby#tree=r17338");
     const tree = await page.evaluate(() => ({ latitude: state.selected.item.latitude, longitude: state.selected.item.longitude }));
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
-    const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
+    const verify = page.locator(`[data-action='community-report'][data-status='${status}']`);
     await expect(page.locator("#inspectorBody .community-check[data-tier='near']")).toBeAttached();
+    if (status === "VERIFIED_OFFSET") {
+      // Unfolding the other answers is an ordinary tap.
+      await page.locator("#inspectorBody .community-check .community-or").click();
+      await expect.poll(async () => (await calls(page)).haptics).toContain("impact:LIGHT");
+    }
     // Arriving at the tree has its own tick.
     const before = (await calls(page)).haptics.length;
     const felt = async () => (await calls(page)).haptics.slice(before);

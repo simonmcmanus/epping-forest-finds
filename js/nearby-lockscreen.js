@@ -107,7 +107,7 @@ function nearbyLockMaybeAsk() {
 // The trees this person has already verified, as far as this device knows.
 function nearbyLockVerified() {
   if (typeof communityReadLocal !== "function") return new Set();
-  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && entry.status === "VERIFIED" && !entry.failed).map(([target]) => target));
+  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && communityIsVerifyStatus(entry.status) && !entry.failed).map(([target]) => target));
 }
 
 // What the list depends on. A position to three places (about 100 m) is enough to choose again.

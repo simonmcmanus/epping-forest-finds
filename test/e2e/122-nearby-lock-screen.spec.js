@@ -130,6 +130,12 @@ test.describe("nearby trees on the iPhone lock screen", () => {
       selectOverview();
     }, first.key);
     await expect.poll(async () => (await lastList(page)).trees[0].key).toBe(second.key);
+    // "Pin a bit off" is a verify too: that tree is not offered again either.
+    await page.evaluate((key) => {
+      communityWriteLocal({ ...communityReadLocal(), [`tree:${findTreeByHashKey(key).recordNumber}`]: { status: "VERIFIED_OFFSET" } });
+      selectOverview();
+    }, second.key);
+    await expect.poll(async () => (await lastList(page)).trees.map((tree) => tree.key)).not.toContain(second.key);
 
     const context = await page.context().browser().newContext({ serviceWorkers: "block" });
     const outside = await context.newPage();

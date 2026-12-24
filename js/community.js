@@ -3196,7 +3196,7 @@ async function communityHandleChoiceNow(button, event) {
     accuracy = fix.accuracy;
   }
   // Felt at the tap itself, ahead of the save.
-  if (status === "VERIFIED") appHaptic("verify");
+  if (communityIsVerifyStatus(status)) appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && communityIsVerifyStatus(status), sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();

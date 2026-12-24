@@ -1193,6 +1193,16 @@ test.describe("New badge moment, history brought over from another device", () =
     });
   }
 
+  // Every vibration the page asks for: history arriving is neither shown nor felt.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.__buzzes = [];
+      Object.defineProperty(Navigator.prototype, "vibrate", { configurable: true, value: (pattern) => { window.__buzzes.push(pattern); return true; } });
+    });
+  });
+  // The light tick of a tap (selecting) is not a celebration; 12 ms is the reward a card or landing coins play.
+  const rewardBuzzes = (page) => page.evaluate(() => window.__buzzes.filter((pattern) => pattern === 12));
+
   /** Waits past the point where a card would have been drawn (the scheduled look), then expects none. */
   async function expectNoCard(page) {
     await page.waitForFunction(() => !badgeMomentState.timer);
@@ -1211,6 +1221,7 @@ test.describe("New badge moment, history brought over from another device", () =
     await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
     await expectNoCard(page);
     expect(await page.evaluate(() => badgeMomentCurrent().earned.length)).toBeGreaterThan(2);
+    expect(await rewardBuzzes(page)).toEqual([]);
   });
 
   test("signing in on a new device brings the account's points and badges without a celebration", async ({ page }) => {
@@ -1222,6 +1233,7 @@ test.describe("New badge moment, history brought over from another device", () =
     await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
     await expect.poll(() => page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(6);
     await expectNoCard(page);
+    expect(await rewardBuzzes(page)).toEqual([]);
   });
 
   test("coins and badges another device earns while the app is open arrive without a celebration", async ({ page }) => {
@@ -1232,6 +1244,7 @@ test.describe("New badge moment, history brought over from another device", () =
     await expectNoCard(page);
     await page.evaluate(() => communityRefreshLog());
     await expectNoCard(page);
+    expect(await rewardBuzzes(page)).toEqual([]);
   });
 
   test("after history is brought over, a badge this device's own check earns still shows, and only that one", async ({ page }) => {
@@ -1242,6 +1255,7 @@ test.describe("New badge moment, history brought over from another device", () =
     await expectNoCard(page);
     await (await readyToVerify(page)).click();
     await expect(page.getByRole("dialog", { name: "Ten checks" })).toBeVisible();
+    await expect.poll(() => rewardBuzzes(page)).not.toEqual([]);
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
