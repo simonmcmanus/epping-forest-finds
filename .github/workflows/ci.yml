@@ -179,6 +179,8 @@ jobs:
           npx playwright test --list --reporter=json --project="$project" \
             --grep-invert "snapshot:" > "$RUNNER_TEMP/e2e-list.json"
           tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" "$project" "$shard" "$total")
+          # Once per project: warn when the whole suite has outgrown its time budget.
+          [ "$shard" != 1 ] || node scripts/e2e-time-budget.js "$RUNNER_TEMP/e2e-list.json" "$project"
           if [ -z "$tests" ]; then
             echo "No tests are planned for this shard."
             exit 0
