@@ -3301,7 +3301,7 @@
         "accuracy": "gps_precise"
       },
       "location_precision": "gps_precise",
-      "address": "311 High Road, Loughton IG10 1AH / formerly 2 Traps Hill",
+      "address": "311 High Road / formerly 2 Traps Hill, Loughton IG10 1AH",
       "story": "Architect James Cubitt lived and died here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -4177,7 +4177,7 @@
         "accuracy": "geocoded_address"
       },
       "location_precision": "geocoded_address",
-      "address": "140 Church Hill, Loughton IG10 1LJ (former Homebase)",
+      "address": "Lidl, 140 Church Hill, Loughton IG10 1LH",
       "story": "Home of the former Loughton Bus Garage, 1923-1953.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",

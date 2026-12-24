@@ -25454,6 +25454,14 @@ test("a plaque belongs to Loughton or Epping by the town its address ends in, an
   assert.equal(app.collectionAreaOf(null), null);
 });
 
+test("every plaque in the data with a Loughton postcode counts towards the Loughton set", () => {
+  const { places } = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/boot-places.json"), "utf8"));
+  const loughton = places.filter((p) => p.folklorePlaque && /\bLoughton\s+IG10\s*\d[A-Z]{2}\b/i.test(p.address || ""));
+  assert.ok(loughton.length > 0, "the data has Loughton plaques");
+  const counted = new Set(app.collectionSets(places, plaqueKeyOf)["loughton-plaque-hunter"].flat());
+  assert.deepEqual(loughton.filter((p) => !counted.has(plaqueKeyOf(p))).map((p) => `${p.id}: ${p.address}`), [], "text after the postcode drops a plaque from the set");
+});
+
 test("collection progress counts only plaques this walker verified near, and the sets come from the places given", () => {
   const places = [plaquePlace("a", "1 High Rd, Loughton IG10 4JB"), plaquePlace("b", "2 High Rd, Loughton IG10 4JB"), plaquePlace("c", "High Street, Epping"), plaquePlace("d", "Waltham Forest"), { id: "pub", address: "Loughton" }];
   const sets = app.collectionSets(places, plaqueKeyOf);
