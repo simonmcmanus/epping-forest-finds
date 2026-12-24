@@ -9,6 +9,7 @@ const { spawnSync } = require("child_process");
 const { communityStoreName, communityLocalDir } = require("../netlify/functions/lib/community-store");
 const { photoStoreName } = require("../netlify/functions/lib/report-photo");
 const { setDeployStamp } = require("../netlify/functions/lib/deploy-context");
+const { reporterRef, refSecret } = require("../netlify/functions/lib/reporter-ref");
 
 const SCRIPT = path.join(__dirname, "..", "scripts", "generate-deploy-context.js");
 
@@ -135,7 +136,7 @@ function memoryCommunityStore(initial = {}) {
 }
 
 // Runs an endpoint against an in-memory community store and a recorded, stubbed GitHub.
-async function withCommunityEndpoint(name, { store, env, stubs = [] }, run) {
+async function withCommunityEndpoint(name, { store, env, stubs = [], reply = () => ({ number: 1, html_url: "https://github.com/x/y/issues/1" }) }, run) {
   const communityStore = require("../netlify/functions/lib/community-store");
   const endpoint = require.resolve(`../netlify/functions/${name}`);
   const patches = [[communityStore, "openStore", () => store], ...stubs];
@@ -147,7 +148,7 @@ async function withCommunityEndpoint(name, { store, env, stubs = [] }, run) {
   patches.forEach(([target, key, value]) => { target[key] = value; });
   global.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), method: options.method || "GET" });
-    return { ok: true, status: 200, json: async () => ({ number: 1, html_url: "https://github.com/x/y/issues/1" }) };
+    return { ok: true, status: 200, json: async () => reply(String(url)) };
   };
   delete require.cache[endpoint];
   try {
@@ -166,7 +167,9 @@ test("on the live site a data deletion request redacts the person's public issue
   setDeployStamp({ production: true });
   const deviceId = "phone-device-a1_padpadpadpadpadpadpadpad";
   const store = memoryCommunityStore({ [`issues/${deviceId}/42`]: { ts: 1 } });
-  await withCommunityEndpoint("community-delete", { store, env: { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t" } }, async (handler, calls) => {
+  const env = { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t" };
+  const reply = (url) => (url.includes("/comments") ? [] : { body: `- Reporter ref: reporter-ref:${reporterRef(deviceId, refSecret(env))}` });
+  await withCommunityEndpoint("community-delete", { store, env, reply }, async (handler, calls) => {
     const result = await handler({ httpMethod: "POST", headers: { authorization: "Bearer stamp-admin" }, body: JSON.stringify({ deviceId, confirm: "delete", redactIssues: true }) });
     assert.equal(result.statusCode, 200);
     assert.deepEqual(JSON.parse(result.body).issues.redacted, [42]);

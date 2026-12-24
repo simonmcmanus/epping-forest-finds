@@ -1015,6 +1015,7 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   settingsAccountHtml,
   submitReportForm,
+  sendOrQueueReport,
   reportContentSignature,
   getOrCreateReportRequestId,
   submitLocationIssueReport,
@@ -22733,6 +22734,164 @@ async function deletionFixture() {
 
 const keysWith = (store, prefix) => [...store.data.keys()].filter((k) => k.startsWith(prefix)).sort();
 
+const { reporterRef, refSecret } = require("../netlify/functions/lib/reporter-ref");
+const ERASED_A1 = "phone-device-a1_padpadpadpadpadpadpadpad";
+const ERASED_A2 = "laptop-device-a2_padpadpadpadpadpadpadpad";
+const OTHER_B1 = "other-device-b1_padpadpadpadpadpadpadpad";
+const refLine = (deviceId) => `- Reporter ref: reporter-ref:${reporterRef(deviceId, refSecret())}`;
+const filedBy = (deviceId, text = "What I saw") => `## Report\n${text}\n\n## Metadata\n${refLine(deviceId)}`;
+const photoTrailer = (id) => `\n\n## Photo\n![Photo attached to report](https://site.test/.netlify/functions/report-missing-data?photo=${id})`;
+
+// A stand-in for GitHub: by default the fixture's issues 41 (a1), 42 (a2) and 43 (b1). `fail(call, id)` breaks one call.
+function fakeGithub(issues = { 41: { body: filedBy(ERASED_A1) }, 42: { body: filedBy(ERASED_A2) }, 43: { body: filedBy(OTHER_B1) } }, fail = () => false) {
+  const edits = [];
+  const guard = (call, id) => { if (fail(call, id)) throw new Error(`github ${call} ${id}`); };
+  return {
+    issues,
+    edits,
+    async getIssue(number) {
+      guard("getIssue", number);
+      if (!issues[number]) throw Object.assign(new Error("not found"), { status: 404 });
+      return { number, title: "Feedback: what I saw", state: "open", ...issues[number] };
+    },
+    async listComments(number) { guard("listComments", number); return (issues[number].comments || []).map((c) => ({ ...c })); },
+    async editIssue(number, changes) { guard("editIssue", number); edits.push({ number, changes }); Object.assign(issues[number], changes); },
+    async editComment(id, changes) {
+      guard("editComment", id);
+      edits.push({ comment: id, changes });
+      Object.assign(Object.values(issues).flatMap((i) => i.comments || []).find((c) => c.id === id), changes);
+    },
+  };
+}
+
+const eraseA1 = (store, github, extra = {}) => communityDelete.deleteCommunityData(store, { deviceId: ERASED_A1, github, redactIssues: true, ...extra });
+
+test("erasing a person whose report was added to someone else's issue redacts only their comment", async () => {
+  const theirs = `Another report: **It's closed** (CLOSED)\n${refLine(ERASED_A1)}`;
+  const store = await deletionFixture();
+  const github = fakeGithub({ 41: { body: filedBy(OTHER_B1), comments: [{ id: 1, body: theirs }, { id: 2, body: `Another report\n${refLine(OTHER_B1)}` }, { id: 3, body: "A maintainer's note" }] } });
+  const summary = await eraseA1(store, github);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.equal(github.issues[41].body, filedBy(OTHER_B1), "someone else's issue is not overwritten");
+  assert.notEqual(github.issues[41].state, "closed");
+  assert.deepEqual(github.issues[41].comments.map((c) => c.body === communityDelete.REDACTED_BODY), [true, false, false]);
+});
+
+test("erasing a person redacts their own issue and keeps other people's comments on it", async () => {
+  const store = await deletionFixture();
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1).replace(/\n/g, "\r\n"), comments: [{ id: 1, body: `Me too\n${refLine(OTHER_B1)}` }] } });
+  const summary = await eraseA1(store, github);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY);
+  assert.equal(github.issues[41].state, "closed");
+  assert.equal(github.issues[41].comments[0].body, `Me too\n${refLine(OTHER_B1)}`);
+});
+
+test("an issue that carries no reference of theirs, or cannot be found, is left for a person", async () => {
+  for (const issues of [{ 41: { body: "An old report with no reference" } }, { 41: { body: `${refLine(ERASED_A1)}\n${refLine(OTHER_B1)}` } }, {}]) {
+    const store = await deletionFixture();
+    const github = fakeGithub(issues);
+    const summary = await eraseA1(store, github);
+    assert.deepEqual(summary.issues.pending, [41]);
+    assert.deepEqual(github.edits, []);
+  }
+});
+
+test("erasing a person deletes the photo linked at the end of their issue, never one named in what they typed", async () => {
+  const store = await deletionFixture();
+  const removed = [];
+  const typed = `look at ${photoTrailer("aaaa-1111.jpg")}`;
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1, typed) + photoTrailer("bbbb-2222.jpg") } });
+  await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
+  assert.deepEqual(removed, ["bbbb-2222.jpg"]);
+  const none = await deletionFixture();
+  removed.length = 0;
+  await eraseA1(none, fakeGithub({ 41: { body: filedBy(ERASED_A1, typed) } }), { photos: { delete: async (id) => removed.push(id) } });
+  assert.deepEqual(removed, []);
+});
+
+test("an issue whose photo cannot be deleted is failed and left intact, and a retry finishes it", async () => {
+  const store = await deletionFixture();
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) + photoTrailer("bbbb-2222.jpg") } });
+  const first = await eraseA1(store, github, { photos: { delete: async () => { throw new Error("photo store down"); } } });
+  assert.deepEqual(first.issues.failed, [41]);
+  assert.deepEqual(github.edits, []);
+  const retry = await eraseA1(store, github, { photos: { delete: async () => {} } });
+  assert.deepEqual(retry.issues.redacted, [41], "the reference is still recognised after its record was deleted");
+});
+
+test("a failure on any GitHub call fails the issue, and sending the request again finishes it", async () => {
+  for (const failing of ["getIssue", "listComments", "editComment", "editIssue"]) {
+    const store = await deletionFixture();
+    let broken = true;
+    const github = fakeGithub({ 41: { body: filedBy(ERASED_A1), comments: [{ id: 1, body: `More\n${refLine(ERASED_A1)}` }] } }, (call) => broken && call === failing);
+    const first = await eraseA1(store, github);
+    assert.deepEqual(first.issues.failed, [41], failing);
+    broken = false;
+    const retry = await eraseA1(store, github);
+    assert.deepEqual(retry.issues.redacted, [41], failing);
+    assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY, failing);
+    assert.equal(github.issues[41].comments[0].body, communityDelete.REDACTED_BODY, failing);
+  }
+});
+
+test("the GitHub client used for erasure reads every page of comments and edits issues and comments", async () => {
+  const { makeGithubIssueEditor } = require("../netlify/functions/lib/community-fetch");
+  const realFetch = global.fetch;
+  const token = process.env.GITHUB_TOKEN;
+  const calls = [];
+  process.env.GITHUB_TOKEN = "test-token";
+  global.fetch = async (url, options) => {
+    calls.push(`${options.method} ${url.split("/issues/")[1]}`);
+    const page = /page=(\d+)$/.exec(url);
+    return { ok: true, status: 200, json: async () => (page ? Array.from({ length: page[1] === "1" ? 100 : 2 }, (_, i) => ({ id: i })) : {}) };
+  };
+  try {
+    const github = makeGithubIssueEditor();
+    assert.equal((await github.listComments(7)).length, 102);
+    await github.editIssue(7, { body: "x" });
+    await github.editComment(9, { body: "x" });
+    assert.deepEqual(calls.slice(-2), ["PATCH 7", "PATCH comments/9"]);
+  } finally {
+    global.fetch = realFetch;
+    if (token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = token;
+  }
+});
+
+test("a report photo is cached for a day, so a removed one stops being served", async () => {
+  const reportPhoto = require("../netlify/functions/lib/report-photo");
+  reportPhoto.setPhotoStore({ get: async () => Buffer.from("picture") });
+  try {
+    const { handler } = require("../netlify/functions/report-missing-data");
+    const result = await handler({ httpMethod: "GET", queryStringParameters: { photo: "abcd-1234.jpg" }, headers: {} });
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["Cache-Control"], "public, max-age=86400");
+  } finally {
+    reportPhoto.setPhotoStore(null);
+  }
+});
+
+test("feedback the server refuses outright leaves Your Finds; feedback saved to send later stays", async () => {
+  const sender = loadAppForTests();
+  sender.navigator.onLine = true;
+  const realFetch = sender.swapGlobalFunction("fetch", async () => ({ ok: false, status: 400, json: async () => ({ error: "Your message is too long." }) }));
+  const realAdd = sender.swapGlobalFunction("outboxAdd", async () => ({}));
+  const realFlush = sender.swapGlobalFunction("outboxFlush", async () => {});
+  const finds = () => Object.keys(sender.communityReadLocal()).filter((k) => k.startsWith("feedback:"));
+  try {
+    const refused = await sender.sendOrQueueReport({ reportType: "feedback", details: "No", requestId: "refused-1" });
+    assert.equal(refused.response.status, 400);
+    assert.deepEqual(finds(), []);
+    sender.swapGlobalFunction("fetch", async () => ({ ok: false, status: 502, json: async () => ({}) }));
+    await sender.sendOrQueueReport({ reportType: "feedback", details: "Later", requestId: "queued-1" });
+    assert.deepEqual(finds(), ["feedback:queued-1"]);
+  } finally {
+    sender.swapGlobalFunction("fetch", realFetch);
+    sender.swapGlobalFunction("outboxAdd", realAdd);
+    sender.swapGlobalFunction("outboxFlush", realFlush);
+  }
+});
+
 test("a storage failure while listing stops a deletion instead of reporting it done", async () => {
   const store = await deletionFixture();
   const failing = { ...store, get: store.get, put: store.put, delete: store.delete, list: async () => { throw new Error("blobs down"); } };
@@ -22897,10 +23056,10 @@ test("a deletion that fails after the counters can be sent again and still redac
     const flaky = { ...store, get: store.get, list: store.list,
       put: async (key, v) => { if (hit(key)) throw new Error("blobs hiccup"); return store.put(key, v); },
       delete: async (key) => { if (hit(key)) throw new Error("blobs hiccup"); return store.delete(key); } };
-    const edits = [];
-    const editor = async (number) => { edits.push(number); };
+    const editor = fakeGithub();
     try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
     const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
+    const edits = editor.edits.map((e) => e.number);
     assert.ok([41, 42].every((n) => edits.includes(n)), `${failing}: both issues reached (${edits})`);
     assert.deepEqual(retry.issues.failed, [], failing);
     assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"], failing);
@@ -22910,7 +23069,7 @@ test("a deletion that fails after the counters can be sent again and still redac
 test("a retry after a failed issue edit still lists the issue instead of losing it", async () => {
   const store = await deletionFixture();
   let broken = true;
-  const editor = async (number) => { if (broken && number === 41) throw new Error("github down"); };
+  const editor = fakeGithub(undefined, (call, number) => broken && number === 41);
   const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [41]);
   broken = false;
@@ -22933,7 +23092,7 @@ test("an account deletion whose redaction failed on another device keeps that de
   const store = await deletionFixture();
   await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
   let broken = true;
-  const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
+  const editor = fakeGithub(undefined, (call, number) => broken && number === 42);
   const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [42]);
   assert.equal(first.complete, false, "the response does not claim it is finished");
@@ -22954,8 +23113,8 @@ test("an account deletion whose redaction failed on another device keeps that de
 });
 
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
-  const edits = [];
-  const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
+  const editor = fakeGithub(undefined, (call, number) => number === 42);
+  const edits = editor.edits;
   const store = await deletionFixture();
   const asked = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.equal(JSON.stringify(asked.issues.redacted), JSON.stringify([41]));

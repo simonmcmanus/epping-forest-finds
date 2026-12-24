@@ -239,8 +239,7 @@ jobs:
             - scripts/user_reports.py -- reads what people have reported from
               inside the app. Those become GitHub issues labelled
               `user-report`, carrying the reporter's own words and, when they
-              reported something missing with location on, the exact spot they
-              were standing on (general feedback carries no position).
+              had granted location, the exact spot they were standing on.
               That is the best evidence this project has -- a person in front
               of the thing -- and for a long time nothing read them. Treat a
               report as outranking anything the other tooling infers.

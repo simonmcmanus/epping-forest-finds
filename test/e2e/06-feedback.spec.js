@@ -184,6 +184,20 @@ test.describe("Feedback / Report screen", () => {
     await expect(page.locator("#reportStatus")).not.toContainText("Failed to reach GitHub API");
     await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
   });
+
+  test("a report that fails while online is sent again without waiting for the connection to change", async ({ page }) => {
+    let sends = 0;
+    await page.route("**/.netlify/functions/report-missing-data", (route) => {
+      sends += 1;
+      return route.fulfill({ status: sends === 1 ? 502 : 200, contentType: "application/json", body: "{}" });
+    });
+
+    await page.fill("#reportDetails", "Sent on the second go");
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect.poll(() => sends).toBe(2);
+    await expect(page.locator("#reportOutboxNote")).toBeHidden();
+  });
 });
 
 test.describe("Public issue notice", () => {

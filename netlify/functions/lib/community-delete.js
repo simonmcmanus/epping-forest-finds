@@ -10,15 +10,18 @@
 // rebuilt, so the overlay and scores no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
-// hold no device id (only an opaque reporter reference, which is deleted above), but their text is the
-// person's. `github` (an editor) redacts and closes them; without one the issue numbers come back as `pending`
-// for a person to handle by hand.
+// hold no device id (only an opaque reporter reference), but their text is the person's. An issue is not
+// necessarily theirs (a second report about a place is a comment on the first), so `github` (a client) edits
+// only what carries their reference: it redacts and closes their own issues, deleting the attached photo, and
+// redacts their own comments on anyone's. Without a client, and for an issue where nothing carries their
+// reference, the number comes back as `pending` for a person to handle by hand.
 const { rebuildComputed, scoreShard } = require("./community-computed");
 const { mapLimit } = require("./map-limit");
 const { isDeviceId } = require("./device-id");
 const { dailyKeyHash } = require("./report-rate-limit");
 const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
 const { updateKey } = require("./community-store");
+const { reporterRef, refSecret, lastReporterRef } = require("./reporter-ref");
 
 const READ_CONCURRENCY = 25;
 
@@ -31,8 +34,40 @@ const REDACTED_BODY = "_The reporter asked for this report to be removed._";
 const listAll = (store, prefix) => store.list(prefix);
 const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.get(key));
 
-// `photos` (optional) removes the tag photo a tree report kept: { delete(photoId) }. A failure throws, so the
-// report is kept and the request can be sent again, the same as any other storage failure here.
+// The filer appends this after everything a person typed, so only a trailer at the very end names their photo.
+const PHOTO_TRAILER = /\n\n## Photo\n!\[Photo attached to report\]\([^\s()]*\?photo=([a-f0-9-]+\.(?:jpg|png|webp))\)$/;
+
+// Redacts what one issue holds of the person whose references these are: "redacted" or "pending". Comments go
+// first and the body last, so after a failure part-way the body still carries the reference for the retry.
+async function redactIssue(github, number, refs, photos) {
+  let issue;
+  try {
+    issue = await github.getIssue(number);
+  } catch (error) {
+    if (error.status === 404 || error.status === 410) return "pending";
+    throw error;
+  }
+  const theirs = (body) => refs.has(lastReporterRef(body));
+  let comments = 0;
+  for (const comment of await github.listComments(number)) {
+    if (!theirs(comment.body)) continue;
+    await github.editComment(comment.id, { body: REDACTED_BODY });
+    comments += 1;
+  }
+  const title = `Removed report #${number}`;
+  if (theirs(issue.body)) {
+    const photo = PHOTO_TRAILER.exec(String(issue.body).replace(/\r\n/g, "\n").trimEnd());
+    if (photo && photos) await photos.delete(photo[1]);
+    await github.editIssue(number, { body: REDACTED_BODY, title, state: "closed", state_reason: "not_planned" });
+    return "redacted";
+  }
+  // An earlier attempt may already have redacted it, taking the reference with it.
+  const alreadyRedacted = issue.body === REDACTED_BODY && issue.title === title;
+  return comments || alreadyRedacted ? "redacted" : "pending";
+}
+
+// `photos` (optional) removes a stored photo: { delete(photoId) }. A failure throws, so the report (or issue)
+// keeps pointing at it and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
   if (!isDeviceId(deviceId)) throw new Error("a device id is required");
   const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, coins: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
@@ -82,10 +117,13 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   if (includeAccount && account) for (const key of await listAll(store, `accounts/${dailyKeyHash(account)}-`)) { await store.delete(key); summary.counters += 1; }
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
+  // The devices' references, to tell which issues and comments are theirs: as stored, and recomputed so a retry
+  // still knows them after the records below are gone.
+  const ownRefs = new Set([...devices].map((device) => reporterRef(device, refSecret())));
   const refKeys = await listAll(store, "refs/");
   const refs = await mapLimit(refKeys, READ_CONCURRENCY, (key) => strict(store, key));
   for (const [i, key] of refKeys.entries()) {
-    if (refs[i] && devices.has(refs[i].deviceId)) { await store.delete(key); summary.refs += 1; }
+    if (refs[i] && devices.has(refs[i].deviceId)) { ownRefs.add(key.slice("refs/".length)); await store.delete(key); summary.refs += 1; }
   }
   const validations = await strict(store, "validations");
   if (validations && Array.isArray(validations.items)) {
@@ -121,8 +159,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   for (const number of [...issues].filter(Number.isInteger)) {
     if (!github || !redactIssues) { summary.issues.pending.push(number); continue; }
     try {
-      await github(number, { body: REDACTED_BODY, title: `Removed report #${number}`, state: "closed", state_reason: "not_planned" });
-      summary.issues.redacted.push(number);
+      summary.issues[await redactIssue(github, number, ownRefs, photos)].push(number);
     } catch {
       summary.issues.failed.push(number);
     }

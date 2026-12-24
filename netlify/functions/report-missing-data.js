@@ -1,9 +1,10 @@
 const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
-const { randomUUID, createHmac } = require("crypto");
+const { randomUUID } = require("crypto");
 const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
+const { reporterRef } = require("./lib/reporter-ref");
 
 function reportPhotoUrl(photoId, pageUrl) {
   // `URL` is the production site even during a deploy preview, while Blobs are scoped to
@@ -24,9 +25,10 @@ async function sendPhoto(event, photoId) {
     const bytes = await store.get(`photos/${photoId}`, { type: "arrayBuffer" });
     if (!bytes) return response(404, { error: "Photo not found" });
     const contentType = photoId.endsWith(".png") ? "image/png" : photoId.endsWith(".webp") ? "image/webp" : "image/jpeg";
+    // A day, not for ever: a photo removed on request has to stop being served from caches.
     return {
       statusCode: 200,
-      headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=31536000, immutable" },
+      headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=86400" },
       body: Buffer.from(bytes).toString("base64"),
       isBase64Encoded: true,
     };
@@ -75,9 +77,6 @@ function placeLabelName(key) {
 // A reporter is credited later (spec-community.md, Rewards) when their issue is closed as completed.
 // The public issue carries only an opaque reference; the server keeps the reference -> device id
 // mapping, so nobody can read a device id off GitHub.
-function reporterRef(deviceId, secret) {
-  return createHmac("sha256", secret || "forest-finds").update(deviceId).digest("hex").slice(0, 24);
-}
 
 async function recordReporter(event, deviceId, ref, entry) {
   try {

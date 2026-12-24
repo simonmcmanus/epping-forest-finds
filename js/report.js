@@ -273,6 +273,8 @@ async function sendOrQueueReport(payload) {
   }
   const queue = async () => {
     await outboxAdd({ id: payload.requestId, url, payload });
+    // A send that failed while online has no "online" or visibility event coming to flush it. Not awaited.
+    if (navigator.onLine) outboxFlush().catch(() => {});
     return { queued: true };
   };
   if (!navigator.onLine) return queue();
@@ -293,7 +295,11 @@ async function sendOrQueueReport(payload) {
   const result = await Promise.race([send, timeout]);
   clearTimeout(timeoutId);
   const serverDown = result && result !== TIMED_OUT && (result.response.status >= 500 || result.response.status === 408);
-  if (result && result !== TIMED_OUT && !serverDown) return result;
+  if (result && result !== TIMED_OUT && !serverDown) {
+    // Refused outright: it was not sent, so it does not stay in Your Finds.
+    if (!result.response.ok && typeof communityForgetFeedback === "function") communityForgetFeedback(payload);
+    return result;
+  }
   // Failed or timed out: keep a copy in the outbox (same requestId, so the server files it once) and
   // let the outbox send it again when the connection allows.
   return queue();
