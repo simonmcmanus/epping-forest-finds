@@ -134,6 +134,7 @@ const mobileTestMatch = [
   "**/105-walk-other-walks.spec.js",
   "**/113-place-no-route-chip-steady.spec.js",
   "**/114-walks-badges-pulse-in-turn.spec.js",
+  "**/120-walk-draws-itself.spec.js",
   "**/81-section-tabs.spec.js",
   "**/83-panel-header.spec.js",
   "**/84-places-map-labels.spec.js",
@@ -167,18 +168,19 @@ module.exports = defineConfig({
   // Generates the gitignored /nearby/<category>/ build output once, before any worker starts.
   globalSetup: "./test/e2e/global-setup.js",
   timeout: 60_000,
-  // One worker per available core. GitHub-hosted runners have 2 vCPUs, and the CI job runs one
-  // Playwright project per runner (see the `project` matrix in .github/workflows/ci.yml), so 2
-  // there and 4 on a typical dev machine. Four workers on two vCPUs was the single biggest
-  // source of red CI: every worker got half a core, the app's boot-and-draw cycle stretched
-  // past the waits the specs bound it with, and whole spec files failed together in `beforeEach`
-  // while the same suite passed locally. That looked like flakiness and was really starvation.
+  // A page drawing the map keeps one core busy and its browser part of another, so on a 4-core
+  // machine three workers finish soonest: 146 phone tests took 6.3 minutes with two, 5.2 with
+  // three and 5.7 with four. CI still runs two: with three, each of the first three full runs failed on
+  // a different test that lost a timing race, and one re-run costs far more than the minute saved. GitHub-hosted runners have 4 vCPUs for a public repository like
+  // this one (2 for a private one, where this must drop to 1: too many workers per core
+  // stretches the app's boot-and-draw cycle past the waits the specs bound it with, and whole
+  // spec files fail together in `beforeEach`). CI runs one Playwright project per runner.
   workers: process.env.CI ? 2 : 4,
   // Shard and schedule by test, not by file. With whole files as the unit, CI's --shard=N/5 put
   // the heaviest spec files together: one desktop shard ran 117 tests for 13 minutes while
   // another finished in under 3. Tests already share nothing but the on-disk build output.
   // CI now plans its shards itself by recorded test duration (scripts/e2e-shard-plan.js); this
-  // still lets a shard's two workers split a slow spec file between them.
+  // still lets a shard's workers split a slow spec file between them.
   fullyParallel: true,
   retries: 0,
   reporter: [["list"], ["html", { open: "never" }]],

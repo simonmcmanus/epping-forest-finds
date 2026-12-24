@@ -58,7 +58,8 @@ REPORT_CSS = """
   h1.title{font-family:"Roboto Slab","Roboto Slab Fallback",Georgia,serif;font-weight:600;font-size:clamp(2.6rem,5vw,4rem);letter-spacing:-.04em;line-height:1.05;margin:0 0 20px;text-wrap:balance;}
   .meta-row{display:flex;flex-direction:column;gap:10px;font-size:.9rem;color:#d8e5d3;}
   .meta-row .coverage{font-size:.78rem;line-height:1.6;}
-  .ledger-name{margin:0 0 12px;font-size:.85rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#d8e5d3;}
+  .ledger-name{display:block;margin:0 0 12px;font-family:"Public Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:.85rem;font-weight:600;line-height:1.5;letter-spacing:.08em;text-transform:uppercase;color:#d8e5d3;}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
   .hero-photo{align-self:start;margin:28px 28px 16px 0;overflow:hidden;border-radius:8px;background:var(--forest-deep);display:flex;flex-direction:column;}
   .hero-photo picture{display:contents;}
   .hero-photo img{display:block;width:100%;height:114px;object-fit:cover;}

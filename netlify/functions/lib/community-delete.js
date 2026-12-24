@@ -6,7 +6,7 @@
 //
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
-// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild already under way from paying it again), and the device's entry in its score shard. The snapshot is then
+// device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild under way, or started moments later, from paying it again), and the device's entry in its score shard. The snapshot is then
 // rebuilt, so the overlay and scores no longer include it.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
@@ -132,7 +132,13 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   }
 
   // The account's daily report counters (keyed by an HMAC of the account id) go with the account's data.
-  if (includeAccount && account) for (const key of await listAll(store, `accounts/${dailyKeyHash(account)}-`)) { await store.delete(key); summary.counters += 1; }
+  // Its beta code tries are under the same HMAC, behind a `beta-try-` prefix (lib/beta-access.js, takeTry).
+  if (includeAccount && account) {
+    const hash = dailyKeyHash(account);
+    for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`]) {
+      for (const key of await listAll(store, prefix)) { await store.delete(key); summary.counters += 1; }
+    }
+  }
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   // The devices' references, to tell which issues and comments are theirs: as stored, and recomputed for any whose
@@ -146,22 +152,27 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     ownRefs.add(key.slice("refs/".length));
     if (!refs[i].erased) await store.put(key, { ...refs[i], erased: true });
   }
-  const validations = await strict(store, "validations");
-  if (validations && Array.isArray(validations.items)) {
-    const kept = validations.items.filter((item) => !devices.has(item.deviceId));
-    summary.rewards = validations.items.length - kept.length;
-    if (summary.rewards) await store.put("validations", { ...validations, items: kept });
+  // A tombstone first, so a rebuild or register check that began before this deletion, or just after it, cannot pay
+  // these devices again; then their reward records and coins go with the store's compare-and-set, so a writer saving at
+  // the same moment cannot bring them back.
+  await writeTombstones(store, devices);
+  if (await strict(store, "validations")) {
+    await updateKey(store, "validations", (stored) => {
+      const items = stored && Array.isArray(stored.items) ? stored.items : [];
+      const keptItems = items.filter((item) => !devices.has(item.deviceId));
+      // As for the coins below, a re-run on its own saved result has nothing left to remove.
+      summary.rewards = Math.max(summary.rewards, items.length - keptItems.length);
+      return { ...(stored || {}), items: keptItems };
+    });
   }
 
   // The paid-coin ledger keeps what each device earned; its entries go too, or the recount would keep their points.
-  // A tombstone first, so a rebuild that began before this deletion cannot pay these devices again; then the entries
-  // go with the store's compare-and-set, so a rebuild writing at the same moment cannot bring them back.
-  await writeTombstones(store, devices);
   if (await strict(store, PAID_COINS_KEY)) {
     await updateKey(store, PAID_COINS_KEY, (stored) => {
       const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
       const keptCoins = entries.filter((entry) => !(entry && devices.has(entry.d)));
-      summary.coins = entries.length - keptCoins.length;
+      // The change can run again on its own saved result, which has nothing left to remove.
+      summary.coins = Math.max(summary.coins, entries.length - keptCoins.length);
       return { ...(stored || {}), entries: keptCoins };
     });
   }

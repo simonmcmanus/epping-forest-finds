@@ -1,6 +1,6 @@
 const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
 const { randomUUID } = require("crypto");
-const { openStore, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
@@ -93,15 +93,20 @@ async function recordReporter(event, deviceId, ref, entry, photoId) {
     // It also keeps the ids of the photos sent to that issue: a deletion removes these and no others. A new report
     // clears `done`, so an earlier, unfinished deletion looks at the issue again.
     if (Number.isInteger(entry.issue)) {
-      const key = `issues/${deviceId}/${entry.issue}`;
-      const { done, photos = [], ...rest } = (await (store.getStrict ? store.getStrict(key) : store.get(key))) || {};
-      const all = photoId ? [...photos, photoId] : photos;
-      await store.put(key, { ...rest, ts: Date.now(), ...(all.length ? { photos: all } : {}) });
+      await updateKey(store, `issues/${deviceId}/${entry.issue}`, (current) => {
+        const { done, photos = [], ...rest } = current || {};
+        // The change can run again on its own saved result, which already holds this photo.
+        const all = photoId && !photos.includes(photoId) ? [...photos, photoId] : photos;
+        return { ...rest, ts: Date.now(), ...(all.length ? { photos: all } : {}) };
+      });
     }
-    const mineKey = `mine/${deviceId}`;
-    const mine = (await store.get(mineKey)) || [];
-    mine.push({ ...entry, ts: Date.now() });
-    await store.put(mineKey, mine.slice(-MINE_LOG_MAX));
+    const record = { ...entry, ts: Date.now() };
+    await updateKey(store, `mine/${deviceId}`, (current) => {
+      const mine = Array.isArray(current) ? current : [];
+      // The change can run again on its own saved result, which already holds this record.
+      if (!mine.some((m) => m && m.ts === record.ts && m.id === record.id && m.issue === record.issue)) mine.push(record);
+      return mine.slice(-MINE_LOG_MAX);
+    });
   } catch {
     // Rewards are a bonus: a storage hiccup must never fail the report itself.
   }

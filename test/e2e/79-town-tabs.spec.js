@@ -1010,15 +1010,20 @@ test.describe("town page tabs", () => {
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     expect(await animationOf(".town-tabs")).toBe("none");
-    expect(await animationOf(".walk-card-map > svg")).toBe("walk-map-in");
-    expect(await animationOf(".walk-card-icon")).toBe("walk-icon-pop");
-    expect(await animationOf(".walk-card-foot")).toBe("walk-text-in");
-    await expect.poll(() => page.evaluate(() => window.__played.includes("walk-text-in"))).toBe(true);
+    // The first card's entrance starts once it is seen. Read from what has played, not from the card: a busy machine can
+    // take longer between two reads than the entrance lasts.
+    const entrance = ["walk-icon-pop", "walk-map-in", "walk-text-in"];
+    const played = () => page.evaluate((names) => names.filter((name) => window.__played.includes(name)), entrance);
+    await expect.poll(played).toEqual(entrance);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { window.__played = []; });
 
     await tabs(page).getByRole("link", { name: "Nearby" }).click();
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await played(), "a later visit to the tab plays none of it").toEqual([]);
     expect(await animationOf(".walk-card-icon")).toBe("none");
     expect(await animationOf(".town-tabs")).toBe("none");
   });
