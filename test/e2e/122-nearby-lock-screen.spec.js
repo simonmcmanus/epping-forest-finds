@@ -182,6 +182,20 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     expect((await lastList(page)).trees).toEqual([]);
   });
 
+  test("with only cows and events on it is not asked, and the card is told it has nothing to list", async ({ page }) => {
+    await openNearby(page, { filters: ["cows", "events"] });
+    await page.evaluate(() => selectOverview());
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    // A set the card can list brings the question back.
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await accept(page);
+    expect(await lastList(page)).not.toHaveProperty("nothing");
+    await page.evaluate(() => setOverviewFilters(["cows"]));
+    await expect.poll(async () => (await lastList(page)).nothing).toBe(true);
+    expect(await lastList(page)).toMatchObject({ trees: [], places: [] });
+  });
+
   test("without the walks beta the card is given no walks", async ({ page }) => {
     await openNearby(page, { community: false });
     await accept(page);

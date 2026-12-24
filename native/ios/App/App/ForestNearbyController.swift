@@ -44,6 +44,8 @@ struct ForestNearbyList: Codable {
     var places: [Place]?
     /// Empty for someone who does not see walks.
     var walks: [Walk]?
+    /// The filters that are on have nothing this card can list.
+    var nothing: Bool?
 }
 
 private struct ForestNearbyState: Codable {
@@ -237,8 +239,9 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         let all = finds(from: here, in: list)
         // A tree to verify comes before anything that happens to be a step closer.
         guard let first = all.first(where: { $0.item.here }) ?? all.first else {
-            content.headline = "Nothing close by"
-            content.detail = "We'll show something when you get near"
+            let never = list.nothing == true
+            content.headline = never ? "Nothing to show" : "Nothing close by"
+            content.detail = never ? "Your filters have nothing this card can list" : "We'll show something when you get near"
             return content
         }
         content.url = first.url

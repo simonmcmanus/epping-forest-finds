@@ -97,6 +97,9 @@ function nearbyLockMaybeAsk() {
   if (document.visibilityState !== "visible") return;
   // badgeMomentCovering() leaves out the badge or rank card itself.
   if (badgeMomentCovering() || document.getElementById(BADGE_MOMENT_ID)) return;
+  // Not for filters the card can do nothing with (the walk row counts where walks are asked for).
+  const inputs = nearbyLockInputs();
+  if (nearbyLockNothingListable(inputs) && !(inputs.walksOn && inputs.walksMember)) return;
   openLockScreenSheet({
     id: NEARBY_LOCK_SHEET_ID,
     title: "Show what is near you on your lock screen?",
@@ -181,6 +184,7 @@ function nearbyLockInputs() {
     here,
     treesOn: filters.includes("trees"),
     placeFilters: filters.filter((key) => key !== "trees" && !NEARBY_LOCK_LIVE_FILTERS.has(key) && !WALK_FILTER_KEYS.has(key)),
+    walksOn: filters.some((key) => WALK_FILTER_KEYS.has(key)),
     walksMember: widgetMember(),
     coins: typeof communityEnabled === "function" && communityEnabled(),
     withinMetres: Math.round(walkingDistanceToMetres(state.walkingDistanceMinutes)),
@@ -188,13 +192,20 @@ function nearbyLockInputs() {
   };
 }
 
+// Filters such as cows and events only: nothing the card can list, however far the reader walks.
+function nearbyLockNothingListable({ treesOn, placeFilters }) {
+  return !treesOn && !placeFilters.length;
+}
+
 /**
  * { v, coins, withinMetres, trees, places, walks }. A tree's coins are what a verify of it pays, left out when that is
- * nothing or this person cannot earn coins. A list that is null is not known yet (no position, or nothing loaded), so the
+ * nothing or this person cannot earn coins. `nothing` is set when the filters give it no tree or place to list. A list that is null is not known yet (no position, or nothing loaded), so the
  * native side keeps what it has; [] is nothing to show (filtered off, or no walks for this person).
  */
-function nearbyLockList({ here, treesOn, placeFilters, walksMember, coins, withinMetres, verified } = nearbyLockInputs()) {
+function nearbyLockList(inputs = nearbyLockInputs()) {
+  const { here, treesOn, placeFilters, walksMember, coins, withinMetres, verified } = inputs;
   const list = { v: 2, coins, withinMetres, trees: null, places: null, walks: null };
+  if (nearbyLockNothingListable(inputs)) list.nothing = true;
   if (!treesOn) list.trees = [];
   else if (here && state.trees.length) {
     const local = coins ? communityReadLocal() : {};

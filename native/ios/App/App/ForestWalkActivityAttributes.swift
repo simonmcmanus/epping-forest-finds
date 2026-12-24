@@ -56,7 +56,7 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var glance: ForestGlance? = nil
     }
 
-    /// The nearby-trees card's `walkId`; no walk has it.
+    /// The nearby card's `walkId`; no walk has it.
     static let nearbyId = "nearby-trees"
 
     var walkId: String
