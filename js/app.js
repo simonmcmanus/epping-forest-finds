@@ -6195,7 +6195,7 @@ function armTownListMore() {
 }
 
 // The forest-wide Nearby tab keeps its header fixed (title "Epping Forest Finds", nothing under it), so what its header line used to say
-// ("Nearest pubs around you") is the first line of the content instead. Town and category pages keep it in their header.
+// (the summary sentence, "Showing pubs within a 5 min walk") is the first line of the content instead. Town and category pages keep it in their header.
 // True on the forest-wide Places, Nearby and Walks tabs. A category the reader chose on Nearby still heads the panel with its name
 // (the Walks tab never does), as does a town or a /nearby/<slug>/ page.
 function forestTopLevelHeader() {
