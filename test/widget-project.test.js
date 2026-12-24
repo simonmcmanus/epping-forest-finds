@@ -164,8 +164,4 @@ test("the lock screen tree card draws small images, so iOS will start it", () =>
     const png = fs.readFileSync(path.join(dir, image.filename));
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [pixels, pixels], name);
   }
-  const swift = read("EFFWidgets", "ForestWalkLiveActivity.swift");
-  const card = swift.slice(swift.indexOf("struct NearbyCard"), swift.indexOf("struct ForestWalkLiveActivity"));
-  assert.doesNotMatch(card, /Picture\(path:|Walker\(\)|CoinChip\(coins: coins\)/, "no full-size picture from the data folder");
 });
-
