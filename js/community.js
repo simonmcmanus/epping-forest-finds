@@ -2959,10 +2959,15 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
   communityRewardWatch(target, cls);
-  // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
+  // No reward animation (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
-    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+    if (row.isConnected && !communityRewardPlaying(row)) row.classList.remove(cls);
   }, 1200);
+}
+
+// Only the reward's own animations count: anything else moving on the row must not keep the class.
+function communityRewardPlaying(row) {
+  return row.getAnimations({ subtree: true }).some((a) => /^nearest-(row-pulse|wash|badge)/.test(a.animationName || ""));
 }
 
 // The Nearby list can be rebuilt while a reward is playing (a GPS or heading reorder, hydration after the slide).
@@ -2976,14 +2981,14 @@ function communityRewardStop() {
   clearTimeout(communityRewardActive.timer);
   communityRewardActive = null;
 }
-// The window is over: a row still wearing the reward with nothing animating (reduced motion's static border) rests.
+// The window is over: a row still wearing the reward with no reward animation (reduced motion's static border) rests.
 function communityRewardExpire() {
   const active = communityRewardActive;
   communityRewardStop();
   if (!active) return;
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
   const row = slot && slot.closest(".nearest-item");
-  if (row && !row.getAnimations({ subtree: true }).length) row.classList.remove(active.cls);
+  if (row && !communityRewardPlaying(row)) row.classList.remove(active.cls);
 }
 function communityRewardWatch(target, cls) {
   communityRewardStop();

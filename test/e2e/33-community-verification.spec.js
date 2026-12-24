@@ -2517,6 +2517,29 @@ test.describe("Reward on Nearby after a tree check", () => {
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
   });
 
+  test("the reward still ends when something else on the row is moving", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Town trees load when Nearby first shows, and their redraw would tidy the row by chance: hold them back.
+    await page.route("**/data/town-trees/**", () => {});
+    await openTreeAtTree(page);
+    await openCheck(page);
+    // Start the unrelated movement the moment the reward shows, from inside the page so it cannot be missed.
+    await page.evaluate((selector) => {
+      const observer = new MutationObserver(() => {
+        const row = document.querySelector(selector);
+        if (!row || !row.classList.contains("is-just-verified")) return;
+        observer.disconnect();
+        window.__busy = { row, animation: row.animate({ opacity: [0.9, 1] }, 60000) };
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    }, ROW);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect.poll(() => page.evaluate(() => Boolean(window.__busy)), "the row is rewarded").toBe(true);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+    expect(await page.evaluate(() => window.__busy.row.isConnected && window.__busy.animation.playState), "the same row was still moving").toBe("running");
+  });
+
   test.describe("with motion allowed", () => {
     test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
