@@ -70,6 +70,7 @@ function writeVisitLog(all, storage) {
   if (!store) return false;
   try {
     store.setItem(VISIT_LOG_KEY, JSON.stringify(all));
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     return true;
   } catch {
     return false;
@@ -99,6 +100,7 @@ function setVisitLogEnabled(enabled, storage) {
   if (!store) return false;
   try {
     store.setItem(VISIT_LOG_ENABLED_KEY, enabled ? "1" : "0");
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     return true;
   } catch {
     return false;
@@ -130,6 +132,7 @@ function clearVisitLog(storage) {
   if (!store) return false;
   try {
     store.removeItem(VISIT_LOG_KEY);
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     return true;
   } catch {
     return false;

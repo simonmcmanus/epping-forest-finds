@@ -1,0 +1,18 @@
+{
+  "note": "Which station records (by the place id in data/boot-places.json) are on which line, for the iPhone widget. A station that is not listed has no line claimed.",
+  "lines": [
+    { "name": "Central line", "stations": [
+      {"id": "node/1950186711", "name": "Epping"},
+      {"id": "node/6353325014", "name": "Theydon Bois"},
+      {"id": "node/3076573917", "name": "Debden"},
+      {"id": "node/6353329614", "name": "Loughton"},
+      {"id": "node/3076573914", "name": "Buckhurst Hill"},
+      {"id": "node/3076574238", "name": "Roding Valley"},
+      {"id": "node/4860750355", "name": "South Woodford"},
+      {"id": "node/1586683103", "name": "Snaresbrook"},
+      {"id": "node/6353333968", "name": "Woodford"},
+      {"id": "node/6486933492", "name": "Wanstead"},
+      {"id": "node/5183791821", "name": "Leytonstone"}
+    ] }
+  ]
+}

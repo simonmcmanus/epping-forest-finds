@@ -138,7 +138,8 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `netlify/edge-functions/alpha-gate.js` — closed alpha gate on `/app` (see `spec/spec-alpha-access.md`)
 - `netlify/edge-functions/native-cors.js` — CORS on `/api/*` for the native app's two WebView origins only (see `spec/spec-native.md`)
 - `js/native.js` — native capability layer, loaded first: the only client file that knows about Capacitor (see `spec/spec-native.md`)
-- `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects
+- `js/widget-state.js` — tells the iPhone widget the saved filters, visits and walk under way (does nothing elsewhere); the stores call `widgetStateChanged()` when they write. Loaded before `app.js` (see `spec/spec-native.md` "iPhone widgets")
+- `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects; the iPhone widget extension is `ios/App/EFFWidgets` and its data is built by `scripts/build-widget-data.js`
 - `netlify/functions/subscribe.js` — mailing-list sign-up endpoint for the homepage
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first

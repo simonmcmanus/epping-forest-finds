@@ -124,6 +124,8 @@ test.describe("the native app shell", () => {
     await page.route("**/api/features", (route) => route.fulfill({ json: { community: false } }));
     await page.evaluate(() => communityRefreshFeatures());
     await expect.poll(latest).toEqual(["Nearby", "Search"]);
+  });
+
   test("a walk opened by its address stays open when a location fix lands just as the walks arrive", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

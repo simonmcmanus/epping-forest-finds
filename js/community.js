@@ -280,6 +280,7 @@ async function communityFetchFeatures() {
     if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     communityAddCheckToOpenTreeDetail();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
@@ -389,6 +390,7 @@ function communityWriteLocal(map) {
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
   if (typeof treeAlertsRefresh === "function") treeAlertsRefresh();
+  if (typeof widgetStateChanged === "function") widgetStateChanged();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.

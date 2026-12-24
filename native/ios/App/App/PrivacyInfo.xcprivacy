@@ -4,7 +4,7 @@
   What the app collects, for App Store privacy review. Kept in step with js/tracker.js and
   spec/spec-native.md "Store submission requirements". Every item below is collected only after the
   person agrees to usage analytics in the app (a separate question from location, off until answered);
-  location used to draw the map never leaves the device.
+  location used to draw the map, and by the home screen widget, never leaves the device.
 -->
 <plist version="1.0">
 <dict>
@@ -61,6 +61,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

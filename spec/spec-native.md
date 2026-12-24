@@ -51,6 +51,7 @@ native/
   resources/               # the oak-on-gold icon and splash PNG sources scripts/generate-app-icon.py writes
   scripts/
     sync-www.js            # builds www/ from the repository by allowlist
+    build-widget-data.js   # builds the iPhone widget's data file ("iPhone widgets")
 js/native.js               # the only client file that knows about Capacitor
 netlify/edge-functions/native-cors.js
 ```
@@ -114,6 +115,60 @@ iPhone app only; website and Android users see no change. No entitlement or sign
 - **Spotlight** (`setSpotlight`, `js/native-index.js`): walks (only while they are on for the person) and named places, never individual trees; bus stops, events and unnamed items are left out. A walk reads "Walk · <town> · <km> km", a place "<category> · <town>", with its bundled badge or icon. Tapping a result opens its path, with the app running or closed. The index is rewritten only when its content changes.
 - **Settings** has a "Siri and Action button" section above Appearance, only where the plugin is present and the iOS has App Shortcuts, with **Open in Shortcuts**. Its "Start the Golden Hill walk" phrase is shown only to someone with walks (also if that changes while Settings is open); "Nearest find" always is.
 
+## iPhone widgets
+
+The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. The widget extension draws it.
+
+### Widget data (built)
+
+`npm run sync:www` in `native/` also runs `scripts/build-widget-data.js`, which writes `ios/App/EFFWidgets/Generated/widget-data.json`, the tree tiles into `Generated/trees/` and the pictures they name into `Generated/icons/` (all gitignored). The same input gives the same bytes. Names, filter keys, icons and keys come from the app's own code, run at build time.
+
+```
+{ "schema": 1,
+  "towns": [{ "slug", "name", "polygons": [[[lon,lat],...]], "badge" }],
+  "forest": { "polygons": [[[lon,lat],...]] },
+  "items": [{ "key", "kind": "tree"|"place", "name", "lat", "lon", "filter", "icon", "path",
+              "story"?, "tag"?, "station"?, "line"? }],
+  "treeCells": ["<latIdx>_<lonIdx>"],
+  "treeTowns": { "<town slug>": [veteran tree record number] },
+  "walks": [{ "id", "title", "town", "km", "minutes", "coins", "badge", "path", "stops": [{ "name", "lat", "lon" }],
+              "checkpoints": [{ "name", "lat", "lon", "key" }] }] }
+```
+
+- `towns` are in `data/towns.json` order, which is precedence where borders overlap; borders are simplified to about 15 m. `forest` is `data/forest-outline.json`.
+- A widget extension has about 30 MB of memory, so veteran trees are not in the core file. Each `trees/<latIdx>_<lonIdx>.json` is `{ "items": [...] }` (the same item shape) for one 0.01-degree cell, `latIdx = floor(lat * 100)` and `lonIdx = floor(lon * 100)`; `treeCells` lists the cells that exist, sorted. `treeTowns` gives each town's tree record numbers (the `NNN` of `tree:rNNN`, by the app's border rule), so visited trees are counted by town without reading a tile.
+- `items` are the places (as `data/boot-places.json` builds them) and ponds and streams within the map's reach; tiles hold the veteran trees within it. `key` is the visit-history key (`placeHashKey`; `tree:` plus `treeHashKey`), and for a pond or stream, which the history does not record, its `waterHashKey`. `filter` is the one chip the app names the thing under, so a place matching two filters is listed under one. Places with no filter (gates, benches, toilets) are left out. `path` is `/nearby#place=`, `#tree=` or `#water=`.
+- `story` is the plaque inscription or folklore summary, whole, and only when at most 220 characters. `tag` is a numeric tree tag. `station` marks Underground and National Rail. `line` is given only for the stations listed in `data/station-lines.json`.
+- **Events and cows are not in the file:** both are live data.
+- `walks` are those the app states a length for (a trail with none is left out). `km` and `minutes` use the app's distance and 5 km/h walking pace, including trails whose screen quotes the source's own duration. `checkpoints` are the walk's veteran-tree checkpoints that pay a coin (the app's `checkpointsFor` and `checkpointEarnsCoin`): `lat`/`lon` is the point on the route, `key` the tree's item key. `coins` counts them. The pictures also include the stories and walk-start icons.
+
+### Widget state (shared by the app)
+
+`js/widget-state.js` calls `Native.widget.setState` (`js/native.js`: null except in the iPhone app with the `ForestWidget` plugin; the state crosses as a JSON string, and a failure is swallowed):
+
+```
+{ "schema": 1, "updatedAt": ms, "filters": [filter keys], "walksMember": bool,
+  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index], "startedAt": ms } | null,
+  "verifiedTrees": ["tree:rNNN"] }
+```
+
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
+
+### Widget extension (`ios/App/EFFWidgets`)
+
+A WidgetKit extension (`uk.eppingforestfinds.app.widgets`, iOS 17; the app stays on iOS 15) embedded in the app. It offers small, medium, large and lock screen rectangular sizes, and Edit Widget has switches for Nearby, Right here (stories), Walks, Getting home and "Same filters as the app", with its own filter switches for when that is off. `Core/` is Foundation-only and decides every string and row (`test/widget-core.test.js` runs it on Linux); the views only draw it. The bundled `Generated/` folder is the data above, so `sync:www` must run before an Xcode build.
+
+- The app and the extension share the App Group `group.uk.eppingforestfinds.app`. The app's own `ForestWidget` plugin (`App/ForestWidgetPlugin.swift`, one method, `setState`) stores the state there as `aroundYouState` and asks WidgetKit to reload.
+- Location: the widget never asks for permission; it reads a position only where iOS allows the app's widgets to (`NSWidgetWantsLocation`). It keeps its last fix in the App Group as `aroundYouLastFix`, so an old position can be shown as "Last seen", and deletes it when location is no longer allowed. The position is used on the device only: it is not sent to Apple's geocoder or anywhere else, so the away header names no area.
+- Privacy manifests: the app's and the extension's both declare `UserDefaults` with reason `1C8F.1` (shared through the App Group). The extension declares no collected data.
+
+What the widget says, where the app can differ:
+
+- A tree shows a flat "+2" (verify plus first check or confirmation, [docs/community-points.md](../docs/community-points.md)). This can overstate: the app may pay only 1 (for example a tree whose first checker changed their mind and nobody else has checked). A walk card counts its coin trees less those in `verifiedTrees`.
+- Cows and events are live data the widget does not have, so with only those filters on it never says nothing is nearby, and beside other filters its "within 500 m" line speaks of places only. A selected station within 500 m counts as something nearby.
+
+Widget links are `eppingforestfinds://open/<path>`. The app's handler for them comes from a separate change (PR #1490); until that is merged, a tap does not open the item.
+
 ## Changes to the Existing Client
 
 The full set of native-specific edits to shipped client code. Anything beyond this list is a sign the wrapper is leaking into the app and should be pushed back into `js/native.js`.
@@ -134,6 +189,8 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 14. **Opening from outside, Siri and Spotlight** — `handleOpenPath` (`js/router.js`), subscribed at the end of boot; the index builder `js/native-index.js`; Settings' "Siri and Action button" section.
 15. **Apple Watch** — `js/walk-screen.js` sends the open walk to `Native.watch` and applies the Watch's check-ins; `walkSnapshotOf` (`js/walks.js`) builds the snapshot (see [Apple Watch](#apple-watch)).
 16. **Tree alerts** (iPhone only, `js/tree-alerts.js`) — the one reminder switch in Settings also offers locked-phone alerts; see [Tree alerts](#tree-alerts-iphone-only).
+17. **Widget state** — `js/widget-state.js` (loaded before `js/app.js`, cached by `sw.js`) does nothing without `Native.widget`. The stores call `widgetStateChanged()` behind a `typeof` guard: `saveFilterState` (`js/filter-state.js`), the visit log's writes (`js/visit-log.js`), `writeWalkProgress` (`js/walk-progress.js`), and the features answer and reports log (`js/community.js`). See [iPhone widgets](#iphone-widgets).
+18. **Shared keys** — `placeHashKey` and `treeVisitKey` live in `js/normalize.js` (moved from `js/app.js`) so the widget's data build writes the keys the app records.
 
 ## Permissions Model
 

@@ -7640,11 +7640,6 @@ function discardCompassHeadingFromWorseSource() {
 // within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
 // permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
 const visitTracker = createVisitTracker();
-// Veteran trees share the store under a "tree:" namespace so a tree key can never be mistaken for a place key.
-function treeVisitKey(tree) {
-  const key = treeHashKey(tree);
-  return key ? `tree:${key}` : "";
-}
 // The visit-log key of what is open: a place or a veteran tree; "" for anything else.
 function visitKeyForSelected(selected) {
   if (!selected || !selected.item) return "";
@@ -10839,13 +10834,6 @@ function ensureOverviewTargetsVisible(options = {}) {
       focusVisibleArea: true,
     });
   }
-}
-
-function placeHashKey(place) {
-  if (place.id !== null && place.id !== undefined && place.id !== "") {
-    return `id:${String(place.id)}`;
-  }
-  return `ll:${Number(place.latitude).toFixed(6)},${Number(place.longitude).toFixed(6)}`;
 }
 
 // Links shared before treeHashKey moved to recordNumber carry the old, unprefixed id/tag-based

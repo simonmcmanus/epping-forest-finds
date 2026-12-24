@@ -4,6 +4,7 @@ import Capacitor
 /// than in an npm package.
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(ForestWidgetPlugin())
         bridge?.registerPluginInstance(ForestHeadingPlugin())
         bridge?.registerPluginInstance(ForestAuthSessionPlugin())
         bridge?.registerPluginInstance(ForestIntentsPlugin())
