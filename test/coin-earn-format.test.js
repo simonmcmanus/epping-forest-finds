@@ -70,6 +70,7 @@ test("an amount inside a sentence that already says earn is named without a seco
 const ALLOWED = {
   "js/points-currency.js": Infinity,
   "js/community.js": 14, // inventory of the plain-text sentence builders; HTML callers run them through communityCoinPointsHtml
+  "js/tree-alerts.js": 2, // the tree alerts Settings line and ask card: fixed sentences that end in the coin picture
   "design-system/design-system.js": 1, // the rule, written out
   "contribute/index.html": 2, // the marketing page's own static table (independent surface: coin picture then "+1", no app code)
 };

@@ -960,6 +960,8 @@
 
     demo("settings", { title: "The Settings screen", html: frame(await game.render("settings")), classes: [".settings-form", ".settings-section", ".settings-section-title", ".settings-description", ".settings-switch", ".settings-segmented", ".walk-radius-range", ".settings-btn"], source: "js/settings.js settingsFormHtml()" });
 
+    demo("settings", { title: "iPhone app: under the reminder switch", html: frame(`<div class="settings-form"><section class="settings-section"><p class="settings-description">A line with the coin ${pointsCurrencyIconHtml("inline-icon", 16)} and the walker ${appIconHtml("walking-large", "app-icon walk-icon inline-icon")} set in it.</p><div class="tree-alerts-row"><p class="report-note">Notifications are off for Epping Forest Finds. Turn them on in iPhone Settings.</p><button class="button button-ghost button-small settings-btn" type="button">Open iPhone Settings</button></div></section></div>`), classes: [".inline-icon", ".tree-alerts-row"], source: "js/tree-alerts.js treeCheckDescriptionHtml(), treeAlertsRowHtml()" });
+
     const banner = (title, selector, classes, adjust) => demo("banners", { title, html: chrome(app, selector, adjust), classes, source: `app.html ${selector}` });
     banner("Consent banner", "#consentBanner", [".consent-banner", ".consent-banner-logo", ".consent-banner-copy", ".consent-banner-actions"]);
     banner("Location invite", "#locationInviteBanner", [".consent-banner"], (el) => { el.querySelector("#locationInviteMessage").textContent = "Turn on location to see what is near you."; });

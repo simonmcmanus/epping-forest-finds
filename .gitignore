@@ -71,5 +71,8 @@ _probe_*.js
 /data/manifest.json
 /netlify/functions/lib/deploy-context.json
 
+# iPhone widget data, built by native/scripts/build-widget-data.js (npm run sync:www) -- never hand-edit
+/native/ios/App/EFFWidgets/Generated/
+
 # Geocoder review list (scripts/lib/place-geo.js writeReviewList) -- never commit
 /out/

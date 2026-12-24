@@ -1238,6 +1238,7 @@ function setupUiZoomLock() {
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
+  if (typeof treeAlertsBoot === "function") treeAlertsBoot();
   setupResizeHandler();
   setupReportKeyboardAvoidance();
   setupNavHighlightPressFeedback();
@@ -1809,6 +1810,7 @@ function setupSearchAndNavHandlers() {
   // can land outside the visible scroll area with nothing on screen to show it moved at all.
   // A light haptic tick on picking a find from the list.
   els.inspectorBody.addEventListener("click", (event) => {
+    if (event.target.closest("[data-nearby-lock-toggle]")) nearbyLockToggle();
     if (event.target.closest(".nearest-item")) appHaptic("select");
   });
 
