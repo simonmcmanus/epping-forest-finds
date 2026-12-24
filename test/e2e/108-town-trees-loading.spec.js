@@ -77,7 +77,12 @@ test("a town tree link whose file fails keeps its address, and Retry opens the t
   await expect(note).toBeInViewport();
   const list = page.locator("#inspectorBody .nearest-list").first();
   await expect(list).toBeAttached();
-  expect((await note.boundingBox()).y, "said before the list, not after it").toBeLessThan((await list.boundingBox()).y);
+  // Both read in one pass: the list is redrawn between separate reads. Null until both are there.
+  await expect.poll(() => page.evaluate(() => {
+    const said = document.querySelector(".town-trees-note");
+    const rows = document.querySelector("#inspectorBody .nearest-list");
+    return said && rows ? said.getBoundingClientRect().top < rows.getBoundingClientRect().top : null;
+  }), "said before the list, not after it").toBe(true);
   await expect(page).toHaveURL(/#towntree=/);
   failing = false;
   await note.getByRole("button", { name: "Retry" }).click();
