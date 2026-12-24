@@ -872,7 +872,8 @@ moving the real GPS fix:
   With the user at the forest the gesture is a free pan from the first touch (`communityTakesGestures`, the
   same path as a selected place) and the recentre button is the way back; a user far from the forest has no
   anchored camera, so `startFreePanPinch` does not begin a free pan and the pinch just zooms the map where it
-  is. Every Community zoom input (wheel, trackpad pinch, Safari gesture, two fingers), in the forest or
+  is; there, a drag, pinch or wheel that moves the map away from High Beach shows the "Back to High Beach" pill
+  (`mapHomePill`, `js/app.js`) in place of the recentre button. Every Community zoom input (wheel, trackpad pinch, Safari gesture, two fingers), in the forest or
   far from it, shares one clamp (`freePanScaleFloor`/`freePanScaleCeiling`; `zoomAtNow` uses it whenever a
   free pan or the Community screen is open), so zooming out then in is symmetric and either input recovers
   the other's extreme. `mapGestureZoomsCamera()` is the one gate for the pinch and Safari gesture: it ends a
