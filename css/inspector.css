@@ -5756,10 +5756,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
 }
-/* js/app.js adds .town-royal--replay for one frame the first time the monarch card is scrolled into view (once per town): it switches the
-   badge's existing load animations off, and removing it after a reflow restarts them, so the portrait pops and shines again. No new keyframes. */
+/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--replay is on for one reflow when the card
+   is first scrolled into view after they had finished off screen: taking it off restarts them. .town-royal--played stays on a card drawn after
+   the reader has seen them play, so the badge rests finished. No new keyframes. */
 @media (prefers-reduced-motion: no-preference) {
-  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before { animation: none; }
+  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before,
+  .town-royal--played .tree-history-badge, .town-royal--played .tree-history-badge *, .town-royal--played .tree-history-shine::before { animation: none; }
 }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
