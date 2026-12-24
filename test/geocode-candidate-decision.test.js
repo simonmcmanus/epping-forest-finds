@@ -4,8 +4,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const { makeTempDir } = require('./helpers/make-temp-dir');
 const geo = require('../scripts/lib/place-geo.js');
 
 // Test Road runs east-west at lat 51.65 (about 0.0014 degrees of longitude per 100 m... 0.001 = ~69 m).
@@ -74,7 +74,7 @@ test('an address whose street is unknown, or no candidates at all, goes to revie
 test('the review list records the place, its unchanged coordinates, candidates, distances and reasons', () => {
   const place = { name: 'Blue Plaque: Test', address, coordinates: { latitude: 51.6, longitude: 0.0 } };
   const d = geo.decideGeocodeCandidate({ address, roadIndex, candidates: [{ lat: 51.66, lon: 0.0615, source: 'nominatim' }] });
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'geocode-review-')), 'review.json');
+  const file = path.join(makeTempDir('geocode-review-'), 'review.json');
   geo.writeReviewList([geo.reviewRecord(place, d)], file);
   const written = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(written.count, 1);

@@ -6,8 +6,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
-const os = require("os");
 const path = require("path");
+const { makeTempDir } = require("./helpers/make-temp-dir");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
@@ -367,7 +367,7 @@ const { sync, compactJson, FORBIDDEN } = require("../native/scripts/sync-www.js"
 let built;
 function builtWww() {
   if (!built) {
-    const out = fs.mkdtempSync(path.join(os.tmpdir(), "ff-www-"));
+    const out = makeTempDir("ff-www-");
     built = { out, result: sync({ root: ROOT, out, apiBase: "" }) };
   }
   return built;
@@ -443,7 +443,7 @@ test("bundled GeoJSON keeps its properties and rounds only geometry, to six deci
 });
 
 test("a build for another deployment names it before any app script runs", () => {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "ff-www-"));
+  const out = makeTempDir("ff-www-");
   sync({ root: ROOT, out, apiBase: "https://deploy-preview-1--example.netlify.app" });
   const html = fs.readFileSync(path.join(out, "index.html"), "utf8");
   const firstScript = html.indexOf("<script");
