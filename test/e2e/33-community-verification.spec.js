@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -62,9 +62,9 @@ test.describe("Community tree verification", () => {
       await openCheck(page);
       await box.locator(".community-or").click();
       await expect(box.locator(".community-choices")).toBeVisible();
-      const boxTop = (await box.boundingBox()).y;
-      const nearestTop = (await page.locator('h3.detail-section-heading:has-text("Nearest")').boundingBox()).y;
-      expect(boxTop).toBeLessThan(nearestTop);
+      const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
+      // The check comes before the list of nearby places.
+      await expectAbove(box, nearest);
     });
     await test.step("a fresh overlay pushed by the service worker shows without a reload", async () => {
       await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
@@ -981,7 +981,7 @@ test.describe("Community place checks", () => {
     await expect(box).toContainText("Help check this place");
     const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
     await expect(nearest).toHaveCount(1);
-    expect((await nearest.boundingBox()).y).toBeGreaterThan((await box.boundingBox()).y);
+    await expectAbove(box, nearest);
     await expect(box.locator(".community-or")).toContainText("Something not right?");
     await expect(box.locator(".community-choices")).toBeHidden();
     await openCheck(page);
@@ -1402,6 +1402,8 @@ test.describe("Recovery code", () => {
     await page.fill("#communityRestoreInput", "nonsense!");
     await page.click("[data-action='community-restore']");
     await expect(page.locator("#communityRecoveryStatus")).toContainText("doesn't look like a recovery code");
+    const statusColour = () => page.locator("#communityRecoveryStatus").evaluate((el) => getComputedStyle(el).color);
+    const errorColour = await statusColour();
 
     await page.fill("#communityRestoreInput", "restoredid1234567890abcd");
     await page.click("[data-action='community-restore']");
@@ -1409,6 +1411,9 @@ test.describe("Recovery code", () => {
     expect(await page.evaluate(() => localStorage.getItem("ff-community-device-v1"))).toBe("restoredid1234567890abcd");
     await expect(page.locator(".community-log-item")).toHaveCount(1);
     await expect(page.locator(".community-rank-points")).toContainText("12 coins");
+    // The card now shows the code in use, and success does not look like a failure.
+    await expect(page.locator("#communityRecoveryCode")).toHaveText("rest-ored-id12-3456-7890-abcd");
+    expect(await statusColour()).not.toBe(errorColour);
   });
 });
 
@@ -2460,6 +2465,28 @@ test.describe("Reward on Nearby after a tree check", () => {
     return page.evaluate(() => window.__reward.row);
   };
 
+  // A Nearby refresh after the walker has moved, patched in place: a GPS fix (no motion) or a rail-driven one (with motion).
+  async function refreshNearbyAfterMoving(page, { rail = false } = {}) {
+    await page.evaluate((useRail) => {
+      document.querySelector("#inspectorBody .nearest-list").dataset.beforeRefresh = "1";
+      const { latitude, longitude } = state.userLocation;
+      const moved = latitude + 60 / 110540;
+      state.userLocation = { latitude: moved, longitude, accuracy: 5, isDefault: false, point: projectLonLat(longitude, moved) };
+      if (useRail) railPatchPending = true;
+      overviewRefreshNow = true;
+      try { selectOverview(false); } finally { overviewRefreshNow = false; }
+    }, rail);
+    // The list really was swapped, so this is not an early return that changed nothing.
+    await expect(page.locator("#inspectorBody .nearest-list[data-before-refresh]")).toHaveCount(0);
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+  }
+
+  const expectThanksAboveList = async (page) => {
+    await expect(page.locator("#inspectorBody #communityThanks + .nearest-list")).toBeVisible();
+    await expect(page.locator("#communityThanks")).toBeVisible();
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
+  };
+
   test("verifying a tree returns to Nearby, rewards that tree's row, shows and announces the thanks, and settles on a quiet green ring", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeAtTree(page);
@@ -2492,6 +2519,9 @@ test.describe("Reward on Nearby after a tree check", () => {
     expect(resting.border).toBe(await renderedColor(page, "var(--verified-green)"));
     expect(resting.width, "as thick as the row's own border").toBe(await page.locator(ROW).evaluate((el) => getComputedStyle(el).borderTopWidth));
     expect(resting.bg).toBe(await renderedColor(page, "transparent"));
+    // the list refreshing underneath it does not take the thanks away
+    await refreshNearbyAfterMoving(page);
+    await expectThanksAboveList(page);
     await expect(page.locator("#communityThanks"), "the thanks goes away by itself").toHaveCount(0, { timeout: 12000 });
   });
 
@@ -2615,6 +2645,19 @@ test.describe("Reward on Nearby after a tree check", () => {
       await expect(page.locator(".nearest-item.is-just-verified, .nearest-item.is-just-reported")).toHaveCount(0);
       await expect(page.locator("#communityThanks")).toHaveCount(0);
       expect(await page.evaluate(() => window.__sawReward)).toBe(false);
+    });
+
+    test("the thanks stays above the list when the list is re-ordered with motion", async ({ page }) => {
+      await openTreeAtTree(page);
+      await openCheck(page);
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await expectThanksAboveList(page);
+      await refreshNearbyAfterMoving(page, { rail: true });
+      await expectThanksAboveList(page);
+      // and it does not follow the reader to another screen
+      await page.evaluate(() => openCommunity());
+      await expect(page.locator("#communityAccount")).toBeVisible();
+      await expect(page.locator("#communityThanks")).toHaveCount(0);
     });
 
     test("the row pulses, then its badge pulses a beat later", async ({ page }) => {

@@ -1162,3 +1162,147 @@ test.describe("Station pin snapshots", () => {
     await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
   });
 });
+
+test("snapshot: reload message when part of the app fails to load", async ({ page }) => {
+  await mockCowApi(page);
+  // app.js is the last script and starts everything: without it the screen is the bare shell, the same every time.
+  await page.route("**/js/app.js*", (route) => route.abort());
+  await page.goto("/nearby");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot("boot-part-missing.png", { fullPage: false });
+});
+
+test.describe("from far away", () => {
+  test.use({ geolocation: { latitude: 51.508, longitude: -0.1281, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("snapshot: walk stop that is too far to walk to", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
+    await page.waitForFunction(() => loadedWalks() && hasRealLocation());
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
+    await page.locator("#locationInviteBanner").evaluate((el) => { el.hidden = true; });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });
+  });
+});
+
+test("snapshot: station departures with a long line name and a Due row", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.route("**/.netlify/functions/transport-departures*", (route) => route.fulfill({ json: { departures: [
+    { line: "Hammersmith & City", direction: "Hammersmith via King's Cross St Pancras", minutesAway: 4 },
+    { line: "Central", direction: "Ealing Broadway via Newbury Park", due: true },
+  ] } }));
+  await setup(page, "/nearby");
+  // Opened by its address, as a shared link would.
+  const key = await page.evaluate(() => placeHashKey(state.landmarks.find((place) => place.name === "South Woodford" && isTrainCategory(place))));
+  await page.goto(`/nearby#place=${encodeURIComponent(key)}`);
+  await expect(page.locator(".departure-line")).toHaveText(["Hammersmith & City", "Central"]);
+  await expect(page.locator(".departure-time.due")).toHaveText("Due");
+  await settle(page);
+  await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.locator(".departure-time.due")).toBeInViewport();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
+});
+
+test.describe("offline, with the service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  // Walk badges are not saved ahead of use: one never shown online is answered with the plain walking picture.
+  test("snapshot: walks list offline, badges never seen shown as the walking picture", async ({ page, context }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The one-off "Saved for offline" note fades on a timer: mark it as already seen.
+    await page.addInitScript(() => localStorage.setItem("ff-offline-saved-toast-v1", "1"));
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/icons/walks-walking.png")))).toBe(true);
+    // The walks and their towns are read while online, without drawing any card.
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await context.setOffline(true);
+    await page.evaluate(() => chooseTown("loughton"));
+    await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
+    const badge = page.locator('#inspectorBody .walk-card img[src*="walk-badges/"]').first();
+    await expect(badge).toBeVisible();
+    await expect.poll(() => badge.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // What the badge's address answers with is the walking picture, byte for byte.
+    expect(await badge.evaluate(async (img) => {
+      const bytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer()).join();
+      return (await bytes(img.currentSrc)) === (await bytes("/data/icons/walks-walking.png"));
+    })).toBe(true);
+    await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await settle(page);
+    await expect(page).toHaveScreenshot("walks-offline-plain-badges.png", { fullPage: false });
+  });
+});
+
+// A station's own screen ends with its live departures (js/app.js loadTransportDepartures): loading, the list, none due
+// and unavailable. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
+test.describe("Station departures snapshots", () => {
+  const STATION = "/nearby#place=id:node/3076573914";
+  const DEPARTURES = {
+    stopName: "Buckhurst Hill Underground Station",
+    departures: [
+      { line: "Central", direction: "West Ruislip", minutesAway: 0, due: true },
+      { line: "Central", direction: "Epping", minutesAway: 4, due: false },
+      { line: "Central", direction: "Ealing Broadway", minutesAway: 11, due: false },
+    ],
+  };
+
+  async function openStation(page, respond) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await page.route("**/.netlify/functions/transport-departures?**", respond);
+    await setup(page, STATION);
+    await expect(page.locator("#inspectorTitle")).toContainText("Buckhurst Hill");
+  }
+
+  async function shoot(page, state, file) {
+    await expect(state).toBeVisible();
+    // Scroll the panel to its very end, so the section (the last thing on the page) is clear of the panel's edge.
+    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
+    });
+    await settle(page);
+    await expect(state).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  const answer = (body, status = 200) => (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+  test("snapshot: station page, next departures", async ({ page }) => {
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await shoot(page, page.locator(".departures-list"), "station-departures.png");
+  });
+
+  test("snapshot: station page, no departures due", async ({ page }) => {
+    await openStation(page, answer({ stopName: null, departures: [] }));
+    await shoot(page, page.locator(".departures-empty"), "station-departures-empty.png");
+  });
+
+  test("snapshot: station page, departures unavailable", async ({ page }) => {
+    await openStation(page, answer({ error: "Departures lookup failed" }, 502));
+    await shoot(page, page.locator(".departures-error"), "station-departures-unavailable.png");
+  });
+
+  test("snapshot: station page, departures loading", async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    try {
+      await openStation(page, async (route) => {
+        await released;
+        await answer(DEPARTURES)(route);
+      });
+      await shoot(page, page.locator(".departures-loading"), "station-departures-loading.png");
+    } finally {
+      release();
+    }
+  });
+});

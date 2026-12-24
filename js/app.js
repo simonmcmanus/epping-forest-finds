@@ -438,6 +438,7 @@ const state = {
   compassCalibrationPromptDismissed: false,
   calibrationViewportSyncFrame: null,
   locationWatchId: null,
+  locationWatchPaused: false,
   dragging: false,
   moved: false,
   dragStart: null,
@@ -754,6 +755,10 @@ let _townContextFrame;
 // True while the system motion prompt (iOS) is open, so no card is raised over it.
 let compassRequestInFlight = false;
 
+// Declared above boot(), which arms the monarch on a generated town page (see armTownRoyal).
+const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
+let townRoyalObserver = null;
+let townRoyalFrame = 0; // the frame that will start the observer
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -862,6 +867,7 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
+  if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
@@ -1256,9 +1262,11 @@ async function boot() {
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
       markBootFailureShown();
-      els.inspectorBody.innerHTML = `<p class="empty">Could not fully load map data. Try a hard refresh. If running locally, make sure the server is started from this folder.</p>`;
+      // The Home Screen and native apps have no browser reload, so the message carries its own.
+      els.inspectorBody.innerHTML = `<div class="town-notice" role="alert" data-boot-failed><p>Couldn't load the map. Check your connection and reload the page.</p><button class="button button-small" type="button" data-boot-reload>Reload</button></div>`;
+      els.inspectorBody.querySelector("[data-boot-reload]").addEventListener("click", () => window.location.reload());
     }
-    setStatus("Could not load local map data. Start a local server from this folder and refresh.");
+    setStatus("Couldn't load the map. Check your connection and reload the page.");
   } finally {
     // Boot is over: from here a screen change is the user navigating, and writes a history
     // entry. Until now every one of them was the launch URL being honoured (see
@@ -1603,7 +1611,6 @@ function locateUser({ initial, preserveSelection = false }) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
         } else {
           ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-          keepOverviewCenteredOnUser(previousPoint);
         }
       }
       refitFramesIfOff();
@@ -1747,7 +1754,7 @@ function isFarFromForestFix(latitude, longitude) {
 }
 
 const FAR_FROM_FOREST_NOTICE_TITLE = "You're too far away to use the app fully";
-const FAR_FROM_FOREST_NOTICE_TEXT = "We're showing you finds around High Beach. Directions and walking times come back once you're within 15 minutes' walk of the forest.";
+const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once you're within 15 minutes' walk of the forest.";
 
 // The far-from-the-forest message is a non-blocking card, not a modal: the map, the Nearby list and the
 // High Beach framing behind it all stay usable. It reuses the location invite's floating card
@@ -1804,7 +1811,12 @@ function openNearestTownWhenFar() {
   // A town tree link still waiting for its file keeps the address it came with.
   if (window.location.hash.startsWith("#towntree=")) return;
   const town = nearestTownToFix(towns, state.userLocation.latitude, state.userLocation.longitude);
-  if (town) chooseTown(town.slug, { automatic: true });
+  if (!town) return;
+  chooseTown(town.slug, { automatic: true });
+  // The notice says where the visitor has been taken, so the words and the screen behind them agree.
+  if (state.farNoticeOpen && els.locationInviteMessage) {
+    els.locationInviteMessage.textContent = `We're showing you ${town.name}, the forest town nearest you. ${FAR_FROM_FOREST_NOTICE_TEXT}`;
+  }
 }
 
 // Walking back inside the walking limit clears the notice, so it never describes a place the visitor
@@ -3638,7 +3650,9 @@ function openFilterSetup() {
     ? null
     : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   state.filterScreenOpen = true;
+  const depthBefore = navDepth();
   setHashFromSelection(ROUTE_FILTERS);
+  const setupDepth = navDepth() > depthBefore ? navDepth() : null;
   const opener = document.activeElement;
 
   showOnboarding().then((result) => {
@@ -3651,8 +3665,29 @@ function openFilterSetup() {
     if (window.location.pathname === ROUTE_PATHS[ROUTE_FILTERS]) {
       replaceHashInPlace("");
     }
+    // Opening the dialog added a history entry. Closed on it, step back off it, or the entry underneath would be
+    // the same screen and the first Back would do nothing. (Closed by Back itself, the depth is already lower.)
+    if (setupDepth !== null && navDepth() === setupDepth) dropSetupHistoryEntry();
     restoreFocusAfterSetup(opener);
   });
+}
+
+// The address Map setup left behind, waiting for the step back off its history entry to land.
+let setupReturnUrl = null;
+
+function dropSetupHistoryEntry() {
+  setupReturnUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  history.back();
+}
+
+// Called first on every popstate (js/nav.js). True when this is that step back: the screen already shows what it
+// should, so the entry landed on is only given that address and no route is applied.
+function settleSetupHistoryReturn() {
+  if (setupReturnUrl === null) return false;
+  popstateDirection();
+  writeHistoryEntry("replaceState", history.state, setupReturnUrl);
+  setupReturnUrl = null;
+  return true;
 }
 
 function openFiltersScreen() {
@@ -4767,7 +4802,7 @@ function townTabsHtml() {
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
 // `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), royal: new Set(), pulse: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -4788,45 +4823,77 @@ document.addEventListener("animationend", (event) => {
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
 
-// The monarch's portrait (.tree-history-badge) replays its existing load animation once, the first time the card is scrolled into view for a
-// town (it already played on load, often off-screen). Replay = css ".town-royal--replay" switches the animations off for one reflow, then
-// comes off again so they restart; the class is added to the painted node after render, so the markup (and the keep-the-nodes comparison of
-// it) never changes. A card still arriving with the About entrance waits for that animation to end first. No IntersectionObserver or reduced
-// motion, nothing happens.
-// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
-// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
-let townRoyalObserver = null;
-function armTownRoyalShimmer(slug) {
-  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
-  if (typeof IntersectionObserver !== "function" || !slug || townEntered.royal.has(slug)) return;
-  requestAnimationFrame(() => {
-    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
-    const card = els.inspectorBody && els.inspectorBody.querySelector(".town-about .town-royal");
-    if (!card || townEntered.royal.has(slug)) return;
-    const play = () => {
-      if (!card.isConnected || townEntered.royal.has(slug)) return;
-      townEntered.royal.add(slug);
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      card.classList.add("town-royal--replay");
-      void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
-      card.classList.remove("town-royal--replay");
-    };
-    const seen = (entry) => {
-      if (!entry.isIntersecting) return false;
-      if (entry.intersectionRatio >= 0.6) return true;
-      const root = entry.rootBounds || { height: innerHeight };
-      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+// The monarch's portrait (.tree-history-badge) plays its load animation once per town where the reader can see it, whole. What counts is the
+// badge itself: if any of it shows while that animation is waiting or running, or once it has finished, that was the play and it is never
+// started again. If it finished with none of it on screen, it goes back to its hidden start (css ".town-royal--waiting": no animation, the badge
+// transparent) and plays when TOWN_ROYAL_SHOWN of it has scrolled into view, so nothing the reader can see is ever taken away.
+// A later drawing of the card (the app taking over from the generated page, a tab change, new counts) carries on from where that play has got
+// to (resumeTownRoyal), or rests finished (css ".town-royal--played"). Both classes go on the painted node after render, so the markup (and the
+// keep-the-nodes comparison of it) never changes. Only the observer that will show the badge ever hides it: without an IntersectionObserver the
+// card just plays its load animation, and under reduced motion the classes do nothing.
+// One observer at a time: arming again (every About render) or the card leaving the screen drops the previous one, so renders while the badge
+// is unseen never accumulate observers. A town can be drawn over by another in the same task, so a card is only ever taken by its own town
+// (townRoyalCard).
+const TOWN_ROYAL_SHOWN = 0.6;
+function townRoyalCard(slug) {
+  const card = els.inspectorBody ? els.inspectorBody.querySelector(".town-about .town-royal:not([data-tab-slide-layer] *)") : null;
+  return card && card.dataset.townRoyal === slug ? card : null;
+}
+// The badge's animations that are waiting or running (a finished one is not listed).
+function townRoyalAnimations(card) {
+  return card.getAnimations({ subtree: true }).filter((a) => /^tree-history-/.test(a.animationName || ""));
+}
+function noteTownRoyalPlay(slug, animations) {
+  const now = document.timeline.currentTime;
+  townRoyalPlays.set(slug, Math.min(...animations.map((a) => a.startTime ?? now - (a.currentTime || 0))));
+}
+function resumeTownRoyal(slug) {
+  const card = townRoyalCard(slug);
+  if (!card || !townRoyalPlays.has(slug)) return;
+  card.classList.remove("town-royal--waiting"); // a card that has had its play has nothing to wait for
+  const startedAt = townRoyalPlays.get(slug);
+  const played = document.timeline.currentTime - startedAt;
+  const animations = townRoyalAnimations(card);
+  if (animations.every((a) => a.effect.getComputedTiming().endTime <= played)) card.classList.add("town-royal--played");
+  else for (const a of animations) if (a.startTime !== startedAt) a.startTime = startedAt;
+}
+function armTownRoyal(slug) {
+  const drop = () => { if (townRoyalObserver) townRoyalObserver.disconnect(); townRoyalObserver = null; };
+  drop();
+  cancelAnimationFrame(townRoyalFrame);
+  if (!slug) return;
+  // The card is inserted later in this same task: a microtask runs after that and before the new badge is painted.
+  if (townRoyalPlays.has(slug)) { queueMicrotask(() => resumeTownRoyal(slug)); return; }
+  if (typeof IntersectionObserver !== "function") return;
+  townRoyalFrame = requestAnimationFrame(() => {
+    drop();
+    const card = townRoyalCard(slug);
+    const badge = card && card.querySelector(".tree-history-badge");
+    if (!badge || townRoyalPlays.has(slug)) return;
+    let onScreen = null; // not known until the observer's first answer
+    let finished = false;
+    const waitIfUnseen = () => {
+      if (finished && onScreen === false && townRoyalObserver === observer && townRoyalCard(slug) === card) card.classList.add("town-royal--waiting");
     };
     const observer = new IntersectionObserver((entries) => {
-      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
-      if (!entries.some(seen)) return;
-      observer.disconnect();
-      if (townRoyalObserver === observer) townRoyalObserver = null;
-      const arriving = card.getAnimations().filter((a) => a.animationName === "town-about-rise");
-      if (arriving.length) Promise.all(arriving.map((a) => a.finished)).then(play, play); else play();
-    }, { threshold: [0, 0.6, 1] });
+      if (townRoyalObserver !== observer) return;
+      if (townRoyalCard(slug) !== card) { drop(); return; } // replaced, or sliding away in the outgoing copy
+      const entry = entries[entries.length - 1];
+      onScreen = entry.isIntersecting && entry.intersectionRatio > 0;
+      if (!onScreen) { waitIfUnseen(); return; }
+      if (card.classList.contains("town-royal--waiting")) {
+        if (entry.intersectionRatio < TOWN_ROYAL_SHOWN) return;
+        card.classList.remove("town-royal--waiting"); // the animations start again from here
+      }
+      drop();
+      const animations = townRoyalAnimations(card);
+      if (animations.length) noteTownRoyalPlay(slug, animations);
+      else townRoyalPlays.set(slug, -Infinity);
+    }, { threshold: [0, 0.01, TOWN_ROYAL_SHOWN] });
     townRoyalObserver = observer;
-    observer.observe(card);
+    observer.observe(badge);
+    // Rejected when the card is replaced part-way: the new card has its own observer.
+    Promise.all(townRoyalAnimations(card).map((a) => a.finished)).then(() => { finished = true; waitIfUnseen(); }, () => {});
   });
 }
 
@@ -4868,7 +4935,7 @@ function townAboutHtml() {
   const countsStatus = TOWN_TREE_SLUGS.includes(town.slug) ? townTreeIndexStatus() : "";
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
   const enter = townEntranceAttrs("about", town.slug);
-  armTownRoyalShimmer(town.slug);
+  armTownRoyal(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 
@@ -6249,7 +6316,8 @@ function overviewCategoryContentHtml(content) {
 // Shown only while a remembered place is being kept because a place data file failed to load: Nearby is
 // what the reader gets instead of the place they left open, and the note says why.
 function placeDataNoteHtml() {
-  if (!keepLastPlaceKey) return "";
+  const notice = mapDataNoticeHtml(keepLastPlaceKey);
+  if (notice || !keepLastPlaceKey) return notice;
   return `<p class="empty" id="placeDataNote" role="status">Couldn't load all place data. Showing Nearby.</p>`;
 }
 
@@ -6466,6 +6534,8 @@ function overviewPlacesListHtml() {
   // A town category lists every place in the town, as its generated page does; the usual list stops at a handful.
   const entries = townScope ? allEntries : allEntries.slice(0, state.nearestItemsCount);
   const activePointFilters = getActivePointFilterKeys();
+  // A failed download is not "none found": the notice above says what happened (mapDataNoticeHtml, js/loader.js).
+  if (!allEntries.length && mapDataMissingFor(activePointFilters)) return `${navigationHtml}${overviewCategoryContentHtml("")}`;
   if (!allEntries.length && townScope) {
     // A plain "Places" scope with exactly one chip on (Trees, say) names what that chip lists, not "places".
     const scopeKeys = state.overviewFilters.filter((key) => !WALK_FILTER_KEYS.has(key));
@@ -6501,19 +6571,60 @@ function overviewPlacesListHtml() {
   return `${navigationHtml}${overviewCategoryContentHtml(`${floorNotice}${fallbackNotice}<ul class="nearest-list overview-list">${itemsHtml}</ul>`)}`;
 }
 
+// How many matches of the active filters a radius of `minutes` holds, by the scan the list itself runs. Kept for as long as
+// that scan's inputs hold: the list is rebuilt far more often than they change.
+let _widerRadiusCountCache = null;
+function matchesWithinWiderRadius(minutes) {
+  const origin = stableNearbyOrigin();
+  if (!origin) return 0;
+  const movedOffers = typeof communityMovedOfferStamp === "function" ? communityMovedOfferStamp() : "";
+  const key = `${origin.latitude}|${origin.longitude}|${minutes}|${state.overviewFilters.join(",")}|${state.cowLastUpdatedAt}|${movedOffers}`;
+  const cache = _widerRadiusCountCache;
+  if (cache && cache.key === key && overviewItemsDatasetsUnchanged(cache)) return cache.count;
+  // Counting fetches no town trees; the wider radius itself does once it is taken.
+  const { entries } = scanOverviewItemsAround(origin.latitude, origin.longitude, walkingDistanceToMetres(minutes), { loadTownTrees: false });
+  const count = entries.filter((entry) => !entry.outOfRadius).length;
+  const { trees, townTrees, cows, landmarks, paths, waterFeatures } = state;
+  _widerRadiusCountCache = { key, count, trees, townTrees, cows, landmarks, paths, waterFeatures };
+  return count;
+}
+
+// Whether a radius of `minutes` takes in town trees that are not on the map: their file is still on its way, failed or has
+// never been asked for, so nothing can be said of how many trees that radius holds. Always false with Trees filtered out.
+function townTreesUnknownWithinRadius(minutes) {
+  if (activeOverviewFilterSet().size && !getActivePointFilterKeys().includes("trees")) return false;
+  const origin = stableNearbyOrigin();
+  if (!origin || townTreeLoad.indexState === "missing") return false;
+  const metres = walkingDistanceToMetres(minutes);
+  if (!townTreeRingReachesRegion(origin.latitude, origin.longitude, metres)) return false;
+  if (!townTreeIndex() || townTreeLoad.pending.length) return true;
+  return townTreeChunksAround(townTreeIndex(), origin.latitude, origin.longitude, metres)
+    .some((chunk) => townTreeLoad.chunks.get(chunk.key)?.state !== "done");
+}
+
 // What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
-// are those out-of-radius matches): it names how far the closest is and offers the smallest radius that reaches it.
+// are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
+// offers that radius. When even the widest radius reaches none there is nothing to count or offer: it says how far the
+// closest is, with no button. A radius holding trees not on the map yet is offered with that distance and no count, and
+// the match is then "One", not "The closest", since a nearer tree may be among those missing.
+// While the walking radius itself is waiting for its trees nothing is said: the note under the list says so.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
-  if (!nearest) return "";
+  if (!nearest || nearbyTownTreesStatus()) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
   const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
-  const button = reach > state.walkingDistanceMinutes
+  const count = reach > state.walkingDistanceMinutes ? matchesWithinWiderRadius(reach) : 0;
+  const [one, many] = meta ? meta.nouns : ["match", "matches"];
+  const unknown = townTreesUnknownWithinRadius(Math.max(reach, metresToWalkingMinutes(nearest.metres)));
+  const where = count > 0 && !unknown
+    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} outside your search area.`
+    : `${unknown ? "One" : "The closest"} is ${formatDistance(nearest.metres)} away, outside your search area.`;
+  const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
-  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. The closest is ${formatDistance(nearest.metres)} away, outside your search area.</p>${button}</div>`;
+  return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
 }
 
 // The icon the Nearby list, search results and cluster detail show for a
@@ -6857,7 +6968,7 @@ function handleForegroundResume() {
   releaseStrandedAnimationFrames();
 
   // Resume GPS watch + location-tracking interval paused on backgrounding.
-  ensureLocationWatch();
+  resumeLocationWatch();
   startNativeHeading();
   syncNativeWalkingAids();
 
@@ -6876,6 +6987,21 @@ function handleForegroundResume() {
   // smoothing loop that is no longer running).
   startCompassSmoothing();
   requestDraw();
+}
+
+// Coming back must never raise a system location prompt nobody asked for. A watch that was running when the app
+// went away was already allowed, so it restarts; otherwise one is only started when the permission is already
+// granted (it answers silently), which covers turning location on in the phone's settings while away.
+function resumeLocationWatch() {
+  if (!Native.geolocation || state.locationWatchId != null) return;
+  if (state.locationWatchPaused) {
+    state.locationWatchPaused = false;
+    ensureLocationWatch();
+    return;
+  }
+  Native.locationPermissionState().then((permission) => {
+    if (permission === "granted" && document.visibilityState !== "hidden") ensureLocationWatch();
+  });
 }
 
 // Brings the sunset line on a Nearby list that is on screen up to the clock: it appears, counts down or goes. Only that
@@ -6958,6 +7084,7 @@ function pauseBackgroundedTracking() {
   if (Native.geolocation && state.locationWatchId != null) {
     Native.geolocation.clearWatch(state.locationWatchId);
     state.locationWatchId = null;
+    state.locationWatchPaused = true;
   }
   if (typeof stopLocationTracking === "function") stopLocationTracking();
 }
@@ -7265,6 +7392,7 @@ function dismissCompassCalibrationPrompt() {
 
 function startCompassSmoothing() {
   if (state.compassAnimationFrame != null) return;
+  let paintedHeading = null;
 
   const tick = (timestamp) => {
     // Keep the watchdog timestamp until this frame completes or queues its successor.
@@ -7309,7 +7437,13 @@ function startCompassSmoothing() {
     // Beta-only tilt is supported before the compass has a usable heading. The map overlay
     // still moves through the 3D projection in that state, so refresh its directional arrows
     // too; otherwise they would keep their last flat bearing until heading calibration finishes.
-    if (hasHeading || hasBetaWork) {
+    // A phone lying still keeps sending the same reading: redrawing for it only drains the battery. Measured
+    // against what was last painted, so a slow drift still adds up to a repaint.
+    const headingMoved = hasHeading && (paintedHeading == null
+      || Math.abs(shortestCompassDelta(paintedHeading, state.compassHeading)) >= COMPASS_REPAINT_DEG);
+    const moved = headingMoved || (hasBetaWork && (previousBeta !== state.tiltBetaSmoothed || state.tiltLimitBounceSeconds != null));
+    if (moved) {
+      paintedHeading = state.compassHeading;
       // (While the map eases out of heading-up, prepareCanvasForDraw drives the arrows once per frame.)
       if (!chromeFollowsDrawnHeading()) {
         updateOverviewDirectionArrows();
@@ -7342,7 +7476,7 @@ function startCompassSmoothing() {
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
     // drawOverlay, so painting it here too would double the per-frame overlay work.
-    else if (state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
+    else if (moved && state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -7561,7 +7695,6 @@ function ensureLocationWatch() {
         requestDraw();
       } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         updateHeadingUpCanvasRotationTransform();
         // The route line lives on the main canvas, and the main canvas is only repainted when
@@ -7578,10 +7711,10 @@ function ensureLocationWatch() {
         if (!state.locationRevealAnimationActive) {
           ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
         }
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         requestDraw();
       }
+      recentreIfWalkedOn(position.coords);
     },
     (error) => {
       if (error && error.code === 1) {
@@ -7736,6 +7869,8 @@ const HEADING_UP_SCALE_TILT_FIT_FRESH_MS = 1000; // a recorded fit pitch older t
 const HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG = 1; // deg/s of pitch speed that counts as the phone actively being lifted or lowered
 const HEADING_UP_SCALE_TILT_MOVING_DEG = 0.01; // pitch change between two fits that counts as the phone still moving
 const HEADING_UP_SENSOR_ACTIVE_MS = 350;
+// The smallest turn worth repainting for: under half a pixel at the edge of a phone's map.
+const COMPASS_REPAINT_DEG = 0.05;
 // Rate (per second) the scale eases toward a non-urgent fit change while compass events
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
 // state.tiltBetaSmoothed at, so the zoom and the tilt change it is responding to arrive
@@ -8520,8 +8655,9 @@ function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
 // instantaneous anchor exactly as before (smoothing that input regressed the walking
 // zoom-glide tests -- a scale fit chasing a *lagging* anchor swung further, and more often
 // urgently, than one chasing the live anchor directly). Only where the anchor is actually
-// used to *place the camera* -- here -- does the lag matter for the reported bug: the
-// destination's on-screen position, still solved by the fresh fit above, is unaffected.
+// used to *place the camera* -- here -- does the lag matter for the reported bug: it shifts
+// the whole map vertically, walker and destination together (up to 12% of the focus rect's height
+// while held, briefly more while easing); scale and horizontal position are unaffected.
 function dampedHeadingUpFocusY(rawFocus, focusRect, force) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.height > 0)) return rawFocus.y;
   const targetFraction = (rawFocus.y - focusRect.y) / focusRect.height;
@@ -9904,6 +10040,7 @@ function dropCompassHeading() {
   const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
     && Number.isFinite(state.compassHeading);
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
+  cancelWalkOnRecentre();
   state.compassHeading = null;
   state.compassHeadingTarget = null;
   state.nearbyListHeading = null;
@@ -10548,40 +10685,6 @@ function centerOverviewOnUserLocation(options = {}) {
   state.viewport.tx = targetViewport.tx;
   state.viewport.ty = targetViewport.ty;
   requestDraw();
-}
-
-function keepOverviewCenteredOnUser(previousPoint) {
-  if (state.freePan) return;
-  if (townFrameScope() || state.townChoosing || walkScreen()) return; // a town's or a walk's frame stays until the reader changes it
-  if (!overviewFollowsUser()) return;
-
-  const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
-  const nextScreen = worldToScreen(state.userLocation.point);
-  const screenMovement = previousScreen
-    ? Math.hypot(nextScreen.x - previousScreen.x, nextScreen.y - previousScreen.y)
-    : Infinity;
-
-  const significantMove = !previousPoint || screenMovement >= 24;
-  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-  // Skip the off-screen check while a programmatic animation is running — mid-animation
-  // the points are naturally mid-transition, and interrupting causes a visible snap.
-  const anyOffscreen = !significantMove && !state.viewportAnimationFrame && nearbyCameraFitPoints().some((pt) => {
-    const s = worldToScreen(pt);
-    return s.x < focusRect.x || s.x > focusRect.x + focusRect.width
-      || s.y < focusRect.y || s.y > focusRect.y + focusRect.height;
-  });
-  if (significantMove || anyOffscreen) {
-    // Always animate. Snapping sub-200px corrections instantly (as this used to) was meant
-    // to avoid jitter, but a 24-200px jump landing on each GPS fix *is* the jitter -- the
-    // map visibly ticked sideways once a second while walking. Easing the same correction
-    // over a short, distance-scaled duration covers it smoothly, and repeated fixes no
-    // longer restart the ease (see viewportAnimationAlreadyHeadedTo) so they blend instead
-    // of stacking. Only the very first fit, which has no previous position to ease from,
-    // stays instant.
-    const animate = Boolean(previousPoint);
-    const durationMs = screenMovement >= 200 ? 620 : 300;
-    ensureOverviewTargetsVisible({ animate, durationMs });
-  }
 }
 
 function centerViewportOnPointsKeepScale(points, options = {}) {

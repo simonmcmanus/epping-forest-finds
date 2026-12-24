@@ -625,7 +625,9 @@ function routeSegmentCrossesRing(ring, a, b) {
 // True when the straight connector a-b (world points) crosses any of `rings` (building outlines as flat
 // [x, y, ...] arrays) that it is not exempt from. The app and the script use different world units, so the caller
 // passes `metresToWorld`, the size of one metre in world x at the connector (see ROUTE_OWN_BUILDING_METRES).
-function connectorBlockedByRings(rings, a, b, metresToWorld) {
+// With `fromWalker`, `a` is a person's position rather than a pin and `b` a point on the network: only a building
+// that holds `a` is exempt, so standing right against a wall is no licence to walk through that house (#1389).
+function connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker = false) {
   const tolerance = ROUTE_OWN_BUILDING_METRES * metresToWorld;
   // Both ends are pulled in a hair so a pin lying exactly on a wall, walking away from it, does not read as
   // touching that wall.
@@ -635,8 +637,11 @@ function connectorBlockedByRings(rings, a, b, metresToWorld) {
   };
   for (const ring of rings) {
     if (!ring || ring.length < 6) continue;
-    if (routePointInRing(ring, a) || routePointInRing(ring, b)) continue;
-    if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
+    if (routePointInRing(ring, a)) continue;
+    if (!fromWalker) {
+      if (routePointInRing(ring, b)) continue;
+      if (routePointNearRing(ring, a, tolerance) !== routePointNearRing(ring, b, tolerance)) continue;
+    }
     if (routeSegmentCrossesRing(ring, inner.a, inner.b)) return true;
   }
   return false;

@@ -408,6 +408,67 @@ test.describe("Nearby: something missing from here", () => {
     await expect(toggle(page)).toBeFocused();
   });
 
+  /** Redraws the Nearby list now, the way a location fix or late data does, and says whether the footer control was replaced. */
+  const rebuildList = (page) => page.evaluate(() => {
+    const before = document.querySelector("#inspectorBody [data-action='nearby-missing']");
+    _overviewListKey = undefined;
+    selectOverview();
+    const now = document.querySelector("#inspectorBody [data-action='nearby-missing']");
+    return Boolean(before && now) && before !== now && !before.isConnected;
+  });
+  const closeReport = async (page) => {
+    await setup(page);
+    await waitForNearbyListStable(page);
+    await toggle(page).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toggle(page)).toBeFocused();
+  };
+  /** Lets real time pass after the close, with the reader doing nothing. */
+  const idle = async (page, ms) => {
+    const from = await page.evaluate(() => performance.now());
+    await page.waitForFunction(([start, wait]) => performance.now() - start > wait, [from, ms]);
+  };
+
+  for (const [when, ms] of [["straight away", 0], ["well over a second later", 1500]]) {
+    test(`after the report closes, a list rebuild ${when} keeps focus on the footer control and the list where it was`, async ({ page }) => {
+      await closeReport(page);
+      await idle(page, ms);
+      const scrollTop = () => page.evaluate(() => document.querySelector(".inspector-scroll").scrollTop);
+      const at = await scrollTop();
+      for (let i = 0; i < 2; i += 1) {
+        expect(await rebuildList(page), "the rebuild replaced the control").toBe(true);
+        await expect(toggle(page)).toBeFocused();
+      }
+      expect(await scrollTop(), "giving focus back does not scroll the list").toBe(at);
+    });
+  }
+
+  test("after the report closes, a location fix that rebuilds the list later keeps focus on the footer control", async ({ page, context }) => {
+    await closeReport(page);
+    await idle(page, 1500);
+    const list = page.locator("#inspectorBody .nearest-list").first();
+    const before = await list.innerText();
+    await context.setGeolocation({ latitude: 51.6712, longitude: 0.0302, accuracy: 10 });
+    await expect.poll(() => list.innerText()).not.toBe(before);
+    await expect(toggle(page)).toBeFocused();
+  });
+
+  test("after the report closes, a list rebuild never takes focus back from where the reader has put it", async ({ page }) => {
+    await closeReport(page);
+    // Off every control (a tap on plain text), straight after the close.
+    await toggle(page).evaluate((el) => el.blur());
+    expect(await rebuildList(page)).toBe(true);
+    await waitForFrames(page, 3);
+    await expect(toggle(page)).not.toBeFocused();
+    // Onto another control.
+    await page.locator("#settingsToggle").focus();
+    expect(await rebuildList(page)).toBe(true);
+    await waitForFrames(page, 3);
+    await expect(page.locator("#settingsToggle")).toBeFocused();
+  });
+
   test("the report animates in and out with transform and opacity, then leaves the page", async ({ page }) => {
     // The slide is transform keyframes only with motion on; reduced motion swaps in opacity-only ones.
     await page.emulateMedia({ reducedMotion: "no-preference" });

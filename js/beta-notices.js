@@ -12,7 +12,8 @@
 // app.js boot() calls betaNoticesBoot(). See spec/spec-community.md "Beta hand-off notices".
 
 const BETA_WELCOME_KEY = "ff-beta-welcome-v1";
-const BETA_WELCOME_FEATURES_WAIT_MS = 2500;
+// Just longer than the feature request's own 6 s timeout: giving up sooner would leave Community out of the welcome on a slow signal.
+const BETA_WELCOME_FEATURES_WAIT_MS = 6500;
 const SIGNIN_FAILED_COPY = "Sign-in didn’t work. Please try again.";
 let betaMapReady = null;
 let betaOnboardingPending = false; // first-run onboarding is still to finish on this page (in memory, never storage)
@@ -138,8 +139,9 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (betaMapReady === null) return false; // boot has not started; its own call follows
   if (betaOnboardingPending) return false;
   try { await mapReady; } catch {}
-  // Whether Community is on decides the copy and the action: ask, briefly, rather than guess.
-  if (!communityFeaturesKnown()) {
+  // Whether Community is on decides the copy and the action: ask, rather than guess. A stored "off" may be from
+  // before this device redeemed its invite (beta.html has only just done that), so it is asked again too.
+  if (!communityEnabled()) {
     await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, BETA_WELCOME_FEATURES_WAIT_MS))]);
   }
   if (betaWelcomeState() !== "pending") return false;

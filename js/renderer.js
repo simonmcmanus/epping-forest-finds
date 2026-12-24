@@ -2,6 +2,8 @@ const MAP_ICON_SCALE = 2;
 const MAP_ICON_SCALE_UNSELECTED = 2.2;
 const MAP_PNG_ICON_SIZE = 30;
 const SELECTED_OVERLAY_PULSE_PERIOD_MS = 380;  // Shared pulse period for smooth animation
+// Whole cycles, so the pulse ends where it rests with no jump.
+const SELECTED_PULSE_DURATION_MS = SELECTED_OVERLAY_PULSE_PERIOD_MS * 10;
 const USER_RADAR_RADIUS_METRES = 80;
 const USER_RADAR_SPREAD_DEG = 24;
 // On a town's map the frame is the whole town, where 80 m is a few pixels: the cone is drawn at least this long (CSS px).
@@ -107,9 +109,6 @@ if (typeof ForestFindsTheme !== "undefined") {
     if (typeof requestDraw === "function") requestDraw();
   });
 }
-
-// Animation state for smooth pulsing without Date.now() jitter
-let _animationStartTime = null;
 
 // Tracks the previous tilt state so drawOverlay can detect transitions and trigger
 // a full canvas redraw when tilt activates/deactivates.
@@ -440,12 +439,29 @@ function drawEmojiMapPin(ctx, emoji, x, y, size) {
   return true;
 }
 
-// Get smooth pulsing value for selected overlay animations (0-1, smooth sine wave)
-// Uses elapsed time from animation start rather than Date.now() to avoid jitter
+// A newly selected road or path pulses for a moment so the eye finds it, then rests at the middle of the pulse: the
+// pulse redraws the whole map, so it must not run for as long as the panel is open. Reduced motion never pulses.
+let _selectedPulseItem = null;
+let _selectedPulseStart = 0;
+
+function selectedPulseRunning() {
+  const selected = state.selected;
+  if (!selected || (selected.type !== "road" && selected.type !== "path")) {
+    _selectedPulseItem = null;
+    return false;
+  }
+  if (typeof prefersReducedMotion === "function" && prefersReducedMotion()) return false;
+  if (selected.item !== _selectedPulseItem) {
+    _selectedPulseItem = selected.item;
+    _selectedPulseStart = performance.now();
+  }
+  return performance.now() - _selectedPulseStart < SELECTED_PULSE_DURATION_MS;
+}
+
+// The pulse's strength (0-1, a sine wave from the selection), or its resting middle once it has stopped.
 function getSelectedOverlayPulse() {
-  if (_animationStartTime === null) _animationStartTime = performance.now();
-  const elapsed = performance.now() - _animationStartTime;
-  const cyclePosition = (elapsed % SELECTED_OVERLAY_PULSE_PERIOD_MS) / SELECTED_OVERLAY_PULSE_PERIOD_MS;
+  if (!selectedPulseRunning()) return 0.5;
+  const cyclePosition = ((performance.now() - _selectedPulseStart) % SELECTED_OVERLAY_PULSE_PERIOD_MS) / SELECTED_OVERLAY_PULSE_PERIOD_MS;
   return Math.sin(cyclePosition * Math.PI * 2) * 0.5 + 0.5;
 }
 
@@ -950,9 +966,6 @@ function drawFrame() {
   // The frame asked for in requestDraw() has now run: stop the wedge watchdog counting
   // against it (see recoverWedgedAnimationFrames, js/app.js).
   state.animationFrameRequestedAt = null;
-  // Initialize animation timing on first draw
-  if (_animationStartTime === null) _animationStartTime = performance.now();
-
   // A device-orientation event with a valid beta can arrive before a compass heading is
   // available (or on a browser that exposes pitch without north-referenced heading), so the
   // beta-smoothing loop must not be gated on compassHeading. draw() is also a useful recovery
@@ -1050,8 +1063,10 @@ function drawFrame() {
     requestDraw();
   }
 
-  if (state.selected && ["road", "path"].includes(state.selected.type)) {
-    clearTimeout(_selectedPulseTimer);
+  // Asked every frame, so a selection that has gone is forgotten and picking it again pulses again.
+  const pulsing = selectedPulseRunning();
+  clearTimeout(_selectedPulseTimer);
+  if (pulsing) {
     _selectedPulseTimer = setTimeout(requestDraw, SELECTED_PULSE_REDRAW_INTERVAL_MS);
   }
 
@@ -1943,14 +1958,14 @@ function drawTownChoiceNames(ctx) {
 // Town labels on the places map: each town's name and painted badge are one object, a slim name pill with the badge breaking out of its
 // left end (or its right end, mirrored, when that is where there is room). The tier scales the whole label and is fixed by the screen
 // (`townLabelTierFor`: compact on a phone, chip wider), never by zoom or crowding. A town whose pill cannot fit shows its badge alone, never nothing.
-const TOWN_BADGE_ASPECT = 63 / 96;
+const TOWN_BADGE_ASPECT = 2 / 3;
 const TOWN_LABEL_TIERS = {
-  chip: { pill: 31, font: 17, badge: 52, overlap: 16, padL: 18, padR: 13, reach: 28, blur: 10 },
-  compact: { pill: 24, font: 13, badge: 40, overlap: 12, padL: 14, padR: 10, reach: 24, blur: 8 },
+  chip: { pill: 31, font: 17, badge: 52, overlap: 16, gap: 8, end: 16, reach: 28, blur: 10 },
+  compact: { pill: 24, font: 13, badge: 40, overlap: 12, gap: 8, end: 12, reach: 24, blur: 8 },
 };
 const TOWN_LABEL_PAD = 14; // css px of transparent room around a cached label for its shadow
 function townBadgeSrc(town, tier, dpr) {
-  return `./data/icons/town-${town.slug}-badge-${tier.badge * dpr > 96 ? 192 : 96}.png`;
+  return `./data/icons/town-${town.slug}-badge-${tier.badge * TOWN_BADGE_ASPECT * dpr > 96 ? 192 : 96}.png`;
 }
 function townLabelBoxes(ctx, items, tier, dpr) {
   ctx.font = `700 ${tier.font * dpr}px ${TOWN_NAME_FONT_STACK}`;
@@ -1958,7 +1973,7 @@ function townLabelBoxes(ctx, items, tier, dpr) {
   return items.map(({ town, x, y, size, current, hover }) => {
     const badgeWidth = tier.badge * TOWN_BADGE_ASPECT * dpr;
     const textWidth = townNameWidth(ctx, town.name);
-    const width = badgeWidth + (tier.padL + tier.padR) * dpr + textWidth;
+    const width = badgeWidth + (tier.gap + tier.end) * dpr + textWidth;
     return { town, slug: town.slug, x, y, size, width, height: tier.badge * dpr, badgeWidth, textWidth, current, hover };
   });
 }
@@ -1986,12 +2001,19 @@ function townLabelSprite(box, spot, tier, dpr) {
   const badgeX = pad + (right || !spot.named ? 0 : w - box.badgeWidth);
   // A soft white-gold halo lifts the badge off the map in both themes. It is painted first, so the name pill covers it and the halo never
   // tints the pill's fill. It is baked into this cached sprite, so it costs nothing per frame.
+  // Badges differ in shape, so each is fitted inside the badge's box, never stretched to it. Beside a name it sits against the box's name
+  // side, so the gap to the name is the same for every town; on its own it is centred.
+  let art = null;
   if (image) {
+    const fit = Math.min(box.badgeWidth / image.naturalWidth, h / image.naturalHeight);
+    const drawW = image.naturalWidth * fit, drawH = image.naturalHeight * fit;
+    const spare = box.badgeWidth - drawW;
+    art = [badgeX + (!spot.named ? spare / 2 : right ? spare : 0), pad + (h - drawH) / 2, drawW, drawH];
     c.save();
     c.shadowColor = MP.townBadgeGlow;
     c.shadowBlur = 12 * dpr;
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    c.drawImage(image, ...art);
+    c.drawImage(image, ...art);
     c.restore();
   }
   if (spot.named) {
@@ -2016,17 +2038,15 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.textAlign = "left";
     c.textBaseline = "alphabetic";
     c.fillStyle = MP.townLabelInk;
-    // Centre the drawn glyphs (not the font's line box) in the stretch of pill the badge leaves clear, so the room above and below, and left and right, is equal.
+    // The drawn glyphs (not the font's line box) start a fixed gap from the badge, and are centred top to bottom in the pill.
     const ink = c.measureText(box.town.name);
-    const regionX = right ? pad + box.badgeWidth : pad;
-    const regionW = w - box.badgeWidth;
     // Each ink metric falls back to the advance width / font-size approximation when a browser does not provide it, so the name always draws.
     const fontPx = tier.font * dpr;
     const inkLeft = Number.isFinite(ink.actualBoundingBoxLeft) ? ink.actualBoundingBoxLeft : 0;
     const inkRight = Number.isFinite(ink.actualBoundingBoxRight) ? ink.actualBoundingBoxRight : ink.width;
     const inkAscent = Number.isFinite(ink.actualBoundingBoxAscent) ? ink.actualBoundingBoxAscent : fontPx * 0.72;
     const inkDescent = Number.isFinite(ink.actualBoundingBoxDescent) ? ink.actualBoundingBoxDescent : 0;
-    const textX = regionX + (regionW - (inkLeft + inkRight)) / 2 + inkLeft;
+    const textX = right ? pad + box.badgeWidth + tier.gap * dpr + inkLeft : pad + w - box.badgeWidth - tier.gap * dpr - inkRight;
     const textY = pillY + pillH / 2 + (inkAscent - inkDescent) / 2;
     c.fillText(box.town.name, textX, textY);
   }
@@ -2036,8 +2056,8 @@ function townLabelSprite(box, spot, tier, dpr) {
     c.shadowColor = badgeOnlyHot ? MP.townBorder : MP.townLabelShadow;
     c.shadowBlur = (badgeOnlyHot ? 6 : 4) * dpr;
     c.shadowOffsetY = badgeOnlyHot ? 0 : 1 * dpr;
-    if (badgeOnlyHot) c.drawImage(image, badgeX, pad, box.badgeWidth, h);
-    c.drawImage(image, badgeX, pad, box.badgeWidth, h);
+    if (badgeOnlyHot) c.drawImage(image, ...art);
+    c.drawImage(image, ...art);
   } else if (badgeOnlyHot) {
     c.beginPath();
     c.roundRect(badgeX, pad, box.badgeWidth, h, box.badgeWidth / 2);
@@ -3244,14 +3264,24 @@ function traceNearbyUserConePath(ctx, points) {
 // re-running Dijkstra on every fix would be wasted work and would make the line visibly twitch.
 // 20m is small enough that the drawn line still tracks a walking user reasonably promptly.
 const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
+// "No walking route" is looked at again sooner: it can be one stray GPS fix landing in a closed-in garden.
+const SELECTED_ROUTE_RETRY_MIN_METRES = 5;
+// After that first retry the walker is somewhere with no way out, not on a stray fix: the full distance again, and
+// never more often than this however fast they travel (each search covers the whole network).
+const SELECTED_ROUTE_RETRY_MIN_MS = 3000;
+// The shortest time between two searches set off by the buildings round the walker rather than by distance: along a row
+// of houses the first leg can meet one wall after another within a second.
+const SELECTED_ROUTE_CROSSING_MIN_MS = 1000;
+// The last joining point is watched for a clear way back to it until this many searches in a row have failed.
+const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 
 // True when the straight walk from world point `a` to world point `b` would pass through a building.
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
 // a connector through a house is not a walk anyone can take. The rule (own-building exemption for a pin on or
 // within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
 // in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
-// loaded yet block nothing.
-function routeConnectorBlocked(a, b) {
+// loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
+function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
   const view = {
@@ -3265,7 +3295,55 @@ function routeConnectorBlocked(a, b) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
-  return connectorBlockedByRings(rings, a, b, metresToWorld);
+  return connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker);
+}
+
+// The points to keep drawing from the last search, or null when it is time for another. Each new position is checked
+// against the buildings once (`checkedHead`).
+function selectedRouteHeld(cache, from, movedMetres) {
+  const searchAgeMs = performance.now() - cache.searchedAt;
+  const headMoved = !cache.checkedHead || cache.checkedHead.x !== from.x || cache.checkedHead.y !== from.y;
+  if (!cache.routed) {
+    if (cache.lostJoin && headMoved) {
+      cache.checkedHead = from;
+      cache.lostJoinClear = !routeConnectorBlocked(from, cache.lostJoin, true);
+    }
+    // The way back to where the route was lost is open: worth a search now.
+    if (cache.lostJoin && cache.lostJoinClear) {
+      if (!(searchAgeMs < SELECTED_ROUTE_CROSSING_MIN_MS)) return null;
+      redrawSelectedRouteAfter(SELECTED_ROUTE_CROSSING_MIN_MS - searchAgeMs);
+    }
+    if (cache.failures <= 1) return movedMetres < SELECTED_ROUTE_RETRY_MIN_METRES ? [from, ...cache.tail] : null;
+    if (movedMetres < SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return [from, ...cache.tail];
+    if (!(searchAgeMs < SELECTED_ROUTE_RETRY_MIN_MS)) return null;
+    redrawSelectedRouteAfter(SELECTED_ROUTE_RETRY_MIN_MS - searchAgeMs);
+    return [from, ...cache.tail];
+  }
+  if (movedMetres >= SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return null;
+  // The live head makes a new first leg, which nothing has checked: a few metres along a garden can put
+  // a row of houses between the walker and the old joining point.
+  if (headMoved) {
+    cache.checkedHead = from;
+    if (!routeConnectorBlocked(from, cache.tail[0], cache.fromWalker)) cache.clearHead = from;
+  }
+  if (cache.clearHead === cache.checkedHead) return [from, ...cache.tail];
+  if (!(searchAgeMs < SELECTED_ROUTE_CROSSING_MIN_MS)) return null;
+  // Too soon to search again: the line keeps its last clear first leg, a step or two behind the walker, so it neither
+  // crosses the house nor blinks out.
+  redrawSelectedRouteAfter(SELECTED_ROUTE_CROSSING_MIN_MS - searchAgeMs);
+  return [cache.clearHead, ...cache.tail];
+}
+
+// A walker who stops during the wait may bring no further fix or frame: ask for the one that searches again.
+let _selectedRouteRedrawTimer = null;
+function redrawSelectedRouteAfter(ms) {
+  if (_selectedRouteRedrawTimer != null) return;
+  _selectedRouteRedrawTimer = setTimeout(() => {
+    _selectedRouteRedrawTimer = null;
+    if (!selectedCompassTarget()) return;
+    updateSelectedDetailFields();
+    requestDraw();
+  }, Math.max(0, ms));
 }
 
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
@@ -3274,8 +3352,9 @@ function routeConnectorBlocked(a, b) {
 // route -- see js/routing.js). Result is memoized on state.selectedRouteCache, keyed by the
 // target's own object identity (stable across frames -- see the `state.selected = {..., item}`
 // assignments in js/inspector.js) and invalidated after SELECTED_ROUTE_RECOMPUTE_MIN_METRES of
-// user movement, so Dijkstra runs only when the destination or the user's position actually
-// changes meaningfully, never once per animation frame.
+// user movement, or once the first leg from the walker's new position would cross a building
+// (#1389, selectedRouteHeld above), so Dijkstra runs only when the destination or the user's position actually changes
+// meaningfully, never once per animation frame.
 //
 // The selected destination is the only thing that gets a drawn route at all: the ambient dashed
 // lines from the user to every nearby match were removed (they crowded the map with a fan of
@@ -3301,21 +3380,49 @@ function selectedRoutePoints(target) {
   // Dijkstra last ran. Caching the whole point list (as this used to) left the route starting
   // at the spot the journey began and trailing further behind the user with every step, which
   // is what "the route does not update as I walk" was.
-  if (isSameTarget && movedMetres < SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return [from, ...cache.tail];
+  if (isSameTarget && !buildingsChanged) {
+    const held = selectedRouteHeld(cache, from, movedMetres);
+    if (held) return held;
+  }
 
-  const routed = findRoutePoints(state.routingGraph, from, to, {
+  const search = (connectorBlocked) => findRoutePoints(state.routingGraph, from, to, {
     toLatLon: unprojectPoint,
     distanceMetresFn: distanceMetres,
-    connectorBlocked: routeConnectorBlocked,
+    connectorBlocked,
   });
+  // The walker's own first leg is held to the stricter rule; the pin rule is only for when that leaves no way out, and
+  // is searched only if it would let the walker onto a path the stricter rule refused (otherwise the answer is the same).
+  let fromWalker = true;
+  let pinRuleOpensMore = false;
+  let routed = search((a, b) => {
+    if (a !== from) return routeConnectorBlocked(a, b);
+    if (!routeConnectorBlocked(a, b, true)) return false;
+    pinRuleOpensMore = pinRuleOpensMore || !routeConnectorBlocked(a, b);
+    return true;
+  });
+  if (!routed && pinRuleOpensMore) {
+    fromWalker = false;
+    routed = search(routeConnectorBlocked);
+  }
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
+  const failures = routed ? 0 : (isSameTarget ? cache.failures : 0) + 1;
+  // A lost route remembers for a few searches where it last joined the network.
+  const lastJoin = isSameTarget ? (cache.routed ? cache.tail[0] : cache.lostJoin) : null;
+  const lostJoin = lastJoin && failures > 0 && failures < SELECTED_ROUTE_LOST_JOIN_SEARCHES ? lastJoin : null;
   state.selectedRouteCache = {
     target,
     fromLatitude: state.userLocation.latitude,
     fromLongitude: state.userLocation.longitude,
     tail,
     routed: Boolean(routed),
+    fromWalker,
+    failures,
+    lostJoin,
+    lostJoinClear: false,
+    searchedAt: performance.now(),
+    clearHead: from,
+    checkedHead: from,
     buildingsLoaded: Boolean(state.buildingsLoaded),
   };
   return [from, ...tail];
@@ -6488,10 +6595,15 @@ const OUT_OF_RING_CLUSTER_ALPHA = 1;
 const _outOfRingMemo = new WeakMap();
 
 // The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
+// While grouping is paused the held pins keep the answer they were last painted with: a radius gesture changes the
+// radius on every frame, and asking the lookup afresh scanned every tree and place each time.
+let _ringOutsideSet = null;
 function ringOutsideSet() {
+  if (typeof markerGroupingPaused === "function" && markerGroupingPaused()) return _ringOutsideSet;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
-  return outside && outside.size ? outside : null;
+  _ringOutsideSet = outside && outside.size ? outside : null;
+  return _ringOutsideSet;
 }
 
 // True when every member of the group is outside the walking ring (`outside`, from ringOutsideSet). A group

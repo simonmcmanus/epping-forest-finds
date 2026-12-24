@@ -3247,10 +3247,12 @@ async function communityAdoptServerReports(deviceId) {
   await communityWhenDeviceDecided();
   const scope = communityRequestScope();
   const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
-  if (!response.ok) return 0;
+  // A refusal or an unreadable answer is a failure, never "no reports": the caller must not switch identity on it.
+  if (!response.ok) throw new Error(`Restore HTTP ${response.status}`);
   const data = await response.json();
+  if (!data || !Array.isArray(data.reports)) throw new Error("Restore answer unreadable");
   const local = {};
-  for (const r of data.reports || []) {
+  for (const r of data.reports) {
     // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
     const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
     if (!key || local[key]) continue;
@@ -3265,13 +3267,19 @@ async function communityAdoptServerReports(deviceId) {
 
 async function communityRestore() {
   const status = document.getElementById("communityRecoveryStatus");
-  const say = (text) => { if (status) status.textContent = text; };
+  const say = (text, failed = true) => {
+    if (!status) return;
+    status.classList.toggle("is-error", failed);
+    status.textContent = text;
+  };
   const code = communityParseRecoveryCode((document.getElementById("communityRestoreInput") || {}).value);
   if (!code) return say("That doesn't look like a recovery code. It has 24 letters and numbers.");
   if (!navigator.onLine) return say("Connect to the internet to restore your progress.");
   try {
     const adopted = await communityAdoptServerReports(code);
     if (adopted === null) return say("Your sign-in changed while restoring. Please try again.");
+    // A code nothing was ever reported under is most likely mistyped: switching to it would leave the coins behind.
+    if (!adopted) return say("No reports found for that code. Check it and try again. Nothing on this device has changed.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
@@ -3280,15 +3288,18 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_COINS_PAID_KEY);
     localStorage.removeItem(COMMUNITY_OLDER_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
-    const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
-    say(message);
+    const message = `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.`;
+    say(message, false);
     // The account card holds this section and is redrawn for the new id, so say it again once it is back
     // (open, with the new code) or the confirmation would vanish the moment it appeared.
     await communityOpenContributions();
     const details = document.querySelector(".community-recover");
     if (details) details.open = true;
     const after = document.getElementById("communityRecoveryStatus");
-    if (after) after.textContent = message;
+    if (after) {
+      after.classList.remove("is-error");
+      after.textContent = message;
+    }
   } catch {
     say("Couldn't restore right now. Please try again.");
   }
@@ -3298,8 +3309,10 @@ async function communityCopyCode() {
   const status = document.getElementById("communityRecoveryStatus");
   try {
     await navigator.clipboard.writeText(communityRecoveryCode());
+    status?.classList.remove("is-error");
     if (status) status.textContent = "Copied.";
   } catch {
+    status?.classList.remove("is-error");
     if (status) status.textContent = "Select the code and copy it.";
   }
 }
@@ -4972,6 +4985,9 @@ function communityRenderAccount(account, note = "") {
     : (Native.auth ? communityNativeSigninButtonHtml("button community-signin-button", COMMUNITY_SIGNIN_LABEL)
       : Native.isNative ? "" : `<a class="button community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
+  // The section is built once, so the code is written again: a restore or an account change can alter which one is in use.
+  const codeEl = recover.querySelector("#communityRecoveryCode");
+  if (codeEl) codeEl.textContent = communityRecoveryCode();
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section

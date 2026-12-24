@@ -708,7 +708,6 @@ globalThis.__forestFindsTest = {
   WALKING_RADIUS_MIN_MINUTES,
   WALKING_RADIUS_TIGHT_MIN_MINUTES,
   WALKING_RADIUS_MAX_MINUTES,
-  keepOverviewCenteredOnUser,
   centerOverviewOnUserLocation,
   setInspectorMinimized,
   maxScaleForRadiusVisible,
@@ -2952,7 +2951,7 @@ test("restoring a recovery code on this tab redraws the Community marks for the 
     const inputValue = input.value;
     input.value = code;
     const drawnAtAdopt = [];
-    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 0; });
+    const adopt = app.swapGlobalFunction("communityAdoptServerReports", async () => { drawnAtAdopt.push(communityDrawnKeys().join()); return 1; });
     const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
     try {
       assert.equal(communityDrawnKeys().join(), "tree:9", "the account's own device (the code) is the scope before the restore");
@@ -7230,18 +7229,62 @@ test("the nearby list only re-sorts once you have actually turned", () => {
   assert.equal(app.nearbyListHeading(), 40 + app.HEADS_UP_REORDER_DEGREES + 1);
 });
 
-test("the outside-your-search-area state names the closest match and offers the radius that reaches it", () => {
+test("the outside-your-search-area state offers the radius that reaches the closest match", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.overviewFilters = ["trees"];
   app.state.walkingDistanceMinutes = 10;
-  addFixtureData(app);
+  app.state.trees.push({ id: "tree-1", commonName: "Tree", ...makePoint(app, 0.01, 0) });
 
   const html = app.overviewNearestHtml();
 
   assertShowsText(html, "No trees found nearby.");
   assertShowsText(html, "outside your search area");
-  assert.match(html, /data-nearby-widen-radius="\d+"/, "a button widens the radius");
+  const [, minutes] = /data-nearby-widen-radius="([\d.]+)"/.exec(html) || [];
+  app.state.walkingDistanceMinutes = Number(minutes);
+  assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 1, "the button's radius brings it in");
+});
+
+// Matches lie north of the reader; at 5 km/h one walking minute is about 83 m.
+function outsideAreaText(filters, { cows = [], pubs = [], trees = [] }, minutes = 10) {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = filters;
+  app.state.walkingDistanceMinutes = minutes;
+  cows.forEach((lat, i) => app.state.cows.push({ serialNo: `cow-${i}`, ...makePoint(app, lat, 0) }));
+  trees.forEach((lat, i) => app.state.trees.push({ id: `tree-${i}`, commonName: `Tree ${i}`, ...makePoint(app, lat, 0) }));
+  pubs.forEach((lat, i) => app.state.landmarks.push({ id: `pub-${i}`, name: `Pub ${i}`, category: "pub", ...makePoint(app, lat, 0) }));
+  const html = app.overviewNearestHtml();
+  const block = /<div class="nearby-outside-area">.*?<\/div>/.exec(html)[0];
+  return { text: block.replace(/<button.*/, "").replace(/<[^>]+>/g, ""), minutes: Number((/data-nearby-widen-radius="([\d.]+)"/.exec(block) || [])[1]) };
+}
+
+test("a type with matches only outside the search area says how many the Search button would bring in", () => {
+  // 0.01 degrees is about 1.1 km: the button reaches 15% past it, so the cow twice as far is not counted.
+  const three = outsideAreaText(["cows"], { cows: [0.01, 0.0102, 0.0105, 0.02] });
+  assert.equal(three.text, "No cows found nearby. 3 cows are outside your search area.");
+  app.state.walkingDistanceMinutes = three.minutes;
+  assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 3, "the button's radius shows that many");
+
+  assert.equal(outsideAreaText(["cows"], { cows: [0.01] }).text, "No cows found nearby. 1 cow is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01] }).text, "No pubs and bars found nearby. 1 pub or bar is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01, 0.0101] }).text, "No pubs and bars found nearby. 2 pubs and bars are outside your search area.");
+});
+
+test("several filters with matches only outside the search area are counted together as matches", () => {
+  const near = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.0101] });
+  assert.equal(near.text, "No matches found nearby. 2 matches are outside your search area.");
+  // The tree is far past the button's reach: it is listed, but not counted.
+  const one = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.03] });
+  assert.equal(one.text, "No matches found nearby. 1 match is outside your search area.");
+});
+
+test("a closest match past the widest radius is given by its distance, with no Search button that would find nothing", () => {
+  for (const minutes of [10, 60]) {
+    const far = outsideAreaText(["cows"], { cows: [0.1] }, minutes);
+    assert.match(far.text, /^No cows found nearby\. The closest is 11(\.\d)?\s?km away, outside your search area\.$/);
+    assert.ok(Number.isNaN(far.minutes), "no radius that reaches it to offer");
+  }
 });
 
 test("out-of-radius rows in a mixed list sit below a label that names the walking radius", () => {
@@ -7873,21 +7916,15 @@ test("a blue plaque draws as a plaque rather than whatever topic it is also tagg
 
 test("overview GPS updates keep the user centered even before a compass heading arrives", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
   app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
   app.state.compassHeading = null; // no compass fix yet -- must not block re-centering
 
-  // Mirrors ensureLocationWatch()'s watchPosition callback: the anchored fit runs first,
-  // and keepOverviewCenteredOnUser is a no-op companion call once it has -- it now defers
-  // to alignHeadingUpNavigationViewport (via nearbyNavigationAnchorActive) as soon as a
+  // What ensureLocationWatch()'s watchPosition callback does: the anchored fit runs as soon as a
   // location fix exists, not only once a compass heading is also known.
   const changed = app.alignHeadingUpNavigationViewport();
-  const afterAlign = { ...app.state.viewport };
-  app.keepOverviewCenteredOnUser(previous);
 
   assert.equal(changed, true, "moving 0.2 degrees should update the viewport");
-  assert.deepEqual(app.state.viewport, afterAlign, "keepOverviewCenteredOnUser should not fight the anchored fit");
   const userScreen = app.worldToScreen(app.state.userLocation.point);
   const focus = app.nearbyNavigationFocusPoint();
   assert.equal(Math.round(userScreen.x), Math.round(focus.x), "user should land horizontally centred on the nearby framing");
@@ -7904,7 +7941,6 @@ test("first location fix immediately scales and centers nearby map icons", () =>
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false });
   const fittedScale = app.state.viewport.scale;
-  app.keepOverviewCenteredOnUser(null);
   const lookup = app.buildNearbyIconLookup();
   const treePoint = app.worldToScreen(app.state.trees[0].point);
 
@@ -8037,16 +8073,13 @@ test("GPS updates leave the map where it was on the settings and report screens"
   // to re-fit to the ring and pull the map out from wherever the user had it.
   for (const type of ["settings", "report"]) {
     resetData(app);
-    const previous = makePoint(app, 0, 0).point;
     app.state.dataLoaded = true;
     app.state.userLocation = makePoint(app, 0.2, 0.2);
     app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
     app.state.selected = { type, item: null };
 
-    // Same call pattern as ensureLocationWatch()'s watchPosition callback (see the overview
-    // version of this test above for why keepOverviewCenteredOnUser alone no longer re-fits).
+    // Same call as ensureLocationWatch()'s watchPosition callback.
     const changed = app.alignHeadingUpNavigationViewport();
-    app.keepOverviewCenteredOnUser(previous);
 
     assert.equal(changed, false, `${type}: a large movement must not re-fit the screen`);
     assert.deepEqual({ ...app.state.viewport }, { scale: 1000, tx: 500, ty: 400 },
@@ -8089,14 +8122,16 @@ test("nothing draws a route line until a destination is actually selected", () =
   assert.equal(typeof app.overviewRouteTargets, "undefined", "and so is the target list that fed them");
 });
 
-test("minimized inspector preserves user-controlled map position on GPS updates", () => {
+test("a place's minimized inspector preserves user-controlled map position on GPS updates", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
+  app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
+  app.state.selected = { type: "tree", item: { id: "oak", ...makePoint(app, 0.21, 0.2) } };
   app.state.viewport = { scale: 1000, tx: 123, ty: 456 };
   app.els.inspector.classList.add("minimized");
 
-  app.keepOverviewCenteredOnUser(previous);
+  // What each location fix does on a selected place with no compass heading.
+  app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
 
   assert.equal(app.state.viewportAnimationTo, null);
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 123, ty: 456 });
@@ -14271,6 +14306,222 @@ test("the Gardeners Arms on York Hill has a walking route from the nearby road",
   } finally {
     app.state.buildingFeatures = [];
   }
+});
+
+// Buildings (ids) the straight leg from -> to runs through, apart from any the walker is standing in. Worked out here
+// by sampling points every ~10cm, independently of the app's own building guard.
+function buildingsOnLeg(features, from, to) {
+  const inside = (ring, p) => {
+    let within = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [a, b] = [ring[i], ring[j]];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) within = !within;
+    }
+    return within;
+  };
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 69000 / 0.1);
+  return features.filter((feature) => {
+    const ring = feature.geometry.coordinates[0].map(([lon, lat]) => app.projectLonLat(lon, lat));
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    if (Math.max(...xs) < Math.min(from.x, to.x) || Math.min(...xs) > Math.max(from.x, to.x)) return false;
+    if (Math.max(...ys) < Math.min(from.y, to.y) || Math.min(...ys) > Math.max(from.y, to.y)) return false;
+    if (inside(ring, from)) return false;
+    for (let i = 1; i < steps; i += 1) {
+      if (inside(ring, { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps })) return true;
+    }
+    return false;
+  }).map((feature) => feature.id);
+}
+
+test("the walking route from a garden never runs through a house on its first leg, also after the walker has moved a few metres", () => {
+  // Real roads, paths and outlines: gardens off Sedley Rise, Loughton, walking to the Gardeners Arms (#1389).
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", file), "utf8"));
+  const roads = readJson("local-roads.geojson").features.map((f) => app.toRoadFeature(f)).filter(Boolean);
+  const paths = readJson("local-paths.geojson").features.map((f) => app.toPathFeature(f)).filter(Boolean);
+  const buildings = readJson("local-environment-buildings.geojson").features;
+  const pub = { name: "Gardeners Arms", ...makePoint(app, 51.654488, 0.060058) };
+  const firstLegHouses = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    const [walker, join] = app.selectedRoutePoints(pub);
+    assert.equal(walker, app.state.userLocation.point, "the line starts where the walker is");
+    assert.equal(app.state.selectedRouteCache.routed, true, `a walk from ${latitude},${longitude} is found`);
+    return buildingsOnLeg(buildings, walker, join);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = buildings;
+    for (const [start, moved] of [
+      [[51.658035, 0.063226], [51.658003, 0.063341]],
+      [[51.658031, 0.063417], [51.657989, 0.063232]],
+      [[51.658200, 0.063070], [51.658147, 0.063219]],
+    ]) {
+      app.state.selectedRouteCache = null;
+      withAppClock(({ at }) => {
+        assert.deepEqual(firstLegHouses(...start), [], `standing at ${start}`);
+        at(5000); // the few seconds the walk there takes
+        assert.deepEqual(firstLegHouses(...moved), [], `after moving a few metres to ${moved}`);
+      });
+    }
+    // A walker 16cm from the wall of a house is beside it, not in it.
+    app.state.selectedRouteCache = null;
+    assert.deepEqual(firstLegHouses(51.656474, 0.061773), [], "standing right against a wall");
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
+test("a walk lost for a moment in a closed-in spot is found again a few metres on", () => {
+  // The walker drifts into a gap closed off by buildings on every side, then out of it again.
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0050) };
+  const block = (south, west, north, east) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
+    [[west, south], [east, south], [east, north], [west, north], [west, south]]] } });
+  const routedAt = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    return !app.selectedRouteIsFallback(target);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph([footway], [], app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = [
+      block(51.65010, 0.00190, 51.65012, 0.00210), // the four sides of the gap
+      block(51.65020, 0.00190, 51.65022, 0.00210),
+      block(51.65010, 0.00190, 51.65022, 0.00192),
+      block(51.65010, 0.00208, 51.65022, 0.00210),
+    ];
+    app.state.selectedRouteCache = null;
+    withAppClock(({ at }) => {
+      assert.equal(routedAt(51.65016, 0.00218), true, "beside the gap");
+      at(5000); // the few seconds each eight metres takes
+      assert.equal(routedAt(51.65016, 0.00206), false, "inside it there is no way out");
+      at(10000);
+      assert.equal(routedAt(51.65016, 0.00218), true, "back out, eight metres on");
+    });
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
+// Walks the drawn route's walker from one spot to another in glide-frame steps on a moving clock, handing each frame's
+// line to `eachFrame`, and returns how many times the network was searched.
+function countRouteSearches({ target, from, to, metresPerSecond }, eachFrame = () => {}) {
+  let searches = 0;
+  const findRoutePoints = app.swapGlobalFunction("findRoutePoints", (...args) => { searches += 1; return findRoutePoints(...args); });
+  try {
+    withAppClock(({ at }) => {
+      const metres = app.distanceMetres(...from, ...to);
+      const frames = Math.ceil((metres / metresPerSecond) * 30);
+      for (let i = 0; i <= frames; i += 1) {
+        at((i / 30) * 1000);
+        app.state.userLocation = makePoint(app, from[0] + (to[0] - from[0]) * i / (frames || 1), from[1] + (to[1] - from[1]) * i / (frames || 1));
+        eachFrame(app.selectedRoutePoints(target), i / 30);
+      }
+    });
+  } finally {
+    app.swapGlobalFunction("findRoutePoints", findRoutePoints);
+  }
+  return searches;
+}
+
+// Runs `run` with the given ways and buildings as the whole map, and puts everything back.
+function withRoutingMap({ roads = [], paths = [], buildings = [] }, run) {
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  try {
+    app.state.routingGraph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = buildings;
+    app.state.selectedRouteCache = null;
+    run();
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+}
+
+test("a place with no walking route costs few searches however the reader travels", () => {
+  // The footway runs beside the reader; the place is far from any path. One house stands by the start of it.
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0300]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6600, 0.0100) };
+  const house = buildingFeatureAround(51.6501, 0.0002, 4);
+  withRoutingMap({ paths: [footway], buildings: [house] }, () => {
+    const start = [51.6502, 0.0000];
+    const east = (metres) => [51.6502, metres / 69100];
+    const walked = countRouteSearches({ target, from: start, to: east(100), metresPerSecond: 1.4 });
+    assert.ok(walked >= 2 && walked <= 7, `100m on foot took ${walked} searches`);
+    app.state.selectedRouteCache = null;
+    const driven = countRouteSearches({ target, from: start, to: east(450), metresPerSecond: 15 });
+    assert.ok(driven >= 2 && driven <= 12, `30 seconds in a vehicle took ${driven} searches`);
+  });
+});
+
+test("walking past a row of houses searches at most once a second, and the line neither crosses a house nor drops out", () => {
+  // Sheds stand every 2m between the reader's garden and the footway, so one after another cuts the first leg.
+  const footway = routingFeature("footway", Array.from({ length: 200 }, (_, i) => [51.6500, -0.0010 + (i * 1.5) / 69100]));
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0030) };
+  const sheds = Array.from({ length: 12 }, (_, i) => ({ id: `shed-${i}`, ...buildingFeatureAround(51.65010, (i * 2) / 69100, 0.5) }));
+  withRoutingMap({ paths: [footway], buildings: sheds }, () => {
+    let lastSearch = null;
+    let previous = null;
+    const searches = countRouteSearches({ target, from: [51.65018, 0.0000], to: [51.65018, 19 / 69100], metresPerSecond: 5 }, (points, seconds) => {
+      assert.deepEqual(buildingsOnLeg(sheds, points[0], points[1]), [], `the first leg at ${seconds.toFixed(2)}s`);
+      assert.equal(app.state.selectedRouteCache.routed, true, "the route is never lost");
+      assert.ok(Math.hypot(points[0].x - app.state.userLocation.point.x, 0) * 69100 < 6, "the line starts within a second's travel of the reader");
+      if (app.state.selectedRouteCache.tail !== previous) {
+        if (lastSearch != null) assert.ok(seconds - lastSearch > 0.99, `searches ${(seconds - lastSearch).toFixed(2)}s apart`);
+        lastSearch = seconds;
+        previous = app.state.selectedRouteCache.tail;
+      }
+    });
+    assert.ok(searches >= 2 && searches <= 5, `19m past the sheds in under 4 seconds took ${searches} searches`);
+  });
+});
+
+test("a route lost to one stray fix in a garden is back as soon as the way to it is clear again", () => {
+  // A gap closed on every side, 4m across: the marker glides a couple of metres into it and straight back.
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0050) };
+  const lon = (metres) => 0.0020 + metres / 69100;
+  const wall = (south, west, north, east) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
+    [[west, south], [east, south], [east, north], [west, north], [west, south]]] } });
+  const buildings = [
+    wall(51.65010, lon(0), 51.65011, lon(20)),
+    wall(51.65021, lon(0), 51.65022, lon(20)),
+    wall(51.65010, lon(0), 51.65022, lon(1)),
+    wall(51.65010, lon(19.5), 51.65022, lon(20)),
+  ];
+  withRoutingMap({ paths: [footway], buildings }, () => {
+    const outside = [51.65016, lon(21)];
+    const inside = [51.65016, lon(17)];
+    const routed = () => app.state.selectedRouteCache.routed;
+    countRouteSearches({ target, from: outside, to: outside, metresPerSecond: 2 });
+    assert.equal(routed(), true, "beside the garden");
+    countRouteSearches({ target, from: outside, to: inside, metresPerSecond: 2 });
+    assert.equal(routed(), false, "in it there is no way out");
+    const back = countRouteSearches({ target, from: inside, to: [51.65016, lon(22)], metresPerSecond: 2 });
+    assert.equal(routed(), true, "back out, 5m on");
+    assert.ok(back <= 3, `coming back took ${back} searches`);
+  });
 });
 
 test("a routing request leaves the graph exactly as it found it", () => {
@@ -23637,6 +23888,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const accountHost = makeNode();
   const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
   accountHost.querySelector = (sel) => accountParts[sel] || null;
+  accountParts['[data-account="recover"]'].querySelector = () => null; // the recovery code line is not part of this fixture
   Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"], coinSlot: parts[".nav-points-coin-slot"] });
 
   const realGetById = doc.getElementById;
@@ -25762,6 +26014,14 @@ test("a plaque belongs to Loughton or Epping by the town its address ends in, an
   assert.equal(app.collectionAreaOf("Epping Forest Road, Waltham Forest"), null);
   assert.equal(app.collectionAreaOf("Buckhurst Hill"), null);
   assert.equal(app.collectionAreaOf(null), null);
+});
+
+test("every plaque in the data whose address names Loughton, with or without a postcode, counts towards the Loughton set", () => {
+  const { places } = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/boot-places.json"), "utf8"));
+  const loughton = places.filter((p) => p.folklorePlaque && /\bLoughton(?:\s+IG10\s*\d[A-Z]{2}\b|\s*,|\s*$)/i.test(p.address || ""));
+  assert.ok(loughton.length > 0, "the data has Loughton plaques");
+  const counted = new Set(app.collectionSets(places, plaqueKeyOf)["loughton-plaque-hunter"].flat());
+  assert.deepEqual(loughton.filter((p) => !counted.has(plaqueKeyOf(p))).map((p) => `${p.id}: ${p.address}`), [], "text after the town or its postcode drops a plaque from the set");
 });
 
 test("collection progress counts only plaques this walker verified near, and the sets come from the places given", () => {
@@ -28487,10 +28747,18 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
     assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The
+    // full-size artwork (image-originals/, or the served file if it was never resized) must be the same,
+    // and the served marketing icon must be the one the optimiser wrote from that artwork.
+    const original = (rel) => path.join(root, fs.existsSync(path.join(root, "image-originals", rel)) ? "image-originals" : "", rel);
     assert.ok(
-      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      fs.readFileSync(original(src)).equals(fs.readFileSync(original(`data/icons/${appArt}`))),
       `${label} image matches the app art data/icons/${appArt}`
     );
+    if (fs.existsSync(path.join(root, "image-originals", src))) {
+      const written = require("../scripts/image-manifest.json")[src];
+      assert.equal(require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex"), written, `${label} serves what the optimiser made from that art`);
+    }
   }
 });
 
@@ -29669,10 +29937,10 @@ test("a town's button and list-row icon is its sign without the post, falling ba
 });
 
 // "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
-// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+// drawn from 18 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
 test("the badge sizes a device reports are every size its screens can select at its density", () => {
   const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
-  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  const widths = [18, 28, 40, 48, 56, 60, 64, 80, 84, 88];
   for (const density of [1, 2, 2.625, 3]) {
     windowStub.devicePixelRatio = density;
     const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
@@ -30561,6 +30829,98 @@ test("town trees from cells still arriving join the list in batches, without hol
     assert.equal(app.state.townTrees.length, 4);
     assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
+
+const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
+
+test("a photo report crawling up a slow connection does not hold back the reports made after it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/photo" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.queue("photo-1", "/api/photo", OUTBOX_PHOTO_PAYLOAD); // still uploading: not awaited
+  await outbox.settle();
+  outbox.queue("check-1", "/api/report");
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["check-1"], "sent while the photo is still uploading");
+  assert.deepEqual(await outbox.queuedIds(), ["photo-1"]);
+});
+
+test("a photo report is given longer than a plain one to upload", async () => {
+  const outbox = loadOutboxForTests();
+  let answer;
+  outbox.answerWith(() => new Promise((resolve) => { answer = resolve; }));
+  outbox.queue("photo-2", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  await outbox.settle();
+  await outbox.advance(40000);
+  answer(outbox.reply(200, { ok: true }));
+  await outbox.settle();
+  assert.deepEqual(outbox.sentEvents().map((event) => [event.id, event.ok]), [["photo-2", true]]);
+  assert.equal(outbox.callsTo("/api/photo"), 1);
+});
+
+test("a photo report that never gets through does not hold back the photo reports behind it", async () => {
+  const outbox = loadOutboxForTests();
+  outbox.answerWith((url) => (url === "/api/stuck" ? new Promise(() => {}) : outbox.reply(200, { ok: true })));
+  outbox.navigator.onLine = false;
+  await outbox.queue("photo-stuck", "/api/stuck", OUTBOX_PHOTO_PAYLOAD);
+  outbox.clock.now += 1;
+  await outbox.queue("photo-next", "/api/photo", OUTBOX_PHOTO_PAYLOAD);
+  outbox.navigator.onLine = true;
+  await outbox.fireOnline();
+  await outbox.advance(70000);
+  assert.deepEqual(outbox.sentEvents().map((event) => event.id), ["photo-next"]);
+  assert.deepEqual(await outbox.queuedIds(), ["photo-stuck"], "the stuck one stays queued for another try");
+});
+
+// Restoring a recovery code must only change who this device is once the code has been seen to hold something.
+async function restoreAgainst(reply) {
+  const code = "abcdefghij0123456789wxyz";
+  const seen = {};
+  await withLiveCommunityScreen({
+    "ff-community-device-v1": "deviceone",
+    "ff-community-score-v1": { points: 40, verified: 40, confirmed: 0, generatedAt: 1 },
+  }, async () => {
+    app.navigator.onLine = true;
+    const input = app.documentStub.getElementById("communityRestoreInput");
+    const inputValue = input.value;
+    input.value = code;
+    const fetchStub = app.swapGlobalFunction("fetch", reply);
+    const open = app.swapGlobalFunction("communityOpenContributions", async () => {});
+    try {
+      await communityGlobal("communityRestore")();
+      seen.device = app.localStorage.getItem("ff-community-device-v1");
+      seen.score = app.localStorage.getItem("ff-community-score-v1");
+      seen.message = app.documentStub.getElementById("communityRecoveryStatus").textContent;
+    } finally {
+      app.swapGlobalFunction("fetch", fetchStub);
+      app.swapGlobalFunction("communityOpenContributions", open);
+      input.value = inputValue;
+    }
+  });
+  return { ...seen, code };
+}
+
+test("a mistyped recovery code leaves this device and its coins as they were, and says so", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [] }) }));
+  assert.equal(seen.device, "deviceone");
+  assert.match(seen.score, /"points":40/);
+  assert.equal(seen.message, "No reports found for that code. Check it and try again. Nothing on this device has changed.");
+});
+
+test("a restore the server cannot answer changes nothing and asks to try again", async () => {
+  for (const reply of [async () => ({ ok: false, status: 500, json: async () => ({}) }), async () => ({ ok: true, json: async () => ({ error: "?" }) })]) {
+    const seen = await restoreAgainst(reply);
+    assert.equal(seen.device, "deviceone");
+    assert.match(seen.score, /"points":40/);
+    assert.equal(seen.message, "Couldn't restore right now. Please try again.");
+  }
+});
+
+test("a recovery code that holds reports restores it", async () => {
+  const seen = await restoreAgainst(async () => ({ ok: true, json: async () => ({ reports: [{ id: "r1", target: "tree:5", status: "VERIFIED", ts: 1 }] }) }));
+  assert.equal(seen.device, seen.code);
+  assert.equal(seen.score, null, "the old identity's score is not carried over");
+  assert.equal(seen.message, "Restored. 1 report found.");
 });
 
 // Runs the real filing endpoint with an in-memory Community store, photo store and GitHub.
