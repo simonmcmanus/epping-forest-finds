@@ -331,7 +331,7 @@ a.nearest-item {
 
 /* With less than this beside the button (a narrow phone, large text), the button goes below. */
 .nearest-hidden-near .source-note {
-  flex: 1 1 18ch;
+  flex: 1 1 15ch;
   color: var(--ink);
 }
 
