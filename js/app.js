@@ -481,6 +481,8 @@ const state = {
   headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
   headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
+  headingUpScaleVelocity: 0, // log-scale units per second of that glide's spring
+  headingUpScaleResolved: null, // the scale its last step returned, so a scale written by anyone else restarts it from rest
   aheadView: false, // the ahead view is what the Nearby map shows (js/nearby-ahead.js)
   aheadTransition: null, // the ease into or out of it
   renderedFreePan: false, // the last draw was of a free-panned map
@@ -3293,7 +3295,7 @@ function refitFillScreenIfBelowFloor() {
   fitToPoints(choosing ? allTownsFitPoints() : walksPageFitPoints(), false, {
     focusVisibleArea: true,
     assumeInspectorOpen: true,
-    animate: false,
+    animate: !prefersReducedMotion(),
     customFocusRect: choosing ? undefined : walksPageFocusRect(),
     padding: choosing ? OVERVIEW_FIT_PADDING_PX : WALKS_PAGE_FIT_PADDING_PX,
     fillScreen: true,
@@ -3334,7 +3336,7 @@ function refitTownFrameIfOff() {
   if (scope && scope.town && state.townCameraMovedFor === scope.town.slug) return;
   if (!townFrameOffScreen()) return;
   townFocusLive = true;
-  try { ensureOverviewTargetsVisible({ animate: false }); } finally { townFocusLive = false; }
+  try { ensureOverviewTargetsVisible({ animate: !prefersReducedMotion() }); } finally { townFocusLive = false; }
 }
 // A town frame is checked once its camera move and the sheet have settled (and after each fix, resize and sheet change), because the
 // sheet's height is only known for certain then.
@@ -7362,7 +7364,7 @@ function startCompassSmoothing() {
         || (!hasHeading && tiltNeedsFullRedraw));
     let viewportChanged = false;
     if (shouldAlignViewport) {
-      viewportChanged = alignHeadingUpNavigationViewport();
+      viewportChanged = alignHeadingUpNavigationViewport({ follow: true });
       state.compassViewportAlignmentAt = timestamp;
     }
     if (headingUpActive()) {
@@ -7413,7 +7415,7 @@ function startCompassSmoothing() {
       // handing the viewport to an animator at the moment the loop stops running.
       // (The one fit that must animate, a first heading deferred by a camera move, is left pending here and
       // started by the draw this call requests: see consumePendingHeadingUpEntryFit.)
-      const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true });
+      const finalViewportChanged = alignHeadingUpNavigationViewport({ settle: true, follow: true });
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
         if (finalViewportChanged || tiltRenderStale() || (state.headingUpEntryFitPending && selectedNavigationHeadingUpActive())) requestDraw();
@@ -7774,7 +7776,7 @@ const HEADING_UP_SENSOR_ACTIVE_MS = 350;
 // are still arriving -- deliberately the same rate startCompassSmoothing() eases
 // state.tiltBetaSmoothed at, so the zoom and the tilt change it is responding to arrive
 // together instead of the zoom trailing or leading the perspective it is fitting.
-const HEADING_UP_SCALE_EASE_RATE = 4;
+const HEADING_UP_SCALE_EASE_RATE = 8;
 // Ceiling a single ease step may integrate, matching the compass smoothing loop's own dt
 // clamp: an ordinary frame (even a slow one -- see HEADING_UP_SCALE_EASE_STALE_MS below)
 // still advances the ease, just by no more than this much, rather than lurching forward
@@ -7838,7 +7840,10 @@ const HEADING_UP_SCALE_SNAP_RATIO = 1.25;
 // because the two directions are not equally urgent: zooming out is recovering room the
 // target is running out of, zooming in is only tightening a frame that is already correct.
 // ~0.45s to converge against the zoom-in's ~1s.
-const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
+const HEADING_UP_SCALE_EASE_OUT_RATE = 10;
+// Stiffer still for a target that has left the framed area (HEADING_UP_SCALE_SNAP_RATIO): it is back in frame in under half a
+// second, without a jump.
+const HEADING_UP_SCALE_EASE_URGENT_RATE = 14;
 
 // Same hysteresis as the scale fit above, applied to the balanced navigation anchor
 // (balancedNavigationAnchorY/headingUpAnchorFraction) instead of the scale -- see
@@ -7856,6 +7861,7 @@ const HEADING_UP_SCALE_EASE_OUT_RATE = 9;
 // while the anchor itself sits still -- there is no separate "urgent" snap to add here, the
 // existing scale fit already is one.
 const HEADING_UP_ANCHOR_HOLD_RATIO = 0.12; // deadband, as a fraction of the focus rect's height
+const HEADING_UP_ANCHOR_EASE_RATE = 4;
 
 // Off the map a selected place is only focused (centred, north-up): no directions are
 // offered there (canGuideToPlaces) and the map does not turn with the compass.
@@ -8556,10 +8562,10 @@ function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
 // urgently, than one chasing the live anchor directly). Only where the anchor is actually
 // used to *place the camera* -- here -- does the lag matter for the reported bug: the
 // destination's on-screen position, still solved by the fresh fit above, is unaffected.
-function dampedHeadingUpFocusY(rawFocus, focusRect, force) {
+function dampedHeadingUpFocusY(rawFocus, focusRect, force, follow = false) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.height > 0)) return rawFocus.y;
   const targetFraction = (rawFocus.y - focusRect.y) / focusRect.height;
-  const resolvedFraction = resolveHeadingUpAnchorFraction(targetFraction, focusRect, selectedCompassTarget(), force);
+  const resolvedFraction = resolveHeadingUpAnchorFraction(targetFraction, focusRect, selectedCompassTarget(), force, performance.now(), follow);
   return focusRect.y + focusRect.height * resolvedFraction;
 }
 
@@ -8609,10 +8615,12 @@ function headingUpCompassSensorActive(now = performance.now()) {
   return (now - state.compassLastEventAt) < HEADING_UP_SENSOR_ACTIVE_MS;
 }
 
-// glide: never snaps, whatever the overshoot and whether or not the compass is live (the ahead view, whose finds change
-// under a still camera); the draw loop then drives the ease (advanceAheadView). It ends exactly on the fit, so a forced fit
-// afterwards finds nothing left to correct.
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false } = {}) {
+// The follow (follow: compass ticks, GPS fixes and the draws between them) never snaps: the zoom goes to the fit on a critically damped spring in log scale (it eases in from rest and out
+// into the fit, the same at any frame rate), advanced by every draw while it runs (advanceHeadingUpScaleEase). Only a forced
+// fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate), a one-off framing
+// with the compass quiet and reduced motion take the fit outright. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
+// exactly on the fit, so a forced fit afterwards finds nothing left to correct.
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -8633,30 +8641,26 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     || (Math.abs(pitchChange) > HEADING_UP_SCALE_TILT_MOVING_DEG && (nextScale > previousScale) === (pitchChange > 0));
   const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN,
     previousScale * (followsPitch || glide ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
+  // The hold band is there to stop live heading noise reading as the map breathing; with the compass quiet there is none.
+  const sensorActive = headingUpCompassSensorActive(now);
+  const held = sensorActive && !glide
+    && Math.abs(nextScale - previousScale) <= previousScale * HEADING_UP_SCALE_HOLD_RATIO;
 
-  // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
-  // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
-  // force=true is explicit navigation (returning from the filter screen's wide survey view
-  // back to the nearby screen, committing a selection), where the whole point is that the
-  // requested framing takes effect.
-  //
-  // The one case that still snaps with the sensor live is an urgent zoom-out: previousScale
-  // more than HEADING_UP_SCALE_SNAP_RATIO past what fits means the target has genuinely
-  // left the framed area, and easing that over half a second would leave the destination
-  // off-screen while it ran. Everything short of that is eased below.
-  const urgent = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO;
-  if (force || (!glide && (urgent || !headingUpCompassSensorActive(now)))) {
+  // A one-off framing with the compass quiet (not the follow, and no ease under way) is the caller's own placement.
+  const placed = !follow && !glide && !sensorActive && !state.headingUpScaleEasing;
+  if (force || animate || placed || prefersReducedMotion()) {
     state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
     state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
+    if (!force && held) return previousScale;
     if (!glide && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
   // Converged: stop, and drop the latch so the deadband below guards the next move.
   if (Math.abs(previousScale - nextScale) <= settleTolerance) {
-    state.headingUpScaleEaseAt = null;
+    if (!followsPitch) state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
     return glide ? nextScale : previousScale;
   }
@@ -8668,16 +8672,15 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // way there. `headingUpScaleEasing` latches that glide so it is not cut short the moment
   // it re-enters the band; holding does not freeze the frame, since
   // alignHeadingUpNavigationViewport still re-derives tx/ty every frame.
-  if (!state.headingUpScaleEasing && !followsLivePitch) {
-    if (Math.abs(nextScale - previousScale) <= previousScale * HEADING_UP_SCALE_HOLD_RATIO) {
-      state.headingUpScaleEaseAt = null;
-      return previousScale;
-    }
-    state.headingUpScaleEasing = true;
+  if (!state.headingUpScaleEasing && !followsLivePitch && held) {
+    state.headingUpScaleEaseAt = null;
+    return previousScale;
   }
-  // Following a moving pitch latches the glide too, so it runs on to the fit at the usual rates even once the pitch
-  // spring decays under HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG: the 13% hold must not stop it dead part-way.
-  if (followsLivePitch) state.headingUpScaleEasing = true;
+  // The latch also carries a zoom that follows a moving pitch on to the fit once the pitch spring has decayed under
+  // HEADING_UP_SCALE_TILT_LIVE_SPEED_DEG.
+  state.headingUpScaleEasing = true;
+  // The next frame carries the ease on, whether or not a compass reading arrives.
+  requestDraw();
 
   const lastEaseAt = state.headingUpScaleEaseAt;
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;
@@ -8687,6 +8690,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // snap, which is exactly the jump the ease exists to avoid.
   if (gapMs == null || gapMs > HEADING_UP_SCALE_EASE_STALE_MS) {
     state.headingUpScaleEaseAt = now;
+    state.headingUpScaleVelocity = 0;
     return previousScale;
   }
   if (!(gapMs > 0)) return previousScale; // clock has not advanced (duplicate call this tick)
@@ -8695,17 +8699,36 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   // HEADING_UP_SCALE_EASE_MAX_DT, so a single frame still never steps more than that
   // bounded amount. The clock only advances by the clamped amount actually integrated (not
   // all the way to `now`), carrying the remainder over onto the next frame instead of
-  // dropping it -- a fixed-step accumulator, so a stretch of moderately slow frames (heavy
-  // per-frame tilt-projection work while the phone is actively being re-tilted, well short
-  // of a background-tab gap) still converges, just a little slower, rather than freezing
-  // indefinitely because every individual frame's gap kept resetting the clock without
-  // ever integrating anything.
+  // dropping it, so a stretch of moderately slow frames still converges.
   const dt = Math.min(gapMs, HEADING_UP_SCALE_EASE_MAX_DT * 1000) / 1000;
   state.headingUpScaleEaseAt = lastEaseAt + dt * 1000;
-  // Zoom-out runs at the faster rate: see HEADING_UP_SCALE_EASE_OUT_RATE.
-  const rate = nextScale < previousScale ? HEADING_UP_SCALE_EASE_OUT_RATE : HEADING_UP_SCALE_EASE_RATE;
-  const eased = previousScale + (nextScale - previousScale) * (1 - Math.exp(-rate * dt));
-  return Number.isFinite(eased) && eased > 0 ? eased : previousScale;
+  // Zoom-out is stiffer, and stiffer again when the target has left the framed area: see HEADING_UP_SCALE_SNAP_RATIO.
+  const omega = previousScale > maxScale * HEADING_UP_SCALE_SNAP_RATIO ? HEADING_UP_SCALE_EASE_URGENT_RATE
+    : nextScale < previousScale ? HEADING_UP_SCALE_EASE_OUT_RATE : HEADING_UP_SCALE_EASE_RATE;
+  // A scale someone else has written since the last step (a camera move) starts again from rest.
+  if (previousScale !== state.headingUpScaleResolved) state.headingUpScaleVelocity = 0;
+  // The exact critically damped step, so the path is the same however the frames fall. A fit that moved in to meet a zoom
+  // still under way is run up to without crossing it (a stiffer spring for this step, as tiltBetaSpringStep does).
+  const gap = Math.log(previousScale / nextScale);
+  const speed = state.headingUpScaleVelocity;
+  const w = speed * gap < 0 && Math.abs(speed) > omega * Math.abs(gap) ? Math.abs(speed / gap) : omega;
+  const k = speed + w * gap;
+  const decay = Math.exp(-w * dt);
+  state.headingUpScaleVelocity = (speed - w * k * dt) * decay;
+  const eased = nextScale * Math.exp((gap + k * dt) * decay);
+  state.headingUpScaleResolved = Number.isFinite(eased) && eased > 0 ? eased : previousScale;
+  return state.headingUpScaleResolved;
+}
+
+// Carries a running follow ease on by one frame (called by prepareCanvasForDraw), and keeps the fit in step with a pitch
+// that is still moving, so neither waits for the compass tick's slower, sensor-driven fits. It stops by itself: the ease
+// asks for the next frame only while it runs (resolveHeadingUpTargetScale, resolveHeadingUpAnchorFraction).
+function advanceHeadingUpScaleEase() {
+  if (!state.headingUpScaleEasing && !state.headingUpAnchorEasing && !(tiltActive() && tiltBetaInMotion())) return;
+  // The ahead view drives its own ease (advanceAheadView).
+  if (state.aheadView || state.aheadTransition || state.nearbyOriginTransition || state.headingUpEntryFitPending) return;
+  if (!navigationAnchorActive() || state.freePan) return;
+  alignHeadingUpNavigationViewport({ follow: true });
 }
 
 // Holds/eases the heading-up navigation focus's vertical anchor toward targetFraction
@@ -8724,7 +8747,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 // wherever a *different* target's anchor last settled -- it takes effect immediately, same
 // as manualCameraOverrideFor being keyed on selection identity elsewhere in this file. This
 // also covers the very first call, when there is nothing to hold yet.
-function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, force = false, now = performance.now()) {
+function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, force = false, now = performance.now(), follow = false) {
   if (!Number.isFinite(targetFraction)) {
     return Number.isFinite(state.headingUpAnchorFractionSmoothed) ? state.headingUpAnchorFractionSmoothed : targetFraction;
   }
@@ -8749,7 +8772,8 @@ function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, fo
 
   // Same exemptions as resolveHeadingUpTargetScale: an app-driven framing (force) or a
   // quiet compass takes the requested anchor immediately, since nothing is fighting it.
-  if (force || !headingUpCompassSensorActive(now)) {
+  const sensorActive = headingUpCompassSensorActive(now);
+  if (force || prefersReducedMotion() || (!follow && !sensorActive && !state.headingUpAnchorEasing)) {
     state.headingUpAnchorEaseAt = null;
     state.headingUpAnchorEasing = false;
     state.headingUpAnchorFractionSmoothed = targetFraction;
@@ -8757,12 +8781,13 @@ function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, fo
   }
 
   if (!state.headingUpAnchorEasing) {
-    if (Math.abs(targetFraction - previousFraction) <= HEADING_UP_ANCHOR_HOLD_RATIO) {
+    if (sensorActive && Math.abs(targetFraction - previousFraction) <= HEADING_UP_ANCHOR_HOLD_RATIO) {
       state.headingUpAnchorEaseAt = null;
       return previousFraction;
     }
     state.headingUpAnchorEasing = true;
   }
+  requestDraw();
 
   const lastEaseAt = state.headingUpAnchorEaseAt;
   const gapMs = Number.isFinite(lastEaseAt) ? (now - lastEaseAt) : null;
@@ -8773,7 +8798,7 @@ function resolveHeadingUpAnchorFraction(targetFraction, focusRect, targetKey, fo
   if (!(gapMs > 0)) return previousFraction; // clock has not advanced (duplicate call this tick)
   const dt = Math.min(gapMs, HEADING_UP_SCALE_EASE_MAX_DT * 1000) / 1000;
   state.headingUpAnchorEaseAt = lastEaseAt + dt * 1000;
-  const eased = previousFraction + (targetFraction - previousFraction) * (1 - Math.exp(-HEADING_UP_SCALE_EASE_RATE * dt));
+  const eased = previousFraction + (targetFraction - previousFraction) * (1 - Math.exp(-HEADING_UP_ANCHOR_EASE_RATE * dt));
   state.headingUpAnchorFractionSmoothed = Number.isFinite(eased) ? eased : previousFraction;
   return state.headingUpAnchorFractionSmoothed;
 }
@@ -9374,8 +9399,6 @@ function deferAnimatedNearbyRefit(options) {
     pendingNearbyRefitOptions = null;
     // A queued GPS follow holds still under a secondary screen, as a plain fix does.
     if (next.queuedGpsFollow && (secondaryScreenActive() || state.searchScreenOpen || state.freePan)) return;
-    // A queued resize refit is dropped if the reader has since left the screen or panned the map.
-    if (next.queuedRingRefit && (!ringAloneScreenOpen() || state.freePan)) return;
     alignHeadingUpNavigationViewport(next);
   };
   pendingNearbyRefitFrame = requestAnimationFrame(retry);
@@ -9496,6 +9519,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // A finger is dragging the anchored map: nothing re-anchors it until release, which asks for
   // the return itself with releaseDrag (js/nav.js, returnAnchoredMapAfterDrag).
   if (state.anchoredDragHold && !options.releaseDrag) return false;
+  // While the reader drags the sheet the map waits: it is fitted to the sheet once, on release, as one move (recenterMap).
+  if (state.inspectorDragging && !options.force && !options.animate) return false;
   // A free-panned map stays where it was left: only a deliberate refit (force/animate) moves it,
   // and that is the camera going back, so it ends free pan.
   if (state.freePan) {
@@ -9552,6 +9577,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   if (secondaryScreenActive() && !options.force && !options.animate) return false;
   syncAheadView();
   if (!options.force && !options.animate && aheadChangeLeftToQueuedRefit()) return false;
+  // A refit queued behind a camera move just landed makes the change, as one move: the follow does not step there first.
+  if (options.follow && !options.settle && pendingNearbyRefitOptions) return false;
   if (!options.animate) startAheadTransition();
   clearHeadingUpCanvasTransform();
   const previousScale = state.viewport.scale;
@@ -9633,7 +9660,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   const outright = Boolean(options.force) || Boolean(aheadChange);
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
-    : resolveHeadingUpTargetScale(maxScale, options.landSlide && maxScale > 0 ? 0 : previousScale, outright);
+    : resolveHeadingUpTargetScale(maxScale, options.landSlide && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow) });
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
@@ -9645,7 +9672,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   // The scale above is fit against the instantaneous anchor (focus.y) so it always keeps the
   // destination on screen; the camera's own vertical placement is damped separately (see
   // dampedHeadingUpFocusY) so simply rotating on the spot does not bob the user's own marker.
-  const focusY = dampedHeadingUpFocusY(focus, focusRect, Boolean(options.force));
+  const focusY = dampedHeadingUpFocusY(focus, focusRect, Boolean(options.force), Boolean(options.follow || options.gpsFollow));
   if (options.animate) handAheadTransitionToTween(options.durationMs || HEADING_UP_NAV_ANIMATION_MS);
   state.aheadRefitDue = false;
   state.aheadAlignedId = ahead ? ahead.id : null;
@@ -10139,6 +10166,7 @@ function prepareCanvasForDraw() {
     }
   }
   advanceAheadView();
+  advanceHeadingUpScaleEase();
   // The canvas size no longer depends on heading-up or tilt (see resizeCanvas), so nothing here
   // resizes it.
   if (headingUpActive()) {

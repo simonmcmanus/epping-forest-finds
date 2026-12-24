@@ -1,0 +1,265 @@
+// @ts-check
+// Every change of what the map frames is eased, in 3D, flat heading-up and 2D: no draw moves or zooms far more than the
+// draws either side of it. With reduced motion the map is at its new framing at once.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+
+test.use({ viewport: { width: 393, height: 780 }, geolocation: { latitude: 51.6606, longitude: 0.0498, accuracy: 6 }, permissions: ["geolocation"] });
+
+const HEADING = 130;
+const PLACE = "/find/lidl/";
+const VIEWS = [
+  { view: "in 3D", pitch: 62, compass: true },
+  { view: "heading-up and flat", pitch: 0, compass: true },
+  { view: "in 2D with no compass", pitch: 0, compass: false },
+];
+const COMPASS_VIEWS = VIEWS.filter((v) => v.compass);
+
+/** Opens `path` with a phone facing HEADING and held at `pitch` degrees (no compass at all with compass: false). */
+async function openFacing(page, path, { pitch = 0, motion = "no-preference", compass = true, laysFlat = false } = {}) {
+  await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
+  await skipOnboarding(page);
+  if (compass) {
+    await page.addInitScript(({ alpha, beta }) => {
+      if (window.top !== window) return;
+      setInterval(() => {
+        window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha, beta, gamma: 0, absolute: true }));
+      }, 60);
+    }, { alpha: 360 - HEADING, beta: pitch });
+  }
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, path);
+  await page.waitForFunction(() => Boolean(state.userLocation));
+  if (compass) await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading)), { timeout: 20000 }).toBe(HEADING);
+  // A walk page is flat however the phone is held (laysFlat).
+  if (pitch && !laysFlat) await expect.poll(() => page.evaluate(() => tiltRotateXDeg()), { timeout: 20000 }).toBeGreaterThan(40);
+  // A walking route arrives seconds after the place opens and reframes it: wait for it, so each test sees only its own change.
+  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+  await settle(page);
+}
+
+async function settle(page) {
+  await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim && !state.headingUpScaleEasing);
+  await waitForUiToSettle(page);
+}
+
+/** Every frame from now on is 16 ms after the last, whatever the machine is doing, and every draw is recorded. */
+async function recordDraws(page) {
+  await page.evaluate(() => {
+    if (!window.__frameClock) {
+      window.__frameClock = true;
+      let now = performance.now();
+      const nextFrame = window.requestAnimationFrame.bind(window);
+      performance.now = () => now;
+      const tick = () => { now += 16; nextFrame(tick); };
+      nextFrame(tick);
+      window.requestAnimationFrame = (callback) => nextFrame(() => callback(now));
+    }
+    const original = window.__prepareCanvas || window.prepareCanvasForDraw;
+    window.__prepareCanvas = original;
+    const show = () => {
+      const you = worldToScreen(state.userLocation.point);
+      window.__draws.push({
+        t: performance.now(), scale: state.viewport.scale, x: you.x / pixelRatio(), y: you.y / pixelRatio(),
+        pitch: tiltRotateXDeg(), moving: state.viewportAnimationTo != null, width: els.canvas.clientWidth,
+      });
+    };
+    window.__draws = [];
+    show();
+    window.prepareCanvasForDraw = function (...args) { original.apply(this, args); show(); };
+  });
+}
+
+/** What was on screen at each frame, once `ms` of frames have passed and nothing is moving the camera. */
+async function drawsOnceSettled(page, ms = 2000) {
+  const from = await page.evaluate(() => performance.now());
+  await page.waitForFunction((until) => performance.now() > until, from + ms, { timeout: 40000 });
+  await settle(page);
+  const draws = await page.evaluate(() => window.__draws);
+  return draws.filter((d, i) => i === draws.length - 1 || draws[i + 1].t !== d.t);
+}
+
+/** No snap: from one frame to the next, the zoom's and the marker's speed change only a little. */
+function expectSmooth(draws, label) {
+  let zoomSpeed = 0;
+  let dx = 0;
+  let dy = 0;
+  for (let i = 1; i < draws.length; i += 1) {
+    const zoom = Math.log(draws[i].scale / draws[i - 1].scale);
+    const x = draws[i].x - draws[i - 1].x;
+    const y = draws[i].y - draws[i - 1].y;
+    // Frames nothing asked for a draw in are counted as the time they are.
+    const frames = Math.max(1, Math.round((draws[i].t - draws[i - 1].t) / 16));
+    expect(Math.abs(zoom / frames - zoomSpeed), `${label}: the zoom snaps at draw ${i} (${Math.exp(zoom).toFixed(3)}x)`).toBeLessThan(0.045);
+    expect(Math.hypot(x / frames - dx, y / frames - dy), `${label}: the map snaps at draw ${i} (${Math.round(Math.hypot(x, y))} px)`).toBeLessThan(28);
+    zoomSpeed = zoom / frames;
+    dx = x / frames;
+    dy = y / frames;
+  }
+}
+
+const zoomedBy = (draws) => Math.abs(Math.log(draws[draws.length - 1].scale / draws[0].scale));
+/** How many times the zoom changed: once, at most, when nothing is animated. */
+const zoomSteps = (draws) => draws.filter((d, i) => i && Math.abs(Math.log(d.scale / draws[i - 1].scale)) > 0.02).length;
+
+async function dragSheet(page, dy) {
+  const box = await page.locator("#inspectorDragHandle").boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i += 1) {
+    await page.mouse.move(x, y + (dy * i) / 8);
+    await page.waitForTimeout(40);
+  }
+  await page.mouse.up();
+}
+
+const go = (page, path) => page.evaluate((to) => navigateInApp(to), path);
+
+for (const { view, pitch, compass } of VIEWS) {
+  test(`dragging the sheet on an open place ${view} moves the map once, smoothly, on release`, async ({ page }) => {
+    await openFacing(page, PLACE, { pitch, compass });
+    for (const [direction, dy] of [["up", -150], ["down", 220]]) {
+      await recordDraws(page);
+      await dragSheet(page, /** @type {number} */ (dy));
+      const draws = await drawsOnceSettled(page);
+      expectSmooth(draws, `dragged ${direction}`);
+    }
+  });
+}
+
+test("with reduced motion, releasing the sheet fits the map at once", async ({ page }) => {
+  await openFacing(page, PLACE, { pitch: 62, motion: "reduce" });
+  await recordDraws(page);
+  await dragSheet(page, 220);
+  const draws = await drawsOnceSettled(page);
+  expect(zoomSteps(draws), "the zoom changes in one step").toBeLessThanOrEqual(1);
+});
+
+test("turning 3D view off and on again at an open place eases the zoom with the pitch", async ({ page }) => {
+  await openFacing(page, PLACE, { pitch: 62 });
+  for (const on of [false, true]) {
+    await recordDraws(page);
+    await page.evaluate((value) => setMap3dPreference(value), on);
+    const draws = await drawsOnceSettled(page, 2500);
+    expect(Math.abs(draws[draws.length - 1].pitch - draws[0].pitch), "sanity: the map tilted").toBeGreaterThan(40);
+    expectSmooth(draws, on ? "3D on" : "3D off");
+  }
+});
+
+test("with reduced motion, turning 3D view off lays the map flat at once", async ({ page }) => {
+  await openFacing(page, PLACE, { pitch: 62, motion: "reduce" });
+  await recordDraws(page);
+  await page.evaluate(() => setMap3dPreference(false));
+  const draws = await drawsOnceSettled(page);
+  expect(draws.filter((d) => d.pitch > 1 && d.pitch < draws[0].pitch - 1), "no pitch between is drawn").toEqual([]);
+  expect(zoomSteps(draws)).toBeLessThanOrEqual(1);
+});
+
+for (const { view, pitch, compass } of VIEWS) {
+  for (const from of ["/settings", "/nearby/search", "/places/loughton/"]) {
+    test(`going from ${from} to a place ${view} never snaps, during the move or after it`, async ({ page }) => {
+      await openFacing(page, from, { pitch: from.startsWith("/places") ? 0 : pitch, compass });
+      await recordDraws(page);
+      await go(page, PLACE);
+      expectSmooth(await drawsOnceSettled(page, 3000), `${from} to a place`);
+    });
+  }
+  for (const to of ["/walks", "/nearby"]) {
+    test(`going from Search to ${to} ${view} never snaps, during the move or after it`, async ({ page }) => {
+      await openFacing(page, "/nearby/search", { pitch, compass });
+      await recordDraws(page);
+      await go(page, to);
+      expectSmooth(await drawsOnceSettled(page, 3000), `Search to ${to}`);
+    });
+  }
+}
+
+for (const { view, pitch } of COMPASS_VIEWS) {
+  test(`a place whose framing changes under a still phone ${view} is eased into frame`, async ({ page }) => {
+    await openFacing(page, PLACE, { pitch });
+    await recordDraws(page);
+    // Zoomed well past what fits, as a late route or a shrunken sheet leaves it: the follow has to bring it back.
+    await page.evaluate(() => {
+      const you = state.userLocation.point;
+      const at = worldToScreen(you);
+      const before = rawWorldToScreen(you);
+      state.viewport.scale *= 1.8;
+      state.viewport.tx = before.x - you.x * state.viewport.scale;
+      state.viewport.ty = before.y - you.y * state.viewport.scale;
+      window.__draws = [{ t: performance.now(), scale: state.viewport.scale, x: at.x / pixelRatio(), y: at.y / pixelRatio() }];
+    });
+    const draws = await drawsOnceSettled(page);
+    expect(zoomedBy(draws), "sanity: the follow zoomed back").toBeGreaterThan(0.4);
+    expectSmooth(draws, "back into frame");
+    const first = draws.findIndex((d, i) => i && Math.abs(Math.log(d.scale / draws[i - 1].scale)) > 0.0001);
+    const steps = draws.slice(first).map((d, i) => Math.abs(Math.log(d.scale / draws[first + i - 1].scale)));
+    expect(steps[0], "it eases in: the first step is not the biggest").toBeLessThan(Math.max(...steps) * 0.75);
+  });
+}
+
+for (const { view, pitch, compass } of VIEWS) {
+  test(`turning the phone to landscape while the map is moving to a town ${view} does not cut the move short`, async ({ page }) => {
+    await openFacing(page, PLACE, { pitch, compass });
+    await recordDraws(page);
+    await go(page, "/places/loughton/");
+    await page.waitForFunction(() => window.__draws.some((d) => d.moving));
+    await page.setViewportSize({ width: 780, height: 393 });
+    expectSmooth(await drawsOnceSettled(page, 3000), "rotated mid-move");
+  });
+}
+
+for (const { view, pitch } of COMPASS_VIEWS) {
+  test(`resizing while the map is moving to a place ${view} does not cut the move short`, async ({ page }) => {
+    await openFacing(page, "/settings", { pitch });
+    await recordDraws(page);
+    await go(page, PLACE);
+    await page.waitForFunction(() => window.__draws.some((d) => d.moving));
+    await page.setViewportSize({ width: 393, height: 640 });
+    expectSmooth(await drawsOnceSettled(page, 3000), "resized mid-move");
+  });
+}
+
+test("with reduced motion, turning the phone at a town fits it at once", async ({ page }) => {
+  await openFacing(page, "/places/loughton/", { motion: "reduce" });
+  await recordDraws(page);
+  await page.setViewportSize({ width: 780, height: 393 });
+  const draws = await drawsOnceSettled(page);
+  expect(zoomSteps(draws)).toBeLessThanOrEqual(1);
+});
+
+for (const { view, pitch } of COMPASS_VIEWS) {
+  test(`navigating to a walk stop ${view} turns and frames the map in one smooth move`, async ({ page }) => {
+    await openFacing(page, "/walks/golden-hill-trail", { pitch, laysFlat: true });
+    await page.waitForFunction(() => Boolean(loadedWalkById("golden-hill-trail")));
+    // The route is in before the stop opens: a route arriving late is a second, separate reframe.
+    await page.evaluate(() => ensureRoutingGraph());
+    await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+    await recordDraws(page);
+    await page.evaluate(() => setWalkView({ stopIndex: 0 }));
+    await page.waitForFunction(() => state.selected && state.selected.navTarget && state.routingGraphReady);
+    const draws = await drawsOnceSettled(page, 3000);
+    expectSmooth(draws, "to the stop");
+    // A second move starts with a camera tween after an earlier one has landed.
+    const moves = draws.filter((d, i) => d.moving && !(i && draws[i - 1].moving)).length;
+    expect(moves, "one camera move").toBeLessThanOrEqual(1);
+  });
+}
+
+test("a town frame found cut off after a late sheet or location change is eased back, not jumped to", async ({ page }) => {
+  await openFacing(page, "/places/loughton/", { compass: false });
+  await recordDraws(page);
+  await page.evaluate(() => {
+    // Twice as close about the middle of the map, so the town no longer fits it.
+    const x = els.canvas.width / 2;
+    const y = els.canvas.height / 4;
+    state.viewport = { scale: state.viewport.scale * 2, tx: x - (x - state.viewport.tx) * 2, ty: y - (y - state.viewport.ty) * 2 };
+    window.__draws = [];
+    window.prepareCanvasForDraw();
+    refitFramesIfOff();
+  });
+  const draws = await drawsOnceSettled(page);
+  expect(zoomedBy(draws), "sanity: the town was fitted again").toBeGreaterThan(0.4);
+  expectSmooth(draws, "town refit");
+});

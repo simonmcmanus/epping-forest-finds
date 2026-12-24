@@ -8538,7 +8538,7 @@ test("a half-turn heading entry takes longer than a small one", () => {
   assert.ok(half >= 900 && half <= 1300, "cinematic, not instant and not sluggish");
 });
 
-test("heading-up nearby zoom changes wait for compass settle before applying", () => {
+test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
@@ -8554,10 +8554,11 @@ test("heading-up nearby zoom changes wait for compass settle before applying", (
   assert.equal(app.state.viewport.ty, seeded.ty);
 
   app.state.compassLastEventAt = Date.now() - 1000;
-  const changedAfterCompassSettles = app.alignHeadingUpNavigationViewport();
+  app.alignHeadingUpNavigationViewport();
 
-  assert.equal(changedAfterCompassSettles, true, "heading-up zoom should apply once compass updates settle");
-  assert.ok(app.state.viewport.scale > 10, "settled compass should allow the delayed zoom fit");
+  assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
+  runHeadingUpEaseFrames(app, 3);
+  assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
 });
 
 test("heading-up nearby zoom updates immediately when force flag is set (returning from filter screen)", () => {
@@ -8575,7 +8576,7 @@ test("heading-up nearby zoom updates immediately when force flag is set (returni
   assert.ok(app.state.viewport.scale > 10, "scale should update immediately when force=true even with active compass");
 });
 
-test("heading-up selected zoom changes wait for compass settle before applying", () => {
+test("heading-up selected zoom drift inside the hold band waits for the compass to settle", () => {
   resetData(app);
   useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -15866,24 +15867,31 @@ test("a non-urgent heading-up zoom-in eases toward the fit while the compass kee
   );
 });
 
-test("an urgent heading-up correction still applies in a single frame while the compass is firing", () => {
+test("an urgent heading-up correction is eased back into frame quickly while the compass is firing, never in one jump", () => {
   selectTreeAheadForTilt(app);
   app.state.tiltBetaSmoothed = 55;
   app.state.tiltBetaTarget = 55;
   const tilted = fitSelectedHeadingUpViewport(app);
 
   // Lower the phone: the fit the tilted view was using is now far too zoomed in, so the
-  // destination has left the screen. That is the one case the ease must not soften.
+  // destination has left the screen.
   app.state.tiltBetaSmoothed = 20;
   app.state.tiltBetaTarget = 20;
   app.resizeCanvas();
   const wanted = app.maxHeadingUpNavigationScale(app.navigationFocusPoint(), app.bestVisibleCanvasRect());
   assert.ok(wanted < tilted.scale, "lowering the phone should require a zoom-out for this fixture");
+  const start = app.state.viewport.scale;
+  const fit = wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO);
 
+  app.state.headingUpScaleEaseAt = null;
+  app.state.compassLastEventAt = Date.now();
+  app.alignHeadingUpNavigationViewport();
   runHeadingUpEaseFrames(app, 1);
+  assert.ok(start - app.state.viewport.scale < (start - fit) * 0.1, "the first moving frame is a small step");
+  runHeadingUpEaseFrames(app, 30); // half a second
   assert.ok(
-    Math.abs(app.state.viewport.scale - wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO)) < wanted * 0.01,
-    `an off-screen target should be corrected in one frame, got ${app.state.viewport.scale.toFixed(0)} want ~${(wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO)).toFixed(0)}`
+    Math.abs(app.state.viewport.scale - fit) < fit * 0.03,
+    `an off-screen target should be back in frame in half a second, got ${app.state.viewport.scale.toFixed(0)} want ~${fit.toFixed(0)}`
   );
 });
 
@@ -16034,17 +16042,32 @@ test("a modest heading-up zoom-out eases instead of snapping, so walking does no
   );
 });
 
-test("a heading-up target that has genuinely left the view is still corrected in one frame", () => {
+test("a heading-up target that has genuinely left the view is corrected quickly and without a jump", () => {
   const maxScale = 1000;
   const fit = maxScale * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO);
   const from = maxScale * (app.HEADING_UP_SCALE_SNAP_RATIO + 0.25);
 
-  const { scale: afterOne, easing } = easeScaleFrames(app, { maxScale, from, frames: 1 });
-  assert.ok(
-    Math.abs(afterOne - fit) < 1e-6,
-    `an overshoot past HEADING_UP_SCALE_SNAP_RATIO should snap, got ${afterOne.toFixed(0)} want ${fit.toFixed(0)}`
-  );
-  assert.equal(easing, false, "a snap should not leave the ease latched");
+  const { scale: afterTwo } = easeScaleFrames(app, { maxScale, from, frames: 2 });
+  assert.ok(from - afterTwo < (from - fit) * 0.1, `the zoom eases in from rest, went ${from} -> ${afterTwo}`);
+  const { scale: afterHalfSecond } = easeScaleFrames(app, { maxScale, from, frames: 31 });
+  assert.ok(Math.abs(afterHalfSecond - fit) < fit * 0.03, `back in frame within half a second, got ${afterHalfSecond}`);
+});
+
+test("the heading-up zoom follow takes the same path at 30 and 120 frames a second, easing in and out", () => {
+  const run = (frameMs) => {
+    const sizes = [];
+    let previous = 800;
+    for (let ms = frameMs; ms <= 1000; ms += frameMs) {
+      const { scale } = easeScaleFrames(app, { maxScale: 1000 / (1 - app.HEADING_UP_SCALE_BUFFER_RATIO), from: 800, frames: Math.round(ms / frameMs) + 1, frameMs });
+      sizes.push(scale - previous);
+      previous = scale;
+    }
+    return { end: previous, sizes };
+  };
+  const slow = run(100 / 3);
+  const fast = run(25 / 3);
+  assert.ok(Math.abs(slow.end - fast.end) < 2, `same place after a second: ${slow.end} and ${fast.end}`);
+  assert.ok(fast.sizes[0] < Math.max(...fast.sizes) * 0.4, "the first step is a small one");
 });
 
 test("heading-up scale drift inside the hold band moves the camera not at all", () => {

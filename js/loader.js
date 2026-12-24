@@ -490,7 +490,7 @@ async function loadMapData() {
     notifyInteractiveDataChange();
     if (state.searchScreenOpen && typeof renderSearchResults === "function") renderSearchResults();
     if (arriving && state.townSlug && state.dataLoaded && typeof ensureOverviewTargetsVisible === "function") {
-      ensureOverviewTargetsVisible({ animate: false });
+      ensureOverviewTargetsVisible({ animate: !prefersReducedMotion() });
     }
     return doc;
   };
