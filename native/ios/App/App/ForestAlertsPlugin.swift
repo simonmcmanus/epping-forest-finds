@@ -29,6 +29,8 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
     private static let lastWalkKey = "forest.treeAlerts.lastWalkTree"
     private static let perTreeGap: TimeInterval = 24 * 60 * 60
     private static let newTreeGap: TimeInterval = 10 * 60
+    /// How long after a walk alert its tree's beside alert may skip the gap between new trees.
+    private static let announcedWindow: TimeInterval = 30 * 60
     private static let maximumAccuracy: CLLocationAccuracy = 30
     private static let maximumFixAge: TimeInterval = 15
 
@@ -227,7 +229,9 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
         let now = Date().timeIntervalSince1970
         var history = readHistory()
         let gapOpen = now - defaults.double(forKey: Self.lastNewKey) >= Self.newTreeGap
-        let announced = defaults.string(forKey: Self.lastWalkKey)
+        // The walk alert set lastNewAt when it saved its tree, so that is also how old the announcement is.
+        let announced = now - defaults.double(forKey: Self.lastNewKey) < Self.announcedWindow
+            ? defaults.string(forKey: Self.lastWalkKey) : nil
         let alerted = { (id: String, stage: Stage) -> Bool in
             guard let at = history[id]?[stage.rawValue] else { return false }
             return now - at < Self.perTreeGap

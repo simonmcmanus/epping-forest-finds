@@ -141,6 +141,8 @@ function setupSettingsMotionRow() {
 // refusal (locationRequestRefusal, js/permission-asks.js) is said on the row: a denied permission
 // takes the button away, since asking again cannot succeed, and a failed request keeps it.
 function syncSettingsLocationRow() {
+  // A location answer also changes what the tree alerts row can say.
+  if (typeof treeAlertsReadStatus === "function") treeAlertsReadStatus();
   const status = document.getElementById("locationStatus");
   if (status) status.textContent = locationStatusLabel();
   const button = document.getElementById("settingsLocateButton");

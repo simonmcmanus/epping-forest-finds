@@ -43,6 +43,16 @@ function treeAlertsProblem(status) {
   return "";
 }
 
+// A permission iOS has not been asked for yet: nothing is wrong, but no alert can happen until a tap asks.
+function treeAlertsNeedsAsk(status) {
+  return status?.notifications === "prompt" || status?.location === "prompt";
+}
+
+// The filters the session follows: a temporary view (/walks, a category page) is not the person's choice.
+function treeAlertsFilters() {
+  return state.overviewFiltersEphemeral ? loadStoredOverviewFilters() : pointFilterKeysForNearestFallback();
+}
+
 function treeAlertsSupported() {
   return Boolean(typeof Native !== "undefined" && Native.treeAlerts && communityEnabled());
 }
@@ -74,7 +84,7 @@ function treeAlertsWalkHtml() {
 
 function treeCheckDescriptionHtml() {
   if (!treeAlertsSupported()) return "A gentle nudge to check trees you’re standing next to.";
-  const live = treeAlertsWanted() && !treeAlertsProblem(treeAlertsStatus) && treeAlertsStatus?.notifications !== "prompt";
+  const live = treeAlertsWanted() && !treeAlertsProblem(treeAlertsStatus) && !treeAlertsNeedsAsk(treeAlertsStatus);
   return `A nudge to verify trees near you, and earn a coin ${treeAlertsCoinHtml()}.${live
     ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it.` : ""}`;
 }
@@ -91,7 +101,7 @@ function treeAlertsRowHtml() {
     return `<p class="report-note" role="status">${TREE_ALERTS_PROBLEM_TEXT[problem]}</p>
       <button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="settings">Open iPhone Settings</button>`;
   }
-  if (treeAlertsOptedIn() && treeAlertsStatus?.notifications !== "prompt") return "";
+  if (treeAlertsOptedIn() && !treeAlertsNeedsAsk(treeAlertsStatus)) return "";
   return `<button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="ask">Also alert me when my phone is locked</button>`;
 }
 
@@ -129,6 +139,11 @@ function treeAlertsShowAsk() {
       treeAlertsSetOptedIn(true);
       treeAlertsStatus = await Native.treeAlerts.requestPermission();
       treeAlertsRenderSettings();
+      // The location invite's own request, so iOS's location dialog follows this tap too.
+      if (treeAlertsStatus.notifications === "granted" && treeAlertsStatus.location === "prompt") {
+        rememberLocationChoice("granted");
+        locateUser({ initial: false, preserveSelection: true });
+      }
       treeAlertsRefresh();
     },
   });
@@ -185,19 +200,33 @@ async function treeAlertsSyncNow() {
     treeAlertsSentFrom = null;
     return;
   }
-  const fix = treeAlertsFix();
-  if (!fix || !state.trees.length) return; // still dirty: the next fix tries again
-  const filters = pointFilterKeysForNearestFallback();
-  const targets = filters.includes("trees") ? treeAlertTargets(state.trees, {
-    origin: fix,
+  if (treeAlertsStatus.location === "prompt") {
+    if (treeAlertsRunning) await treeAlertsStop();
+    treeAlertsDirty = true; // a fix may mean it has been allowed since
+    treeAlertsSentFrom = null;
+    return;
+  }
+  const filters = treeAlertsFilters();
+  if (!filters.includes("trees")) {
+    // Ends the session whatever the fix is like, and one left from before the app was last closed.
+    await treeAlertsStop();
+    treeAlertsDirty = false;
+    treeAlertsSentFilters = filters.join();
+    return;
+  }
+  // With a poor or old fix the list is rebuilt from where it was last measured, so a reported tree still goes.
+  const origin = treeAlertsFix() || treeAlertsSentFrom;
+  if (!origin || !state.trees.length) return; // still dirty: the next fix tries again
+  const targets = treeAlertTargets(state.trees, {
+    origin,
     reported: communityReadLocal(),
     distance: distanceMetres,
     tagOf: treeTagLabel,
     targetOf: communityTreeTarget,
     keyOf: treeHashKey,
-  }) : [];
+  });
   treeAlertsDirty = false;
-  treeAlertsSentFrom = { latitude: fix.latitude, longitude: fix.longitude };
+  treeAlertsSentFrom = { latitude: origin.latitude, longitude: origin.longitude };
   treeAlertsSentFilters = filters.join();
   if (!targets.length || targets[0].metres > TREE_ALERTS_START_METRES) {
     // Also ends a session left from before the app was last closed.
@@ -235,7 +264,7 @@ function treeAlertsOnFix() {
   if (!fix) return;
   const from = treeAlertsSentFrom;
   const moved = from && distanceMetres(from.latitude, from.longitude, fix.latitude, fix.longitude) >= TREE_ALERTS_RESYNC_METRES;
-  const refiltered = from && treeAlertsSentFilters !== pointFilterKeysForNearestFallback().join();
+  const refiltered = from && treeAlertsSentFilters !== treeAlertsFilters().join();
   if (treeAlertsDirty || moved || refiltered) treeAlertsSync();
 }
 

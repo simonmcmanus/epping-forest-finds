@@ -25,14 +25,14 @@ async function setup(page, { platform = "ios", native = true, permissions = null
     localStorage.setItem("ff-tree-adventure-seen-v1", "1");
     if (optedIn && !sessionStorage.getItem("seeded")) localStorage.setItem("ff-tree-alerts-v1", "1");
     sessionStorage.setItem("seeded", "1");
-    const calls = window.__alerts = { requests: 0, starts: [], stops: 0, settings: 0, watches: 0 };
+    const calls = window.__alerts = { requests: 0, starts: [], stops: 0, settings: 0, watches: 0, locates: 0 };
     window.__permissions = permissions || { notifications: "prompt", location: "granted", precise: true };
     window.__answer = granted;
     let openTree = null;
     window.__tapAlert = (id) => openTree && openTree({ id });
     let watch = null;
-    const fix = () => ({ timestamp: Date.now(), coords: { ...here, accuracy: 8 } });
-    window.__emitFix = () => watch && watch(fix());
+    const fix = (over = {}) => ({ timestamp: Date.now(), coords: { ...here, accuracy: 8, ...over } });
+    window.__emitFix = (over) => watch && watch(fix(over));
     window.__visibility = (value) => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -45,14 +45,22 @@ async function setup(page, { platform = "ios", native = true, permissions = null
       plugins: {
         Geolocation: {
           checkPermissions: async () => ({ location: "granted" }),
-          getCurrentPosition: () => (slowFix ? new Promise((resolve) => { answerFix = resolve; }) : Promise.resolve(fix())),
+          getCurrentPosition: () => {
+            calls.locates += 1;
+            // iOS's location dialog, when a test has set how it is answered.
+            const answer = window.__locationAnswer;
+            if (answer) window.__permissions = { ...window.__permissions, location: answer };
+            if (answer === "denied") return Promise.reject(new Error("User denied location permission"));
+            return slowFix ? new Promise((resolve) => { answerFix = resolve; }) : Promise.resolve(fix());
+          },
           watchPosition: (options, callback) => { calls.watches += 1; watch = callback; setTimeout(() => callback(fix()), 0); return "w1"; },
           clearWatch: async () => { watch = null; },
         },
         ForestAlerts: {
           status: async () => window.__permissions,
-          requestPermission: async () => { calls.requests += 1; window.__permissions = window.__answer; return window.__permissions; },
-          start: async (session) => { calls.starts.push(session); return { started: true }; },
+          // Like the plugin, this asks for notifications only.
+          requestPermission: async () => { calls.requests += 1; window.__permissions = { ...window.__permissions, notifications: window.__answer.notifications }; return window.__permissions; },
+          start: async (session) => { calls.starts.push(session); return { started: window.__permissions.location === "granted" }; },
           stop: async () => { calls.stops += 1; },
           openSettings: async () => { calls.settings += 1; },
           // The real plugin keeps a tap that launched the app until the page listens.
@@ -207,6 +215,98 @@ test.describe("tree alerts for a locked iPhone", () => {
     await waitForFrames(page, 5);
     expect(await page.evaluate(() => window.__alerts.watches)).toBe(watchesBefore);
     expect(await locations()).toBe(sentBefore);
+  });
+
+  test("a temporary view, such as the Walks page, leaves the alerts running", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page, "/walks");
+    await starts(page).toBeGreaterThan(0);
+    expect(await page.evaluate(() => state.overviewFilters)).toEqual(["walks"]);
+    const stopped = (await alerts(page)).stops;
+    await page.evaluate(() => window.__emitFix());
+    await page.evaluate(() => treeAlertsSync());
+    expect((await alerts(page)).stops).toBe(stopped);
+    expect((await lastTargets(page)).length).toBeGreaterThan(0);
+  });
+
+  test("with a poor fix, a reported tree is still dropped and the Trees filter still stops the alerts", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await starts(page).toBeGreaterThan(0);
+    const nearest = (await lastTargets(page))[0];
+    await page.evaluate(() => window.__emitFix({ latitude: 51.66501, accuracy: 100 }));
+    await expect.poll(() => page.evaluate(() => communityCurrentFix().ok)).toBe(false);
+
+    await page.evaluate((id) => {
+      communityWriteLocal({ [communityTreeTarget(findTreeByHashKey(id))]: { status: "VERIFIED" } });
+      treeAlertsRefresh();
+    }, nearest);
+    await expect.poll(() => lastTargets(page)).not.toContain(nearest);
+
+    const before = (await alerts(page)).stops;
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await stops(page).toBeGreaterThan(before);
+    const sent = (await alerts(page)).starts.length;
+    await page.evaluate(() => setOverviewFilters(["trees"]));
+    await starts(page).toBeGreaterThan(sent);
+  });
+
+  for (const [answer, outcome] of [["granted", "turns the alerts on"], ["denied", "says where to turn it on"]]) {
+    test(`with location not yet allowed, alerts are not claimed, and the offer asks for it and ${outcome}`, async ({ page }) => {
+      await setup(page, { permissions: { ...GRANTED, location: "prompt" }, optedIn: true });
+      await gotoAndWaitForMap(page, "/settings");
+      await expect(offerButton(page)).toBeVisible();
+      await expect(description(page)).toHaveText(APP_TEXT);
+      expect((await alerts(page)).starts).toEqual([]);
+
+      await page.evaluate((value) => { window.__locationAnswer = value; }, answer);
+      const asked = (await alerts(page)).locates;
+      await offerButton(page).click();
+      await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+      await expect.poll(async () => (await alerts(page)).locates).toBeGreaterThan(asked);
+      if (answer === "granted") {
+        await expect(description(page)).toContainText(LOCKED_TEXT);
+        await expect(offerButton(page)).toHaveCount(0);
+        await starts(page).toBeGreaterThan(0);
+      } else {
+        await expect(reminders(page)).toContainText("Alerts need Precise Location. Turn it on in iPhone Settings.");
+        await expect(description(page)).toHaveText(APP_TEXT);
+      }
+    });
+  }
+
+  test("once the screen locks, a fix or a timer already in flight records no visit and no position", async ({ page }) => {
+    await page.clock.install();
+    const posted = [];
+    await setup(page, { analytics: "1" });
+    await page.route("**/api/track**", (route) => {
+      posted.push(route.request().postData() || "");
+      return route.fulfill({ contentType: "application/json", headers: CORS, body: "{}" });
+    });
+    await gotoAndWaitForMap(page);
+    const tree = await page.evaluate(() => ({ latitude: state.trees[0].latitude, longitude: state.trees[0].longitude }));
+    const positions = async () => {
+      const queued = await page.evaluate(() => localStorage.getItem("ff-track-queue") || "[]");
+      return [queued, ...posted].join().split('"type":"location"').length - 1;
+    };
+    const visits = () => page.evaluate(() => localStorage.getItem("ff-visit-log-v1") || "");
+    // The page is hidden but has not yet been told, so the watch and its timers are still running.
+    const lock = (value) => page.evaluate((v) => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }), value);
+
+    await lock("hidden");
+    const visitsBefore = await visits();
+    const positionsBefore = await positions();
+    await page.evaluate((coords) => window.__emitFix(coords), tree);
+    await page.clock.runFor(61_000);
+    expect(await visits()).toBe(visitsBefore);
+    expect(await positions()).toBe(positionsBefore);
+
+    // The same fix and timer on screen are recorded.
+    await lock("visible");
+    await page.evaluate((coords) => window.__emitFix(coords), tree);
+    await page.clock.runFor(61_000);
+    expect(await visits()).not.toBe(visitsBefore);
+    await expect.poll(positions).toBeGreaterThan(positionsBefore);
   });
 
   for (const [name, options] of [["the website", { native: false }], ["the Android app", { platform: "android" }]]) {
