@@ -683,6 +683,8 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // Opening or closing a tree panel leaves the map where the reader has it; any other move reframes the walk.
   if (screen.checkpoint === null || wasFramed) frameWalk(walk, screen.stopIndex, { fit: !navigates });
   if (navigates) walkNavigateToStop();
+  // Leaving a stop redraws no arrow, so the Watch is told here that it is no longer the destination.
+  else if (typeof watchDestinationSync === "function") watchDestinationSync();
   requestDraw();
 }
 

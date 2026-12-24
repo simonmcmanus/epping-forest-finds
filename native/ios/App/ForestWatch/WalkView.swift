@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The app's dark tokens (css/base.css) on a black watch face.
 enum Palette {
@@ -35,7 +36,11 @@ struct WalkView: View {
 
     /// The walk's title and progress. The system draws the time beside the title.
     @ViewBuilder private var header: some View {
-        if model.screen != .noWalk, let title = model.walk.snapshot?.title {
+        if case .nearby = model.screen {
+            heading("Near you")
+        } else if case .destination = model.screen {
+            heading("Heading to")
+        } else if model.screen != .noWalk, let title = model.walk.snapshot?.title {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(.footnote.weight(.semibold))
@@ -56,18 +61,31 @@ struct WalkView: View {
         }
     }
 
+    private func heading(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Palette.muted)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private var content: some View {
         switch model.screen {
         case .noWalk:
-            message(title: "No walk yet", text: "Open a walk on your iPhone") {
-                Image("Walking").resizable().scaledToFit().frame(width: 64, height: 64).accessibilityHidden(true)
+            ScrollView {
+                message(title: "No walk yet",
+                        text: "Open a walk on your iPhone, or turn on Nearby on your lock screen") {
+                    Image("Walking").resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
+                }
             }
         case .locationOff:
-            notice(title: "Location is off",
-                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, and allow Epping Forest Finds.")
+            locationOffNotice
         case .preciseLocationOff:
-            notice(title: "Precise location is off",
-                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, then Epping Forest Finds, and turn on Precise Location.")
+            preciseLocationOffNotice
+        case let .nearby(screen):
+            nearby(screen)
+        case let .destination(place, screen):
+            destination(place, screen)
         case .healthOff:
             ScrollView {
                 VStack(spacing: 6) {
@@ -108,24 +126,137 @@ struct WalkView: View {
             } }
         case let .following(metres, arrow, stop):
             endable { VStack(spacing: 2) {
-                if let arrow = arrow {
-                    Arrow()
-                        .fill(dimmed ? Palette.muted : Palette.cta)
-                        .aspectRatio(1, contentMode: .fit)
-                        .rotationEffect(.degrees(arrow))
-                        .animation(dimmed ? nil : .easeOut(duration: 0.2), value: arrow)
-                        .frame(maxHeight: 76)
-                        .accessibilityLabel(direction(arrow))
-                } else {
-                    Spacer(minLength: 0)
-                }
-                Text(Geo.format(metres))
-                    .font(.system(size: 38, weight: .bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                pointer(arrow)
+                distance(metres)
                 name(stop)
                 Spacer(minLength: 0)
             } }
+        }
+    }
+
+    private var locationOffNotice: some View {
+        notice(title: "Location is off",
+               text: "On your Watch, open Settings, then Privacy & Security, then Location Services, and allow Epping Forest Finds.")
+    }
+
+    private var preciseLocationOffNotice: some View {
+        notice(title: "Precise location is off",
+               text: "On your Watch, open Settings, then Privacy & Security, then Location Services, then Epping Forest Finds, and turn on Precise Location.")
+    }
+
+    /// What the iPhone's nearby card would show from here, off a walk.
+    @ViewBuilder private func nearby(_ screen: NearbyScreen) -> some View {
+        switch screen {
+        case .nothing:
+            message(title: "Nothing close by", text: "We’ll show something when you get near") {
+                Image("Walking").resizable().scaledToFit().frame(width: 48, height: 48).accessibilityHidden(true)
+            }
+        case .locating:
+            message(title: "Looking for your location", text: "Shows once your Watch knows where you are") {
+                ProgressView().tint(Palette.cta)
+            }
+        case .locationOff:
+            locationOffNotice
+        case .preciseLocationOff:
+            preciseLocationOffNotice
+        case let .find(item, metres, arrow):
+            VStack(spacing: 2) {
+                pointer(arrow)
+                distance(metres)
+                findName(item)
+                if let coins = item.coins { coinLine(coins) }
+                Spacer(minLength: 0)
+            }
+        case let .arrived(item):
+            ScrollView {
+                VStack(spacing: 4) {
+                    tick
+                    findName(item)
+                    subtitle("You’ve arrived")
+                    if let text = NearbyGuide.atTreeText(item) { subtitle(text) }
+                }
+            }
+        }
+    }
+
+    /// The place picked on the iPhone, laid out as a nearby find is.
+    @ViewBuilder private func destination(_ place: WatchDestination, _ screen: DestinationScreen) -> some View {
+        switch screen {
+        case .locating:
+            message(title: place.name, text: "Looking for your location") {
+                picture(place.icon, size: 40)
+            }
+        case .locationOff:
+            locationOffNotice
+        case .preciseLocationOff:
+            preciseLocationOffNotice
+        case let .away(metres, arrow):
+            VStack(spacing: 2) {
+                pointer(arrow)
+                distance(metres)
+                pictured(place.icon, place.name)
+                Spacer(minLength: 0)
+            }
+        case .arrived:
+            ScrollView {
+                VStack(spacing: 4) {
+                    tick
+                    pictured(place.icon, place.name)
+                    subtitle("You’ve arrived")
+                }
+            }
+        }
+    }
+
+    /// A find's name beside its picture: the tree for a tree, else the place's own.
+    private func findName(_ item: ForestWatchNearby.Item) -> some View {
+        pictured(item.isTree ? "tree" : item.icon, item.name)
+    }
+
+    private func pictured(_ icon: String?, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            picture(icon, size: 24)
+            name(text)
+        }
+    }
+
+    /// The app's picture for a place, from the asset catalog.
+    private func picture(_ icon: String?, size: CGFloat) -> some View {
+        Image(WatchDestination.assetName(icon, has: { UIImage(named: $0) != nil }))
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+
+    /// The arrow, turning with the wearer; empty space when there is nothing to point from.
+    @ViewBuilder private func pointer(_ arrow: Double?) -> some View {
+        if let arrow = arrow {
+            Arrow()
+                .fill(dimmed ? Palette.muted : Palette.cta)
+                .aspectRatio(1, contentMode: .fit)
+                .rotationEffect(.degrees(arrow))
+                .animation(dimmed ? nil : .easeOut(duration: 0.2), value: arrow)
+                .frame(maxHeight: 76)
+                .accessibilityLabel(direction(arrow))
+        } else {
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func distance(_ metres: Double) -> some View {
+        Text(Geo.format(metres))
+            .font(.system(size: 38, weight: .bold).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    private func coinLine(_ coins: Int) -> some View {
+        HStack(spacing: 4) {
+            Image("CoinFront").resizable().scaledToFit().frame(width: 14, height: 14).accessibilityHidden(true)
+            Text(NearbyGuide.coinsText(coins))
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Palette.cta)
         }
     }
 

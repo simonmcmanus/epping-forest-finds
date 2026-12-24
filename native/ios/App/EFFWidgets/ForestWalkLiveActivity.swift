@@ -20,14 +20,13 @@ private enum Palette {
     static let watchMuted = Color(uiColor(0xa9b0b8)) // --muted
     static let watchLine = Color(uiColor(0x3b434c)) // --line
     static let watchTint = Color(uiColor(0x2b323a)) // --surface-tint
-    static let watchArrow = Color(uiColor(0x9fd3b3)) // --nearest-walk-ink
+    static let watchAccent = Color(uiColor(0x9db8d3)) // --accent
+    static let watchAccentSoft = Color(uiColor(0x28323d)) // --accent-soft
     static let watchGold = Color(uiColor(0xf0c85a)) // --current-ink
     static let watchGoldTint = Color(uiColor(0xf0b83a)).opacity(0.16) // --gold-tint
     static let watchOkFill = Color(uiColor(0x1f3a2b)) // --ok-bg
     static let watchOkInk = Color(uiColor(0x8fd1a5)) // --ok-ink
     static let watchReached = Color(uiColor(0x60b881)) // --verified-green
-    static let forestDeep = Color(uiColor(0x205b3c)) // --forest-deep
-    static let onForest = Color(uiColor(0xffffff))
 
     private static func uiColor(_ hex: Int) -> UIColor {
         UIColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
@@ -168,22 +167,41 @@ private struct LockScreenCard: View {
     }
 }
 
-/// An arrowhead pointing up, on the mockup's 24-unit grid centred on the dial.
-private struct Arrowhead: Shape {
+/// Warmer's flame, on the mockup's 24-unit grid centred on the dial.
+private struct Flame: Shape {
     func path(in rect: CGRect) -> Path {
         let unit = min(rect.width, rect.height) / 24
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.midX + x * unit, y: rect.midY + y * unit) }
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.midX + (x - 12) * unit, y: rect.midY + (y - 12) * unit) }
         var path = Path()
-        path.move(to: point(0, -9))
-        path.addLine(to: point(7, 8))
-        path.addLine(to: point(0, 4.5))
-        path.addLine(to: point(-7, 8))
+        path.move(to: point(13, 2))
+        path.addCurve(to: point(20, 15), control1: point(14, 7), control2: point(20, 9))
+        // The round foot, from the right through the bottom to the left.
+        path.addArc(center: point(12, 15), radius: 8 * unit, startAngle: .degrees(0), endAngle: .degrees(180), clockwise: false)
+        path.addCurve(to: point(7, 9), control1: point(4, 12), control2: point(5.5, 10))
+        path.addCurve(to: point(9, 12), control1: point(7, 11), control2: point(8, 12))
+        path.addCurve(to: point(13, 2), control1: point(9, 8), control2: point(10, 5))
         path.closeSubpath()
         return path
     }
 }
 
-/// The Apple Watch Smart Stack card: a round dial, the distance and place, then progress and coins. It is about 165 x 72
+/// Colder's snowflake, drawn as lines on the same grid.
+private struct Snowflake: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 24
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.midX + (x - 12) * unit, y: rect.midY + (y - 12) * unit) }
+        var path = Path()
+        path.addLines([point(12, 2), point(12, 22)])
+        path.addLines([point(3.3, 7), point(20.7, 17)])
+        path.addLines([point(20.7, 7), point(3.3, 17)])
+        path.addLines([point(9, 3.5), point(12, 6.5), point(15, 3.5)])
+        path.addLines([point(9, 20.5), point(12, 17.5), point(15, 20.5)])
+        return path
+    }
+}
+
+/// The Apple Watch Smart Stack card: a round dial, the distance and place (under "Warmer" or "Colder" while walking), then
+/// progress and coins. It is about 165 x 72
 /// points on a 41 mm Watch, so sizes are fixed and every line may shrink.
 private struct WatchCard: View {
     let context: ActivityViewContext<ForestWalkActivityAttributes>
@@ -191,7 +209,7 @@ private struct WatchCard: View {
     private var state: ForestWalkActivityAttributes.ContentState { context.state }
     private var words: Words { Words(context) }
 
-    /// The app has stopped refreshing the card: it gives no distance and no arrow, whatever it last said.
+    /// The app has stopped refreshing the card: it gives no distance and no warmer or colder, whatever it last said.
     private var lostFix: Bool {
         if #available(iOS 16.2, *) { return context.isStale && (state.distance != nil || state.glance?.distance != nil) }
         return false
@@ -204,9 +222,11 @@ private struct WatchCard: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            layout(dial: 48, number: 27)
+            layout(dial: 48, number: 27, wordAbove: true)
             // The text column is the taller one, so the distance shrinks too.
-            layout(dial: 40, number: 21)
+            layout(dial: 40, number: 21, wordAbove: true)
+            // Three lines and the footer do not fit a 41 mm card: the word goes beside the distance.
+            layout(dial: 40, number: 21, wordAbove: false)
         }
         .padding(.horizontal, Space.s2)
         .padding(.vertical, Space.s1)
@@ -216,11 +236,11 @@ private struct WatchCard: View {
         .widgetURL(state.url)
     }
 
-    private func layout(dial size: CGFloat, number: CGFloat) -> some View {
+    private func layout(dial size: CGFloat, number: CGFloat, wordAbove: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.s1) {
             HStack(spacing: Space.s2) {
                 dial.frame(width: 48, height: 48).scaleEffect(size / 48).frame(width: size, height: size)
-                VStack(alignment: .leading, spacing: 0) { lines(number: number) }
+                VStack(alignment: .leading, spacing: 0) { lines(number: number, wordAbove: wordAbove) }
                 Spacer(minLength: 0)
             }
             footer
@@ -229,8 +249,8 @@ private struct WatchCard: View {
 
     @ViewBuilder private var dial: some View {
         switch glance.face {
-        case .way where glance.arrow != nil:
-            arrow(glance.arrow ?? 0, northUp: glance.northUp ?? true)
+        case .way, .arrived:
+            wayDial.accessibilityHidden(true)
         case .coinTree:
             ZStack {
                 Circle().fill(Palette.watchGoldTint)
@@ -240,8 +260,47 @@ private struct WatchCard: View {
         case .checkedIn:
             symbol("checkmark", on: Palette.watchOkFill, in: Palette.watchOkInk)
         default:
-            // Finished, or nothing to point at: the walk's walker, the nearby card's leaf.
+            // Finished, or nothing to measure to: the walk's walker, the nearby card's leaf.
             symbol(state.symbol ?? "figure.walk", on: Palette.watchOkFill, in: Palette.watchOkInk)
+        }
+    }
+
+    /// The flame or snowflake; with neither to say, a place's icon, the app's tree for a tree and its walker for a walk.
+    @ViewBuilder private var wayDial: some View {
+        switch glance.trend {
+        case .warmer?:
+            ZStack {
+                Circle().fill(Palette.watchGoldTint)
+                Flame().fill(Palette.watchGold).frame(width: 28, height: 28)
+            }
+        case .colder?:
+            ZStack {
+                Circle().fill(Palette.watchAccentSoft)
+                Snowflake().stroke(Palette.watchAccent, style: StrokeStyle(lineWidth: 2.3, lineCap: .round))
+                    .frame(width: 28, height: 28)
+            }
+        case nil:
+            ZStack {
+                Circle().fill(Palette.watchTint)
+                if let icon = glance.icon {
+                    placeIcon(icon)
+                } else if state.others != nil {
+                    Image("Tree").resizable().scaledToFit().frame(width: 32, height: 32)
+                } else {
+                    Image("Walker").renderingMode(.template).resizable().scaledToFit().frame(width: 26, height: 26)
+                        .foregroundColor(Palette.watchInk)
+                }
+            }
+        }
+    }
+
+    /// The picture from the widget's data, drawn down to size; a pin where there is none.
+    @ViewBuilder private func placeIcon(_ icon: String) -> some View {
+        let path = "icons/\(icon).png"
+        if FileManager.default.fileExists(atPath: AroundYouProvider.dataFolder.appendingPathComponent(path).path) {
+            Picture(path: path, points: 32).frame(width: 32, height: 32)
+        } else {
+            Image(systemName: "mappin").font(.system(size: 24, weight: .bold)).foregroundColor(Palette.watchInk)
         }
     }
 
@@ -253,31 +312,24 @@ private struct WatchCard: View {
         .accessibilityHidden(true)
     }
 
-    private func arrow(_ degrees: Double, northUp: Bool) -> some View {
-        ZStack {
-            if northUp {
-                Circle().fill(Palette.watchTint)
-                Circle().strokeBorder(Palette.watchLine, lineWidth: 2)
-                Text("N").font(.system(size: 10, weight: .heavy)).foregroundColor(Palette.watchInk)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .padding(.top, 2)
-                Arrowhead().fill(Palette.watchArrow).frame(width: 28, height: 28)
-                    .rotationEffect(.degrees(degrees))
-                    .offset(y: 3)
-            } else {
-                Circle().fill(Palette.forestDeep)
-                Arrowhead().fill(Palette.onForest).frame(width: 31, height: 31)
-                    .rotationEffect(.degrees(degrees))
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ForestGlance.direction(degrees, northUp: northUp))
-    }
-
-    @ViewBuilder private func lines(number: CGFloat) -> some View {
+    @ViewBuilder private func lines(number: CGFloat, wordAbove: Bool) -> some View {
         switch glance.face {
-        case .way, .coinTree:
+        case .way:
+            if let trend = glance.trend, !wordAbove {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
+                    distance(glance.distance ?? "", size: number)
+                    word(trend)
+                }
+            } else {
+                if let trend = glance.trend { word(trend) }
+                distance(glance.distance ?? "", size: number)
+            }
+            second(glance.name ?? "")
+        case .coinTree:
             distance(glance.distance ?? "", size: number)
+            second(glance.name ?? "")
+        case .arrived:
+            title("You've arrived", lines: 1)
             second(glance.name ?? "")
         case .checkedIn:
             title("Checked in", lines: 1)
@@ -290,6 +342,13 @@ private struct WatchCard: View {
         case .message:
             title(lostFix ? "Looking for your location" : words.headline, lines: 2)
         }
+    }
+
+    private func word(_ trend: ForestGlance.Trend) -> some View {
+        Text(trend == .warmer ? "Warmer" : "Colder")
+            .font(.custom("RobotoSlab-Bold", fixedSize: 13))
+            .foregroundColor(trend == .warmer ? Palette.watchGold : Palette.watchAccent)
+            .lineLimit(1).minimumScaleFactor(0.7)
     }
 
     /// "1.4km", the unit smaller and muted.
