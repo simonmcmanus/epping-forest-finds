@@ -801,10 +801,12 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   await communityWhenDeviceDecided(); // never stamp or file a report under an undecided device id
   const pointsBefore = typeof pointsHudBegin === "function" ? pointsHudBegin() : null;
   const real = typeof hasRealLocation === "function" && hasRealLocation();
+  // The iPhone lock screen card may already have sent this check without an answer: the same id, so it counts once.
+  const sentFromCard = status === "VERIFIED" && typeof nearbyLockReportId === "function" ? nearbyLockReportId(target, communityDeviceId()) : "";
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
   // accuracy is sent), not on the You marker, which is still gliding toward it.
   const here = real ? (kind === "tree" && status === "MOVED_CONFIRMED" ? communityFixLatLon() : state.userLocation) : null;
-  const id = communityRandomId();
+  const id = sentFromCard || communityRandomId();
   const payload = {
     id,
     deviceId: communityDeviceId(),
@@ -863,6 +865,37 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     .catch(() => {});
   if (typeof requestDraw === "function") requestDraw();
   return local[key];
+}
+
+// A verify the iPhone lock screen card sent and the server accepted (js/nearby-lockscreen.js): recorded here as the app's
+// own verify is, under the device id it was sent with, and never queued, since the server has it. `lat`/`lon` are the
+// tree's. True once it is on record.
+function communityNoteLockScreenVerify({ id, target, deviceId, lat, lon, ts, serverTs, adventure }) {
+  if (!id || !target || !deviceId) return false;
+  const scope = deviceId === communityPrimaryDeviceId() ? COMMUNITY_LOCAL_KEY : `${COMMUNITY_LOCAL_KEY}:${deviceId}`;
+  const read = () => { try { return JSON.parse(localStorage.getItem(scope)) || {}; } catch { return {}; } };
+  const local = read();
+  const prior = local[target];
+  // Already recorded, or the reader has said something newer about this tree since.
+  if (prior && !prior.failed && (prior.id === id || Number(prior.ts) >= ts)) return true;
+  const mine = deviceId === communityDeviceId();
+  const shared = mine && communityOverlay.entries && communityOverlay.entries[target];
+  const others = mine && !prior && communityOverlay.generatedAt > 0 && (communityIsConflicted(target) || Boolean(shared && (shared.s === "verified" || shared.s === "confirmed")));
+  local[target] = { id, status: "VERIFIED", ts, lat, lon, sentAt: serverTs || Date.now(), ...(serverTs ? { serverTs } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}) };
+  if (mine) {
+    communityWriteLocal(local);
+    if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[target]);
+    if (typeof walkCheckpointVerified === "function") walkCheckpointVerified(target);
+    communityRefreshSections();
+    communityRefreshStatusSlots();
+    communityPointsHudSync();
+    communityRefreshScore();
+  } else {
+    // Sent before the account on this browser changed: it belongs to that account's history.
+    try { localStorage.setItem(scope, JSON.stringify(local)); } catch {}
+    communityMarksInvalidate();
+  }
+  return Boolean(read()[target] && read()[target].id === id);
 }
 
 // A place report is also posted to the community ledger (the admin map's Reports layer reads it; nothing

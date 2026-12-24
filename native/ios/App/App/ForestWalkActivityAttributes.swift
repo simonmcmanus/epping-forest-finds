@@ -54,9 +54,13 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var symbol: String? = nil
         /// The Apple Watch card.
         var glance: ForestGlance? = nil
+        /// The nearby card's Verify button: the tree's `#tree=` key. Nil for the plain link.
+        var verifyKey: String? = nil
+        /// The nearby card is saying a tree has just been verified.
+        var verified: Bool? = nil
     }
 
-    /// The nearby-trees card's `walkId`; no walk has it.
+    /// The nearby card's `walkId`; no walk has it.
     static let nearbyId = "nearby-trees"
 
     var walkId: String

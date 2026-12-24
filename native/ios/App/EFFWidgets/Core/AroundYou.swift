@@ -32,8 +32,6 @@ public enum AroundYou {
     static let stationRadius = 5_000.0
     /// A place named in the header ("Lopping Hall is 90 m away").
     static let headlineRadius = 500.0
-    /// "Right here" stories.
-    static let storyRadius = 200.0
     /// A walk is offered when it starts this close.
     static let walkOfferRadius = 3_000.0
     /// A walk in progress takes over the widget while this close to one of its stops.
@@ -56,4 +54,6 @@ public enum AroundYou {
     }
 
     public static func url(_ path: String) -> String { "eppingforestfinds://open\(path)" }
+    /// The app's filters screen.
+    public static var filtersURL: String { url("/nearby/filter") }
 }

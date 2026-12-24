@@ -98,20 +98,22 @@ test("every file the iOS project lists exists (generated ones aside)", () => {
   }
 });
 
-test("each target compiles its own folder's Swift files, and the extension no one else's but the app's shared ones", () => {
+test("each target compiles its own folder's Swift files, and the extension and Watch no one else's but the app's shared ones", () => {
   const compiled = (name) => phaseFiles(name, "PBXSourcesBuildPhase").sort();
   assert.deepEqual(compiled("App"), swiftUnder("App").sort());
-  assert.deepEqual(compiled("ForestWatch"), swiftUnder("ForestWatch").sort());
-  // A type both sides need (a Live Activity's attributes) lives in App/ and is compiled into both.
-  const shared = compiled("EFFWidgets").filter((file) => file.startsWith("App/"));
-  assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);
-  assert.deepEqual(compiled("EFFWidgets").filter((file) => !shared.includes(file)), swiftUnder("EFFWidgets").sort());
+  // A type both sides need (a Live Activity's attributes, the Watch's nearby list) lives in App/ and is compiled into both.
+  for (const name of ["EFFWidgets", "ForestWatch"]) {
+    const shared = compiled(name).filter((file) => file.startsWith("App/"));
+    assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);
+    assert.deepEqual(compiled(name).filter((file) => !shared.includes(file)), swiftUnder(name).sort());
+  }
+  assert.ok(compiled("ForestWatch").includes("App/ForestWatchNearby.swift"));
 });
 
 test("the app and the extension both compile what the walk card shows on iPhone and Watch", () => {
   for (const name of ["App", "EFFWidgets"]) {
     const compiled = phaseFiles(name, "PBXSourcesBuildPhase");
-    for (const file of ["App/ForestWalkActivityAttributes.swift", "App/ForestGlance.swift"]) assert.ok(compiled.includes(file), `${name} compiles ${file}`);
+    for (const file of ["App/ForestWalkActivityAttributes.swift", "App/ForestGlance.swift", "App/ForestVerifyTreeIntent.swift"]) assert.ok(compiled.includes(file), `${name} compiles ${file}`);
   }
 });
 

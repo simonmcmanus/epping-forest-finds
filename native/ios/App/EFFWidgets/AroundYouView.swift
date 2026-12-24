@@ -57,7 +57,10 @@ struct LargeView: View {
     /// Header, card (when first), rows, card, walk, badges.
     private func layout(gap: CGFloat, stops: Bool, extras: Bool, card: Bool) -> some View {
         VStack(spacing: gap) {
-            HeaderView(header: large.header)
+            HStack(spacing: Space.s1) {
+                HeaderView(header: large.header)
+                FiltersLink(height: 44)
+            }
             if large.cardFirst, card, let dashed = large.card { CardView(card: dashed) }
             if !large.rows.isEmpty {
                 Hairline()
@@ -79,17 +82,20 @@ struct MediumView: View {
         VStack(spacing: Space.s2) {
             if let walk = medium.walkRow {
                 // The nearest match and the nearest walk.
-                Link(destination: link(medium.header.url)) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
-                        Text(medium.header.title)
-                            .font(Fonts.heading(16))
-                            .foregroundStyle(Theme.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                        if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
+                HStack(alignment: .firstTextBaseline, spacing: Space.s1) {
+                    Link(destination: link(medium.header.url)) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                            Text(medium.header.title)
+                                .font(Fonts.heading(16))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 0)
+                            if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                    .accessibilityElement(children: .combine)
+                    FiltersLink()
                 }
                 Spacer(minLength: 0)
                 if let row = medium.row {
@@ -100,7 +106,10 @@ struct MediumView: View {
                 Hairline()
                 LineRow(row: walk)
             } else {
-                HeaderView(header: medium.header, compact: true)
+                HStack(spacing: Space.s1) {
+                    HeaderView(header: medium.header, compact: true)
+                    FiltersLink(height: 44)
+                }
                 Spacer(minLength: 0)
                 if let row = medium.row {
                     Hairline()

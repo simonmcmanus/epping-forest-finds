@@ -27,7 +27,8 @@ function loadAppRules() {
   }
   return vm.runInContext(`({ FILTER_SUBFILTERS, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
     treeVisitKey, treeHashKey, treeDisplayName, treeTagLabel, treeSpeciesIconPath, extractWaterFeatures, waterHashKey, routeParam,
-    distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS })`, context);
+    distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS,
+    PLACE_FILTER_PRIORITY, PLACE_FILTER_TOPIC_PRIORITY, PLACE_FILTER_FALLBACK_PRIORITY, LANDMARK_TAG_ICONS })`, context);
 }
 
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
@@ -83,6 +84,13 @@ function build({ out = OUT } = {}) {
   const icon = (slug) => picture(slug, rules.iconPath(slug));
   const iconSlugForPath = new Map(Object.entries(rules.ICON_PATHS).map(([slug, file]) => [file, slug]));
   for (const subfilter of rules.FILTER_SUBFILTERS) icon(subfilter.icon);
+  // The lock screen's nearby card (js/nearby-lockscreen.js) names a picture for any place the app has, including ones
+  // outside this file and ones that arrive with later data, so every picture a place can be given goes in.
+  const placeFilterKeys = [...rules.FILTER_SUBFILTERS.map((subfilter) => subfilter.key), ...rules.PLACE_FILTER_PRIORITY,
+    ...rules.PLACE_FILTER_TOPIC_PRIORITY, ...rules.PLACE_FILTER_FALLBACK_PRIORITY];
+  for (const slug of [...placeFilterKeys.map(rules.filterKindIconSlug), ...rules.LANDMARK_TAG_ICONS.map(([, slug]) => slug)]) {
+    if (slug && rules.iconPath(slug)) icon(slug);
+  }
   icon("walking-large");
   picture("stories", "data/icons/stories.png");
   picture("walk-start", "data/icons/walk-start.png");

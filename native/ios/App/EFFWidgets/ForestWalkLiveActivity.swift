@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -449,6 +450,8 @@ private struct NearbyCard: View {
                 Text(state.title).lineLimit(1)
                 Spacer()
                 if let trailing = state.trailing { Text(trailing).lineLimit(1) }
+                // No height of its own: the card must stay within 160 pt.
+                FiltersLink(font: Fonts.small)
             }
             .font(.caption)
             .foregroundStyle(Theme.muted)
@@ -475,7 +478,7 @@ private struct NearbyCard: View {
     private var hero: some View {
         HStack(spacing: Space.s3) {
             // Grey while there is nothing to show.
-            picture(closest, side: 40, grey: words.distance == nil).frame(width: 36, height: 40)
+            picture(closest, side: 40, grey: words.distance == nil && state.verified != true).frame(width: 36, height: 40)
             VStack(alignment: .leading, spacing: 0) {
                 Text(closest.flatMap { $0.here ? nil : name($0) } ?? words.headline)
                     .font(Fonts.heading(18)).foregroundStyle(Theme.ink)
@@ -528,19 +531,25 @@ private struct NearbyCard: View {
         .fixedSize()
     }
 
-    private func verify(_ fallback: String, _ url: URL) -> some View {
+    /// Within 10 m of a tree: a button that verifies it there and then, else a link that opens the app at it.
+    @ViewBuilder private func verify(_ fallback: String, _ url: URL) -> some View {
         let coins = closest?.coins
         let title = coins.map { $0 == 1 ? "Verify the tree to earn a coin" : "Verify the tree to earn \($0) coins" } ?? fallback
-        return Link(destination: url) {
-            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, Space.s3)
-                .padding(.vertical, Space.s2)
-                .background(Capsule().fill(Theme.rewardTint))
-                .overlay(Capsule().strokeBorder(Theme.amberLine, lineWidth: 1.5))
+        let capsule = Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, Space.s3)
+            .padding(.vertical, Space.s2)
+            .background(Capsule().fill(Theme.rewardTint))
+            .overlay(Capsule().strokeBorder(Theme.amberLine, lineWidth: 1.5))
+        if #available(iOS 17.0, *), let tree = state.verifyKey {
+            Button(intent: ForestVerifyTreeIntent(tree: tree)) { capsule }
+                .buttonStyle(.plain)
+                .padding(.top, Space.s2)
+        } else {
+            Link(destination: url) { capsule }
+                .padding(.top, Space.s2)
         }
-        .padding(.top, Space.s2)
     }
 }
 
