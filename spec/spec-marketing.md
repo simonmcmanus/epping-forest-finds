@@ -58,7 +58,7 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 1. **70,848 notable trees.** Of them, 24,906 veteran trees make up the complete
    Veteran Tree Register, searchable by physical tag number, with navigation to
    individual trees and estimated ages. The rest are public and protected trees
-   in the four beta towns, which have no tag and are not in the register.
+   in the six beta tree towns, which have no tag and are not in the register.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
    refreshed periodically over the network; offline positions may be out of date.

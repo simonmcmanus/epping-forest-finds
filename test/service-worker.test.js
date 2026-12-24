@@ -567,7 +567,7 @@ test.describe("serving requests", () => {
     assert.ok(towns.length >= 10);
     for (const town of towns) {
       // A town with no landmark picture has `icon: null`.
-      for (const name of [town.icon, town.signpost].filter(Boolean)) {
+      for (const name of [town.icon, town.signpost]) {
         assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
       }
     }

@@ -1,7 +1,7 @@
 "use strict";
 
 // Builds data/town-trees/ (ordinary public-realm trees and Waltham Forest TPO
-// trees for four towns, in 0.01-degree chunks) from the committed source
+// trees for the tree towns, in 0.01-degree chunks) from the committed source
 // snapshots in docs/research/tree-data-2026-12-22/. No network; same input,
 // same output. Run: npm run build:town-trees
 //

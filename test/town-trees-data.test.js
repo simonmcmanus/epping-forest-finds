@@ -179,3 +179,10 @@ test("an order whose end date is only the publisher's generic one is still shown
   assert.deepEqual(out.map((t) => [t.id, t.kind]), [["tpo:1", "protected"], ["tpo:2", "protected"], ["tpo:3", "protected"]]);
   assert.equal(stats.tpoEnded, 1);
 });
+
+test("a reader at the edge of any tree town is close enough to have its trees fetched", () => {
+  const { townTreeRingReachesRegion } = require("../js/town-trees.js");
+  for (const town of towns.filter((t) => Object.hasOwn(index.towns, t.slug))) {
+    for (const [lon, lat] of town.border) assert.ok(townTreeRingReachesRegion(lat, lon, 0), `${town.slug} at ${lat},${lon}`);
+  }
+});

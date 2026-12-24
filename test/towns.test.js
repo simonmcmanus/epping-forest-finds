@@ -228,11 +228,11 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
   }
 });
 
-test("Chingford, Woodford, Wanstead, Leytonstone, Leyton and High Beach have real ONS ward borders and no longer read as approximate", () => {
+test("Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Leyton, Forest Gate, Waltham Abbey and High Beach have real ONS ward borders and no longer read as approximate", () => {
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "leyton", "forest-gate", "high-beach"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "waltham-abbey", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -363,7 +363,7 @@ test("every v1 town has a landmark icon and a text-free signpost, a signpost reg
   for (const town of towns) {
     assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
     assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
-    for (const name of [town.icon, town.signpost].filter(Boolean)) {
+    for (const name of [town.icon, town.signpost]) {
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");

@@ -6,10 +6,10 @@
 const TOWN_TREE_INDEX_URL = "data/town-trees/index.json";
 const TOWN_TREE_DIR = "data/town-trees/";
 const TOWN_TREE_SLUGS = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton"];
-// The box round the four towns' borders (data/towns.json), [west, south, east, north]. A ring that does not reach it fetches
+// The box round those towns' borders (data/towns.json), [west, south, east, north]. A ring that does not reach it fetches
 // nothing, so walking elsewhere in the Forest costs no request.
-const TOWN_TREE_REGION = [-0.024, 51.549, 0.064, 51.647];
-// A walking ring loads every cell touching it (plus this margin), nearest first: the four towns' cells are the upper bound.
+const TOWN_TREE_REGION = [-0.063, 51.549, 0.064, 51.647];
+// A walking ring loads every cell touching it (plus this margin), nearest first: those towns' cells are the upper bound.
 const TOWN_TREE_SCAN_MARGIN_METRES = 100;
 // A town's own Trees list covers the whole town.
 const TOWN_TREE_MAX_TOWN_CHUNKS = 60;
@@ -629,6 +629,7 @@ if (typeof module !== "undefined" && module.exports) {
     townTreeItem,
     townTreeName,
     townTreeHashKey,
+    townTreeRingReachesRegion,
     townTreeSources,
   };
 }

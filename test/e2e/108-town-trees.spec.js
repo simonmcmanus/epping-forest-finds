@@ -1,5 +1,5 @@
 /**
- * The beta public-realm and protected trees of Chingford, Woodford, Wanstead and Leytonstone.
+ * The beta public-realm and protected trees of Chingford, Woodford, Wanstead, Leytonstone, Walthamstow and Leyton.
  * spec/spec-data-fetching.md "Town trees", spec/spec-data-rendering.md "Town trees".
  *
  * The data is this file's own fixture (data/town-trees/ is served by route), so a data refresh cannot change these screens.
