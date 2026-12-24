@@ -300,7 +300,7 @@ test.describe("tree alerts for a locked iPhone", () => {
       await loseFix(page);
       await expect.poll(async () => (await lastStart()).keepDeadline).toBe(true);
       // The phone counts the session's hours from the last good fix, not from this message or the lock.
-      expect((await lastStart()).goodFixSecondsAgo).toBeGreaterThanOrEqual(0);
+      expect((await lastStart()).goodFixSecondsAgo).toBeGreaterThanOrEqual(name === "stop arriving" ? 120 : 0);
     });
   }
 
