@@ -3,7 +3,7 @@
 // overlaps another, no lone pin sits under a face, and every place is in exactly one marker, flat, zoomed out, tilted
 // and heading-up. Zooming in subdivides the clusters.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle } = require("./helpers");
+const { browseBesideReader, setup, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -163,6 +163,8 @@ test.describe("The cluster grid on the real forest", () => {
     await setup(page);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
     await waitForUiToSettle(page);
+    // A browsed spot: with a compass, plain Nearby shows only the finds ahead (js/nearby-ahead.js) and has no grid of clusters.
+    await browseBesideReader(page);
     const probeBefore = await page.evaluate(() => { const m = buildActiveMapMarkers(worldToScreen, false)[0]; return worldToScreen(m.worldPt); });
     await page.evaluate(async () => {
       state.navigationHeadingUp = true;

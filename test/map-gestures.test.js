@@ -4,7 +4,7 @@ const { mapGestureScreen, mapGesturePolicy, walkedOnSinceNudge } = require("../j
 
 const none = { townMap: false, community: false, walk: false, selected: false, survey: false };
 
-test("Nearby, Filter, Search, Settings and Feedback share one row: pinch and wheel resize the walking radius", () => {
+test("Nearby without a compass, Filter, Search, Settings and Feedback share one row: pinch and wheel resize the walking radius", () => {
   assert.equal(mapGesturePolicy(none).zoom, "radius");
   assert.equal(mapGesturePolicy(none).screen, "nearby");
 });
@@ -13,6 +13,12 @@ test("walks, towns, Community, a selected place and a survey zoom the map", () =
   for (const facts of [{ townMap: true }, { walk: true }, { community: true }, { selected: true }, { survey: true }]) {
     assert.equal(mapGesturePolicy({ ...none, ...facts }).zoom, "camera", JSON.stringify(facts));
   }
+});
+
+test("Nearby with a live compass (the ahead view) is a free pan from the first touch; a place or a town still wins over it", () => {
+  assert.deepEqual(mapGesturePolicy({ ...none, ahead: true }), { screen: "ahead", zoom: "camera", takes: true, resumes: true });
+  assert.equal(mapGestureScreen({ ...none, ahead: true, selected: true }), "place");
+  assert.equal(mapGestureScreen({ ...none, ahead: true, survey: true }), "survey");
 });
 
 test("a town wins over everything, then Community, then a walk, then a place", () => {

@@ -143,10 +143,8 @@ test.describe("Leaving a selection eases the camera pivot (heading-up, tilted)",
   test("tapping a group badge mid Nearby slide with a place selected slides on from where the origin was drawn", async ({ page }) => {
     await setup(page, "/nearby");
     await page.evaluate(() => {
-      state.compassHeading = 90;
-      state.compassHeadingTarget = 90;
-      state.renderedNavigationHeading = 90;
-      state.compassLastEventAt = performance.now();
+      // No compass yet: the slide starts from the ring, where the group is close enough for one plain slide. From the close
+      // view a compass gives (js/nearby-ahead.js) the same tap pulls out first, on the camera tween's clock.
       state.map3dEnabled = true;
       state.tiltBetaTarget = 50;
       state.tiltBetaSmoothed = 50;
