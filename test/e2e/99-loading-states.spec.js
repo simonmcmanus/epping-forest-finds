@@ -279,6 +279,24 @@ test.describe("when trees or places fail to download", () => {
     expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(kept);
   });
 
+  test("Retry reopens the remembered place and drops the note saying it could not be shown", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/find/the-foresters-arms/");
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "landmark");
+    const name = await page.evaluate(() => state.selected.item.name);
+
+    await page.route(PLACE_FILES, (route) => route.abort());
+    await page.goto("/nearby");
+    await expect(page.locator("#placeDataNote")).toContainText("Couldn't load all place data. Showing Nearby.");
+    await page.waitForFunction(() => routerBooting === false);
+
+    await page.unroute(PLACE_FILES);
+    await retry(page).click();
+    await expect(page.locator("#inspectorTitle")).toContainText(name, { timeout: 20_000 });
+    await expect(page.locator("#placeDataNote")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/find\/the-foresters-arms\//);
+  });
+
   test("snapshot: nearby list when places and trees could not be downloaded", async ({ page }) => {
     await placesFail(page);
     await settle(page);

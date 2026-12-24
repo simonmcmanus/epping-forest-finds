@@ -930,13 +930,16 @@ async function loadMapData() {
         setLoadStep("trees", "done", state.trees.length);
       }));
     }
-    if (mapDataMissing.places) {
+    const retryingPlaces = mapDataMissing.places;
+    if (retryingPlaces) {
+      placeDataIncomplete = false; // set again by any file that fails this time
       if (eventsFailed) eventsDataPromise = fetchEvents();
       retries.push(loadPlacesFromSources({ swapOnce: true, retry: true }));
     }
     Promise.all(retries).catch((error) => console.error(error)).then(() => {
       mapDataMissing.retrying = false;
       setLoadStep("places", "done", state.landmarks.length);
+      if (retryingPlaces && !mapDataMissing.places) reopenKeptPlace();
       notifyInteractiveDataChange();
     });
   };
