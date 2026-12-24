@@ -5,5 +5,6 @@ import WidgetKit
 struct EFFWidgetBundle: WidgetBundle {
     var body: some Widget {
         AroundYouWidget()
+        ForestWalkLiveActivity()
     }
 }

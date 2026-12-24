@@ -400,6 +400,58 @@
     };
   }
 
+  // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
+  // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
+  // link, both from a running app and as the address that launched it.
+  function walkLink(raw) {
+    let url;
+    try { url = new URL(String(raw)); } catch { return null; }
+    const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    if (url.protocol !== "eppingforestfinds:" || !id) return null;
+    // The nearby-trees card's link: one tree, by its #tree= key.
+    if (url.hostname === "tree") return { treeKey: id };
+    if (url.hostname !== "walk") return null;
+    const walkId = id;
+    const number = (name) => (/^\d+$/.test(url.searchParams.get(name) || "") ? Number(url.searchParams.get(name)) : null);
+    return { walkId, stopIndex: number("stop"), checkpoint: number("checkpoint") };
+  }
+
+  // How long after listening starts the launch address and its replay as an event count as one tap.
+  const LAUNCH_LINK_MS = 3000;
+
+  function walkActivityControl(Activity, App) {
+    const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
+    return {
+      isSupported: () => Activity.isSupported(),
+      start: (options) => Activity.start(options),
+      update: (options) => Activity.update(options),
+      stop: () => Activity.stop(),
+      getState: () => Activity.getState(),
+      startNearby: (options) => Activity.startNearby(options),
+      updateNearby: (options) => Activity.updateNearby(options),
+      stopNearby: () => Activity.stopNearby(),
+      getNearbyState: () => Activity.getNearbyState(),
+      onCheckIn: (handler) => listen(Activity, "checkIn", handler),
+      onOpen(handler) {
+        if (!App) return;
+        // iOS can report the address that launched the app twice, from getLaunchUrl and as an event, in either order.
+        const since = Date.now();
+        let unpaired = [];
+        const open = (raw, from) => {
+          if (Date.now() - since < LAUNCH_LINK_MS) {
+            const twin = unpaired.findIndex((seen) => seen.url === raw && seen.from !== from);
+            if (twin >= 0) { unpaired.splice(twin, 1); return; }
+            unpaired.push({ url: raw, from });
+          }
+          const link = walkLink(raw);
+          if (link) handler(link);
+        };
+        listen(App, "appUrlOpen", (event) => { if (event && event.url) open(event.url, "event"); });
+        if (App.getLaunchUrl) Promise.resolve(App.getLaunchUrl()).then((event) => { if (event && event.url) open(event.url, "launch"); }).catch(() => {});
+      },
+    };
+  }
+
   // The address to share or open on the website. Inside the shell the page's own location is
   // the bundle (capacitor://localhost/...), which means nothing to anyone else.
   function websiteUrl(path) {
@@ -971,6 +1023,8 @@
     // null everywhere but an iOS build that carries the recorder.
     walkRecorder: isNative && platform === "ios" && plugins.ForestWalkRecorder
       ? walkRecorderControl(plugins.ForestWalkRecorder) : null,
+    // null everywhere but the iOS shell with its plugin: the website and Android have no lock-screen walk.
+    walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
     websiteUrl,

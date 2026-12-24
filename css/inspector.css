@@ -5539,6 +5539,11 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: var(--space-2); align-items: stretch; }
+/* The app's "On your lock screen" row: a settings row whose control is a button (js/walk-lockscreen.js). */
+.walk-lock-row { margin-top: var(--space-3); cursor: default; }
+.walk-lock-row > .button { flex: none; width: auto; min-width: 0; padding: 0 var(--space-4); }
+/* The sheet's heading keeps clear of the card's close button. */
+.walk-lock-card .onboarding-step-title { padding: 0 var(--tap-target); }
 /* The walk's buttons are the shared .button (primary) and .button-ghost; here only their size and place in the walk. */
 .walk-btn { min-height: 48px; padding: 0 var(--space-4); white-space: normal; }
 .walk-btn-primary { flex: 1; }

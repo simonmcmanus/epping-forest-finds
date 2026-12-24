@@ -220,7 +220,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, keepScreenOnHtml: walkKeepScreenOnRowHtml(), recordingHtml: walkRecordingOverviewHtml(walk, screen) }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, keepScreenOnHtml: walkKeepScreenOnRowHtml(), recordingHtml: walkRecordingOverviewHtml(walk, screen), lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -309,6 +309,7 @@ function walkCheckpointEarnedIds(walk) {
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
 function walkCheckpointVerified() {
   if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
+  else if (typeof walkLockSync === "function") walkLockSync();
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -513,6 +514,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
   settleWalkRecording(walk, screen);
+  if (typeof walkLockSync === "function") walkLockSync();
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
   else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
@@ -789,7 +791,7 @@ function walkReachCurrentStop() {
   showWalkBanner(walk);
 }
 
-// The one check-in, from "I'm here" or from the Watch: stores the stop, completes the walk on its last one, and records the walk
+// The one check-in, from "I'm here", the Watch or the lock screen (js/walk-lockscreen.js): stores the stop, completes the walk on its last one, and records the walk
 // events. Returns { finished } (this stop completed the walk) or { failed: "stop" | "walk" } when the write was refused.
 function walkRecordStop(walk, stopIndex) {
   const before = walkProgressOf(walk);
@@ -983,6 +985,7 @@ function walkRestart() {
   resetWalk(screen.walkId);
   resetWalkCheckpoints(screen.walkId);
   resetWatchCheckIns(screen.walkId);
+  if (typeof walkLockRestart === "function") walkLockRestart(screen.walkId);
   setWalkView({});
 }
 
@@ -1077,7 +1080,8 @@ function handleWalkScreenClick(event) {
   if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
   // The label's click reaches the checkbox as a click of its own, already toggled.
   if (target.matches("[data-walk-keep-screen-on]")) { setKeepScreenOn(target.checked); return true; }
-  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-start]")) { walkLockStartWalk(() => walkNextStop({ startDirections: true })); return true; }
+  if (open("[data-walk-lock-toggle]")) { walkLockToggle(); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-share-location]")) {

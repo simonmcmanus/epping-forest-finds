@@ -1,0 +1,166 @@
+import ActivityKit
+import Capacitor
+import CoreLocation
+import UIKit
+
+/// The client's handle on the lock-screen walk (js/native.js `walkActivity`, spec/spec-native.md "Walk on the lock screen").
+@objc(ForestWalkActivityPlugin)
+public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ForestWalkActivityPlugin"
+    public let jsName = "ForestWalkActivity"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getNearbyState", returnType: CAPPluginReturnPromise),
+    ]
+
+    // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
+    private var stops = 0
+    private var nearbyStops = 0
+
+    override public func load() {
+        DispatchQueue.main.async {
+            ForestWalkController.shared.onCheckIn = { [weak self] in self?.notifyListeners("checkIn", data: [:]) }
+            // Takes away a nearby-trees card whose three hours ran out while the app was closed.
+            _ = ForestNearbyController.shared
+        }
+    }
+
+    // True where Live Activities exist. One the person has switched off in Settings is reported when start fails.
+    @objc func isSupported(_ call: CAPPluginCall) {
+        if #available(iOS 16.1, *) {
+            call.resolve(["supported": UIDevice.current.userInterfaceIdiom == .phone])
+        } else {
+            call.resolve(["supported": false])
+        }
+    }
+
+    @objc func start(_ call: CAPPluginCall) {
+        guard #available(iOS 16.1, *), ActivityAuthorizationInfo().areActivitiesEnabled else {
+            call.reject("Live Activities are off", "disabled")
+            return
+        }
+        guard let snapshot = decodeSnapshot(call), let session = call.getDouble("session"), let pace = call.getDouble("metresPerMinute") else {
+            call.reject("Invalid walk", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            let asked = self.stops
+            ForestWalkLocation.shared.requestAuthorization { status in
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                if asked != self.stops {
+                    call.resolve(["started": false])
+                    return
+                }
+                // One card at a time: the walk replaces the nearby trees.
+                self.nearbyStops += 1
+                ForestNearbyController.shared.stop()
+                do {
+                    try ForestWalkController.shared.start(snapshot: snapshot, session: session, metresPerMinute: pace)
+                    call.resolve(["started": true])
+                } catch {
+                    call.reject("The walk could not be shown", "failed")
+                }
+            }
+        }
+    }
+
+    @objc func update(_ call: CAPPluginCall) {
+        guard let snapshot = decodeSnapshot(call), let session = call.getDouble("session") else {
+            call.reject("Invalid walk", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            ForestWalkController.shared.update(snapshot: snapshot, session: session)
+            call.resolve()
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.stops += 1
+            ForestWalkController.shared.stop()
+            call.resolve()
+        }
+    }
+
+    @objc func getState(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(ForestWalkController.shared.stateForClient)
+        }
+    }
+
+    @objc func startNearby(_ call: CAPPluginCall) {
+        guard #available(iOS 16.1, *), ActivityAuthorizationInfo().areActivitiesEnabled else {
+            call.reject("Live Activities are off", "disabled")
+            return
+        }
+        guard let list = decode(ForestNearbyList.self, "list", call), let session = call.getDouble("session") else {
+            call.reject("Invalid list", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            let asked = self.nearbyStops
+            ForestWalkLocation.shared.requestAuthorization { status in
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                if asked != self.nearbyStops {
+                    call.resolve(["started": false])
+                    return
+                }
+                do {
+                    try ForestNearbyController.shared.start(list: list, session: session)
+                    call.resolve(["started": true])
+                } catch {
+                    call.reject("The trees could not be shown", "failed")
+                }
+            }
+        }
+    }
+
+    @objc func updateNearby(_ call: CAPPluginCall) {
+        guard let list = decode(ForestNearbyList.self, "list", call), let session = call.getDouble("session") else {
+            call.reject("Invalid list", "invalid")
+            return
+        }
+        DispatchQueue.main.async {
+            ForestNearbyController.shared.update(list: list, session: session)
+            call.resolve()
+        }
+    }
+
+    @objc func stopNearby(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.nearbyStops += 1
+            ForestNearbyController.shared.stop()
+            call.resolve()
+        }
+    }
+
+    @objc func getNearbyState(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(ForestNearbyController.shared.stateForClient)
+        }
+    }
+
+    private func decodeSnapshot(_ call: CAPPluginCall) -> ForestWalkSnapshot? {
+        decode(ForestWalkSnapshot.self, "snapshot", call)
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ name: String, _ call: CAPPluginCall) -> T? {
+        guard let object = call.getObject(name), JSONSerialization.isValidJSONObject(object),
+              let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+}

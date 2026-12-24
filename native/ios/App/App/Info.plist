@@ -88,6 +88,8 @@
 	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk or have tree alerts on.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Saves walks you record to Apple Health, with their distance, time and route. Forest Finds does not read your Health data.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report.</string>
 	<key>UIBackgroundModes</key>

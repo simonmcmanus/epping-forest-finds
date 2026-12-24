@@ -69,6 +69,13 @@
 		C11F000002100000C11F0000 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C11F000001100000C11F0000 /* Assets.xcassets */; };
 		C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1F0E0012F00000100C0FFEE /* PrivacyInfo.xcprivacy */; };
 		C11F000000020000C11F0000 /* Clip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = C11F000000010000C11F0000 /* Clip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
+		B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
+		B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */; };
+		B2C000000000000000000007 /* ForestWalkController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000006 /* ForestWalkController.swift */; };
+		B2C000000000000000000009 /* ForestNearbyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000008 /* ForestNearbyController.swift */; };
+		B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000A /* ForestWalkLiveActivity.swift */; };
+		B2C00000000000000000000D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -204,6 +211,12 @@
 		C11F000001120000C11F0000 /* Clip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Clip.entitlements; sourceTree = "<group>"; };
 		C11F000000010000C11F0000 /* Clip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Clip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C11F000000140000C11F0000 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityAttributes.swift; sourceTree = "<group>"; };
+		B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityPlugin.swift; sourceTree = "<group>"; };
+		B2C000000000000000000006 /* ForestWalkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkController.swift; sourceTree = "<group>"; };
+		B2C000000000000000000008 /* ForestNearbyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestNearbyController.swift; sourceTree = "<group>"; };
+		B2C00000000000000000000A /* ForestWalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLiveActivity.swift; sourceTree = "<group>"; };
+		B2C00000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -290,6 +303,10 @@
 				EFF000000000000000000016 /* ForestWidgetPlugin.swift */,
 				EFF000000000000000000017 /* App.entitlements */,
 				C11F000000140000C11F0000 /* App.entitlements */,
+				B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */,
+				B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */,
+				B2C000000000000000000006 /* ForestWalkController.swift */,
+				B2C000000000000000000008 /* ForestNearbyController.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -342,6 +359,8 @@
 				EFF000000000000000000014 /* RobotoSlab-Bold.ttf */,
 				EFF000000000000000000015 /* Generated */,
 				E5FA00000000000000000008 /* Info.plist */,
+				B2C00000000000000000000A /* ForestWalkLiveActivity.swift */,
+				B2C00000000000000000000C /* Assets.xcassets */,
 			);
 			path = EFFWidgets;
 			sourceTree = "<group>";
@@ -528,6 +547,7 @@
 				EFF000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */,
 				EFF00000000000000000002A /* RobotoSlab-Bold.ttf in Resources */,
 				EFF00000000000000000002B /* Generated in Resources */,
+				B2C00000000000000000000D /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -562,6 +582,10 @@
 				A1F0E1022F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */,
 				FA7C0A7C2F00000100000002 /* ForestWatchPlugin.swift in Sources */,
 				EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */,
+				B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */,
+				B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */,
+				B2C000000000000000000007 /* ForestWalkController.swift in Sources */,
+				B2C000000000000000000009 /* ForestNearbyController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -597,6 +621,8 @@
 				EFF000000000000000000026 /* Geo.swift in Sources */,
 				EFF000000000000000000027 /* Tiles.swift in Sources */,
 				EFF000000000000000000028 /* WidgetInputs.swift in Sources */,
+				B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */,
+				B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

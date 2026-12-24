@@ -1599,6 +1599,7 @@ function selectOverview(animate = false) {
   const townAboutOpen = typeof townPageTab === "function" && townPageTab() === "about";
   const listHtml = forestView ? forestPanelHtml() : overviewNearestListHtml();
   nearbyCueSettle();
+  if (typeof nearbyLockAfterRender === "function") setTimeout(nearbyLockAfterRender, 0);
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
   // While a location request is pending, one line above the list says so (and, after 8 s, offers a way out). The list itself stays.
