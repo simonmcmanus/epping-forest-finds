@@ -16,6 +16,7 @@ async function enter3d(page, { heading = 0 } = {}) {
     state.compassHeadingTarget = h;
     state.compassHeading = h;
     state.renderedNavigationHeading = h;
+    state.aheadHeldUp = true; // what a reading at this pitch sets (noteAheadPitch)
     state.tiltBetaTarget = 60;
     state.tiltBetaSmoothed = 60;
     window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
@@ -186,12 +187,23 @@ test("the first compass heading of the session turns the map in smoothly instead
   for (let i = 1; i < shown.length; i += 1) expect(shown[i], "the turn never doubles back").toBeGreaterThanOrEqual(shown[i - 1] - 0.01);
   expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
   expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
+  // The heading takes the map from the ring in to the finds ahead: one geometric zoom on the smootherstep, whose quickest
+  // moment covers 1.875 of its way per duration. A frame may carry that much and a tenth more, never the whole zoom.
+  const easeMs = await page.evaluate(() => AHEAD_VIEW_EASE_MS);
+  const travel = Math.abs(Math.log(frames[frames.length - 1].scale / frames[0].scale));
+  const from = frames[0].origin;
+  const to = frames[frames.length - 1].origin;
+  const slide = Math.hypot(to.x - from.x, to.y - from.y);
+  expect(travel, "the map closes in on the finds ahead").toBeGreaterThan(0.2);
   for (let i = 1; i < frames.length; i += 1) {
     const gap = frames[i].t - frames[i - 1].t;
-    // The zoom the new heading asks for eases in with the turn: no frame carries more than 0.1% per ms of it.
-    expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom does not jump as the heading arrives").toBeLessThan(Math.max(0.03, 0.001 * gap));
+    // The sample may be taken before or after its frame's draw, so a step can span the frame before as well.
+    const spans = gap + (i > 1 ? frames[i - 1].t - frames[i - 2].t : gap);
+    const share = Math.min(0.9, 1.1 * 1.875 * spans / easeMs);
+    expect(Math.abs(Math.log(frames[i].scale / frames[i - 1].scale)), `the zoom does not jump as the heading arrives (${gap.toFixed(0)}ms frame)`)
+      .toBeLessThan(travel * share + 0.001);
     expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
-      "the You marker's pivot does not jump as the heading arrives").toBeLessThan(Math.max(12, 0.1 * gap));
+      "the You marker's pivot does not jump as the heading arrives").toBeLessThan(slide * share + 1);
   }
 });
 
@@ -898,7 +910,7 @@ test("selecting a place with the compass live is one camera move that lands on t
   expectSame(landed, await directFraming(page), "lands on the direct selected framing");
 });
 
-test("resizing the window in 3D refits at once with no animation and does not fall back to the whole-forest fit", async ({ page }) => {
+test("resizing the window in 3D refits in one eased move and does not fall back to the whole-forest fit", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await startTrace(page);
@@ -906,7 +918,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { frames, moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   const base = await page.evaluate(() => state.baseFitScale);
@@ -915,7 +927,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   expect(frames.length).toBeGreaterThan(0);
 });
 
-test("resizing with a place selected in 3D refits at once with no animation", async ({ page }) => {
+test("resizing with a place selected in 3D refits in one eased move", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await selectPlace(page);
@@ -927,7 +939,7 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   expectSame(landed, await directFraming(page), "matches the framing fitted directly at the new size");

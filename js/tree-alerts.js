@@ -376,10 +376,23 @@ function treeAlertsOpenPending({ placesLoaded = false } = {}) {
   if (!isPlace && !state.trees.length) return;
   const found = isPlace ? findPlaceByHashKey(id) : findTreeByHashKey(id);
   if (isPlace && !found && !placesLoaded) return;
+  if (found && treeAlertsClearOverlays()) return;
   treeAlertsPendingTarget = "";
   if (!found) return;
   applyRoute(routeParam(isPlace ? "place" : "tree", id), false);
   syncHashFromSelection();
+}
+
+// Closes what would sit on top of the opened page, each the way its own Close does. True while the badge
+// look is still closing: it steps its history entry back, so the page opens once that has landed.
+function treeAlertsClearOverlays() {
+  cancelNearbyMissingForm(document.querySelector(".nearby-missing-overlay > .nearby-missing"), { returnFocus: false });
+  closeWalkShare();
+  const badgeClose = document.querySelector(".badge-look-overlay .badge-look-close");
+  if (!badgeClose) return false;
+  window.addEventListener("popstate", treeAlertsOpenPending, { once: true });
+  badgeClose.click();
+  return Boolean(document.querySelector(".badge-look-overlay"));
 }
 
 function treeAlertsOpenTarget(id) {

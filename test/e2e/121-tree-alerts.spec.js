@@ -251,6 +251,59 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(await page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(0);
   });
 
+  for (const [name, path, open, overlay] of [
+    ["Report missing panel", "/settings", async (page) => {
+      await page.evaluate(() => openReportModal());
+      await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    }, ".nearby-missing-overlay"],
+    ["walk share sheet", "/walks/golden-hill-trail", async (page) => {
+      // Its button is only on the walk-complete screen; open the sheet without walking there.
+      await expect.poll(() => page.evaluate(() => Boolean(walkScreen() && loadedWalkById(walkScreen().walkId)))).toBe(true);
+      await page.evaluate(() => openWalkShare());
+    }, ".walk-share"],
+    ["badge close look", "/settings", async (page) => {
+      await page.evaluate(() => {
+        const chip = document.createElement("button");
+        chip.dataset.badge = COMMUNITY_BADGES[0].id;
+        communityOpenBadgeLook(chip);
+      });
+    }, ".badge-look-overlay"],
+  ]) {
+    test(`tapping an alert closes an open ${name} so the tree can be seen`, async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page, path);
+      await starts(page).toBeGreaterThan(0);
+      const id = (await lastTargets(page))[0];
+      await open(page);
+      await expect(page.locator(overlay)).toBeVisible();
+
+      await page.evaluate((tree) => window.__tapAlert(tree), id);
+      await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+      await expect(page.locator(overlay)).toHaveCount(0);
+      // Still the tree once everything has settled, and its button can be reached.
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => treeHashKey(state.selected.item))).toBe(id);
+      await page.locator(".community-check").getByRole("button", { name: /verify/i }).first().click({ trial: true });
+    });
+
+    test(`tapping a plaque alert closes an open ${name} so the plaque can be seen`, async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page, path);
+      await expect.poll(async () => (await lastPlaques(page)).length).toBeGreaterThan(0);
+      const [plaque] = await lastPlaques(page);
+      await open(page);
+      await expect(page.locator(overlay)).toBeVisible();
+
+      await page.evaluate((id) => window.__tapAlert(id), plaque.id);
+      const selected = () => page.evaluate(() => state.selected?.type === "landmark" && placeHashKey(state.selected.item));
+      await expect.poll(selected).toBe(plaque.id);
+      await expect(page.locator(overlay)).toHaveCount(0);
+      await waitForUiToSettle(page);
+      expect(await selected()).toBe(plaque.id);
+      await expect(page.locator("#inspectorTitle")).toHaveText(plaque.title);
+    });
+  }
+
   test("a tap that launches the app opens the tree once the map has loaded", async ({ page }) => {
     await setup(page, { permissions: GRANTED, optedIn: true });
     await gotoAndWaitForMap(page);
