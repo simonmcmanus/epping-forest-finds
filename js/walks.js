@@ -1092,7 +1092,10 @@ function walkStopTravelMarkup(metres, escape) {
   const minutes = metres / (5000 / 60);
   const time = minutes < 1 ? "< 1 min" : minutes < 60 ? `${Math.round(minutes)} min` : `${Math.floor(minutes / 60)}h ${Math.round(minutes % 60)}min`;
   const icon = typeof appIconHtml === "function" ? appIconHtml("walking-large", "app-icon walk-icon") : "";
-  return `<span class="walk-chip walk-chip--ready walk-travel"><span class="walk-chip-values">${escape(distance)} \u00b7 ${escape(time)}</span> ${icon}</span>`;
+  // Off the map, the place screen's "Too far to walk" chip (walkTooFarHtml, js/inspector.js) stands in for hours of walking.
+  const tooFar = typeof visitorOffMap === "function" && visitorOffMap();
+  const values = tooFar ? "Too far to walk" : `${escape(distance)} \u00b7 ${escape(time)}`;
+  return `<span class="walk-chip walk-chip--ready walk-travel${tooFar ? " walk-chip--no-route" : ""}"><span class="walk-chip-values">${values}</span> ${icon}</span>`;
 }
 
 /** What else a stop's data says: its address, then its source links (https only), each only when the data has it. */
