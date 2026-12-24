@@ -218,6 +218,8 @@ struct Builder {
         var card = signInCard
         var head: Model.Header
         var atTree: Near?
+        // Kept apart from `rows`, where a story can sit above it.
+        var nearestRow: Model.Row?
 
         if nothing {
             let wanted = nouns.filter { known.contains($0.key) }
@@ -229,7 +231,9 @@ struct Builder {
             let nearest = near.first { filters.contains($0.item.filter) && $0.metres <= AroundYou.farAway }
             if let nearest = nearest {
                 let noun = nearest.item.station == true ? "station" : nouns.first { $0.key == nearest.item.filter }?.one ?? "match"
-                rows.append(row(nearest, title: "Nearest \(noun): \(Format.name(nearest.item))"))
+                let line = row(nearest, title: "Nearest \(noun): \(Format.name(nearest.item))")
+                nearestRow = line
+                rows.append(line)
             }
             let listing = short ? "Listing \(Format.joined(wanted.map { $0.many }, "and"))." : "Listing your chosen filters."
             card = Model.Card(title: nearest == nil ? "Nothing matches" : "Nothing else matches",
@@ -287,9 +291,9 @@ struct Builder {
             lock.headline = "Checked in at \(Format.name(checked.item))"
             lock.detail = count > 0 ? "\(count) \(count == 1 ? "visit" : "visits")" : nil
         } else if nothing {
-            small.subtitle = rows.first.map { "\($0.title.components(separatedBy: ":")[0]) \($0.detail.components(separatedBy: " · ")[0])" } ?? head.subtitle
-            lock.headline = rows.first?.title ?? "Nothing matches"
-            lock.detail = rows.first?.detail
+            small.subtitle = nearestRow.map { "\($0.title.components(separatedBy: ":")[0]) \($0.detail.components(separatedBy: " · ")[0])" } ?? head.subtitle
+            lock.headline = nearestRow?.title ?? "Nothing matches"
+            lock.detail = nearestRow?.detail
         } else if let headline = headline {
             lock.headline = Format.name(headline.item)
             lock.detail = headline.metres <= AroundYou.visitRadius ? "Here" : "\(Format.distance(headline.metres)) away"

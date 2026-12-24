@@ -92,6 +92,9 @@ add("walk23h", HALL, { state: walking(NOW - 23 * HOUR) });
 add("walk25h", HALL, { state: walking(NOW - 25 * HOUR) });
 const stories = (filters) => ({ showNearby: true, showStories: true, showWalks: false, showGettingHome: false, useAppFilters: false, filters });
 add("storyAlreadyListed", north(HALL, 30), { settings: stories(["plaques", "pubs"]) });
+// The Hall's story sits above the list when nothing matches: the station is just over 500 m off, and there is no shop at all.
+add("nothingWithStory", HALL, { settings: stories(["underground"]) });
+add("nothingAtAllWithStory", HALL, { settings: stories(["shops"]) });
 // "Nothing within 500 m" is only said of what the widget knows about.
 const STATION = { lat: 51.6412266, lon: 0.0553234 };
 const EMPTY = { lat: 51.668, lon: 0.03 };
@@ -397,6 +400,21 @@ check("a plaque already listed gets its story row, not two rows", () => {
   const { rows } = models.storyAlreadyListed.large;
   assert.deepEqual(rows.map((r) => r.title), ["Lopping Hall", "The Hobo Club"]);
   assert.equal(rows[0].detail, "Built in 1883.");
+});
+
+check("nothing matches beside a story: the story leads the list, the small and lock screen sizes still say what is nearest", () => {
+  const m = models.nothingWithStory;
+  assert.equal(m.kind, "nothingMatches");
+  assert.deepEqual(m.large.rows.map((r) => r.title), ["Lopping Hall", "Nearest station: Loughton station"]);
+  assert.equal(m.small.subtitle, "Nearest station 502 m");
+  assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Nearest station: Loughton station", detail: "502 m · 6 min" });
+
+  const none = models.nothingAtAllWithStory;
+  assert.equal(none.kind, "nothingMatches");
+  assert.deepEqual(none.large.rows.map((r) => r.title), ["Lopping Hall"]);
+  assert.equal(none.small.subtitle, none.large.header.subtitle);
+  assert.match(none.small.subtitle, /within 500 m$/);
+  assert.deepEqual(none.lockScreen, { caption: "Loughton", headline: "Nothing matches" });
 });
 
 check("nothing within 500 m is never claimed of a station beside you, or of cows and events", () => {
