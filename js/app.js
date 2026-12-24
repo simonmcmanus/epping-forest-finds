@@ -8733,8 +8733,9 @@ function headingUpCompassSensorActive(now = performance.now()) {
 
 // The follow (follow: compass ticks, GPS fixes and the draws between them) never snaps: the zoom goes to the fit on a critically damped spring in log scale (it eases in from rest and out
 // into the fit, the same at any frame rate), advanced by every draw while it runs (advanceHeadingUpScaleEase). Only a forced
-// fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate), a one-off framing
-// with the compass quiet and reduced motion take the fit outright. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
+// fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate) and a one-off framing
+// with the compass quiet take the fit outright. Reduced motion does not: the follow's small eased steps are what keep a walking
+// reader from a zoom that jumps past the hold band in one frame. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
 // exactly on the fit, so a forced fit afterwards finds nothing left to correct.
 function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
@@ -8764,7 +8765,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 
   // A one-off framing with the compass quiet (not the follow, and no ease under way) is the caller's own placement.
   const placed = !follow && !glide && !sensorActive && !state.headingUpScaleEasing;
-  if (force || animate || placed || prefersReducedMotion()) {
+  if (force || animate || placed) {
     state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
     state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
