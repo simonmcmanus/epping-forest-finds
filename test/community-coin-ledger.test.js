@@ -99,6 +99,20 @@ test("a failed read in the daily register check stops it and keeps the stored re
   assert.deepEqual((await store.get("validations")).items, state.items);
 });
 
+test("a deletion made while the register check is running is not undone when the check saves", async () => {
+  const store = memoryStore();
+  const reward = (n) => ({ kind: "register", deviceId: dev(n), target: "tree:9", status: "NOT_HERE" });
+  await store.put("validations", { items: [reward(1), reward(2)], register: null, processedIssues: {} });
+  const register = registerOf([{ rn: "1" }]);
+  let deleted = false;
+  const fetchJson = async (url) => {
+    if (!deleted) { deleted = true; await deleteCommunityData(store, { deviceId: dev(1) }); }
+    return register(url);
+  };
+  await runValidation({ store, fetchJson, github: null });
+  assert.deepEqual((await store.get("validations")).items.map((item) => item.deviceId), [dev(2)]);
+});
+
 // --- a register reward needs a real change in the register ---
 
 const newTreeReport = (overrides) => report({ status: "NEW_TREE", target: undefined, tagNumber: "4821", accuracy: 8, ...overrides });
