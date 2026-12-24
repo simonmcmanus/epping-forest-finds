@@ -8630,26 +8630,29 @@ test("a half-turn heading entry takes longer than a small one", () => {
 });
 
 test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
-  app.state.compassHeading = 0;
-  const seeded = seedViewportAtHeadingUpAnchor(app, 10);
+  // No time passes between the fits, so a slow machine cannot integrate a step of the ease between them.
+  withFrozenAppClock(app, () => {
+    resetData(app);
+    app.state.userLocation = makePoint(app, 0, 0);
+    app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
+    app.state.compassHeading = 0;
+    const seeded = seedViewportAtHeadingUpAnchor(app, 10);
 
-  app.state.compassLastEventAt = Date.now();
-  const changedDuringCompassUpdates = app.alignHeadingUpNavigationViewport();
+    app.state.compassLastEventAt = app.performance.now();
+    const changedDuringCompassUpdates = app.alignHeadingUpNavigationViewport();
 
-  assert.equal(changedDuringCompassUpdates, false, "active compass updates should defer heading-up zoom changes");
-  assert.equal(app.state.viewport.scale, 10, "scale should hold steady while the compass is still updating");
-  assert.equal(app.state.viewport.tx, seeded.tx);
-  assert.equal(app.state.viewport.ty, seeded.ty);
+    assert.equal(changedDuringCompassUpdates, false, "active compass updates should defer heading-up zoom changes");
+    assert.equal(app.state.viewport.scale, 10, "scale should hold steady while the compass is still updating");
+    assert.equal(app.state.viewport.tx, seeded.tx);
+    assert.equal(app.state.viewport.ty, seeded.ty);
 
-  app.state.compassLastEventAt = Date.now() - 1000;
-  app.alignHeadingUpNavigationViewport();
+    app.state.compassLastEventAt = app.performance.now() - 1000;
+    app.alignHeadingUpNavigationViewport();
 
-  assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
-  runHeadingUpEaseFrames(app, 3);
-  assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
+    assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
+    runHeadingUpEaseFrames(app, 3);
+    assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
+  });
 });
 
 test("heading-up nearby zoom updates immediately when force flag is set (returning from filter screen)", () => {
@@ -16216,7 +16219,7 @@ test("with tilt inactive the tilt-aware fit is arithmetically identical to the f
 // compass event timestamp is refreshed every frame too, which is the condition under test.
 function runHeadingUpEaseFrames(app, frames, frameMs = 16) {
   for (let i = 0; i < frames; i++) {
-    const now = Date.now();
+    const now = app.performance.now();
     app.state.compassLastEventAt = now;
     app.state.headingUpScaleEaseAt = now - frameMs;
     app.alignHeadingUpNavigationViewport();
