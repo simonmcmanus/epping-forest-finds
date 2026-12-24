@@ -379,6 +379,8 @@ function treeAlertsOpenPending({ placesLoaded = false } = {}) {
   if (found && treeAlertsClearOverlays()) return;
   treeAlertsPendingTarget = "";
   if (!found) return;
+  // An alert that launched the app lands on bare Nearby first: the first-load entrance must not play over the page.
+  if (typeof entranceFinish === "function") entranceFinish();
   applyRoute(routeParam(isPlace ? "place" : "tree", id), false);
   syncHashFromSelection();
 }

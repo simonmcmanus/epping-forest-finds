@@ -324,12 +324,16 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
                 content.body = target.story
             } else {
                 content.title = "Find tree tag \(target.label)"
-                content.body = "\(target.story.isEmpty ? "You’re beside it." : target.story) Verify the tree to earn a coin."
+                let detail = target.story.isEmpty ? "You’re beside it." : target.story
+                let button = "Verify the tree to earn a coin"
+                content.body = "\(detail) \(button)."
                 content.categoryIdentifier = Self.besideCategory
+                // The expanded view (EFFNotification) shows the two apart.
+                content.userInfo = ["forestAlertDetail": detail, "forestAlertButton": button]
             }
         }
         content.sound = .default
-        content.userInfo = ["forestTreeId": target.id]
+        content.userInfo["forestTreeId"] = target.id
         if let image = target.isPlaque ? bundledImage("blue-plaques", in: "") : treeImage(for: stage),
            let attachment = attachment(of: image) {
             content.attachments = [attachment]

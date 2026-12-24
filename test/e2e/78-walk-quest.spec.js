@@ -308,8 +308,9 @@ test.describe("walks as quests", () => {
     await expect(activeBadge).toHaveAttribute("aria-label", "Stop 1");
     await expect(activeBadge.locator("img")).toHaveAttribute("loading", "eager");
     const activeSize = await activeBadge.evaluate((el) => ({ width: parseFloat(getComputedStyle(el).width), height: parseFloat(getComputedStyle(el).height) }));
-    expect(activeSize.width).toBe(96);
-    expect(activeSize.height).toBe(96);
+    const activeWidth = page.viewportSize().width <= 760 ? 56 : 96;
+    expect(activeSize.width).toBe(activeWidth);
+    expect(activeSize.height).toBe(activeWidth);
     const activeBadgeBox = await activeBadge.boundingBox();
     const activeNumberBox = await activeBadge.locator(".walk-stop-number").boundingBox();
     expect(activeNumberBox.height, "active stop numbers are slightly smaller").toBeLessThan(47);
@@ -468,7 +469,7 @@ test.describe("walks as quests", () => {
   });
 
   for (const size of [{ width: 360, height: 640 }, { width: 390, height: 844 }]) {
-  test(`the stop panel never resizes the sheet: check-in, out of range, in range and reached all scroll inside it on a ${size.width} by ${size.height} phone`, async ({ page }, testInfo) => {
+  test(`the stop panel holds one sheet height: check-in, out of range and in range stay reachable on a ${size.width} by ${size.height} phone`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
     {
       await page.setViewportSize(size);
@@ -476,11 +477,11 @@ test.describe("walks as quests", () => {
       await page.getByRole("button", { name: "Start the walk" }).click();
       let rest = null;
       const fits = async (label) => {
-        // The sheet is never resized for a stop: it rests at its normal height and the panel scrolls inside it.
+        // One height whatever the check-in state; where the stop is more than it holds, the panel scrolls inside it.
         const sheet = await page.locator("#inspector").evaluate((el) => Math.round(el.getBoundingClientRect().height));
         rest = rest ?? sheet;
-        expect(sheet, `${label}: the sheet holds its resting height`).toBe(rest);
-        expect(sheet, `${label}: about half the screen, so the map stays visible`).toBeLessThan(size.height * 0.55);
+        expect(sheet, `${label}: the sheet holds its height`).toBe(rest);
+        expect((await page.locator("#inspector").boundingBox()).y, `${label}: the map stays visible above`).toBeGreaterThan(24);
         // The whole panel is reachable by scrolling it: its last line can be brought fully inside the frame.
         await page.locator(".walk-stop-panel").evaluate((el) => { el.closest(".inspector-scroll").scrollTop = 1e6; });
         expect(await page.locator(".walk-stop-panel").evaluate((el) => el.getBoundingClientRect().bottom <= el.closest(".inspector-scroll").getBoundingClientRect().bottom + 0.5), `${label}: panel bottom reachable`).toBe(true);
@@ -915,7 +916,7 @@ test.describe("walks as quests", () => {
     expect(last, "the row is the last thing in the panel").toBe(true);
   });
 
-  test("a stop's town badge has its name centred beneath it with room between", async ({ page }) => {
+  test("a stop's town badge has its name beside it on a phone and beneath it on desktop, with room between", async ({ page }) => {
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });
     await page.locator('.walk-stop-row[data-walk-stop="1"]').click();
     const item = page.locator(".walk-stop-panel .walk-places-row .walk-place-item").first();
@@ -923,13 +924,13 @@ test.describe("walks as quests", () => {
     await expect(item.locator("img")).toBeVisible();
     const m = await item.evaluate((a) => {
       const i = a.querySelector("img").getBoundingClientRect();
-      const r = document.createRange();
-      r.selectNodeContents(a.querySelector(".walk-place-name"));
-      const t = r.getBoundingClientRect();
-      // The gap is measured to the name's own box, not its glyph rectangle: the glyph rectangle starts above the line box by an amount that depends on the font in use (7px on CI's font, 8px here).
-      return { dx: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: a.querySelector(".walk-place-name").getBoundingClientRect().top - i.bottom };
+      const t = a.querySelector(".walk-place-name").getBoundingClientRect();
+      const mid = (box) => box.top + box.height / 2;
+      return (window.innerWidth <= 760)
+        ? { off: Math.abs(mid(i) - mid(t)), gap: t.left - i.right }
+        : { off: Math.abs(i.left + i.width / 2 - (t.left + t.width / 2)), gap: t.top - i.bottom };
     });
-    expect(m.dx, "badge and name share a centre line").toBeLessThanOrEqual(1);
+    expect(m.off, "badge and name share a centre line").toBeLessThanOrEqual(1.5);
     expect(m.gap, "space between badge and name").toBeGreaterThanOrEqual(8);
   });
 

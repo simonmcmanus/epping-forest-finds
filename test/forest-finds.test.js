@@ -506,6 +506,7 @@ globalThis.__forestFindsTest = {
   walkInfoExpandableHtml,
   formatWalkTime,
   overviewItemsForActiveFilter,
+  uniqueSortedOverviewEntries,
   scanOverviewItemsAround,
   distanceFromPointToPath,
   nearbyWaymarkedPathsWithinDistance,
@@ -1121,11 +1122,19 @@ globalThis.__forestFindsTest = {
   arrivalStep,
   sunsetTime,
   sunsetLineText,
+  christmasRobinSeason,
   arrivalLineText,
   arrivalRadiusMetres,
   syncArrival,
   arrivalFixAccurateEnough,
   arrivalPulseActive,
+  arrivalPinLift,
+  arrivalPinLiftFor,
+  drawSelectedOverlay,
+  arrivalLeaves,
+  arrivalStampDelayMs,
+  ARRIVAL_PULSE_MS,
+  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -1292,7 +1301,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/arrival-story.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -4405,6 +4414,18 @@ test("nearbyHeadingUpActive returns false when a location is selected", () => {
   app.state.compassHeading = 45;
   app.state.selected = { type: "tree", item: { id: "t1", ...makePoint(app, 0.001, 0) } };
   assert.equal(app.nearbyHeadingUpActive(), false);
+});
+
+test("a trail and a pond that share a name are both kept in the Nearby list", () => {
+  const trail = { type: "path", item: { key: "Long Running" }, metres: 10 };
+  const pond = { type: "water", item: { name: "Long Running" }, metres: 20 };
+  const listed = app.uniqueSortedOverviewEntries([trail, pond, { ...trail, metres: 30 }]);
+  assert.deepEqual(Array.from(listed, (entry) => [entry.type, entry.metres]), [["path", 10], ["water", 20]]);
+});
+
+test("a Nearby entry with nothing behind it is left out rather than breaking the list", () => {
+  const listed = app.uniqueSortedOverviewEntries([{ type: "landmark", metres: 5 }, { type: "water", item: { name: "Pond" }, metres: 8 }]);
+  assert.deepEqual(Array.from(listed, (entry) => entry.type), ["water"]);
 });
 
 test("nearbyHeadingUpActive returns true in overview mode with location and compass", () => {
@@ -8607,26 +8628,29 @@ test("a half-turn heading entry takes longer than a small one", () => {
 });
 
 test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
-  resetData(app);
-  app.state.userLocation = makePoint(app, 0, 0);
-  app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
-  app.state.compassHeading = 0;
-  const seeded = seedViewportAtHeadingUpAnchor(app, 10);
+  // No time passes between the fits, so a slow machine cannot integrate a step of the ease between them.
+  withFrozenAppClock(app, () => {
+    resetData(app);
+    app.state.userLocation = makePoint(app, 0, 0);
+    app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
+    app.state.compassHeading = 0;
+    const seeded = seedViewportAtHeadingUpAnchor(app, 10);
 
-  app.state.compassLastEventAt = Date.now();
-  const changedDuringCompassUpdates = app.alignHeadingUpNavigationViewport();
+    app.state.compassLastEventAt = app.performance.now();
+    const changedDuringCompassUpdates = app.alignHeadingUpNavigationViewport();
 
-  assert.equal(changedDuringCompassUpdates, false, "active compass updates should defer heading-up zoom changes");
-  assert.equal(app.state.viewport.scale, 10, "scale should hold steady while the compass is still updating");
-  assert.equal(app.state.viewport.tx, seeded.tx);
-  assert.equal(app.state.viewport.ty, seeded.ty);
+    assert.equal(changedDuringCompassUpdates, false, "active compass updates should defer heading-up zoom changes");
+    assert.equal(app.state.viewport.scale, 10, "scale should hold steady while the compass is still updating");
+    assert.equal(app.state.viewport.tx, seeded.tx);
+    assert.equal(app.state.viewport.ty, seeded.ty);
 
-  app.state.compassLastEventAt = Date.now() - 1000;
-  app.alignHeadingUpNavigationViewport();
+    app.state.compassLastEventAt = app.performance.now() - 1000;
+    app.alignHeadingUpNavigationViewport();
 
-  assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
-  runHeadingUpEaseFrames(app, 3);
-  assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
+    assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
+    runHeadingUpEaseFrames(app, 3);
+    assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
+  });
 });
 
 test("heading-up nearby zoom updates immediately when force flag is set (returning from filter screen)", () => {
@@ -16177,7 +16201,7 @@ test("with tilt inactive the tilt-aware fit is arithmetically identical to the f
 // compass event timestamp is refreshed every frame too, which is the condition under test.
 function runHeadingUpEaseFrames(app, frames, frameMs = 16) {
   for (let i = 0; i < frames; i++) {
-    const now = Date.now();
+    const now = app.performance.now();
     app.state.compassLastEventAt = now;
     app.state.headingUpScaleEaseAt = now - frameMs;
     app.alignHeadingUpNavigationViewport();
@@ -26126,7 +26150,7 @@ test("arrival sync: select, arrive, deselect, select another tree, re-select lea
     assert.equal(rig.text(), "You've arrived");
     assert.equal(rig.announced(), "You've arrived", "announced once on arrival");
     assert.equal(rig.buzzes.length, 1, "one arrival haptic");
-    assert.equal(app.arrivalPulseActive(), true, "the settle ring is running");
+    assert.equal(app.arrivalPulseActive(), true, "the celebration is running");
     rig.walker(northOf(5), 0.0236671, 5);
     assert.equal(rig.buzzes.length, 1, "a later fix does not replay the moment");
     app.state.selected = null;
@@ -29054,6 +29078,20 @@ test("memoised tag and search normalisation return identical output on repeated 
   assert.equal(app.normalizeSearchText("St Mary's Church"), "st marys church");
 });
 
+// --- The Christmas robin (js/christmas-robin.js) ---
+
+test("the Christmas robin is in season from 24 December to 5 January, by the device's local date, every year", () => {
+  const on = (...parts) => app.christmasRobinSeason(new Date(...parts));
+  assert.equal(on(2026, 11, 23, 23, 59), false, "23 December is too early");
+  assert.equal(on(2026, 11, 24, 0, 0), true);
+  assert.equal(on(2026, 11, 31, 12), true);
+  assert.equal(on(2027, 0, 1, 12), true);
+  assert.equal(on(2027, 0, 5, 23, 59), true);
+  assert.equal(on(2027, 0, 6, 0, 0), false, "gone after 5 January");
+  assert.equal(on(2027, 5, 24, 12), false);
+  assert.equal(on(2030, 11, 25, 12), true);
+});
+
 // --- The Nearby sunset line (js/sunset.js) ---
 
 test("sunset at the Forest's centre matches the published times to within a few minutes", () => {
@@ -31098,6 +31136,96 @@ test("town trees from cells still arriving join the list in batches, without hol
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
 });
 
+// --- The first-load entrance (js/entrance.js) ---
+test("the entrance is full on the first open of a visit, short afterwards, and skipped for reduced motion and links", () => {
+  const { entranceMode } = require("../js/entrance.js");
+  const open = (over = {}) => entranceMode({ pathname: "/nearby", hash: "", search: "", reducedMotion: false, seen: false, ...over });
+  assert.equal(open(), "full");
+  assert.equal(open({ seen: true }), "short");
+  assert.equal(open({ search: "?utm_source=home" }), "full", "a campaign tag is not a link to anything");
+  assert.equal(open({ reducedMotion: true }), null);
+  assert.equal(open({ hash: "#tree=r17338" }), null);
+  assert.equal(open({ search: "?q=oak" }), null);
+  assert.equal(open({ search: "?radius=30" }), null);
+  assert.equal(open({ pathname: "/walks" }), null);
+  assert.equal(open({ pathname: "/nearby/search" }), null);
+});
+
+test("map pins drop in nearest the reader first and all end at rest", () => {
+  const { entrancePin, entrancePinTiming } = require("../js/entrance.js");
+  const motion = { base: 200, slow: 280, entrance: 1600, stagger: 60 };
+  const full = entrancePinTiming("full", motion);
+  const near = entrancePin(0.1, 900, full);
+  const far = entrancePin(0.9, 900, full);
+  assert.ok(near.alpha > far.alpha, "the nearer pin is further on");
+  assert.ok(near.lift < far.lift, "and nearer its resting place");
+  for (const ratio of [0, 0.5, 1, 7]) assert.deepEqual(entrancePin(ratio, 2500, full), { alpha: 1, lift: 0 });
+  assert.deepEqual(entrancePin(1, 500, entrancePinTiming("short", motion)), { alpha: 1, lift: 0 }, "the later-open version is over in half a second");
+});
+
+test("arrival celebration: the pin hops and lands again, and the leaves are gone when it ends", () => {
+  assert.ok(app.ARRIVAL_PULSE_MS <= 1200, "short");
+  assert.equal(app.arrivalPinLift(0), 0, "starts on the ground");
+  assert.ok(app.arrivalPinLift(0.25) > 8, "hops");
+  assert.equal(app.arrivalPinLift(1), 0, "ends on the ground");
+  assert.equal(app.arrivalLeaves(0).length, 0, "no leaves before the hop");
+  const burst = app.arrivalLeaves(0.5);
+  assert.ok(burst.length >= 5 && burst.length <= 10, "a short burst");
+  assert.ok(burst.some((leaf) => leaf.x < 0) && burst.some((leaf) => leaf.x > 0), "leaves come off both sides");
+  assert.ok(burst.every((leaf) => leaf.alpha > 0 && leaf.y < 0), "they rise off the pin");
+  assert.equal(app.arrivalLeaves(1).length, 0, "nothing lingers");
+});
+
+test("arrival celebration: the drawn pin of a place or tree hops off the ground and lands again", () => {
+  for (const type of ["landmark", "tree"]) {
+    const rig = arrivalRig();
+    const clock = app.performance;
+    const realNow = clock.now;
+    let now = realNow.call(clock);
+    clock.now = () => now;
+    const drawn = [];
+    const realPin = app.swapGlobalFunction("drawPngMapIcon", (ctx, src, x, y) => { drawn.push(y); return true; });
+    try {
+      const item = { id: "a", name: "The Crown", category: "pub", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+      const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+      const pinY = () => {
+        drawn.length = 0;
+        app.drawSelectedOverlay(ctx, () => ({ x: 100, y: 100 }));
+        assert.equal(drawn.length, 1, `${type}: one pin is drawn`);
+        return drawn[0];
+      };
+      rig.walker(northOf(60), 0.0236671, 5);
+      rig.select(type, item);
+      assert.equal(pinY(), 100, `${type}: on the ground before arriving`);
+      rig.walker(northOf(3), 0.0236671, 5);
+      now += app.ARRIVAL_PULSE_MS * 0.22;
+      assert.ok(pinY() < 92, `${type}: lifted mid-hop, drawn at ${drawn[0]}`);
+      now += app.ARRIVAL_PULSE_MS;
+      assert.equal(pinY(), 100, `${type}: landed`);
+    } finally {
+      app.swapGlobalFunction("drawPngMapIcon", realPin);
+      clock.now = realNow;
+      rig.restore();
+    }
+  }
+});
+
+test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.select("tree", tree);
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+    rig.walker(northOf(6), 0.0236671, 5);
+    const delay = app.arrivalStampDelayMs(tree);
+    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
+    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
+    app.state.selected = null;
+    app.syncArrival();
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+  } finally { rig.restore(); }
+});
 
 const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
 
