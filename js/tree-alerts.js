@@ -6,7 +6,12 @@
 const TREE_ALERTS_KEY = "ff-tree-alerts-v1";
 const TREE_ALERTS_SESSION_SECONDS = 3 * 60 * 60;
 const TREE_ALERTS_START_METRES = 2000;
-const TREE_ALERTS_MAX_TARGETS = 500;
+// Dense forest holds thousands of trees within a few hundred metres, so the watched set is thinned to a few
+// per grid cell: enough to meet one along any path, and it reaches as far as a locked walk goes.
+const TREE_ALERTS_MAX_TARGETS = 3000;
+const TREE_ALERTS_CELL_METRES = 75;
+const TREE_ALERTS_PER_CELL = 2;
+const TREE_ALERTS_GRID_LATITUDE = 51.66; // the forest's own, for the width of a cell
 const TREE_ALERTS_WALK_MINUTES = 5;
 const TREE_ALERTS_WALK_MIN_METRES = 60;
 const TREE_ALERTS_BESIDE_METRES = 15;
@@ -15,13 +20,17 @@ const TREE_ALERTS_FIX_MAX_AGE_MS = 2 * 60 * 1000;
 
 let treeAlertsStatus = null; // the plugin's last answer about permissions
 let treeAlertsRunning = false;
+let treeAlertsRenewing = false; // locking the phone now would restart the session's hours
+let treeAlertsGoodAt = 0; // when the last good fix on screen arrived
+let treeAlertsStaleTimer = 0;
 let treeAlertsDirty = true; // targets or deadline need sending again
 let treeAlertsSentFrom = null; // where the last targets were measured from
 let treeAlertsSentFilters = "";
 let treeAlertsChain = Promise.resolve();
 let treeAlertsPendingTree = "";
 
-// The trees a session watches: a usable tag, not already reported by this device, nearest first.
+// The trees a session watches: a usable tag, not already reported by this device, within reach, nearest first,
+// and no more than a couple from any one patch of ground. The grid is fixed to the map, not to the walker.
 function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targetOf, keyOf, limit = TREE_ALERTS_MAX_TARGETS }) {
   const found = [];
   for (const tree of trees) {
@@ -29,9 +38,23 @@ function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targe
     const target = targetOf(tree);
     const id = keyOf(tree);
     if (!tag || /^no\s*tag/i.test(tag) || !id || !target || reported[target]) continue;
-    found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres: distance(origin.latitude, origin.longitude, tree.latitude, tree.longitude) });
+    const metres = distance(origin.latitude, origin.longitude, tree.latitude, tree.longitude);
+    if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres });
   }
-  return found.sort((a, b) => a.metres - b.metres).slice(0, limit);
+  found.sort((a, b) => a.metres - b.metres);
+  const latCell = TREE_ALERTS_CELL_METRES / 111320;
+  const lonCell = latCell / Math.cos((TREE_ALERTS_GRID_LATITUDE * Math.PI) / 180);
+  const taken = new Map();
+  const targets = [];
+  for (const item of found) {
+    if (targets.length >= limit) break;
+    const cell = `${Math.floor(item.lat / latCell)},${Math.floor(item.lon / lonCell)}`;
+    const count = taken.get(cell) || 0;
+    if (count >= TREE_ALERTS_PER_CELL) continue;
+    taken.set(cell, count + 1);
+    targets.push(item);
+  }
+  return targets;
 }
 
 // What stops alerts working, from the plugin's status: "notifications", "location" or "". A permission not
@@ -171,6 +194,7 @@ function treeAlertsSwitchChanged(on) {
 
 function treeAlertsStop() {
   treeAlertsRunning = false;
+  treeAlertsRenewing = false;
   treeAlertsDirty = true;
   return Native.treeAlerts.stop();
 }
@@ -180,6 +204,13 @@ function treeAlertsFix() {
   if (!communityCurrentFix().ok) return null;
   const fix = state.rawUserLocation || state.userLocation;
   return fix && Date.now() - fix.receivedAt <= TREE_ALERTS_FIX_MAX_AGE_MS ? fix : null;
+}
+
+// Remembers a good fix, and looks again once it is too old to count if no other has arrived.
+function treeAlertsNoteGoodFix(fix) {
+  treeAlertsGoodAt = fix.receivedAt;
+  clearTimeout(treeAlertsStaleTimer);
+  treeAlertsStaleTimer = setTimeout(treeAlertsOnFix, fix.receivedAt + TREE_ALERTS_FIX_MAX_AGE_MS + 1000 - Date.now());
 }
 
 async function treeAlertsSyncNow() {
@@ -217,6 +248,7 @@ async function treeAlertsSyncNow() {
   // With a poor or old fix a running session is only trimmed or stopped, measured from where it last was and
   // keeping its deadline: the phone may be home again, so nothing starts or runs longer.
   const fix = treeAlertsFix();
+  if (fix) treeAlertsNoteGoodFix(fix);
   const origin = fix || (treeAlertsRunning ? treeAlertsSentFrom : null);
   if (!origin || !state.trees.length) return; // still dirty: the next fix tries again
   const targets = treeAlertTargets(state.trees, {
@@ -230,7 +262,7 @@ async function treeAlertsSyncNow() {
   treeAlertsDirty = !fix; // the next good fix renews the session
   treeAlertsSentFrom = { latitude: origin.latitude, longitude: origin.longitude };
   treeAlertsSentFilters = filters.join();
-  if (!targets.length || targets[0].metres > TREE_ALERTS_START_METRES) {
+  if (!targets.length) {
     // Also ends a session left from before the app was last closed.
     await treeAlertsStop();
     treeAlertsDirty = !fix;
@@ -240,11 +272,13 @@ async function treeAlertsSyncNow() {
     targets: targets.map(({ id, tag, lat, lon }) => ({ id, tag, lat, lon })),
     sessionSeconds: TREE_ALERTS_SESSION_SECONDS,
     keepDeadline: !fix,
+    goodFixSecondsAgo: Math.max(0, (Date.now() - treeAlertsGoodAt) / 1000),
     walkMetresPerMinute: walkingDistanceToMetres(1),
     walkMinutes: TREE_ALERTS_WALK_MINUTES,
     walkMinMetres: TREE_ALERTS_WALK_MIN_METRES,
     besideMetres: TREE_ALERTS_BESIDE_METRES,
   });
+  treeAlertsRenewing = treeAlertsRunning && Boolean(fix);
 }
 
 function treeAlertsSync() {
@@ -260,11 +294,19 @@ function treeAlertsRefresh() {
   setTimeout(treeAlertsSync, 0);
 }
 
-// Called with every fresh fix.
+// Called with every fresh fix, and when the last good one grows old.
 function treeAlertsOnFix() {
   if (typeof Native === "undefined" || !Native.treeAlerts || !treeAlertsWanted()) return;
   const fix = treeAlertsFix();
-  if (!fix) return;
+  if (!fix) {
+    // Tell the phone once, so that locking it now adds no time to the session.
+    if (treeAlertsRunning && treeAlertsRenewing) {
+      treeAlertsRenewing = false;
+      treeAlertsSync();
+    }
+    return;
+  }
+  treeAlertsNoteGoodFix(fix);
   const from = treeAlertsSentFrom;
   const moved = from && distanceMetres(from.latitude, from.longitude, fix.latitude, fix.longitude) >= TREE_ALERTS_RESYNC_METRES;
   const refiltered = from && treeAlertsSentFilters !== treeAlertsFilters().join();

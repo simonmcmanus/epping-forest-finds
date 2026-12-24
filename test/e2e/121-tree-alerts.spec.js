@@ -53,7 +53,7 @@ async function setup(page, { platform = "ios", native = true, permissions = null
             if (answer === "denied") return Promise.reject(new Error("User denied location permission"));
             return slowFix ? new Promise((resolve) => { answerFix = resolve; }) : Promise.resolve(fix());
           },
-          watchPosition: (options, callback) => { calls.watches += 1; watch = callback; setTimeout(() => callback(fix()), 0); return "w1"; },
+          watchPosition: (options, callback) => { calls.watches += 1; watch = callback; setTimeout(() => window.__gpsLost || callback(fix()), 0); return "w1"; },
           clearWatch: async () => { watch = null; },
         },
         ForestAlerts: {
@@ -110,7 +110,7 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(session.sessionSeconds).toBe(3 * 60 * 60);
     expect(Math.round(session.walkMetresPerMinute * session.walkMinutes)).toBe(417);
     expect(session.targets.length).toBeGreaterThan(0);
-    expect(session.targets.length).toBeLessThanOrEqual(500);
+    expect(session.targets.length).toBeLessThanOrEqual(3000);
     expect(session.targets.every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
   });
 
@@ -282,6 +282,27 @@ test.describe("tree alerts for a locked iPhone", () => {
     await page.evaluate(() => window.__emitFix());
     await starts(page).toBeGreaterThan(sent);
   });
+
+  for (const [name, loseFix] of [
+    ["turn poor", (page) => page.evaluate(() => window.__emitFix({ latitude: 51.66501, accuracy: 100 }))],
+    ["stop arriving", async (page) => {
+      await page.evaluate(() => { window.__gpsLost = true; });
+      await page.clock.runFor(3 * 60_000);
+    }],
+  ]) {
+    test(`when fixes ${name} on screen, the phone is told at once to add no time when locked`, async ({ page }) => {
+      await page.clock.install();
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page);
+      await starts(page).toBeGreaterThan(0);
+      const lastStart = () => page.evaluate(() => window.__alerts.starts.at(-1));
+      await page.evaluate(() => window.__emitFix());
+      await loseFix(page);
+      await expect.poll(async () => (await lastStart()).keepDeadline).toBe(true);
+      // The phone counts the session's hours from the last good fix, not from this message or the lock.
+      expect((await lastStart()).goodFixSecondsAgo).toBeGreaterThanOrEqual(0);
+    });
+  }
 
   for (const [answer, outcome] of [["granted", "turns the alerts on"], ["denied", "says where to turn it on"]]) {
     test(`with location not yet allowed, alerts are not claimed, and the offer asks for it and ${outcome}`, async ({ page }) => {

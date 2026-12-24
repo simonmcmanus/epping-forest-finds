@@ -94,8 +94,10 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             return Target(id: id, tag: tag, location: CLLocation(latitude: lat, longitude: lon))
         }
         let duration = call.getDouble("sessionSeconds") ?? 0
-        // Only updates a session that is still running, and leaves its deadline alone.
+        // Only updates a session that is still running: it now lasts the session's length from the last good fix
+        // on screen, and locking the phone adds nothing.
         let keepDeadline = call.getBool("keepDeadline") ?? false
+        let goodFixSecondsAgo = call.getDouble("goodFixSecondsAgo") ?? duration
         let walkMetresPerMinute = call.getDouble("walkMetresPerMinute") ?? 0
         let walkMinutes = call.getDouble("walkMinutes") ?? 0
         let walkMinMetres = call.getDouble("walkMinMetres") ?? 0
@@ -111,7 +113,9 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
                 call.resolve(["started": false])
                 return
             }
-            let expiresAt = keepDeadline ? runningUntil! : Date().addingTimeInterval(duration)
+            let expiresAt = keepDeadline
+                ? max(runningUntil!, Date().addingTimeInterval(duration - goodFixSecondsAgo))
+                : Date().addingTimeInterval(duration)
             self.session = Session(targets: targets, expiresAt: expiresAt, renews: !keepDeadline, duration: duration,
                                    walkMetresPerMinute: walkMetresPerMinute, walkMinutes: walkMinutes,
                                    walkMinMetres: walkMinMetres, besideMetres: besideMetres)
@@ -245,7 +249,14 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             return now - at < Self.perTreeGap
         }
         let walkMetres = session.walkMetresPerMinute * session.walkMinutes
+        // A few thousand targets and a fix every few metres: only those in a box round the fix are measured.
+        let latitudeSpan = walkMetres / 111_000
+        let longitudeSpan = latitudeSpan / max(cos(fix.coordinate.latitude * .pi / 180), 0.01)
         let near = session.targets
+            .filter {
+                abs($0.location.coordinate.latitude - fix.coordinate.latitude) <= latitudeSpan
+                    && abs($0.location.coordinate.longitude - fix.coordinate.longitude) <= longitudeSpan
+            }
             .map { (target: $0, metres: fix.distance(from: $0.location)) }
             .filter { $0.metres <= walkMetres }
             .sorted { $0.metres < $1.metres }

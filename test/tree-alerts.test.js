@@ -20,6 +20,36 @@ test("tree alerts watch tagged, unreported trees, nearest first, up to the cap",
   assert.deepEqual(targets.map((t) => [t.id, t.tag, t.metres]), [["r4", "400", 40], ["r1", "100", 300]]);
 });
 
+// A tree every 20 m for 2.5 km each way, about as dense as the forest's densest register cells.
+test("in dense forest the watched trees still cover a long locked walk", () => {
+  const origin = { latitude: 51.665, longitude: 0.045 };
+  const perLat = 111320;
+  const perLon = 111320 * Math.cos((origin.latitude * Math.PI) / 180);
+  const distance = (lat, lon, lat2, lon2) => Math.hypot((lat2 - lat) * perLat, (lon2 - lon) * perLon);
+  const trees = [];
+  for (let north = -2500; north <= 2500; north += 20) {
+    for (let east = -2500; east <= 2500; east += 20) {
+      trees.push(tree(trees.length + 1, String(trees.length + 1), origin.latitude + north / perLat));
+      trees.at(-1).longitude = origin.longitude + east / perLon;
+    }
+  }
+  const reported = {};
+  for (const t of trees) if (distance(origin.latitude, origin.longitude, t.latitude, t.longitude) < 100) reported[`tree:${t.recordNumber}`] = {};
+  const targets = treeAlertTargets(trees, { ...helpers, origin, distance, reported });
+
+  assert.ok(targets.length <= 3000, `${targets.length} targets`);
+  assert.ok(targets.at(-1).metres > 1400, `covers only ${Math.round(targets.at(-1).metres)} m`);
+  assert.ok(targets.every((t) => t.metres <= 2000));
+  assert.ok(targets.every((t, i) => !i || targets[i - 1].metres <= t.metres), "nearest first");
+  // Reported trees take no place, so the ring just beyond them is still watched.
+  assert.ok(targets[0].metres >= 100 && targets[0].metres < 130);
+  // Every stretch of the walk has a tree within a short detour.
+  for (let metres = 200; metres <= 1300; metres += 50) {
+    const north = origin.latitude + metres / perLat;
+    assert.ok(targets.some((t) => distance(north, origin.longitude, t.lat, t.lon) <= 110), `gap ${metres} m north`);
+  }
+});
+
 test("tree alerts name what stops them: notifications first, then location", () => {
   const ok = { notifications: "granted", location: "granted", precise: true };
   assert.equal(treeAlertsProblem(ok), "");
