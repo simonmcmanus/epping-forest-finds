@@ -206,3 +206,81 @@ test("an older claimed code the merge dropped stays used for both logins", async
   assert.equal((await beta.redeem(store, SECOND, "abcde")).status, 409);
   assert.equal(await beta.betaMember(store, SECOND), false);
 });
+
+test("a merge keeps the greeting on the code record", async () => {
+  const store = memoryStore();
+  const { code } = await beta.createCode(store, "private note", "Sam");
+  await beta.redeem(store, SECOND, code);
+  await merge(store);
+  assert.equal((await store.get(`beta-code/${code}`)).greeting, "Sam");
+});
+
+// Account deletion takes the tester's name off every invite they used, and leaves the invite used.
+async function greetedAndRedeemed(store, session, greeting) {
+  const { code } = await beta.createCode(store, `private note about ${greeting}`, greeting);
+  assert.equal((await beta.redeem(store, session, code)).ok, true);
+  return code;
+}
+const codeRecord = (store, code) => store.get(`beta-code/${code}`);
+async function assertErased(store, code) {
+  const record = await codeRecord(store, code);
+  assert.ok(!("greeting" in record), "the greeting is gone");
+  assert.equal(record.note, "Deleted account");
+}
+
+test("deleting account data removes the tester's name from every invite held by the account or a merged login", async () => {
+  const store = memoryStore();
+  const mine = await greetedAndRedeemed(store, FIRST, "Sam");
+  const theirs = await greetedAndRedeemed(store, SECOND, "Sammy");
+  // A revoked invite's claim is not re-pointed by the merge: only the merge alias ties it to the account.
+  const revoked = await greetedAndRedeemed(store, { sub: SECOND.sub }, "Samuel");
+  await beta.revokeCode(store, revoked);
+  const older = (await beta.createCode(store, "older note", "Old Sam")).code;
+  await store.put(`beta-code/${older}`, { ...(await codeRecord(store, older)), claimedBy: keyOf(SECOND), claimedAt: 1 });
+  const other = await greetedAndRedeemed(store, { sub: "auth0|someone-else" }, "Alex");
+  await merge(store);
+  const claims = new Map();
+  for (const code of [mine, theirs, revoked]) claims.set(code, await store.get(`beta-claim/${code}`));
+  const statuses = async () => (await beta.listCodes(store)).map((c) => `${c.code} ${c.status}`).sort();
+  const before = await statuses();
+
+  await deleteSurvivorData(store);
+
+  for (const code of [mine, theirs, revoked, older]) await assertErased(store, code);
+  assert.equal((await codeRecord(store, other)).greeting, "Alex");
+  assert.equal((await codeRecord(store, other)).note, "private note about Alex");
+  for (const code of [mine, theirs, revoked]) assert.deepEqual(await store.get(`beta-claim/${code}`), claims.get(code));
+  assert.deepEqual(await statuses(), before, "a used invite stays used");
+  assert.equal(await beta.betaMember(store, FIRST), true, "access is left as it was");
+  assert.equal((await beta.redeem(store, { sub: "auth0|newcomer" }, mine)).status, 409);
+  const notes = await beta.loadBetaNotes(store);
+  assert.equal(notes.has(keyOf(FIRST)), false, "a returning person is not named Deleted account");
+  assert.equal(notes.get(account.accountKey("auth0|someone-else")), "private note about Alex");
+});
+
+test("deleting one device's data only leaves the invite's name", async () => {
+  const store = memoryStore();
+  const code = await greetedAndRedeemed(store, FIRST, "Sam");
+  await account.linkDevice(store, keyOf(FIRST), DEVICE);
+  await deleteCommunityData(store, { deviceId: DEVICE });
+  assert.equal((await codeRecord(store, code)).greeting, "Sam");
+});
+
+test("a deletion that fails while removing an invite's name removes it when sent again", async () => {
+  for (const failing of ["getStrict", "put"]) {
+    const store = memoryStore();
+    const code = await greetedAndRedeemed(store, SECOND, "Sam");
+    await beta.revokeCode(store, code);
+    await merge(store);
+    await account.linkDevice(store, keyOf(FIRST), DEVICE);
+    let failed = false;
+    const flaky = { ...store, async [failing](key, value) {
+      if (key === `beta-code/${code}` && !failed) { failed = true; throw new Error("transient"); }
+      return store[failing](key, value);
+    } };
+    const request = () => deleteCommunityData(flaky, { deviceId: DEVICE, includeAccount: true });
+    await assert.rejects(request(), /transient/, failing);
+    assert.equal((await request()).invites, 1, failing);
+    await assertErased(store, code);
+  }
+});
