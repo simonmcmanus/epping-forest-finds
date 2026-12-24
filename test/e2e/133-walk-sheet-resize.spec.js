@@ -69,14 +69,9 @@ for (const [how, resize] of /** @type {const} */ ([
   });
 }
 
-test("growing the sheet on a walk zooms and slides as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
-  await openWalk(page);
-  await page.locator("#inspectorDragHandle").focus();
-  await page.keyboard.press("End");
-  await settled(page);
+/** How far, at worst, the zoom strays from a plain ease over the camera move that `act` starts. */
+async function worstEaseGap(page, act) {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-
   // On every frame of a plain ease the zoom is exactly where the easing puts it; the journey's arc pulls it back from there.
   await page.evaluate(() => {
     const gaps = /** @type {any} */ (window).easeGaps = [];
@@ -88,11 +83,30 @@ test("growing the sheet on a walk zooms and slides as one plain ease, not the pu
     };
     sample();
   });
-  await page.keyboard.press("Home");
+  await act();
   await page.waitForFunction(() => /** @type {any} */ (window).easeGaps.length > 5);
   await settled(page);
+  return page.evaluate(() => Math.max(.../** @type {any} */ (window).easeGaps));
+}
 
-  expect(await page.evaluate(() => Math.max(.../** @type {any} */ (window).easeGaps))).toBeLessThan(0.01);
+test("growing the sheet on a walk zooms and slides as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
+  await openWalk(page);
+  await page.locator("#inspectorDragHandle").focus();
+  await page.keyboard.press("End");
+  await settled(page);
+
+  expect(await worstEaseGap(page, () => page.keyboard.press("Home"))).toBeLessThan(0.01);
+});
+
+test("resizing the window on a walk refits the route as one plain ease, not the pull-back of a journey", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "a phone-sized walk screen");
+  await openWalk(page);
+  const before = await routeInView(page);
+
+  expect(await worstEaseGap(page, () => page.setViewportSize({ width: 393, height: 600 }))).toBeLessThan(0.01);
+
+  expect((await routeInView(page)).scale, "the walk is zoomed out to the smaller window").toBeLessThan(before.scale * 0.9);
 });
 
 test("after the reader pans the walk map, dragging the sheet leaves the map where they put it", async ({ page }, testInfo) => {

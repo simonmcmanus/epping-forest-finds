@@ -4721,7 +4721,7 @@ function setupInspectorDragResize() {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
       refitFramesIfOff();
-      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true, deliberate: false });
+      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: !prefersReducedMotion(), deliberate: false });
     }
   });
 
