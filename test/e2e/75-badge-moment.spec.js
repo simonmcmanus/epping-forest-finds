@@ -45,7 +45,7 @@ async function openApp(page, { path = "/nearby", points = 0, community = true, r
     localStorage.setItem("seeded-badge-moment", "1");
     localStorage.setItem("ff-features-v1", JSON.stringify({ community }));
     if (points !== null) {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points, reports: 0, verified: points, confirmed, validated: 0, fixed: 0, keptRank: 0 }));
       localStorage.setItem("ff-community-score-at-v1", String(Date.now()));
     }
     if (record) localStorage.setItem(key, JSON.stringify(record));
@@ -119,17 +119,17 @@ test.describe("New badge moment", () => {
   test("an existing user with badges already earned sees no card on first load after the feature ships", async ({ page }) => {
     await openApp(page, { points: 12, record: null });
     // Taken silently: what is already earned is recorded as celebrated, and nothing is drawn.
-    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 1 });
+    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 0 });
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
   test("crossing a rank threshold shows the rank-up card, with the coins still to go", async ({ page }) => {
-    await openApp(page, { path: TREE_PATH, points: 4, record: { badges: ["first-check"], rank: 0 } });
+    await openApp(page, { path: TREE_PATH, points: 24, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
     await (await readyToVerify(page)).click();
     const dialog = page.getByRole("dialog", { name: "You're now a Sapling" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("New rank");
-    await expect(dialog).toContainText("15 more coins to reach Woodward.");
+    await expect(dialog).toContainText("35 more coins to reach Woodward.");
     await expect(dialog.locator(".badge-moment-coin img").first()).toHaveAttribute("src", /levels\/sapling-front-/);
     await expect.poll(() => dialog.locator(".badge-moment-coin img").first().evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
     await dialog.getByRole("button", { name: "Keep exploring" }).click();
@@ -138,7 +138,7 @@ test.describe("New badge moment", () => {
   });
 
   test("a badge and a rank-up that arrive together show one at a time, the rank-up last", async ({ page }) => {
-    await openApp(page, { ...FIRST_BADGE, points: 5, record: { badges: [], rank: 0 } });
+    await openApp(page, { ...FIRST_BADGE, points: 25, record: { badges: ["ten-checks"], rank: 0 } });
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
     await page.getByRole("button", { name: "Keep exploring" }).click();
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
@@ -213,7 +213,7 @@ test.describe("New badge moment", () => {
 
   test("at a short screen and 200% text both buttons stay reachable and work", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 360 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }});
+    await openApp(page, { points: 25, record: { badges: ["first-check", "ten-checks"], rank: 0 }});
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
     const scroller = page.locator(`${DIALOG} .badge-moment-scroll`);
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -266,7 +266,7 @@ test.describe("New badge moment", () => {
     await verify.click();
     await expect.poll(() => storedRecord(page).then((r) => r && r.noScore)).toBe(true);
     await page.evaluate(() => {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 }));
       window.badgeMomentCheck = window.__realCheck;
       badgeMomentCheck();
     });
@@ -276,10 +276,10 @@ test.describe("New badge moment", () => {
   test("a restored account's first score, with its history and rank, shows no card", async ({ page }) => {
     await openApp(page, { points: null, record: { badges: [], rank: 0, noScore: true } });
     await page.evaluate(() => {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 12, reports: 0, verified: 12, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 12, reports: 0, verified: 12, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 }));
       badgeMomentCheck();
     });
-    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 1 });
+    await expect.poll(() => storedRecord(page)).toEqual({ badges: ["first-check", "ten-checks"], rank: 0 });
     await expect(page.locator(DIALOG)).toHaveCount(0);
   });
 
@@ -291,7 +291,7 @@ test.describe("New badge moment", () => {
       communityAccountMemory = { signedIn: true, account: "bob@example.com" };
       communityAccountDevicesMemory["bob@example.com"] = "device-bob";
       localStorage.setItem("ff-community-celebrated-v1:device-bob", JSON.stringify({ badges: [], rank: 0 }));
-      localStorage.setItem("ff-community-score-v1:device-bob", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      localStorage.setItem("ff-community-score-v1:device-bob", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0, keptRank: 0 }));
       badgeMomentCheck();
     });
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
@@ -305,7 +305,7 @@ test.describe("New badge moment", () => {
         if (String(key).startsWith("ff-community-celebrated-v1")) throw new Error("quota");
         return realSet.call(this, key, value);
       };
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0, keptRank: 0 }));
       badgeMomentCheck();
     });
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
@@ -361,7 +361,7 @@ test.describe("New badge moment", () => {
       other.setAttribute("role", "dialog");
       other.setAttribute("aria-modal", "true");
       document.body.append(other);
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0, keptRank: 0 }));
       badgeMomentCheck();
     });
     await expect(page.locator(DIALOG)).toHaveCount(0);
@@ -371,10 +371,10 @@ test.describe("New badge moment", () => {
   });
 
   test("a reload part-way through a queue still shows the cards that were not reached", async ({ page }) => {
-    await openApp(page, { points: 5, record: { badges: [], rank: 0 } });
+    await openApp(page, { points: 25, record: { badges: ["ten-checks"], rank: 0 } });
     await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
     // Only the card that was shown is recorded; the rank-up is still to come.
-    expect(await storedRecord(page)).toEqual({ badges: ["first-check"], rank: 0 });
+    expect(await storedRecord(page)).toEqual({ badges: ["ten-checks", "first-check"], rank: 0 });
     await page.reload();
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
   });
@@ -383,7 +383,7 @@ test.describe("New badge moment", () => {
     await openApp(page, { points: 0, record: { badges: [], rank: 0 } });
     await page.evaluate(() => {
       communityAccountSwitching = true;
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 1, points: 1, verified: 1, confirmed: 0, keptRank: 0 }));
       badgeMomentCheck();
     });
     await expect(page.locator(DIALOG)).toHaveCount(0);
@@ -393,10 +393,51 @@ test.describe("New badge moment", () => {
   });
 });
 
+test.describe("A rank kept from before the rank targets went up", () => {
+  const SILENT = { badges: ["first-check", "ten-checks"], rank: 1 };
+  const storedScore = (points, extra) => ({ generatedAt: 1, points, verified: points, confirmed: 0, ...extra });
+
+  test("a score stored before the change keeps its rank offline, with no new card", async ({ page }) => {
+    await openApp(page, { path: "/community", points: null, record: SILENT });
+    await page.evaluate((score) => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify(score));
+      pointsHudSync();
+      badgeMomentCheck();
+      return communityRenderContributions();
+    }, storedScore(11));
+    await expect(page.locator(".community-rank-card .community-level-coin")).toHaveAttribute("data-coin", "sapling");
+    await expect(page.locator("[data-hero='rank-points']")).toContainText("49 coins to Woodward");
+    await expect(page.locator("#navPoints img.nav-points-coin")).toHaveAttribute("data-coin", "sapling");
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    expect(await storedRecord(page)).toEqual(SILENT);
+  });
+
+  test("a device that only just received the kept rank does not celebrate it", async ({ page }) => {
+    await openApp(page, { points: null, record: { badges: [], rank: 0, noScore: true } });
+    await page.evaluate((score) => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify(score));
+      badgeMomentCheck();
+    }, storedScore(11, { keptRank: 1 }));
+    await expect.poll(() => storedRecord(page)).toEqual(SILENT);
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("the progress bar is empty, never below zero, while the coins are under the kept rank's own target", async ({ page }) => {
+    await openApp(page, { path: "/community", points: null, record: SILENT });
+    await page.evaluate((score) => {
+      localStorage.setItem("ff-community-score-v1", JSON.stringify(score));
+      return communityRenderContributions();
+    }, storedScore(11, { keptRank: 1 }));
+    const bar = page.locator("#communityContributions [role='progressbar']");
+    await expect(bar).toHaveAttribute("aria-valuetext", /Sapling/);
+    await expect(bar).toHaveAttribute("aria-valuenow", "0");
+  });
+});
+
 test.describe("New badge moment, the card itself", () => {
   for (const theme of ["light", "dark"]) {
     test(`the badge card and the rank-up card pass the contrast audit in ${theme}`, async ({ page }) => {
-      await openApp(page, { points: 5, record: { badges: [], rank: 0 }, theme });
+      await openApp(page, { points: 25, record: { badges: ["ten-checks"], rank: 0 }, theme });
       await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
       await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       const badge = await auditPageContrast(page, { scopeSelector: DIALOG, theme });
@@ -614,7 +655,7 @@ test.describe("Badge artwork and the close look", () => {
     await openApp(page, { ...PLAQUE_ROW });
     await page.locator(`${CHIP}[data-badge="first-check"]`).click();
     await expect(page.locator(LOOK)).toBeVisible();
-    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 })); communityRenderContributions(); });
+    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 })); communityRenderContributions(); });
     await expect(page.locator(`${CHIP}[data-badge="first-check"]`)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(LOOK)).toHaveCount(0);
@@ -625,7 +666,7 @@ test.describe("Badge artwork and the close look", () => {
     await openApp(page, COMMUNITY_PATH);
     await page.locator(CHIP).first().click();
     await expect(page.locator(LOOK)).toBeVisible();
-    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0 })); communityRenderContributions(); });
+    await page.evaluate(() => { localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 0, reports: 0, verified: 0, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 })); communityRenderContributions(); });
     await expect(page.locator(CHIP)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.locator(LOOK)).toHaveCount(0);
@@ -884,7 +925,7 @@ test.describe("New badge moment snapshots", () => {
   });
 
   test("snapshot: badge moment, rank-up card", async ({ page }) => {
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 } });
+    await openApp(page, { points: 25, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("You're now a Sapling");
     await waitForUiToSettle(page);
@@ -902,7 +943,7 @@ test.describe("New badge moment snapshots", () => {
   });
 
   test("snapshot: badge moment, rank-up card at the top rank", async ({ page }) => {
-    await openApp(page, { points: 600, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 5 } });
+    await openApp(page, { points: 1200, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 5 } });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("You're now a Master of the Forest");
     await expect(card).toContainText("This is the top rank.");
@@ -912,7 +953,7 @@ test.describe("New badge moment snapshots", () => {
   });
 
   test("snapshot: badge moment, rank-up card in the dark theme", async ({ page }) => {
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 }, theme: "dark" });
+    await openApp(page, { points: 25, record: { badges: ["first-check", "ten-checks"], rank: 0 }, theme: "dark" });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("You're now a Sapling");
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
@@ -922,7 +963,7 @@ test.describe("New badge moment snapshots", () => {
 
   test("snapshot: badge moment, card scrolling on a short screen", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 400 });
-    await openApp(page, { points: 5, record: { badges: ["first-check"], rank: 0 } });
+    await openApp(page, { points: 25, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
     const card = page.locator(`${DIALOG} .badge-moment-card`);
     await expect(card).toContainText("Sapling");
     await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
@@ -947,7 +988,7 @@ test.describe("New badge moment snapshots", () => {
 const COIN_FILES = ["seedling", "sapling", "woodward", "warden", "verderer", "conservator", "master-of-the-forest"];
 
 test.describe("A coin for each level", () => {
-  for (const [points, level, coin] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [60, "Warden", "warden"], [700, "Master of the Forest", "master-of-the-forest"]])) {
+  for (const [points, level, coin] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [120, "Warden", "warden"], [1200, "Master of the Forest", "master-of-the-forest"]])) {
     test(`the Community hero shows the ${level} coin at ${points} coins`, async ({ page }) => {
       await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
       await expect(page.locator(".community-rank")).toHaveText(level);
@@ -987,12 +1028,12 @@ test.describe("A coin for each level", () => {
   });
 
   test("the hero says how many coins are left to the next level, with the unit", async ({ page }) => {
-    await openApp(page, { path: "/community", points: 62, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
-    await expect(page.locator("[data-hero='rank-points']")).toHaveText("62 coins · 38 coins to Verderer");
+    await openApp(page, { path: "/community", points: 82, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await expect(page.locator("[data-hero='rank-points']")).toHaveText("82 coins · 38 coins to Warden");
   });
 
   test("the points coin in the nav follows the walker's level", async ({ page }) => {
-    await openApp(page, { points: 120, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await openApp(page, { points: 250, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
     const img = page.locator(".nav-points-coin-slot img.nav-points-coin").first();
     await expect(img).toHaveAttribute("data-coin", "verderer");
     await expect.poll(() => loaded(img)).toBe(true);
@@ -1013,7 +1054,7 @@ test.describe("A coin for each level", () => {
     await expect.poll(() => img.evaluate((el) => el.currentSrc)).toContain("/data/icons/coin/coin-front-");
     await page.unroute("**/data/icons/coin/levels/**");
     await page.evaluate(() => {
-      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 4, reports: 0, verified: 4, confirmed: 0, validated: 0, fixed: 0 }));
+      localStorage.setItem("ff-community-score-v1", JSON.stringify({ generatedAt: 2, points: 4, reports: 0, verified: 4, confirmed: 0, validated: 0, fixed: 0, keptRank: 0 }));
       return communityRenderContributions();
     });
     await expect(page.locator("[data-hero='rank-points']")).toContainText("4 coins");
@@ -1021,11 +1062,11 @@ test.describe("A coin for each level", () => {
     await expect.poll(() => img.evaluate((el) => /** @type {HTMLImageElement} */ (el).complete && el.currentSrc.includes("/levels/seedling-front-") && /** @type {HTMLImageElement} */ (el).naturalWidth > 0)).toBe(true);
   });
 
-  test("reaching 100 coins shows the Verderer rank-up card with the Verderer coin", async ({ page }) => {
-    await openApp(page, { points: 100, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 } });
+  test("reaching 250 coins shows the Verderer rank-up card with the Verderer coin", async ({ page }) => {
+    await openApp(page, { points: 250, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 } });
     const dialog = page.getByRole("dialog", { name: "You're now a Verderer" });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("150 more coins to reach Conservator.");
+    await expect(dialog).toContainText("250 more coins to reach Conservator.");
     const img = dialog.locator(".badge-moment-coin img").first();
     await expect(img).toHaveAttribute("data-coin", "verderer");
     await expect.poll(() => loaded(img)).toBe(true);
@@ -1034,15 +1075,15 @@ test.describe("A coin for each level", () => {
   for (const [motion, shows] of /** @type {const} */ ([["no-preference", true], ["reduce", false]])) {
     test(`the rank-up coin ${shows ? "glints on open" : "stays still"} under prefers-reduced-motion: ${motion}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: motion });
-      await openApp(page, { points: 100, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 } });
+      await openApp(page, { points: 250, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 } });
       await expect(page.locator(`${DIALOG} .badge-moment-card`)).toBeVisible();
       const sheen = page.locator(`${DIALOG} .badge-moment-coin-sheen`);
       expect(await sheen.evaluate((el) => getComputedStyle(el).display !== "none" && getComputedStyle(el).animationName !== "none")).toBe(shows);
     });
   }
 
-  test("a walker already at 600 coins gets exactly one rank-up card, for Master of the Forest", async ({ page }) => {
-    await openApp(page, { points: 600, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 1 } });
+  test("a walker already at 1200 coins gets exactly one rank-up card, for Master of the Forest", async ({ page }) => {
+    await openApp(page, { points: 1200, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 1 } });
     const dialog = page.getByRole("dialog", { name: "You're now a Master of the Forest" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText("This is the top rank.");
@@ -1057,7 +1098,7 @@ test.describe("A coin for each level", () => {
 });
 
 test.describe("Level coin snapshots", () => {
-  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [60, "Warden", "warden"], [700, "Master of the Forest", "master-of-the-forest"]])) {
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[3, "Seedling", "seedling"], [120, "Warden", "warden"], [1200, "Master of the Forest", "master-of-the-forest"]])) {
     test(`snapshot: community hero, ${level}`, async ({ page }) => {
       await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
       await expect(page.locator(".community-rank")).toHaveText(level);
@@ -1067,7 +1108,7 @@ test.describe("Level coin snapshots", () => {
     });
   }
 
-  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[5, "Sapling", "sapling"], [20, "Woodward", "woodward"], [100, "Verderer", "verderer"], [250, "Conservator", "conservator"]])) {
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[25, "Sapling", "sapling"], [60, "Woodward", "woodward"], [250, "Verderer", "verderer"], [500, "Conservator", "conservator"]])) {
     test(`snapshot: community hero, ${level}`, async ({ page }) => {
       await openApp(page, { path: "/community", points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
       await expect(page.locator(".community-rank")).toHaveText(level);
@@ -1079,7 +1120,7 @@ test.describe("Level coin snapshots", () => {
 
   test("snapshot: community hero, plain total coin failed to load", async ({ page }) => {
     await page.route("**/data/icons/coin/coin-simple-*", (route) => route.abort());
-    await openApp(page, { path: "/community", points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await openApp(page, { path: "/community", points: 120, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
     await expect(page.locator(".community-rank")).toHaveText("Warden");
     const plain = page.locator(".community-points-big img.community-points-big-coin");
     await expect.poll(() => plain.evaluate((el) => /** @type {HTMLImageElement} */ (el).currentSrc)).toContain("/coin-front-");
@@ -1090,7 +1131,7 @@ test.describe("Level coin snapshots", () => {
 
   test("snapshot: community hero, level coin failed to load", async ({ page }) => {
     await page.route("**/data/icons/coin/levels/**", (route) => route.abort());
-    await openApp(page, { path: "/community", points: 60, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
+    await openApp(page, { path: "/community", points: 120, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 } });
     await expect(page.locator(".community-rank")).toHaveText("Warden");
     await expect.poll(() => page.locator(".community-rank-card .community-level-coin").evaluate((el) => el.currentSrc)).toContain("/data/icons/coin/coin-front-");
     await expect.poll(() => loaded(page.locator(".community-rank-card .community-level-coin"))).toBe(true);
@@ -1098,7 +1139,7 @@ test.describe("Level coin snapshots", () => {
     await expect(page.locator("#communityContributions")).toHaveScreenshot("community-hero-coin-fallback.png");
   });
 
-  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[20, "Woodward", "woodward"], [60, "Warden", "warden"], [250, "Conservator", "conservator"], [5, "Sapling", "sapling-at-five"]])) {
+  for (const [points, level, name] of /** @type {[number, string, string][]} */ ([[60, "Woodward", "woodward"], [120, "Warden", "warden"], [500, "Conservator", "conservator"], [25, "Sapling", "sapling-at-five"]])) {
     test(`snapshot: rank-up card, ${name === "sapling-at-five" ? "sapling" : name}${name === "sapling-at-five" ? ", level coin" : ""}`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 0 } });
       const card = page.locator(`${DIALOG} .badge-moment-card`);
@@ -1109,7 +1150,7 @@ test.describe("Level coin snapshots", () => {
     });
   }
 
-  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [5, "sapling", null], [20, "woodward", null], [60, "warden", null], [100, "verderer", null], [250, "conservator", null], [600, "master", null]])) {
+  for (const [points, name, theme] of /** @type {[number, string, string | null][]} */ ([[3, "seedling", null], [3, "seedling-dark", "dark"], [25, "sapling", null], [60, "woodward", null], [120, "warden", null], [250, "verderer", null], [500, "conservator", null], [1200, "master", null]])) {
     test(`snapshot: nav points pill, ${name}`, async ({ page }) => {
       await openApp(page, { points, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 99 }, theme });
       const pill = page.locator("#navPoints");
@@ -1123,7 +1164,7 @@ test.describe("Level coin snapshots", () => {
 
   for (const theme of /** @type {(string | null)[]} */ ([null, "dark"])) {
     test(`snapshot: rank-up card, verderer${theme ? ", dark theme" : ""}`, async ({ page }) => {
-      await openApp(page, { points: 100, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 }, theme });
+      await openApp(page, { points: 250, record: { badges: ["first-check", "ten-checks", "fifty-checks"], rank: 3 }, theme });
       const card = page.locator(`${DIALOG} .badge-moment-card`);
       await expect(card).toContainText("You're now a Verderer");
       if (theme) await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);

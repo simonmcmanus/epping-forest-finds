@@ -88,7 +88,7 @@ test("rows are ordered by points, then by a stable key, and carry the rank name 
   const first = await loadAdminLeaderboard(store);
   assert.deepEqual(first.rows.map((r) => r.rank), [1, 2, 3, 4]);
   assert.equal(first.rows[0].points, 12);
-  assert.equal(first.rows[0].rankName, "Sapling");
+  assert.equal(first.rows[0].rankName, "Seedling", "12 coins, all paid since the targets went up");
   assert.equal(first.rows[0].verified, 6);
   assert.equal(first.rows[1].rankName, "Seedling");
   await rebuildComputed(store);
@@ -194,12 +194,12 @@ test("people on equal points are listed in account key order whatever order they
   assert.deepEqual((await loadAdminLeaderboard(store)).rows.map((r) => r.name), ["Alice", "Bob", "Cara"]);
 });
 
-test("rank names change exactly at 5, 20, 50, 100, 250 and 500 points", async () => {
-  const points = [4, 5, 19, 20, 49, 50, 99, 100, 249, 250, 499, 500];
+test("rank names change exactly at 25, 60, 120, 250, 500 and 1000 points", async () => {
+  const points = [24, 25, 59, 60, 119, 120, 249, 250, 499, 500, 999, 1000];
   const scores = Object.fromEntries(points.map((p) => [`device-${p}_padpadpadpadpadpadpadpad`, { points: p }]));
   const board = await buildLeaderboard(memoryStore(), scores, {});
   const byPoints = Object.fromEntries(board.rows.map((r) => [r.points, r.rankName]));
-  assert.deepEqual(byPoints, { 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden", 99: "Warden", 100: "Verderer", 249: "Verderer", 250: "Conservator", 499: "Conservator", 500: "Master of the Forest" });
+  assert.deepEqual(byPoints, { 24: "Seedling", 25: "Sapling", 59: "Sapling", 60: "Woodward", 119: "Woodward", 120: "Warden", 249: "Warden", 250: "Verderer", 499: "Verderer", 500: "Conservator", 999: "Conservator", 1000: "Master of the Forest" });
   assert.equal(rankName(0), "Seedling");
 });
 

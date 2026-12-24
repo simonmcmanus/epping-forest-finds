@@ -56,12 +56,14 @@ Badges and the streak are worked out on the device from the score and the report
 | Rank | From |
 |---|---|
 | Seedling | 0 |
-| Sapling | 5 |
-| Woodward | 20 |
-| Warden | 50 |
-| Verderer | 100 |
-| Conservator | 250 |
-| Master of the Forest | 500 (the top rank) |
+| Sapling | 25 |
+| Woodward | 60 |
+| Warden | 120 |
+| Verderer | 250 |
+| Conservator | 500 |
+| Master of the Forest | 1000 (the top rank) |
+
+Nobody loses a rank when the targets go up. Coins paid before the targets above replaced the earlier ones (Sapling 5, Woodward 20, Warden 50, Verderer 100, Conservator 250, Master of the Forest 500) keep the rank they had reached under those (`KEPT_RANK_MINS`): a walker holds that rank or the one their coins reach now, whichever is higher.
 
 Each rank also has a `coin` id: its level coin picture in `data/icons/coin/levels/` (`<id>-front-<16|32|64|128|256>.png`), which is the coin shown beside the walker's coins at that level and large on the Community screen and the rank-up card. (The Community hero's big total is the one exception: it shows the plain coin, `coin-simple`.)
 
