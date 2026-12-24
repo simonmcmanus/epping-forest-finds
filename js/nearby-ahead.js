@@ -26,8 +26,8 @@ const AHEAD_HELD_RATIO = 1.15;
 const AHEAD_BEHIND_ROOM_METRES = 1;
 const AHEAD_HELD_BEHIND_ROOM_METRES = 0.5;
 // What is left off the map and still worth a mention (asideWorthSaying), here and in the pill beside the dot (js/ahead-hint.js).
-const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past the farthest one ahead
-const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahead (ASIDE_SHOWN_RATIO further to stay)
+const ASIDE_NEAR_METRES = 20; // only something this close and out of view is said
+const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past ASIDE_NEAR_METRES
 // When to choose again. Between two choices the finds and the scale are held.
 const AHEAD_TURN_DEG = 10;
 const AHEAD_MOVE_METRES = 4;
@@ -120,18 +120,16 @@ function chooseAheadFinds(points, view) {
     scale = scale == null ? find.scale : Math.min(scale, find.scale);
   }
   const passedOver = nearestAhead.find((near) => !finds.some((find) => find.point.item === near.point.item));
-  if (passedOver && passedOver.metres < farthest && !asideWorthSaying(elsewhereMetres, finds.map((find) => find.metres), false)) {
+  if (passedOver && passedOver.metres < farthest && !asideWorthSaying(elsewhereMetres, false)) {
     elsewhere = passedOver.point;
     elsewhereMetres = passedOver.metres;
   }
   return { finds, scale, elsewhere: elsewhere && { point: elsewhere, metres: elsewhereMetres }, roomMetres };
 }
 
-// Something aside is worth saying when it is close by, or nearer than the farthest find ahead, or nothing is ahead.
-function asideWorthSaying(metres, aheadMetres, shown) {
-  if (!Number.isFinite(metres)) return false;
-  if (!aheadMetres.length) return true;
-  return metres <= Math.max(ASIDE_ALWAYS_METRES, ...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
+// Something out of view is worth saying only when it is really close.
+function asideWorthSaying(metres, shown) {
+  return Number.isFinite(metres) && metres <= ASIDE_NEAR_METRES * (shown ? ASIDE_SHOWN_RATIO : 1);
 }
 
 // The most scale any bearing ahead allows a find one unit away. A find twice as far allows half of it, so this bounds what

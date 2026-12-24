@@ -106,8 +106,7 @@ function asideFindFor(choice, heading) {
     return { entry: find.entry, key: asideKey(find.entry), at, metres, offAxis: Math.abs(asideRelative(at, heading)) };
   };
   const nearest = choice.elsewhere ? seen(choice.elsewhere.point) : null;
-  const aheadMetres = choice.finds.map((ahead) => ahead.metres);
-  const worthSaying = (find) => (find && asideWorthSaying(find.metres, aheadMetres, _aside.shown) ? find : null);
+  const worthSaying = (find) => (find && asideWorthSaying(find.metres, _aside.shown) ? find : null);
   // A find chosen for the map, or one the filters no longer match, is not aside.
   const held = _aside.find && _aside.source === choice.source && !choice.finds.some((find) => asideKey(find.point.entry) === _aside.find.key)
     ? worthSaying(seen(_aside.find)) : null;

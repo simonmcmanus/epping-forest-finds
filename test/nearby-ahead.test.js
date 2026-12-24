@@ -82,7 +82,7 @@ test("a find ahead that loses its place to five others though nearer than one of
   assert.deepEqual(names, ["m50", "m60", "m70", "m80", "m90"]);
   assert.equal(elsewhere.point.item, "aside");
   assert.equal(Math.round(elsewhere.metres), 72);
-  assert.equal(choose([...points, at("closer", 40, 180)]).elsewhere.point.item, "closer", "what is behind comes first");
+  assert.equal(choose([...points, at("closer", 15, 180)]).elsewhere.point.item, "closer", "what is behind comes first");
   assert.equal(choose([...points.slice(0, 5), at("sixth", 95, 0)]).elsewhere, null, "a find past the ones shown is not");
 });
 
@@ -90,27 +90,21 @@ test("a find ahead that lost its place never hides one behind that is worth ment
   const ahead = (list) => list.map((metres) => at(`m${metres}`, metres, 0));
   const close = [...ahead([9, 9.5, 10, 10.5, 11]), at("aside", 8, 74)];
   assert.equal(choose(close).elsewhere.point.item, "aside");
-  assert.equal(choose([...close, at("behind", 20, 180)]).elsewhere.point.item, "behind", "within 40 m, though past every find ahead");
-  const farther = [...ahead([50, 60, 70, 80, 90]), at("aside", 72, 74)];
-  assert.equal(choose([...farther, at("behind", 85, 180)]).elsewhere.point.item, "behind", "nearer than the farthest find ahead");
+  assert.equal(choose([...close, at("behind", 18, 180)]).elsewhere.point.item, "behind", "within 20 m, though past every find ahead");
   const near = [...ahead([25, 30, 35, 40, 42]), at("aside", 30, 74)];
-  assert.equal(choose([...near, at("behind", 300, 180)]).elsewhere.point.item, "aside", "too far behind to mention");
+  assert.equal(choose([...near, at("behind", 25, 180)]).elsewhere.point.item, "aside", "behind but more than 20 m off");
 });
 
-test("something aside is said when it is nearer than the farthest find ahead, or nothing is ahead", () => {
-  assert.equal(asideWorthSaying(60, [20, 80], false), true);
-  assert.equal(asideWorthSaying(85, [20, 80], false), false);
-  assert.equal(asideWorthSaying(85, [20, 80], true), true, "a pill already up does not blink at the edge");
-  assert.equal(asideWorthSaying(900, [], false), true);
-  assert.equal(asideWorthSaying(undefined, [], false), false);
+test("something out of view is said only when it is within 20 m, whatever is ahead", () => {
+  assert.equal(asideWorthSaying(19, false), true);
+  assert.equal(asideWorthSaying(25, false), false);
+  assert.equal(asideWorthSaying(900, false), false);
+  assert.equal(asideWorthSaying(undefined, false), false);
 });
 
-test("something within 40 m is said even when everything ahead is closer, and does not blink at that line", () => {
-  assert.equal(asideWorthSaying(20, [4, 12], false), true);
-  assert.equal(asideWorthSaying(39, [4, 12], false), true);
-  assert.equal(asideWorthSaying(42, [4, 12], false), false);
-  assert.equal(asideWorthSaying(42, [4, 12], true), true);
-  assert.equal(asideWorthSaying(46, [4, 12], true), false);
+test("the pill does not blink at the 20 m line", () => {
+  assert.equal(asideWorthSaying(21, true), true);
+  assert.equal(asideWorthSaying(23, true), false);
 });
 
 test("a whole forest of finds is gone through without working out the fit of each, and none that belongs is missed", () => {
