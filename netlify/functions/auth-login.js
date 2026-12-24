@@ -57,9 +57,9 @@ exports.handler = async (event) => {
     scope: "openid profile",
     state,
     ...(admin ? { prompt: "login", max_age: "0" } : {}),
-    // The app's sign-in sheet shares the phone browser's session, so it asks which account rather than reusing one silently.
-    ...(native ? { prompt: "select_account" } : {}),
-    ...(switching || merging ? { prompt: "login" } : {}),
+    // The app's sign-in sheet shares the phone browser's session, so it shows the sign-in screen again and the person
+    // chooses, rather than a remembered account being reused silently (Auth0 does not reliably honour select_account).
+    ...(native || switching || merging ? { prompt: "login" } : {}),
   }).toString();
   return {
     statusCode: 302,

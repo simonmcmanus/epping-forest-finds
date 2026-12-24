@@ -108,10 +108,10 @@ test("native login with a valid challenge and state goes to the provider with th
   });
 });
 
-test("signing in from the app always asks which account to use; web sign-in is left as it was", async () => {
+test("signing in from the app always shows the sign-in screen again; web sign-in is left as it was", async () => {
   await withEnv(async () => {
     const { result } = await startNative();
-    assert.strictEqual(new URL(result.headers.Location).searchParams.get("prompt"), "select_account");
+    assert.strictEqual(new URL(result.headers.Location).searchParams.get("prompt"), "login");
     const web = await login.handler({ queryStringParameters: { return: "/community" }, headers: HOST });
     assert.strictEqual(new URL(web.headers.Location).searchParams.has("prompt"), false);
   });
