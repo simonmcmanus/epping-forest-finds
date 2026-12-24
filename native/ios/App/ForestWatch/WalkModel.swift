@@ -174,20 +174,6 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         if CoinMoment.canShow(waiting, walkId: walk.snapshot?.walkId, nowMs: nowMs) { reward = waiting }
     }
 
-    /// One tap as the coins arrive (none if a check-in or arrival has just tapped), and the moment on screen now or when
-    /// the app is next on screen.
-    private func earned(_ coins: Int, walkId: String) {
-        if CoinMoment.shouldTap(lastTapMs: lastTapMs, nowMs: nowMs) { alert(.success) }
-        waitingReward = CoinMoment.reward(coins, walkId: walkId, adding: waitingReward ?? reward, nowMs: nowMs)
-        showWaitingReward()
-    }
-
-    private func showWaitingReward() {
-        guard isActive, let waiting = waitingReward else { return }
-        waitingReward = nil
-        if CoinMoment.canShow(waiting, walkId: walk.snapshot?.walkId, nowMs: nowMs) { reward = waiting }
-    }
-
     /// The once-a-second timer behind the warmer and colder taps, only while the workout keeps the walk going.
     private func setTapping(_ wanted: Bool) {
         if !wanted {
