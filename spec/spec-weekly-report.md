@@ -88,8 +88,10 @@ system's:
 - `scripts/user_reports.py` — **what people report from inside the app**, and
   the best evidence this project has. The report screen already posts to
   `netlify/functions/report-missing-data.js`, which opens a GitHub issue
-  labelled `user-report` carrying the reporter's own words and, when they had
-  granted location, the GPS fix they were standing on. A person in front of
+  labelled `user-report` carrying the reporter's own words. A report of something
+  missing also carries the GPS fix they were standing on, when they had granted
+  location; general feedback (title `Feedback:`, label `feedback`) is read the
+  same way but never carries a position. A person in front of
   the thing outranks anything the other two infer, so the weekly run works
   these first. They are never applied automatically — a report is free text,
   not a name, a category and a position — but the run must resolve each one
@@ -770,6 +772,7 @@ pages read offline). Headings use Roboto Slab (then the Times-metric `Roboto Sla
 Georgia) and body copy uses Public Sans, from the same self-hosted variable woff2 files the
 marketing pages use (`/assets/home/fonts/`), declared with `@font-face` and `font-display: swap`
 inside each generated page and preloaded. Numbers and addresses that were set in JetBrains Mono now
-use the system monospace stack. Reports published before this change keep their old Google Fonts
-links until the weekly pipeline re-renders them. The italic `.eyebrow` and `.report-label`
+use the system monospace stack. Reports published before this change keep their Google Fonts
+links permanently: the weekly pipeline renders only the new edition, and a published report is never
+re-rendered. The italic `.eyebrow` and `.report-label`
 styles use Roboto Slab's synthesised italic, because only the upright file is self-hosted.

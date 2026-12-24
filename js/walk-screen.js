@@ -663,7 +663,7 @@ function walkNextStop({ startDirections = false } = {}) {
   setWalkView(next == null ? { complete: walkProgressOf(walk).status === "complete" } : { stopIndex: next });
 }
 
-// "Start again" clears the walk's stops and the coins it earned, so it asks first: the button becomes the question, with the
+// "Start again" clears the walk's ticked stops and trees (coins already earned are kept), so it asks first: the button becomes the question, with the
 // safe answer named and focused.
 function walkAskRestart(button) {
   const actions = button.closest(".walk-actions");
@@ -675,7 +675,7 @@ function walkAskRestart(button) {
   ask.setAttribute("role", "alertdialog");
   ask.setAttribute("aria-label", "Start this walk again?");
   ask.setAttribute("aria-describedby", "walkConfirmText");
-  ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops you have reached and the coins this walk earned.</p>` +
+  ask.innerHTML = `<p class="walk-confirm-text" id="walkConfirmText">Start again? This clears the stops and trees you have ticked on this walk. Coins you have earned stay yours.</p>` +
     `<button class="button button-ghost walk-btn" type="button" data-walk-restart-cancel>Keep my progress</button>` +
     `<button class="button walk-btn walk-btn-primary" type="button" data-walk-restart-confirm>Yes, start again</button>`;
   actions.appendChild(ask);
