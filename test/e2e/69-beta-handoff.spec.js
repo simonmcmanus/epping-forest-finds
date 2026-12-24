@@ -310,6 +310,18 @@ test.describe("beta welcome", () => {
     await expect(welcomeDialog(page)).toBeVisible();
   }
 
+  // Every title the floating card is visibly showing, from page load on. A hidden card keeps its last (or its
+  // markup) text, so the title alone says nothing about what anyone saw.
+  async function recordCardTitles(page) {
+    await page.addInitScript(() => {
+      window.__cardTitles = [];
+      new MutationObserver(() => {
+        const title = document.getElementById("consentBannerTitle");
+        if (title && title.checkVisibility()) window.__cardTitles.push(title.textContent);
+      }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+    });
+  }
+
   test.describe("with location already allowed", () => {
     test.use({ geolocation: { ...NEAR, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -319,10 +331,12 @@ test.describe("beta welcome", () => {
         localStorage.setItem("ff-track-v1", "0");
         localStorage.setItem("ff-location-v1", "granted");
       });
+      await recordCardTitles(page);
       await open(page);
       await findButton(page).click();
       await expectTreeOpen(page, NEAR);
-      await expect(page.locator("#consentBannerTitle")).not.toHaveText(/Allow location|See what|Help improve/);
+      const seen = await page.evaluate(() => window.__cardTitles);
+      expect(seen.filter((title) => /Allow location|See what|Help improve/.test(title))).toEqual([]);
     });
 
     test("when the trees cannot load, one notice says so and it stays on Nearby", async ({ page }) => {
@@ -341,7 +355,7 @@ test.describe("beta welcome", () => {
       expect(await openTreeKey(page)).toBeNull();
       await expect(page).toHaveURL(/\/nearby$/);
       await page.locator("#consentBannerDecline").click();
-      await expect(page.locator("#consentBannerTitle")).not.toHaveText("Trees couldn’t load");
+      await expect(page.locator("#consentBannerTitle", { hasText: "Trees couldn’t load" })).toBeHidden();
     });
   });
 
@@ -457,7 +471,7 @@ test.describe("beta welcome", () => {
     await expectTreeOpen(page, HIGH_BEACH, { addressed: false });
     await expect(standInNotice(page)).toBeVisible();
     await page.locator("#consentBannerDecline").click();
-    await expect(standInNotice(page)).toHaveCount(0);
+    await expect(standInNotice(page)).toBeHidden();
   });
 
   // The reader's own request, which puts the "Finding your location" line over Nearby while the wish waits.
