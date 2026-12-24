@@ -8,6 +8,7 @@ const CHRISTMAS_ROBIN_SEEN_KEY = "ff-christmas-robin-seen"; // sessionStorage: t
 const CHRISTMAS_ROBIN_FLAKES = 28;
 const CHRISTMAS_ROBIN_FIRST_VISIT_MS = 8000; // after it has settled
 const CHRISTMAS_ROBIN_VISIT_GAPS_MS = [31000, 26000, 38000]; // then in turn, from the end of the last one
+const CHRISTMAS_ROBIN_NOISE_MS = 250; // the least time between looks prompted by restyling away from the panel
 // What the robin must not sit on or beside, besides text: things to press or read into, pictures, and framed boxes.
 const CHRISTMAS_ROBIN_CONTROLS = 'button, a[href], input, select, textarea, summary, label, img, svg, video, [role="button"], [role="link"], [role="slider"], [role="switch"], [role="checkbox"], [role="tab"]';
 const CHRISTMAS_ROBIN_IGNORED = ".christmas-robin, .christmas-snow, canvas, script, style, noscript, template";
@@ -73,7 +74,7 @@ function christmasSnowFall(stage) {
   Promise.allSettled(falls.map((fall) => fall.finished)).then(() => layer.remove());
 }
 
-let christmasRobin = null; // { button, panel, unwatch, hidden, timer, visits, visit: { frame } | null }
+let christmasRobin = null; // { button, panel, shift, unwatch, hidden, timer, visits, visit: { frame } | null }
 
 // The part of an element's box that its scrolling or clipping ancestors leave showing.
 function christmasRobinShown(el, rect) {
@@ -118,14 +119,16 @@ function christmasRobinObstacles(region, panel, skip = null) {
     found.push(Object.assign(shown, { text }));
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, {
-    acceptNode: (el) => (el.matches(CHRISTMAS_ROBIN_IGNORED) || el === skip ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    // Nothing under a subtree that is not drawn can be in the way, so it is not walked (display:contents has no box of its own).
+    acceptNode: (el) => (el.matches(CHRISTMAS_ROBIN_IGNORED) || el === skip
+      || (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, checkOpacity: true }) && getComputedStyle(el).display !== "contents")
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let el = /** @type {Element | null} */ (walker.nextNode()); el; el = /** @type {Element | null} */ (walker.nextNode())) {
     const rect = el.getBoundingClientRect();
     if (rect.width && !boxesOverlap(rect, region)) continue;
     const style = getComputedStyle(el);
     if (style.visibility !== "visible" || style.display === "none") continue;
-    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, checkOpacity: true })) continue;
     if (!el.contains(panel) && (el.matches(CHRISTMAS_ROBIN_CONTROLS) || christmasRobinFramed(style))) add(el, rect, style);
     if (el.closest("svg")) continue;
     for (const node of el.childNodes) {
@@ -137,15 +140,23 @@ function christmasRobinObstacles(region, panel, skip = null) {
   return found;
 }
 
-// Puts the robin on the panel's edge: its usual place on the right, else the first clear spot to the left of it, else
-// hidden (is-blocked). --robin-top and --robin-right are what css/map-ui.css positions it from.
+// Keeps the robin on the panel's edge, as far along from its usual place as it last was, without looking around.
+// --robin-top and --robin-right are what css/map-ui.css positions it from.
+function christmasRobinFollow() {
+  const { button, panel, shift } = christmasRobin;
+  button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
+  button.style.setProperty("--robin-right", `${panel.offsetLeft + panel.offsetWidth - shift}px`);
+  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
+}
+
+// Puts the robin on the edge: its usual place on the right, else the first clear spot to the left of it, else hidden
+// (is-blocked). A dragged sheet is only followed; it is looked at again when it is let go.
 function christmasRobinPlace() {
   if (!christmasRobin) return;
   const { button, panel } = christmasRobin;
-  const usual = panel.offsetLeft + panel.offsetWidth;
-  button.style.setProperty("--robin-top", `${panel.offsetTop}px`);
-  button.style.setProperty("--robin-right", `${usual}px`);
-  button.classList.toggle("is-crowded", panel.offsetTop < button.offsetHeight); // no room above a full-height sheet
+  if (panel.classList.contains("is-dragging")) { christmasRobinFollow(); return; }
+  christmasRobin.shift = 0;
+  christmasRobinFollow();
   let blocked = false;
   if (panel.matches(".nearby-overview.is-forest-nearby:not(.minimized)") && !button.classList.contains("is-crowded")) {
     const clearance = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2")) || 0;
@@ -165,33 +176,67 @@ function christmasRobinPlace() {
       left = hit.left - gap(hit) - width;
     }
     blocked = left < ground.left + inset;
-    if (!blocked && left < start) button.style.setProperty("--robin-right", `${usual - (start - left)}px`);
+    if (!blocked) christmasRobin.shift = start - left;
+    christmasRobinFollow();
   }
   if (blocked && document.activeElement === button) document.getElementById("mapCanvas")?.focus({ preventScroll: true });
   button.classList.toggle("is-blocked", blocked);
 }
 
-// Looks again whenever the layout can have changed, at most once a frame. Returns what stops the watching.
+// Looks again whenever the layout can have changed, at most once a frame. Restyling and transitions away from the panel
+// (compass arrows turn every frame) are looked at no more than every CHRISTMAS_ROBIN_NOISE_MS. Returns what stops it.
 function christmasRobinWatchLayout(panel) {
   let frame = 0;
-  const check = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; christmasRobinPlace(); }); };
-  const elsewhere = (node) => !(node instanceof Element ? node : node.parentElement)?.closest(".christmas-robin, .christmas-snow");
+  let wait = 0;
+  let looked = 0;
+  const check = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      clearTimeout(wait);
+      wait = 0;
+      looked = performance.now();
+      christmasRobinPlace();
+    });
+  };
+  const checkSoon = () => {
+    if (frame || wait) return;
+    const left = CHRISTMAS_ROBIN_NOISE_MS - (performance.now() - looked);
+    if (left <= 0) check();
+    else wait = setTimeout(() => { wait = 0; check(); }, left);
+  };
+  const elementOf = (node) => (node instanceof Element ? node : node.parentElement);
+  const elsewhere = (node) => !elementOf(node)?.closest(".christmas-robin, .christmas-snow");
+  // The panel itself or what holds it: its own box may have changed.
+  const holdsPanel = (node) => node instanceof Node && node.contains(panel);
   const listeners = new AbortController();
   const options = { capture: true, passive: true, signal: listeners.signal };
-  for (const type of ["transitionend", "transitioncancel", "animationend", "scroll"]) {
-    document.addEventListener(type, (event) => { if (!(event.target instanceof Element) || elsewhere(event.target)) check(); }, options);
+  for (const type of ["transitionend", "transitioncancel", "animationend"]) {
+    document.addEventListener(type, ({ target }) => {
+      if (holdsPanel(target)) check();
+      else if (!(target instanceof Element) || elsewhere(target)) checkSoon();
+    }, options);
   }
+  document.addEventListener("scroll", check, options);
   window.addEventListener("resize", check, options);
-  const mutations = new MutationObserver((records) => { if (records.some((record) => elsewhere(record.target))) check(); });
+  const mutations = new MutationObserver((records) => {
+    for (const record of records) {
+      if (!elsewhere(record.target)) continue;
+      const restyled = record.type === "attributes" && (record.attributeName === "class" || record.attributeName === "style");
+      if (!restyled || holdsPanel(record.target)) { check(); return; }
+      checkSoon();
+    }
+  });
   mutations.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"] });
-  // Placed at once on a size change, so it stays on the edge while the panel is dragged or glides.
-  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(christmasRobinPlace) : null;
+  // Followed at once on a size change, so it stays on the edge while the panel is dragged or glides.
+  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => { christmasRobinFollow(); check(); }) : null;
   sizes?.observe(panel);
   // The first-load rise is not a CSS animation, so it sends no event when it ends.
   for (const rise of panel.getAnimations?.() || []) rise.finished.then(check, () => {});
   document.fonts?.ready.then(check);
   return () => {
     cancelAnimationFrame(frame);
+    clearTimeout(wait);
     listeners.abort();
     mutations.disconnect();
     sizes?.disconnect();
@@ -328,11 +373,18 @@ function syncChristmasRobin(panel, now = new Date()) {
     if (event.animationName === "christmas-robin-visit-back") christmasRobinEndVisit();
     if (event.animationName === "christmas-robin-hop") button.classList.remove("is-hopping");
   });
+  // A flight that has started and is then cut short (nowhere to perch, a dialog, a minimised panel) has had its turn:
+  // without this it would play from the top when the robin came back.
+  button.addEventListener("animationcancel", () => {
+    if (christmasRobin?.button !== button || !button.classList.contains("is-arriving") || !christmasRobinSeen()) return;
+    button.classList.remove("is-arriving");
+    settled();
+  });
   // The panel clips its own content, so the robin is its sibling and follows its box (christmasRobinPlace).
   stage.append(button);
   const hidden = () => { if (document.visibilityState !== "visible") christmasRobinEndVisit(); };
   document.addEventListener("visibilitychange", hidden);
-  christmasRobin = { button, panel, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null };
+  christmasRobin = { button, panel, shift: 0, unwatch: () => {}, hidden, timer: 0, visits: 0, visit: null };
   christmasRobinPlace(); // before its first frame, so a flight never starts from a spot that is taken
   christmasRobin.unwatch = christmasRobinWatchLayout(panel);
   if (!button.classList.contains("is-arriving")) settled();

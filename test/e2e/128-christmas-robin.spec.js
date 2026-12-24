@@ -192,6 +192,35 @@ test.describe("with motion", () => {
     expect(beak.x + beak.width / 2).toBeLessThan(bird.x + bird.width / 4);
   });
 
+  test("a flight cut short because the perch is taken does not play again later", { tag: "@desktop" }, async ({ page }) => {
+    // Held at its start, so the perch is certainly taken while it is still flying.
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-fly") return;
+        document.querySelector(".christmas-robin").getAnimations({ subtree: true }).forEach((a) => a.pause());
+        window.__robinHeld = true;
+      }, true);
+    });
+    await open(page, { timers: true });
+    await page.waitForFunction(() => /** @type {any} */ (window).__robinHeld);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => {
+      const box = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const button = document.createElement("button");
+      button.id = "inTheWay";
+      button.setAttribute("aria-label", "In the way");
+      Object.assign(button.style, { position: "fixed", left: "0", top: `${box.top}px`, width: "100vw", height: `${box.height}px`, zIndex: "50" });
+      document.body.append(button);
+    });
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expect(page.locator(".christmas-robin")).not.toHaveClass(/is-arriving/);
+    await page.evaluate(() => document.getElementById("inTheWay").remove());
+    await expectPerched(page);
+    expect(await page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+    await page.clock.fastForward(9_000);
+    await expect(visiting(page)).toHaveCount(1);
+  });
+
   test("tapping the robin makes it hop and turn round", async ({ page }) => {
     await open(page);
     await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
