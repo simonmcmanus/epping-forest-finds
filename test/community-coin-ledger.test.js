@@ -401,19 +401,20 @@ test("a rebuild just after a data deletion does not pay for a deleted report it 
 
 test("a rebuild just after a data deletion publishes nothing from deleted reports or rewards it can still read", async () => {
   const store = memoryStore();
-  const gone = report({ target: "tree:1" });
+  // Place reports, because only they become admin-reports pins (tree reports never do).
+  const gone = report({ kind: "place", target: "place:id:node/1", status: "CLOSED" });
   const reward = { kind: "fix", issue: 7, deviceId: dev(1), points: 10 };
-  await addReports(store, [gone, report({ deviceId: dev(2), target: "tree:2" })]);
+  await addReports(store, [gone, report({ deviceId: dev(2), kind: "place", target: "place:id:node/2", status: "CLOSED" })]);
   await deleteCommunityData(store, { deviceId: dev(1) });
   tick();
   await addReports(store, [gone]); // reads that lag the deletion still return the report and the reward record
   await store.put("validations", { items: [reward] });
   const computed = await rebuildComputed(store);
   assert.equal(computed.reportCount, 1);
-  assert.deepEqual(Object.keys(computed.overlay).filter((key) => key === "tree:1"), [], "no overlay entry");
+  assert.deepEqual(Object.keys(computed.overlay).filter((key) => key === "place:id:node/1"), [], "no overlay entry");
   assert.equal(computed.rewards.fix, 0);
   assert.equal((await store.get("admin-stats")).reports, 1);
-  assert.deepEqual((await store.get("admin-reports")).pins.map((pin) => pin.key), ["tree:2"]);
+  assert.deepEqual((await store.get("admin-reports")).pins.map((pin) => pin.key), ["place:id:node/2"]);
 });
 
 test("a deletion marker with no usable time is treated as expired and removed", async () => {
