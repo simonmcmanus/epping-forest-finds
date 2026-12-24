@@ -464,8 +464,9 @@ test("a read that runs out of time before the boundary day is partial; one that 
   const store = memoryStore();
   await tracking.storeBatch(store, [location("n", now - 1000)], { now });
   await tracking.compact(store, { now }); // daily files only, so the clock is not read per blob
-  // Time "runs out" once a given number of days (three listings each) has been read.
-  const outAfterDays = (n) => () => (store.listed.length >= n * 3 ? 10_000 : 0);
+  // Time "runs out" once a given number of days (one listing per storage type) has been read.
+  store.listed.length = 0;
+  const outAfterDays = (n) => () => (store.listed.length >= n * tracking.TYPES.length ? 10_000 : 0);
   // windowDays 3 reads days 0-2 in one group; the boundary day (the tail of the window) is left.
   const skipped = await tracking.readWindow(store, { windowDays: 3, now, budgetMs: 100, clock: outAfterDays(3) });
   assert.strictEqual(skipped.partial, true, "the boundary day holds the end of the window");

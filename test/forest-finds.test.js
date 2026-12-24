@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, fetchImpl = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -394,7 +394,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // history.state carrying the depth, and on back() delivering a popstate, so a stub that
     // only rewrote the hash could not exercise any of it.
     history,
-    fetch: async () => { throw new Error("fetch should not run in tests"); },
+    fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
     setTimeout,
     clearTimeout,
     setInterval,
@@ -1141,6 +1141,8 @@ globalThis.__forestFindsTest = {
   communityPointsPhrase,
   communityEnabled,
   communityFeaturesKnown,
+  communityRefreshFeatures,
+  settingsNotInBeta,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -1248,6 +1250,7 @@ globalThis.__forestFindsTest = {
   communityReportedHereEntries,
   communityMapMarks,
   communityMarkLocation,
+  communityFindAddedTree,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -10445,7 +10448,7 @@ test("bus stop titles keep explicit directional wording", () => {
 
 test("settings form lists its sections in order, with About and its refresh buttons last", () => {
   const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
-  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
+  assert.deepEqual(titles, ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
@@ -10500,15 +10503,42 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access offers email updates only to someone who is not invited", () => {
+for (const [answer, told] of [[{ community: false }, true], [{ community: false, unsure: true }, false]]) {
+  test(`a signed-in person ${told ? "is" : "is not"} told they are outside the beta when the server answers ${JSON.stringify(answer)}`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => answer }) });
+    own.navigator.onLine = true;
+    own.localStorage.removeItem("ff-features-v1"); // no stored answer
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), false);
+    assert.equal(own.settingsNotInBeta(since), told);
+  });
+}
+
+for (const member of [true, false]) {
+  test(`an unsure feature answer leaves ${member ? "Community on for a member" : "Community off"} as the last sure answer had it`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => ({ community: false, unsure: true }) }) });
+    own.navigator.onLine = true;
+    const stored = JSON.stringify({ community: member, at: Date.now() - 60000, v: 2 });
+    own.localStorage.setItem("ff-features-v1", stored);
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), member);
+    assert.equal(own.localStorage.getItem("ff-features-v1"), stored, "the stored answer and its age are unchanged");
+    assert.equal(own.settingsNotInBeta(since), false, "an unsure check never calls anyone outside the beta");
+  });
+}
+
+test("settings Your account offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
-    assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
+    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });
@@ -20700,7 +20730,14 @@ test("two people reporting the same new tag number are the same new tree, wherev
   const entries = Object.values(overlay);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].s, "new-confirmed");
-  assert.equal(entries[0].tag, "t 7001");
+  assert.equal(entries[0].tag, "t7001");
+});
+
+test("a new tree's published tag is its letters and digits only, lower case", () => {
+  const found = (tagNumber) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, lat: 51.65, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber, accuracy: 10 });
+  const tagFor = (tagNumber) => Object.values(communityConsensus.computeCommunityState([found(tagNumber)]).overlay)[0].tag;
+  assert.equal(tagFor(" AB-12/3 "), "ab123");
+  assert.equal(tagFor("<7001>"), "7001");
 });
 
 test("business reports use their own status set", () => {
@@ -22591,6 +22628,74 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
   }
 });
 
+test("a tree report whose create is answered as already there, though it was this request's own write, keeps its tag photo", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = memoryStore();
+  // The store client retries a write whose answer was lost, and the retry finds the key it just created.
+  store.putIfNew = async (key, value) => { await store.put(key, value); return false; };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-ownretry-1", deviceId: "device-ownretry-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.42" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 200);
+    const saved = await store.get("reports/report-ownretry-1");
+    assert.ok(photos.data.has(saved.photoId), "the stored report still has its photo");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
+test("a tree report whose create fails is answered as a retryable error and leaves no unused tag photo", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = memoryStore();
+  store.putIfNew = async () => { throw new Error("store down"); };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-failcreate-1", deviceId: "device-failcreate-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.43" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 503);
+    assert.equal(await store.get("reports/report-failcreate-1"), null);
+    assert.equal(photos.data.size, 0, "the photo saved for the failed report is removed");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
+test("a tree report that did land keeps its tag photo when the create fails and the store still remembers it as missing", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = require("./helpers/stale-store.js").staleStore({}, { cachedMisses: ["reports/"] });
+  const create = store.putIfNew;
+  store.putIfNew = async (key, value) => { await create(key, value); throw new Error("answer lost"); };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-landed-0001", deviceId: "device-landed-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.44" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 503);
+    const stored = await store.getLatest("reports/report-landed-0001");
+    assert.ok(photos.data.has(stored.photoId), "the stored report still has its photo");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
 test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
   const { parsePhoto } = require("../netlify/functions/lib/report-photo");
   const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
@@ -22936,7 +23041,7 @@ test("the discrepancy report lists questioned trees, possible new trees and conf
   assert.equal(report.questioned[0].lastReported, "2026-10-02");
   assert.equal(report.questioned[0].mapUrl, "https://example.test/nearby#tree=r77");
   assert.equal(report.newTrees.length, 1);
-  assert.equal(report.newTrees[0].tagNumber, "T-5");
+  assert.equal(report.newTrees[0].tagNumber, "t5");
   assert.equal(report.newTrees[0].confirmed, false);
   assert.equal(report.conflicts.length, 1);
   assert.equal(report.verifiedTrees, 1);
@@ -22950,7 +23055,7 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   const lines = csv.trim().split("\r\n");
   assert.match(lines[0], /^section,record_number,tag_number/);
   assert.ok(lines.some((line) => line.startsWith('questioned,77,"11,383","Oak ""Old"""')));
-  assert.ok(lines.some((line) => line.startsWith("new_tree,,T-5")));
+  assert.ok(lines.some((line) => line.startsWith("new_tree,,t5")));
   const geo = communityReportData.reportToGeoJson(report);
   assert.equal(geo.type, "FeatureCollection");
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
@@ -25758,6 +25863,18 @@ test("merging remote reports ignores malformed entries and a newer server report
   assert.equal(app.communityMergeRemoteReports({}, undefined, new Set()).changed, false);
 });
 
+test("a walker-added tree opens from a tag written with dashes or capitals", () => {
+  setCommunityOverlay(1, { "new:tree:tag:t9001": { s: "new", st: "NEW_TREE", tag: "t9001", lat: 51.66, lon: 0.04, n: 1 } });
+  try {
+    assert.equal(app.communityFindAddedTree("T-9001")?.tag, "t9001", "a shared #addedtree=T-9001 link resolves");
+    const own = app.communityMarkLocation({ key: "new:T-9001", latitude: 51.66, longitude: 0.04 });
+    assert.equal(own?.item.tag, "t9001", "the device's own mark opens the published tree");
+    assert.equal(own.item.people, 1);
+    assert.equal(app.communityFindAddedTree("T-9002"), null);
+    assert.equal(app.communityFindAddedTree(""), null);
+  } finally { setCommunityOverlay(0, {}); }
+});
+
 test("reports merged from the server never add optimistic points or extend the streak", () => {
   const { local } = app.communityMergeRemoteReports({}, [{ id: "remote-llll-0012", kind: "tree", target: "tree:8", status: "VERIFIED", ts: Date.now() }], new Set());
   assert.equal(JSON.stringify(app.communityPendingScore(local, 0)), JSON.stringify({ points: 0, verified: 0 }));
@@ -25919,8 +26036,38 @@ function loadOutboxForTests({ noIndexedDB = false, device = {} } = {}) {
     seedLocalStorage(rows) { storage.set("ff-outbox-fallback-v1", JSON.stringify(rows)); },
     settle,
     eventsOfType(type) { return events.filter((event) => event.type === type).length; },
+    lastSentDetail() { return JSON.parse(JSON.stringify(events.filter((event) => event.type === "outbox:sent").at(-1).detail)); },
   };
 }
+
+test("a report the server has saved but never managed to list is treated as received, not as failed, and keeps its coins", async () => {
+  const outbox = loadOutboxForTests();
+  const unlisted = () => outbox.reply(503, { error: "Your report is saved, but it isn't in your list yet.", saved: true, ts: 1500 });
+  let calls = 0;
+  // The last refusal is an unrelated outage: what the server said earlier still stands.
+  outbox.answerWith(() => ((calls += 1) < 10 ? unlisted() : outbox.reply(503, { error: "Could not save the report. Please try again." })));
+  const id = "r-saved-unlisted";
+  await outbox.queue(id, "/api/community/report", {});
+  await outbox.advance(24 * OUTBOX_TEST_HOUR_MS);
+  assert.deepEqual(await outbox.queuedIds(), [], "given up after its usual limit");
+  const sent = outbox.eventsOfType("outbox:sent");
+  assert.equal(sent, 1);
+
+  const storage = app.localStorage;
+  const key = "ff-community-local-v1";
+  const before = storage.getItem(key);
+  try {
+    storage.setItem(key, JSON.stringify({ "tree:1": { id, status: "VERIFIED", ts: 1000 } }));
+    app.windowStub.dispatchEvent("outbox:sent", outbox.lastSentDetail());
+    const entry = JSON.parse(storage.getItem(key))["tree:1"];
+    assert.equal(entry.failed, undefined, "not marked Couldn't send");
+    assert.equal(entry.retry, undefined);
+    assert.equal(entry.serverTs, 1500, "dated by the server, so a score that already has it does not count it twice");
+    assert.equal(app.communityPendingScore({ "tree:1": entry }, 1000).points, 1, "still counted until a score includes it");
+  } finally {
+    if (before === null) storage.removeItem(key); else storage.setItem(key, before);
+  }
+});
 
 test("Outbox gives up on a queued item after its retry ceiling", async () => {
   const outbox = loadOutboxForTests();

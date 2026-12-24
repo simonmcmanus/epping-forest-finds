@@ -272,7 +272,12 @@ async function communityFetchFeatures() {
     const response = await fetch("/api/features", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
+    // The server could not check membership: a sure answer already on the device stands, at its own age.
+    const kept = communityFeatureCache();
+    if (data && data.unsure && kept && !kept.unsure) return true;
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
+    // With no sure answer to keep, the "no" keeps Community off but is not one to tell the person.
+    if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();
@@ -2959,10 +2964,15 @@ function communityPlayRowReward(target, positive, text, keyboard = false) {
   void row.offsetWidth; // restart this row's sequence from the top
   row.classList.add(cls);
   communityRewardWatch(target, cls);
-  // Nothing animating (reduced motion): the static border is shown briefly, then the class is cleared.
+  // No reward animation (reduced motion): the static border is shown briefly, then the class is cleared.
   setTimeout(() => {
-    if (row.isConnected && !row.getAnimations({ subtree: true }).length) row.classList.remove(cls);
+    if (row.isConnected && !communityRewardPlaying(row)) row.classList.remove(cls);
   }, 1200);
+}
+
+// Only the reward's own animations count: anything else moving on the row must not keep the class.
+function communityRewardPlaying(row) {
+  return row.getAnimations({ subtree: true }).some((a) => /^nearest-(row-pulse|wash|badge)/.test(a.animationName || ""));
 }
 
 // The Nearby list can be rebuilt while a reward is playing (a GPS or heading reorder, hydration after the slide).
@@ -2976,14 +2986,14 @@ function communityRewardStop() {
   clearTimeout(communityRewardActive.timer);
   communityRewardActive = null;
 }
-// The window is over: a row still wearing the reward with nothing animating (reduced motion's static border) rests.
+// The window is over: a row still wearing the reward with no reward animation (reduced motion's static border) rests.
 function communityRewardExpire() {
   const active = communityRewardActive;
   communityRewardStop();
   if (!active) return;
   const slot = communityLiveAll(".nearest-community-slot").find((el) => el.dataset.communityClueTarget === active.target);
   const row = slot && slot.closest(".nearest-item");
-  if (row && !row.getAnimations({ subtree: true }).length) row.classList.remove(active.cls);
+  if (row && !communityRewardPlaying(row)) row.classList.remove(active.cls);
 }
 function communityRewardWatch(target, cls) {
   communityRewardStop();
@@ -3460,12 +3470,14 @@ if (typeof window !== "undefined" && window.addEventListener) {
     const local = communityReadLocal();
     const key = Object.keys(local).find((k) => local[k].id === detail.item.id);
     if (!key) return;
-    if (detail.ok) {
+    // A report the server says it holds counts as received, even when the outbox gave up resending it.
+    if (detail.ok || detail.saved) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
       local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       // The server's time for the report: compared with the snapshot's (also server) time instead of the phone's.
       // `storedAt` is taken after the report was stored; an older server (or a repeat) only gives `ts`.
-      const serverStamp = detail.response && (Number(detail.response.storedAt) > 0 ? Number(detail.response.storedAt) : Number(detail.response.ts));
+      const answer = detail.saved || detail.response;
+      const serverStamp = answer && (Number(answer.storedAt) > 0 ? Number(answer.storedAt) : Number(answer.ts));
       if (serverStamp > 0) local[key].serverTs = serverStamp;
       delete local[key].failed;
       delete local[key].retry;
@@ -4127,8 +4139,9 @@ function communityAddedTreeItem(mark) {
 }
 
 function communityFindAddedTree(tag) {
-  const wanted = String(tag || "").trim().toLowerCase();
-  const mark = communityOverlayNewTreeMarks().find((m) => m.tag && String(m.tag).toLowerCase() === wanted);
+  // Published tags are lowercase letters and digits only, so compare both sides in that form.
+  const wanted = normalizeTreeNumber(tag || "");
+  const mark = wanted && communityOverlayNewTreeMarks().find((m) => m.tag && normalizeTreeNumber(m.tag) === wanted);
   return mark ? communityAddedTreeItem(mark) : null;
 }
 
@@ -4946,6 +4959,7 @@ function communityAccountHtml() {
   return `<section class="community-account" id="communityAccount" aria-live="polite">
       <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
       <div data-account="note"></div>
+      <div data-account="offline" role="status"></div>
       <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
     </section>`;
 }
@@ -5004,6 +5018,7 @@ function communityNativeAuthChanged(event) {
     };
     Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
       if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+      if (Native.auth.account && typeof settingsRecheckBeta === "function") return settingsRecheckBeta();
     });
     return;
   }
@@ -5022,6 +5037,27 @@ if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefin
     else if (hit("[data-action='native-signin-cancel']")) { event.preventDefault(); Native.auth.cancel(); }
     else if (hit("[data-action='native-signout'], #communitySignOut")) { event.preventDefault(); Native.auth.signOut(); }
   });
+}
+
+// On the web Sign in and Sign out leave the app, which offline would end on a browser error page (the same
+// rule as Settings, setupSettingsAccountRow). Sign out sits in the title panel, so this listens on the document.
+function communitySetOfflineNote(text) {
+  const note = document.querySelector('#communityAccount [data-account="offline"]');
+  if (!note) return;
+  note.innerHTML = text ? `<p class="community-account-note">${escapeHtml(text)}</p>` : "";
+  if (text) note.scrollIntoView({ block: "nearest" });
+}
+if (typeof Native !== "undefined" && !Native.isNative && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("click", (event) => {
+    const link = !navigator.onLine && event.target && event.target.closest
+      && event.target.closest("#communitySignOut, #communityAccount a[href^='/api/auth/login']");
+    if (!link) return;
+    event.preventDefault();
+    communitySetOfflineNote(link.id === "communitySignOut"
+      ? "You're offline. Signing out needs an internet connection."
+      : "You're offline. Signing in needs an internet connection.");
+  });
+  window.addEventListener("online", () => communitySetOfflineNote(""));
 }
 
 const COMMUNITY_SIGNIN_DISMISSED_KEY = "ff-community-signin-dismissed-v1";
@@ -5136,6 +5172,7 @@ function communityResetAccount() {
   line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
+  communitySetOfflineNote("");
   host.querySelector('[data-account="recover"]').hidden = true;
 }
 

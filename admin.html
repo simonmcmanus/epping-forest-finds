@@ -13,6 +13,7 @@
   </script>
   <script src="/cookie-consent.js" defer></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
   <title>Admin — Epping Forest Finds</title>
   <link rel="icon" href="data/icons/admin-favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="data/icons/admin-apple-touch-icon.png">
@@ -62,6 +63,7 @@
           <a id="placesBtn" class="admin-nav-link" href="#places"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>Places</span></a>
           <a id="navigationBtn" class="admin-nav-link" href="#navigation"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="3 11 21 3 13 21 11 13 3 11"/></svg><span>Navigation</span></a>
           <a id="walksBtn" class="admin-nav-link" href="#walks"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8 17c4 0 2-5 5-6 2.5-.8 3-2.5 3-3"/></svg><span>Walks</span></a>
+          <a id="errorsBtn" class="admin-nav-link" href="#errors"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17v.01"/></svg><span>Errors</span></a>
         </div>
         <div class="admin-nav-group" role="group" aria-labelledby="adminNavExplore">
           <p id="adminNavExplore" class="admin-nav-heading">Explore</p>
@@ -71,6 +73,7 @@
           <p id="adminNavManage" class="admin-nav-heading">Manage</p>
           <a id="communityBtn" class="admin-nav-link" href="#community"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg><span>Community</span></a>
           <a id="betaBtn" class="admin-nav-link" href="#beta"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3"/></svg><span>Beta</span></a>
+          <a id="feedbackBtn" class="admin-nav-link" href="#feedback"><svg class="admin-nav-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Feedback</span></a>
         </div>
       </div>
       <div class="admin-rail-foot">
@@ -284,6 +287,26 @@
           <p id="adminWalksSub" class="admin-page-sub"></p>
         </header>
         <div id="adminWalksBody" class="admin-overview-body"></div>
+      </section>
+
+      <!-- Errors page: uncaught app errors, grouped. -->
+      <section id="adminErrors" class="admin-nav-view admin-page" aria-labelledby="adminErrorsTitle" hidden>
+        <header class="admin-page-head">
+          <h2 id="adminErrorsTitle" class="admin-page-title" tabindex="-1">Errors</h2>
+          <p id="adminErrorsSub" class="admin-page-sub"></p>
+        </header>
+        <div id="adminErrorsBody" class="admin-overview-body"></div>
+      </section>
+
+      <!-- Feedback page: open feedback and place reports. -->
+      <section id="adminFeedback" class="admin-nav-view admin-page" aria-labelledby="adminFeedbackTitle" hidden>
+        <header class="admin-page-head">
+          <h2 id="adminFeedbackTitle" class="admin-page-title" tabindex="-1">Feedback</h2>
+          <p class="admin-page-sub">Open feedback and place reports, kept as GitHub issues.</p>
+        </header>
+        <p id="adminFeedbackStatus" class="admin-community-status" role="status"></p>
+        <div><button id="adminFeedbackRetry" class="admin-btn admin-retry-btn" type="button" hidden>Retry</button></div>
+        <div id="adminFeedbackBody"></div>
       </section>
 
       <!-- Community page: usage numbers for community reports. -->
