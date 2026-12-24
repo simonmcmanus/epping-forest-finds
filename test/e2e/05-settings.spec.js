@@ -1027,6 +1027,14 @@ test.describe("Settings Your account", () => {
     await snapshotAccess(page, "settings-access-offline-sign-in.png");
   });
 
+  test("snapshot: settings access offline sign out", async ({ page, context }) => {
+    await openAccess(page, { community: true, signedIn: true });
+    await context.setOffline(true);
+    await page.locator("#settingsSignOut").click();
+    await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_SIGN_OUT);
+    await snapshotAccess(page, "settings-access-offline-sign-out.png");
+  });
+
   test("snapshot: settings troubleshooting open", async ({ page }) => {
     await openAccess(page, { community: true });
     await page.locator("#settingsTroubleshooting summary").click();
