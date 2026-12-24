@@ -197,23 +197,49 @@ test.describe("with motion", () => {
     }
   });
 
-  test("a tap or a minimised panel during a visit puts the robin back on its perch", { tag: "@desktop" }, async ({ page }) => {
+  test("a tap, a minimised panel or a dialog during a visit puts the robin back on its perch", { tag: "@desktop" }, async ({ page }) => {
     await openSettled(page);
     await page.clock.fastForward(9_000);
     await page.waitForFunction(beakOnTitle);
+    // A visit ends by itself after a few seconds, so each abort is read at once rather than polled for.
     // The bird itself, out on the title, takes the tap.
-    await page.locator(".christmas-robin svg").click({ force: true });
-    await expect(visiting(page)).toHaveCount(0);
+    const tapped = await page.evaluate(() => {
+      const bird = document.querySelector(".christmas-robin svg").getBoundingClientRect();
+      const hit = document.elementFromPoint(bird.left + bird.width / 2, bird.top + bird.height / 2);
+      const button = /** @type {HTMLElement | null | undefined} */ (hit?.closest(".christmas-robin"));
+      button?.click();
+      return { onBird: Boolean(button), visiting: Boolean(document.querySelector(".christmas-robin.is-visiting")) };
+    });
+    expect(tapped).toEqual({ onBird: true, visiting: false });
     await expect(robin(page)).toHaveClass(/is-turned/);
     await expect.poll(() => awayFromPerch(page)).toBeLessThanOrEqual(1);
     await expect(robin(page)).not.toHaveClass(/is-hopping/);
 
+    // Does `interrupt` end the visit in progress within two frames?
+    const stillOutAfter = (interrupt) => page.evaluate(async (name) => {
+      const out = () => Boolean(document.querySelector(".christmas-robin.is-visiting"));
+      const before = out();
+      window[name.fn](...name.args);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { before, after: out(), titlePecked: document.getElementById("inspectorTitle").classList.contains("is-robin-pecked") };
+    }, interrupt);
+    const aborted = { before: true, after: false, titlePecked: false };
+
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(1);
-    await page.evaluate(() => setInspectorMinimized(true));
-    await expect(visiting(page)).toHaveCount(0);
-    await expect(page.locator("#inspectorTitle")).not.toHaveClass(/is-robin-pecked/);
+    expect(await stillOutAfter({ fn: "setInspectorMinimized", args: [true] })).toEqual(aborted);
     // No visit while there is no robin to see.
+    await page.clock.fastForward(40_000);
+    await expect(visiting(page)).toHaveCount(0);
+
+    await page.evaluate(() => setInspectorMinimized(false));
+    await expectPerched(page);
+    await waitForUiToSettle(page);
+    await page.clock.fastForward(40_000);
+    await expect(visiting(page)).toHaveCount(1);
+    expect(await stillOutAfter({ fn: "openFilterSetup", args: [] })).toEqual(aborted);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    // Nor while a dialog is open.
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(0);
   });
