@@ -835,6 +835,10 @@ a.nearest-item {
 .map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
 .map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
 .map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
+/* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving span,
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving g { animation: none !important; }
 .christmas-robin.is-hopping .christmas-robin-hop { animation: christmas-robin-hop var(--motion-screen) var(--ease-in-out); }
 @keyframes christmas-robin-fly {
   0% { opacity: 0; transform: translate(-160px, -90px); }

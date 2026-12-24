@@ -7,10 +7,10 @@ const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers")
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
 const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
 
-async function open(page, { date = IN_SEASON } = {}) {
+async function open(page, { date = IN_SEASON, path = "/nearby" } = {}) {
   await page.clock.setFixedTime(date);
   await page.addInitScript(() => { window.__ffChristmasRobinOn = true; });
-  await setup(page, "/nearby");
+  await setup(page, path);
 }
 
 const robin = (page) => page.getByRole("button", { name: "Christmas robin" });
@@ -46,6 +46,29 @@ test.describe("with motion", () => {
     await expect(robin(page)).toBeVisible();
     await expect(robin(page)).not.toHaveClass(/is-arriving/);
     await expect(snow(page)).toHaveCount(0);
+  });
+
+  test("the flight and snow wait until the Map setup card is closed", async ({ page }) => {
+    await open(page, { path: "/nearby/filter" });
+    const card = page.locator("#onboardingOverlay");
+    await expect(card).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page.locator(".christmas-robin")).toBeHidden();
+    await expect(snow(page)).toHaveCount(0);
+    expect(await page.evaluate(() => sessionStorage.getItem("ff-christmas-robin-seen"))).toBeNull();
+
+    await card.locator(".onboarding-close").click();
+    await expect(card).toBeHidden();
+    await expect(snow(page)).toBeAttached();
+    await expectPerched(page);
+    // The consent card does not hold the arrival: it never covers the robin.
+    const banner = await page.locator("#consentBanner").boundingBox();
+    const bird = await robin(page).boundingBox();
+    if (banner) {
+      const apart = bird.x >= banner.x + banner.width || banner.x >= bird.x + bird.width
+        || bird.y >= banner.y + banner.height || banner.y >= bird.y + bird.height;
+      expect(apart).toBe(true);
+    }
   });
 
   test("tapping the robin makes it hop and turn round", async ({ page }) => {
