@@ -292,6 +292,14 @@
     svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.2"/></svg>`,
   });
 
+  // The veteran tree page's growth rings, behind the species picture in the panel header.
+  inlineSvgs.push({
+    id: "tree-rings", name: "Growth rings", group: glyph, size: "100 x 100", source: "js/inspector.js",
+    marker: 'class="tree-rings"',
+    where: "Behind the species picture in the header of a veteran tree page.",
+    svg: `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="50" cy="50" r="20"/><circle cx="50" cy="50" r="30"/><circle cx="50" cy="50" r="40"/><circle cx="50" cy="50" r="49"/></svg>`,
+  });
+
   // Inline SVG that is deliberately not catalogued, with the reason (the test skips these files).
   const excluded = [
     { source: "js/admin.js", reason: "Data charts and graph marks on the admin dashboard, built from numbers: not icons. The admin page is outside the app's design system." },
