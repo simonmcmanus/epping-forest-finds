@@ -5,7 +5,9 @@
 // vanish. The rebuild now merges what it would pay today into this ledger and a device's points are the sum of
 // its ledger entries. An entry is never removed by a rebuild, only by data deletion.
 //
-// An entry is { d: device credited, k: what it was paid for (e.g. "verify|tree:12"), p: points }. Two entries are
+// An entry is { d: device credited, k: what it was paid for (e.g. "verify|tree:12"), p: points, n: 1 }. `n` marks an
+// entry paid since the rank targets were raised; entries without it are the earlier coins that keep their rank
+// (community-points.js, keptRankOf). Two entries are
 // the same coin when the same person holds them: a device counts as the account it is linked to, so linking
 // devices later, or a person's second device earning the same thing, never pays one person twice.
 const { readStrict, updateKey, readLatest } = require("./community-store");
@@ -22,18 +24,14 @@ const STALE_READ_WINDOW_MS = 2 * 60 * 1000;
 const wholePoints = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0);
 
 // Strict: a failed read throws, so a rebuild stops rather than seed an empty ledger over the stored one.
-async function loadPaidCoins(store) {
-  const stored = await readStrict(store, PAID_COINS_KEY);
-  const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
-  return entries
-    .filter((e) => e && typeof e.d === "string" && typeof e.k === "string")
-    .map((e) => ({ d: e.d, k: e.k, p: wholePoints(e.p) }));
-}
-
-// The ledger as the entries stored now, each in { d, k, p } form.
+// The ledger as the entries stored now, each in { d, k, p } form, keeping the `n` marker.
 const entriesOf = (stored) => (stored && Array.isArray(stored.entries) ? stored.entries : [])
   .filter((e) => e && typeof e.d === "string" && typeof e.k === "string")
-  .map((e) => ({ d: e.d, k: e.k, p: wholePoints(e.p) }));
+  .map((e) => ({ d: e.d, k: e.k, p: wholePoints(e.p), ...(e.n ? { n: 1 } : {}) }));
+
+async function loadPaidCoins(store) {
+  return entriesOf(await readStrict(store, PAID_COINS_KEY));
+}
 
 async function writeTombstones(store, deviceIds, at = Date.now()) {
   for (const id of deviceIds) await store.put(`${TOMBSTONE_PREFIX}${id}`, { at });
@@ -82,7 +80,7 @@ function mergePaidCoins(stored, paidItems, voterOf) {
     if (held) {
       held.p = Math.max(held.p, points);
     } else {
-      const entry = { d: item.deviceId, k: item.key, p: points };
+      const entry = { d: item.deviceId, k: item.key, p: points, n: 1 };
       next.push(entry);
       byPerson.set(id, entry);
     }
@@ -97,4 +95,7 @@ function pointsByDevice(entries) {
   return totals;
 }
 
-module.exports = { TOMBSTONE_PREFIX, writeTombstones, loadIgnoredDevices, updateLedger, PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice };
+// device id -> coins credited to it before the rank targets were raised.
+const legacyByDevice = (entries) => pointsByDevice(entries.filter((entry) => !entry.n));
+
+module.exports = { TOMBSTONE_PREFIX, writeTombstones, loadIgnoredDevices, updateLedger, PAID_COINS_KEY, loadPaidCoins, mergePaidCoins, pointsByDevice, legacyByDevice };

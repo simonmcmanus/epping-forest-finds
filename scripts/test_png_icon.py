@@ -7,6 +7,8 @@ Run with:  python3 scripts/test_png_icon.py
 """
 import base64
 import sys
+import struct
+import zlib
 import unittest
 from pathlib import Path
 
@@ -83,6 +85,42 @@ class AppIconTests(unittest.TestCase):
         raw = base64.b64decode(uri.split(",", 1)[1])
         width, height, _ = png_icon.load_rgba(raw)
         self.assertEqual((width, height), (64, 64))
+
+
+def palette_png(width, height, depth, palette, alpha, rows):
+    """A palette PNG built by hand, the form scripts/optimise_images.py ships."""
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    def packed(indexes):
+        line = bytearray((width * depth + 7) // 8)
+        for x, index in enumerate(indexes):
+            line[x * depth // 8] |= index << (8 - depth - x * depth % 8)
+        return bytes(line)
+
+    raw = b""
+    for y, indexes in enumerate(rows):
+        line = packed(indexes)
+        if y % 2:  # "up" filter, undone on the packed bytes
+            raw += b"\x02" + bytes((a - b) & 0xFF for a, b in zip(line, packed(rows[y - 1])))
+        else:
+            raw += b"\x00" + line
+    return (png_icon.PNG_SIGNATURE
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, 3, 0, 0, 0))
+            + chunk(b"PLTE", bytes(v for colour in palette for v in colour))
+            + chunk(b"tRNS", bytes(alpha))
+            + chunk(b"IDAT", zlib.compress(raw))
+            + chunk(b"IEND", b""))
+
+
+class PalettePngTests(unittest.TestCase):
+    def test_reads_palette_pngs_of_every_bit_depth(self):
+        rows = [[0, 1, 1, 0, 1], [1, 0, 0, 1, 1]]
+        expected = b"".join(bytes((200, 150, 100, 255)) if i else bytes((10, 20, 30, 0)) for row in rows for i in row)
+        for depth in (1, 2, 4, 8):
+            with self.subTest(depth=depth):
+                encoded = palette_png(5, 2, depth, [(10, 20, 30), (200, 150, 100)], [0], rows)
+                self.assertEqual(png_icon.load_rgba(encoded), (5, 2, expected))
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ so it is box-filtered down to icon size first, which brings it under 5 KB.
 Doing that with an image library would mean the report could no longer be built
 from a plain checkout, which is the one thing the weekly build has to be able to
 do. The subset of PNG handled here is exactly what the app's own icons are:
-8 bits per channel, RGBA, not interlaced.
+8-bit RGBA, or a palette PNG (see scripts/optimise_images.py), not interlaced.
 
 Public entry points: load_rgba, downscale, encode_png, icon_data_uri.
 """
@@ -40,14 +40,13 @@ def _iter_chunks(data):
         offset += 12 + length
 
 
-def _unfilter(raw, width, height):
-    """Undoes PNG's per-scanline filters, returning flat RGBA bytes.
+def _unfilter(raw, stride, height, pixel_bytes=BYTES_PER_PIXEL):
+    """Undoes PNG's per-scanline filters, returning flat scanline bytes.
 
     Each scanline arrives prefixed with the filter type used on it; filters
     predict a byte from its left neighbour (a), the byte above (b) and the one
     above-left (c), and store only the difference.
     """
-    stride = width * BYTES_PER_PIXEL
     out = bytearray(stride * height)
     previous = bytearray(stride)
     pos = 0
@@ -57,20 +56,20 @@ def _unfilter(raw, width, height):
         line = bytearray(raw[pos:pos + stride])
         pos += stride
         if filter_type == 1:  # Sub
-            for i in range(BYTES_PER_PIXEL, stride):
-                line[i] = (line[i] + line[i - BYTES_PER_PIXEL]) & 0xFF
+            for i in range(pixel_bytes, stride):
+                line[i] = (line[i] + line[i - pixel_bytes]) & 0xFF
         elif filter_type == 2:  # Up
             for i in range(stride):
                 line[i] = (line[i] + previous[i]) & 0xFF
         elif filter_type == 3:  # Average
             for i in range(stride):
-                left = line[i - BYTES_PER_PIXEL] if i >= BYTES_PER_PIXEL else 0
+                left = line[i - pixel_bytes] if i >= pixel_bytes else 0
                 line[i] = (line[i] + ((left + previous[i]) >> 1)) & 0xFF
         elif filter_type == 4:  # Paeth
             for i in range(stride):
-                left = line[i - BYTES_PER_PIXEL] if i >= BYTES_PER_PIXEL else 0
+                left = line[i - pixel_bytes] if i >= pixel_bytes else 0
                 up = previous[i]
-                up_left = previous[i - BYTES_PER_PIXEL] if i >= BYTES_PER_PIXEL else 0
+                up_left = previous[i - pixel_bytes] if i >= pixel_bytes else 0
                 p = left + up - up_left
                 pa, pb, pc = abs(p - left), abs(p - up), abs(p - up_left)
                 if pa <= pb and pa <= pc:
@@ -87,13 +86,34 @@ def _unfilter(raw, width, height):
     return bytes(out)
 
 
+def _expand_palette(lines, stride, width, height, depth, palette, alphas):
+    """Turns palette scanlines (1, 2, 4 or 8 bits per index) into RGBA bytes."""
+    colours = [
+        palette[i * 3:i * 3 + 3] + bytes((alphas[i] if i < len(alphas) else 255,))
+        for i in range(len(palette) // 3)
+    ]
+    mask = (1 << depth) - 1
+    out = bytearray()
+    for row in range(height):
+        for x in range(width):
+            bit = x * depth
+            index = (lines[row * stride + bit // 8] >> (8 - depth - bit % 8)) & mask
+            out += colours[index]
+    return bytes(out)
+
+
 def load_rgba(png_bytes):
-    """Returns (width, height, rgba_bytes) for an 8-bit RGBA PNG."""
+    """Returns (width, height, rgba_bytes) for an 8-bit RGBA or palette PNG."""
     header = None
+    palette = alphas = b""
     idat = bytearray()
     for chunk_type, payload in _iter_chunks(png_bytes):
         if chunk_type == b"IHDR":
             header = struct.unpack(">IIBBBBB", payload)
+        elif chunk_type == b"PLTE":
+            palette = payload
+        elif chunk_type == b"tRNS":
+            alphas = payload
         elif chunk_type == b"IDAT":
             idat += payload
         elif chunk_type == b"IEND":
@@ -101,12 +121,19 @@ def load_rgba(png_bytes):
     if header is None:
         raise UnsupportedPng("no image header")
     width, height, bit_depth, colour_type, _, _, interlace = header
-    if bit_depth != 8 or colour_type != 6 or interlace != 0:
+    rgba = bit_depth == 8 and colour_type == 6
+    indexed = bit_depth in (1, 2, 4, 8) and colour_type == 3
+    if not (rgba or indexed) or interlace != 0:
         raise UnsupportedPng(
-            "only 8-bit RGBA, non-interlaced PNGs are supported "
+            "only 8-bit RGBA or palette, non-interlaced PNGs are supported "
             f"(got bit depth {bit_depth}, colour type {colour_type}, interlace {interlace})"
         )
-    return width, height, _unfilter(zlib.decompress(bytes(idat)), width, height)
+    raw = zlib.decompress(bytes(idat))
+    if rgba:
+        return width, height, _unfilter(raw, width * BYTES_PER_PIXEL, height)
+    stride = (width * bit_depth + 7) // 8
+    lines = _unfilter(raw, stride, height, 1)
+    return width, height, _expand_palette(lines, stride, width, height, bit_depth, palette, alphas)
 
 
 def downscale(width, height, rgba, factor):

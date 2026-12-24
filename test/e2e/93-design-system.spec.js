@@ -205,7 +205,7 @@ test.describe("Design system page", () => {
     await expect(page.locator("#community-screen .community-log-item")).toHaveCount(3);
     const journey = page.locator("#journey");
     await expect(journey).toContainText("Master of the Forest");
-    await expect(journey).toContainText("From 500 total");
+    await expect(journey).toContainText("From 1000 total");
     await expect(journey).toContainText("Week streak");
     await expect(journey).toContainText("Plaque completist");
   });

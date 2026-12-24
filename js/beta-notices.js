@@ -17,7 +17,9 @@ const BETA_NAME_KEY = "ff-beta-name-v1";
 const BETA_NAME_MAX = 30;
 // Both waits are bounded: the first-run card is held behind the welcome, so the welcome must never hang.
 const BETA_WELCOME_MAP_WAIT_MS = 2500;
-const BETA_WELCOME_FEATURES_WAIT_MS = 2500;
+// Just longer than the feature request's own 6 s timeout: giving up sooner would leave Community out of the welcome
+// on a slow signal. Counted from the start, alongside the map wait, not after it.
+const BETA_WELCOME_FEATURES_WAIT_MS = 6500;
 // "Find my nearest tree": how often it looks. It waits for a fix as long as a location request does
 // (LOCATION_REQUEST_ABANDON_MS, js/app.js).
 const BETA_TREE_POLL_MS = 200;
@@ -177,10 +179,12 @@ async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
   if (notDue()) { letGo(); return false; }
   try {
     const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    // Whether Community is on decides the copy and the action: ask, rather than guess. A stored "off" may be from
+    // before this device redeemed its invite (beta.html has only just done that), so it is asked again too.
+    const features = communityEnabled() ? null
+      : Promise.race([communityRefreshFeatures(), after(BETA_WELCOME_FEATURES_WAIT_MS)]);
     await Promise.race([Promise.resolve(mapReady).catch(() => {}), after(BETA_WELCOME_MAP_WAIT_MS)]);
-    // Whether Community is on decides the copy and the action. A stored "off" may predate joining, so ask again,
-    // briefly, unless it is already on.
-    if (!communityEnabled()) await Promise.race([communityRefreshFeatures(), after(BETA_WELCOME_FEATURES_WAIT_MS)]);
+    await features;
     if (notDue()) { letGo(); return false; }
     // Map setup is a dialog of its own: closing it calls back here.
     const setup = document.getElementById("onboardingOverlay");

@@ -37,13 +37,16 @@ function pointsCurrencyImageSrc(face, px) {
   return `${POINTS_CURRENCY.imageFolder}/${POINTS_CURRENCY.faces[face] || POINTS_CURRENCY.faces.front}-${size}.png`;
 }
 
-// The level coin id for a points total: the coin of the highest rank reached ("" when ranks are not loaded).
-function pointsCurrencyLevelCoin(points) {
+// The level coin id for a points total: the coin of the rank held ("" when ranks are not loaded). `keptRank` is the
+// rank kept from before the targets were raised, read from the stored score unless given.
+function pointsCurrencyLevelCoin(points, keptRank = pointsCurrencyKeptRank()) {
   if (typeof COMMUNITY_RANKS === "undefined" || !COMMUNITY_RANKS.length) return "";
   const total = Math.max(0, Number(points) || 0);
-  let coin = COMMUNITY_RANKS[0].coin || "";
-  for (const rank of COMMUNITY_RANKS) if (total >= rank.min && rank.coin) coin = rank.coin;
-  return coin;
+  return COMMUNITY_RANKS[communityRankIndex(total, keptRank)].coin || "";
+}
+
+function pointsCurrencyKeptRank() {
+  return (typeof communityReadScore === "function" && communityReadScore()?.keptRank) || 0;
 }
 
 // The coin of the level the walker is at now, from the same total the nav pill shows ("" when it cannot be read).

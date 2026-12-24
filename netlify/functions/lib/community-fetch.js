@@ -49,20 +49,34 @@ function makeGithubIssuePoster() {
   };
 }
 
-// Edits one issue (PATCH /issues/<n>); null without a token. Used to redact an issue at the reporter's request.
+// Reads and edits issues and their comments; null without a token. Used to redact at the reporter's request.
+// A refused call throws with the HTTP `status`.
 function makeGithubIssueEditor() {
   const token = String(process.env.GITHUB_TOKEN || process.env.GH_TOKEN || process.env.GITHUB_FINE_GRAINED_TOKEN || process.env.GITHUB_PAT || "").trim();
   if (!token) return null;
   const repo = process.env.GITHUB_REPO || DEFAULT_REPO;
-  return async (number, changes) => {
-    const response = await fetch(`https://api.github.com/repos/${repo}/issues/${Number(number)}`, {
-      method: "PATCH",
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" },
-      body: JSON.stringify(changes),
+  const call = async (path, changes) => {
+    const response = await fetch(`https://api.github.com/repos/${repo}/issues/${path}`, {
+      method: changes ? "PATCH" : "GET",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(changes ? { "Content-Type": "application/json" } : {}) },
+      ...(changes ? { body: JSON.stringify(changes) } : {}),
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) throw new Error(`GitHub issue ${number}: ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(`GitHub issues/${path}: ${response.status}`), { status: response.status });
     return response.json();
+  };
+  return {
+    getIssue: (number) => call(`${Number(number)}`),
+    listComments: async (number) => {
+      const comments = [];
+      for (let page = 1; ; page += 1) {
+        const batch = await call(`${Number(number)}/comments?per_page=100&page=${page}`);
+        comments.push(...batch);
+        if (batch.length < 100) return comments;
+      }
+    },
+    editIssue: (number, changes) => call(`${Number(number)}`, changes),
+    editComment: (id, changes) => call(`comments/${Number(id)}`, changes),
   };
 }
 
