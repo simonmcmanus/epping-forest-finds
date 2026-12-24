@@ -42,9 +42,9 @@ test.describe("Places list nearest first", () => {
       await expect(first).toContainText("Chingford");
       await expectNoDistances(page);
       const names = await rowNames(page);
-      expect(names).toHaveLength(10);
+      expect(names).toHaveLength(13);
       expect(names.slice(0, 3)).toEqual(["Chingford", "Woodford", "Buckhurst Hill"]);
-      expect(names[9]).toBe("Epping");
+      expect(names[12]).toBe("Epping");
     });
 
     test("keeps the row order steady for small GPS drift and re-sorts after moving to another town", async ({ page }) => {
