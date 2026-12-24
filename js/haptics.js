@@ -7,7 +7,7 @@
 //   arrive  double   arriving at the find you walked to
 //   reward  one tick a coin reward landing on the points total
 //
-// Every tick plays under reduced motion: a tick is not motion. Only the arrival's animated settle ring is skipped
+// Every tick plays under reduced motion: a tick is not motion. Only the arrival celebration is skipped
 // there (js/arrival.js).
 const HAPTIC_TICKS = {
   rail: { ms: 8 },

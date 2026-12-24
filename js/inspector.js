@@ -854,13 +854,21 @@ function refreshVisitLogLine() {
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
   if (!arrival) return;
+  // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
+  if (typeof syncArrival === "function") syncArrival();
+  const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
+  const wrap = delay && field.querySelector(".visit-stamp-wrap");
+  if (wrap) {
+    wrap.style.setProperty("--visit-delay", `${delay}ms`);
+    wrap.classList.add("is-following");
+  }
   // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
   const ring = field.querySelector(".visit-stamp-ring");
   const style = ring && getComputedStyle(ring);
   if (!style || style.animationName === "none") return;
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
   if (!(duration > 0)) return;
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
 }
 
 function ledgerMentionHtml(place) {

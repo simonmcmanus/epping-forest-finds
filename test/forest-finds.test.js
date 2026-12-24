@@ -1123,6 +1123,13 @@ globalThis.__forestFindsTest = {
   syncArrival,
   arrivalFixAccurateEnough,
   arrivalPulseActive,
+  arrivalPinLift,
+  arrivalPinLiftFor,
+  drawSelectedOverlay,
+  arrivalLeaves,
+  arrivalStampDelayMs,
+  ARRIVAL_PULSE_MS,
+  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -25860,7 +25867,7 @@ test("arrival sync: select, arrive, deselect, select another tree, re-select lea
     assert.equal(rig.text(), "You've arrived");
     assert.equal(rig.announced(), "You've arrived", "announced once on arrival");
     assert.equal(rig.buzzes.length, 1, "one arrival haptic");
-    assert.equal(app.arrivalPulseActive(), true, "the settle ring is running");
+    assert.equal(app.arrivalPulseActive(), true, "the celebration is running");
     rig.walker(northOf(5), 0.0236671, 5);
     assert.equal(rig.buzzes.length, 1, "a later fix does not replay the moment");
     app.state.selected = null;
@@ -30852,6 +30859,70 @@ test("map pins drop in nearest the reader first and all end at rest", () => {
   assert.ok(near.lift < far.lift, "and nearer its resting place");
   for (const ratio of [0, 0.5, 1, 7]) assert.deepEqual(entrancePin(ratio, 2500, full), { alpha: 1, lift: 0 });
   assert.deepEqual(entrancePin(1, 500, entrancePinTiming("short", motion)), { alpha: 1, lift: 0 }, "the later-open version is over in half a second");
+});
+
+test("arrival celebration: the pin hops and lands again, and the leaves are gone when it ends", () => {
+  assert.ok(app.ARRIVAL_PULSE_MS <= 1200, "short");
+  assert.equal(app.arrivalPinLift(0), 0, "starts on the ground");
+  assert.ok(app.arrivalPinLift(0.25) > 8, "hops");
+  assert.equal(app.arrivalPinLift(1), 0, "ends on the ground");
+  assert.equal(app.arrivalLeaves(0).length, 0, "no leaves before the hop");
+  const burst = app.arrivalLeaves(0.5);
+  assert.ok(burst.length >= 5 && burst.length <= 10, "a short burst");
+  assert.ok(burst.some((leaf) => leaf.x < 0) && burst.some((leaf) => leaf.x > 0), "leaves come off both sides");
+  assert.ok(burst.every((leaf) => leaf.alpha > 0 && leaf.y < 0), "they rise off the pin");
+  assert.equal(app.arrivalLeaves(1).length, 0, "nothing lingers");
+});
+
+test("arrival celebration: the drawn pin of a place or tree hops off the ground and lands again", () => {
+  for (const type of ["landmark", "tree"]) {
+    const rig = arrivalRig();
+    const clock = app.performance;
+    const realNow = clock.now;
+    let now = realNow.call(clock);
+    clock.now = () => now;
+    const drawn = [];
+    const realPin = app.swapGlobalFunction("drawPngMapIcon", (ctx, src, x, y) => { drawn.push(y); return true; });
+    try {
+      const item = { id: "a", name: "The Crown", category: "pub", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+      const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+      const pinY = () => {
+        drawn.length = 0;
+        app.drawSelectedOverlay(ctx, () => ({ x: 100, y: 100 }));
+        assert.equal(drawn.length, 1, `${type}: one pin is drawn`);
+        return drawn[0];
+      };
+      rig.walker(northOf(60), 0.0236671, 5);
+      rig.select(type, item);
+      assert.equal(pinY(), 100, `${type}: on the ground before arriving`);
+      rig.walker(northOf(3), 0.0236671, 5);
+      now += app.ARRIVAL_PULSE_MS * 0.22;
+      assert.ok(pinY() < 92, `${type}: lifted mid-hop, drawn at ${drawn[0]}`);
+      now += app.ARRIVAL_PULSE_MS;
+      assert.equal(pinY(), 100, `${type}: landed`);
+    } finally {
+      app.swapGlobalFunction("drawPngMapIcon", realPin);
+      clock.now = realNow;
+      rig.restore();
+    }
+  }
+});
+
+test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.select("tree", tree);
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+    rig.walker(northOf(6), 0.0236671, 5);
+    const delay = app.arrivalStampDelayMs(tree);
+    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
+    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
+    app.state.selected = null;
+    app.syncArrival();
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+  } finally { rig.restore(); }
 });
 
 const OUTBOX_PHOTO_PAYLOAD = { photo: { contentType: "image/jpeg", dataUrl: "data:image/jpeg;base64,AAAA" } };
