@@ -37,6 +37,8 @@ public struct WidgetData: Codable {
         public var name: String
         public var lat: Double
         public var lon: Double
+        /// On a checkpoint: its tree's item key.
+        public var key: String?
     }
     public struct Walk: Codable {
         public var id: String

@@ -102,9 +102,10 @@ const routeTree = { key: "tree:r50", kind: "tree", name: "Holly", lat: 51.6636, 
 const nearTree = (n) => ({ ...routeTree, key: `tree:r${n}`, name: "Ash", icon: "icons/tree-ash.png", lat: HALL.lat + 100 * METRE, lon: HALL.lon });
 variant("routeTreeFar", HALL, (d) => {
   d.treeCells = ["5164_5", "5166_5"];
-  d.walks[0].checkpoints = [{ name: "Holly", lat: routeTree.lat, lon: routeTree.lon }];
+  d.walks[0].checkpoints = [{ key: routeTree.key, name: "Holly", lat: routeTree.lat, lon: routeTree.lon }];
   return { "5164_5": [nearTree(51), nearTree(52)], "5166_5": [routeTree] };
 }, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
+variant("routeTreeVerified", HALL, variants.routeTreeFar, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] }, verifiedTrees: ["tree:r50"] }) });
 
 let models;
 let loaded;
@@ -314,7 +315,8 @@ check("no fix reads no trees; a fix reads the tiles round it, and a listed tile 
   assert.deepEqual(loaded.noFixTiles, []);
   assert.deepEqual(loaded.farTiles, []);
   assert.deepEqual(loaded.campTiles, ["tree:r2", "tree:r3"]);
-  assert.deepEqual(loaded.checkedIn, ["tree:r1", "tree:r2", "tree:r3"]);
+  // Two trees are within 1.5 km of Lopping Hall, so the cell starting further out than that is not read.
+  assert.deepEqual(loaded.checkedIn, ["tree:r1", "tree:r2"]);
 });
 
 check("the search widens until it finds a tree", () => {
@@ -324,7 +326,8 @@ check("the search widens until it finds a tree", () => {
 check("a walk's route tree is read however many trees are nearer", () => {
   assert.ok(loaded.routeTreeFar.includes("tree:r50"));
   const row = models.routeTreeFar.large.rows.find((r) => r.title === "Holly on your route");
-  assert.equal(row.icon, "icons/tree-holly.png");
+  assert.deepEqual([row.icon, row.coins], ["icons/tree-holly.png", 1]);
+  assert.equal(models.routeTreeVerified.large.rows.find((r) => r.title === "Holly on your route").coins ?? null, null);
 });
 
 check("a visited tree counts its town without its tile", () => {

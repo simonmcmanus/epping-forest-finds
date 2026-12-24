@@ -322,8 +322,8 @@ struct Builder {
             .min { $0.metres < $1.metres }
         if let tree = tree, tree.metres <= AroundYou.listRadius {
             // The checkpoint's own tree item supplies the picture; a checkpoint pays one coin.
-            let item = near.first { $0.item.kind == "tree" && Geo.metres(tree.point.lat, tree.point.lon, $0.item.lat, $0.item.lon) <= AroundYou.leaveRadius }?.item
-            let done = item.map { (state?.verifiedTrees ?? []).contains($0.key) } ?? false
+            let item = near.first { $0.item.key == tree.point.key }?.item
+            let done = tree.point.key.map { (state?.verifiedTrees ?? []).contains($0) } ?? false
             rows.append(Model.Row(icon: item?.icon ?? Icon.tree, title: "\(tree.point.name) on your route", detail: Format.travel(tree.metres),
                                   walker: true, coins: done ? nil : 1, button: nil, url: url))
         }

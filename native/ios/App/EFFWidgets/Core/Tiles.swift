@@ -19,47 +19,52 @@ extension AroundYou {
         guard let fix = fix else { return data }
         var unread = Set(data.treeCells ?? [])
 
-        func read(_ latIndex: Int, _ lonIndex: Int) throws {
+        func read(_ latIndex: Int, _ lonIndex: Int) throws -> [WidgetData.Item] {
             let name = "\(latIndex)_\(lonIndex)"
             // A tile that is not there just has no trees.
             guard unread.remove(name) != nil,
-                  let bytes = try? Data(contentsOf: folder.appendingPathComponent("trees/\(name).json")) else { return }
-            data.items += try decoder.decode(TreeTile.self, from: bytes).items
+                  let bytes = try? Data(contentsOf: folder.appendingPathComponent("trees/\(name).json")) else { return [] }
+            return try decoder.decode(TreeTile.self, from: bytes).items
         }
         func index(_ degrees: Double) -> Int { Int((degrees * cellsPerDegree).rounded(.down)) }
 
-        // Outwards a ring at a time until two trees (the list leaves out one checked in at) are certainly the nearest.
-        let row = index(fix.lat), column = index(fix.lon)
-        var ring = 0
-        while !unread.isEmpty {
-            for y in (row - ring)...(row + ring) {
-                for x in (column - ring)...(column + ring) where abs(y - row) == ring || abs(x - column) == ring {
-                    try read(y, x)
-                }
+        // Nearest cell first, until no unread one can hold a tree nearer than the second nearest read (the list leaves out
+        // a tree checked in at, so it needs two).
+        let cells = unread.compactMap { name -> (lat: Int, lon: Int, metres: Double)? in
+            let parts = name.split(separator: "_").compactMap { Int($0) }
+            guard parts.count == 2 else { return nil }
+            // The distance to the cell's nearest point.
+            let lat = min(max(fix.lat, Double(parts[0]) / cellsPerDegree), Double(parts[0] + 1) / cellsPerDegree)
+            let lon = min(max(fix.lon, Double(parts[1]) / cellsPerDegree), Double(parts[1] + 1) / cellsPerDegree)
+            return (parts[0], parts[1], Geo.metres(fix.lat, fix.lon, lat, lon))
+        }.sorted { ($0.metres, $0.lat, $0.lon) < ($1.metres, $1.lat, $1.lon) }
+        var nearest: [Double] = []
+        for cell in cells {
+            let enough = nearest.count == 2 ? max(nearest[1], leaveRadius) : treeSearchRadius
+            if cell.metres > min(enough, treeSearchRadius) { break }
+            let trees = try read(cell.lat, cell.lon)
+            data.items += trees
+            for tree in trees {
+                nearest = Array((nearest + [Geo.metres(fix.lat, fix.lon, tree.lat, tree.lon)]).sorted().prefix(2))
             }
-            // Everything this near the fix has been read.
-            let south = Double(row - ring) / cellsPerDegree, north = Double(row + ring + 1) / cellsPerDegree
-            let west = Double(column - ring) / cellsPerDegree, east = Double(column + ring + 1) / cellsPerDegree
-            let covered = min(Geo.metres(fix.lat, fix.lon, south, fix.lon), Geo.metres(fix.lat, fix.lon, north, fix.lon),
-                              Geo.metres(fix.lat, fix.lon, fix.lat, west), Geo.metres(fix.lat, fix.lon, fix.lat, east))
-            if covered >= treeSearchRadius { break }
-            let near = data.items.lazy.filter { $0.kind == "tree" && Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon) <= covered }
-            if covered >= leaveRadius && near.prefix(2).count == 2 { break }
-            ring += 1
         }
 
-        // On a walk, its nearest route tree takes its picture from the tree's own record, which may be further out.
+        // On a walk, its nearest route tree takes its picture from the tree's own record, which may be further out. Only
+        // that record is kept: any of the walks starting round here could be the one in progress, and a tile is large.
         let reach = leaveRadius / (Geo.earthRadius * Double.pi / 180)
+        var keys = Set<String>(), tiles: [(Int, Int)] = []
         for walk in data.walks where walk.stops.contains(where: { Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon) <= onWalkRadius }) {
             let nearest = (walk.checkpoints ?? [])
                 .map { (point: $0, metres: Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon)) }
                 .min { $0.metres < $1.metres }
-            guard let tree = nearest, tree.metres <= listRadius else { continue }
+            guard let tree = nearest, tree.metres <= listRadius, let key = tree.point.key else { continue }
+            keys.insert(key)
             let wide = reach / cos(tree.point.lat * Double.pi / 180)
             for y in index(tree.point.lat - reach)...index(tree.point.lat + reach) {
-                for x in index(tree.point.lon - wide)...index(tree.point.lon + wide) { try read(y, x) }
+                for x in index(tree.point.lon - wide)...index(tree.point.lon + wide) { tiles.append((y, x)) }
             }
         }
+        for (y, x) in tiles { data.items += try read(y, x).filter { keys.contains($0.key) } }
         return data
     }
 }
