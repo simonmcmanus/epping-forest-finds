@@ -2410,7 +2410,8 @@ test.describe("Reward on Nearby after a tree check", () => {
           };
         }
         const thanks = document.getElementById("communityThanks");
-        if (thanks && thanks.checkVisibility() && thanks.textContent) window.__reward.thanks = thanks.textContent;
+        const box = thanks && thanks.getBoundingClientRect();
+        if (box && box.width > 0 && box.height > 0 && thanks.checkVisibility({ visibilityProperty: true })) window.__reward.thanks = thanks.textContent;
         requestAnimationFrame(note);
       };
       note();
