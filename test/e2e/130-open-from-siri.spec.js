@@ -289,6 +289,107 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     expect([sent.spotlight, sent.categories, sent.trees]).toEqual([null, null, null]);
   });
 
+  // The nearest thing of a kind from where the reader stands, worked out from the loaded data.
+  const nearestOf = (page, kind) => page.evaluate((wanted) => {
+    const items = wanted === "oak" ? treeGuideSpeciesTrees("oak") : wanted === "ponds_streams" ? state.waterFeatures : wanted === "cows" ? state.cows : state.landmarks.filter((place) => matchesPlaceFilter(place, wanted));
+    const { latitude, longitude } = state.userLocation;
+    const best = items.map((item) => ({ item, metres: distanceMetres(latitude, longitude, item.latitude, item.longitude) })).sort((a, b) => a.metres - b.metres)[0];
+    return { id: String(best.item.id ?? best.item.serialNo ?? best.item.name), metres: Math.round(best.metres) };
+  }, kind);
+  const selectedId = (page) => page.evaluate(() => (state.selected && state.selected.item ? String(state.selected.item.id ?? state.selected.item.serialNo ?? state.selected.item.name) : null));
+  const located = async (page) => {
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await page.waitForFunction(() => hasRealLocation() && !treesLoading() && loadStepStatus.get("environment") === "done");
+  };
+
+  test("\"nearest\" links select the truly nearest of a species or category, also beyond the walking radius", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    for (const [path, kind] of [["/nearby/search?species=oak&nearest=1", "oak"], ["/nearby/pubs/?nearest=1", "pubs"], ["/nearby/campsites/?nearest=1", "campsites"], ["/nearby/ponds-streams/?nearest=1", "ponds_streams"], ["/nearby/cows/?nearest=1", "cows"]]) {
+      const expected = await nearestOf(page, kind);
+      console.log(`${path}: ${expected.metres} m`);
+      await openLink(page, path);
+      await expect.poll(() => selectedId(page), { message: path }).toBe(expected.id);
+      await expect(page, path).not.toHaveURL(/nearest=/);
+    }
+  });
+
+  test("\"nearest oak tree\" opens at the nearest oak on a cold launch", async ({ page }) => {
+    await runAsIPhoneApp(page, { launchUrl: "eppingforestfinds://open/nearby/search?species=oak&nearest=1" });
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.selected && state.selected.type === "tree");
+    expect(await selectedId(page)).toBe((await nearestOf(page, "oak")).id);
+  });
+
+  test("searching from Siri or Spotlight runs the app's own search, and \"nearest\" goes to the nearest one", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const search = (words) => openLink(page, `/nearby/search?q=${encodeURIComponent(words)}`);
+    const rows = page.locator("#mapSearchResults .nearest-item[data-search-type]");
+    await search("forest road");
+    await expect(page.locator("#mapSearchInput")).toHaveValue("forest road");
+    await expect(rows.first()).toBeVisible();
+    expect(await selectedId(page)).toBeNull();
+    const oak = await nearestOf(page, "oak");
+    await search("nearest oak tree");
+    await expect.poll(() => selectedId(page)).toBe(oak.id);
+    const pub = await nearestOf(page, "pubs");
+    await search("the closest pubs");
+    await expect.poll(() => selectedId(page)).toBe(pub.id);
+    // Not a category or species: the first result of the app's search.
+    const first = await page.evaluate(() => { const [result] = searchMapFeatures("forest road"); return result.key; });
+    await search("nearest forest road");
+    await expect.poll(() => page.evaluate(() => (state.selected && state.selected.item ? searchResultKey(state.selected.type, state.selected.item) : null))).toBe(first);
+    await search("nearest zzzzqqq");
+    await expect(page.locator("#mapSearchResults")).toContainText("No matches");
+  });
+
+  for (const [name, permission, words] of [["refused", "denied", "Location is turned off for Epping Forest Finds."], ["not yet allowed", "prompt", "Enable location"]]) {
+    test(`a "nearest" link with location ${name} shows the app's own message and selects nothing`, async ({ page }) => {
+      await runAsIPhoneApp(page, { permission });
+      await gotoAndWaitForMap(page);
+      await ready(page);
+      const asks = await page.evaluate(() => window.__native.positionAsks);
+      for (const path of ["/nearby/search?species=oak&nearest=1", "/nearby/pubs/?nearest=1"]) {
+        await openLink(page, path);
+        await expect(page.getByText(words).filter({ visible: true }).first(), path).toBeVisible();
+        await waitForFrames(page, 30);
+        expect(await selectedId(page), path).toBeNull();
+      }
+      expect(await page.evaluate(() => window.__native.positionAsks)).toBe(asks);
+    });
+  }
+
+  test("Spotlight offers the nearest of every category and species, named for one of it", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { items, categories } = await indexed(page);
+    const nearest = items.filter((item) => item.kind === "nearest");
+    expect(nearest.length).toBe(categories.length);
+    const titled = (title) => nearest.find((item) => item.title === title);
+    for (const [title, path] of [["Nearest oak tree", "/nearby/search?species=oak&nearest=1"], ["Nearest beech tree", "/nearby/search?species=beech&nearest=1"], ["Nearest pub or bar", "/nearby/pubs/?nearest=1"], ["Nearest tree", "/nearby/trees/?nearest=1"], ["Nearest walk", "/walks?nearest=1"]]) {
+      expect(titled(title) && titled(title).path, title).toBe(path);
+    }
+    expect(titled("Nearest oak tree").keywords).toEqual(expect.arrayContaining(["oak", "oak tree"]));
+    // Siri's category list answers to the same words.
+    for (const word of ["oak", "oak tree"]) expect(categories.filter((entry) => entry.synonyms.includes(word)).map((entry) => entry.title)).toEqual(["Oak trees"]);
+    expect(categories.filter((entry) => entry.synonyms.includes("beech tree")).map((entry) => entry.title)).toEqual(["Beech trees"]);
+  });
+
+  test("\"nearest walk\" opens the walk that starts nearest", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await located(page);
+    const id = await page.evaluate(() => {
+      const { latitude, longitude } = state.userLocation;
+      const away = (walk) => distanceMetres(latitude, longitude, walk.start.lat, walk.start.lon);
+      return [...loadedWalks()].sort((a, b) => away(a) - away(b))[0].id;
+    });
+    await openLink(page, "/walks?nearest=1");
+    await expect(page).toHaveURL(new RegExp(`/walks/${id}$`));
+  });
+
   test("walks leave Spotlight and Siri when walks are off", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false });
     await gotoAndWaitForMap(page);

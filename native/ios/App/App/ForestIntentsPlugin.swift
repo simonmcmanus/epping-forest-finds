@@ -124,7 +124,7 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
             let domain: String
             switch entry["kind"] as? String {
             case "walk": domain = "walks"
-            case "category", "species": domain = "categories"
+            case "category", "species", "nearest": domain = "categories"
             default: domain = "places"
             }
             let item = CSSearchableItem(uniqueIdentifier: path, domainIdentifier: domain, attributeSet: attributes)

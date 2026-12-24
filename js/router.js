@@ -700,7 +700,8 @@ function migrateLegacyWalkHash() {
 // --- Opening a screen from outside ------------------------------------------------------
 // The one entry for links from Siri, Shortcuts and Spotlight (eppingforestfinds://open/<website path>, js/native.js) and any
 // later source. Any other app can open that scheme, so only the app's own screens are accepted, anything else is Nearby, and
-// nothing happens beyond navigating except the two one-shot flags: /walks/<id>?start=1 and /nearby?nearest=1.
+// nothing happens beyond navigating except the two one-shot flags: /walks/<id>?start=1 and ?nearest=1 (on Nearby, a
+// category page, a species or search query, and the walks list). A search for "nearest X" is that flag too.
 const OPEN_PATH_PATTERN = /^\/(nearby(\/[a-z0-9-]+)?|walks(\/[A-Za-z0-9_%-]+)?|places(\/[a-z0-9-]+){0,2}|find\/[a-z0-9-]+|plaques\/[a-z0-9-]+|settings|feedback|community)\/?$/;
 const OPEN_QUERY_KEYS = ["filters", "q", "radius", "show", "species"];
 const OPEN_POLL_MS = 150;
@@ -718,6 +719,15 @@ function openPathTarget(raw) {
   const pathname = url.pathname;
   const kept = new URLSearchParams();
   for (const key of OPEN_QUERY_KEYS) if (url.searchParams.has(key)) kept.set(key, url.searchParams.get(key));
+  const searching = pathname === ROUTE_PATHS[ROUTE_SEARCH];
+  let nearest = url.searchParams.get("nearest") === "1";
+  const said = searching && /^\s*(?:the\s+)?(?:nearest|closest)\s+(.+)$/i.exec(kept.get("q") || "");
+  if (said) {
+    const listed = nativeNearestPathFor(said[1]);
+    if (listed) return openPathTarget(listed);
+    kept.set("q", said[1].trim());
+    nearest = true;
+  }
   const search = kept.toString() ? `?${kept.toString().replace(/%2C/g, ",")}` : "";
   // A link must not pre-fill the Feedback form (#report=<text>, applyRouteToScreen).
   const parts = url.hash.split("&").map((part) => part.replace(/^#+/, "")).filter((part) => part && !new URLSearchParams(part).has(ROUTE_REPORT));
@@ -728,7 +738,8 @@ function openPathTarget(raw) {
     search,
     hash,
     start: url.searchParams.get("start") === "1" && Boolean(walkIdFromPath(pathname)),
-    nearest: url.searchParams.get("nearest") === "1" && pathname === NEARBY_PATH,
+    nearest: nearest && (pathname === NEARBY_PATH || pathname === WALKS_PAGE_PATH
+      || (searching ? kept.has("species") || kept.has("q") : pathname.startsWith(`${NEARBY_PATH}/`) && filterKeysFromFindPath(pathname).length > 0)),
   };
 }
 
@@ -771,7 +782,7 @@ function handleOpenPath(raw) {
   const go = () => {
     goToOpenTarget(target);
     if (target.start) startWalkWhenOpen(walkIdFromPath(target.pathname));
-    else if (target.nearest) openNearestWhenListed();
+    else if (target.nearest) openNearestWhenListed(target);
   };
   if (openTargetReady(target)) return go();
   // Data that never arrives: the route's own "not found" handling answers.
@@ -822,9 +833,10 @@ async function startWalkWhenOpen(walkId) {
   });
 }
 
-// Selects the first Nearby row, as tapping it does, once there is a real location and the list is built. With location off the
-// app's own message or ask is shown instead, and nothing is selected later.
-async function openNearestWhenListed() {
+// Selects the nearest of what the link lists, once there is a real location and the data is in: on Nearby the first row, as
+// tapping it does; on a category page, species or search query or the walks list, as below. With location off the app's own
+// message or ask is shown instead, and nothing is selected later.
+async function openNearestWhenListed(target) {
   // Holds the slot while the permission is read, so a tap meanwhile still cancels.
   waitToOpen(() => false);
   const mine = cancelOpenWait;
@@ -846,6 +858,12 @@ async function openNearestWhenListed() {
     }
     ensureLocationWatch();
   }
+  if (target.pathname !== NEARBY_PATH) {
+    const step = nearestOfTargetStep(target);
+    // Data still missing when the wait ends: the nearest of what did arrive.
+    waitToOpen(step, () => step(true));
+    return;
+  }
   let lastKey = null;
   waitToOpen(() => {
     if (window.location.pathname !== NEARBY_PATH || state.selected || state.searchScreenOpen || state.filterScreenOpen) return true;
@@ -858,6 +876,45 @@ async function openNearestWhenListed() {
     row.click();
     return true;
   });
+}
+
+// One wait step for a nearest link other than plain Nearby's. It goes by distance alone (not the list's facing-first order),
+// at any distance, so the walking radius never hides the nearest one. True ends the wait. `late` stops waiting for data.
+function nearestOfTargetStep(target) {
+  const params = new URLSearchParams(target.search);
+  const searching = target.pathname === ROUTE_PATHS[ROUTE_SEARCH];
+  const species = searching ? params.get("species") : null;
+  const keys = searching ? [] : filterKeysFromFindPath(target.pathname);
+  return (late = false) => {
+    if (window.location.pathname !== target.pathname || state.selected || state.filterScreenOpen) return true;
+    if (searching && !state.searchScreenOpen) return true;
+    if (!hasRealLocation() || locationRequestPending) return false;
+    if (target.pathname === WALKS_PAGE_PATH) {
+      const { latitude, longitude } = state.userLocation;
+      const away = (walk) => distanceMetres(latitude, longitude, walk.start.lat, walk.start.lon);
+      const [walk] = [...(loadedWalks() || [])].sort((a, b) => away(a) - away(b));
+      if (walk) navigateInApp(walkPagePathFor(walk.id));
+      return Boolean(walk);
+    }
+    const waiting = !state.dataLoaded || overviewRefreshPending() || (searching
+      ? treesOrPlacesLoading() || (!species && (pathsOrRoadsLoading() || loadStepStatus.get("environment") === "loading"))
+      : loadStepStatus.get("places") === "loading"
+        || (keys.includes("trees") && treesLoading())
+        || (keys.includes("ponds_streams") && loadStepStatus.get("environment") === "loading")
+        || (keys.includes("cows") && !state.cows.length));
+    if (waiting && !late) return false;
+    if (searching) {
+      const [result] = species ? searchSpeciesResults(species) : searchMapFeatures(state.searchQuery);
+      if (result) openSearchResult(result.type, result.key);
+      return true;
+    }
+    const { latitude, longitude } = nearbyOrigin();
+    const [entry] = keys
+      .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, 1))
+      .sort((a, b) => a.metres - b.metres);
+    if (entry) focusOverviewItem(entry.type, overviewEntryKey(entry));
+    return true;
+  };
 }
 
 // Puts the app on the screen `raw` names. Nothing in here writes the URL -- the URL is where

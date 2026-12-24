@@ -29,6 +29,8 @@
 			<string>Epping Forest Finds</string>
 		</dict>
 	</array>
+	<key>CoreSpotlightContinuation</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

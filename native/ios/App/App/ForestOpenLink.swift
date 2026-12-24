@@ -12,9 +12,23 @@ enum ForestOpenLink {
         _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: url, options: [:])
     }
 
-    /// A tapped Spotlight result, whose identifier is the path it opens. False for any other activity.
+    /// The app's own search for `query`.
+    static func search(_ query: String) {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, let encoded = words.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
+            return open("/nearby/search")
+        }
+        open("/nearby/search?q=" + encoded)
+    }
+
+    /// A tapped Spotlight result, whose identifier is the path it opens, or Spotlight's "Search in App" with the words
+    /// typed there. False for any other activity.
     @discardableResult
     static func continueSpotlight(_ activity: NSUserActivity) -> Bool {
+        if activity.activityType == CSQueryContinuationActionType {
+            search(activity.userInfo?[CSSearchQueryString] as? String ?? "")
+            return true
+        }
         guard activity.activityType == CSSearchableItemActionType,
               let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return false }
         open(path)

@@ -1,6 +1,6 @@
 // Epping Forest Finds — what the iPhone app hands to Siri, Shortcuts and Spotlight (spec/spec-native.md "Siri, Shortcuts and
 // Spotlight"): the walks Siri can start, the categories and tree species Siri can show, the walks, categories, species and named
-// places Spotlight lists, and the tagged trees, which are sent apart because there are thousands of them.
+// places Spotlight lists (with a "Nearest …" result for each category and species), and the tagged trees, which are sent apart because there are thousands of them.
 //
 // A classic script loaded before js/app.js (see app.html). Talks to the shell only through Native.siri, which is null
 // everywhere but the iPhone app, so on the web nothing here does anything.
@@ -52,6 +52,47 @@ const NATIVE_CATEGORY_WORDS = {
 // Categories whose things are not places, and arrive on their own: they are in the app for everyone, so they are always listed.
 const NATIVE_OWN_DATA_CATEGORIES = new Set(["trees", "cows", "ponds_streams"]);
 
+// The words a category is searched by: the list above, its name and how one of it is called.
+function nativeCategoryWords(key) {
+  const meta = FILTER_GROUPS_BY_KEY.get(key) || FILTER_SUBFILTERS_BY_KEY.get(key);
+  const words = [...(NATIVE_CATEGORY_WORDS[key] || []), ...(meta ? [meta.label, ...meta.nouns] : [])];
+  return [...new Set(words.map((word) => word.toLowerCase()))];
+}
+
+function nativeCategoryPath(key) {
+  const group = FILTER_GROUPS_BY_KEY.get(key);
+  return nearbyLandingPathForFilters(group ? group.subfilters.map((subfilter) => subfilter.key) : [key]);
+}
+
+function nativeSpeciesWords(guide) {
+  const name = searchSpeciesName(guide);
+  const one = name.toLowerCase();
+  const many = /(ch|sh)$/.test(one) ? `${one}es` : /y$/.test(one) ? `${one.slice(0, -1)}ies` : `${one}s`;
+  return [...new Set([one, many, `${one} tree`, `${one} trees`, guide.name, guide.latin])];
+}
+
+function nativeSpeciesPath(guide) {
+  return `${ROUTE_PATHS[ROUTE_SEARCH]}?species=${encodeURIComponent(guide.key)}`;
+}
+
+// The link that goes to the nearest one of what `path` lists (js/router.js openNearestWhenListed).
+function nativeNearestPath(path) {
+  return `${path}${path.includes("?") ? "&" : "?"}nearest=1`;
+}
+
+// "oak tree" or "pubs", as said after "nearest": the nearest link for the species or category of that name, or "" when it
+// names neither (the app's search then answers). Reads only fixed lists, so it answers before any data has loaded.
+function nativeNearestPathFor(words) {
+  const wanted = normalizeSearchText(words);
+  const has = (list) => list.some((word) => normalizeSearchText(word) === wanted);
+  const guide = TREE_GUIDES.find((entry) => has(nativeSpeciesWords(entry)));
+  if (guide) return nativeNearestPath(nativeSpeciesPath(guide));
+  // A single category before a group, which shares some words.
+  const key = [...FILTER_SUBFILTERS.map((entry) => entry.key), ...FILTER_GROUPS_BY_KEY.keys()].find((entry) => has(nativeCategoryWords(entry)));
+  if (key) return nativeNearestPath(nativeCategoryPath(key));
+  return has(NATIVE_CATEGORY_WORDS.walks) && walksEnabled() ? nativeNearestPath(WALKS_PAGE_PATH) : "";
+}
+
 // "Golden Hill Trail" is also said "Golden Hill"; a short form two walks share is left to the full name.
 function nativeWalkSynonyms(walks) {
   const short = (title) => title.replace(/^the\s+/i, "").replace(/\s+(country walk|trail|walk)$/i, "");
@@ -88,39 +129,51 @@ function nativeWalkEntries() {
 function nativeCategoryEntries() {
   const has = (key) => NATIVE_OWN_DATA_CATEGORIES.has(key) || state.landmarks.some((place) => matchesPlaceFilter(place, key));
   const entries = [];
-  const add = (key, label, icon) => entries.push({
-    path: nearbyLandingPathForFilters(FILTER_GROUPS_BY_KEY.has(key) ? FILTER_GROUPS_BY_KEY.get(key).subfilters.map((s) => s.key) : [key]),
+  const add = ({ key, label, icon, nouns }) => entries.push({
+    path: nativeCategoryPath(key),
     kind: "category",
     title: label,
+    one: nouns[0],
     subtitle: "Category",
     icon: iconPath(icon) || "",
-    keywords: NATIVE_CATEGORY_WORDS[key] || [label],
+    keywords: nativeCategoryWords(key),
   });
   for (const group of FILTER_GROUPS) {
     const present = group.subfilters.filter((subfilter) => has(subfilter.key));
     // A group of one is its subfilter (Events), listed once.
-    if (group.subfilters.length > 1 && present.length) add(group.key, group.label, group.icon);
-    for (const subfilter of present) add(subfilter.key, subfilter.label, subfilter.icon);
+    if (group.subfilters.length > 1 && present.length) add(group);
+    present.forEach(add);
   }
   // Walks are a list, not a filter, and a beta feature: listed only for someone who has them.
   if (walksEnabled() && (loadedWalks() || []).length) {
-    entries.push({ path: WALKS_PAGE_PATH, kind: "category", title: "Walks", subtitle: "Category", icon: iconPath("walks-waymarked") || "", keywords: NATIVE_CATEGORY_WORDS.walks });
+    entries.push({ path: WALKS_PAGE_PATH, kind: "category", title: "Walks", one: "walk", subtitle: "Category", icon: iconPath("walks-waymarked") || "", keywords: NATIVE_CATEGORY_WORDS.walks });
   }
   for (const guide of TREE_GUIDES) {
     if (!treeGuideSpeciesTrees(guide.key).length) continue;
     const name = searchSpeciesName(guide);
-    const one = name.toLowerCase();
-    const many = /(ch|sh)$/.test(one) ? `${one}es` : /y$/.test(one) ? `${one.slice(0, -1)}ies` : `${one}s`;
     entries.push({
-      path: `${ROUTE_PATHS[ROUTE_SEARCH]}?species=${encodeURIComponent(guide.key)}`,
+      path: nativeSpeciesPath(guide),
       kind: "species",
       title: `${name} trees`,
+      one: `${name.toLowerCase()} tree`,
       subtitle: "Tree species",
       icon: iconPath("tree") || "",
-      keywords: [...new Set([one, many, `${one} tree`, `${one} trees`, guide.name, guide.latin])],
+      keywords: nativeSpeciesWords(guide),
     });
   }
   return entries;
+}
+
+// A "Nearest oak tree" result beside each category and species.
+function nativeNearestItems(categories) {
+  return categories.map(({ path, one, subtitle, icon, keywords }) => ({
+    path: nativeNearestPath(path),
+    kind: "nearest",
+    title: `Nearest ${one}`,
+    subtitle,
+    icon,
+    keywords: [...keywords, `nearest ${one}`],
+  }));
 }
 
 // The tagged trees as compact rows, [tag, species index, tree key]: a tag on one tree opens it; a tag on several has no key and
@@ -161,7 +214,7 @@ function nativeSpotlightItems(walks, categories) {
   const items = walks
     .map((walk) => ({ path: walkPagePathFor(walk.id), kind: "walk", title: walk.title, subtitle: walk.subtitle, icon: walk.icon, keywords: NATIVE_CATEGORY_WORDS.walks }))
     .sort((a, b) => (a.path < b.path ? -1 : 1))
-    .concat(categories);
+    .concat(categories.map(({ one, ...item }) => item), nativeNearestItems(categories));
   const places = new Map();
   for (const place of state.landmarks) {
     const name = String(place.name || "").trim();

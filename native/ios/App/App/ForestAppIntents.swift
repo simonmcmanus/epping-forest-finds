@@ -131,6 +131,40 @@ struct ShowCategoryIntent: AppIntent {
 }
 
 @available(iOS 16.0, *)
+struct NearestCategoryIntent: AppIntent {
+    static var title: LocalizedStringResource = "Find the nearest"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Category", requestValueDialog: "The nearest what?")
+    var category: CategoryEntity?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Find the nearest \(\.$category)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        // Nothing saved yet: the nearest of anything.
+        var path = "/nearby?nearest=1"
+        if !ForestCategoryStore.categories.isEmpty {
+            guard let category = category else { throw $category.needsValueError("The nearest what?") }
+            path = category.id + (category.id.contains("?") ? "&" : "?") + "nearest=1"
+        }
+        ForestOpenLink.open(path)
+        return .result(dialog: "\(ForestNearestDialog.text)")
+    }
+}
+
+/// What Siri says while the app looks, or why it cannot.
+enum ForestNearestDialog {
+    static var text: String {
+        let status = CLLocationManager().authorizationStatus
+        if status == .denied || status == .restricted { return "Turn on location so I can find what's nearest." }
+        return "Finding what's nearest."
+    }
+}
+
+@available(iOS 16.0, *)
 struct NearestFindIntent: AppIntent {
     static var title: LocalizedStringResource = "Nearest find"
     static var openAppWhenRun: Bool = true
@@ -138,11 +172,7 @@ struct NearestFindIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         ForestOpenLink.open("/nearby?nearest=1")
-        let status = CLLocationManager().authorizationStatus
-        if status == .denied || status == .restricted {
-            return .result(dialog: "Turn on location so I can find what's nearest.")
-        }
-        return .result(dialog: "Finding what's nearest.")
+        return .result(dialog: "\(ForestNearestDialog.text)")
     }
 }
 
@@ -177,14 +207,23 @@ struct SearchForestIntent: AppIntent {
     static var title: LocalizedStringResource = "Search the forest"
     static var openAppWhenRun: Bool = true
 
+    /// Siri cannot take free words inside a phrase, so it asks for them.
+    @Parameter(title: "Search for", requestValueDialog: "What should I search for?")
+    var query: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Search for \(\.$query)")
+    }
+
     @MainActor
     func perform() async throws -> some IntentResult {
-        ForestOpenLink.open("/nearby/search")
+        guard let query = query else { throw $query.needsValueError("What should I search for?") }
+        ForestOpenLink.search(query)
         return .result()
     }
 }
 
-/// The four shortcuts that exist without the person setting anything up. \(.applicationName) also matches the alternative
+/// The five shortcuts that exist without the person setting anything up. \(.applicationName) also matches the alternative
 /// name in Info.plist ("Epping Forest Finds").
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
@@ -230,6 +269,21 @@ struct ForestShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Show a category",
             systemImageName: "square.grid.2x2"
+        )
+        AppShortcut(
+            intent: NearestCategoryIntent(),
+            phrases: [
+                "Nearest \(\.$category) in \(.applicationName)",
+                "Nearest \(\.$category) in Epping \(.applicationName)",
+                "Find the nearest \(\.$category) in \(.applicationName)",
+                "Find the nearest \(\.$category) in Epping \(.applicationName)",
+                "Where's the nearest \(\.$category) in \(.applicationName)",
+                "Where's the nearest \(\.$category) in Epping \(.applicationName)",
+                "Where is the nearest \(\.$category) in \(.applicationName)",
+                "Where is the nearest \(\.$category) in Epping \(.applicationName)",
+            ],
+            shortTitle: "Find the nearest",
+            systemImageName: "location.magnifyingglass"
         )
     }
 }

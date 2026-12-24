@@ -5777,6 +5777,11 @@ function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
+// The key a Nearby row carries for its entry (focusOverviewItem, js/inspector.js).
+function overviewEntryKey({ type, item }) {
+  return type === "tree" ? treeHashKey(item) : type === "cow" ? cowKey(item) : type === "path" ? pathHashKey(item) : type === "water" ? waterHashKey(item) : type === "town-tree" ? townTreeHashKey(item) : placeHashKey(item);
+}
+
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
 // walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
 // no walking metadata) paths below.
@@ -5813,7 +5818,7 @@ function nearestEntryTileHtml(entry, { index = 0, hideTypeLabel = false, href = 
     : entry.type === "landmark"
       ? landmarkEmoji(entry.item)
       : (filterKindEmoji(entry.kind) || landmarkEmoji(entry.item));
-  const key = entry.type === "tree" ? treeHashKey(entry.item) : entry.type === "cow" ? cowKey(entry.item) : entry.type === "path" ? pathHashKey(entry.item) : entry.type === "water" ? waterHashKey(entry.item) : townTree ? townTreeHashKey(townTree) : placeHashKey(entry.item);
+  const key = overviewEntryKey(entry);
   const walkInfo = nearestWalkInfoHtml(entry.metres);
   const typeLabel = filterMeta(entry.kind)?.label || (entry.type === "tree" ? "Tree" : entry.type === "cow" ? "Cow" : entry.type === "path" ? "Trail" : entry.type === "water" ? "Water" : "Place");
   const treeTag = entry.type === "tree" ? treeTagLabel(entry.item) : null;
