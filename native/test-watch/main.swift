@@ -21,10 +21,15 @@ struct Held: Codable {
     var coins: Int
     var earnedAt: Double
 }
+struct Aged: Codable {
+    var snapshot: WalkSnapshot
+    var nowMs: Double
+}
 struct Input: Codable {
     var walks: [String: [Step]]
     var rewards: [String: Reward]
     var taps: [Double]
+    var stale: [String: Aged]
 }
 struct Shown: Codable {
     var coins: Int
@@ -35,6 +40,7 @@ struct Output: Codable {
     var walks: [String: [Int]]
     var rewards: [String: Shown]
     var taps: [Bool]
+    var stale: [String: Bool]
 }
 
 // As the model does it: receive, then takeCoins, with the state kept across a relaunch.
@@ -61,5 +67,10 @@ let out = Output(
         return Shown(coins: reward.coins, canShow: CoinMoment.canShow(reward, walkId: item.shownWalkId, nowMs: item.shownAt),
                      label: CoinMoment.announcement(reward.coins))
     },
-    taps: input.taps.map { CoinMoment.shouldTap(lastTapMs: 100_000, nowMs: 100_000 + $0) })
+    taps: input.taps.map { CoinMoment.shouldTap(lastTapMs: 100_000, nowMs: 100_000 + $0) },
+    stale: input.stale.mapValues { item in
+        var state = WalkState()
+        state.receive(item.snapshot)
+        return state.isStale(nowMs: item.nowMs)
+    })
 FileHandle.standardOutput.write(try JSONEncoder().encode(out))

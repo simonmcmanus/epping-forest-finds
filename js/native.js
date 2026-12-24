@@ -287,6 +287,8 @@
   // --- Apple Watch (native/ios/App/App/ForestWatchPlugin.swift, spec/spec-native.md "Apple Watch") ---
   // The walk last sent, kept across launches: a late check-in for an older walk must not move the Watch back to it.
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
+  // When a walk was last sent for its own sake (not just for a coin): the Watch follows it for 12 hours from then.
+  const WATCH_ACTIVE_KEY = "ff-watch-walk-at-v1";
   function watchLink(ForestWatch) {
     let sent = null;
     // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
@@ -295,14 +297,22 @@
       get walkId() {
         try { return localStorage.getItem(WATCH_WALK_KEY); } catch { return null; }
       },
-      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamp is not sent again.
-      send(snapshot) {
-        const stamped = { ...snapshot, openedAt };
-        const { updatedAt, ...content } = stamped;
+      // 0 when not known.
+      get activeAt() {
+        try { return Number(localStorage.getItem(WATCH_ACTIVE_KEY)) || 0; } catch { return 0; }
+      },
+      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamps is not sent again.
+      // coinOnly: news of a coin, not of the walker on the walk, so it carries the old activeAt and does not renew it.
+      send(snapshot, { coinOnly = false } = {}) {
+        const stamped = { ...snapshot, openedAt, ...(coinOnly ? { activeAt: this.activeAt } : {}) };
+        const { updatedAt, activeAt, ...content } = stamped;
         const key = JSON.stringify(content);
         if (key === sent) return;
         sent = key;
-        try { localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId); } catch {}
+        try {
+          localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId);
+          if (!coinOnly) localStorage.setItem(WATCH_ACTIVE_KEY, String(updatedAt));
+        } catch {}
         Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
       },
       // The walker opened the walk screen or started again: the next send goes even if unchanged.

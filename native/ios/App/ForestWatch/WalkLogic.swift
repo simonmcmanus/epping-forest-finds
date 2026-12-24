@@ -26,6 +26,8 @@ struct WalkSnapshot: Codable, Equatable {
     var items: [Item]
     var completedAt: Double?
     var updatedAt: Double
+    /// Set on a snapshot sent only for a coin: when the walk was last sent for its own sake, which staleness counts from.
+    var activeAt: Double?
     /// When the walk screen was last opened on the iPhone, or the walk started again; 0 or absent when not since it launched.
     var openedAt: Double?
     var coins: Coins?
@@ -98,7 +100,7 @@ struct WalkState: Codable, Equatable {
     func isStale(nowMs: Double) -> Bool {
         guard let snapshot = snapshot else { return false }
         let checked = pending.filter { $0.walkId == snapshot.walkId }.map { $0.checkedAt }.max() ?? 0
-        return nowMs - max(snapshot.updatedAt, checked) > WalkState.staleAfterMs
+        return nowMs - max(snapshot.activeAt ?? snapshot.updatedAt, checked) > WalkState.staleAfterMs
     }
 
     /// Records a check-in at a stop (by its position in `stops`); false when it was already reached.

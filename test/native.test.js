@@ -1804,18 +1804,62 @@ test("signing out in the app tells the widget at once that this reader is no lon
   assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
 });
 
-test("verifying a coin tree away from the walk screen sends the Watch the walk's new coin count", () => {
-  const app = loadWatchApp();
-  const local = {};
-  app.context.communityReadLocal = () => local;
-  const tree = { walk: "royal", order: 1, lat: 51.638, lon: 0.019, feature: { type: "veteran-tree", recordNumber: "12", species: "Oak" } };
-  vm.runInContext(`walkCheckpointsData = ${JSON.stringify({ checkpoints: [tree] })}`, app.context);
+// The Watch app with the real report code, so a tree is verified as the tree card does it. `checkpoints: null` is an app
+// relaunched and not yet asked for the walk's trees.
+const WATCH_TREE = { walk: "royal", order: 1, lat: 51.638, lon: 0.019, feature: { type: "veteran-tree", recordNumber: "12", species: "Oak" } };
+const HOUR = 60 * 60 * 1000;
+function loadWatchReportApp({ checkpoints = [WATCH_TREE], storage } = {}) {
+  const app = loadWatchApp({ storage });
+  const { context } = app;
+  for (const file of ["points-currency.js", "community.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  context.fetch = () => {};
+  context.fetchMapData = async () => ({ ok: true, json: async () => ({ checkpoints: [WATCH_TREE] }) });
+  Object.assign(context, { communityEnabled: () => true, communityWhenDeviceDecided: async () => {}, communityRefreshStatusSlots() {}, communityRange: () => ({ state: "near" }), outboxAdd: async () => {}, crypto: globalThis.crypto });
+  if (checkpoints) vm.runInContext(`walkCheckpointsData = ${JSON.stringify({ checkpoints })}`, context);
+  const verify = async (number) => {
+    await context.communitySubmitReport({ target: `tree:${number}`, status: "VERIFIED", targetLat: WATCH_TREE.lat, targetLon: WATCH_TREE.lon });
+    await settle();
+  };
+  const later = (ms) => vm.runInContext(`{ const at = Date.now() + ${ms}; Date.now = () => at; }`, context);
+  return { ...app, verify, later, coins: () => app.ForestWatch.sent.map((s) => s.coins) };
+}
+
+test("verifying a coin tree away from the walk screen sends the Watch the walk's new coin count", async () => {
+  const app = loadWatchReportApp();
   app.context.publishWalkSnapshot(WATCH_WALK);
-  local["tree:12"] = { status: "VERIFIED" };
-  app.context.walkCheckpointVerified("tree:99");
+  await app.verify("99");
   assert.equal(app.ForestWatch.sent.length, 1);
-  app.context.walkCheckpointVerified("tree:12");
-  assert.deepEqual(app.ForestWatch.sent.map((s) => s.coins), [{ earned: 0, total: 1 }, { earned: 1, total: 1 }]);
+  await app.verify("12");
+  assert.deepEqual(app.coins(), [{ earned: 0, total: 1 }, { earned: 1, total: 1 }]);
+});
+
+test("verifying a tree of a walk left more than 12 hours ago does not bring it back on the Watch", async () => {
+  const app = loadWatchReportApp();
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  app.later(12 * HOUR + 1000);
+  await app.verify("12");
+  assert.equal(app.ForestWatch.sent.length, 1);
+});
+
+test("a coin sent to the Watch does not lengthen the 12 hours the walk is followed for", async () => {
+  const second = { ...WATCH_TREE, order: 2, feature: { ...WATCH_TREE.feature, recordNumber: "13" } };
+  const app = loadWatchReportApp({ checkpoints: [WATCH_TREE, second] });
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  const walkedAt = app.ForestWatch.sent[0].updatedAt;
+  app.later(11 * HOUR);
+  await app.verify("12");
+  assert.equal(app.ForestWatch.sent.at(-1).activeAt, walkedAt);
+  app.later(2 * HOUR);
+  await app.verify("13");
+  assert.equal(app.ForestWatch.sent.length, 2);
+});
+
+test("a tree verified after a relaunch, before the walk's trees have loaded, still sends the Watch its coin", async () => {
+  const before = loadWatchReportApp();
+  before.context.publishWalkSnapshot(WATCH_WALK);
+  const app = loadWatchReportApp({ checkpoints: null, storage: Object.fromEntries(before.store) });
+  await app.verify("12");
+  assert.deepEqual(app.coins(), [{ earned: 1, total: 1 }]);
 });
 
 test("a trail walk is not sent to the Watch, which would check in its start and finish it unwalked", () => {

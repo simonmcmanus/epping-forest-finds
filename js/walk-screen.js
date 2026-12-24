@@ -168,14 +168,17 @@ function walkPartOfHtml(walk, heading = true) {
 // Checkpoints for a trail walk, from data/walk-checkpoints.json (fetched once, on first need). Nothing is shown until it has loaded.
 let walkCheckpointsData = null;
 let walkCheckpointsRequested = false;
+let walkCheckpointsRequest = null;
 let walkCheckpointsRetryAt = 0;
 let walkCheckpointsFailures = 0;
+// Returns the request under way, for a caller that must wait for it (it never rejects); otherwise nothing.
 function ensureWalkCheckpointsLoaded() {
-  if (walkCheckpointsData || walkCheckpointsRequested || typeof fetch !== "function") return;
+  if (walkCheckpointsData || typeof fetch !== "function") return;
+  if (walkCheckpointsRequested) return walkCheckpointsRequest;
   // After a failure wait before asking again (10 s, doubling to 5 min), so an offline walk screen does not refetch on every render.
   if (Date.now() < walkCheckpointsRetryAt) return;
   walkCheckpointsRequested = true;
-  fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
+  walkCheckpointsRequest = fetchMapData(WALK_CHECKPOINTS_URL, undefined, 15000).then((response) => {
     if (!response.ok) throw new Error("walk checkpoints unavailable");
     return response.json();
   }).then((data) => {
@@ -204,6 +207,7 @@ function ensureWalkCheckpointsLoaded() {
     walkCheckpointsFailures += 1;
     walkCheckpointsRetryAt = Date.now() + walkCheckpointRetryDelay(walkCheckpointsFailures);
   });
+  return walkCheckpointsRequest;
 }
 
 // Signal is back: forget the backoff and, if a walk screen is open, ask for the checkpoints again straight away.
@@ -229,12 +233,20 @@ function walkCheckpointVerified(key) {
   if (typeof walkLockSync === "function") walkLockSync();
   publishWatchedCoin(key);
 }
-// A tree verified away from the walk screen: if it pays a coin on the walk the Watch follows, the Watch hears of it now.
+// The Watch stops following a walk this long after it was last sent (WalkState.staleAfterMs, ForestWatch/WalkLogic.swift).
+const WATCH_STALE_MS = 12 * 60 * 60 * 1000;
+// A tree verified away from the walk screen: if it pays a coin on the walk the Watch still follows, the Watch hears of it now.
 function publishWatchedCoin(key) {
-  if (!walkCheckpointsData || typeof Native === "undefined" || !Native.watch) return;
-  const walk = loadedWalkById(Native.watch.walkId);
-  const pays = (cp) => checkpointEarnsCoin(cp) && `tree:${cp.feature.recordNumber}` === key;
-  if (walk && checkpointsFor(walk.id, walkCheckpointsData).some(pays)) publishWalkSnapshot(walk);
+  if (typeof Native === "undefined" || !Native.watch || !(Date.now() - Native.watch.activeAt <= WATCH_STALE_MS)) return;
+  const publish = () => {
+    if (!walkCheckpointsData) return;
+    const walk = loadedWalkById(Native.watch.walkId);
+    const pays = (cp) => checkpointEarnsCoin(cp) && `tree:${cp.feature.recordNumber}` === key;
+    if (walk && checkpointsFor(walk.id, walkCheckpointsData).some(pays)) publishWalkSnapshot(walk, { coinOnly: true });
+  };
+  // Just relaunched, the walk's trees may not have been asked for yet.
+  if (walkCheckpointsData) publish();
+  else Promise.resolve(ensureWalkCheckpointsLoaded()).then(publish);
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -749,9 +761,9 @@ function walkLiveSnapshot(walk) {
   });
 }
 
-function publishWalkSnapshot(walk) {
+function publishWalkSnapshot(walk, options) {
   // A trail walk's one stop is its start, which the Watch would check in by itself and so finish the walk unwalked.
-  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk));
+  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk), options);
 }
 
 // When each walk was last started again: a Watch check-in made before that is out of date.

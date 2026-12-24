@@ -50,6 +50,14 @@ const rewards = {
   otherWalkWaiting: reward({ previous: { walkId: "lodge", coins: 1, earnedAt: NOW } }),
 };
 
+// Followed for 12 hours from the walk itself: a coin sent later carries `activeAt`, when the walk was last sent.
+const HOUR = 60 * 60 * 1000;
+const stale = {
+  recent: { snapshot: snap(0), nowMs: NOW + 11 * HOUR },
+  old: { snapshot: snap(0), nowMs: NOW + 13 * HOUR },
+  coinOnly: { snapshot: { ...snap(1, { at: NOW + 11 * HOUR }), activeAt: NOW }, nowMs: NOW + 13 * HOUR },
+};
+
 let out;
 if (!skip) {
   test.before(() => {
@@ -58,7 +66,7 @@ if (!skip) {
     const watch = path.join(ROOT, "native", "ios", "App", "ForestWatch");
     const sources = [path.join(watch, "WalkLogic.swift"), path.join(watch, "CoinMoment.swift"), path.join(ROOT, "native", "test-watch", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
-    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ walks, rewards, taps: [0, 1999, 2000] }) }));
+    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ walks, rewards, stale, taps: [0, 1999, 2000] }) }));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
@@ -104,4 +112,8 @@ check("VoiceOver says how many coins were earned", () => {
 
 check("the wrist is not tapped again within two seconds of another tap", () => {
   assert.deepEqual(out.taps, [false, false, true]);
+});
+
+check("a coin sent for a walk does not keep the Watch following it any longer", () => {
+  assert.deepEqual(out.stale, { recent: false, old: true, coinOnly: true });
 });
