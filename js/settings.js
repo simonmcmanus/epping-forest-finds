@@ -389,6 +389,8 @@ function settingsSetAccountNote(text) {
   if (!note) return;
   note.textContent = text;
   note.hidden = !text;
+  // The note sits under the controls, so it can be below the fold of the panel.
+  if (text) note.scrollIntoView({ block: "nearest" });
 }
 
 function settingsClearOfflineNote() {

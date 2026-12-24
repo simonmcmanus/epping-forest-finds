@@ -889,6 +889,7 @@ test.describe("Settings Your account", () => {
       await link.click();
       const note = access.getByRole("status").filter({ hasText: noteText });
       await expect(note).toBeVisible();
+      await expect(note).toBeInViewport({ ratio: 1 });
       expect(new URL(page.url()).pathname).toBe("/settings");
       await expect(link).toBeVisible();
       expect(logins).toEqual([]);
