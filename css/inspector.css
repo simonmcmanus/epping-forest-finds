@@ -1121,14 +1121,14 @@ button.settings-toggle.has-update::after {
 
 .search-field .search-number {
   width: 100%;
-  padding-right: 40px;
+  padding-right: calc(var(--tap-target) + var(--space-2));
 }
 
 .search-clear {
   position: absolute;
-  right: 6px;
-  width: 30px;
-  height: 30px;
+  right: var(--space-1);
+  width: var(--tap-target);
+  height: var(--tap-target);
   border-radius: 999px;
   display: grid;
   place-items: center;
@@ -2362,7 +2362,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .report-input,
 .report-textarea {
   border-radius: 12px;
-  background: #fbfdfb;
+  background: var(--surface);
   transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
 }
 
@@ -2761,7 +2761,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: var(--row-icon); height: var(--row-icon); object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn { flex: none; min-height: var(--tap-target); padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: var(--on-fill); }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
@@ -3094,7 +3094,11 @@ dd {
   margin: -2px 0 var(--space-2);
 }
 
+/* The rows share the list's columns, so the line column is as wide as the longest line name on the board. */
 .departures-list {
+  display: grid;
+  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3102,9 +3106,12 @@ dd {
 
 .departure-item {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-column: 1 / -1;
+  /* Without subgrid, each row keeps its own three columns. */
+  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  column-gap: var(--space-2);
   align-items: center;
-  gap: var(--space-2);
   padding: 8px 0;
   border-bottom: 1px solid var(--divider-soft);
 }
@@ -3143,7 +3150,7 @@ dd {
 }
 
 .departure-time.due {
-  color: #c0392b;
+  color: var(--status-error);
 }
 
 .departures-loading,
@@ -3298,6 +3305,7 @@ dd {
 .community-recover-label { display: block; margin: 12px 0 4px; font-size: .8rem; font-weight: 700; }
 .community-recover-row input { flex: 1; min-width: 0; padding: 8px var(--space-2); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .9rem; }
 .community-recover-status { min-height: 1.2em; margin: 8px 0 0; color: var(--recover-ink); font-size: .85rem; }
+.community-recover-status.is-error { color: var(--error-ink); }
 
 /* "You need to be close to earn points" note on the tree check card. */
 .community-range { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px var(--space-2); border-radius: var(--c-radius-sm); border-left: 4px solid #8a9a8a; background: #f1f4ec; color: #4b574b; font-size: .78rem; line-height: 1.3; }
@@ -3309,7 +3317,7 @@ dd {
 .community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
 .community-place-status { margin: var(--space-2) 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint); color: var(--warn-ink); font-size: .82rem; line-height: 1.35; }
-.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
+.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap-target); padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
 .community-place-status > summary::-webkit-details-marker { display: none; }
 .community-place-status-summary > .community-icon:first-child { width: 18px; height: 18px; flex: none; }
 .community-place-status-copy { display: grid; gap: 1px; min-width: 0; }
@@ -3846,10 +3854,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .search-field .search-number:focus {
   background: transparent;
   box-shadow: none;
-}
-
-.search-clear {
-  right: 8px;
 }
 
 .search-results {
@@ -4912,7 +4916,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
 .community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); }
-.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
+.community-moved-links .community-link { min-height: var(--tap-target); display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
 .community-moved-verify { display: grid; gap: var(--space-2); }
 .community-moved-verify-btn { justify-content: flex-start; }
 .community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
@@ -5750,6 +5754,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in var(--motion-screen) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in var(--motion-screen) ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* The outgoing copy of a tab (js/section-tabs.js) or a screen (js/inspector.js) is a picture of what the reader is leaving. Putting the nodes
+   there would start their CSS animations again from the first, often hidden, frame: in the copy everything rests where its entrance ends. The
+   slide itself is a Web Animation, so it still runs. The stamp's old count is only drawn to roll away, so at rest it is gone. */
+:is([data-tab-slide-layer], .inspector-screen-ghost) *, :is([data-tab-slide-layer], .inspector-screen-ghost) *::before,
+:is([data-tab-slide-layer], .inspector-screen-ghost) *::after { animation: none !important; }
+:is([data-tab-slide-layer], .inspector-screen-ghost) .visit-stamp-old { display: none; }
 /* About tab entrance (same once-per-town mechanism): the stat tiles stagger in, then the story and the monarch card rise. Transform and
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
@@ -5774,11 +5784,16 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
 }
-/* js/app.js adds .town-royal--replay for one frame the first time the monarch card is scrolled into view (once per town): it switches the
-   badge's existing load animations off, and removing it after a reflow restarts them, so the portrait pops and shines again. No new keyframes. */
+/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--waiting puts a badge whose animations
+   finished off screen back to their hidden start until it is scrolled to: taking it off starts them again. .town-royal--played stays on a card
+   drawn after the reader has seen them play, so the badge rests finished. No new keyframes. */
 @media (prefers-reduced-motion: no-preference) {
-  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge, .town-royal--waiting .tree-history-badge *, .town-royal--waiting .tree-history-shine::before,
+  .town-royal--played .tree-history-badge, .town-royal--played .tree-history-badge *, .town-royal--played .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge { opacity: 0; }
 }
+/* A notice above the strip (mapDataNoticeHtml, townNoticeHtml) already takes the body's top padding: nothing to cancel. */
+.town-notice + .town-tabs, #placeDataNote + .town-tabs { margin-top: 0; }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {

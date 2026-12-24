@@ -213,7 +213,7 @@ async function runValidation(deps) {
     try {
       const rewards = await rewardsFromIssues(state, github, async (ref) => {
         const record = await store.get(`refs/${ref}`);
-        return record && record.deviceId;
+        return record && !record.erased && record.deviceId; // `erased`: awaiting an unfinished data deletion
       }, now);
       for (const item of rewards) if (!has(item)) { state.items.push(item); summary.issueRewards += 1; }
     } catch (error) {
