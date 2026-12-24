@@ -91,12 +91,20 @@ async function openCamera(page) {
   await expect(dialog(page)).toBeVisible();
 }
 
-/** The second tap on Delete, after the 400ms in which it is not taken as a confirmation. */
+/** The second tap on Delete. One made too soon to count is ignored by the app, so it is tapped until it is taken. */
+async function tapAgainToDelete(page) {
+  const again = dialog(page).getByRole("button", { name: "Tap again to delete" });
+  await expect(async () => {
+    if (await again.count()) await again.click({ timeout: 1000 });
+    await expect(again).toHaveCount(0, { timeout: 100 });
+  }).toPass();
+}
+
+/** Arms Delete and confirms it. */
 async function confirmDelete(page) {
   await dialog(page).getByRole("button", { name: "Delete" }).click();
   await expect(dialog(page).getByRole("button", { name: "Tap again to delete" })).toBeVisible();
-  await page.waitForTimeout(450);
-  await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
+  await tapAgainToDelete(page);
 }
 
 /** A native shell with the Share and Filesystem plugins; what they were asked is kept in window.__files. */
@@ -362,8 +370,7 @@ test("an open photo is shared as a file, and deleted only on a second tap", { ta
   await dialog(page).getByRole("button", { name: "Delete" }).dblclick();
   await expect(dialog(page).getByRole("button", { name: "Tap again to delete" })).toBeVisible();
   expect(await stored(page)).toHaveLength(1);
-  await page.waitForTimeout(450);
-  await dialog(page).getByRole("button", { name: "Tap again to delete" }).click();
+  await tapAgainToDelete(page);
   await expect(dialog(page)).toHaveCount(0);
   await expect(section(page)).toContainText(EMPTY);
   expect(await stored(page)).toEqual([]);
@@ -474,12 +481,20 @@ test("Back closes only the camera, keep or retake, or a photo, and stays on the 
 });
 
 test("moving to another tree closes the camera and turns it off", async ({ page }) => {
-  await openTree(page);
+  await openTree(page, OTHER_HASH);
+  await page.evaluate((hash) => { location.hash = hash; }, `#tree=${TREE}`);
+  await expect(section(page)).toHaveAttribute("data-tree-photos", /20647/);
   await openCamera(page);
   await expect(shutter(page)).toBeEnabled();
   await page.evaluate((hash) => { location.hash = hash; }, "#tree=r20646");
   await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => liveTracks(page)).toBe(0);
+  // The camera's own history entry is not left behind: each Back changes the tree on screen.
+  await page.goBack();
+  await expect(section(page)).toHaveAttribute("data-tree-photos", /20647/);
+  await expect.poll(() => page.evaluate(() => Boolean(history.state?.treePhoto))).toBe(false);
+  await page.goBack();
+  await expect(section(page)).toHaveAttribute("data-tree-photos", /20646/);
 });
 
 test("in the app a photo is shared as a file through the phone's share sheet, and a cancelled share says nothing", async ({ page }) => {

@@ -615,6 +615,11 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (button.hasAttribute("data-tree-photo-take")) openTreeCamera(key, name, button);
     else openTreePhoto(key, name, button.dataset.treePhotoOpen, button);
   });
+  // A route opened over the camera or a photo leaves that screen's history entry behind, at the same address as the page
+  // under it: Back onto it with no screen open goes on past it, so no press of Back does nothing.
+  window.addEventListener("popstate", () => {
+    if (!treePhotoScreen && history.state && history.state.treePhoto) history.back();
+  });
 }
 
 if (typeof module !== "undefined" && module.exports) {
