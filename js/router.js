@@ -697,6 +697,145 @@ function migrateLegacyWalkHash() {
   try { window.history.replaceState(window.history.state, "", walkPagePathFor(walkId)); } catch {}
 }
 
+// --- Opening a screen from outside ------------------------------------------------------
+// The one entry for links from Siri, Shortcuts and Spotlight (eppingforestfinds://open/<website path>, js/native.js) and any
+// later source. Any other app can open that scheme, so only the app's own screens are accepted, anything else is Nearby, and
+// nothing happens beyond navigating except the two one-shot flags: /walks/<id>?start=1 and /nearby?nearest=1.
+const OPEN_PATH_PATTERN = /^\/(nearby(\/[a-z0-9-]+)?|walks(\/[A-Za-z0-9_%-]+)?|places(\/[a-z0-9-]+){0,2}|find\/[a-z0-9-]+|plaques\/[a-z0-9-]+|settings|feedback|community)\/?$/;
+const OPEN_QUERY_KEYS = ["filters", "q", "radius", "show", "species"];
+const OPEN_POLL_MS = 150;
+// How long a flag (or a link waiting for its data) is kept before it is dropped.
+const OPEN_WAIT_MS = 20000;
+
+function openPathTarget(raw) {
+  const fallback = { url: NEARBY_PATH, pathname: NEARBY_PATH, search: "", hash: "", start: false, nearest: false };
+  if (typeof raw !== "string" || raw.length > 2048 || !raw.startsWith("/") || /[\\\s]/.test(raw)) return fallback;
+  let url;
+  try { url = new URL(raw, window.location.origin); } catch { return fallback; }
+  if (url.origin !== window.location.origin || !OPEN_PATH_PATTERN.test(url.pathname)) return fallback;
+  const pathname = url.pathname;
+  const kept = new URLSearchParams();
+  for (const key of OPEN_QUERY_KEYS) if (url.searchParams.has(key)) kept.set(key, url.searchParams.get(key));
+  const search = kept.toString() ? `?${kept.toString().replace(/%2C/g, ",")}` : "";
+  return {
+    url: `${pathname}${search}${url.hash}`,
+    pathname,
+    search,
+    hash: url.hash,
+    start: url.searchParams.get("start") === "1" && Boolean(walkIdFromPath(pathname)),
+    nearest: url.searchParams.get("nearest") === "1" && pathname === NEARBY_PATH,
+  };
+}
+
+// The one wait in hand. A newer link, or the reader doing anything at all, ends it: a flag never fires later.
+let cancelOpenWait = null;
+function waitToOpen(step, onTimeout) {
+  if (cancelOpenWait) cancelOpenWait();
+  const deadline = performance.now() + OPEN_WAIT_MS;
+  const events = ["pointerdown", "keydown", "wheel", "popstate"];
+  let timer = 0;
+  const stop = () => {
+    clearTimeout(timer);
+    events.forEach((type) => window.removeEventListener(type, stop, true));
+    if (cancelOpenWait === stop) cancelOpenWait = null;
+  };
+  events.forEach((type) => window.addEventListener(type, stop, true));
+  cancelOpenWait = stop;
+  const tick = () => {
+    const late = performance.now() > deadline;
+    if (step()) return stop();
+    if (late) { stop(); if (onTimeout) onTimeout(); return; }
+    timer = setTimeout(tick, OPEN_POLL_MS);
+  };
+  tick();
+}
+
+// A place's own page or #place= link names something only the loaded data knows.
+function openTargetReady(target) {
+  const page = placePageFromPath(target.pathname);
+  if (page) return Boolean(findPlaceByPageSlug(page.section, page.slug));
+  const key = new URLSearchParams(target.hash.replace(/^#/, "")).get("place");
+  return key ? Boolean(findPlaceByHashKey(key)) : true;
+}
+
+function handleOpenPath(raw) {
+  const target = openPathTarget(raw);
+  if (cancelOpenWait) cancelOpenWait();
+  const go = () => {
+    goToOpenTarget(target);
+    if (target.start) startWalkWhenOpen(walkIdFromPath(target.pathname));
+    else if (target.nearest) openNearestWhenListed();
+  };
+  if (openTargetReady(target)) return go();
+  // Data that never arrives: the route's own "not found" handling answers.
+  waitToOpen(() => {
+    if (!openTargetReady(target)) return false;
+    go();
+    return true;
+  }, go);
+}
+
+function goToOpenTarget(target) {
+  // Nearby from a town is the Nearby button: it leaves the town.
+  if (target.url === NEARBY_PATH && leaveTownForNearby()) return;
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  if (current === target.url) applyRouteFromUrl("forward");
+  else navigateInApp(target.url);
+}
+
+// Presses the walk's own "Start the walk" / "Continue the walk" once its screen is up (it may first wait for the walks file
+// or the beta answer). Walks off, or a walk that is not known, moves the address away and nothing is pressed.
+function startWalkWhenOpen(walkId) {
+  waitToOpen(() => {
+    if (walkIdFromPath(window.location.pathname) !== walkId) return true;
+    const screen = walkScreen();
+    if (!screen || screen.walkId !== walkId) return false;
+    const detail = els.inspectorBody && els.inspectorBody.querySelector(".walk-detail");
+    if (!detail) return false;
+    const button = els.inspectorBody.querySelector("[data-walk-start]");
+    if (button) button.click();
+    return true; // a finished walk has no Start button: it just stays open
+  });
+}
+
+// Selects the first Nearby row, as tapping it does, once there is a real location and the list is built. With location off the
+// app's own message or ask is shown instead, and nothing is selected later.
+async function openNearestWhenListed() {
+  // Holds the slot while the permission is read, so a tap meanwhile still cancels.
+  waitToOpen(() => false);
+  const mine = cancelOpenWait;
+  if (!hasRealLocation()) {
+    const permission = await Native.locationPermissionState();
+    if (cancelOpenWait !== mine) return;
+    if (permission === "denied") {
+      mine();
+      // Boot may already have the app's "location is off" card up; only one is shown.
+      const invite = els.locationInviteBanner;
+      if (!invite || invite.hidden) explainRefusedLocationRequest({ denied: true });
+      return;
+    }
+    if (permission !== "granted" && storedLocationChoice() !== "granted") {
+      mine();
+      // Not answered yet: the first-visit card already on screen is the ask; otherwise offer the app's own.
+      if (!els.consentBanner || els.consentBanner.hidden) offerLocationInvite();
+      return;
+    }
+    ensureLocationWatch();
+  }
+  let lastKey = null;
+  waitToOpen(() => {
+    if (window.location.pathname !== NEARBY_PATH || state.selected || state.searchScreenOpen || state.filterScreenOpen) return true;
+    if (!hasRealLocation() || !state.dataLoaded || _nearbySkeletonHold || locationRequestPending || overviewRefreshPending() || nearbyTreesStillLoading()) return false;
+    const row = els.inspectorBody && els.inspectorBody.querySelector(".nearest-list.overview-list [data-overview-type][data-overview-key]");
+    if (!row) return false;
+    // Two looks alike: a list still being re-sorted by the fix is not tapped.
+    const key = `${row.dataset.overviewType}:${row.dataset.overviewKey}`;
+    if (key !== lastKey) { lastKey = key; return false; }
+    row.click();
+    return true;
+  });
+}
+
 // Puts the app on the screen `raw` names. Nothing in here writes the URL -- the URL is where
 // `raw` came from.
 function applyRoute(raw, announceMissing = false) {

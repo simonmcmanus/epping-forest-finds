@@ -1266,6 +1266,8 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    // Links from outside (Siri, Shortcuts, Spotlight) wait until here: the screen they ask for replaces the launch one.
+    if (Native.openLinks) Native.openLinks.subscribe(handleOpenPath);
     prepareNavScreensWhenIdle();
   }
 }

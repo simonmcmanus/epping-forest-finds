@@ -413,6 +413,8 @@
     return copy;
   }
 
+  const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
+
   function nativeSignIn({ Browser, App, SecureStorage, ForestAuthSession }) {
     // iOS: the in-app plugin runs ASWebAuthenticationSession (shares Safari's Auth0 session) and hands back the callback URL.
     // Elsewhere (Android Custom Tabs, older builds) the system browser plus the appUrlOpen deep link do the same job.
@@ -619,8 +621,6 @@
       set(idle());
     }
 
-    const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
-    listen(App, "appUrlOpen", (event) => handleLink(event && event.url));
     listen(Browser, "browserFinished", () => {
       const attempt = pending;
       if (!attempt) return;
@@ -693,6 +693,7 @@
     };
     return {
       api,
+      handleLink,
       wantsBearer: (url) => typeof url === "string" && Boolean(apiBase) && url.startsWith(apiBase) && BEARER_PATHS.includes(pathOf(url)),
       async fetchWithBearer(send, url, init) {
         await ready;
@@ -714,6 +715,85 @@
   const signInReady = isNative && plugins.Browser && plugins.App && plugins.SecureStorage
     && globalThis.crypto && crypto.subtle && typeof crypto.getRandomValues === "function";
   signIn = signInReady ? nativeSignIn(plugins) : null;
+
+  // --- Opening a screen from outside (spec/spec-native.md "Opening a screen from outside") ---
+  // eppingforestfinds://open/<website path with query and hash>: what the Siri, Shortcuts and Spotlight entries open.
+  // Any app can open the scheme, so only the path is passed on and the router accepts nothing but the app's own screens.
+  const OPEN_LINK_HOST = "open";
+  // Capacitor keeps the last URL it was opened with for the life of the process, so a reload of the page would be told
+  // it again; the handled one is remembered here (cleared with the process, like Capacitor's own).
+  const OPEN_LINK_SEEN_KEY = "ff-native-open-v1";
+  // The launch link arrives twice (getLaunchUrl and the retained appUrlOpen): the second copy within this is the same tap.
+  const OPEN_LINK_REPEAT_MS = 5000;
+
+  // A universal link (spec/spec-native.md "Universal links (iOS)") arrives as the website's own https address, by the same
+  // getLaunchUrl and appUrlOpen: its path is opened too, for the www host only.
+  const WEB_LINK_HOST = "www.eppingforestfinds.uk";
+
+  function openLinkPath(raw) {
+    let url;
+    try { url = new URL(String(raw)); } catch { return null; }
+    const own = url.protocol === AUTH_LINK_PROTOCOL && url.hostname === OPEN_LINK_HOST;
+    const web = url.protocol === "https:" && url.hostname === WEB_LINK_HOST;
+    if ((!own && !web) || url.port || url.username || url.password) return null;
+    return `${url.pathname || "/"}${url.search}${url.hash}`;
+  }
+
+  function nativeOpenLinks(App) {
+    let subscriber = null;
+    let waiting = null; // the latest path asked for before the app was ready
+    let launchAnswered = false;
+    let repeat = null; // { url, at }: the launch link just acted on, whose retained event is still to come
+    const early = new Set(); // links whose event came before getLaunchUrl answered
+
+    function deliver(url, path) {
+      try { window.sessionStorage.setItem(OPEN_LINK_SEEN_KEY, url); } catch {}
+      if (subscriber) subscriber(path);
+      else waiting = path;
+    }
+
+    if (typeof App.getLaunchUrl === "function") {
+      Promise.resolve(App.getLaunchUrl()).then((launch) => {
+        launchAnswered = true;
+        const url = launch && launch.url;
+        const path = url ? openLinkPath(url) : null;
+        let seen = null;
+        try { seen = window.sessionStorage.getItem(OPEN_LINK_SEEN_KEY); } catch {}
+        if (!path || early.has(url) || seen === url) return;
+        repeat = { url, at: Date.now() };
+        deliver(url, path);
+      }).catch(() => {});
+    }
+
+    return {
+      // True when the link was an open link (and is dealt with).
+      handleLink(url) {
+        const path = openLinkPath(url);
+        if (path === null) return false;
+        const again = repeat && repeat.url === url && Date.now() - repeat.at < OPEN_LINK_REPEAT_MS;
+        repeat = null;
+        if (!launchAnswered) early.add(url);
+        if (!again) deliver(url, path);
+        return true;
+      },
+      subscribe(fn) {
+        subscriber = fn;
+        const path = waiting;
+        waiting = null;
+        if (path !== null) fn(path);
+      },
+    };
+  }
+
+  const openLinks = platform === "ios" && plugins.App && typeof plugins.App.addListener === "function" ? nativeOpenLinks(plugins.App) : null;
+  // One listener for every link: Capacitor hands a retained cold-launch event to the first listener added only.
+  if (plugins.App && typeof plugins.App.addListener === "function" && (openLinks || signIn)) {
+    listen(plugins.App, "appUrlOpen", (event) => {
+      const url = event && event.url;
+      if (openLinks && openLinks.handleLink(url)) return;
+      if (signIn) signIn.handleLink(url);
+    });
+  }
 
   // { version, build } from the store build, or null on the web.
   async function appInfo() {
@@ -750,6 +830,8 @@
     // The public site, whatever origin this build runs on (a preview or localhost included): what a share points at.
     productionOrigin: PRODUCTION_ORIGIN,
     appInfo,
+    // null outside the iPhone app. subscribe(fn) hands fn each path asked for from outside, the latest waiting one first.
+    openLinks: openLinks ? { subscribe: openLinks.subscribe } : null,
     // null on the web, where the service worker keeps data fresh instead.
     data,
     // null on the web and wherever the shell lacks the browser, deep-link or secure-storage plugin;
