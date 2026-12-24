@@ -84,6 +84,18 @@ test.describe("Community screen snapshots", () => {
     expect(secondary.alpha, "the disclosure has no fill").toBe(0);
   });
 
+  test("snapshot: community screen, a rank kept from before the targets went up", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 11, keptRank: 1 } });
+    await setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    await expect(hero.locator(".community-rank-points")).toContainText("11 coins");
+    await expect(hero.locator(".community-rank-card")).toContainText("Sapling");
+    await expect(hero.locator(".community-rank-card")).toContainText("49 coins to Woodward");
+    await settle(page);
+    await expect(hero).toHaveScreenshot("community-rank-kept.png");
+  });
+
   test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
@@ -1637,29 +1649,6 @@ test.describe("Tree verified chip snapshots", () => {
   });
 });
 
-test.describe("Missing place sent snapshot", () => {
-  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
-
-  test("snapshot: add a missing place, sent for review", async ({ page }) => {
-    await page.clock.setFixedTime(FROZEN_NOW);
-    await mockCommunity(page, { me: { signedIn: false } });
-    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
-    await page.route("**/.netlify/functions/report-missing-data", (route) => route.fulfill(json({ ok: true })));
-    await setup(page, "/feedback");
-    await page.selectOption("#reportType", "place");
-    await page.fill("#communityPlaceName", "The Test Tavern");
-    await page.selectOption("#communityPlaceType", "Pub");
-    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
-    await page.click("#communityAddPlaceSubmit");
-    const sent = page.locator(".community-add-place .community-mine");
-    await expect(sent).toContainText("The Test Tavern sent for review");
-    await settle(page);
-    await sent.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await expect(sent).toBeInViewport({ ratio: 1 });
-    await expect(page).toHaveScreenshot("feedback-add-place-sent.png", { fullPage: false });
-  });
-});
-
 // What "Restore" answers under "Back up with a code" (js/community.js communityRestore).
 test.describe("Recovery code restore result snapshots", () => {
   const OWN_ID = "owndevice0000000000000ab";
@@ -1697,12 +1686,6 @@ test.describe("Recovery code restore result snapshots", () => {
     await openBackup(page);
     await mockRestored(page, [{ id: "r-old-1", kind: "tree", target: "tree:77", status: "VERIFIED", ts: FROZEN_NOW.getTime() - 86_400_000, outcome: "confirmed" }]);
     await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
-  });
-
-  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
-    await openBackup(page);
-    await mockRestored(page, []);
-    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
   });
 
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {

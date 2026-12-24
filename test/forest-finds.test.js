@@ -1226,7 +1226,6 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
   communityPublicNoticeHtml,
-  communityAddPlaceFormHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -12290,7 +12289,7 @@ test("feedback is sent with no position, even with a real fix, and a page addres
 
 test("only the forms that send a position say so in their public notice", () => {
   assert.ok(!app.reportFormHtml().includes("a map position"), "the Feedback form sends no position");
-  assert.ok(app.communityAddPlaceFormHtml().includes("a map position"), "a new place still sends one");
+  assert.ok(app.nearbyMissingFormHtml(false, "", { kind: "place" }).includes("a map position"), "a place the walker is at still sends one");
 });
 
 test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
@@ -12424,6 +12423,8 @@ function nearbyMissingWrapper(kind, note) {
     ".nearby-missing-location": line,
     "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
     "input[name='nearbyMissingKind']:checked": { value: kind },
+    ".nearby-missing-name": Object.assign(app.documentStub.createElement("input"), { value: kind === "place" ? "Oak Cafe" : "", removeAttribute() {}, setAttribute() {}, focus() {} }),
+    ".nearby-missing-type": { value: "Café", removeAttribute() {}, setAttribute() {}, focus() {} },
   };
   return { status, line, wrapper: { dataset: {}, querySelector: (selector) => nodes[selector] || null } };
 }
@@ -12500,7 +12501,8 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
       assert.deepEqual(body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(body.details, /searched for “oak cafe”/);
       assert.match(body.details, /Round the back of the church/);
-      assert.match(line.textContent, /don't need to be there/i);
+      if (kind === "place") assert.match(body.details, /Name: Oak Cafe \(Café\)/);
+      if (kind === "other") assert.match(line.textContent, /don't need to be there/i);
       assert.match(status.textContent, /review/i);
     });
   }
@@ -12509,7 +12511,7 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
 test("a missing report opened from Search attaches the location when there is a good fix", async () => {
   resetData(app);
   app.state.userLocation = Object.assign(makePoint(app, 51.6512345678, 0.0312345678), { accuracy: 8 });
-  const { wrapper, line } = nearbyMissingWrapper("place", "");
+  const { wrapper, line } = nearbyMissingWrapper("other", "");
   wrapper.dataset.origin = "search";
   wrapper.dataset.query = "oak cafe";
   await withReportNetwork(app, okResponse, async (sent) => {
@@ -12565,18 +12567,44 @@ test("opened from Search the form starts on Place, says what it sends, and a Nea
   assert.doesNotMatch(nearby, /what you searched for/);
 });
 
+test("a missing place with no name is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-name").value = " ";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /place's name/);
+  });
+});
+
+test("a missing place with no type chosen is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-type").value = "";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /choose the type of place/);
+  });
+});
+
 test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
   resetData(app);
   app.state.userLocation = null;
-  for (const [kind, text] of [["place", "oak cafe"], ["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
+  for (const [kind, text] of [["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
     const { wrapper, status } = nearbyMissingWrapper(kind, text);
     wrapper.dataset.origin = "search";
     wrapper.dataset.query = "oak cafe";
     await withReportNetwork(app, okResponse, async (sent) => {
       await app.submitNearbyMissingReport(wrapper);
       assert.equal(sent.length, 1, `${kind} "${text}"`);
-      assert.equal(sent[0].body.details.trim().split("\n").length, 1, "query not repeated as a note");
-      assert.match(sent[0].body.details, /searched for “oak cafe”\.$/);
+      assert.equal(sent[0].body.details.split("oak cafe").length - 1, 1, "query not repeated as a note");
+      assert.match(sent[0].body.details, /searched for “oak cafe”\.(\n\nName: Oak Cafe \(Café\))?$/);
       assert.deepEqual(sent[0].body.locationContext, { type: "search", name: "oak cafe" });
       assert.match(status.textContent, /review/i);
     });
@@ -16720,6 +16748,22 @@ test("a later GPS fix is eased toward rather than jumping the position", () => {
   for (let t = 3016; t <= 12000; t += 16) app.advanceLocationGlide(t);
   const remaining = Math.hypot(app.state.userLocation.point.x - glide.to.x, app.state.userLocation.point.y - glide.to.y);
   assert.ok(remaining <= app.LOCATION_GLIDE_EPSILON, `the ease should converge on the fix, ${remaining} short`);
+});
+
+test("a sharper fix at the same spot replaces the old accuracy, without a redraw or a camera move", () => {
+  resetData(app);
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 300, 1000);
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 8, 2000);
+  const before = { ...app.state.userLocation.point };
+
+  const moved = app.advanceLocationGlide(2016);
+
+  assert.equal(app.state.userLocation.accuracy, 8, "the missing form must not keep saying the fix is only good to 300m");
+  assert.equal(moved, false, "nothing moved, so there is nothing to redraw");
+  assert.deepEqual({ ...app.state.userLocation.point }, before);
+  assert.equal(app.state.locationGlide, null);
 });
 
 test("a position that stops updating still converges on the last fix, rather than resting short of it", () => {
@@ -21054,12 +21098,37 @@ test("a contributor's own report is Confirmed once others agree and stays Pendin
 
 test("contributors move up from Seedling by points", () => {
   assert.equal(app.communityRank(0).name, "Seedling");
-  assert.equal(app.communityRank(5).name, "Sapling");
-  assert.equal(app.communityRank(19).name, "Sapling");
-  assert.equal(app.communityRank(20).name, "Woodward");
-  assert.equal(app.communityRank(50).name, "Warden");
-  assert.equal(app.communityRank(50).next.name, "Verderer");
+  assert.equal(app.communityRank(11).name, "Seedling", "a first tree check with its adventure bonus earns no rank");
+  assert.equal(app.communityRank(25).name, "Sapling");
+  assert.equal(app.communityRank(59).name, "Sapling");
+  assert.equal(app.communityRank(60).name, "Woodward");
+  assert.equal(app.communityRank(120).name, "Warden");
+  assert.equal(app.communityRank(120).next.name, "Verderer");
   assert.equal(app.communityRank(3).next.name, "Sapling");
+});
+
+test("a kept rank holds until the coins pass it, in the name, the next rank and the coin picture", () => {
+  assert.equal(app.communityRank(11, 1).name, "Sapling");
+  assert.equal(app.communityRank(11, 1).next.name, "Woodward");
+  assert.equal(app.communityRank(60, 1).name, "Woodward", "coins past the kept rank move on as usual");
+  assert.equal(app.pointsCurrencyLevelCoin(11, 1), "sapling");
+  assert.equal(app.badgeMomentRankIndex(11, 1), 1);
+});
+
+test("a score stored before the rank targets went up keeps its rank offline, and a newer one does not invent one", () => {
+  const key = "ff-community-score-v1";
+  const saved = app.localStorage.getItem(key);
+  try {
+    // Every old target, against the server's own reading of the same coins.
+    for (const coins of [0, 4, 5, 19, 20, 49, 50, 99, 100, 249, 250, 499, 500]) {
+      app.localStorage.setItem(key, JSON.stringify({ points: coins, generatedAt: 1 }));
+      assert.equal(app.communityReadScore().keptRank || 0, require("../netlify/functions/lib/community-points").keptRankOf(coins), `${coins} coins`);
+    }
+    app.localStorage.setItem(key, JSON.stringify({ points: 11, keptRank: 0, generatedAt: 1 }));
+    assert.equal(app.communityReadScore().keptRank, undefined);
+  } finally {
+    if (saved == null) app.localStorage.removeItem(key); else app.localStorage.setItem(key, saved);
+  }
 });
 
 // A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
@@ -21069,16 +21138,16 @@ function assertShowsCoinImage(html, message) {
 }
 
 test("the rank follows the coins at every threshold, up to Master of the Forest", () => {
-  const expected = { 0: "Seedling", 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden", 99: "Warden", 100: "Verderer", 249: "Verderer", 250: "Conservator", 499: "Conservator", 500: "Master of the Forest", 600: "Master of the Forest" };
+  const expected = { 0: "Seedling", 24: "Seedling", 25: "Sapling", 59: "Sapling", 60: "Woodward", 119: "Woodward", 120: "Warden", 249: "Warden", 250: "Verderer", 499: "Verderer", 500: "Conservator", 999: "Conservator", 1000: "Master of the Forest", 1200: "Master of the Forest" };
   for (const [points, name] of Object.entries(expected)) assert.equal(app.communityRank(Number(points)).name, name, `${points} coins`);
-  assert.equal(app.communityRank(499).next.name, "Master of the Forest");
-  assert.equal(app.communityRank(500).next, null, "Master of the Forest is the top rank");
+  assert.equal(app.communityRank(999).next.name, "Master of the Forest");
+  assert.equal(app.communityRank(1000).next, null, "Master of the Forest is the top rank");
 });
 
 test("each level shows its own coin picture, taken from the walker's coins", () => {
-  const coins = { 0: "seedling", 5: "sapling", 20: "woodward", 50: "warden", 100: "verderer", 250: "conservator", 500: "master-of-the-forest", 9999: "master-of-the-forest" };
+  const coins = { 0: "seedling", 25: "sapling", 60: "woodward", 120: "warden", 250: "verderer", 500: "conservator", 1000: "master-of-the-forest", 9999: "master-of-the-forest" };
   for (const [points, coin] of Object.entries(coins)) assert.equal(app.pointsCurrencyLevelCoin(Number(points)), coin, `${points} coins`);
-  const hero = app.communityLevelCoinHtml(app.communityRank(100), "community-level-coin", 96);
+  const hero = app.communityLevelCoinHtml(app.communityRank(250), "community-level-coin", 96);
   assert.ok(/src="data\/icons\/coin\/levels\/verderer-front-128\.png"/.test(hero) && /verderer-front-256\.png 2x/.test(hero), "a 96px coin uses the 128 file, 256 on sharp screens");
   assert.ok(/src="data\/icons\/coin\/levels\/master-of-the-forest-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "master-of-the-forest")));
   assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "")), "no level asks for the generic coin");
@@ -25382,26 +25451,26 @@ test("the first score on a score-less device is taken silently only for what the
 });
 
 test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
-  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 47);
   assert.equal(sapling.title, "You're now a Sapling");
   assert.equal(sapling.body, "13 more coins to reach Woodward.");
-  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more coin to reach Woodward.");
-  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 59).body, "1 more coin to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 210);
   assert.equal(warden.body, "40 more coins to reach Verderer.");
   assert.equal("shareText" in warden, false);
-  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 100);
+  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 250);
   assert.equal(verderer.title, "You're now a Verderer");
   assert.ok(/verderer-front-256\.png/.test(verderer.visualHtml), "the card shows the new level's coin large");
-  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 600);
+  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 1100);
   assert.equal(master.title, "You're now a Master of the Forest");
   assert.equal(master.body, "This is the top rank.");
-  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 300);
+  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 600);
   assert.equal(conservator.title, "You're now a Conservator");
 });
 
 test("a walker already past several ranks gets one rank-up card, for their highest rank only", () => {
-  assert.equal(app.badgeMomentRankIndex(600), 6);
-  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(600));
+  assert.equal(app.badgeMomentRankIndex(1100), 6);
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(1100));
   assert.equal(step.rankUp, 6);
   assert.deepEqual(plain(app.badgeMomentList(step)), [{ kind: "rank", index: 6 }]);
   assert.equal(app.badgeMomentStep(step.record, [], 6).rankUp, null, "and not again");
@@ -31031,8 +31100,105 @@ test("a photo is not left stored when the report was definitely refused or never
   });
 });
 
+// A lost GitHub reply leaves no record of who filed: the outbox's retry has to make it, or an erasure never finds the issue.
+async function withLostReply({ deviceId = ERASED_A1, openIssue = null, commentStatus = 0, photo = false }, run) {
+  const filed = { issues: new Map(), comments: [] };
+  let lose = commentStatus === 0;
+  const respond = () => jsonResponse(201, {});
+  await withReportFiler(respond, async ({ handler, store, photos }) => {
+    global.fetch = async (url, options = {}) => {
+      const address = String(url);
+      if (address.includes("/search/issues")) {
+        const query = decodeURIComponent(address);
+        if (query.includes("place-key:")) return jsonResponse(200, { items: openIssue ? [openIssue] : [] });
+        const id = /"request-id:([^"]+)"/.exec(query)[1];
+        const found = [...filed.issues.values()].filter((i) => i.body.includes(id));
+        if (openIssue && filed.comments.some((c) => c.body.includes(id))) found.push(openIssue);
+        return jsonResponse(200, { items: found });
+      }
+      if (address.includes("/comments?")) return jsonResponse(200, filed.comments);
+      if (address.endsWith("/labels")) return jsonResponse(201, {});
+      const body = JSON.parse(options.body).body;
+      if (address.endsWith("/comments")) {
+        filed.comments.push({ id: filed.comments.length + 1, body });
+        if (commentStatus) return jsonResponse(commentStatus, {});
+      } else {
+        filed.issues.set(41, { number: 41, html_url: "https://github.com/x/y/issues/41", body });
+      }
+      if (lose) { lose = false; throw new Error("socket hang up"); }
+      return jsonResponse(201, filed.issues.get(41) || {});
+    };
+    const erase = () => {
+      const issues = { 41: { body: filed.issues.get(41)?.body || "" } };
+      if (openIssue) issues[openIssue.number] = { body: openIssue.body, comments: filed.comments.map((c) => ({ ...c })) };
+      const github = fakeGithub(issues);
+      return eraseA1(store, github, { photos: removeFrom(photos) }).then((summary) => ({ summary, github }));
+    };
+    const extra = { deviceId, ...(photo ? { photo: tinyPhoto, pageUrl: "https://forest.example/app" } : {}) };
+    await run({ handler, store, photos, filed, erase, extra });
+  });
+}
+const someoneElsesPlace = () => ({ number: 7, html_url: "https://github.com/x/y/issues/7", body: filedBy(OTHER_B1) });
+
+test("a report whose GitHub reply was lost is found by a later erasure once the app has sent it again", async () => {
+  await withLostReply({ photo: true }, async ({ handler, store, erase, extra }) => {
+    assert.equal((await handler(feedbackEvent(extra))).statusCode, 502);
+    const retry = await handler(feedbackEvent(extra));
+    assert.equal(JSON.parse(retry.body).duplicate, true);
+    const { summary } = await erase();
+    assert.deepEqual(summary.issues.redacted, [41]);
+    assert.deepEqual(summary.issues.photosToCheck, [], "the photo sent with it is known to be theirs");
+  });
+});
+
+test("a second report of a place whose reply was lost has its comment erased", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace() }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    assert.equal(JSON.parse((await handler(placeCheckEvent(extra))).body).duplicate, true);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.match(github.issues[7].body, /What I saw/, "the other person's report is left alone");
+  });
+});
+
+test("sending someone else's request id records nothing against the sender", async () => {
+  for (const openIssue of [null, someoneElsesPlace()]) {
+    await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
+      const event = openIssue ? placeCheckEvent : feedbackEvent;
+      await handler(event(extra));
+      const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
+      assert.equal(JSON.parse(attacker.body).duplicate, true);
+      assert.deepEqual(keysWith(store, "issues/"), []);
+      assert.deepEqual(keysWith(store, "mine/"), []);
+      assert.deepEqual(keysWith(store, "refs/"), []);
+    });
+  }
+});
+
+test("a retry of a report that is already recorded adds no second entry to the log", async () => {
+  await withLostReply({}, async ({ handler, store, extra }) => {
+    await handler(feedbackEvent(extra));
+    await handler(feedbackEvent(extra));
+    const { setClaimStore } = require(require.resolve("../netlify/functions/report-missing-data"));
+    setClaimStore(escalationStoreForReports());
+    const now = Date.now;
+    Date.now = () => now() + 60000;
+    try { await handler(feedbackEvent(extra)); } finally { Date.now = now; }
+    assert.equal((await store.get(`mine/${ERASED_A1}`)).length, 1);
+  });
+});
+
+test("a comment GitHub accepted but answered with a server error is erased along with the new issue", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), commentStatus: 502, photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 200);
+    const { summary } = await erase();
+    assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
-
