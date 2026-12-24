@@ -12,11 +12,12 @@ const { execFileSync, spawnSync } = require("child_process");
 const ROOT = path.join(__dirname, "..");
 const CORE = path.join(ROOT, "native", "ios", "App", "EFFWidgets", "Core");
 const DRIVER = path.join(ROOT, "native", "test-widget");
+const FIXTURES = path.join(DRIVER, "fixtures");
 const SWIFTC = process.env.SWIFTC || "swiftc";
 const missing = !process.env.SWIFTC && spawnSync(SWIFTC, ["--version"]).error;
 const skip = missing ? "no Swift compiler: set SWIFTC or put swiftc on PATH" : false;
 
-const data = JSON.parse(fs.readFileSync(path.join(DRIVER, "fixtures", "widget-data.json"), "utf8"));
+const data = JSON.parse(fs.readFileSync(path.join(FIXTURES, "widget-data.json"), "utf8"));
 
 const METRE = 1 / 111195;
 const HALL = { lat: 51.645594, lon: 0.053484 };
@@ -74,14 +75,54 @@ add("ownFilters", HALL, { settings: { showNearby: true, showStories: true, showW
 add("treeKeepsItsRow", HALL, { state: member({ filters: ["trees", "pubs", "historic"] }) });
 add("walkElsewhere", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
 
+// Tile loading, the town tally and the choice of station.
+add("noFixTiles", null);
+add("campTiles", CAMP);
+// One tree within 5 km, 2 km off: the search has to widen to find it.
+add("loneTree", { lat: 51.6773, lon: 0.0495 });
+add("farTiles", { lat: 52.95, lon: -1.15 });
+add("treeTown", { lat: 52.95, lon: -1.15 }, { state: member({ visits: { "tree:r77": visit(1, TUESDAY) } }) });
+add("treeVisitedSince", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { state: member({ visits: { "id:hall": visit(1, TUESDAY), "tree:r999": visit(1, TUESDAY + MINUTE) } }) });
+
+// Folders of their own, written before the driver runs.
+const variants = {};
+const variant = (name, point, change, extra = {}) => {
+  add(name, point, extra);
+  variants[name] = change;
+};
+const SOUTH = { lat: 51.655 - 8000 * METRE, lon: 0.05 };
+const rail = { key: "id:rail", kind: "place", name: "Roding Valley", lat: 51.64, lon: 0.0534, filter: "national_rail", icon: "icons/national-rail.png", path: "/nearby#place=id:rail", station: true };
+variant("centralPreferred", SOUTH, (d) => d.items.push(rail));
+variant("noCentralWalk", SOUTH, (d) => {
+  d.items.find((i) => i.key === "id:station").lat = 51.6;
+  d.items.push(rail);
+});
+// The walk's route tree is 2 km off, further than the two trees that end the search.
+const routeTree = { key: "tree:r50", kind: "tree", name: "Holly", lat: 51.6636, lon: 0.053484, filter: "trees", icon: "icons/tree-holly.png", path: "/nearby#place=tree:r50" };
+const nearTree = (n) => ({ ...routeTree, key: `tree:r${n}`, name: "Ash", icon: "icons/tree-ash.png", lat: HALL.lat + 100 * METRE, lon: HALL.lon });
+variant("routeTreeFar", HALL, (d) => {
+  d.treeCells = ["5164_5", "5166_5"];
+  d.walks[0].checkpoints = [{ name: "Holly", lat: routeTree.lat, lon: routeTree.lon }];
+  return { "5164_5": [nearTree(51), nearTree(52)], "5166_5": [routeTree] };
+}, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
+
 let models;
+let loaded;
 if (!skip) {
   test.before(() => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "widget-core-"));
     const driver = path.join(dir, "driver");
     const sources = fs.readdirSync(CORE).filter((file) => file.endsWith(".swift")).map((file) => path.join(CORE, file));
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources, path.join(DRIVER, "main.swift")], { stdio: ["ignore", "pipe", "pipe"] });
-    models = JSON.parse(execFileSync(driver, { input: JSON.stringify({ data, cases: Object.values(cases) }), maxBuffer: 16 * 1024 * 1024 }));
+    for (const [name, change] of Object.entries(variants)) {
+      const folder = path.join(dir, name);
+      fs.cpSync(FIXTURES, folder, { recursive: true });
+      const copy = structuredClone(data);
+      for (const [cell, items] of Object.entries(change(copy) || {})) fs.writeFileSync(path.join(folder, "trees", `${cell}.json`), JSON.stringify({ items }));
+      fs.writeFileSync(path.join(folder, "widget-data.json"), JSON.stringify(copy));
+      cases[name].folder = folder;
+    }
+    ({ models, trees: loaded } = JSON.parse(execFileSync(driver, { input: JSON.stringify({ folder: FIXTURES, cases: Object.values(cases) }), maxBuffer: 16 * 1024 * 1024 })));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
@@ -267,4 +308,37 @@ check("every link opens the app", () => {
   walk(models);
   assert.ok(urls.length > 100);
   for (const url of urls) assert.match(url, /^eppingforestfinds:\/\/open\//);
+});
+
+check("no fix reads no trees; a fix reads the tiles round it, and a listed tile that is missing is no error", () => {
+  assert.deepEqual(loaded.noFixTiles, []);
+  assert.deepEqual(loaded.farTiles, []);
+  assert.deepEqual(loaded.campTiles, ["tree:r2", "tree:r3"]);
+  assert.deepEqual(loaded.checkedIn, ["tree:r1", "tree:r2", "tree:r3"]);
+});
+
+check("the search widens until it finds a tree", () => {
+  assert.ok(loaded.loneTree.includes("tree:r3"));
+});
+
+check("a walk's route tree is read however many trees are nearer", () => {
+  assert.ok(loaded.routeTreeFar.includes("tree:r50"));
+  const row = models.routeTreeFar.large.rows.find((r) => r.title === "Holly on your route");
+  assert.equal(row.icon, "icons/tree-holly.png");
+});
+
+check("a visited tree counts its town without its tile", () => {
+  assert.deepEqual(loaded.treeTown, []);
+  const { badges } = models.treeTown.large;
+  assert.equal(badges.count, "1 of 9");
+  assert.deepEqual(badges.towns[0], { icon: "icons/town-theydon-bois-badge.png", name: "Theydon Bois", visited: true });
+});
+
+check("an older place is not called the last visit when a tree was visited since", () => {
+  assert.deepEqual(models.treeVisitedSince.large.rows.map((r) => r.title), ["Loughton station"]);
+});
+
+check("away prefers a Central line station with a walk, else the nearest with one", () => {
+  assert.equal(models.centralPreferred.large.rows[0].title, "Loughton station");
+  assert.equal(models.noCentralWalk.large.rows[0].title, "Roding Valley station");
 });

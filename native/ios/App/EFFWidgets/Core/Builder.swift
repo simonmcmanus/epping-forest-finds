@@ -360,8 +360,13 @@ struct Builder {
 
     private func badges() -> Model.Badges {
         let visited = visitedItems()
+        // Most visited trees are not loaded, so their towns come from the record numbers in "tree:r123".
+        let records = Set(visits.compactMap { key, visit in
+            visit.count > 0 && key.hasPrefix("tree:r") ? Int(key.dropFirst("tree:r".count)) : nil
+        })
         let towns = data.towns.map { town in
-            Model.TownBadge(icon: town.badge, name: town.name, visited: visited.contains {
+            let byTree = data.treeTowns?[town.slug]?.contains(where: records.contains) == true
+            return Model.TownBadge(icon: town.badge, name: town.name, visited: byTree || visited.contains {
                 Geo.contains(rings: town.polygons, lat: $0.item.lat, lon: $0.item.lon)
             })
         }
@@ -370,11 +375,21 @@ struct Builder {
                             count: "\(done.count) of \(towns.count)", caption: "towns")
     }
 
-    /// The station to arrive at: the nearest with a walk starting close by, else the nearest by the Forest.
+    /// Whether a tree that is not loaded, so cannot be named, was visited after `time`.
+    private func unnamedTreeVisit(after time: Double) -> Bool {
+        let loaded = Set(data.items.map { $0.key })
+        return visits.contains { key, visit in
+            key.hasPrefix("tree:") && visit.count > 0 && (visit.lastAt ?? 0) > time && !loaded.contains(key)
+        }
+    }
+
+    /// The station to arrive at: the nearest Central line one with a walk starting close by, else the nearest with one,
+    /// else the nearest by the Forest.
     private func arrival(_ near: [Near]) -> (station: Near, walk: WidgetData.Walk?, metres: Double)? {
         let stations = near.filter { $0.item.station == true }
         if walksShown {
-            for station in stations {
+            let central = stations.filter { $0.item.line?.contains("Central") == true }
+            for station in central + stations {
                 let start = offerable.compactMap { walk -> (walk: WidgetData.Walk, metres: Double)? in
                     guard let first = walk.stops.first else { return nil }
                     return (walk, Geo.metres(station.item.lat, station.item.lon, first.lat, first.lon))
@@ -402,7 +417,8 @@ struct Builder {
                 : "\(Format.distance(target.station.metres)) away"
             rows.append(row(target.station, detail: detail, walker: false))
         }
-        if let last = visitedItems().first(where: { $0.item.station != true }) {
+        // Never call an older place the last visit when a tree was visited since.
+        if let last = visitedItems().first(where: { $0.item.station != true }), !unnamedTreeVisit(after: last.lastAt) {
             rows.append(linkRow(Icon.stories, Format.name(last.item),
                                 "Your last visit · \(Format.day(last.lastAt, now: now, calendar))", last.item.path))
         }

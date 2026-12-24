@@ -272,17 +272,6 @@
    "path": "/nearby#place=id:hobo"
   },
   {
-   "key": "tree:r1",
-   "kind": "tree",
-   "name": "English Oak",
-   "lat": 51.645594,
-   "lon": 0.0602963,
-   "filter": "trees",
-   "icon": "icons/tree-english-oak.png",
-   "path": "/nearby#place=tree:r1",
-   "tag": 15606
-  },
-  {
    "key": "id:station",
    "kind": "place",
    "name": "Loughton",
@@ -316,17 +305,6 @@
    "story": "Legend: Turpin hid at Loughton Camp"
   },
   {
-   "key": "tree:r2",
-   "kind": "tree",
-   "name": "Common Beech",
-   "lat": 51.6592,
-   "lon": 0.049529,
-   "filter": "trees",
-   "icon": "icons/tree-common-beech.png",
-   "path": "/nearby#place=tree:r2",
-   "tag": 9931
-  },
-  {
    "key": "id:lostpond",
    "kind": "place",
    "name": "Lost Pond",
@@ -335,17 +313,6 @@
    "filter": "ponds_streams",
    "icon": "icons/ponds.png",
    "path": "/nearby#place=id:lostpond"
-  },
-  {
-   "key": "tree:r3",
-   "kind": "tree",
-   "name": "Common Beech",
-   "lat": 51.6622577,
-   "lon": 0.0495,
-   "filter": "trees",
-   "icon": "icons/tree-common-beech.png",
-   "path": "/nearby#place=tree:r3",
-   "tag": 9930
   },
   {
    "key": "id:blackweir",
@@ -425,5 +392,7 @@
     }
    ]
   }
- ]
+ ],
+  "treeCells": ["5164_4","5164_6","5165_4","5166_4"],
+  "treeTowns": {"loughton":[1,2,3],"theydon-bois":[77]}
 }

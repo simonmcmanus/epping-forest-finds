@@ -54,8 +54,13 @@ public struct WidgetData: Codable {
     public var schema: Int
     public var towns: [Town]
     public var forest: Area
+    /// Places only as the file has them; `AroundYou.loadData` adds the trees near the person.
     public var items: [Item]
     public var walks: [Walk]
+    /// The tree tiles that exist, as "<latIdx>_<lonIdx>".
+    public var treeCells: [String]?
+    /// Town slug to the record numbers of its trees, to count visited towns without reading every tree.
+    public var treeTowns: [String: [Int]]?
 }
 
 /// What the app last wrote for the widget. Absent until the app has run.
