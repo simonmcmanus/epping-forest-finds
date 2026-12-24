@@ -70,6 +70,12 @@ test("lists, sign-in, beta and API addresses stay in the browser", () => {
   }
 });
 
+test("an old /find/ address that the website redirects opens the website, not the app", () => {
+  const renamed = [...read("netlify.toml").matchAll(/^\s*from = "(\/find\/[^"]+)"/gm)].map((m) => m[1]);
+  assert.ok(renamed.length > 0);
+  assert.deepEqual(renamed.filter((from) => opensApp(from)), []);
+});
+
 test("the association names the iOS app, and the app claims the website's domain", () => {
   const project = read("native/ios/App/App.xcodeproj/project.pbxproj");
   const bundleIds = new Set([...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]));

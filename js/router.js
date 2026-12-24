@@ -449,6 +449,10 @@ function walkLinkPending() {
 // The address of a #towntree= link still waiting for its file (applyRouteToScreen): an incidental render of Nearby (late
 // data, a card, a location fix) must not write /nearby over it. The reader's own Nearby or Back tap drops it.
 let heldTownTreeLink = "";
+// Applied when its file arrives even if the reader left the launch screen during boot: the link may have come after that.
+function townTreeLinkHeld() {
+  return Boolean(heldTownTreeLink) && window.location.hash === heldTownTreeLink;
+}
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("click", (event) => {
     if (!heldTownTreeLink || !event.target.closest?.("#nearbyToggle, #inspectorBack")) return;
@@ -786,16 +790,25 @@ function goToOpenTarget(target) {
 }
 
 // Presses the walk's own "Start the walk" / "Continue the walk" once its screen is up (it may first wait for the walks file
-// or the beta answer). Walks off, or a walk that is not known, moves the address away and nothing is pressed.
+// or the beta answer). Walks off, or a walk that is not known, moves the address away and nothing is pressed. The button asks
+// for the location; any other app can send this link, so unless that was already allowed the first stop only opens.
 function startWalkWhenOpen(walkId) {
+  let mayAsk = null;
+  Native.locationPermissionState().then((permission) => {
+    const choice = storedLocationChoice();
+    mayAsk = permission !== "denied" && choice !== "declined" && (permission === "granted" || choice === "granted");
+  });
   waitToOpen(() => {
     if (walkIdFromPath(window.location.pathname) !== walkId) return true;
     const screen = walkScreen();
     if (!screen || screen.walkId !== walkId) return false;
     const detail = els.inspectorBody && els.inspectorBody.querySelector(".walk-detail");
-    if (!detail) return false;
+    if (!detail || mayAsk === null) return false;
     const button = els.inspectorBody.querySelector("[data-walk-start]");
-    if (button) button.click();
+    if (button) {
+      if (mayAsk) button.click();
+      else walkNextStop();
+    }
     return true; // a finished walk has no Start button: it just stays open
   });
 }

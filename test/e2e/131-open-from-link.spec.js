@@ -4,21 +4,24 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
 
-async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true } = {}) {
+async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true, holdBootFix = false } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript((community) => localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 })), walks);
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
-  await page.addInitScript(({ permission, launchUrl }) => {
-    window.__native = { open: null };
+  await page.addInitScript(({ permission, launchUrl, holdBootFix }) => {
+    // Every call that would raise the system location prompt, or follow the reader. holdBootFix keeps boot waiting on
+    // its first fix until releaseBoot().
+    window.__native = { open: null, locationAsks: 0, releaseBoot: () => {} };
+    const booted = holdBootFix ? new Promise((resolve) => { window.__native.releaseBoot = resolve; }) : null;
     const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
       plugins: {
         Geolocation: {
           checkPermissions: async () => ({ location: permission }),
-          getCurrentPosition: async () => { if (permission === "denied") throw new Error("Location permission was denied"); return fix(); },
-          watchPosition: (options, callback) => { if (permission !== "denied") setTimeout(() => callback(fix()), 0); return "w1"; },
+          getCurrentPosition: async () => { window.__native.locationAsks += 1; await booted; if (permission === "denied") throw new Error("Location permission was denied"); return fix(); },
+          watchPosition: (options, callback) => { window.__native.locationAsks += 1; if (permission !== "denied") setTimeout(() => callback(fix()), 0); return "w1"; },
           clearWatch: async () => {},
         },
         App: {
@@ -31,7 +34,7 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
     if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});
-  }, { permission, launchUrl });
+  }, { permission, launchUrl, holdBootFix });
 }
 
 const openLink = (page, path) => page.evaluate((url) => window.__native.open(url), `eppingforestfinds://open${path}`);
@@ -59,6 +62,19 @@ test.describe("opening the iPhone app from a link", () => {
     await openLink(page, `/walks/${GOLDEN}?start=1`);
     await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
   });
+
+  for (const [name, choice] of [["a reader who declined location", "declined"], ["a reader not yet asked about location", null]]) {
+    test(`"start a walk" from a link opens the first stop without asking ${name}`, async ({ page }) => {
+      await runAsIPhoneApp(page, { permission: "prompt" });
+      if (choice) await page.addInitScript((value) => localStorage.setItem("forest-finds-location-choice-v1", value), choice);
+      await gotoAndWaitForMap(page);
+      await ready(page);
+      await openLink(page, `/walks/${GOLDEN}?start=1`);
+      await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}#stop-1$`));
+      expect(await page.evaluate(() => [window.__native.locationAsks, storedLocationChoice()])).toEqual([0, choice]);
+    });
+  }
 
   test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
@@ -132,6 +148,45 @@ test.describe("opening the iPhone app from a link", () => {
     await expect.poll(() => selected(page)).toBe(links.place);
     await expect(page.locator("#inspectorTitle")).toContainText(links.placeName);
   });
+
+  // A tree in a town's own file, which is only fetched once the link asks for it: the file is held until the link is in.
+  async function holdTownTree(page) {
+    const tree = { id: "gla:1", kind: "ordinary", lat: 51.63205, lon: 0.00952, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, attributes: {} };
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    await page.route(/\/data\/town-trees\//, async (route) => {
+      if (route.request().url().endsWith("index.json")) {
+        return route.fulfill({ json: { version: 1, sources: [], towns: {}, chunks: [{ key: "lat5163_lon0", count: 1, file: "chunk-lat5163_lon0.json" }] } });
+      }
+      await released;
+      return route.fulfill({ json: { trees: [tree] } });
+    });
+    return release;
+  }
+  const TOWN_TREE = "/nearby#towntree=lat5163_lon0~gla:1";
+  // The reader taps Explore before boot has finished.
+  async function tapWhileBooting(page) {
+    await page.waitForFunction(() => state.dataLoaded && routerBooting);
+    await page.locator("#nearbyToggle").click();
+    await page.evaluate(() => window.__native.releaseBoot());
+    await ready(page);
+  }
+
+  for (const cold of [true, false]) {
+    test(`a town tree link opens the tree after a tap during loading, ${cold ? "on a cold launch" : "while the app is running"}`, async ({ page }) => {
+      await runAsIPhoneApp(page, { holdBootFix: true, launchUrl: cold ? `${WEB}${TOWN_TREE}` : null });
+      const release = await holdTownTree(page);
+      try {
+        await page.goto("/nearby");
+        await tapWhileBooting(page);
+        if (!cold) await openWebLink(page, TOWN_TREE);
+        await expect(page).toHaveURL(/#towntree=/);
+      } finally {
+        release();
+      }
+      await expect(page.locator("#inspectorTitle")).toHaveText("Field Maple");
+    });
+  }
 
   test("a shared tree or place link lands on that tree or place on a cold launch", async ({ page }) => {
     await runAsIPhoneApp(page);
