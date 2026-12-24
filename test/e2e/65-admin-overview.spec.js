@@ -125,11 +125,11 @@ test.describe("Admin Overview", () => {
     await expect(panel.getByRole("region", { name: "Busiest slots, scrollable" }).locator("tbody tr").first()).toContainText("Tuesday noon");
   });
 
-  test("the funnel lists each step with people and share of those who opened the app", async ({ page }) => {
+  test("the funnel lists each step with people and share of those who shared usage data", async ({ page }) => {
     await openAdmin(page);
     const rows = page.getByRole("region", { name: "From opening to arriving" }).locator(".ov-funnel-row");
     await expect(rows).toHaveCount(4);
-    await expect(rows.nth(0)).toContainText("Opened the app");
+    await expect(rows.nth(0)).toContainText("Shared usage data");
     await expect(rows.nth(0)).toContainText("4 people, 100%");
     await expect(rows.nth(1)).toContainText("Tapped a place");
     await expect(rows.nth(1)).toContainText("3 people, 75%");
