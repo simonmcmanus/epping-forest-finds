@@ -14,6 +14,7 @@ const { readStrict } = require("./community-store");
 const { loadPaidCoins, mergePaidCoins, pointsByDevice, legacyByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
+const { isProductionDeploy } = require("./deploy-context");
 
 const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
@@ -190,7 +191,7 @@ async function loadComputed(store, { forceRebuild = false, fetchJson = null } = 
     // The scheduled job keeps this fresh in production, and a request never rebuilds it there: if the
     // job is failing because the ledger outgrew it, every visitor's request would fail the same way,
     // so an old snapshot is served (and logged) rather than none.
-    if (process.env.CONTEXT === "production") {
+    if (isProductionDeploy()) {
       console.warn(`[community] serving a snapshot ${Math.round(age / 60000)} minutes old; check community-rebuild-scheduled`);
       return cached;
     }

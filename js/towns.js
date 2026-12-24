@@ -497,9 +497,10 @@ function royalSourcesMarkup(subject, level = 3) {
   return build(items, { heading: "Sources", level });
 }
 
-/** Town pages and individual place pages use the same monarch card and the same design-system classes. */
+/** Town pages and individual place pages use the same monarch card and the same design-system classes. A town's card names its town
+ *  (data-town-royal), so the app can tell whose monarch is on screen. */
 function townRoyalMarkup(town, escape, iconHtml) {
-  return royalFactMarkup(town, escape, iconHtml);
+  return royalFactMarkup(town, escape, iconHtml).replace("data-town-royal", `data-town-royal="${escape(town.slug)}"`);
 }
 
 /** "Located in": the place and tree screens' link to the town page. A standard section heading over one shared Places row (the town's

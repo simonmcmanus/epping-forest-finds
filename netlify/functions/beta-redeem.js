@@ -44,7 +44,7 @@ exports.handler = async (event) => {
   try { body = JSON.parse(event.body || "{}"); } catch { return reply(400, { error: "That beta link isn't valid." }); }
   try {
     const result = await limitedRedeem(event, session, body && body.code);
-    if (result.ok) return withAlphaCookie(event, reply(200, { ok: true }));
+    if (result.ok) return withAlphaCookie(event, reply(200, result));
     // An account that already holds beta access is let through the alpha gate too; every other refusal is not.
     if (result.member) return withAlphaCookie(event, reply(result.status, { error: result.error, member: true }));
     if (result.status === 429) {

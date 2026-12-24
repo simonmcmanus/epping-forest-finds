@@ -364,7 +364,8 @@ test.describe("serving requests", () => {
     // The build stamps the release into every URL (scripts/release-version.js); the page asks for them that way.
     const { readReleaseVersion, stampAssetUrls } = require("../scripts/release-version.js");
     const html = stampAssetUrls(fs.readFileSync(path.join(root, "app.html"), "utf8"), readReleaseVersion(root));
-    const refs = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map((m) => m[1]);
+    const refs = [...html.matchAll(/(?:src|href)="\/?((?:js|css)\/[^"]+|cookie-consent\.js[^"]*)"/g)].map((m) => m[1]);
+    assert.ok(refs.some((ref) => ref.startsWith("cookie-consent.js")));
     assert.ok(refs.every((ref) => ref.includes("?v=")));
     assert.ok(refs.some((ref) => ref.startsWith("js/")) && refs.some((ref) => ref.startsWith("css/")));
     for (const ref of refs) {
@@ -414,10 +415,76 @@ test.describe("serving requests", () => {
     const sw = loadServiceWorker({ waiting: true, network: () => new Response('<script src="js/app-cache-version.js?v=v999999"></script> new page', { headers: { "content-type": "text/html" } }) });
     const appCache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
     await appCache.put("./app.html", new Response("old cached shell"));
+    await (await sw.cacheStorage.open("forest-finds-app-v999999")).put("./js/app-cache-version.js?v=v999999", new Response("new version"));
     const { response } = await sw.request("/nearby", { mode: "navigate" });
     assert.match(await body(response), /new page/);
     await sw.settle();
     assert.deepEqual(JSON.parse(JSON.stringify(sw.waitingMessages)), [{ type: "SKIP_WAITING" }], "the waiting release is told to take over");
+  });
+
+  // The release a deploy has just published: its page, and the scripts it names.
+  const NEW_PAGE = '<link rel="stylesheet" href="css/base.css?v=v999999"><script src="js/app-cache-version.js?v=v999999"></script><script src="js/app.js?v=v999999"></script> new page';
+  const newPage = () => new Response(NEW_PAGE, { headers: { "content-type": "text/html" } });
+  const NEW_ASSETS = ["css/base.css?v=v999999", "js/app-cache-version.js?v=v999999", "js/app.js?v=v999999"];
+
+  async function updateOnWeakSignal({ saved, waiting = true }) {
+    // The page arrives, nothing else does.
+    const sw = loadServiceWorker({ waiting, network: (url) => { if (url.endsWith("/nearby") || url.includes("/places/")) return newPage(); throw new TypeError("no signal"); } });
+    await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put("./app.html", new Response("old cached shell"));
+    const next = await sw.cacheStorage.open("forest-finds-app-v999999");
+    for (const file of saved) await next.put(`./${file}`, new Response(`new ${file}`));
+    return sw;
+  }
+
+  test("an update on weak signal opens the new release with every script from its saved shell", async () => {
+    const sw = await updateOnWeakSignal({ saved: NEW_ASSETS });
+    const page = await sw.request("/nearby", { mode: "navigate" });
+    assert.match(await body(page.response), /new page/);
+    for (const file of NEW_ASSETS) {
+      // Asked of the older worker, before the new one has taken control.
+      const { response } = await sw.request(`/${file}`);
+      assert.equal(await body(response), `new ${file}`);
+    }
+  });
+
+  for (const route of ["/nearby", "/places/loughton/"]) {
+    for (const waiting of [true, false]) {
+      test(`a new release that is not wholly saved does not take over: ${route}${waiting ? "" : " before its worker has installed"} opens the release in use`, async (t) => {
+        // With no waiting worker the stable app screens are answered from the cached shell without asking the network.
+        const sw = await updateOnWeakSignal({ saved: NEW_ASSETS.slice(0, 1), waiting });
+        const { response } = await sw.request(route, { mode: "navigate" });
+        assert.equal(await body(response), "old cached shell");
+        await sw.settle();
+        assert.deepEqual(sw.waitingMessages, []);
+      });
+    }
+  }
+
+  test("a page whose download stalls halfway is replaced by the shell in use", async () => {
+    const sw = loadServiceWorker({
+      waiting: true,
+      fastTimers: true,
+      network: () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("<script")); } }), { headers: { "content-type": "text/html" } }),
+    });
+    await (await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"))).put("./app.html", new Response("old cached shell"));
+    const { response } = await sw.request("/nearby", { mode: "navigate" });
+    assert.equal(await body(response), "old cached shell");
+  });
+
+  test("a newer release's page is not stored for offline visits until that release is saved", async () => {
+    const sw = await updateOnWeakSignal({ saved: [], waiting: false });
+    await sw.request("/places/loughton/", { mode: "navigate" });
+    await sw.settle();
+    const pages = await sw.cacheStorage.open(sw.constant("PAGES_CACHE_NAME"));
+    assert.equal((await pages.keys()).length, 0);
+  });
+
+  test("an app page that arrives as a redirect is never saved as the app", async () => {
+    const redirected = () => Object.defineProperty(new Response("the homepage"), "redirected", { value: true });
+    const sw = loadServiceWorker({ update: true, network: (url) => (url.endsWith("/app.html") ? redirected() : new Response(`body of ${url}`)) });
+    await assert.rejects(sw.dispatchLifecycle("install"), "the install fails, so the release in use stays");
+    const cache = await sw.cacheStorage.open(sw.constant("APP_CACHE_NAME"));
+    assert.equal(await cache.match("./app.html"), undefined);
   });
 
   test("a waiting update is not applied when the network answers only after the cached shell was shown", async () => {
@@ -1115,7 +1182,7 @@ test.describe("background data sync", () => {
   test("data carried over a data version bump is refreshed even when it was fetched minutes before", async () => {
     const network = (url) => (url.endsWith("/data/events.json")
       ? new Response("new events", { headers: { ETag: '"v2"', Date: justNow() } })
-      : new Response("x", { status: 404 }));
+      : new Response("x", { status: url.includes("/data/") ? 404 : 200 }));
     const sw = loadServiceWorker({ update: true, network });
     const previous = await sw.cacheStorage.open("forest-finds-data-0");
     await previous.put("./data/events.json", new Response("old events", { headers: { ETag: '"v1"', Date: justNow() } }));
@@ -1283,12 +1350,14 @@ test("every coin picture is precached so the coin still shows offline", () => {
   for (const file of onDisk) assert.ok(urls.includes(`./data/icons/coin/${file}`), `${file} is precached`);
 });
 
-test("every badge picture is precached so the badges still show offline", () => {
+test("every badge is saved ahead of use at its small sizes, so the badges still show offline", () => {
   const sw = loadServiceWorker();
   const urls = [...sw.constant("DATA_CACHE_OPPORTUNISTIC"), ...sw.constant("DATA_SHELL")];
   const onDisk = fs.readdirSync(path.join(__dirname, "..", "data", "icons", "badges")).filter((f) => f.endsWith(".png"));
   assert.equal(onDisk.length, 30, "ten badges at three sizes");
-  for (const file of onDisk) assert.ok(urls.includes(`./data/icons/badges/${file}`), `${file} is precached`);
+  for (const file of onDisk) {
+    assert.equal(urls.includes(`./data/icons/badges/${file}`), !file.endsWith("-384.png"), `${file}: the 96 and 192 px copies only`);
+  }
 });
 
 test("every detail-field picture is precached for offline location details", () => {
@@ -1307,21 +1376,15 @@ test("the compact and large walking pictures are precached for offline walk UI",
   }
 });
 
-test("every walk badge has all three responsive sizes in the offline cache", () => {
+test("no walk badge is downloaded ahead of use: they are saved when first shown", () => {
   const sw = loadServiceWorker();
-  const urls = new Set(sw.constant("WALK_BADGE_URLS"));
-  const ids = sw.constant("WALK_BADGE_IDS");
-  assert.ok(ids.length > 0, "walk badges should be registered");
-  for (const id of ids) {
-    for (const size of [96, 192, 384]) {
-      assert.ok(urls.has(`./data/icons/walk-badges/${id}-${size}.png`), `${id}-${size}.png is precached`);
-    }
-  }
+  const urls = [...sw.constant("ALL_DATA_URLS")];
+  assert.deepEqual(urls.filter((url) => url.includes("/walk-badges/")), []);
 });
 
-test("every town badge has all three responsive sizes in the offline cache", () => {
+test("every town badge is saved ahead of use at all three sizes", () => {
   const sw = loadServiceWorker();
-  const urls = new Set(sw.constant("TOWN_BADGE_URLS"));
+  const urls = new Set(sw.constant("RESPONSIVE_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
   assert.equal(ids.length, 9, "all town badges should be registered");
   for (const id of ids) {
@@ -1356,12 +1419,12 @@ test("the species identification guide is bundled in the app shell and loads bef
   assert.ok(scripts.indexOf("js/tree-guide.js") < scripts.indexOf("js/inspector.js"), "the guide must be defined before the inspector uses it");
 });
 
-test("walk and town badges are fetched smallest size first", () => {
+test("town badges are fetched smallest size first", () => {
   const sw = loadServiceWorker();
   const urls = Array.from(sw.constant("RESPONSIVE_BADGE_URLS"));
   const sizeOf = (url) => Number(/-(\d+)\.png$/.exec(url)[1]);
   const sizes = urls.map(sizeOf);
-  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px, then 384 px");
+  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "smaller copies come before larger ones");
   assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
 });
 
@@ -1403,7 +1466,16 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
   });
 
-  test("a device that never said what it needs still gets every badge size", async () => {
+  test("installing an update downloads no 384 px badge unless the device asked for it", async () => {
+    for (const [sizes, expected] of [[undefined, [96, 192]], [[96], [96]], [[96, 192], [96, 192]], [[96, 192, 384], [96, 192, 384]]]) {
+      const sw = loadServiceWorker({ update: true });
+      await warmWorker(sw, sizes);
+      await until(() => fetchedBadgeSizes(sw).size === expected.length);
+      assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), expected, `told ${sizes}`);
+    }
+  });
+
+  test("a device that never said what it needs gets every size on a sync", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
     sw.requested.length = 0;
@@ -1419,9 +1491,9 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.deepEqual([...fetchedBadgeSizes(sw)], [96]);
   });
 
-  test("a badge size nobody precached is saved when it is first used, and then works offline", async () => {
+  test("a badge size this device did not precache is saved when it is first used, and then works offline", async () => {
     let offline = false;
-    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`); } });
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
     await warmWorker(sw);
     await sw.message({ type: "SYNC_DATA", force: true, badgeSizes: [96] });
     const url = "/data/icons/town-epping-badge-384.png";
@@ -1443,6 +1515,20 @@ test.describe("saving for offline: one badge size per device", () => {
     const result = await sw.request("/data/icons/town-epping-badge-384.png");
     assert.equal(result.response.status, 200);
     assert.match(await body(result.response), /town-epping-badge-192\.png/);
+  });
+
+  test("offline, a walk badge never seen is answered with a saved size, else the plain walk picture", async () => {
+    let offline = false;
+    const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+    await warmWorker(sw);
+    await sw.message({ type: "SYNC_DATA", force: true });
+    const seen = "/data/icons/walk-badges/oak-trail-192.png";
+    await sw.request(seen);
+    const dataCache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await until(async () => Boolean(await dataCache.match(seen)));
+    offline = true;
+    assert.match(await body((await sw.request("/data/icons/walk-badges/oak-trail-384.png")).response), /oak-trail-192\.png/);
+    assert.match(await body((await sw.request("/data/icons/walk-badges/lime-trail-96.png")).response), /data\/icons\/walks-walking\.png/);
   });
 
   test("installing does not download the town trees' species pictures; each is saved when it is first shown", async () => {
@@ -1477,7 +1563,49 @@ test.describe("saving for offline: one badge size per device", () => {
     const [all] = await sw.message({ type: "SAVE_STATUS" });
     const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [192] });
     const badges = Array.from(sw.constant("RESPONSIVE_BADGE_URLS")).length;
-    assert.equal(all.total - one.total, badges * 2 / 3);
+    assert.equal(all.total - one.total, (badges * 2) / 3);
+  });
+});
+
+test("after a first sync, the event, warning and walk action icons are there with no signal", async () => {
+  let offline = false;
+  const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
+  await sw.dispatchLifecycle("install");
+  await sw.dispatchLifecycle("activate");
+  await sw.message({ type: "SYNC_DATA", force: true });
+  offline = true;
+  for (const icon of ["event.png", "community/warning-v1.png", "walk-open-in-maps.png", "walk-share.png", "walk-start.png"]) {
+    const { response } = await sw.request(`/data/icons/${icon}`);
+    assert.match(await body(response), new RegExp(icon), `${icon} should be saved`);
+  }
+});
+
+test.describe("a data file the site has removed", () => {
+  const stale = "./data/retired.json";
+  async function syncWith(status, file) {
+    const sw = loadServiceWorker({ update: true, network: (url) => (url.endsWith(file.slice(1)) ? new Response("gone", { status }) : new Response("body", { status: 200 })) });
+    const cache = await sw.cacheStorage.open(sw.constant("DATA_CACHE_NAME"));
+    await cache.put(file, new Response("old"));
+    const [reply] = await sw.message({ type: "SYNC_DATA", force: true, requestId: "r" });
+    return { reply, cache };
+  }
+
+  test("is dropped, and the sync still counts as complete", async () => {
+    const { reply, cache } = await syncWith(404, stale);
+    assert.equal(reply.ok, true);
+    assert.equal(await cache.match(stale), undefined);
+  });
+
+  test("a file this release still needs is kept when the server cannot give it", async () => {
+    const { reply, cache } = await syncWith(404, "./data/events.json");
+    assert.equal(reply.ok, false);
+    assert.equal(await body(await cache.match("./data/events.json")), "old");
+  });
+
+  test("a server error never drops a saved file", async () => {
+    const { reply, cache } = await syncWith(503, stale);
+    assert.equal(reply.ok, false);
+    assert.equal(await body(await cache.match(stale)), "old");
   });
 });
 

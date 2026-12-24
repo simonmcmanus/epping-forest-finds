@@ -226,3 +226,136 @@ test.describe("Search while paths and roads are still loading", () => {
     } finally { release(); }
   });
 });
+
+test.describe("when trees or places fail to download", () => {
+  const PLACE_FILES = /data\/(boot-places\.json|local-landmarks-[a-z]+\.geojson|epping_forest_folklore_locations\.json|events\.json)/;
+  const FAILED_CHUNK = "**/data/trees/chunk-lat5164_lon2.json";
+  const notice = (page) => page.locator("#inspectorBody .town-notice");
+  const retry = (page) => page.getByRole("button", { name: "Retry" });
+
+  async function placesFail(page) {
+    await prepare(page);
+    await page.route(PLACE_FILES, (route) => route.abort());
+    await page.route(TREES, (route) => route.abort());
+    await page.goto("/app.html");
+    await expect(notice(page)).toContainText("Couldn't load places and veteran trees. Check your connection.");
+  }
+
+  async function oneChunkFails(page) {
+    await prepare(page);
+    await page.route(FAILED_CHUNK, (route) => route.abort());
+    await page.route("**/Veteran_Tree_Register*.json", (route) => route.abort());
+    await page.goto("/app.html");
+    await expect(notice(page)).toContainText("Couldn't load some veteran trees. Check your connection.", { timeout: 20_000 });
+  }
+
+  test("Nearby says so and offers Retry instead of claiming there is nothing nearby", async ({ page }) => {
+    await placesFail(page);
+    await expect(retry(page)).toBeVisible();
+    await expect(page.locator("#inspectorBody")).not.toContainText(/No nearby .* found/);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await retry(page).click();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible({ timeout: 20_000 });
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+  });
+
+  test("coming back online tries again by itself", async ({ page }) => {
+    await placesFail(page);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+  });
+
+  test("one failed tree download keeps the other trees, and Retry brings the rest", async ({ page }) => {
+    await oneChunkFails(page);
+    const kept = await page.evaluate(() => state.trees.length);
+    expect(kept).toBeGreaterThan(1000);
+    await page.unroute(FAILED_CHUNK);
+    await retry(page).click();
+    await expect(notice(page)).toHaveCount(0, { timeout: 20_000 });
+    expect(await page.evaluate(() => state.trees.length)).toBeGreaterThan(kept);
+  });
+
+  test("Retry reopens the remembered place and drops the note saying it could not be shown", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/find/the-foresters-arms/");
+    await page.waitForFunction(() => routerBooting === false && state.selected?.type === "landmark");
+    const name = await page.evaluate(() => state.selected.item.name);
+
+    await page.route(PLACE_FILES, (route) => route.abort());
+    await page.goto("/nearby");
+    await expect(page.locator("#placeDataNote")).toContainText("Couldn't load all place data. Showing Nearby.");
+    await page.waitForFunction(() => routerBooting === false);
+
+    await page.unroute(PLACE_FILES);
+    await retry(page).click();
+    await expect(page.locator("#inspectorTitle")).toContainText(name, { timeout: 20_000 });
+    await expect(page.locator("#placeDataNote")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/find\/the-foresters-arms\//);
+  });
+
+  async function searchAfterFailure(page) {
+    await placesFail(page);
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+  }
+  const results = (page) => page.locator("#mapSearchResults");
+
+  test("Search says the download failed and offers Retry instead of saying nothing matches", async ({ page }) => {
+    await searchAfterFailure(page);
+    await page.fill("#mapSearchInput", "zzzzqq");
+    await expect(results(page).locator(".town-notice")).toContainText("Couldn't load places and veteran trees. Check your connection.");
+    await expect(results(page)).not.toContainText("No matches");
+    // The species lens says the same, not that there are none.
+    await page.evaluate(() => setSearchSpecies("oak"));
+    await expect(results(page).locator(".town-notice")).toContainText("Couldn't load");
+    await expect(results(page)).not.toContainText(/No .* trees found/);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await retry(page).click();
+    await expect(results(page).locator(".town-notice")).toHaveCount(0, { timeout: 20_000 });
+    await expect(results(page).locator(".nearest-item").first()).toBeVisible();
+  });
+
+  test("snapshot: search screen when places and trees could not be downloaded", async ({ page }) => {
+    await searchAfterFailure(page);
+    await page.fill("#mapSearchInput", "zzzzqq");
+    await expect(results(page).locator(".town-notice")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("search-download-failed.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list when places and trees could not be downloaded", async ({ page }) => {
+    await placesFail(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-download-failed.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list with some veteran trees that could not be downloaded", async ({ page, isMobile }) => {
+    // Tall enough on a phone for the notice and the rows it still lists to share the sheet.
+    if (isMobile) await page.setViewportSize({ width: 393, height: 1100 });
+    await oneChunkFails(page);
+    await expect(page.locator("#loadingOverlay")).toBeHidden();
+    await settle(page);
+    await expect(retry(page)).toBeInViewport();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeInViewport();
+    // The tab strip sits under the notice, never over its bottom edge.
+    const noticeBox = await notice(page).boundingBox();
+    const tabsBox = await page.locator("#inspectorBody .town-tabs").boundingBox();
+    expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(tabsBox.y);
+    await expect(page).toHaveScreenshot("nearby-some-trees-failed.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby list while retrying a failed download", async ({ page }) => {
+    await placesFail(page);
+    await page.unroute(TREES);
+    await hold(page, TREES);
+    await retry(page).click();
+    await expect(page.getByRole("button", { name: "Retrying\u2026" })).toBeDisabled();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-download-retrying.png", { fullPage: false });
+  });
+});

@@ -413,8 +413,8 @@ test.describe("Settings screen", () => {
     // worker are stood in for at that boundary; everything above it is the real Settings code.
     // update() makes `installing` a fake worker when `newRelease` is set, the way a browser
     // reports a newer sw.js; the fake records what the page posts to it.
-    async function stubRegistration(page, { newRelease = false } = {}) {
-      await page.evaluate((newRelease) => {
+    async function stubRegistration(page, { newRelease = false, checkFails = false } = {}) {
+      await page.evaluate(({ newRelease, checkFails }) => {
         window.__workerMessages = [];
         const worker = new EventTarget();
         worker.state = "installing";
@@ -423,14 +423,17 @@ test.describe("Settings screen", () => {
         const registration = {
           installing: null,
           waiting: null,
-          update: async () => { if (newRelease) registration.installing = worker; },
+          update: async () => {
+            if (checkFails) throw new TypeError("Failed to fetch");
+            if (newRelease) registration.installing = worker;
+          },
         };
         const serviceWorker = navigator.serviceWorker;
         Object.defineProperty(serviceWorker, "controller", { configurable: true, value: { postMessage() {} } });
         Object.defineProperty(serviceWorker, "getRegistration", { configurable: true, value: async () => registration });
         const realKeys = caches.keys.bind(caches);
         caches.keys = async () => [...(await realKeys()), "forest-finds-app-v999999"];
-      }, newRelease);
+      }, { newRelease, checkFails });
     }
 
     // What the page actually paints for a CSS colour or token, so no literal is pinned here.
@@ -486,6 +489,23 @@ test.describe("Settings screen", () => {
 
       await page.click("#appUpdateButton");
       await page.waitForFunction(() => window.__workerMessages.some((m) => m.type === "SKIP_WAITING"));
+    });
+
+    test("snapshot: settings update check failed", async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+      await stubRegistration(page, { checkFails: true });
+      await page.click("#appUpdateButton");
+      await expect(page.locator("#appUpdateStatusText")).toContainText("Couldn't finish checking for updates");
+      await expect(page.locator("#appUpdateButton")).toHaveText("Try again");
+      await page.locator("#appUpdateStatus").scrollIntoViewIfNeeded();
+      // Pointer off the button, so no hover tint.
+      await page.mouse.move(0, 0);
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot("settings-update-check-failed.png", {
+        fullPage: false,
+        mask: [page.locator("#appVersionDisplay")],
+      });
     });
 
     test("an update that fails to download says so and offers to try again", async ({ page }) => {

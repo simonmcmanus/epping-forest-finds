@@ -29,6 +29,7 @@
       APP_VERSION: "sample", OFFLINE_SAVED_TOAST_KEY: "ff-offline-saved-toast-v1", REPORT_DRAFT_KEY: "ff-report-draft-v1", MOTION_CHOICE_KEY: "ff-motion-choice-v1",
       formatWalkingRadius: (m) => `${m} min`, hasRealLocation: () => false, compassPermissionCanBeRequested: () => false,
       map3dPreferenceOn: () => true, offlineSaveStatusHtml: () => "", appUpdateStatusHtml: () => "",
+      mapDataMissingFor: () => false, mapDataNoticeHtml: () => "",
       analyticsChoice: () => "", trackerExistingUserId: () => "",
       prefersReducedMotion: reducedMotion,
       findTreeByHashKey: (key) => window.state.trees.find((tree) => `r${tree.recordNumber}` === key), treeDisplayName: (tree) => tree.species, requestDraw: () => {}, treesOrPlacesLoading: () => false, pathsOrRoadsLoading: () => false,

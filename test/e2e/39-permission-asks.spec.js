@@ -4,7 +4,7 @@
 // and usage analytics share the first-run card's explicit fast path, with separate controls in
 // Settings for changing either choice later.
 const { test, expect } = require("@playwright/test");
-const { installPhoneMotion, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { installPhoneMotion, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
 
 // Starts every test from a profile that has answered nothing (playwright.config.js pre-answers
 // cookies and usage analytics for every other spec).
@@ -768,7 +768,7 @@ test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
     await expect(page.locator("#consentBanner")).toBeHidden();
     expect(await motionOfferCount(page)).toBe(0);
 
-    await page.getByRole("button", { name: "Got it" }).click();
+    await welcome.getByRole("button", { name: "Close" }).click();
     await expect(welcome).toHaveCount(0);
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     await waitForFrames(page, 30);
@@ -1254,4 +1254,22 @@ test.describe("3D view is only offered where it can work", () => {
     await expect(card).toContainText("3D view isn't available", { timeout: 10_000 });
     await expect(card).toContainText("isn't sending any motion data");
   });
+
+  for (const [name, answer, noData, title, file] of [
+    ["3D view off after motion access is refused", "denied", false, "3D view is off", "notice-3d-view-off.png"],
+    ["3D view unavailable with no motion data", "granted", true, "3D view isn't available", "notice-3d-view-unavailable.png"],
+  ]) {
+    test(`snapshot: ${name}`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+      await returningVisitor(page, { requestPermission: answer });
+      if (noData) await page.addInitScript(() => { window.__noMotionData = true; });
+      await gotoAndWaitForMap(page);
+      const card = page.locator("#consentBanner");
+      await card.getByRole("button", { name: "Turn on 3D view" }).click();
+      await expect(card).toContainText(title, { timeout: 10_000 });
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
 });
