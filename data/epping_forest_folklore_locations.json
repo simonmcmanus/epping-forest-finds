@@ -6107,13 +6107,13 @@
         "local history"
       ],
       "coordinates": {
-        "latitude": 51.650933,
-        "longitude": 0.064085,
-        "accuracy": "approximate: postcode centroid for IG10 1NL, not the plaque position",
+        "latitude": 51.651662,
+        "longitude": 0.061487,
+        "accuracy": "approximate: postcode centroid for IG10 1NH, not the plaque position",
         "source": "postcodes.io (ONS postcode unit centroid)"
       },
       "location_precision": "public_address_known_coordinates_approximate",
-      "address": "62 The Uplands, Loughton IG10 1NL",
+      "address": "62 The Uplands, Loughton IG10 1NH",
       "story": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
@@ -6121,7 +6121,7 @@
         "inscription_or_summary": "Percy Thompson (1866-1953), historian of Loughton, lived here.",
         "public_location": true
       },
-      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 1NL; it is not a plaque-level point and should not be used for exact navigation.",
+      "notes": "Public plaque/address included. The coordinate is the approximate postcode centroid for IG10 1NH; it is not a plaque-level point and should not be used for exact navigation. The Loughton Town Council blue plaque list of Aug 2026 (PDF) prints the postcode as IG10 1NL; this is treated as a typo, as the IG10 1NL centroid is about 165 m from The Uplands.",
       "confidence": "high for plaque/address, approximate (postcode centroid) for coordinate",
       "sources": [
         "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
@@ -6140,7 +6140,7 @@
         }
       ],
       "has_more_detail_links": true,
-      "coordinate_source": "https://api.postcodes.io/postcodes/IG101NL"
+      "coordinate_source": "https://api.postcodes.io/postcodes/IG101NH"
     },
     {
       "name": "Blue Plaque: Diana Kennedy",
