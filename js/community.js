@@ -3131,7 +3131,7 @@ async function communityHandleChoiceNow(button, event) {
 function communityShowRefusal(statusEl, text) {
   if (!statusEl) return;
   statusEl.textContent = text;
-  statusEl.scrollIntoView({ block: "nearest" });
+  if (typeof statusEl.scrollIntoView === "function") statusEl.scrollIntoView({ block: "nearest" });
 }
 
 function communityHandleChange(button) {
