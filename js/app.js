@@ -543,7 +543,6 @@ const state = {
   viewportAnimationStartTime: null,
   viewportAnimationDuration: 0,
   emojiScaleAnimated: null,
-  reportDraftLocation: null,
   reportSubmitting: false,
   buildingFeatures: [],
   buildingsLoaded: false,

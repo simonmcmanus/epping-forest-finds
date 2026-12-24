@@ -3654,8 +3654,8 @@ async function communitySubmitNewTreeNow() {
 
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).
 // Keep the wording in step with "Where reports go" in terms.html (#community-reports).
-function communityPublicNoticeHtml() {
-  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
+function communityPublicNoticeHtml({ position = true } = {}) {
+  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo,${position ? " a map position," : ""} the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
 }
 
 // --- Add a missing place: a form like "Add a missing tree", filed as a place-check issue for review ---
@@ -4052,6 +4052,13 @@ function communityNoteFeedback(payload) {
   const local = communityReadLocal();
   const text = String(payload.details || "").trim().replace(/\s+/g, " ");
   local[`feedback:${payload.requestId}`] = { id: payload.requestId, status: "FEEDBACK", ts: Date.now(), kind: "feedback", name: text.length > 42 ? `${text.slice(0, 41)}…` : text || "Feedback" };
+  communityWriteLocal(local);
+}
+
+function communityForgetFeedback(payload) {
+  const local = communityReadLocal();
+  if (!local[`feedback:${payload.requestId}`]) return;
+  delete local[`feedback:${payload.requestId}`];
   communityWriteLocal(local);
 }
 

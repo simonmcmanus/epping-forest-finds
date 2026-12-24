@@ -14,6 +14,7 @@ const path = require("path");
 const { createHash } = require("crypto");
 const { connectLambda, getStore } = require("@netlify/blobs");
 const tracking = require("./lib/tracking-store");
+const { isProductionDeploy } = require("./lib/deploy-context");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { isAdminRequest } = require("./lib/admin-auth");
 
@@ -69,10 +70,10 @@ function eventWithinWindow(storedEvent, sinceMs) {
 
 // ---- Environment-scoped blob store ----
 // Production uses "tracking"; preview/branch deploys use "tracking-<branch>" so
-// test data never appears in the production admin dashboard.
+// test data never appears in the production admin dashboard. Production is recognised by
+// isProductionDeploy() (the build stamp): live functions cannot see CONTEXT.
 function getTrackingStoreName() {
-  const context = process.env.CONTEXT;
-  if (context === "production") return "tracking";
+  if (isProductionDeploy()) return "tracking";
   const branch = (process.env.BRANCH || "dev")
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "-")
@@ -80,11 +81,16 @@ function getTrackingStoreName() {
   return `tracking-${branch}`;
 }
 
-// Tests swap the store so nothing lands on disk or in Blobs.
+// Tests swap the store so nothing lands on disk or in Blobs: the current deploy's store, or one by name.
 let storeOverride = null;
-function setStore(store) { storeOverride = store; }
+const namedStoreOverrides = new Map();
+function setStore(store, name) {
+  if (name) namedStoreOverrides.set(name, store);
+  else storeOverride = store;
+}
 
-function openAdapter() {
+function openAdapter(name) {
+  if (name) return namedStoreOverrides.get(name) || tracking.blobAdapter(getStore(name));
   return storeOverride || tracking.blobAdapter(getStore(getTrackingStoreName()));
 }
 
@@ -254,7 +260,7 @@ exports.handler = async (event) => {
     if (!checkAuth(event)) return response(401, { error: "Unauthorized" });
     const windowDays = parseWindowDays(event);
     const days = effectiveWindowDays(windowDays);
-    const baseMeta = { storeName: getTrackingStoreName(), context: process.env.CONTEXT || "local", windowDays };
+    const baseMeta = { storeName: getTrackingStoreName(), context: isProductionDeploy() ? "production" : process.env.CONTEXT || "local", windowDays };
 
     try {
       const result = await tracking.readWindow(openAdapter(), { windowDays: days, calendar: windowDays == null });
