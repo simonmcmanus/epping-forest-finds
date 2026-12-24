@@ -410,15 +410,83 @@ test.describe("town About tab entrance", () => {
     expect(portrait, "the portrait is up").toEqual({ opacity: "1", transform: "none" });
   });
 
+  test("a monarch that finished with its card partly on screen does not play again when the reader scrolls on, nor when the tab is redrawn", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await recordBadge(page);
+    await page.addInitScript(() => {
+      // As the badge starts, below the fold, scroll until 40% of its card shows, and stay there while it plays.
+      window.__onBadge = (event, card) => {
+        window.__onBadge = null;
+        const scroller = card.closest(".inspector-scroll");
+        const box = card.getBoundingClientRect();
+        scroller.scrollTop += box.top + box.height * 0.4 - Math.min(innerHeight, scroller.getBoundingClientRect().bottom);
+      };
+    });
+    await openLoughtonFromPlaces(page);
+    await badgeFinished(page);
+    await waitForUiToSettle(page);
+    const shown = await page.evaluate(() => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      const bottom = Math.min(innerHeight, card.closest(".inspector-scroll").getBoundingClientRect().bottom);
+      const share = (box) => (bottom - box.top) / box.height;
+      return { card: share(card.getBoundingClientRect()), badge: share(card.querySelector(".tree-history-badge").getBoundingClientRect()) };
+    });
+    expect(shown.card, "part of the card shows").toBeGreaterThan(0.3);
+    expect(shown.card, "part of the card shows").toBeLessThan(0.5);
+    expect(shown.badge, "with part of the badge").toBeGreaterThan(0.1);
+    expect(await badgeEvents(page, "start"), "it has played once").toEqual(BADGE_PARTS);
+    await page.evaluate(() => document.querySelector("#inspectorBody .town-royal").scrollIntoView({ block: "center", behavior: "instant" }));
+    await waitForTwoFrames(page);
+    await waitForUiToSettle(page);
+    expect(await cardInView(page), "the whole card is in view").toBeGreaterThan(0.95);
+    expect(await badgeEvents(page, "start"), "no second start on scrolling").toEqual(BADGE_PARTS);
+    await page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click();
+    await expect(page.locator("#inspectorBody .town-royal")).toHaveCount(0);
+    await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
+    await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
+    await waitForUiToSettle(page);
+    expect(await badgeEvents(page, "start"), "no second start on a redraw").toEqual(BADGE_PARTS);
+  });
+
+  test("a monarch that finished off screen waits to be scrolled to, and nothing the reader can see of it is ever taken away", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await recordBadge(page);
+    await openLoughtonFromPlaces(page);
+    await badgeFinished(page);
+    await waitForUiToSettle(page);
+    // Scroll on a little each frame, noting how opaque the badge is on every frame that shows any of it.
+    const seen = await page.evaluate(() => new Promise((resolve) => {
+      const card = document.querySelector("#inspectorBody .town-royal");
+      const badge = card.querySelector(".tree-history-badge");
+      const scroller = card.closest(".inspector-scroll");
+      const bottom = () => Math.min(innerHeight, scroller.getBoundingClientRect().bottom);
+      const startedBelow = badge.getBoundingClientRect().top > bottom();
+      const opacities = [];
+      const target = () => card.getBoundingClientRect().bottom + 20 - bottom();
+      const starts = () => window.__badge.filter((e) => e.type === "end" && e.name === "shine-sweep").length;
+      const tick = () => {
+        if (target() > 0) scroller.scrollTop += Math.min(12, target());
+        if (badge.getBoundingClientRect().top < bottom()) opacities.push(+getComputedStyle(badge).opacity);
+        if (starts() >= 2 || opacities.length > 600) resolve({ startedBelow, opacities }); else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }));
+    expect(seen.startedBelow, "the badge finished below the fold").toBe(true);
+    const lost = seen.opacities.slice(1).filter((opacity, i) => opacity < seen.opacities[i] - 0.01);
+    expect(lost, "the badge never fades or vanishes once seen").toEqual([]);
+    expect(seen.opacities.at(-1), "it ends fully drawn").toBe(1);
+    expect(await badgeEvents(page, "end"), "and played once more, whole, in view").toEqual([...BADGE_PARTS, ...BADGE_PARTS].sort());
+  });
+
   // The generated page draws the card before the app is ready; the app then draws its own. Its towns are held back to choose the moment.
-  async function openGeneratedLoughton(page) {
+  async function openGeneratedLoughton(page, { held: heldFile = "**/data/towns.json*" } = {}) {
     await skipOnboarding(page);
     await mockCowApi(page);
     await page.setViewportSize({ width: 1710, height: 980 });
     await recordBadge(page);
     let handOver;
     const held = new Promise((resolve) => { handOver = resolve; });
-    await page.route("**/data/towns.json*", async (route) => { await held; await route.continue(); });
+    await page.route(heldFile, async (route) => { await held; await route.continue(); });
     await page.addInitScript(() => {
       const tick = () => {
         const card = document.querySelector("#inspectorBody .town-royal");
@@ -431,7 +499,7 @@ test.describe("town About tab entrance", () => {
       };
       requestAnimationFrame(tick);
     });
-    await page.goto("/places/loughton/");
+    await page.goto("/places/loughton/", { waitUntil: "commit" });
     return handOver;
   }
 
@@ -446,6 +514,27 @@ test.describe("town About tab entrance", () => {
     expect(await badgeEvents(page, "cancel")).toEqual([]);
     const portrait = await page.locator("#inspectorBody .town-royal .tree-history-portrait").evaluate((el) => { const cs = getComputedStyle(el); return { opacity: cs.opacity, transform: cs.transform }; });
     expect(portrait, "the portrait is up").toEqual({ opacity: "1", transform: "none" });
+  });
+
+  test("a monarch that finished in view before the app's script arrived is neither hidden nor played again", async ({ page }) => {
+    const handOver = await openGeneratedLoughton(page, { held: "**/js/app.js*" });
+    await badgeFinished(page);
+    await page.evaluate(() => {
+      window.__leastOpaque = 1;
+      const tick = () => {
+        const badge = document.querySelector("#inspectorBody .town-royal .tree-history-badge");
+        // The app's own first drawing of the card has its entrance fade, which is the card's and not the badge's.
+        if (badge) window.__leastOpaque = Math.min(window.__leastOpaque, +getComputedStyle(badge).opacity);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    handOver();
+    await page.waitForFunction(() => window.__takenOver);
+    await waitForUiToSettle(page);
+    expect(await cardInView(page), "the card is on screen").toBeGreaterThan(0.6);
+    expect(await page.evaluate(() => window.__leastOpaque), "the badge stays up").toBe(1);
+    expect(await badgeEvents(page, "start"), "each part started once").toEqual(BADGE_PARTS);
   });
 
   test("a monarch part-way through its animation when the app takes over carries on from there", async ({ page }) => {
@@ -492,7 +581,7 @@ test.describe("town About tab entrance", () => {
     expect(await shimmers(), "the badge animation plays exactly once more").toBe(1);
     await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState === "running"));
     expect(await page.evaluate(() => document.getAnimations().filter((a) => a.animationName === "town-royal-shimmer").length), "the box itself never shimmers").toBe(0);
-    expect(await page.evaluate(() => document.querySelector("#inspectorBody .town-royal").className.includes("replay") || document.querySelector("#inspectorBody .town-royal .tree-history-badge").hasAttribute("style")), "no class or inline style left behind").toBe(false);
+    expect(await page.evaluate(() => document.querySelector("#inspectorBody .town-royal").className.includes("--") || document.querySelector("#inspectorBody .town-royal .tree-history-badge").hasAttribute("style")), "no class or inline style left behind").toBe(false);
     // Away and back: no replay.
     await page.evaluate(() => { for (let el = document.querySelector("#ff-test-spacer"); el; el = el.parentElement) el.scrollTop = 0; });
     await page.waitForFunction(() => document.querySelector("#inspectorBody .town-royal").getBoundingClientRect().top > innerHeight);
@@ -606,6 +695,78 @@ test.describe("town About tab entrance", () => {
     await page.evaluate(() => { window.__shimmerStarts = 0; document.addEventListener("animationstart", (e) => { if (e.animationName === "tree-history-pop" && e.target.closest && e.target.closest(".town-royal")) window.__shimmerStarts += 1; }, true); });
     await page.locator("#inspectorBody .town-royal:not([data-tab-slide-layer] *)").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => window.__shimmerStarts === 1, null, { timeout: 8000 });
+  });
+
+  // The lowest opacity each part of the outgoing copy showed, over every frame the copy was on screen (its own fade left out).
+  async function watchOutgoingCopy(page, selectors) {
+    await page.evaluate((parts) => {
+      window.__copy = { frames: 0, done: false, lowest: {} };
+      const tick = () => {
+        const copy = document.querySelector("[data-tab-slide-layer], .inspector-screen-ghost");
+        if (copy) {
+          window.__copy.frames += 1;
+          for (const part of parts) {
+            for (const found of copy.querySelectorAll(part)) {
+              let opacity = 1;
+              for (let el = found; el !== copy && !el.matches(".inspector-body"); el = el.parentElement) opacity *= +getComputedStyle(el).opacity;
+              window.__copy.lowest[part] = Math.min(window.__copy.lowest[part] ?? 1, opacity);
+            }
+          }
+        } else if (window.__copy.frames) { window.__copy.done = true; return; }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, selectors);
+  }
+  async function expectCopyStaysWhole(page, selectors) {
+    await page.waitForFunction(() => window.__copy.done);
+    const copy = await page.evaluate(() => window.__copy);
+    expect(copy.lowest, `over ${copy.frames} frames of the slide`).toEqual(Object.fromEntries(selectors.map((part) => [part, 1])));
+  }
+  const ABOUT_PARTS = [".tree-history-badge", ".tree-history-portrait", ".free-text", ".town-royal", ".town-stats-list > li"];
+  const LEAVING_ABOUT = [
+    ["for its Nearby tab", (page) => page.locator("#inspectorBody .town-tab", { hasText: "Nearby" }).first().click()],
+    ["for the places page", (page) => page.locator("#inspectorBack").click()],
+  ];
+
+  for (const [where, leave] of LEAVING_ABOUT) {
+    test(`leaving a town's About ${where} slides it away as it was, with nothing in it fading in again`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openLoughtonFromPlaces(page);
+      await waitForUiToSettle(page);
+      // The reader has scrolled to the monarch and seen it play.
+      await page.locator("#inspectorBody .town-royal").evaluate((card) => card.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#inspectorBody .tree-history-badge")).opacity === "1");
+      await page.waitForFunction(() => !document.getAnimations().some((a) => /^(town-|tree-history-)/.test(a.animationName || "") && a.playState !== "finished"));
+      await watchOutgoingCopy(page, ABOUT_PARTS);
+      await leave(page);
+      await expectCopyStaysWhole(page, ABOUT_PARTS);
+    });
+
+    test(`leaving a town's About ${where} part-way through its entrance slides it away finished`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+        const slow = document.createElement("style");
+        slow.textContent = ".town-about, .town-about *, .town-about *::before { animation-duration: 120s !important; }";
+        document.head.append(slow);
+      }));
+      await openLoughtonFromPlaces(page);
+      await page.waitForFunction(() => !screenSlideRunning() && +getComputedStyle(document.querySelector("#inspectorBody .town-about .free-text")).opacity > 0);
+      await watchOutgoingCopy(page, ABOUT_PARTS);
+      await leave(page);
+      await expectCopyStaysWhole(page, ABOUT_PARTS);
+    });
+  }
+
+  test("opening a stop from a walk's page slides the page away as it was, with no row fading in again", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "/walks/golden-hill-trail");
+    const parts = [".walk-detail .walk-stop-item"];
+    await expect(page.locator(parts[0]).first()).toBeVisible();
+    await waitForUiToSettle(page);
+    await watchOutgoingCopy(page, parts);
+    await page.locator("#inspectorBody .walk-stop-item .walk-stop-row").first().click();
+    await expectCopyStaysWhole(page, parts);
   });
 
   test("under reduced motion the count tiles and monarch card show at once with no pop or replay", async ({ page }) => {

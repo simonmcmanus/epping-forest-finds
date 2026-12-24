@@ -5732,6 +5732,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in var(--motion-screen) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in var(--motion-screen) ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* The outgoing copy of a tab (js/section-tabs.js) or a screen (js/inspector.js) is a picture of what the reader is leaving. Putting the nodes
+   there would start their CSS animations again from the first, often hidden, frame: in the copy everything rests where its entrance ends. The
+   slide itself is a Web Animation, so it still runs. The stamp's old count is only drawn to roll away, so at rest it is gone. */
+:is([data-tab-slide-layer], .inspector-screen-ghost) *, :is([data-tab-slide-layer], .inspector-screen-ghost) *::before,
+:is([data-tab-slide-layer], .inspector-screen-ghost) *::after { animation: none !important; }
+:is([data-tab-slide-layer], .inspector-screen-ghost) .visit-stamp-old { display: none; }
 /* About tab entrance (same once-per-town mechanism): the stat tiles stagger in, then the story and the monarch card rise. Transform and
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
@@ -5756,12 +5762,13 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
 }
-/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--replay is on for one reflow when the card
-   is first scrolled into view after they had finished off screen: taking it off restarts them. .town-royal--played stays on a card drawn after
-   the reader has seen them play, so the badge rests finished. No new keyframes. */
+/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--waiting puts a badge whose animations
+   finished off screen back to their hidden start until it is scrolled to: taking it off starts them again. .town-royal--played stays on a card
+   drawn after the reader has seen them play, so the badge rests finished. No new keyframes. */
 @media (prefers-reduced-motion: no-preference) {
-  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before,
+  .town-royal--waiting .tree-history-badge, .town-royal--waiting .tree-history-badge *, .town-royal--waiting .tree-history-shine::before,
   .town-royal--played .tree-history-badge, .town-royal--played .tree-history-badge *, .town-royal--played .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge { opacity: 0; }
 }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
