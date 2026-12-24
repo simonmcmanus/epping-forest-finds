@@ -74,8 +74,9 @@ test("any input finishes the towns map entrance and the same tap still opens the
 test("a town page swings its crest and counts the About tiles up, reading out only the final numbers", { tag: "@desktop" }, async ({ page }) => {
   await record(page);
   await gotoAndWaitForMap(page, "/places/loughton/");
-  // Wait for the count-up to be on screen (it never appears if there is no entrance), then for it to finish.
-  await page.waitForFunction(() => document.querySelector(".town-stat-count-live"));
+  // Wait for the count-up to have been seen on a frame (it never is if there is no entrance), then for it to finish.
+  // The recorder keeps it even when the count has already settled by the time the page is handed back.
+  await page.waitForFunction(() => window.__entrance.counts.length > 0);
   await countsRest(page);
   const seen = await page.evaluate(() => window.__entrance);
   const text = await page.locator(".town-stat-count").first().textContent();
