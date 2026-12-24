@@ -25,6 +25,11 @@ function setMap3dPreference(on) {
   _map3dPreference = Boolean(on);
   try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
   state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+  // Reduced motion: the map is laid flat (or back) at once, with no pitch ease.
+  if (prefersReducedMotion()) {
+    state.tiltBetaSmoothed = tiltBetaTargetNow();
+    state.tiltBetaVelocity = 0;
+  }
   startCompassSmoothing();
   requestDraw();
 }

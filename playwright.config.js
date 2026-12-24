@@ -64,6 +64,7 @@ const mobileTestMatch = [
   "**/131-town-turn-north-up.spec.js",
   "**/128-town-badge-file-size.spec.js",
   "**/129-phone-beta-fixes.spec.js",
+  "**/132-map-never-snaps.spec.js",
   "**/13-*.spec.js",
   "**/29-cookie-consent.spec.js",
   "**/39-permission-asks.spec.js",
