@@ -20,6 +20,10 @@ test.beforeEach(async ({ page }) => {
     const now = performance.now.bind(performance);
     let ahead = 0;
     performance.now = () => now() + ahead;
+    // Animation frames are stamped by the same clock. Left behind it, every camera move under way when the app looks for
+    // stuck animations (every 10 s) counts as stuck and is cut short.
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => nextFrame((stamp) => callback(stamp + ahead));
     window.__passTime = (ms) => {
       ahead += ms;
       state.compassLastEventAt = performance.now();
@@ -165,10 +169,12 @@ test("a list row replaced under a finger does not leave the screen counted as to
 test("choosing a place while the map is on its way back to the walker ends on that place", async ({ page, context }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const box = await openMap(page);
-  // Everything that moves the map or its pins has finished; anything named here is still going.
+  // Everything that moves the map, its pins or its ring has finished; anything named here is still going. The ring starts
+  // to come back a moment after the camera lands, so it is waited for at full strength, not just "not fading". The pins'
+  // pause is only read: markerGroupingPaused() would end a stuck one, and hide it from this test.
   const settled = () => expect.poll(() => page.evaluate(() => Object.entries({
     camera: state.viewportAnimationTo != null || state.viewportAnimationFrame != null || state.selectionTransition.viewportPending,
-    glide: Boolean(state.locationGlide), heading: state.headingUpEntryAnim != null, pins: markerGroupingPaused(), ring: walkingRingFadeInProgress(),
+    glide: Boolean(state.locationGlide), heading: state.headingUpEntryAnim != null, pins: _markerPauseSources.size > 0, ring: walkingRingOpacity() !== 1,
   }).filter(([, busy]) => busy).map(([what]) => what)), { timeout: 20000 }).toEqual([]);
   const framing = async () => {
     await settled();
@@ -178,7 +184,7 @@ test("choosing a place while the map is on its way back to the walker ends on th
       const place = worldToScreen(state.selected.item.point);
       const { x, y } = worldToScreen(state.userLocation.point);
       return {
-        at: [state.selected.item.latitude, state.selected.item.longitude], scale: state.viewport.scale, place, you: { x, y }, free: state.freePan, ring: walkingRingOpacity(),
+        at: [state.selected.item.latitude, state.selected.item.longitude], scale: state.viewport.scale, place, you: { x, y }, free: state.freePan, ring: walkingRingOpacity(), mapHeight: rect.height,
         inView: place.x >= rect.x && place.x <= rect.x + rect.width && place.y >= rect.y && place.y <= rect.y + rect.height,
       };
     });
@@ -212,7 +218,8 @@ test("choosing a place while the map is on its way back to the walker ends on th
   // Back on Nearby the ring and pins are there, and choosing the same place with nothing else moving frames it the same way.
   await page.locator("#nearbyToggle").click();
   await settled();
-  expect(await page.evaluate(() => ({ ring: walkingRingOpacity(), pins: _drawnMarkerSpecs.length > 0, free: state.freePan }))).toEqual({ ring: 1, pins: true, free: false });
+  // The pins are drawn on a frame after the pause ends, so they are waited for.
+  await expect.poll(() => page.evaluate(() => ({ ring: walkingRingOpacity(), pins: _drawnMarkerSpecs.length > 0, free: state.freePan }))).toEqual({ ring: 1, pins: true, free: false });
   const sameName = page.locator(".nearest-name").and(page.getByText(name, { exact: true }));
   await page.locator("#inspectorBody .nearest-item").filter({ has: sameName }).click();
   await expect(page.locator("#inspectorTitle")).toContainText(name);
@@ -220,8 +227,15 @@ test("choosing a place while the map is on its way back to the walker ends on th
   expect(usual.at, "the same place").toEqual(seen.at);
   expect(seen.ring).toBe(usual.ring);
   expect(Math.abs(seen.scale / usual.scale - 1)).toBeLessThan(0.02);
-  expect(Math.hypot(seen.place.x - usual.place.x, seen.place.y - usual.place.y)).toBeLessThan(8);
-  expect(Math.hypot(seen.you.x - usual.you.x, seen.you.y - usual.you.y)).toBeLessThan(8);
+  // Across the screen both are where they usually are. Up and down, the walker's height is held while the compass is live
+  // until it would move by more than 12% of the free map's height (spec/spec-data-rendering.md, "The anchor's own screen
+  // placement is damped separately from the scale fit"), so the whole picture may sit that much higher or lower.
+  const off = (key) => ({ x: seen[key].x - usual[key].x, y: seen[key].y - usual[key].y });
+  const [place, walker] = [off("place"), off("you")];
+  expect(Math.abs(place.x), "the place, across the screen").toBeLessThan(8);
+  expect(Math.abs(walker.x), "the walker, across the screen").toBeLessThan(8);
+  expect(Math.abs(walker.y), "the walker's height, within the hold").toBeLessThanOrEqual(0.12 * usual.mapHeight);
+  expect(Math.abs(place.y - walker.y), "the place moves up or down with the walker").toBeLessThan(8);
 });
 
 test("losing the heading, or leaving the app, calls it off for that pan", async ({ page, context }) => {
