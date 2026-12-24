@@ -711,17 +711,22 @@ function openPathTarget(raw) {
   const fallback = { url: NEARBY_PATH, pathname: NEARBY_PATH, search: "", hash: "", start: false, nearest: false };
   if (typeof raw !== "string" || raw.length > 2048 || !raw.startsWith("/") || /[\\\s]/.test(raw)) return fallback;
   let url;
-  try { url = new URL(raw, window.location.origin); } catch { return fallback; }
-  if (url.origin !== window.location.origin || !OPEN_PATH_PATTERN.test(url.pathname)) return fallback;
+  let base;
+  try { base = new URL(window.location.href); url = new URL(raw, base); } catch { return fallback; }
+  // Not .origin: it is "null" for the iOS shell's capacitor://localhost, which would refuse every link.
+  if (url.protocol !== base.protocol || url.host !== base.host || !OPEN_PATH_PATTERN.test(url.pathname)) return fallback;
   const pathname = url.pathname;
   const kept = new URLSearchParams();
   for (const key of OPEN_QUERY_KEYS) if (url.searchParams.has(key)) kept.set(key, url.searchParams.get(key));
   const search = kept.toString() ? `?${kept.toString().replace(/%2C/g, ",")}` : "";
+  // A link must not pre-fill the Feedback form (#report=<text>, applyRouteToScreen).
+  const parts = url.hash.replace(/^#+/, "").split("&").filter((part) => part && !new URLSearchParams(part).has(ROUTE_REPORT));
+  const hash = parts.length ? `#${parts.join("&")}` : "";
   return {
-    url: `${pathname}${search}${url.hash}`,
+    url: `${pathname}${search}${hash}`,
     pathname,
     search,
-    hash: url.hash,
+    hash,
     start: url.searchParams.get("start") === "1" && Boolean(walkIdFromPath(pathname)),
     nearest: url.searchParams.get("nearest") === "1" && pathname === NEARBY_PATH,
   };
@@ -785,7 +790,14 @@ function goToOpenTarget(target) {
 
 // Presses the walk's own "Start the walk" / "Continue the walk" once its screen is up (it may first wait for the walks file
 // or the beta answer). Walks off, or a walk that is not known, moves the address away and nothing is pressed.
-function startWalkWhenOpen(walkId) {
+// A link is not consent to use location: unless it is already allowed, the stop the button would go to is opened without
+// asking, and that screen's own "Use my location to check in" is the ask.
+async function startWalkWhenOpen(walkId) {
+  // Holds the slot while the permission is read, so a tap meanwhile still cancels.
+  waitToOpen(() => false);
+  const mine = cancelOpenWait;
+  const permission = await Native.locationPermissionState();
+  if (cancelOpenWait !== mine) return;
   waitToOpen(() => {
     if (walkIdFromPath(window.location.pathname) !== walkId) return true;
     const screen = walkScreen();
@@ -793,8 +805,11 @@ function startWalkWhenOpen(walkId) {
     const detail = els.inspectorBody && els.inspectorBody.querySelector(".walk-detail");
     if (!detail) return false;
     const button = els.inspectorBody.querySelector("[data-walk-start]");
-    if (button) button.click();
-    return true; // a finished walk has no Start button: it just stays open
+    if (!button) return true; // a finished walk has no Start button: it just stays open
+    const choice = storedLocationChoice();
+    if (hasRealLocation() || (choice !== "declined" && bootMayRequestLocation(permission, choice))) button.click();
+    else walkNextStop();
+    return true;
   });
 }
 

@@ -3731,6 +3731,7 @@ function applyFeatureGates() {
   if (text) text.textContent = label;
   // The walks Siri and Spotlight offer come and go with the beta too.
   if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
+  if (typeof syncSettingsSiriPhrases === "function") syncSettingsSiriPhrases();
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.

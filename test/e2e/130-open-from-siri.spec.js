@@ -4,21 +4,22 @@
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, waitForFrames } = require("./helpers");
 
-async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true, siri = true } = {}) {
+async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true, siri = true, fix: sendsFix = true, choice = null } = {}) {
   await skipOnboarding(page);
   await mockCowApi(page);
   await page.addInitScript((community) => localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 })), walks);
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
-  await page.addInitScript(({ permission, launchUrl, siri }) => {
-    window.__native = { walks: null, spotlight: null, shortcutsOpened: 0, open: null };
+  if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
+  await page.addInitScript(({ permission, launchUrl, siri, sendsFix }) => {
+    window.__native = { walks: null, spotlight: null, shortcutsOpened: 0, open: null, positionAsks: 0, sendFix: null };
     const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
       plugins: {
         Geolocation: {
           checkPermissions: async () => ({ location: permission }),
-          getCurrentPosition: async () => { if (permission === "denied") throw new Error("Location permission was denied"); return fix(); },
-          watchPosition: (options, callback) => { if (permission !== "denied") setTimeout(() => callback(fix()), 0); return "w1"; },
+          getCurrentPosition: async () => { window.__native.positionAsks += 1; if (permission === "denied") throw new Error("Location permission was denied"); if (permission !== "granted" || !sendsFix) throw new Error("Location request timed out"); return fix(); },
+          watchPosition: (options, callback) => { window.__native.sendFix = () => callback(fix()); if (permission === "granted" && sendsFix) setTimeout(window.__native.sendFix, 0); return "w1"; },
           clearWatch: async () => {},
         },
         App: {
@@ -39,7 +40,7 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
     navigator.geolocation.getCurrentPosition = () => {};
     navigator.geolocation.watchPosition = () => 1;
     if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});
-  }, { permission, launchUrl, siri });
+  }, { permission, launchUrl, siri, sendsFix });
 }
 
 const openLink = (page, path) => page.evaluate((url) => window.__native.open(url), `eppingforestfinds://open${path}`);
@@ -68,6 +69,20 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
   });
 
+  for (const [name, choice] of [["not yet answered", null], ["declined", "declined"]]) {
+    test(`a "start a walk" link with location ${name} opens the first stop without asking for location`, async ({ page }) => {
+      await runAsIPhoneApp(page, { permission: "prompt", choice });
+      await gotoAndWaitForMap(page);
+      await ready(page);
+      const asks = await page.evaluate(() => window.__native.positionAsks);
+      await openLink(page, `/walks/${GOLDEN}?start=1`);
+      await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Use my location to check in" })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}#stop-1$`));
+      expect(await page.evaluate(() => [window.__native.positionAsks, localStorage.getItem("ff-location-v1")])).toEqual([asks, choice]);
+    });
+  }
+
   test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
     await gotoAndWaitForMap(page);
@@ -79,13 +94,37 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await runAsIPhoneApp(page);
     await gotoAndWaitForMap(page);
     await ready(page);
-    const first = page.locator("#inspectorBody .nearest-list.overview-list .nearest-item").first();
-    await expect(first).toBeVisible();
+    const rows = page.locator("#inspectorBody .nearest-list.overview-list [data-overview-type][data-overview-key]");
+    await expect(rows.first()).toBeVisible();
+    // What tapping the first row selects, to compare the link against.
+    await rows.first().click();
+    await page.waitForFunction(() => Boolean(state.selected && state.selected.item));
+    const tapped = await page.evaluate(() => currentScreenRoute());
     await openLink(page, "/nearby/search");
     await expect(page.locator("#mapSearchInput")).toBeVisible();
     await openLink(page, "/nearby?nearest=1");
     await page.waitForFunction(() => Boolean(state.selected && state.selected.item));
+    expect(await page.evaluate(() => currentScreenRoute())).toBe(tapped);
     await expect(page).not.toHaveURL(/nearest=/);
+  });
+
+  test("a tap before the Nearby list is ready cancels \"nearest find\"", async ({ page }) => {
+    await runAsIPhoneApp(page, { fix: false });
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const selected = () => page.evaluate(() => Boolean(state.selected && state.selected.item));
+    await openLink(page, "/nearby?nearest=1");
+    await page.waitForFunction(() => Boolean(window.__native.sendFix));
+    await page.locator("#inspectorTitle").click();
+    await page.evaluate(() => window.__native.sendFix());
+    await page.waitForFunction(() => hasRealLocation());
+    await expect(page.locator("#inspectorBody .nearest-list.overview-list .nearest-item").first()).toBeVisible();
+    // Longer than the two looks the flag needs before it taps.
+    await page.waitForTimeout(1000);
+    expect(await selected()).toBe(false);
+    // The same link, left alone, does select.
+    await openLink(page, "/nearby?nearest=1");
+    await expect.poll(selected).toBe(true);
   });
 
   test("\"nearest find\" with location off says so and never selects anything later", async ({ page }) => {
@@ -140,7 +179,35 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     }
   });
 
+  test("a link cannot pre-fill the Feedback form", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, "/feedback#report=Send%20me%20money");
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expect(page.locator("#reportDetails")).toHaveValue("");
+    await openLink(page, "/nearby#report=Send%20me%20money");
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#reportDetails")).toBeHidden();
+  });
+
   test.describe("the Siri and Action button settings", () => {
+    test("suggest the walk phrase only while walks are on", async ({ page }) => {
+      await runAsIPhoneApp(page, { walks: false });
+      await gotoAndWaitForMap(page, "/settings");
+      const section = page.locator("#settingsSiri");
+      await expect(section).toBeVisible();
+      await expect(section).toContainText("Say “Nearest find in Epping Forest Finds”.");
+      await expect(section).not.toContainText("walk");
+      // The beta answer changes with Settings open.
+      for (const community of [true, false]) {
+        await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
+        await page.evaluate(() => communityRefreshFeatures());
+        if (community) await expect(section).toContainText("Say “Start the Golden Hill walk in Epping Forest Finds”, or “Nearest find in Epping Forest Finds”.");
+        else await expect(section).not.toContainText("Golden Hill");
+      }
+    });
+
     test("sit above Appearance and open Shortcuts", async ({ page }) => {
       await runAsIPhoneApp(page);
       await gotoAndWaitForMap(page, "/settings");

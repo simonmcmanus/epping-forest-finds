@@ -196,11 +196,23 @@ function settingsFloorMinutes() {
   return _settingsFloorMemo.value;
 }
 
+// The walk phrase is offered only to someone who has walks.
+function siriPhrasesText() {
+  const nearest = "“Nearest find in Epping Forest Finds”";
+  return walksEnabled() ? `Say “Start the Golden Hill walk in Epping Forest Finds”, or ${nearest}.` : `Say ${nearest}.`;
+}
+
+// The walks beta can change while Settings is open (applyFeatureGates, js/app.js).
+function syncSettingsSiriPhrases() {
+  const phrases = document.getElementById("settingsSiriPhrases");
+  if (phrases) phrases.textContent = siriPhrasesText();
+}
+
 // The iPhone app's Siri and Action button section, hidden until the shell says this iOS has App Shortcuts (iOS 16).
 function siriSettingsHtml() {
   return `<section class="settings-section" id="settingsSiri" hidden>
       <h3 class="settings-section-title">Siri and Action button</h3>
-      <p class="settings-description">Say “Start the Golden Hill walk in Epping Forest Finds”, or “Nearest find in Epping Forest Finds”.</p>
+      <p class="settings-description" id="settingsSiriPhrases">${siriPhrasesText()}</p>
       <p class="settings-description">To use the Action button, open iPhone Settings, choose Action Button, then Shortcut, and pick Nearest find.</p>
       <button id="settingsShortcutsButton" class="button button-ghost button-small settings-btn" type="button">Open in Shortcuts</button>
     </section>`;
