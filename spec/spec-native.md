@@ -66,7 +66,7 @@ The generated `ios/` and `android/` projects are committed because they carry ha
 
 ## Runtime Capability Layer (`js/native.js`)
 
-Loaded first in `app.html`'s script order, before any request goes out. It exposes one global, `Native`, and nothing else in the client tests for Capacitor directly.
+Loaded first in `app.html`'s script order, before any request goes out. Where `AbortSignal.timeout` is missing (Safari before 16; the iPhone app runs from 15.0) it defines it, on the web and in the shell, so requests with a time limit still work. It exposes one global, `Native`, and nothing else in the client tests for Capacitor directly.
 
 ```
 Native.isNative                  // true inside the shell (or under the test shim)

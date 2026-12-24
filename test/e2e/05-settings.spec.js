@@ -1132,6 +1132,16 @@ test.describe("Settings Your account", () => {
     expect(left).toEqual({ queued: 0, stored: [], newId: true });
   });
 
+  // Safari before 16 (the iOS app runs from 15.0) has no AbortSignal.timeout.
+  test("Delete account works on a browser without AbortSignal.timeout", async ({ page }) => {
+    await page.addInitScript(() => { delete AbortSignal.timeout; });
+    const { posted } = await openSignedIn(page);
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    expect(posted).toHaveLength(1);
+  });
+
   test("while it is deleting, both buttons are disabled", async ({ page }) => {
     const { release } = await openSignedIn(page, { hold: true });
     await askToDelete(page);
