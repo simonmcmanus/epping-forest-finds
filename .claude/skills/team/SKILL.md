@@ -81,7 +81,7 @@ dispatch. An absent risk means no specialist invocation. Select additional lense
 
 | Risk | Additional lens |
 | --- | --- |
-| Anything under `native/`, permission asks, sign-in, account or data handling, payments or rewards, user-generated content, or preparing a TestFlight external or App Store submission | `apple-reviewer` |
+| Anything under `native/`, permission asks, sign-in, account or data handling, payments or rewards, user-generated content, privacy or terms text, data or licence attribution, store metadata, or preparing a TestFlight external or App Store submission | `apple-reviewer` |
 | Auth, server endpoints, uploads, private data, untrusted input or privileged workflows | `security-reviewer` |
 | Cache/shell/data lists, fetch/failure path, outbox or native bundle | `offline-reviewer` |
 | Per-frame, startup, data loading, payload or battery cost | `performance-reviewer` |

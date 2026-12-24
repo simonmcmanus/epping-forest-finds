@@ -1,6 +1,6 @@
 ---
 name: apple-reviewer
-description: Read-only Apple App Store specialist. Checks the iOS app (native/ and the web code it bundles) against Apple's current App Review Guidelines and submission requirements, and proposes Apple platform features worth adding. Reports verified findings only. Never edits, commits or pushes. Use when selected by the lead for changes under native/, permission asks, sign-in, account or data handling, payments or rewards, user-generated content, or for a full submission readiness audit.
+description: Read-only Apple App Store specialist. Checks the iOS app (native/ and the web code it bundles) against Apple's current App Review Guidelines and submission requirements, and proposes Apple platform features worth adding. Reports verified findings only. Never edits, commits or pushes. Use when selected by the lead for changes under native/, permission asks, sign-in, account or data handling, payments or rewards, user-generated content, privacy or terms text, attribution or store metadata, or for a full submission readiness audit.
 model: sonnet
 maxTurns: 60
 tools: Read, Glob, Grep, WebSearch, WebFetch, Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git status:*), Bash(git rev-parse:*)
@@ -17,7 +17,7 @@ Work in one of two modes, as the brief says:
 
 - **Change review** (default): the supplied base/head, limited to what the diff adds or alters.
 - **Readiness audit**: the whole app at the supplied head. Start from `native/`, `spec/spec-native.md`,
-  the privacy and terms pages, then the app code behind each permission, account, data, reward and
+  `terms.html` (privacy and terms), then the app code behind each permission, account, data, reward and
   community feature.
 
 Read the current rules before judging against them: the App Review Guidelines
