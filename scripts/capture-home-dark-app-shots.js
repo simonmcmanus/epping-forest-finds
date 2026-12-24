@@ -1,16 +1,29 @@
 #!/usr/bin/env node
 // Captures the dark-theme app screenshots used on the homepage "What's with the tree tags?" section.
 // Usage: start the app (`npm run dev`), then `node scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]`.
-// Theme defaults to dark. Dark writes assets/home/app-{search,nearby-route,tree-age}-dark.*; light writes the same
-// names without "-dark". 440x956 CSS px, 3x (1320x2868).
+// Theme defaults to dark. Dark writes assets/home/app-{search,nearby-route,tree-age}-dark-{480,720,960}.webp; light
+// writes the same names without "-dark". Captured at 440x956 CSS px, 3x, then scaled down. Needs python3 with Pillow.
 const path = require("path");
+const { execFileSync } = require("child_process");
 const { chromium } = require("playwright");
 
 const base = process.argv[2] || process.env.PLAYWRIGHT_BASE_URL || "http://localhost:8080";
 const theme = process.argv[3] || process.env.CAPTURE_THEME || "dark";
 if (!["light", "dark"].includes(theme)) { console.error(`Unknown theme "${theme}" (use light or dark)`); process.exit(1); }
 const suffix = theme === "dark" ? "-dark" : "";
-const out = (name) => path.join(__dirname, "..", "assets", "home", name.replace("{theme}", suffix));
+const WIDTHS = [480, 720, 960]; // the homepage's srcset
+const RESIZE = `
+import io, sys
+from PIL import Image
+image = Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("RGB")
+for width in map(int, sys.argv[2:]):
+    size = (width, round(width * image.height / image.width))
+    image.resize(size, Image.LANCZOS).save(f"{sys.argv[1]}-{width}.webp", "WEBP", quality=84, method=6)
+`;
+async function save(page, name) {
+  const stem = path.join(__dirname, "..", "assets", "home", name + suffix);
+  execFileSync("python3", ["-I", "-c", RESIZE, stem, ...WIDTHS.map(String)], { input: await page.screenshot({ type: "png" }) });
+}
 
 // Where the reader stands in each capture (the light shots were taken at similar spots on the Forest).
 const NEAR_OAKS = { latitude: 51.6515, longitude: 0.0527, accuracy: 10 };
@@ -69,20 +82,20 @@ async function settle(page) {
     await page.fill("#mapSearchInput", "440");
     await page.waitForSelector("#mapSearchResults >> text=Common Beech", { timeout: 60000 });
     await settle(page);
-    await page.screenshot({ path: out("app-search{theme}.jpg"), type: "jpeg", quality: 82 });
+    await save(page, "app-search");
     await page.context().close();
 
     page = await open(browser, NEAR_OAKS, "/nearby");
     await page.waitForSelector("text=English Oak");
     await settle(page);
-    await page.screenshot({ path: out("app-nearby-route{theme}.png"), type: "png" });
+    await save(page, "app-nearby-route");
     await page.context().close();
 
     page = await open(browser, TREE_AGE_USER, "/nearby#tree=r490");
     await page.waitForFunction(() => state.selected?.type === "tree");
     await page.waitForSelector("#inspectorBody .tree-age-value");
     await settle(page);
-    await page.screenshot({ path: out("app-tree-age{theme}.png"), type: "png" });
+    await save(page, "app-tree-age");
     await page.context().close();
   } finally {
     await browser.close();

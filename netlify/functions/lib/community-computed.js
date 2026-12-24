@@ -121,10 +121,14 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const get = strict && store.getStrict ? (k) => store.getStrict(k) : (k) => store.get(k);
   const previous = await get("computed");
   const ledgerStats = {};
-  const reports = await loadLedger(store, { strict, stats: ledgerStats });
+  const loaded = await loadLedger(store, { strict, stats: ledgerStats });
   // What decides a person's rewards is always read strictly: a failed read ends the rebuild, leaving the last
   // snapshot and the stored rewards as they were, instead of reading as "no rewards yet".
-  const validations = ((await readStrict(store, "validations")) || {}).items || [];
+  const rewardRecords = ((await readStrict(store, "validations")) || {}).items || [];
+  // A read can lag a data deletion, so nothing of a device just deleted goes into the outputs.
+  const deleted = await loadIgnoredDevices(store, generatedAt);
+  const reports = loaded.filter((report) => !deleted.has(report?.deviceId));
+  const validations = rewardRecords.filter((item) => !deleted.has(item.deviceId));
   const owners = await loadDeviceOwners(store, { strict: true });
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");

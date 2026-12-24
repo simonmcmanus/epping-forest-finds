@@ -35,6 +35,37 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
+  test("a shared invite link previews with the invite title, description and picture", async ({ page, request }) => {
+    const res = await request.get("/beta/a234e");
+    expect(res.ok()).toBe(true);
+    // Parsed without running scripts, which is how a chat app reads the link.
+    const meta = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const get = (sel) => doc.querySelector(sel)?.getAttribute("content") ?? null;
+      return {
+        title: get('meta[property="og:title"]'),
+        description: get('meta[property="og:description"]'),
+        plainDescription: get('meta[name="description"]'),
+        image: get('meta[property="og:image"]'),
+        card: get('meta[name="twitter:card"]'),
+        robots: get('meta[name="robots"]'),
+        url: doc.querySelectorAll('meta[property="og:url"], link[rel="canonical"]').length
+      };
+    }, await res.text());
+    const description = "Check the forest's veteran trees, follow walks and earn coins. Your invite is for you alone, so please don't pass it on.";
+    expect(meta.title).toBe("You’re invited to the Epping Forest Finds beta");
+    expect(meta.description).toBe(description);
+    expect(meta.plainDescription).toBe(description);
+    expect(meta.card).toBe("summary_large_image");
+    expect(meta.robots).toBe("noindex");
+    // Every invite has its own address: a fixed one would make apps drop the person's code.
+    expect(meta.url).toBe(0);
+    expect(meta.image).toMatch(/^https:\/\//);
+    const image = await request.get(new URL(meta.image).pathname);
+    expect(image.ok()).toBe(true);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
   test("signed in with a valid code, the code is redeemed and the person lands on Nearby", async ({ page }) => {
     await mockMe(page, true);
     await mockNearby(page);
@@ -58,7 +89,7 @@ test.describe("Beta sign-in page", () => {
     const status = page.getByRole("status");
     await expect(status).toContainText("That beta link has already been used.");
     await expect(status).toContainText("It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.");
-    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/logout?return=%2Fbeta%2Fa234e");
+    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e&switch=1");
     await expect(status).not.toContainText("you're in");
     await expect(page.getByRole("link", { name: "Open Community" })).toHaveCount(0);
   });
@@ -273,6 +304,44 @@ test.describe("Beta sign-in page", () => {
     expect(new URL(page.url()).search).toBe("");
   });
 
+  // "Switch account" on a used invite, then the provider sends the person back without a new sign-in.
+  async function switchThatComesBack(page, result) {
+    await mockMe(page, true);
+    trackRedeem(page, 409, { error: "That beta link has already been used." });
+    const logins = [];
+    await page.route("**/api/auth/login**", (route) => {
+      logins.push(new URL(route.request().url()).search);
+      return route.fulfill({ status: 302, headers: { location: `/beta/a234e?signin=${result}` } });
+    });
+    await page.goto("/beta/a234e");
+    await page.getByRole("link", { name: "Switch account" }).click();
+    return logins;
+  }
+  const SWITCH_HREF = "/api/auth/login?return=%2Fbeta%2Fa234e&switch=1";
+
+  test("a switch of account that did not finish says so, and the next go still switches", async ({ page }) => {
+    const logins = await switchThatComesBack(page, "failed");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Sign-in didn’t finish, so you haven’t switched account. This invite has already been used, so sign in with the account you used first. If this keeps happening, ask whoever sent you the link.");
+    const again = page.getByRole("link", { name: "Try signing in again" });
+    await expect(again).toHaveAttribute("href", SWITCH_HREF);
+    await again.click();
+    await expect(again).toHaveAttribute("href", SWITCH_HREF);
+    await expect.poll(() => logins).toEqual(["?return=%2Fbeta%2Fa234e&switch=1", "?return=%2Fbeta%2Fa234e&switch=1"]);
+    // Opening the invite itself again starts over: an ordinary sign-in that did not finish is not a switch.
+    await page.goto("/beta/a234e");
+    await expect(status).toContainText("already been used");
+    await page.goto("/beta/a234e?signin=failed");
+    await expect(status).toContainText("you haven’t joined yet");
+    await expect(page.getByRole("link", { name: "Try signing in again" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+  });
+
+  test("a switch of account while sign-in is unavailable says so, and the next go still switches", async ({ page }) => {
+    await switchThatComesBack(page, "unavailable");
+    await expect(page.getByRole("status")).toHaveText("Sign-in isn’t available right now, so you can’t switch account yet. Try again soon. If this keeps happening, ask whoever sent you the link.");
+    await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", SWITCH_HREF);
+  });
+
   test("when sign-in is not set up the invite's sign-in link lands back on a clear message with another go", async ({ page }) => {
     // The real /api/auth/login route answers here: with no Auth0 settings it sends the person back to the beta page.
     await mockMe(page, false);
@@ -458,6 +527,195 @@ test.describe("Beta page: get the app choice on phones", () => {
       await page.waitForURL("**/nearby");
       expect(calls).toHaveLength(0);
       expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
+    });
+  });
+});
+
+// Google refuses sign-in inside another app's built-in browser, so the invite says where to open it instead.
+const IN_APP = {
+  "Facebook on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]"), "Safari"],
+  "Instagram on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 Instagram 340.0.0.0"), "Safari"],
+  "Facebook on Android": [UA.android.replace("Pixel 8)", "Pixel 8; wv)") + " [FB_IAB/FB4A;FBAV/470.0.0.0;]", "Chrome"],
+  "an Android WebView": [UA.android.replace("Pixel 8)", "Pixel 8; wv)"), "Chrome"],
+};
+
+test.describe("Beta page: opened inside another app", () => {
+  for (const [where, [userAgent, browser]] of Object.entries(IN_APP)) {
+    test.describe(where, () => {
+      test.use({ userAgent });
+
+      test(`the invite says to open it in ${browser} for Google, and keeps the sign-in button`, async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByText(`Signing in with Google? Open this page in ${browser} first.`, { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+      });
+
+      test("the sign-in link carries that advice as its description", async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAccessibleDescription(`Signing in with Google? Open this page in ${browser} first.`);
+      });
+    });
+  }
+
+  test.describe("an error state", () => {
+    test.use({ userAgent: IN_APP["Instagram on iPhone"][0] });
+
+    test("the line is only on the invite", async ({ page }) => {
+      await mockMe(page, true);
+      trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+      await page.goto("/beta/a234e");
+      await expect(page.getByRole("status")).toContainText("withdrawn");
+      await expect(page.getByText("Signing in with Google?")).toBeHidden();
+    });
+  });
+
+  for (const [where, userAgent] of [["Safari", UA.iphone], ["Chrome", UA.android]]) {
+    test.describe(`in ${where} itself`, () => {
+      test.use({ userAgent });
+
+      test("the invite has no open-elsewhere line", async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAccessibleDescription("");
+        await expect(page.getByText("Signing in with Google?")).toBeHidden();
+      });
+    });
+  }
+});
+
+const GET_BACK = "To get back in on another phone or browser, open this link again and sign in with the same account.";
+
+test.describe("Beta page: links, limits and slow connections", () => {
+  test("a ten-character link offers sign-in, and redeems that code", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    const calls = trackRedeem(page, 200, { ok: true });
+    await page.goto("/beta/ABCDEFGHJK");
+    await page.waitForURL("**/nearby");
+    expect(calls).toEqual([{ code: "abcdefghjk" }]);
+  });
+
+  test("a link of any other length says it isn't valid", async ({ page }) => {
+    for (const code of ["abcdefg", "abcdefghjkm"]) {
+      await page.goto(`/beta/${code}`);
+      await expect(page.getByRole("status")).toContainText("That beta link isn’t valid.");
+    }
+  });
+
+  test("after too many tries the page says to wait an hour and offers Retry", async ({ page }) => {
+    await mockMe(page, true);
+    await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 429, contentType: "text/plain", body: "slow down" }));
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toHaveText("Too many tries. Try again in an hour.");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByText("You’re invited")).toBeHidden();
+  });
+
+  test("a sign-in check that never answers ends in a message with Retry", async ({ page }) => {
+    await page.clock.install();
+    let asked = 0;
+    await page.route("**/api/auth/me", (route) => {
+      asked++;
+      if (asked === 1) return;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) });
+    });
+    await page.goto("/beta/a234e");
+    await expect.poll(() => asked).toBe(1);
+    await expect(page.getByRole("status")).toHaveText("Checking your sign-in…");
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("status")).toContainText("Could not check your sign-in.");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+  });
+
+  test("joining that never answers offers Retry, and if the join had gone through, Retry lands on Nearby", async ({ page }) => {
+    await page.clock.install();
+    await mockMe(page, true);
+    await mockNearby(page);
+    let asked = 0;
+    await page.route("**/api/beta/redeem", (route) => {
+      asked++;
+      if (asked === 1) return;
+      return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That beta link has already been used.", member: true }) });
+    });
+    await page.goto("/beta/a234e");
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("status")).toHaveText("Could not join the beta. Try again.");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await page.waitForURL("**/nearby");
+  });
+
+  test("the invite says how to get back in on another phone or browser", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await expect(page.getByText(GET_BACK, { exact: true })).toBeVisible();
+  });
+
+  test.describe("on a phone, once joined", () => {
+    test.use({ userAgent: UA.iphone });
+
+    test("the choice screen says how to get back in, without the invite's other lines", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      await expect(page.getByText(GET_BACK, { exact: true })).toBeVisible();
+      await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeHidden();
+      await expect(page.getByRole("link", { name: "Privacy details" })).toBeHidden();
+    });
+  });
+});
+
+const IOS_WEBVIEW = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const MORE_IN_APP = {
+  "an unnamed app": IOS_WEBVIEW,
+  Snapchat: `${IOS_WEBVIEW} Snapchat/12.90.0.40 Safari/604.1`,
+  LinkedIn: `${IOS_WEBVIEW} Safari/604.1 [LinkedInApp]`,
+  Line: `${IOS_WEBVIEW} Safari Line/14.5.0`,
+  TikTok: `${IOS_WEBVIEW} musical_ly_35.0.0 Safari/604.1`,
+  Twitter: `${IOS_WEBVIEW} Safari/604.1 Twitter for iPhone/10.40`,
+};
+const OWN_BROWSER = {
+  "Chrome on iPhone": `${IOS_WEBVIEW.replace("Mobile/15E148", "CriOS/126.0.6478.54 Mobile/15E148")} Safari/604.1`,
+  "Firefox on iPhone": `${IOS_WEBVIEW} FxiOS/127.0 Mobile/15E148 Safari/605.1.15`,
+};
+const OPEN_ELSEWHERE = "Signing in with Google? Open this page in Safari first.";
+
+async function showInvite(page) {
+  await mockMe(page, false);
+  await page.goto("/beta/a234e");
+  await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+}
+
+test.describe("Beta page: which iPhone browser it is", () => {
+  for (const [where, userAgent] of Object.entries(MORE_IN_APP)) {
+    test.describe(`inside ${where}`, () => {
+      test.use({ userAgent });
+      test("the invite says to open it in Safari", async ({ page }) => {
+        await showInvite(page);
+        await expect(page.getByText(OPEN_ELSEWHERE, { exact: true })).toBeVisible();
+      });
+    });
+  }
+
+  for (const [where, userAgent] of Object.entries(OWN_BROWSER)) {
+    test.describe(`in ${where}`, () => {
+      test.use({ userAgent });
+      test("the invite has no open-elsewhere line", async ({ page }) => {
+        await showInvite(page);
+        await expect(page.getByText("Signing in with Google?")).toBeHidden();
+      });
+    });
+  }
+
+  test.describe("in the home screen app", () => {
+    test.use({ userAgent: IOS_WEBVIEW });
+    test("the invite has no open-elsewhere line", async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
+      await showInvite(page);
+      await expect(page.getByText("Signing in with Google?")).toBeHidden();
     });
   });
 });

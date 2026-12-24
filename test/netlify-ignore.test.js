@@ -62,3 +62,43 @@ test("a production merge that changes app code is left to the cache-version work
     repo.cleanup();
   }
 });
+
+// A merge of `side` into the main line, with the files each side changed since the common base.
+function repoWithMerge({ mainFile, sideFile }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "netlify-ignore-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  const commit = (file) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), `${file}\n`);
+    git("add", ".");
+    git("commit", "-q", "-m", file);
+  };
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "test");
+  commit("README.md");
+  git("checkout", "-q", "-b", "side");
+  commit(sideFile);
+  git("checkout", "-q", "main");
+  commit(mainFile);
+  git("merge", "-q", "--no-ff", "-m", "merge", "side");
+  return { dir, ref: git("rev-parse", "HEAD"), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test("a production merge that brings in only non-app files builds, even when the main line had app changes", () => {
+  const repo = repoWithMerge({ mainFile: "js/app.js", sideFile: "docs/note.md" });
+  try {
+    assert.equal(decide({ CONTEXT: "production", COMMIT_REF: repo.ref }, repo.dir), 1);
+  } finally {
+    repo.cleanup();
+  }
+});
+
+test("a production merge that brings in app changes is left to the cache-version workflow", () => {
+  const repo = repoWithMerge({ mainFile: "docs/note.md", sideFile: "js/app.js" });
+  try {
+    assert.equal(decide({ CONTEXT: "production", COMMIT_REF: repo.ref }, repo.dir), 0);
+  } finally {
+    repo.cleanup();
+  }
+});
