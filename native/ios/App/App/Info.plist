@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Forest Finds</string>
+        <string>Epping Forest Finds</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,7 +26,7 @@
 	<array>
 		<dict>
 			<key>INAlternativeAppName</key>
-			<string>Epping Forest Finds</string>
+			<string>Forest Finds</string>
 		</dict>
 	</array>
 	<key>CFBundleURLTypes</key>
@@ -87,7 +87,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Saves walks you record to Apple Health, with their distance, time and route. Forest Finds does not read your Health data.</string>
+	<string>Saves walks you record to Apple Health, with their distance, time and route. Epping Forest Finds does not read your Health data.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>

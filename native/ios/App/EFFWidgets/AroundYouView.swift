@@ -31,7 +31,7 @@ struct AroundYouView: View {
         } else {
             VStack(spacing: Space.s1) {
                 Text("Around you").font(Fonts.heading(16))
-                Text("Open Forest Finds").font(Fonts.small)
+                Text("Open Epping Forest Finds").font(Fonts.small)
             }
             .widgetURL(link(AroundYou.url("/nearby")))
         }

@@ -5492,6 +5492,8 @@ function tiltFlatScreenActive() {
 }
 
 wireWalkConfettiPoint();
+wireKeepScreenOn();
+wireTapHaptics();
 
 wireTownPickerEvents();
 
@@ -10893,14 +10895,10 @@ function setLocationRequestPending(pending) {
   updateCompassOverlay();
 }
 
-// The native app's walking aid, re-evaluated on every fix and selection change (updateCompassOverlay):
-// the screen stays awake while walking to a find in the foreground. syncScreenAwake (js/walk-screen.js) adds the walk
-// page's "Keep screen on" switch to that want; on the web the walking aid itself holds nothing.
+// The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
+// (syncScreenAwake, js/settings.js) and arriving at the find is noticed.
 function syncNativeWalkingAids() {
-  const target = selectedCompassTarget();
-  const navigating = Boolean(target) && canGuideToPlaces()
-    && (typeof document === "undefined" || document.visibilityState !== "hidden");
-  syncScreenAwake({ navigating });
+  syncScreenAwake();
   syncArrival();
 }
 

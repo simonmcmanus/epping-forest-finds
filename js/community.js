@@ -1262,6 +1262,7 @@ async function communityHandleMovedVerifyNow(button, event) {
   // Not close enough yet: nothing is sent, and the guide beside the action already says why (it is the live region).
   if (verify.state !== "near") return;
   const keyboard = wrap.contains(document.activeElement) && Boolean(event) && event.detail === 0;
+  appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target: moved.target, status: "MOVED_CONFIRMED", targetLat: moved.tlat, targetLon: moved.tlon, accuracy: fix.accuracy, sourceEl: button });
   communityRefreshStatusSlots();
   if (communityTreeDetailIsOpen(moved.target)) communityReturnToNearbyWithReward(moved.target, true, keyboard);
@@ -3069,6 +3070,8 @@ async function communityHandleChoiceNow(button, event) {
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
+  // Felt at the tap itself, ahead of the save.
+  if (status === "VERIFIED") appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();

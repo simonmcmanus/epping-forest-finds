@@ -25955,17 +25955,20 @@ test("haptics: in the native shell every tick is felt natively, and one the plug
     nav.vibrate = (pattern) => { calls.push(pattern); return true; };
     app.windowStub.matchMedia = () => ({ matches: false });
     app.Native.isNative = true;
-    const names = ["rail", "select", "arrive", "reward", "checkpoint"];
-    app.Native.haptics = Object.fromEntries(names.map((name) => [name, () => native.push(name)]));
-    for (const name of names) assert.equal(app.appHaptic(name), true);
-    assert.deepEqual(native, names, "every tick uses its native feedback");
-    assert.equal(calls.length, 0, "and does not also vibrate");
+    // The wrapper without its methods first: a celebration, once felt, silences the ticks that follow it.
     app.Native.haptics = {};
     app.appHaptic("rail");
     app.appHaptic("reward");
     assert.deepEqual(calls, [8, 12], "a missing method leaves the web vibration");
     assert.equal(app.appHaptic("checkpoint"), false, "checkpoint has no web vibration to fall back to");
     assert.equal(calls.length, 2);
+    calls.length = 0;
+    app.Native.haptics = Object.fromEntries(["rail", "select", "arrive", "reward", "tap", "celebrate"].map((name) => [name, () => native.push(name)]));
+    for (const name of ["rail", "select", "arrive", "reward", "tap", "checkpoint"]) assert.equal(app.appHaptic(name), true);
+    assert.deepEqual(native, ["rail", "select", "arrive", "reward", "tap", "celebrate"], "every tick uses its native feedback");
+    assert.equal(calls.length, 0, "and does not also vibrate");
+    for (const name of ["reward", "tap"]) assert.equal(app.appHaptic(name), false, `${name} stays quiet under the celebration`);
+    assert.equal(native.length, 6);
   } finally {
     app.Native.isNative = realNative.isNative;
     app.Native.haptics = realNative.haptics;

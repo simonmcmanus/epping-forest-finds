@@ -9,7 +9,7 @@ const WALK_LOCK_MAX_MS = 4 * 60 * 60 * 1000;
 const WALK_LOCK_SHEET_ID = "walkLockSheet";
 const WALK_LOCK_PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
-  failed: "Couldn't start. Check that Live Activities are on for Forest Finds in your phone's Settings.",
+  failed: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
 };
 
 let walkLockSupported = false;

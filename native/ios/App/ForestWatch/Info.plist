@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Forest Finds</string>
+	<string>Epping Forest Finds</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,7 +35,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Points you to the next stop on your walk and shows how far away it is.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Forest Finds does not read your Health data.</string>
+	<string>Epping Forest Finds does not read your Health data.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Keeps the walk arrow running while your wrist is down. No workout is saved.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

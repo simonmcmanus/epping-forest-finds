@@ -136,7 +136,7 @@ test.describe("tree alerts for a locked iPhone", () => {
     await offerButton(page).click();
     await card(page).getByRole("button", { name: "Turn on alerts" }).click();
 
-    await expect(reminders(page)).toContainText("Notifications are off for Forest Finds. Turn them on in iPhone Settings.");
+    await expect(reminders(page)).toContainText("Notifications are off for Epping Forest Finds. Turn them on in iPhone Settings.");
     await expect(description(page)).toHaveText(APP_TEXT);
     await page.getByRole("button", { name: "Open iPhone Settings" }).click();
     expect((await alerts(page)).settings).toBe(1);

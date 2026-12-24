@@ -334,6 +334,9 @@
     };
   }
 
+  const CELEBRATION_PULSES_MS = [0, 80, 160, 240];
+  const CELEBRATION_END_MS = 380;
+
   function hapticsControl(Haptics) {
     const run = (fn) => { if (Haptics) Promise.resolve().then(fn).catch(() => {}); };
     return {
@@ -345,8 +348,14 @@
       rail() { run(() => Haptics.impact({ style: "LIGHT" })); },
       // Coins or a badge landing: firmer than a tap.
       reward() { run(() => Haptics.impact({ style: "MEDIUM" })); },
-      // Walking ticked off a walk checkpoint.
-      checkpoint() { run(() => Haptics.notification({ type: "SUCCESS" })); },
+      // Any other tap on a control.
+      tap() { run(() => Haptics.impact({ style: "LIGHT" })); },
+      // A tree verified or a walk check-in: a run of strong pulses that ends in the success pattern. Built from
+      // impacts because the plugin's own vibrate(duration) releases its engine as soon as it returns.
+      celebrate() {
+        CELEBRATION_PULSES_MS.forEach((at) => setTimeout(() => run(() => Haptics.impact({ style: "HEAVY" })), at));
+        setTimeout(() => run(() => Haptics.notification({ type: "SUCCESS" })), CELEBRATION_END_MS);
+      },
     };
   }
 

@@ -60,6 +60,7 @@ async function runAsNativeApp(page, { permission = "granted" } = {}) {
 }
 
 const calls = (page) => page.evaluate(() => window.__nativeCalls);
+const CELEBRATION = ["impact:HEAVY", "impact:HEAVY", "impact:HEAVY", "impact:HEAVY", "arrive"];
 
 test.describe("the native app shell", () => {
   test("on Android the map is drawn at a capped pixel ratio, without blurred panels, and clear of the system bars", async ({ page }) => {
@@ -283,7 +284,7 @@ test.describe("the native app shell", () => {
     expect(result.calibratedHeading, "valid magnetic readings remain usable after calibration").toBe(120);
   });
 
-  test("walking to a find keeps the screen awake, arriving is felt once, and leaving lets the screen sleep", async ({ page }) => {
+  test("walking to a find, arriving is felt once, and the screen stays awake on leaving it", async ({ page }) => {
     // The suite runs under reduced motion: the arrival tick still plays (only the settle ring is skipped).
     await page.emulateMedia({ reducedMotion: "reduce" });
     await skipOnboarding(page);
@@ -305,7 +306,30 @@ test.describe("the native app shell", () => {
     expect((await calls(page)).haptics.filter((h) => h === "arrive").length).toBe(1);
 
     await page.locator("#nearbyToggle").click();
-    await expect.poll(async () => (await calls(page)).keepAwake.at(-1)).toBe("sleep");
+    await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
+    expect((await calls(page)).keepAwake.at(-1)).toBe("awake");
+  });
+
+  test("every tap on a control is felt once, and a tap on nothing is not", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
+    await gotoAndWaitForMap(page, "/nearby");
+    const felt = async () => (await calls(page)).haptics;
+    await page.locator("#settingsToggle").click();
+    await expect.poll(felt).toEqual(["impact:LIGHT"]);
+    // A switch is pressed by its label, which clicks the box as well: still one.
+    await page.getByText("3D view", { exact: true }).click();
+    await expect.poll(felt).toHaveLength(2);
+    await page.locator(".settings-intro").click();
+    await page.locator("#nearbyToggle").click();
+    await expect.poll(felt).toHaveLength(3);
+    // A row has a tick of its own, which is the only one felt.
+    await page.locator("#inspectorBody .nearest-item").first().click();
+    await expect.poll(felt).toHaveLength(4);
+    await waitForFrames(page, 5);
+    expect(await felt()).toEqual(Array(4).fill("impact:LIGHT"));
   });
 
   test("tapping a filter chip is felt as a light native impact", async ({ page }) => {
@@ -315,12 +339,13 @@ test.describe("the native app shell", () => {
     await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
     await gotoAndWaitForMap(page, "/nearby");
     await page.locator("#inspectorBody .rail-ico[data-rail-key]").first().click();
-    expect((await calls(page)).haptics).toEqual([]);
-    await page.locator("#inspectorBody .rail-chip[data-rail-sub]").first().click();
     await expect.poll(async () => (await calls(page)).haptics).toEqual(["impact:LIGHT"]);
+    await page.locator("#inspectorBody .rail-chip[data-rail-sub]").first().click();
+    await waitForFrames(page, 5);
+    expect((await calls(page)).haptics, "the chip's own tick, not that and a tap's").toEqual(["impact:LIGHT", "impact:LIGHT"]);
   });
 
-  test("collecting a coin for checking a tree is felt as a medium native impact", async ({ page }) => {
+  test("verifying a tree is felt as one long, strong celebration", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
     await runAsNativeApp(page);
@@ -339,9 +364,15 @@ test.describe("the native app shell", () => {
     await page.evaluate(({ latitude, longitude }) => window.__emitFix(latitude, longitude), tree);
     const verify = page.locator("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .community-check[data-tier='near']")).toBeAttached();
-    expect((await calls(page)).haptics).not.toContain("impact:MEDIUM");
+    // Arriving at the tree has its own tick.
+    const before = (await calls(page)).haptics.length;
+    const felt = async () => (await calls(page)).haptics.slice(before);
     await verify.click();
-    await expect.poll(async () => (await calls(page)).haptics).toContain("impact:MEDIUM");
+    await expect.poll(felt).toEqual(CELEBRATION);
+    // The coins reaching the total are part of the same moment: nothing more is felt, and no light tap under it.
+    await expect(page.locator("#navPoints")).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(await felt()).toEqual(CELEBRATION);
   });
 
   test("walking up to walk checkpoints is felt once per tick, however many checkpoints it covers", async ({ page }) => {
@@ -365,11 +396,31 @@ test.describe("the native app shell", () => {
       window.__emitFix(first.lat, first.lon);
     });
     await arrive();
-    await expect.poll(async () => (await calls(page)).haptics).toEqual(["arrive"]);
+    await expect.poll(async () => (await calls(page)).haptics).toEqual(CELEBRATION);
     expect(await page.evaluate(() => readWalkCheckpoints()["golden-hill-trail"].length)).toBeGreaterThanOrEqual(2);
     await arrive();
     await waitForFrames(page, 5);
-    expect((await calls(page)).haptics).toEqual(["arrive"]);
+    expect((await calls(page)).haptics).toEqual(CELEBRATION);
+  });
+
+  test("checking in at a walk stop is felt as the celebration, not as a light tap", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-track-v1", "0");
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    });
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => loadedWalks());
+    await page.evaluate(() => openWalk("save-the-forest", { stopIndex: 0 }));
+    await page.evaluate(() => { const stop = loadedWalkById("save-the-forest").stops[0]; window.__emitFix(stop.lat, stop.lon); });
+    const here = page.getByRole("button", { name: /I'm here/ });
+    await expect(here).toBeVisible();
+    const before = (await calls(page)).haptics.length;
+    await here.click();
+    await expect.poll(async () => (await calls(page)).haptics.slice(before)).toEqual(CELEBRATION);
   });
 
   test("sharing a find from the app shares its website address through the native share sheet", async ({ page }) => {

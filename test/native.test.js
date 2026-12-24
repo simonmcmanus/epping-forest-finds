@@ -247,24 +247,42 @@ test("on the web there is no native heading, and keep-awake and haptics do nothi
   assert.equal(Native.heading, null);
   Native.keepAwake.set(true);
   assert.equal(Native.keepAwake.active, false);
-  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) Native.haptics[tick]();
+  for (const tick of ["rail", "select", "arrive", "reward", "tap", "celebrate"]) Native.haptics[tick]();
 });
 
-test("in the shell each tick has its own strength: light for taps, medium for coins, success for arriving and checkpoints", async () => {
+test("in the shell each tick has its own strength: light for taps, medium for coins, success for arriving", async () => {
   const felt = [];
   const Haptics = {
     impact: async ({ style }) => felt.push(`impact ${style}`),
     notification: async ({ type }) => felt.push(`notification ${type}`),
   };
   const { Native } = loadNative({ capacitor: withPlugins({ Haptics }) });
-  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) Native.haptics[tick]();
+  for (const tick of ["rail", "select", "arrive", "reward", "tap"]) Native.haptics[tick]();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(felt, ["impact LIGHT", "impact LIGHT", "notification SUCCESS", "impact MEDIUM", "notification SUCCESS"]);
+  assert.deepEqual(felt, ["impact LIGHT", "impact LIGHT", "notification SUCCESS", "impact MEDIUM", "impact LIGHT"]);
+});
+
+test("in the shell a celebration is a run of strong pulses over a few hundred milliseconds, ending in success", async () => {
+  const felt = [];
+  const Haptics = {
+    impact: async ({ style }) => felt.push(`impact ${style}`),
+    notification: async ({ type }) => felt.push(`notification ${type}`),
+  };
+  const { Native, context, runTimers } = loadNative({ capacitor: withPlugins({ Haptics }) });
+  const delays = [];
+  const later = context.setTimeout;
+  context.setTimeout = (fn, ms) => { delays.push(ms); return later(fn, ms); };
+  Native.haptics.celebrate();
+  runTimers();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(felt, ["impact HEAVY", "impact HEAVY", "impact HEAVY", "impact HEAVY", "notification SUCCESS"]);
+  assert.equal(new Set(delays).size, 5, "each at its own moment, not one tick");
+  assert.ok(Math.max(...delays) >= 300 && Math.max(...delays) < 700, "it lasts, without dragging on");
 });
 
 test("a shell built without the haptics plugin stays quiet rather than failing", async () => {
   const { Native } = loadNative({ capacitor: withPlugins({}) });
-  for (const tick of ["rail", "select", "arrive", "reward", "checkpoint"]) assert.doesNotThrow(() => Native.haptics[tick]());
+  for (const tick of ["rail", "select", "arrive", "reward", "tap", "celebrate"]) assert.doesNotThrow(() => Native.haptics[tick]());
   await new Promise((resolve) => setImmediate(resolve));
 });
 
@@ -759,14 +777,16 @@ test("every native launch screen is the oak icon tile centred on the app's green
   }
 });
 
-test("the installed app is named Forest Finds under the home-screen icon on iOS and Android", () => {
+test("the iPhone app, widgets, Watch app and App Clip are named Epping Forest Finds; Android stays Forest Finds", () => {
   const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Forest Finds");
+  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Epping Forest Finds");
+  for (const target of ["App", "EFFWidgets", "ForestWatch", "Clip"]) {
+    assert.match(read(`native/ios/App/${target}/Info.plist`), /<key>CFBundleDisplayName<\/key>\s*<string>Epping Forest Finds<\/string>/, target);
+  }
   const strings = read("native/android/app/src/main/res/values/strings.xml");
   for (const key of ["app_name", "title_activity_main"]) {
     assert.match(strings, new RegExp(`<string name="${key}">Forest Finds</string>`));
   }
-  assert.match(read("native/ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Forest Finds<\/string>/);
 });
 
 // --- Native sign-in (spec/spec-native.md "Native sign-in (client)") ---

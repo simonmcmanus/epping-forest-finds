@@ -86,7 +86,7 @@ const resume = (page) => page.evaluate(() => document.dispatchEvent(new Event("v
 
 const PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
-  disabled: "Couldn't start. Check that Live Activities are on for Forest Finds in your phone's Settings.",
+  disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
 };
 
 async function turnOnRefused(page, code) {

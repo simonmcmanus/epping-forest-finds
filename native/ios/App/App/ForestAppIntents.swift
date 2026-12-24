@@ -53,6 +53,19 @@ struct WalkQuery: EntityStringQuery {
     }
 }
 
+/// "Open Epping Forest Finds": the app on Nearby, through the same open link as the others.
+@available(iOS 16.0, *)
+struct OpenForestIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Epping Forest Finds"
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        ForestOpenLink.open("/nearby")
+        return .result()
+    }
+}
+
 @available(iOS 16.0, *)
 struct NearestFindIntent: AppIntent {
     static var title: LocalizedStringResource = "Nearest find"
@@ -107,16 +120,23 @@ struct SearchForestIntent: AppIntent {
     }
 }
 
-/// The three shortcuts that exist without the person setting anything up. \(.applicationName) also matches the alternative
-/// name in Info.plist ("Epping Forest Finds").
+/// The four shortcuts that exist without the person setting anything up. \(.applicationName) is the display name ("Epping
+/// Forest Finds") and also matches the shorter alternative name in Info.plist ("Forest Finds").
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
+            intent: OpenForestIntent(),
+            phrases: [
+                "Open \(.applicationName)",
+            ],
+            shortTitle: "Open",
+            systemImageName: "tree"
+        )
+        AppShortcut(
             intent: NearestFindIntent(),
             phrases: [
                 "Nearest find in \(.applicationName)",
-                "Nearest find in Epping \(.applicationName)",
             ],
             shortTitle: "Nearest find",
             systemImageName: "location"
@@ -125,10 +145,8 @@ struct ForestShortcuts: AppShortcutsProvider {
             intent: StartWalkIntent(),
             phrases: [
                 "Start the \(\.$walk) walk in \(.applicationName)",
-                "Start the \(\.$walk) walk in Epping \(.applicationName)",
                 "Start the \(\.$walk) in \(.applicationName)",
                 "Start a walk in \(.applicationName)",
-                "Start a walk in Epping \(.applicationName)",
             ],
             shortTitle: "Start a walk",
             systemImageName: "figure.walk"
@@ -137,7 +155,6 @@ struct ForestShortcuts: AppShortcutsProvider {
             intent: SearchForestIntent(),
             phrases: [
                 "Search \(.applicationName)",
-                "Search Epping \(.applicationName)",
                 "Search the forest in \(.applicationName)",
             ],
             shortTitle: "Search the forest",

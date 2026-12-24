@@ -58,15 +58,15 @@ struct WalkView: View {
             }
         case .locationOff:
             notice(title: "Location is off",
-                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, and allow Forest Finds.")
+                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, and allow Epping Forest Finds.")
         case .preciseLocationOff:
             notice(title: "Precise location is off",
-                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, then Forest Finds, and turn on Precise Location.")
+                   text: "On your Watch, open Settings, then Privacy & Security, then Location Services, then Epping Forest Finds, and turn on Precise Location.")
         case .healthOff:
             ScrollView {
                 VStack(spacing: 6) {
                     name("Health access is off")
-                    subtitle("The arrow will stop when your wrist is down. To change this, open Settings on your Watch, then Health, then Apps, and allow Forest Finds.")
+                    subtitle("The arrow will stop when your wrist is down. To change this, open Settings on your Watch, then Health, then Apps, and allow Epping Forest Finds.")
                     primaryButton("Continue") { model.dismissHealthNotice() }
                 }
             }
