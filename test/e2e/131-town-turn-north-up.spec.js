@@ -14,8 +14,9 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference" } = 
   await skipOnboarding(page);
   await page.addInitScript(({ alpha, beta }) => {
     if (window.top !== window) return;
+    window.__alpha = alpha;
     setInterval(() => {
-      window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha, beta, gamma: 0, absolute: true }));
+      window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha: window.__alpha, beta, gamma: 0, absolute: true }));
     }, 60);
   }, { alpha: 360 - HEADING, beta: pitch });
   await mockCowApi(page);
@@ -26,9 +27,23 @@ async function openFacing(page, path, { pitch = 0, motion = "no-preference" } = 
   await waitForUiToSettle(page);
 }
 
+/** Every frame from now on is 32 ms after the last, whatever the machine is doing, so a turn is judged by its steps and not by
+ * how late a loaded machine drew them. Animation frames are told the same time as performance.now(). */
+const useFrameClock = (page) => page.evaluate(() => {
+  if (window.__frameClock) return;
+  window.__frameClock = true;
+  let now = performance.now();
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  performance.now = () => now;
+  const tick = () => { now += 32; nextFrame(tick); };
+  nextFrame(tick);
+  window.requestAnimationFrame = (callback) => nextFrame(() => callback(now));
+});
+
 /** Records what every draw shows from now on: how far the map is turned, its pitch, its zoom and the You marker. */
-function recordDraws(page) {
-  return page.evaluate(() => {
+async function recordDraws(page) {
+  await useFrameClock(page);
+  await page.evaluate(() => {
     const original = window.__prepareCanvas || window.prepareCanvasForDraw;
     window.__prepareCanvas = original;
     const show = () => {
@@ -51,7 +66,7 @@ async function drawsOnceLanded(page) {
   return page.evaluate(() => window.__draws);
 }
 
-// Judged against the time between two draws, so a slow machine's long frames are allowed what they had time for.
+// Judged against the time between two draws on the frame clock: one frame unless nothing asked for a draw.
 function expectEasedTurn(draws, label) {
   // The ease starts on the first draw after the tap, so that one still shows the map as it was, however late it is.
   expect(Math.abs(draws[1].turned - draws[0].turned), `${label}: the first draw after the tap has not turned yet`).toBeLessThan(5);
@@ -95,6 +110,24 @@ for (const pitch of [0, 62]) {
 test("opening the all-places map from Nearby in 3D turns the map to north-up smoothly", async ({ page }) => {
   await openFacing(page, "/nearby", { pitch: 62 });
   await page.waitForFunction(() => loadedTowns());
+  await recordDraws(page);
+  await page.evaluate(() => openTownPicker(null));
+  expectEasedTurn(await drawsOnceLanded(page), "to the all-places map");
+});
+
+test("opening the all-places map from a map panned by hand turns it from the way it is drawn, not from where the phone now points", async ({ page }) => {
+  await openFacing(page, "/nearby");
+  await page.waitForFunction(() => loadedTowns());
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + 200, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 240, box.y + 160, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => state.freePan);
+  // The reader turns while they look around: a panned map stays as it is.
+  await page.evaluate(() => { window.__alpha = 360 - 220; });
+  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 220)) < 1);
+  expect(await page.evaluate(() => Math.round(Math.abs(navigationMapRotationDegrees()))), "sanity: drawn as it was").toBe(HEADING);
   await recordDraws(page);
   await page.evaluate(() => openTownPicker(null));
   expectEasedTurn(await drawsOnceLanded(page), "to the all-places map");

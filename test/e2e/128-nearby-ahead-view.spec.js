@@ -92,29 +92,64 @@ function expectAheadView(view) {
   }
 }
 
-/** Records the camera each frame until stopped. */
-const record = (page) => page.evaluate(() => {
-  window.__frames = [];
-  const tick = () => {
-    const at = rawWorldToScreen(state.userLocation.point);
-    window.__frames.push({ t: performance.now(), scale: state.viewport.scale, x: at.x / pixelRatio(), y: at.y / pixelRatio() });
-    window.__recorder = requestAnimationFrame(tick);
-  };
-  tick();
+/** Every frame from now on is 32 ms after the last, whatever the machine is doing: a move is judged by its steps, not by how
+ * long a loaded machine took over them. Animation frames are told the same time as performance.now(). */
+const useFrameClock = (page) => page.evaluate(() => {
+  if (window.__frameClock) return;
+  window.__frameClock = true;
+  let now = performance.now();
+  const nextFrame = window.requestAnimationFrame.bind(window);
+  performance.now = () => now;
+  const tick = () => { now += 32; nextFrame(tick); };
+  nextFrame(tick);
+  window.requestAnimationFrame = (callback) => nextFrame(() => callback(now));
 });
+
+/** Records the camera each frame, on the frame clock, until stopped. */
+const record = async (page) => {
+  await useFrameClock(page);
+  await page.evaluate(() => {
+    window.__frames = [];
+    const tick = () => {
+      const at = rawWorldToScreen(state.userLocation.point);
+      window.__frames.push({ scale: state.viewport.scale, x: at.x / pixelRatio(), y: at.y / pixelRatio(), moving: state.viewportAnimationTo != null });
+      window.__recorder = requestAnimationFrame(tick);
+    };
+    tick();
+  });
+};
 const recorded = (page) => page.evaluate(() => { cancelAnimationFrame(window.__recorder); return window.__frames; });
 
-/** A cut puts the whole zoom change in one frame. An eased one spreads it: no frame takes more than its time allows. */
+/** A cut, or an ease that starts from the wrong place, is one step far bigger than the steps on both sides of it. In an ease no
+ * step is, wherever in it a frame falls. Judged on the frame clock, for the zoom and for the dot's place on the map. */
 function expectEased(frames, label) {
-  const logs = frames.map((frame) => Math.log(frame.scale));
-  const total = Math.max(...logs) - Math.min(...logs);
-  if (total < 0.05) return;
-  for (let i = 1; i < frames.length; i += 1) {
-    const dt = frames[i].t - frames[i - 1].t;
-    // The quickest move in the app (a browse slide) covers at most a hundredth of its way in a millisecond.
-    expect(Math.abs(logs[i] - logs[i - 1]) / total, `${label}: share of the zoom in one ${dt.toFixed(0)}ms frame`).toBeLessThan(0.25 + dt / 100);
-  }
+  expect(frames.length, `${label}: frames were recorded`).toBeGreaterThan(10);
+  const steps = frames.slice(1).map((frame, i) => ({
+    zoom: Math.abs(Math.log(frame.scale / frames[i].scale)), px: Math.hypot(frame.x - frames[i].x, frame.y - frames[i].y),
+  }));
+  const beside = (i, key) => Math.max(i > 0 ? steps[i - 1][key] : 0, i + 1 < steps.length ? steps[i + 1][key] : 0);
+  steps.forEach((step, i) => {
+    expect(step.zoom, `${label}: zoom step at frame ${i + 1}`).toBeLessThan(0.05 + beside(i, "zoom") * 1.6);
+    expect(step.px, `${label}: step of the dot, in px, at frame ${i + 1}`).toBeLessThan(12 + beside(i, "px") * 1.6);
+  });
 }
+
+/** Does `then` ("back" to Nearby, or "aim": the compass starts to report) in the page, on the frame the next camera move is
+ * `share` of the way there: a round trip to the test would miss it. Call before starting that move, and await after. */
+const midMove = (page, share, then) => page.evaluate(([part, what]) => {
+  window.__mid = new Promise((done) => {
+    const wait = () => {
+      const start = state.viewportAnimationTo != null ? state.viewportAnimationStartTime : null;
+      if (start == null || performance.now() - start < state.viewportAnimationDuration * part) { requestAnimationFrame(wait); return; }
+      window.__midFrame = window.__frames.length;
+      if (what === "back") document.getElementById("nearbyToggle").click();
+      else window.__aim = { heading: 90, beta: 0 };
+      done();
+    };
+    requestAnimationFrame(wait);
+  });
+}, [share, then]);
+const midMoveReached = (page) => page.evaluate(() => window.__mid);
 
 for (const beta of [0, 30, 60]) {
   test(`phone pitched at ${beta} degrees: up to five finds ahead, no big clusters, the dot low, no ring`, async ({ page }) => {
@@ -460,4 +495,150 @@ test("without a compass Nearby keeps its ring view", async ({ page }) => {
   const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
   await page.mouse.wheel(0, 300);
   await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(minutes);
+});
+
+for (const away of ["a find", "Loughton"]) {
+  test(`going to ${away} and straight back, before the map has got there, is smooth all the way`, async ({ page }) => {
+    await openAhead(page, 90, 40);
+    await page.waitForFunction(() => loadedTowns());
+    await record(page);
+    await midMove(page, 0.4, "back");
+    if (away === "Loughton") await page.evaluate(() => chooseTown("loughton"));
+    else {
+      const pin = (await look(page)).pins.sort((a, b) => b.y - a.y)[0];
+      const dpr = await page.evaluate(() => pixelRatio());
+      await tapCanvasPoint(page, { x: pin.x * dpr, y: (pin.y - 18) * dpr });
+      await page.waitForFunction(() => Boolean(state.selected));
+    }
+    await midMoveReached(page);
+    await page.waitForFunction(() => state.aheadView);
+    await settled(page);
+    const frames = await recorded(page);
+    expectEased(frames, "back");
+    expectAheadView(await look(page));
+  });
+}
+
+test("the compass reporting while the map is still on its way back from a town is smooth all the way", async ({ page }) => {
+  await open(page);
+  await page.waitForFunction(() => loadedTowns());
+  await page.evaluate(() => chooseTown("loughton"));
+  await settled(page);
+  await record(page);
+  await aim(page, 0, 0);
+  await page.evaluate(() => { window.__aim = null; });
+  await midMove(page, 0.3, "aim");
+  await page.click("#nearbyToggle");
+  await midMoveReached(page);
+  await page.waitForFunction(() => state.aheadView);
+  await settled(page);
+  const frames = await recorded(page);
+  const landed = frames.findIndex((f, i) => i > 0 && frames[i - 1].moving && !f.moving);
+  expect(await page.evaluate(() => window.__midFrame), "sanity: the heading came mid-move").toBeLessThan(landed);
+  expectEased(frames, "back, and closing in on the finds ahead");
+  expectAheadView(await look(page));
+});
+
+test("the compass reporting while the map is still tilting up closes in at once, and smoothly", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => navigateInApp("/settings"));
+  await page.waitForFunction(() => secondaryScreenActive());
+  await settled(page);
+  await record(page);
+  // The phone comes up as the reader goes back to Nearby, and the first heading arrives as that move lands.
+  await page.evaluate(() => {
+    state.tiltBetaSensor = state.tiltBetaTarget = 62;
+    startCompassSmoothing();
+    const wait = () => {
+      if (state.viewportAnimationTo != null || secondaryScreenActive() || window.__frames.length < 5) { requestAnimationFrame(wait); return; }
+      window.__tiltLeft = 62 - state.tiltBetaSmoothed;
+      window.__aim = { heading: 90, beta: 62 };
+    };
+    window.__startAim = () => requestAnimationFrame(wait);
+  });
+  await aim(page, 90, 62);
+  await page.evaluate(() => { window.__aim = null; window.__startAim(); });
+  await page.click("#nearbyToggle");
+  await page.waitForFunction(() => state.aheadView);
+  await settled(page);
+  expect(await page.evaluate(() => window.__tiltLeft), "sanity: the map had far to tilt yet").toBeGreaterThan(5);
+  expectEased(await recorded(page), "closing in");
+  expectAheadView(await look(page));
+});
+
+test("coming back from a town with the phone raised chooses the finds once and lands the zoom once", async ({ page }) => {
+  await openAhead(page, 90, 62);
+  await page.waitForFunction(() => loadedTowns());
+  await page.evaluate(() => chooseTown("loughton"));
+  await page.waitForFunction(() => tiltRotateXDeg() === 0);
+  await settled(page);
+  await useFrameClock(page);
+  await page.evaluate(() => {
+    window.__shown = [];
+    const tick = () => {
+      if (state.aheadView) window.__shown.push({
+        names: aheadChoice().finds.map((f) => String(f.point.item.recordNumber || f.point.item.id || f.point.item.name)).sort().join(),
+        scale: state.viewport.scale, moving: state.viewportAnimationTo != null, tilting: tiltBetaInMotion(),
+      });
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await page.click("#nearbyToggle");
+  await page.waitForFunction(() => state.aheadView);
+  await settled(page);
+  const shown = await page.evaluate(() => window.__shown);
+  expect(shown.some((f) => f.tilting), "sanity: the map tilts up on the way").toBe(true);
+  expect([...new Set(shown.map((f) => f.names))], "the same finds from the first frame to the last").toHaveLength(1);
+  const landing = shown.findLastIndex((f) => f.moving) + 1;
+  expect(landing).toBeGreaterThan(1);
+  expect(new Set(shown.slice(landing).map((f) => f.scale)).size, "no second zoom once the move has landed").toBe(1);
+  expectAheadView(await look(page));
+});
+
+test("the 3D camera does not jump as the map sets off back from a flat map with the phone raised", async ({ page }) => {
+  await open(page);
+  await page.waitForFunction(() => loadedTowns());
+  await page.evaluate(() => openTownPicker(null));
+  await settled(page);
+  await useFrameClock(page);
+  const horizon = await page.evaluate(() => {
+    state.map3dEnabled = true;
+    state.compassHeading = state.compassHeadingTarget = 90;
+    state.compassLastEventAt = performance.now();
+    state.tiltBetaTarget = 62;
+    state.tiltBetaSmoothed = 25;
+    const before = tiltPerspectivePx();
+    closeTownPicker();
+    goToInitialView();
+    return { before, after: tiltPerspectivePx(), changing: Boolean(state.aheadTransition) };
+  });
+  expect(horizon.changing, "sanity: the map is on its way to the finds ahead").toBe(true);
+  expect(Math.abs(horizon.after / horizon.before - 1)).toBeLessThan(0.01);
+});
+
+test.describe("at the edge of the forest", () => {
+  test.use({ geolocation: { latitude: 51.7235, longitude: 0.118, accuracy: 10 } });
+
+  test("turning on the spot with nothing ahead does not go through the whole forest again", async ({ page }) => {
+    await open(page);
+    const work = await page.evaluate(() => {
+      state.compassHeading = state.compassHeadingTarget = 60;
+      const original = window.nearestFitPointForEntry;
+      let measured = 0;
+      window.nearestFitPointForEntry = (...args) => { measured += 1; return original(...args); };
+      syncAheadView();
+      const first = aheadChoice();
+      const ring = first.source.length;
+      const all = state.trees.length;
+      const count = () => { const n = measured; measured = 0; return n; };
+      count();
+      state.compassHeadingTarget = 75;
+      state.compassLastEventAt = -Infinity;
+      const second = aheadChoice();
+      return { chosenAgain: second.id !== first.id, beyond: first.beyond, none: !first.finds.length, ring, all, turning: count() };
+    });
+    expect(work.chosenAgain).toBe(true);
+    expect(work.turning).toBeLessThan(work.ring + 200);
+  });
 });
