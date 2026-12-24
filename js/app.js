@@ -1608,7 +1608,6 @@ function locateUser({ initial, preserveSelection = false }) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
         } else {
           ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-          keepOverviewCenteredOnUser(previousPoint);
         }
       }
       refitFramesIfOff();
@@ -7486,7 +7485,6 @@ function ensureLocationWatch() {
         requestDraw();
       } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         updateHeadingUpCanvasRotationTransform();
         // The route line lives on the main canvas, and the main canvas is only repainted when
@@ -7503,7 +7501,6 @@ function ensureLocationWatch() {
         if (!state.locationRevealAnimationActive) {
           ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
         }
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         requestDraw();
       }
@@ -10475,39 +10472,6 @@ function centerOverviewOnUserLocation(options = {}) {
   state.viewport.tx = targetViewport.tx;
   state.viewport.ty = targetViewport.ty;
   requestDraw();
-}
-
-function keepOverviewCenteredOnUser(previousPoint) {
-  if (state.freePan) return;
-  if (!overviewFollowsUser()) return;
-
-  const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
-  const nextScreen = worldToScreen(state.userLocation.point);
-  const screenMovement = previousScreen
-    ? Math.hypot(nextScreen.x - previousScreen.x, nextScreen.y - previousScreen.y)
-    : Infinity;
-
-  const significantMove = !previousPoint || screenMovement >= 24;
-  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-  // Skip the off-screen check while a programmatic animation is running — mid-animation
-  // the points are naturally mid-transition, and interrupting causes a visible snap.
-  const anyOffscreen = !significantMove && !state.viewportAnimationFrame && nearbyCameraFitPoints().some((pt) => {
-    const s = worldToScreen(pt);
-    return s.x < focusRect.x || s.x > focusRect.x + focusRect.width
-      || s.y < focusRect.y || s.y > focusRect.y + focusRect.height;
-  });
-  if (significantMove || anyOffscreen) {
-    // Always animate. Snapping sub-200px corrections instantly (as this used to) was meant
-    // to avoid jitter, but a 24-200px jump landing on each GPS fix *is* the jitter -- the
-    // map visibly ticked sideways once a second while walking. Easing the same correction
-    // over a short, distance-scaled duration covers it smoothly, and repeated fixes no
-    // longer restart the ease (see viewportAnimationAlreadyHeadedTo) so they blend instead
-    // of stacking. Only the very first fit, which has no previous position to ease from,
-    // stays instant.
-    const animate = Boolean(previousPoint);
-    const durationMs = screenMovement >= 200 ? 620 : 300;
-    ensureOverviewTargetsVisible({ animate, durationMs });
-  }
 }
 
 function centerViewportOnPointsKeepScale(points, options = {}) {

@@ -708,7 +708,6 @@ globalThis.__forestFindsTest = {
   WALKING_RADIUS_MIN_MINUTES,
   WALKING_RADIUS_TIGHT_MIN_MINUTES,
   WALKING_RADIUS_MAX_MINUTES,
-  keepOverviewCenteredOnUser,
   centerOverviewOnUserLocation,
   setInspectorMinimized,
   maxScaleForRadiusVisible,
@@ -7913,21 +7912,15 @@ test("a blue plaque draws as a plaque rather than whatever topic it is also tagg
 
 test("overview GPS updates keep the user centered even before a compass heading arrives", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
   app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
   app.state.compassHeading = null; // no compass fix yet -- must not block re-centering
 
-  // Mirrors ensureLocationWatch()'s watchPosition callback: the anchored fit runs first,
-  // and keepOverviewCenteredOnUser is a no-op companion call once it has -- it now defers
-  // to alignHeadingUpNavigationViewport (via nearbyNavigationAnchorActive) as soon as a
+  // What ensureLocationWatch()'s watchPosition callback does: the anchored fit runs as soon as a
   // location fix exists, not only once a compass heading is also known.
   const changed = app.alignHeadingUpNavigationViewport();
-  const afterAlign = { ...app.state.viewport };
-  app.keepOverviewCenteredOnUser(previous);
 
   assert.equal(changed, true, "moving 0.2 degrees should update the viewport");
-  assert.deepEqual(app.state.viewport, afterAlign, "keepOverviewCenteredOnUser should not fight the anchored fit");
   const userScreen = app.worldToScreen(app.state.userLocation.point);
   const focus = app.nearbyNavigationFocusPoint();
   assert.equal(Math.round(userScreen.x), Math.round(focus.x), "user should land horizontally centred on the nearby framing");
@@ -7944,7 +7937,6 @@ test("first location fix immediately scales and centers nearby map icons", () =>
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false });
   const fittedScale = app.state.viewport.scale;
-  app.keepOverviewCenteredOnUser(null);
   const lookup = app.buildNearbyIconLookup();
   const treePoint = app.worldToScreen(app.state.trees[0].point);
 
@@ -8077,16 +8069,13 @@ test("GPS updates leave the map where it was on the settings and report screens"
   // to re-fit to the ring and pull the map out from wherever the user had it.
   for (const type of ["settings", "report"]) {
     resetData(app);
-    const previous = makePoint(app, 0, 0).point;
     app.state.dataLoaded = true;
     app.state.userLocation = makePoint(app, 0.2, 0.2);
     app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
     app.state.selected = { type, item: null };
 
-    // Same call pattern as ensureLocationWatch()'s watchPosition callback (see the overview
-    // version of this test above for why keepOverviewCenteredOnUser alone no longer re-fits).
+    // Same call as ensureLocationWatch()'s watchPosition callback.
     const changed = app.alignHeadingUpNavigationViewport();
-    app.keepOverviewCenteredOnUser(previous);
 
     assert.equal(changed, false, `${type}: a large movement must not re-fit the screen`);
     assert.deepEqual({ ...app.state.viewport }, { scale: 1000, tx: 500, ty: 400 },
@@ -8129,14 +8118,16 @@ test("nothing draws a route line until a destination is actually selected", () =
   assert.equal(typeof app.overviewRouteTargets, "undefined", "and so is the target list that fed them");
 });
 
-test("minimized inspector preserves user-controlled map position on GPS updates", () => {
+test("a place's minimized inspector preserves user-controlled map position on GPS updates", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
+  app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
+  app.state.selected = { type: "tree", item: { id: "oak", ...makePoint(app, 0.21, 0.2) } };
   app.state.viewport = { scale: 1000, tx: 123, ty: 456 };
   app.els.inspector.classList.add("minimized");
 
-  app.keepOverviewCenteredOnUser(previous);
+  // What each location fix does on a selected place with no compass heading.
+  app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
 
   assert.equal(app.state.viewportAnimationTo, null);
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 123, ty: 456 });

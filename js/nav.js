@@ -3768,7 +3768,7 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 // navigation, pans it freely and it
 // stays where the finger left it, north-up and heading-up alike. While it is free-panned
 // (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
-// keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
+// the resize refit), the map keeps the heading it was explored at, and
 // the recentre button is shown. A deliberate move (a refit with force/animate, a selection, a
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).

@@ -1,4 +1,4 @@
-// Epping Forest Finds — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the camera that follows it while travelling.
+// Epping Forest Finds — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the heading-up camera that follows it while it glides.
 //
 // A classic script loaded before js/app.js (see app.html). It holds function declarations only,
 // so it runs no code at load time; every value these functions read is declared in app.js or an
@@ -231,7 +231,6 @@ function advanceLocationGlide(now = performance.now()) {
     glide.listSettled = true;
     refreshOverviewOnGlideLanding({ midGlide: true });
   }
-  if (glide.track) panViewportWithUser(from, next);
   refitHeadingUpOnGlide();
   return true;
 }
@@ -261,36 +260,4 @@ function refitHeadingUpOnGlide({ landing = false } = {}) {
   if (!landing && (state.viewportAnimationFrame != null || state.viewportAnimationTo != null)) return;
   if (!navigationAnchorActive()) return;
   alignHeadingUpNavigationViewport({ gpsFollow: true });
-}
-
-// Whether the camera is the overview that follows the user: the north-up Nearby framing, not a town's
-// or a walk's frame, a selected place, a secondary screen, a cluster zoom or a heading-up anchor. Asked
-// once per fix (keepOverviewCenteredOnUser) and on every frame of a travelling glide (panViewportWithUser).
-function overviewFollowsUser() {
-  if (!state.dataLoaded) return false;
-  if (!state.userLocation) return false;
-  // A town's frame (moved by hand or not), the forest-wide places map and a walk's stay until the reader changes them.
-  if (townFrameScope() || state.townChoosing || walkScreen()) return false;
-  if (state.selected && !secondaryScreenActive()) return false;
-  if (state.clusterZoomed) return false;
-  if (els.inspector.classList.contains("minimized")) return false;
-  if (nearbyNavigationAnchorActive()) return false;
-  // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
-  if (radiusOffSurvey()) return false;
-  if (communityFramesOwnMarksOnly()) return false;
-  return true;
-}
-
-// While travelling, the map moves with the You marker frame by frame: the marker keeps its
-// place on screen and the map slides under it. The alternative -- re-easing the camera once a
-// second, behind a marker that has already moved on -- is the same sit-then-jump as the marker
-// used to have. Skipped while a camera tween is in flight (it would be overwritten), and in
-// heading-up or 3D views, which re-fit from the live position on every compass frame instead.
-function panViewportWithUser(fromPoint, toPoint) {
-  if (state.viewportAnimationFrame != null) return;
-  if (headingUpActive() || tiltActive() || !overviewFollowsUser()) return;
-  const scale = state.viewport.scale;
-  state.viewport.tx -= (toPoint.x - fromPoint.x) * scale;
-  state.viewport.ty -= (toPoint.y - fromPoint.y) * scale;
-  requestDraw();
 }
