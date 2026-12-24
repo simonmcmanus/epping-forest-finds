@@ -40,7 +40,14 @@ test("town badges keep their canonical source and render three responsive image 
   const html = renderIcon("town-loughton-badge", "app-icon");
   assert.match(html, /src="data\/icons\/town-loughton-badge\.png"/);
   assert.match(html, /srcset="[^"]*town-loughton-badge-96\.png 96w[^"]*town-loughton-badge-192\.png 192w[^"]*town-loughton-badge-384\.png 384w/);
-  assert.match(html, /sizes="48px"/);
+  assert.match(html, /sizes="60px"/);
+});
+
+test("a town badge's declared size is the width its art is drawn at on each surface", () => {
+  const sizes = (className) => renderIcon("town-loughton-badge", className).match(/sizes="([^"]+)"/)[1];
+  assert.equal(sizes("app-icon title-icon"), "60px");
+  assert.equal(sizes("app-icon walk-place-shield-icon"), "48px");
+  assert.equal(sizes("app-icon town-link-badge"), "18px");
 });
 
 test("each town badge file is as many pixels wide as its srcset says, so rows are not blurry", () => {

@@ -29161,10 +29161,10 @@ test("a town's button and list-row icon is its sign without the post, falling ba
 });
 
 // "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
-// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+// drawn from 18 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
 test("the badge sizes a device reports are every size its screens can select at its density", () => {
   const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
-  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  const widths = [18, 28, 40, 48, 56, 60, 64, 80, 84, 88];
   for (const density of [1, 2, 2.625, 3]) {
     windowStub.devicePixelRatio = density;
     const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
