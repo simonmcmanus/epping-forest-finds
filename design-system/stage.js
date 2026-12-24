@@ -142,16 +142,34 @@
     },
     async arrival() {
       await navBar();
-      panel(`${rows([{ iconHtml: treeSpeciesIconHtml("English Oak", "Quercus robur"), name: "English Oak", metaParts: ["Tree · #4215"] }])}<div class="ds-stage-map"><canvas width="240" height="160" aria-hidden="true"></canvas></div><div id="dsArrival"></div>`);
+      panel(`${rows([{ iconHtml: treeSpeciesIconHtml("English Oak", "Quercus robur"), name: "English Oak", metaParts: ["Tree · #4215"] }])}<div class="ds-stage-map"><canvas width="240" height="200" aria-hidden="true"></canvas></div><div id="dsArrival"></div>`);
       state.selected = { type: "tree", item: SAMPLE_TREE };
       state.arrival = { item: SAMPLE_TREE, step: { here: true, how: "crossed" } };
       document.getElementById("dsArrival").innerHTML = arrivalSlotHtml();
       const canvas = root.querySelector("canvas");
       const ctx = canvas.getContext("2d");
-      window.drawOverlay = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); drawArrivalPulse(ctx, { x: canvas.width / 2, y: canvas.height / 2 }, SAMPLE_TREE); };
+      // Low in the canvas: the leaves rise about 110px above the spot, and the outer ring reaches 44px round it.
+      const spot = { x: canvas.width / 2, y: 140 };
+      const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      // A stand-in for the map's pin (the renderer is not loaded here), lifted by the app's own arrivalPinLiftFor().
+      const drawPin = () => {
+        const tip = spot.y - arrivalPinLiftFor(SAMPLE_TREE);
+        ctx.fillStyle = token("--forest");
+        ctx.beginPath();
+        ctx.moveTo(spot.x, tip);
+        ctx.arc(spot.x, tip - 24, 14, Math.PI * 0.8, Math.PI * 0.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = token("--surface");
+        ctx.beginPath();
+        ctx.arc(spot.x, tip - 24, 5, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      window.drawOverlay = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); drawPin(); drawArrivalPulse(ctx, spot, SAMPLE_TREE); };
       window.requestDraw = () => window.drawOverlay();
       appHaptic("arrive");
       arrivalPulseStart(SAMPLE_TREE);
+      window.drawOverlay(); // the pin at rest, which is all reduced motion shows
     },
     async "badge-look"() {
       await navBar();
