@@ -3,6 +3,7 @@
 
   python3 scripts/make-town-badge.py <slug>
 
+Only for towns without supplied art (Forest Gate & Manor Park): a town with no scene file is left alone.
 Reads scripts/badge-scenes/<slug>.svg (viewBox 0 0 512 768; draw to the edges, the frame
 crops it) and writes data/icons/src/town-<slug>-badge.png. The frame's pixels and outline come from
 the Chingford master, so every badge is the same shape. Then run
@@ -36,6 +37,8 @@ const { chromium } = require("playwright");
 
 def main(slug):
     scene_path = ROOT / "scripts/badge-scenes" / f"{slug}.svg"
+    if not scene_path.exists():
+        sys.exit(f"no drawn scene for {slug}: its badge master is supplied art and is not rebuilt here")
     png = subprocess.run(["node", "-e", RENDER, str(scene_path)], check=True, capture_output=True, cwd=ROOT).stdout
     scene = Image.open(io.BytesIO(png)).convert("RGBA")
     frame = Image.open(FRAME_MASTER).convert("RGBA")

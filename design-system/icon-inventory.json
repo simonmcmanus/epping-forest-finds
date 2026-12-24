@@ -2172,13 +2172,10 @@
         "256x256",
         "260x384",
         "377x384",
-        "379x241",
         "384x134",
-        "384x248",
         "384x261",
         "384x266",
         "384x273",
-        "384x298",
         "384x353",
         "384x357",
         "384x374",
@@ -2192,21 +2189,28 @@
         "642x1024",
         "648x1024",
         "652x1027",
+        "652x1130",
         "652x849",
-        "652x880",
         "652x899",
         "652x909",
         "652x921",
+        "652x922",
+        "652x928",
         "652x930",
         "652x990",
         "652x996",
         "664x1024",
+        "682x1024",
         "712x1024",
-        "764x1024",
+        "745x1024",
+        "768x1024",
         "768x768",
         "913x1024",
         "998x1024",
         "1024x1024",
+        "1024x426",
+        "1024x606",
+        "1024x682",
         "1254x1254",
         "1312x1199",
         "1536x1536",
@@ -2837,7 +2841,7 @@
       "file": "data/icons/town-leyton-badge-192.png",
       "slugs": [],
       "width": 192,
-      "height": 304,
+      "height": 297,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2852,7 +2856,7 @@
       "file": "data/icons/town-leyton-badge-384.png",
       "slugs": [],
       "width": 384,
-      "height": 607,
+      "height": 593,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2867,7 +2871,7 @@
       "file": "data/icons/town-leyton-badge-96.png",
       "slugs": [],
       "width": 96,
-      "height": 152,
+      "height": 149,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2884,7 +2888,7 @@
         "town-leyton-badge"
       ],
       "width": 160,
-      "height": 253,
+      "height": 247,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2933,7 +2937,7 @@
         "town-leyton"
       ],
       "width": 384,
-      "height": 248,
+      "height": 255,
       "usedIn": [
         "data/towns.json",
         "js/towns.js"
@@ -3277,7 +3281,7 @@
       "file": "data/icons/town-waltham-abbey-badge-192.png",
       "slugs": [],
       "width": 192,
-      "height": 304,
+      "height": 301,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3292,7 +3296,7 @@
       "file": "data/icons/town-waltham-abbey-badge-384.png",
       "slugs": [],
       "width": 384,
-      "height": 607,
+      "height": 601,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3307,7 +3311,7 @@
       "file": "data/icons/town-waltham-abbey-badge-96.png",
       "slugs": [],
       "width": 96,
-      "height": 152,
+      "height": 151,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3324,7 +3328,7 @@
         "town-waltham-abbey-badge"
       ],
       "width": 160,
-      "height": 253,
+      "height": 251,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3373,7 +3377,7 @@
         "town-waltham-abbey"
       ],
       "width": 384,
-      "height": 298,
+      "height": 227,
       "usedIn": [
         "data/towns.json",
         "js/towns.js"
@@ -3387,7 +3391,7 @@
       "file": "data/icons/town-walthamstow-badge-192.png",
       "slugs": [],
       "width": 192,
-      "height": 304,
+      "height": 281,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3402,7 +3406,7 @@
       "file": "data/icons/town-walthamstow-badge-384.png",
       "slugs": [],
       "width": 384,
-      "height": 607,
+      "height": 562,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3417,7 +3421,7 @@
       "file": "data/icons/town-walthamstow-badge-96.png",
       "slugs": [],
       "width": 96,
-      "height": 152,
+      "height": 141,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3434,7 +3438,7 @@
         "town-walthamstow-badge"
       ],
       "width": 160,
-      "height": 253,
+      "height": 234,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3482,8 +3486,8 @@
       "slugs": [
         "town-walthamstow"
       ],
-      "width": 379,
-      "height": 241,
+      "width": 384,
+      "height": 159,
       "usedIn": [
         "data/towns.json",
         "js/towns.js"

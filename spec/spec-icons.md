@@ -296,16 +296,16 @@ town-leytonstone-sign
 A text-free pub-style signpost showing the film reel, clapperboard and Underground roundel, on a green arched board with a gold fleur-de-lis, on a gold post
 
 town-leyton
-A red-brick Victorian railway viaduct of three round arches with a steam train on top, beside a mottled London plane tree on a grass base
+Two red wyverns with spread wings holding a leather football between them, under a crowned blue shield with gold chevrons, on a tuft of grass and flowers (Leyton Orient)
 
 town-walthamstow
-The red-brick Georgian front of the William Morris Gallery, with its two round bays
+Walthamstow Town Hall: a long cream-stone front with a green clock tower, its round fountain pool in the foreground between lawns and flower beds
 
 town-walthamstow-sign
-A text-free signpost showing an oak, a blue shield with a star and two tulips on a dark board on a cream post
+A text-free pub-style signpost showing the town hall, its green clock tower and fountain, on a sage-green board with a cream frame and fleur-de-lis, on a gold post
 
 town-leyton-sign
-A text-free pub-style signpost showing a steam train on a two-arch brick viaduct over a marsh stream, under a London plane bough, on a cream board on a dark-green column
+A text-free pub-style signpost showing two red wyverns holding a white football, with gold flourishes, on a navy board with a gold frame and fleur-de-lis, on a gold post
 
 town-forest-gate
 A brown skylark with a raised crest on a grassy tussock dotted with daisies
@@ -314,10 +314,10 @@ town-forest-gate-sign
 A text-free pub-style signpost for Forest Gate & Manor Park
 
 town-waltham-abbey
-The Abbey Church from the south, with its square west tower and Norman nave and grass tufts at its foot
+The Abbey Church with its square chequered west tower, red roofs and rose window, among gravestones beside a stream with a black footbridge
 
 town-waltham-abbey-sign
-A text-free pub-style signpost showing the abbey church with its square west tower and long nave, on a green board with a cream frame and gold ball finial, on a gold-scrolled post
+A text-free pub-style signpost showing the abbey church's tower and nave above the stream and footbridge, on a sage-green board with a cream frame and fleur-de-lis, on a gold post
 
 town-high-beach
 A grey stone church with a tall slender spire and a pitched slate roof, between two trees on a small grass base
@@ -432,7 +432,7 @@ Each of the live towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingfor
 
 Town badges keep a canonical 160px-wide PNG, `town-<slug>-badge.png`, as the fallback and also ship `-96`, `-192` and `-384` files that are that many pixels wide, matching their `srcset` width descriptors. All four are trimmed tight to the visible artwork (pixels under about 12% opacity do not count), so every badge has the same width and its height follows its own shape, and all are compressed with `pngquant`. `appIconHtml()` surfaces emit `srcset`/`sizes`, and a town badge's `sizes` is the width its art is drawn at (not the box around it), so each screen loads the smallest file that stays sharp: `60px` for rows and panel headers (an 84px contain box, art about 48 to 60px), `48px` for the walk stop shields and `18px` for the search result link. At 2x and 3x that is 192px for rows and headers and 96px for the search link; only screens denser than about 3.2x take 384px in a row or header. The 160px canonical file is only the `src` fallback for a browser without `srcset`. The places map canvas picks 96px or 192px from its label tier and screen density. All three sizes are listed in `RESPONSIVE_BADGE_URLS` (`sw.js`), and the service worker saves the ones this device renders for offline use.
 
-Walthamstow and Waltham Abbey have their art drawn in SVG: the badge scenes are `scripts/badge-scenes/<slug>.svg`, and the landmark picture is the scene's building and a little grass, without sky or frame, rendered on a transparent background (served file and master are the same trimmed drawing before compression).
+Leyton, Walthamstow and Waltham Abbey have painted art supplied by the owner: the badge (Leyton's shows the two wyverns and football on a navy ground; the other two show the landmark under a blue sky with an oak bough), the sign and a 1024px-wide landmark master whose served copy is 384px wide. Their `town-<slug>-sign-no-post` master is the owner's sign with the post below the board's scrolled bracket removed, trimmed and scaled to 652px wide. Forest Gate & Manor Park's badge is still drawn in SVG (`scripts/badge-scenes/forest-gate.svg`, built by `scripts/make-town-badge.py`).
 
 The masters are kept in `data/icons/src/`: `town-<slug>.png`, `town-<slug>-sign.png` and `town-<slug>-sign-no-post.png` (1024px, 480 to 690 KB each) and the badge master `town-<slug>-badge.png` (512x768). `npm run gen:icons -- town-` rebuilds the served files from them (`npm run gen:icons -- badge` for the badges alone, which needs `pngquant` installed). A badge master yields only badge files; for the others the generator fits each master's visible artwork to the 0.48 radius, which shrinks the landmark artwork a little (the masters fill 0.56 of their half-width). The artwork supplier's 48px copies are plain downscales of the same masters; no surface needs a 48px form, so they are not in the repo. `town-epping-forest-sign` is the one forest-wide sign, not a town: its master is `data/icons/src/town-epping-forest-sign.png` and it has no landmark twin. The icons for the later towns (Abridge) are not in the registry, the generator sources or the service worker's list until those towns launch.
 
