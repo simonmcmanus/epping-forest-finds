@@ -2331,6 +2331,26 @@ test.describe("Nearby summary snapshots", () => {
     await expect(page.locator("#inspector")).toHaveScreenshot("nearby-summary-open-rail.png");
   });
 
+  test("snapshot: Nearby summary of a browsed spot", async ({ page }) => {
+    await seedFilters(page, ["trees"]);
+    await setup(page, "/nearby#near=51.655204,0.065731");
+    await expect(page.locator("#inspectorBody .nearby-summary")).toHaveText("Showing trees within a 5 min walk of this spot");
+    await waitForSheetGeometry(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-summary-spot-open-rail.png");
+    await fold(page).click();
+    await expect(summary(page)).toHaveText("Trees within a 5 min walk of this spot");
+    await waitForSheetGeometry(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-summary-spot-folded.png");
+  });
+
+  test("snapshot: pubs landing, filters folded", async ({ page }) => {
+    await setup(page, "/nearby/pubs/");
+    await fold(page).click();
+    await expect(summary(page)).toHaveText("Pubs, nearest first");
+    await waitForSheetGeometry(page);
+    await expect(page.locator("#inspector")).toHaveScreenshot("nearby-summary-pubs-landing-folded.png");
+  });
+
 });
 
 test.describe("Map setup from the Nearby rail", () => {

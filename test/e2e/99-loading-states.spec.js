@@ -125,6 +125,17 @@ test.describe("Nearby while the veteran trees are still loading", () => {
       await expect(page).toHaveScreenshot("nearby-trees-loading.png", { fullPage: false });
     } finally { release(); }
   });
+
+  test("snapshot: nearby list while trees load, filters folded", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("forest-finds-rail-collapsed-v2", "1"));
+    const release = await nearbyWhileTreesLoad(page);
+    try {
+      await expect(page.locator("#inspectorBody .rail-summary-text")).toHaveText("Within a 5 min walk");
+      await expect(page.locator("#inspectorStatus")).toHaveText("Loading veteran trees\u2026");
+      await settle(page);
+      await expect(page).toHaveScreenshot("nearby-trees-loading-folded.png", { fullPage: false });
+    } finally { release(); }
+  });
 });
 
 test("a screen redrawn under the same heading does not talk over a loading line", async ({ page }) => {
