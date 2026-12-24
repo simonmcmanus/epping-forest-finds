@@ -544,6 +544,23 @@ async function dimmedPinHeadPixels(page) {
     return n;
   });
 }
+
+/**
+ * `upper` sits higher on the screen than `lower`. Both are read in one page step and retried, because a list that is
+ * being redrawn between two boundingBox() calls has no box.
+ */
+async function expectAbove(upper, lower, message = "in order down the screen") {
+  await expect(async () => {
+    const below = await lower.elementHandle({ timeout: 1000 });
+    const tops = await upper.evaluate((a, b) => {
+      const drawn = (el) => el.isConnected && el.getClientRects().length > 0;
+      return drawn(a) && drawn(b) ? [a.getBoundingClientRect().top, b.getBoundingClientRect().top] : null;
+    }, below, { timeout: 1000 });
+    expect(tops, `${message}: both are drawn`).not.toBeNull();
+    expect(tops[0], message).toBeLessThan(tops[1]);
+  }).toPass({ timeout: 10000 });
+}
+
 async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLOOR) {
   const count = await dimmedPinHeadPixels(page);
   test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
@@ -617,6 +634,7 @@ module.exports = {
   startCameraTrace,
   cameraMoves,
   dimmedPinHeadPixels,
+  expectAbove,
   expectDimmedPinHeads,
   DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,

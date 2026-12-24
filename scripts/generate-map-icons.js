@@ -10,6 +10,10 @@
  *
  *   npm run gen:icons              # every source
  *   npm run gen:icons -- memorial  # only sources matching "memorial"
+ *   npm run gen:icons -- badge     # only the town badges
+ *
+ * Town badge masters (town-<slug>-badge.png) are not map icons: each yields only the
+ * trimmed badge files, compressed with pngquant (which must be installed).
  *
  * It also enforces the one rule the renderer cares about, which lives in
  * scripts/lib/icon-fit.js: artwork is drawn at 1.85x the pin head's radius,
@@ -19,6 +23,7 @@
  * scripts/refit-map-icons.js holds the original PNGs to the same ceiling.
  */
 
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -31,11 +36,21 @@ const SIZE = 256;
 // Illustrated masters are fitted consistently while preserving their proportions.
 const RASTER_RADIUS = 0.48;
 
-// Every town badge file is this many px wide (the masters are the same width); its height follows its artwork.
+// A town badge is written as town-<slug>-badge.png at BADGE_WIDTH and as -96, -192 and -384 files of that many pixels
+// wide (the srcset descriptors in js/categories.js); each height follows its artwork.
 const BADGE_WIDTH = 160;
+const BADGE_DERIVATIVE_WIDTHS = [96, 192, 384];
 
 function isTownBadgeSource(file) {
-  return /^town-(?!epping-forest)[a-z-]+-sign-no-post\.png$/.test(file);
+  return /^town-[a-z-]+-badge\.png$/.test(file);
+}
+
+function quantise(png) {
+  try {
+    return execFileSync("pngquant", ["--quality", "70-95", "--speed", "1", "-"], { input: png, maxBuffer: 16 * 1024 * 1024 });
+  } catch (error) {
+    throw new Error(`pngquant could not compress a badge: ${error.message}`);
+  }
 }
 
 // A town's landmark picture (town-<slug>.png) is the About figure, not a map icon: its master is already the trimmed, non-square file that is served, and js/towns.js TOWN_FIGURE_SIZES gives its display size.
@@ -86,16 +101,25 @@ async function main() {
     deviceScaleFactor: 1,
   });
 
-  // Each town's no-post sign also yields a "-badge": the same artwork at a common width (no pin
-  // padding), for lists, headers, buttons and tiles. It is UI-only (see UI_ONLY_ICONS), never drawn in a pin.
+  // A town badge master yields only the badge files (UI art, see UI_ONLY_ICONS, never drawn in a pin): trimmed
+  // tight, no pin padding, for lists, headers, buttons and tiles.
   const jobs = sources.flatMap((file) => {
-    const list = [{ file, badge: false }];
-    if (isTownBadgeSource(file)) list.push({ file, badge: true });
-    return list;
+    const name = file.replace(/\.(svg|png)$/, "");
+    if (!isTownBadgeSource(file)) return [{ file, name, badge: null }];
+    return [{ file, name, badge: BADGE_WIDTH },
+      ...BADGE_DERIVATIVE_WIDTHS.map((width) => ({ file, name: `${name}-${width}`, badge: width }))];
   });
+  // Fail before launching a browser when pngquant is missing.
+  if (jobs.some((job) => job.badge)) {
+    try {
+      execFileSync("pngquant", ["--version"], { stdio: "ignore" });
+    } catch {
+      throw new Error("pngquant is required to build the town badges: install it (apt-get install pngquant / brew install pngquant).");
+    }
+  }
 
   const failures = [];
-  for (const { file, badge } of jobs) {
+  for (const { file, name, badge } of jobs) {
     const source = fs.readFileSync(path.join(SRC_DIR, file));
     const raster = file.endsWith(".png");
     let artwork;
@@ -108,13 +132,13 @@ async function main() {
       let left = (SIZE - width) / 2;
       let top = (SIZE - width * srcHeight / srcWidth) / 2;
       if (badge) {
-        // Every town badge has the same pixel width (BADGE_WIDTH), trimmed tight to its artwork, height by aspect.
+        // Every town badge file of one size has the same pixel width, trimmed tight to its artwork, height by aspect.
         const box = contentBox(data, srcWidth, srcHeight);
-        const scale = BADGE_WIDTH / (box.right - box.left + 1);
+        const scale = badge / (box.right - box.left + 1);
         width = srcWidth * scale;
         left = -box.left * scale;
         top = -box.top * scale;
-        badgeSize = { width: BADGE_WIDTH, height: Math.ceil((box.bottom - box.top + 1) * scale) };
+        badgeSize = { width: badge, height: Math.ceil((box.bottom - box.top + 1) * scale) };
       }
       const height = width * srcHeight / srcWidth;
       artwork = `<img src="data:image/png;base64,${source.toString("base64")}" ` +
@@ -130,13 +154,12 @@ async function main() {
     if (raster) await page.locator("img").evaluate((img) => img.decode());
     const png = await page.screenshot({ omitBackground: true });
     const radius = pngContentRadius(png);
-    const name = badge ? file.replace(/-sign-no-post\.png$/, "-badge") : file.replace(/\.(svg|png)$/, "");
     const spills = !badge && radius > FIT_LIMIT;
     if (spills) failures.push({ name, radius });
     else {
       const output = path.join(OUT_DIR, `${name}.png`);
       fs.mkdirSync(path.dirname(output), { recursive: true });
-      fs.writeFileSync(output, png);
+      fs.writeFileSync(output, badge ? quantise(png) : png);
     }
     console.log(
       `${spills ? "SPILLS" : "  ok  "} ${name.padEnd(28)} content radius ${radius.toFixed(3)} / ${FIT_LIMIT}`
