@@ -201,5 +201,6 @@ export async function create(host) {
     },
     /* where each monument is drawn now, for tests */
     spots: () => map.markSpots(),
+    trees: () => map.treeSpots(),
   };
 }

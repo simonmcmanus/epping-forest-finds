@@ -1,9 +1,10 @@
 /* Names, pointers, station signs and flying leaves, drawn crisply on a second canvas over the scene.
    A name never sits on the land: only its pointer crosses to the town, or to its station when it has one. */
-import { RED, ORANGE, BLUE, RAIL_BLUE, DEPTH } from './constants.js';
+import { RED, ORANGE, DEPTH } from './constants.js';
 import { S } from './settings.js';
 import { clamp, cnv, lerp, rnd, smooth, trace } from './util.js';
 
+const SIGN = '#2f6b39';
 const LIGHT = {
   pill: '#fffefa',
   edge: 'rgba(47,107,57,.55)',
@@ -46,7 +47,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
     return false;
   };
 
-  /* the station badge sits on the end of the name that faces the map, and the pointer leaves from its circle */
+  /* the station sign sits on the end of the name that faces the map, and the pointer leaves from its circle */
   const badgeR = () => (phone() ? 9.5 : 12);
   const wing = () => badgeR() * 1.23;
   const side = (b, at) => (at[0] > b[0] + b[2] / 2 ? 1 : -1);
@@ -209,31 +210,35 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
   }
 
   /* ---------- drawing ---------- */
-  /* ring 100 across, 19 thick; bar 123 by 20, all on a thin white keyline */
-  function badge(x, y, R, central) {
-    const t = R * 0.38;
-    const bw = R * 2.46;
-    const bh = R * 0.42;
-    const k = Math.max(1, R * 0.15);
+  /* our own station sign: a forest green disc with a white ring round the front of a train */
+  function badge(x, y, R) {
+    const disc = (r, colour, dx = 0, dy = 0) => {
+      g.beginPath();
+      g.arc(x + dx * R, y + dy * R, r * R, 0, 7);
+      g.fillStyle = colour;
+      g.fill();
+    };
+    const block = (left, top, w, h, r, colour) => {
+      g.beginPath();
+      g.roundRect(x + left * R, y + top * R, w * R, h * R, r);
+      g.fillStyle = colour;
+      g.fill();
+    };
     g.save();
     g.shadowColor = 'rgba(20,35,20,.35)';
     g.shadowBlur = 5;
     g.shadowOffsetY = 1.5;
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(x, y, R + k, 0, 7);
-    g.roundRect(x - bw / 2 - k, y - bh / 2 - k, bw + k * 2, bh + k * 2, k * 0.6);
-    g.fill();
+    disc(1, SIGN);
     g.restore();
-    g.beginPath();
-    g.arc(x, y, R - t / 2, 0, 7);
-    g.lineWidth = t;
-    g.strokeStyle = central ? RED : ORANGE;
-    g.stroke();
-    g.fillStyle = '#fff';
-    g.fillRect(x - R - 0.5, y - bh / 2 - k * 0.55, R * 2 + 1, bh + k * 1.1);
-    g.fillStyle = central ? BLUE : RAIL_BLUE;
-    g.fillRect(x - bw / 2, y - bh / 2, bw, bh);
+    disc(0.9, '#fff');
+    disc(0.76, SIGN);
+    /* body, window, two lamps, and the rails it stands on */
+    block(-0.4, -0.52, 0.8, 0.92, [0.3 * R, 0.3 * R, 0.12 * R, 0.12 * R], '#fff');
+    block(-0.27, -0.33, 0.54, 0.31, 0.08 * R, SIGN);
+    disc(0.09, SIGN, -0.2, 0.2);
+    disc(0.09, SIGN, 0.2, 0.2);
+    block(-0.33, 0.45, 0.16, 0.13, 0.05 * R, '#fff');
+    block(0.17, 0.45, 0.16, 0.13, 0.05 * R, '#fff');
   }
   /* a station's dot on the track, shown while its town is pointed at, and never through a passing train */
   function dot(s) {
@@ -314,7 +319,7 @@ export function names({ g, W, ends, cam, probe, aim, pr, to, view, size, free, p
       g.fillText(l, t.station ? mx - sd * (wing() + 1) : mx, y);
       y += it.fs * 1.2;
     }
-    if (t.station) badge(...H, badgeR(), t.station.central);
+    if (t.station) badge(...H, badgeR());
     g.restore();
     if (q.a > 0.6) hits.push({ t, box: b });
   }

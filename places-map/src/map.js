@@ -399,6 +399,14 @@ export function start({ host, R, canvas, over, tex, size }) {
     stay.needsUpdate = true;
     t.thinned = k;
   }
+  /* where a tree is drawn over the app's map, in screen pixels */
+  function treeBox(t, v, stay) {
+    const size = stay * t.uniforms[0].keep.value * dive.k;
+    const [x, y] = pr(v.x, 0, v.y);
+    const w = v.w * size;
+    const h = v.h * size;
+    return { x: x - w / 2, y: y - h, w, h };
+  }
   /* what stands on the land while the app's map is under it */
   function settle(k) {
     const { on, slug, clear } = dive;
@@ -861,6 +869,12 @@ export function start({ host, R, canvas, over, tex, size }) {
       return dive.clear && !one && fade === shown;
     },
     step,
+    treeSpots: () => {
+      const t = townBy(dive.slug);
+      if (!t || !dive.clear) return [];
+      const stay = t.trees.geometry.attributes.stay;
+      return t.wood.flatMap((v, i) => (stay.getX(i) > 0.02 ? [treeBox(t, v, stay.getX(i))] : []));
+    },
     markSpots: () => W.marks.map((m) => ({ id: m.id, t: m.t, at: pr(m.q[0], 0, m.q[1]), true: m.p })),
     destroy() {
       for (const [n, f] of Object.entries(listeners)) canvas.removeEventListener(n, f);
