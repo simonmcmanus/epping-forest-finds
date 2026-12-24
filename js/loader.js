@@ -659,6 +659,8 @@ async function loadMapData() {
       namedTrees,
       buildNamedTreeStoryIndex(treeData.historicalNamedTreeEnrichment),
     );
+    // A tree people have confirmed as moved is drawn at its new position (js/community.js).
+    if (typeof communitySyncMovedPositions === "function") communitySyncMovedPositions();
     // The "done" step above ran before these trees existed, so Search re-runs against them here.
     refreshOpenSearchResults();
     // A fix that arrived before the trees did (the phone is already at one) is checked against them now.

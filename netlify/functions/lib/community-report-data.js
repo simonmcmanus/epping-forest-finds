@@ -12,6 +12,7 @@ const FINDING_TEXT = {
   MOVED: "Tag found at a different position from the listed one",
 };
 
+const MOVED_CONFIRMED_FINDING = "Moved, confirmed by 3+ people";
 const OFFSET_FINDING = "Verified, listed position slightly off";
 
 const isoDay = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : "");
@@ -38,7 +39,7 @@ function buildReportData(computed, lookup = {}, origin = "") {
   const questioned = entries
     .filter(([key, e]) => key.startsWith("tree:") && e.s === "questioned")
     .map(([key, e]) => treeRow(key, {
-      finding: FINDING_TEXT[e.st] || e.st,
+      finding: e.moved ? MOVED_CONFIRMED_FINDING : FINDING_TEXT[e.st] || e.st,
       status: e.st,
       reporters: e.n,
       lastReported: isoDay(e.t),
@@ -206,7 +207,7 @@ function renderReportHtml(report, { csvUrl = "?format=csv", geoJsonUrl = "?forma
     </section>
     <section aria-labelledby="how-heading">
       <h2 id="how-heading">How to read this</h2>
-      <div class="note-card"><p>Each report comes from someone standing at the tree. A tree appears below as <em>questioned</em> only when at least two different people report the same problem, and reports made from more than 10 metres from the tree are ignored. Nothing here has been checked by us on site, and none of it changes the register: it is a list of places worth a second look. Positions are WGS84 latitude and longitude.</p></div>
+      <div class="note-card"><p>Each report comes from someone standing at the tree. A tree appears below as <em>questioned</em> only when at least two different people report the same problem, and reports made from more than 10 metres from the tree are ignored. Nothing here has been checked by us on site, and none of it changes the register: it is a list of places worth a second look. A finding of <em>Moved, confirmed by 3+ people</em> means three or more people placed the tree within 10 metres of the reported position, on reports at least 24 hours apart. Positions are WGS84 latitude and longitude.</p></div>
     </section>
     <section aria-labelledby="questioned-heading">
       <h2 id="questioned-heading">Questioned trees</h2>

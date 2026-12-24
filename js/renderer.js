@@ -1242,18 +1242,50 @@ const MOVED_DASH_EMPTY = [];
 const MOVED_MAP_LABEL = COMMUNITY_MOVED_COPY.reportedHere;
 let _movedDash = null;
 let _movedDashDpr = 0;
-let _movedFont = "";
+// A confirmed move draws the tree's own pin at the new spot; this only names it, once the map is zoomed in enough for
+// the move to show (or the tree is the open one).
+function drawConfirmedMoveLabels(ctx, toScreen, dpr) {
+  if (typeof communityConfirmedMoves === "undefined" || !communityConfirmedMoves.length || communityScreenOpen()) return;
+  const open = state.selected && state.selected.item;
+  // Only beside the tree's own pin: the open tree's, or with none open, a pin that is not in a group.
+  const lone = state.selected && MARKER_TYPES.includes(state.selected.type) ? [] : (_lastMarkerBuild || []);
+  for (let i = 0; i < communityConfirmedMoves.length; i += 1) {
+    const move = communityConfirmedMoves[i];
+    const a = toScreen(move.listedPoint);
+    const b = toScreen(move.point);
+    if (!a || !b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
+    if (move.tree !== open && !(Math.hypot(a.x - b.x, a.y - b.y) >= 34 * dpr
+      && lone.some((marker) => marker.items.length === 1 && marker.items[0] === move.tree))) continue;
+    if (b.x < 0 || b.y < 0 || b.x > state.canvasLogicalWidth || b.y > state.canvasLogicalHeight) continue;
+    ctx.save();
+    drawMovedLabel(ctx, move.label, b.x, b.y + 12 * dpr, dpr, "center");
+    ctx.restore();
+  }
+}
+
+function drawMovedLabel(ctx, text, x, y, dpr, align) {
+  ctx.font = `700 ${Math.round(11 * dpr)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3 * dpr;
+  ctx.strokeStyle = MP.movedLabelHalo;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = MP.movedLabelInk;
+  ctx.fillText(text, x, y);
+}
+
 function drawMovedReports(ctx, toScreen) {
   if (typeof communityMovedReports !== "function") return;
   // The cheap answers first: an empty list (almost always) and the Community screen end the pass before anything is
   // read; the gate is a memo kept with the high-value answers, never a storage read in the draw path.
   const list = communityMovedReports();
-  if (!list.length || communityScreenOpen() || !communityEnabledMemo()) return;
   if (!toScreen) toScreen = worldToScreen;
+  drawConfirmedMoveLabels(ctx, toScreen, pixelRatio());
+  if (!list.length || communityScreenOpen() || !communityEnabledMemo()) return;
   const dpr = pixelRatio();
   if (_movedDashDpr !== dpr) {
     _movedDash = [5 * dpr, 4 * dpr];
-    _movedFont = `700 ${Math.round(11 * dpr)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
     _movedDashDpr = dpr;
   }
   const w = state.canvasLogicalWidth;
@@ -1286,15 +1318,7 @@ function drawMovedReports(ctx, toScreen) {
     // Words beside the disc once the map is zoomed in enough for the dashed line to be clearly longer than the disc
     // (so the label never crowds a distant overview).
     if (Math.hypot(a.x - b.x, a.y - b.y) >= 34 * dpr) {
-      ctx.font = _movedFont;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.lineJoin = "round";
-      ctx.lineWidth = 3 * dpr;
-      ctx.strokeStyle = MP.movedLabelHalo;
-      ctx.strokeText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
-      ctx.fillStyle = MP.movedLabelInk;
-      ctx.fillText(MOVED_MAP_LABEL, b.x + 15 * dpr, b.y);
+      drawMovedLabel(ctx, MOVED_MAP_LABEL, b.x + 15 * dpr, b.y, dpr, "left");
     }
     ctx.restore();
   }
