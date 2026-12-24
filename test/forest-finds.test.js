@@ -25038,16 +25038,31 @@ test("history line: the five-year margin is inclusive and an event inside it is 
 });
 
 test("tree timeline: an old veteran tree lists the dated landmarks it is estimated to have lived through", () => {
-  // A 9 m oak girth with no survey date: 360 years at today's girth.
-  const html = app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 10, status: "Alive" });
-  const start = new Date().getFullYear() - 400;
+  // A 12 m oak girth with no survey date: 480 years at today's girth, so the margin is 48 years. (The start year moves with
+  // the calendar; this size keeps the same landmarks for decades.)
+  const html = app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 12, status: "Alive" });
+  const start = new Date().getFullYear() - 480;
   const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.ok(text.includes("Probably older than the Great Fire of London"));
+  assert.ok(text.includes("May be older than the Great Fire of London"));
   assert.ok(text.includes(`c.${start} Probably took root`));
   assert.ok(text.includes("1666 The Great Fire of London"));
-  assert.ok(text.includes("1882 Queen Victoria opens the Forest to the public"));
-  assert.ok(text.includes("Today About 400 years old"));
+  assert.ok(text.includes("1882 Queen Victoria dedicates the Forest to the public"));
+  assert.ok(text.includes("Today Estimated about 480 years old at today’s girth"));
   assert.ok(!text.includes("Armada"), "nothing before the tree took root");
+});
+
+test("tree timeline: a landmark is named only when it falls well after the estimated start, and the age is rounded", () => {
+  const year = new Date().getFullYear();
+  // An oak measured today, so the estimated age is exactly girth / 2.5 cm a year and the start is `age` years ago.
+  const timeline = (age) => app.treeTimelineHtml({ commonName: "English Oak", girthMetres: age * 0.025, dateGpsd: String(year) })
+    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  // Dated 1 January, so the estimate has the part of this year already gone added to it.
+  const atStart = (start) => timeline(year - start - Math.round((Date.now() - new Date(year, 0, 1)) / (365.2425 * 864e5)));
+  assert.ok(atStart(1666 - 24).includes("May be older than the Battle of Trafalgar"), "24 years after the start is too close");
+  assert.ok(!atStart(1666 - 24).includes("1666"), "nor is it listed");
+  assert.ok(atStart(1666 - 45).includes("May be older than the Great Fire of London"), "45 years clears a tenth of about 405");
+  assert.ok(atStart(1588 - 30).includes("May be older than the Great Fire of London"), "30 years is under a tenth of about 468");
+  assert.match(atStart(1666 - 45), /Today Estimated about \d*0 years old(?! at)/);
 });
 
 test("tree timeline: nothing is shown without an age estimate, a landmark to show, or for a dead tree", () => {

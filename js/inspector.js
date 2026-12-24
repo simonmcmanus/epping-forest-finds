@@ -495,7 +495,7 @@ function findClusterHit(screen) {
 
 // A few dated events in the Forest's story, for the one quiet line beside a tree's estimated age. Generic app
 // copy, not a place fact. Listed oldest first. `text` completes the history sentence; `name` and `mark` are the timeline's
-// heading ("Probably older than <name>") and row.
+// heading ("May be older than <name>") and row.
 const TREE_HISTORY_EVENTS = [
   { year: 1215, name: "Magna Carta", mark: "Magna Carta is sealed", text: "Magna Carta was sealed in 1215" },
   { year: 1543, name: "Henry VIII’s hunting lodge", mark: "Henry VIII’s hunting lodge is built at Chingford", text: "Henry VIII's hunting lodge at Chingford was built in 1543" },
@@ -504,7 +504,7 @@ const TREE_HISTORY_EVENTS = [
   { year: 1805, name: "the Battle of Trafalgar", mark: "The Battle of Trafalgar", text: "the Battle of Trafalgar was fought in 1805" },
   { year: 1837, name: "Queen Victoria’s reign", mark: "Queen Victoria comes to the throne", text: "Queen Victoria came to the throne in 1837" },
   { year: 1878, name: "the Epping Forest Act", mark: "The Epping Forest Act saves the Forest", text: "the Epping Forest Act saved the Forest for the public in 1878" },
-  { year: 1882, name: "the Forest’s public opening", mark: "Queen Victoria opens the Forest to the public", text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
+  { year: 1882, name: "the Forest’s royal dedication", mark: "Queen Victoria dedicates the Forest to the public", text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the illustration for that reign's history card.
@@ -525,6 +525,9 @@ const TREE_HISTORY_REIGNS = [
 }, []);
 const TREE_HISTORY_EVENT_ONLY_ICON = "history";
 const TREE_HISTORY_MARGIN_YEARS = 5; // an event this close to the estimated start is too uncertain to claim
+const TREE_TIMELINE_MIN_MARGIN_YEARS = 25; // the timeline's headline claims more, so it asks for more
+const TREE_TIMELINE_MARGIN_SHARE = 0.1;
+const TREE_AGE_AT_TODAYS_GIRTH = " at today’s girth"; // estimateTreeAgeFromGirth's wording for an undated girth
 
 // The first year out of an estimate such as "~250 years (c.1775)", or null.
 function treeHistoryStartYear(ageText) {
@@ -620,20 +623,24 @@ function treeRecordRowsHtml(rows) {
   return present.length ? `<div class="tree-comments">${detailsHtml(present)}</div>` : "";
 }
 
-// The dated landmarks a veteran tree has probably lived through: the same events and five-year margin as the history line, resting on
-// the same age estimate. Nothing without an estimate or a landmark, and nothing for a dead tree (it did not live to "today").
+// The dated landmarks a veteran tree may have lived through: the same events as the history line, resting on the same age estimate. A
+// girth only roughly dates a tree, so an event is named only when it falls well after the estimated start (25 years, or a tenth of the
+// age if that is more). Nothing without an estimate or a landmark, and nothing for a dead tree (it did not live to "today").
 function treeTimelineHtml(tree) {
   if (/dead|fallen|felled|stump/i.test(String((tree && tree.status) || ""))) return "";
-  const start = treeHistoryStartYear(estimateTreeAgeFromGirth(tree));
+  const estimate = estimateTreeAgeFromGirth(tree);
+  const start = treeHistoryStartYear(estimate);
   if (start == null) return "";
-  const events = TREE_HISTORY_EVENTS.filter((event) => event.year >= start + TREE_HISTORY_MARGIN_YEARS);
+  const age = new Date().getFullYear() - start;
+  const margin = Math.max(TREE_TIMELINE_MIN_MARGIN_YEARS, age * TREE_TIMELINE_MARGIN_SHARE);
+  const events = TREE_HISTORY_EVENTS.filter((event) => event.year >= start + margin);
   if (!events.length) return "";
   const rows = [
     [`c.${start}`, "Probably took root"],
     ...events.map((event) => [String(event.year), event.mark]),
-    ["Today", `About ${new Date().getFullYear() - start} years old`],
+    ["Today", `Estimated about ${Math.round(age / 10) * 10} years old${estimate.includes(TREE_AGE_AT_TODAYS_GIRTH) ? TREE_AGE_AT_TODAYS_GIRTH : ""}`],
   ];
-  return `<section class="tree-timeline"><h3 class="tree-timeline-title">Probably older than ${escapeHtml(events[0].name)}</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows.map(([year, mark]) => `<li class="tree-timeline-mark"><span class="tree-timeline-year">${escapeHtml(year)}</span> <span>${escapeHtml(mark)}</span></li>`).join("")}</ol></div></section>`;
+  return `<section class="tree-timeline"><h3 class="tree-timeline-title">May be older than ${escapeHtml(events[0].name)}</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows.map(([year, mark]) => `<li class="tree-timeline-mark"><span class="tree-timeline-year">${escapeHtml(year)}</span> <span>${escapeHtml(mark)}</span></li>`).join("")}</ol></div></section>`;
 }
 
 // --- The veteran tree page's opening (spec/spec-data-rendering.md "Tree Details") ---

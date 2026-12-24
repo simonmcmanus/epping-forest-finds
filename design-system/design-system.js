@@ -359,11 +359,11 @@
       html: frame("", { header: header({ emojiHtml: icon("tree", "app-icon title-icon") + rings, title: "Example oak", sub: "Veteran tree" }), cls: "" }),
       classes: [".tree-rings", ".tree-ring"], source: "js/inspector.js showTreeDetails(), playTreeOpening()",
     });
-    const rows = [["c.1600", "Probably took root"], ["1666", "The Great Fire of London"], ["Today", "About 400 years old"]]
+    const rows = [["c.1600", "Probably took root"], ["1666", "The Great Fire of London"], ["Today", "Estimated about 400 years old"]]
       .map(([year, mark]) => `<li class="tree-timeline-mark"><span class="tree-timeline-year">${year}</span> <span>${mark}</span></li>`).join("");
     demo("tree-opening", {
       title: "Timeline",
-      html: frame(`<div class="tree-detail"><section class="tree-timeline"><h3 class="tree-timeline-title">Probably older than the Great Fire of London</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows}</ol></div></section></div>`),
+      html: frame(`<div class="tree-detail"><section class="tree-timeline"><h3 class="tree-timeline-title">May be older than the Great Fire of London</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows}</ol></div></section></div>`),
       classes: [".tree-timeline", ".tree-timeline-title", ".tree-timeline-line", ".tree-timeline-mark", ".tree-timeline-year"], source: "js/inspector.js treeTimelineHtml()",
       note: "Sample years. Shown only when the tree's age estimate reaches a dated landmark.",
     });
