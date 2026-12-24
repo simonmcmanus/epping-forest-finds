@@ -165,7 +165,7 @@ calendar icon.
 - Mobile layout keeps controls compact and avoids overflow.
 - On mobile, the modal navigation controls sit below the fixed-height inspector panel with a clear gap so the two cards remain visually distinct and easy to use.
 - `/design-system/` is the living design system: every colour, type, spacing, radius, shadow and motion token and every shared component, drawn with the app's own stylesheets and render functions in light and dark. It is a developer reference, not a screen of the app: `noindex`, absent from the sitemap, not precached (like other app code it is cached at runtime once visited), and served without the alpha gate. New shared components get a section there in the same change that adds them. Sections are grouped (Foundations; Navigation and headers; Lists and tiles; Buttons and forms; Content; Status and messages; Overlays; Map; Gamification; Structures) and collapsible: each shows its first demo (the representative one) and, when it has more, a heading toggle (`aria-expanded`) and a "Show all N variants" button reveal the rest, with Expand all / Collapse all at the top; a `#section-id` deep link opens its section. The grouped contents is a sticky sidebar from 900px wide and, below that, a menu opened by a Contents button in the header (Escape closes it). Its search box filters the entries by section name, variant heading, class name or source file, shows which term matched, and Enter opens the first match; the entry for the section on screen is marked, and its name shows on the phone button. The Icons section (`#icons`, after Shields and badges) lists every icon (picture files, inline SVG and emoji used as icons) by group on a light and a dark panel with where each is used; it is built from `design-system/icon-inventory.json` (generated) and `design-system/icon-catalogue.js` (hand-written), and a new icon must be added there (see spec/spec-icons.md "Icon inventory (design system)"). This is built by `collapsible()` from the rendered demos, so a new component only needs a section, a contents link and its demos (first one first). Screens whose markup only the app can render (settings, report forms, search, banners, walk loading and error, the Community screen and check card) are drawn by the app's own render functions, with sample data, in a sandboxed stage (`design-system/stage.html`), or cloned from `app.html`. The Gamification group has the journey (signed out, first check, coin values, the rank ladder, every badge and plaque collection, patch cleared, walk progress and completion, the adventure reward), read from the app's constants, and every celebration with a Play button that runs the app's real code in that stage, inside a dialog with Replay and Close. The stage keeps all storage in memory, blocks cookies, IndexedDB, `/api` and every non-GET request, so playing a demo never writes real records or changes coins, and nothing inside it can leave it (the navigation tabs are inert and links, forms, new windows and, where the browser has the Navigation API, script navigation are cancelled); reduced motion applies as in the app. Shared builders that need no app state (banner and modal cards, confetti, the Nearby loading skeleton, the walk loading, error and empty states) live in loadable modules (`js/ui.js`, `js/walks.js`), so the guide and the stage call them directly; nothing is read from a script's source. The same base classes are used by the app and shown in the guide: `.section-heading` (the base of every panel section heading, `.detail-section-heading`, including departures, Getting to the start and Your walks), `.chip` (walk, coin and status chips), `.skel` (every loading shimmer, in one pair of tints) and `.empty` (every text-only empty line).
-- **One look for the shared controls.** Buttons: `.button` (gold, the primary action), `.button-ghost` (outlined, quiet) and the `.button-small` size modifier; all have 12px corners, are at least 44px tall and use weight 800. Gold: a walk's primary buttons (Start, Continue, Start again, I'm here, Next, Finish, confirm), Submit tree, Submit place, Send report, and "Restart now" once an app update has downloaded. Ghost: the other Settings actions, "I found it", walk notices' Retry, Choose another place, the walk share actions and a walk's secondary buttons. Text chips and count "pills" (walk and stat chips, coin chips, status and outcome chips, rail, filter and example chips, the town back chip, location chips) have the square `--stat-chip-radius` corner, not a rounded pill, as do the other text buttons: "Back to the walk", the browse banner's "Use my location", "Back to route", "Something missing from here?", the tree guide's Explore and Close, and the photo viewer's Close and other-photo buttons. Community's sign-in is a gold `.button` across the panel. Icon discs, round icon-only buttons and the nav's coin count stay round. Empty screens (walks, Community "No reports yet", search "No matches") use one centred layout (`uiEmptyStateHtml`, `js/ui.js`): the Epping Forest sign at 64px, a bold title, a muted hint and any action, with no box. The walk confetti uses the gold and green tones of the coin and badge confetti, with a white piece in both themes.
+- **One look for the shared controls.** Buttons: `.button` (gold, the primary action), `.button-ghost` (outlined, quiet) and the `.button-small` size modifier; all have 12px corners, are at least 44px tall and use weight 800. Gold: a walk's primary buttons (Start, Continue, Start again, I'm here, Next, Finish, confirm), Send report, and "Restart now" once an app update has downloaded. Ghost: the other Settings actions, "I found it", walk notices' Retry, Choose another place, the walk share actions and a walk's secondary buttons. Text chips and count "pills" (walk and stat chips, coin chips, status and outcome chips, rail, filter and example chips, the town back chip, location chips) have the square `--stat-chip-radius` corner, not a rounded pill, as do the other text buttons: "Back to the walk", the browse banner's "Use my location", "Back to route", "Something missing from here?", the tree guide's Explore and Close, and the photo viewer's Close and other-photo buttons. Community's sign-in is a gold `.button` across the panel. Icon discs, round icon-only buttons and the nav's coin count stay round. Empty screens (walks, Community "No reports yet", search "No matches") use one centred layout (`uiEmptyStateHtml`, `js/ui.js`): the Epping Forest sign at 64px, a bold title, a muted hint and any action, with no box. The walk confetti uses the gold and green tones of the coin and badge confetti, with a white piece in both themes.
 
 ## Screen transitions
 
@@ -300,7 +300,7 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 | `/nearby/filter` | Map setup — opens the category list with the saved set as its starting selection |
 | `/settings` | Settings |
 | `/feedback` | Feedback form (a sub-page of Community) |
-| `/community` | Community (contributions, add a missing tree) |
+| `/community` | Community (contributions) |
 | `/nearby#tree=<key>` | a selected tree; likewise `cow`, `path`, `water`, `road`, `railway`, on top of whichever screen's path it was selected from. A selected `place` (landmark) does this too, *unless* it has its own `/find/<slug>/` page (below), in which case selecting it navigates there instead — see that row |
 | `/nearby#near=<lat>,<lon>` | the Nearby view's browse anchor (tap-to-relocate, or an expanded cluster's centre) — shareable and restored on a fresh load, same as a selection |
 | `/nearby/<slug>` | The same app, served at its own URL and pre-filtered to one category (a subfilter's own slug, e.g. `pubs`, or a whole top-level group's, e.g. `food`) — a `/nearby/<slug>` category page (`spec-marketing.md` § "Category pages") is itself an instance of this app, not a separate page linking to it. `<slug>` is never `filter` or `search`: those two are the screens below, not categories |
@@ -577,9 +577,9 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   GPS-driven rebuilds and reorders (rail tap, location or radius change) cannot move it and typed text,
   the chosen kind and focus survive them. Page scroll behind it is locked while it is open and restored on
   close. Its header shows the short title **Report missing** (the dialog's accessible name) and an icon-only
-  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the footer control, where it stays however
+  **X** close button (at least 44px square, accessible name **Close**, visible focus ring). Escape, Close or Cancel closes it and returns focus to the control that opened it (the footer control from Nearby or Search), where it stays however
   long after the close the list is rebuilt, unless the reader has moved it; focus starts on
-  the first field and Tab stays inside while it is open, wrapping between the first and last control
+  the chosen kind and Tab stays inside while it is open, wrapping between the first and last control
   that can take focus (disabled controls and hidden ones, such as Cancel after a send, are skipped). Like the other secondary screens it adds no
   history entry, so browser Back does not close it. It is styled like the other secondary screens: a soft page
   surface, a white header with the forest-green rule and a bold title, and the form as one white card with a
@@ -590,48 +590,63 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   Cancel or Escape, using transform and opacity only. While it leaves it ignores pointer input, page scroll is
   already restored, and it is removed from the page (and focus returned to the footer control) when the exit
   finishes. With reduced motion it only fades (120ms), with no transform. The body holds **What's missing?** (Tree, Place,
-  Something else), a details box (required for Something else), an **optional photo** field for every kind (the same size and
-  type limits and error messages as the other report forms), a status line saying the report will use
-  the current accurate GPS fix (within 30 m), and Cancel.
+  Something else), a details box (required for Something else and for a Place the walker is not at), an **optional photo** field for every kind (the same size and
+  type limits and error messages as the other report forms), a location line, **Send report** and Cancel.
+  Place also has a required **Name** and a required **Type of place** (pub, café, restaurant, shop, toilets, car park,
+  visitor attraction, other) that starts on **Choose a type**, so no type is filed by default, and a checkbox
+  **I'm at this place now**, ticked when the form is opened from Nearby (or I found it) and unticked from Search or
+  Feedback. Place and Something else show the public GitHub page notice; a Tree report is not published, so it does not.
+- **One form for anything missing.** The same panel opens from the foot of every Nearby view, from Search, from the
+  Feedback screen's **Something missing from the map?** button and from **I found it** on a walker-added tree (on Tree,
+  with the tag filled in). Close returns focus to whichever control opened it. From Feedback and I found it it behaves
+  as from Nearby.
 - **Tree** (the default choice) shows a short rule and a required **Tag number** field. The rule says we
   only want trees that have a tag, that the walker must stand next to the tree before sending, and that
   their location is recorded with the report; it does not promise the map will change. The location line
   says the report is taken from where the walker is standing. Send does not file without a tag number
   (the field is focused and marked invalid, with a message that a tag number is needed), and a tag the
-  add-a-tree form would refuse (an unusable tag such as 0, or a tag already on the map) is refused with
-  the same message. Place and Something else show no tag field or rule.
-- From the Nearby list, without an accurate fix the form says what to do (turn on location, wait for GPS, step into the open)
-  and does not send (from Search this applies to Tree only, see below); the line under the form follows each new fix while the form is open (without
-  pressing Send), and is not itself a live region, so a failure is announced once, by the status line.
-  A "Something else" report with no details focuses the details box and marks it invalid, pointing at
-  the status line.
-- **Opened from Search** (the control in "Search Screen") it is the same panel, and Close or Escape returns focus
-  to the Search control. The panel knows its origin (`data-origin="search"` on its wrapper), not global state, so
-  a later Nearby open is unaffected. **The default choice is Place** (Nearby keeps Tree), so the tag field is hidden
-  until Tree is chosen. Details start pre-filled with the search text, taken once when it opens (typing in Search
-  behind it changes nothing), and a line says *We'll send what you searched for with the report.* **Place and
-  Something else need no GPS**: they send without a fix, with `location` attached only when there is a good one;
-  the line says *We'll include where you are now, accurate to about Nm.* or *You don't need to be there. Say where
-  it is in the details.* The report is still `missing-from-nearby`, its details read *Place missing, searched
-  for “query”.* plus any note, and its `locationContext` is `{ type: "search", name: query }`. **The query is not a
-  note:** Details text equal to the query (or cleared) adds nothing to the details and, for a Tree, sends no
-  `note`; text the walker adds or changes is sent as the note. Because the query always goes with the report,
-  **Something else is never refused for empty Details** from Search (no "Please say what is missing"). **Tree keeps
-  the Nearby rules** (tag required, unusable or known tag refused, accurate fix within 30 m required); with
-  location off or denied the location line and the failure say *Trees need you to be standing at the tree. Choose
-  Place if you're not there.*, while a fix that is still arriving or too poor keeps the live guidance (*Waiting for
-  a GPS fix…*, *GPS is only accurate to Nm. Step into the open and wait a moment.*)
+  new tree cannot have (an unusable tag such as 0, or a tag already on the map) is refused the same way,
+  with a message saying why. Place and Something else show no tag field or rule.
+- **What needs the walker at the spot:** a Tree always; a Place with **I'm at this place now** ticked; Something else
+  from Nearby. Without an accurate fix these say what to do (turn on location, wait for GPS, step into the open; a
+  Place adds *Not there? Untick “I'm at this place now”.*) and do not send. Something else from Search or Feedback, and
+  a Place with the box unticked, need no GPS. The location line (`.community-location`) follows the fix while the form
+  is open, for beta members and everyone else, and is hidden for a Place with the box unticked. Screen readers hear it
+  only when it turns between good and waiting (`.nearby-missing-announce`), not as the accuracy figure changes, and
+  never while the line is hidden; ticking or unticking the box announces the line that replaces the other, once. The
+  public notice says *a map position* only when the report will carry one (not for a Place with the box unticked, nor
+  Something else from Search or Feedback without a good fix). The
+  location message at the foot of the form goes once the fix is good.
+- **A Place the walker is not at** (box unticked) is sent for review with **no position**, earns no place coins (it
+  can still earn the +1 feedback coin once fixed), and needs Details (hint *(needed)*). A line above Details reads
+  *Tell us where it is in the details. We won't send your position.* A missing report sent without a position also sends the page address without its query or hash.
+- **Field messages** (tag, name, type, details) appear directly under the field, which gets an error-colour border and
+  `aria-invalid`, is tied to the message with `aria-describedby`, takes focus and is scrolled into view with the message.
+  A message goes when its field is edited, or when the kind or the checkbox changes. Location and send failures stay in
+  the status line at the foot.
+- **Opened from Search** (the control in "Search Screen") **the default choice is Place** (elsewhere Tree). The search
+  text, taken once when it opens (typing in Search behind it changes nothing), pre-fills the Name for Place and the
+  Details otherwise. A line says *We'll send what you searched for with the report.* whenever the query goes with it,
+  with `locationContext` `{ type: "search", name: query }` and details *… missing, searched for “query”.* **The query is
+  not a note:** Details equal to the query (or cleared) add nothing and, for a Tree, send no `note`. **Something else is
+  never refused for empty Details** from Search.
+- **Opened from Search or Feedback**, Something else with a good fix includes the position (*We'll include where you are
+  now, accurate to about Nm.*) and without one reads *You don't need to be there. Say where it is in the details.* A Tree
+  with location off says *Trees need you to be standing at the tree. Choose Place if you're not there.*, while a fix
+  that is still arriving or too poor keeps the live guidance.
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
 - A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
-  and a Tree report carries it on the community new-tree request (kept privately for the review, as on the
-  add-a-tree form). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
-- A Place or Something else report files a `missing-from-nearby` report via `report-missing-data` (a reviewed GitHub issue labelled
-  `missing-data`) at the walker's position, with the active filter titles (or "all") as context, and
-  queues it in the outbox when offline. A **Tree** report instead goes through the community add-a-tree
-  path as a new tree (tag number, the walker's fix and its accuracy, and the details as the note), so it
-  reaches the same review as a tree added from the Community screen and a second finder confirms it. The
-  confirmation says it will be reviewed and the map will not change straight away.
+  and a Tree report carries it on the community new-tree request (kept privately for the review and not
+  published). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
+- **A Place with the box ticked and an accurate fix is a new place**, recorded the same way from every entry point
+  (`communityFileNewPlace`): a `place-check` `NEW_PLACE` report with the name, type, note and photo at the walker's
+  position, the community ledger report, and a **Your Finds** entry. It is queued in the outbox, so it works offline.
+- **Something else** (and a Place the walker is not at) files a `missing-from-nearby` report via
+  `report-missing-data` (a reviewed GitHub issue labelled `missing-data`), with the walker's position when there is one (never for a Place)
+  and, as context, the active filter titles from Nearby, the query from Search or the Feedback screen. A **Tree** report
+  instead goes through the community new-tree path (`NEW_TREE`: tag number, the walker's fix and its accuracy, and the
+  details as the note), where a second finder confirms it.
 
 ## Search Screen
 
@@ -749,9 +764,9 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 ## Feedback Screen
 
 - Accessible via the generated feedback icon button in the inspector header, and by a direct link to `#report` (see "URL hash / navigation state" above).
-- Welcomes feedback, bug reports, and anything strange users notice, explaining that it helps improve the data for everyone; submissions are tracked as GitHub issues, titled "Feedback: …" and labelled `feedback` and `user-report`.
+- Takes comments and bug reports only (*We welcome comments and bug reports. It helps us improve the app for everyone.*); submissions are tracked as GitHub issues, titled "Feedback: …" and labelled `feedback` and `user-report`. Above the form, one **Something missing from the map?** button opens the missing form (see "Nearby list footer"); there is no report-type picker.
 - The current app version is displayed in the form so the user can see which version will be reported.
-- The app version, user agent and page URL are included in every submission payload. General feedback never carries a position: no `location` is sent and the page URL has its query and hash removed (either can hold coordinates); `report-missing-data` drops both again for payloads from older cached apps and the outbox. Location issues, place checks and missing-from-nearby reports keep their own positions.
+- The app version, user agent and page URL are included in every submission payload. General feedback never carries a position: no `location` is sent and the page URL has its query and hash removed (either can hold coordinates); `report-missing-data` drops both again for payloads from older cached apps and the outbox. Location issues, place checks and missing-from-nearby reports keep their own positions, where they have one.
 - Reports may include one optional photo. On phones the photo control prefers the rear camera, making it easy to photograph a tree tag in place; browsers without that camera option offer their usual image picker. The app reduces large camera images before submission, stores the attachment in the report-photo Blob store, and adds its link to the filed GitHub issue.
 - **Refused and failed sends:** a send that fails or times out is saved to the outbox and, while the device is online, sent again straight away. Feedback that the server refuses outright (a 4xx) is removed from Your Finds; the form shows the reason and keeps the text. Saved (queued) feedback keeps its entry. A photo attached to a report is served with a one-day cache.
 - **Duplicate-submission prevention:** the Submit button is disabled and re-entrant submits are ignored for the duration of a request, so a double-tap cannot fire two GitHub issue creations. Each report also carries a `requestId` generated once and persisted (`localStorage`) until the report succeeds, so a retry after a dropped/failed response (e.g. flaky connection) reuses the same ID instead of minting a new one. The `report-missing-data` Netlify function searches existing GitHub issues for that ID before creating a new one and returns the existing issue if found, rather than filing a duplicate.
@@ -762,8 +777,9 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 
 ### Reporting a problem with a specific location
 
-- A tree's or landmark's detail view offers a "Noticed a problem with this location?" link (e.g. below its details), letting a user flag that item's own data as wrong — a mis-plotted landmark, a tree in the wrong spot — without leaving the detail screen or losing their place.
-- Tapping it expands an inline form in place: a textarea, optional camera/photo control, and Submit/Cancel buttons, styled and behaving like the full Feedback form but never navigating away from the selected item. Cancel collapses it back to the link.
+- **One control per page.** Where the community check card is shown (a beta member, on a tree or place that has one; see `spec-community.md`), it is the way to report a wrong item and the link below is hidden. Everyone else, and any page without a card (events, town trees), has the link. The swap follows the beta status on an open page, without a reload; a problem form already open stays. A member describes what the tree choices do not cover with **Something else wrong? Describe it**, inside "Something not right?" (and under the "You reported" line once answered), which opens the same form (Cancel returns focus to it). Place choices take a note of their own.
+- The link reads "Noticed a problem with this location?" (below the item's details) and lets a user flag that item's own data as wrong — a mis-plotted landmark, a tree in the wrong spot — without leaving the detail screen or losing their place.
+- Tapping it expands an inline form in place: a textarea, optional camera/photo control, and Submit/Cancel buttons, styled and behaving like the full Feedback form but never navigating away from the selected item. It carries the public GitHub page notice, including the map position. Cancel collapses it back to the link.
 - Submission goes to the same `report-missing-data` Netlify function as the Feedback form, as `reportType: "location-issue"`: the `location` sent is the flagged item's own coordinates, not the reporter's GPS fix, and the payload also carries a `locationContext` (the item's type and name) so the filed GitHub issue names exactly what was flagged. A failed send is saved to the outbox the same way (see the Feedback form). Double-tap/retry protection matches the Feedback form's mechanism (disabled Submit button, in-flight guard, stable `requestId` reused on retry) but the ID is not persisted to `localStorage` — this form is opened, filled and submitted (or abandoned) in one sitting, unlike the Feedback form's saved draft.
 - Only offered for point-feature, curated-data items with a fixed position to be wrong about — veteran trees and landmarks. Not offered for cows (a live GPS position, not curated data) or line/area features without a single point (paths, roads, railways, water).
 

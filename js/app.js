@@ -3733,8 +3733,8 @@ const SETTINGS_MERGE_MESSAGES = {
 // once, then kept in memory for this page load: Settings can be drawn more than once while the app starts,
 // and every draw must show it. A reload no longer has it.
 let settingsMergeOutcome = "";
-// The Community tab's own screen: what community checks are, your contributions, add a missing
-// tree, and a link on to the feedback form (openReportModal, a page of its own).
+// The Community tab's own screen: what community checks are, your contributions, and a link on to
+// the feedback form (openReportModal, a page of its own).
 function communityScreenOpen() {
   return Boolean(state.selected && state.selected.type === "community");
 }
@@ -3923,7 +3923,7 @@ function communityScreenHtml() {
     ${communityLogSectionHtml()}
     <a class="community-feedback-link" href="/feedback">
       <span class="community-feedback-icon">${communityIcon("help")}</span>
-      <span class="community-feedback-text"><strong>Feedback</strong><span>Report a bug, add a missing tree or place, or tell us anything</span></span>
+      <span class="community-feedback-text"><strong>Feedback</strong><span>Report a bug, send a comment or tell us what's missing</span></span>
       ${communityIcon("chevron")}
     </a>`;
 }
