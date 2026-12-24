@@ -6,7 +6,7 @@ struct ClipRootView: View {
     var body: some View {
         switch model.screen {
         case .walk(let url):
-            WalkWebView(url: url, onFailure: model.walkDidFail)
+            WalkWebView(url: url, onFailure: { Task { @MainActor in model.walkDidFail() } })
                 .ignoresSafeArea()
         case .noSign:
             MessageScreen(title: "Scan a trail sign", detail: "Point your camera at the QR code on a trail sign to open its walk.")

@@ -36,20 +36,24 @@ final class SignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private func present(_ url: URL, ephemeral: Bool) async throws -> URL {
         sheet?.cancel()
         return try await withCheckedThrowingContinuation { continuation in
+            // A continuation must be resumed once only, and a sheet that fails to start may also call back.
+            var pending: CheckedContinuation<URL, Error>? = continuation
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: Self.callbackScheme) { callback, error in
                 if let callback = callback {
-                    continuation.resume(returning: callback)
+                    pending?.resume(returning: callback)
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    continuation.resume(throwing: Failure.cancelled)
+                    pending?.resume(throwing: Failure.cancelled)
                 } else {
-                    continuation.resume(throwing: Failure.failed)
+                    pending?.resume(throwing: Failure.failed)
                 }
+                pending = nil
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = ephemeral
             sheet = session
             if !session.start() {
-                continuation.resume(throwing: Failure.failed)
+                pending?.resume(throwing: Failure.failed)
+                pending = nil
             }
         }
     }

@@ -72,6 +72,16 @@ struct WalkWebView: UIViewRepresentable {
             return .cancel
         }
 
+        // A server error page is not the walk.
+        func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+            if navigationResponse.isForMainFrame,
+               let response = navigationResponse.response as? HTTPURLResponse, response.statusCode >= 400 {
+                onFailure()
+                return .cancel
+            }
+            return .allow
+        }
+
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let target = navigationAction.request.url { openOutside(target) }
