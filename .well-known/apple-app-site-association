@@ -120,7 +120,8 @@
           { "/": "/find/village-indiya-e18/", "exclude": true },
           { "/": "/find/?*/" },
           { "/": "/plaques/?*/" },
-          { "/": "/walks/?*" }
+          { "/": "/walks/?*" },
+          { "/": "/sign/?*" }
         ]
       }
     ]

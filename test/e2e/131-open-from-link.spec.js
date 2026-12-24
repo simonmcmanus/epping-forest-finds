@@ -109,6 +109,15 @@ test.describe("opening the iPhone app from a link", () => {
     expect(await page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(false);
   });
 
+  test("a trail sign's link opens its walk, still marked as arriving from the sign", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, `/sign/${GOLDEN}`);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}\\?from=sign$`));
+  });
+
   test("a link to anywhere but the app's own screens goes to Nearby", async ({ page }) => {
     await runAsIPhoneApp(page);
     await gotoAndWaitForMap(page);

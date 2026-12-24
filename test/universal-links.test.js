@@ -59,6 +59,11 @@ test("a shared place page, plaque page or walk link opens the app", () => {
   }
 });
 
+test("a trail sign's link opens the app", () => {
+  assert.equal(opensApp("/sign/x"), true);
+  for (const href of ["/sign", "/sign/"]) assert.equal(opensApp(href), false, href);
+});
+
 test("lists, sign-in, beta and API addresses stay in the browser", () => {
   for (const href of [
     "/", "/app", "/nearby", "/nearby/", "/nearby/search", "/nearby/plaques/", "/nearby#near=51.6,0.05", "/nearby#report=x",
