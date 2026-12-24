@@ -260,6 +260,8 @@ test.describe("3D tilt view", () => {
     // With a compass, Nearby frames the finds in front of the reader (js/nearby-ahead.js) at a zoom held between choices:
     // a lift may choose again as the ground tilts away, and then the zoom eases to the new framing, one frame at a time.
     await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The pitch is written straight to state here, so say the phone is held up, as a real reading would (noteAheadPitch).
+    await page.evaluate(() => { state.aheadHeldUp = true; });
     await tiltToSettled(page, 10, 40);
     // The lift is stepped on a fake clock, one 33ms frame per step, so every run sees identical frames. On the real
     // clock a loaded machine stretches frames to 40-400ms; the pitch spring and the zoom ease each integrate a

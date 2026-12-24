@@ -16,6 +16,7 @@ async function enter3d(page, { heading = 0 } = {}) {
     state.compassHeadingTarget = h;
     state.compassHeading = h;
     state.renderedNavigationHeading = h;
+    state.aheadHeldUp = true; // what a reading at this pitch sets (noteAheadPitch)
     state.tiltBetaTarget = 60;
     state.tiltBetaSmoothed = 60;
     window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
