@@ -511,7 +511,7 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
   - Only while the workout session is running, on a fix accurate to 20 m or better and no more than 15 seconds old.
   - Walking 10 m or more further away than the closest so far gives one downward tap, then silence until the walker closes in again by 3 m. Beyond 100 m nothing plays.
   - No taps once the walker has not moved for 10 s.
-  - The arrival and check-in haptics are kept: no tap for 3 s after either, and either waits half a second after a tap.
+  - The arrival, check-in and coin-earned haptics are kept: no tap for 3 s after any of them, and each waits half a second after a tap.
   - They start afresh for each stop, a different walk, **Start again** and **End walk**.
 - **Next stop** matches `walkNextStopIndex`: the first stop not reached after the last one reached, wrapping.
 - **Stops only.** Tree checkpoints are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints. Coins show only as the coin-earned moment below.
@@ -533,7 +533,7 @@ The Watch asks for location while in use, and Health permission to run a workout
 
 ### What can only be tested on a real Watch
 
-The Watch app's screens have no automated tests, and the Linux dev environment cannot compile them: `native-build.yml` is the first compile. The walk state's coin rules are covered by `test/watch-coins.test.js` (compiled with swiftc through `native/test-watch`), the nearby rules and list by `test/watch-nearby.test.js` (`native/test-nearby`), the destination rules and the pictures by `test/watch-destination.test.js` (`native/test-destination`). The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
+The Watch app's screens and haptics have no automated tests (`ApproachTaps` included), and the Linux dev environment cannot compile the screens: `native-build.yml` is the first compile. The walk state's coin rules are covered by `test/watch-coins.test.js` (compiled with swiftc through `native/test-watch`), the nearby rules and list by `test/watch-nearby.test.js` (`native/test-nearby`), the destination rules and the pictures by `test/watch-destination.test.js` (`native/test-destination`). The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
 
 - Pick a place on the iPhone with the Watch app open: within a few seconds it shows "Heading to" with the same picture and name, the arrow turns with the wrist and the distance falls; within 10 m one tap and "You’ve arrived"; closing the place returns the walk or nearby screen. The pictures are not clipped on the smallest Watch.
 - The app installs with the iPhone app and shows its icon; opening a walk on the iPhone brings it to the Watch.
