@@ -848,7 +848,7 @@ test("selecting a place with the compass live is one camera move that lands on t
   expectSame(landed, await directFraming(page), "lands on the direct selected framing");
 });
 
-test("resizing the window in 3D refits at once with no animation and does not fall back to the whole-forest fit", async ({ page }) => {
+test("resizing the window in 3D refits in one eased move and does not fall back to the whole-forest fit", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await startTrace(page);
@@ -856,7 +856,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { frames, moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   const base = await page.evaluate(() => state.baseFitScale);
@@ -865,7 +865,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   expect(frames.length).toBeGreaterThan(0);
 });
 
-test("resizing with a place selected in 3D refits at once with no animation", async ({ page }) => {
+test("resizing with a place selected in 3D refits in one eased move", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await selectPlace(page);
@@ -877,7 +877,7 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   expectSame(landed, await directFraming(page), "matches the framing fitted directly at the new size");
