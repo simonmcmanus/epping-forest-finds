@@ -414,12 +414,16 @@ test.describe("town About tab entrance", () => {
     await page.setViewportSize({ width: 390, height: 500 });
     await recordBadge(page);
     await page.addInitScript(() => {
-      // As the badge starts, below the fold, scroll until 40% of its card shows, and stay there while it plays.
+      // As the badge starts, below the fold, scroll until the top fifth of it shows, and stay there while it plays. That is enough of the badge
+      // to count as seen, but less than the 60% a waiting badge needs before it plays, and the card stays under half in view (about 46%; a
+      // quarter of the badge would take it to 49%). The aim is where things come to rest: the badge's box is read from its frame, which
+      // does not pop, less whatever is left of the card's own entrance rise, which varies with how late this event is handled.
       window.__onBadge = (event, card) => {
         window.__onBadge = null;
         const scroller = card.closest(".inspector-scroll");
-        const box = card.getBoundingClientRect();
-        scroller.scrollTop += box.top + box.height * 0.4 - Math.min(innerHeight, scroller.getBoundingClientRect().bottom);
+        const frame = card.querySelector(".town-royal-aside").getBoundingClientRect();
+        const restingTop = frame.top - new DOMMatrix(getComputedStyle(card).transform).m42;
+        scroller.scrollTop += restingTop + frame.height * 0.2 - Math.min(innerHeight, scroller.getBoundingClientRect().bottom);
       };
     });
     await openLoughtonFromPlaces(page);
