@@ -5890,7 +5890,6 @@ function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
-// The key a Nearby row carries for its entry (focusOverviewItem, js/inspector.js).
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
 // walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
 // no walking metadata) paths below.

@@ -258,7 +258,7 @@ A locked iPhone can say when a tagged tree is near. It exists only where `Native
 | Walk | 60 m to a 5 minute walk (the app's walking speed, straight line) | "Tree {tag} is a {n} min walk away" / "Verify the tree to earn a coin." | The walker with a small coin; no button |
 | Beside | within 15 m | "Find tree tag {tag}" / "You’re beside it. Verify the tree to earn a coin." | The coin; **Verify tree** (seal icon, opens the app) |
 
-One alert is on screen at a time (one request identifier). At most one new tree per 10 minutes, except the beside alert for the tree the walk alert announced in the last 30 minutes. Each tree alerts once per stage per 24 hours (kept in `UserDefaults`, which `PrivacyInfo.xcprivacy` declares). Tapping either alert or the button opens that tree's screen, where the person verifies it; nothing is verified for them. A tap that launches the app is held until the page listens and the trees have loaded.
+One alert is on screen at a time (one request identifier). At most one new tree per 10 minutes, except the beside alert for the tree the walk alert announced in the last 30 minutes. Each tree alerts once per stage per 24 hours (kept in `UserDefaults`, which `PrivacyInfo.xcprivacy` declares). Tapping either alert or the button opens that tree's screen, where the person verifies it; nothing is verified for them. Anything the person had open on top (the Report missing panel, the walk share sheet, a badge's close look) is closed first, as its own Close would, so what was typed in Report missing is not kept. A tap that launches the app is held until the page listens and the trees have loaded.
 
 ## Recording a walk for Apple Health
 
