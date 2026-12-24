@@ -419,8 +419,12 @@
     const end = END_WALK_LINK.exec(String(raw));
     if (end) return { walkId: end[1], endWalk: true };
     let url;
-    try { url = new URL(String(raw)); } catch { return null; }
-    const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    let id;
+    // A malformed percent-escape (e.g. %E0%A4%A) is a bad link: ignore it rather than throw.
+    try {
+      url = new URL(String(raw));
+      id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    } catch { return null; }
     if (url.protocol !== "eppingforestfinds:" || !id) return null;
     // The nearby-trees card's link: one tree, by its #tree= key.
     if (url.hostname === "tree") return { treeKey: id };
