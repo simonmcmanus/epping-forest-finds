@@ -50,6 +50,7 @@ function memoryStore() {
         const seen = store.versions.get(key) || 0;
         const next = await fn(data.has(key) ? JSON.parse(JSON.stringify(data.get(key))) : null);
         if ((store.versions.get(key) || 0) !== seen) continue;
+        if (store.failWrite?.(key)) throw new Error(`storage write failed: ${key}`);
         data.set(key, JSON.parse(JSON.stringify(next)));
         store.versions.set(key, seen + 1);
         return next;
@@ -111,6 +112,59 @@ test("a deletion made while the register check is running is not undone when the
   };
   await runValidation({ store, fetchJson, github: null });
   assert.deepEqual((await store.get("validations")).items.map((item) => item.deviceId), [dev(2)]);
+});
+
+const rewardOf = (n, target = "tree:9") => ({ kind: "register", deviceId: dev(n), target, status: "NOT_HERE" });
+const storedRewards = async (store) => (await store.get("validations")).items.map((item) => `${item.deviceId} ${item.target}`);
+
+test("a deletion that lands as the register check is saving is not undone", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  // The check has read the stored rewards and the tombstones when the deletion lands.
+  let deleted = false;
+  const racing = Object.create(store);
+  racing.list = async (prefix) => {
+    const keys = await store.list(prefix);
+    if (prefix === "deleted-coins/" && !deleted) { deleted = true; await deleteCommunityData(store, { deviceId: dev(1) }); }
+    return keys;
+  };
+  await runValidation({ store: racing, fetchJson: registerOf([{ rn: "1" }]), github: null });
+  assert.ok(deleted);
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`]);
+});
+
+test("a register check that saves as soon as a deletion has removed rewards does not bring them back", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  let started;
+  let release;
+  const reading = new Promise((resolve) => { started = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const register = registerOf([{ rn: "1" }]);
+  const run = runValidation({ store, fetchJson: async (url) => { started(); await gate; return register(url); }, github: null });
+  await reading; // the check holds the rewards as they were before the deletion
+  const finishRun = async (key) => { if (key === "validations") { release(); await run; } };
+  const deleting = Object.create(store);
+  deleting.put = async (key, value) => { await store.put(key, value); await finishRun(key); };
+  deleting.update = async (key, fn) => { const next = await store.update(key, fn); await finishRun(key); return next; };
+  await deleteCommunityData(deleting, { deviceId: dev(1) });
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`]);
+});
+
+test("a reward saved while a deletion is removing another device's rewards is kept", async () => {
+  const store = memoryStore();
+  await store.put("validations", { items: [rewardOf(1), rewardOf(2)], register: null, processedIssues: {} });
+  let saved = false;
+  const racing = Object.create(store);
+  racing.getStrict = async (key) => {
+    const value = await store.getStrict(key);
+    if (key === "validations" && !saved) { saved = true; await store.put(key, { ...value, items: [...value.items, rewardOf(2, "tree:10")] }); }
+    return value;
+  };
+  const summary = await deleteCommunityData(racing, { deviceId: dev(1) });
+  assert.ok(saved);
+  assert.equal(summary.rewards, 1);
+  assert.deepEqual(await storedRewards(store), [`${dev(2)} tree:9`, `${dev(2)} tree:10`]);
 });
 
 // --- a register reward needs a real change in the register ---

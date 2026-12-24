@@ -87,17 +87,21 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   for (const [i, key] of refKeys.entries()) {
     if (refs[i] && devices.has(refs[i].deviceId)) { await store.delete(key); summary.refs += 1; }
   }
-  const validations = await strict(store, "validations");
-  if (validations && Array.isArray(validations.items)) {
-    const kept = validations.items.filter((item) => !devices.has(item.deviceId));
-    summary.rewards = validations.items.length - kept.length;
-    if (summary.rewards) await store.put("validations", { ...validations, items: kept });
+  // A tombstone first, so a rebuild or register check that began before this deletion, or just after it, cannot pay
+  // these devices again; then their reward records and coins go with the store's compare-and-set, so a writer saving at
+  // the same moment cannot bring them back.
+  await writeTombstones(store, devices);
+  if (await strict(store, "validations")) {
+    await updateKey(store, "validations", (stored) => {
+      const items = stored && Array.isArray(stored.items) ? stored.items : [];
+      const keptItems = items.filter((item) => !devices.has(item.deviceId));
+      // As for the coins below, a re-run on its own saved result has nothing left to remove.
+      summary.rewards = Math.max(summary.rewards, items.length - keptItems.length);
+      return { ...(stored || {}), items: keptItems };
+    });
   }
 
   // The paid-coin ledger keeps what each device earned; its entries go too, or the recount would keep their points.
-  // A tombstone first, so a rebuild that began before this deletion, or just after it, cannot pay these devices again; then the entries
-  // go with the store's compare-and-set, so a rebuild writing at the same moment cannot bring them back.
-  await writeTombstones(store, devices);
   if (await strict(store, PAID_COINS_KEY)) {
     await updateKey(store, PAID_COINS_KEY, (stored) => {
       const entries = stored && Array.isArray(stored.entries) ? stored.entries : [];
