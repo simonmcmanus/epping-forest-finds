@@ -79,6 +79,7 @@ Native.unlockMotionOnFirstGesture(onGranted)
 Native.heading                   // null on web; { start(onReading), stop(), setLocation(lat, lon) } in the shell
 Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
 Native.haptics.select() / .arrive()  // no-op on web
+Native.homeShortcuts.set({ walks })  // iOS app-icon quick actions; no-op elsewhere
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
@@ -86,7 +87,7 @@ Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
 ```
 
-Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession` and `ForestShortcuts`.
 
 ## Changes to the Existing Client
 
@@ -152,6 +153,7 @@ The plugin replaces the heading *source*, not the pipeline: the existing smoothi
 - **Keep-awake** — only while walking to a selected find with a real fix and the app in the foreground; released when the selection ends, the fix is lost or the app is backgrounded.
 - **Haptics** — a light tap on picking a Nearby row, one success haptic on arriving at the find (once per find). Nothing else.
 - **Share** — the native share sheet, always with the website address so a link shared from the app opens for anyone. The share button shows whenever the plugin is there (`Native.canShare()`), even in a WebView that exposes neither `navigator.share` nor the clipboard.
+- **Home Screen quick actions** (iOS only; web and Android are unchanged) — long-pressing the app icon offers, titles only and in this order, **Nearby** (`/nearby`), **Walks** (`/walks`) and **Search** (`/nearby/search`). Walks is there only while the walks beta is on for the person (`walksEnabled()`), and leaves again when it goes off; before the feature answer is known the last known one stands (kept in `ff-native-shortcut-walks-v1`), and a first launch offers Nearby and Search. All are set at run time (no `Info.plist` items), so they appear once the app has been opened. `js/native.js` names the titles, paths and icons; `js/app.js` `applyFeatureGates` asks for them; `ForestShortcutsPlugin.swift` sets `shortcutItems`. A tap, on a cold launch or while running, is turned by `SceneDelegate` into the deep link `eppingforestfinds://open<path>`, delivered as the App plugin's retained `appUrlOpen`. Icons are monochrome vector template imagesets (`Shortcut*.imageset`, 35x35) in the asset catalog: the nav's pin and magnifier, and a route line for Walks.
 - **Android system bars and cost** — the app targets an edge-to-edge window, so insets come from `--safe-top` / `--safe-bottom`, the larger of `env(safe-area-inset-*)` and the `--safe-area-inset-*` variables Capacitor injects for WebViews older than 140 (which report `env()` as 0). On Android the shell adds `html.native-android`: `backdrop-filter` blur is off, the canvas device pixel ratio is capped at 2 and its bitmap budget at 4 MP (9 MP elsewhere).
 - **Android back button** — the WebView handles it, and the web router already gives it the right behaviour ([spec.md](spec.md) § URL / navigation state).
 - **Follow-on (with signing):** universal links / app links on the production domain (`apple-app-site-association`, `assetlinks.json`), which need the Apple team id and the Play signing certificate.
@@ -254,6 +256,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Walking to a find keeps the screen on; arriving buzzes once; backgrounding releases the screen.
 - Share from a find opens the native sheet with a `https://www.eppingforestfinds.uk/…` link; the Privacy Policy link opens in the browser.
 - Settings → About shows `1.0.0 (build) · data vNN`; after a data release on the website, "Check for map updates" downloads it and the next launch shows the new data version.
+- Home Screen quick actions (iOS device or Simulator; the Swift cannot be compiled in the Linux dev environment): open the app once, long-press its icon and check Nearby, Walks (beta only) and Search with their icons; tap each from a cold start (app swiped away) and while it is running in the background.
 - Sign in with an existing session (real devices): on iOS with the person already signed in to the site's Auth0 login in Safari, tapping Sign in shows one system "Sign In" confirmation and finishes signed in with no password; on Android with a Chrome session, the Custom Tab likewise finishes with no password. Cancelling the iOS system sheet (or closing the Custom Tab) returns signed out with no error line. The iOS plugin cannot be compiled or run in the Linux dev environment: run `native-build.yml` manually and check this on a device before relying on it.
 - Sign in on iOS and Android (real devices): the system browser (iOS: web authentication sheet) opens, finishing the provider login returns to the app signed in (including the redirect to the custom scheme, and Chrome Custom Tabs on a cold and a warm app); closing the browser leaves no error; airplane mode shows the offline line; sign out then sign in again; kill the app mid-sign-in and the return link does nothing; the token survives a relaunch and is gone after sign out.
 - Usage analytics asked once alongside the first-run location choice; "Maybe later" sends nothing (verify no `/api/track` requests).

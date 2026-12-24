@@ -107,6 +107,24 @@ test.describe("the native app shell", () => {
     await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
   });
 
+  test("the app icon's quick actions include Walks only while the walks beta is on", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-track-v1", "0");
+      window.__shortcuts = [];
+      window.__FORCE_NATIVE_SHIM__.plugins.ForestShortcuts = { set: async ({ items }) => { window.__shortcuts.push(items.map((item) => item.title)); } };
+    });
+    await gotoAndWaitForMap(page);
+    const latest = () => page.evaluate(() => window.__shortcuts.at(-1));
+
+    await expect.poll(latest).toEqual(["Nearby", "Walks", "Search"]);
+    await page.route("**/api/features", (route) => route.fulfill({ json: { community: false } }));
+    await page.evaluate(() => communityRefreshFeatures());
+    await expect.poll(latest).toEqual(["Nearby", "Search"]);
+  });
+
   test("calls the website's API, not the app bundle, for live data", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

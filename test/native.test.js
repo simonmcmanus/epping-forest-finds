@@ -68,6 +68,8 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     URL,
     Promise,
   };
+  // The Android shell marks <html>, so it needs a document to exist.
+  if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: null, addEventListener() {} };
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
@@ -1147,4 +1149,98 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
   cancelled.runTimers();
   await settle();
   assert.equal(cancelled.Native.auth.status, "signedOut");
+});
+
+// --- Home Screen quick actions (spec/spec-native.md "Home Screen quick actions") ----------------
+
+const SHORTCUT_WALKS_KEY = "ff-native-shortcut-walks-v1";
+
+function shortcutShell({ platform = "ios", storage = {}, failFirst = false } = {}) {
+  const sets = [];
+  let failures = failFirst ? 1 : 0;
+  const ForestShortcuts = {
+    set: async ({ items }) => {
+      sets.push(JSON.parse(JSON.stringify(items)));
+      if (failures) { failures -= 1; throw new Error("no"); }
+    },
+  };
+  const loaded = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ForestShortcuts } }), storage });
+  return { ...loaded, sets };
+}
+const titles = (items) => items.map((item) => item.title);
+
+test("the app icon offers Nearby, Walks and Search, in that order, each opening its own screen", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  await settle();
+  assert.deepEqual(sets[0].map(({ title, path }) => [title, path]), [["Nearby", "/nearby"], ["Walks", "/walks"], ["Search", "/nearby/search"]]);
+});
+
+test("Walks is on the app icon only while the walks beta is on for the person", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: false });
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  assert.deepEqual(sets.map(titles), [["Nearby", "Search"], ["Nearby", "Walks", "Search"], ["Nearby", "Search"]]);
+});
+
+test("an unchanged answer is not sent to iOS again", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.equal(sets.length, 1);
+});
+
+test("before the beta answer is known, a Walks quick action from an earlier launch stays", async () => {
+  const first = shortcutShell();
+  first.Native.homeShortcuts.set({ walks: true });
+  await settle();
+  const next = shortcutShell({ storage: Object.fromEntries(first.store) });
+  next.Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.deepEqual(next.sets.map(titles), [["Nearby", "Walks", "Search"]]);
+});
+
+test("a first launch with no beta answer yet offers Nearby and Search only", async () => {
+  const { Native, sets, store } = shortcutShell();
+  Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.deepEqual(sets.map(titles), [["Nearby", "Search"]]);
+  assert.equal(store.has(SHORTCUT_WALKS_KEY), false);
+});
+
+test("quick actions iOS refused are sent again the next time", async () => {
+  const { Native, sets } = shortcutShell({ failFirst: true });
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  assert.equal(sets.length, 2);
+});
+
+test("on the web, on Android and in a build without the plugin there are no quick actions to set", async () => {
+  const android = shortcutShell({ platform: "android" });
+  for (const { Native } of [loadNative(), android, loadNative({ capacitor: fakeCapacitor() })]) {
+    Native.homeShortcuts.set({ walks: true });
+  }
+  await settle();
+  assert.equal(android.sets.length, 0);
+});
+
+test("every quick action icon the app names is a vector template image in the iOS asset catalog (cross-file invariant)", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  await settle();
+  assert.equal(new Set(sets[0].map((item) => item.icon)).size, 3, "each quick action has its own icon");
+  for (const { icon } of sets[0]) {
+    const dir = path.join(ROOT, "native", "ios", "App", "App", "Assets.xcassets", `${icon}.imageset`);
+    const contents = JSON.parse(fs.readFileSync(path.join(dir, "Contents.json"), "utf8"));
+    assert.equal(contents.properties["template-rendering-intent"], "template", icon);
+    assert.equal(contents.properties["preserves-vector-representation"], true, icon);
+    const svg = fs.readFileSync(path.join(dir, contents.images[0].filename), "utf8");
+    assert.match(svg, /<svg [^>]*width="35" height="35" viewBox="0 0 24 24"/, icon);
+  }
 });

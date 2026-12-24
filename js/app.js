@@ -3698,6 +3698,8 @@ function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
+  // The app icon's Walks quick action follows the same beta; until there is an answer the last one stands.
+  Native.homeShortcuts.set({ walks: communityFeaturesKnown() ? walksEnabled() : null });
   // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
   const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
