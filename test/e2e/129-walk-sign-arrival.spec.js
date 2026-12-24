@@ -129,3 +129,43 @@ test.describe("the App Clip's web view", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 });
+
+// A sign's scanner is usually already sharing their location, so the first fix can land while the map is still moving to the
+// walk. The fix is held back here and released in the middle of that move, so the timing is the same on every run.
+test.describe("a location fix that lands while the map is moving to the walk", () => {
+  test.use({
+    geolocation: { latitude: 51.6325345, longitude: 0.009471, accuracy: 10 },
+    permissions: ["geolocation"],
+    contextOptions: { reducedMotion: "no-preference" },
+  });
+
+  test("the walk's route is still framed on the map above the sheet", async ({ page }) => {
+    await page.addInitScript(() => {
+      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      navigator.geolocation.getCurrentPosition = (success, error, options) => real((position) => {
+        const release = () => {
+          if (typeof state !== "undefined" && state.selected?.type === "walk" && state.viewportAnimationFrame != null) {
+            window.__fixReleasedMidMove = true;
+            success(position);
+          } else requestAnimationFrame(release);
+        };
+        release();
+      }, error, options);
+    });
+    await open(page, "/walks/lodge-and-connaught-water", { beta: true, location: null });
+    await page.waitForFunction(() => window.__fixReleasedMidMove === true);
+    await waitForUiToSettle(page);
+    await expect.poll(() => page.evaluate(() => {
+      const walk = loadedWalkById(state.selected.walkId);
+      const canvas = els.canvas.getBoundingClientRect();
+      const sheetTop = els.inspector.getBoundingClientRect().top;
+      const ratio = window.devicePixelRatio || 1;
+      return walk.stops.filter((stop) => {
+        const point = worldToScreen(projectLonLat(stop.lon, stop.lat));
+        const x = point.x / (els.canvas.width / canvas.width);
+        const y = point.y / (els.canvas.height / canvas.height);
+        return x >= 0 && x <= canvas.width && y >= 0 && y <= (window.innerWidth < 700 ? sheetTop : canvas.height);
+      }).length - walk.stops.length;
+    }), { message: "stops off the visible map" }).toBe(0);
+  });
+});

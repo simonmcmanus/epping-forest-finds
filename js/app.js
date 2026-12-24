@@ -1178,8 +1178,9 @@ async function boot() {
         // map can appear together. Retargeting an existing tween is blocked by the navigation-fit
         // guard, which otherwise leaves the camera at the High Beach framing even though the GPS
         // fix and the location dot have moved. The fallback view is already painted, so it is safe
-        // to hand the camera to the real-location fly-to now.
-        stopViewportAnimation();
+        // to hand the camera to the real-location fly-to now. A walk holds its own frame and has no
+        // fly-to, so its move to the route is left to finish.
+        if (!cameraHeldOffReader()) stopViewportAnimation();
         // The Community screen has no map target for the selection fit, so it takes the overview fit,
         // which frames the user's own marks when they are away from the forest.
         if (state.selected && !communityScreenOpen() && !ringAloneScreenOpen()) {
