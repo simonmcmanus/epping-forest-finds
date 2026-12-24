@@ -1053,6 +1053,7 @@ function drawFrame() {
 
   if (filterPinTransitionActive()) requestDraw();
   if (aheadPinScaleEasing()) requestDraw();
+  if (aheadConeEasing()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
   // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
   // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
@@ -7620,6 +7621,30 @@ function userRadarOuterRadius(point, toScreen, dpr) {
   return Math.max(0.5, metric, enlarged);
 }
 
+// At the ahead view's close zoom 80 m of cone would wash most of the map, so there it reaches at most half the visible map's
+// width. The cap eases on and off with the view (AHEAD_VIEW_EASE_MS), and stays through a look around.
+const _aheadCone = { from: 0, to: 0, startedAt: 0, duration: 0 };
+function aheadConeWeight(now = performance.now()) {
+  const cone = _aheadCone;
+  const at = () => !cone.duration || now - cone.startedAt >= cone.duration ? cone.to
+    : cone.from + (cone.to - cone.from) * easeOutCubic(Math.max(0, now - cone.startedAt) / cone.duration);
+  const to = state.aheadView ? 1 : 0;
+  if (to !== cone.to) {
+    Object.assign(cone, { from: at(), to, startedAt: now, duration: prefersReducedMotion() ? 0 : AHEAD_VIEW_EASE_MS });
+  }
+  return at();
+}
+
+function aheadConeEasing(now = performance.now()) {
+  return _aheadCone.duration > 0 && now - _aheadCone.startedAt < _aheadCone.duration;
+}
+
+function aheadCappedRadius(radius) {
+  const weight = aheadConeWeight();
+  if (!weight) return radius;
+  return radius - Math.max(0, radius - bestVisibleCanvasRect().width / 2) * weight;
+}
+
 // Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
 // redraw as the live user marker. Always points in the direction the user is facing (forward
 // in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
@@ -7641,7 +7666,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
-  const outerRadius = userRadarOuterRadius(point, toScreen, dpr);
+  const outerRadius = aheadCappedRadius(userRadarOuterRadius(point, toScreen, dpr));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
@@ -7718,7 +7743,7 @@ function drawUserRadarOverlayTilted(ctx) {
     ? worldToScreenForOverlay(state.userLocation.point)
     : worldToScreenFlat(state.userLocation.point);
 
-  const outerRadius = Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay));
+  const outerRadius = aheadCappedRadius(Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay)));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 

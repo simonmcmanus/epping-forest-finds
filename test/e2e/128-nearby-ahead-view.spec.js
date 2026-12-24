@@ -290,6 +290,32 @@ test("a find that comes onto the map as the phone turns is fully there within a 
   expect(Math.max(...fades), "milliseconds from being chosen to full strength").toBeLessThanOrEqual(200);
 });
 
+test("the heading cone stays within half the map's width in the ahead view, and is its usual size held flat", async ({ page }) => {
+  await openAhead(page);
+  // The cone is the overlay's gradient that starts a twentieth of the way out.
+  const cone = () => page.evaluate(() => {
+    const make = CanvasRenderingContext2D.prototype.createRadialGradient;
+    let radius = null;
+    CanvasRenderingContext2D.prototype.createRadialGradient = function (...args) {
+      if (this.canvas === els.overlayCanvas && Math.abs(args[2] - args[5] * 0.05) < 1e-6) radius = args[5];
+      return make.apply(this, args);
+    };
+    drawOverlay();
+    CanvasRenderingContext2D.prototype.createRadialGradient = make;
+    const at = worldToScreenForOverlay(state.userLocation.point);
+    return { radius, half: bestVisibleCanvasRect().width / 2, metres80: radarRadiusForMetres(at, 80, worldToScreenForOverlay) };
+  });
+  const ahead = await cone();
+  expect(ahead.metres80, "80 m is wider than half the map at this zoom").toBeGreaterThan(ahead.half * 1.2);
+  expect(ahead.radius).toBeLessThanOrEqual(ahead.half * 1.02);
+  expect(ahead.radius).toBeGreaterThan(ahead.half * 0.9);
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => !state.aheadView && !state.aheadTransition);
+  await settled(page);
+  const flat = await cone();
+  expect(flat.radius).toBeCloseTo(flat.metres80, 3);
+});
+
 test("walking on: the finds follow and the zoom stays eased", async ({ page, context }) => {
   await openAhead(page, 0, 30);
   await record(page);
