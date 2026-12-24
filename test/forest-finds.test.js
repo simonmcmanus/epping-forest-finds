@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, fetchImpl = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -394,7 +394,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // history.state carrying the depth, and on back() delivering a popstate, so a stub that
     // only rewrote the hash could not exercise any of it.
     history,
-    fetch: async () => { throw new Error("fetch should not run in tests"); },
+    fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
     setTimeout,
     clearTimeout,
     setInterval,
@@ -1138,6 +1138,8 @@ globalThis.__forestFindsTest = {
   communityPointsPhrase,
   communityEnabled,
   communityFeaturesKnown,
+  communityRefreshFeatures,
+  settingsNotInBeta,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -10445,7 +10447,7 @@ test("bus stop titles keep explicit directional wording", () => {
 
 test("settings form lists its sections in order, with About and its refresh buttons last", () => {
   const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
-  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
+  assert.deepEqual(titles, ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
@@ -10500,15 +10502,42 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access offers email updates only to someone who is not invited", () => {
+for (const [answer, told] of [[{ community: false }, true], [{ community: false, unsure: true }, false]]) {
+  test(`a signed-in person ${told ? "is" : "is not"} told they are outside the beta when the server answers ${JSON.stringify(answer)}`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => answer }) });
+    own.navigator.onLine = true;
+    own.localStorage.removeItem("ff-features-v1"); // no stored answer
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), false);
+    assert.equal(own.settingsNotInBeta(since), told);
+  });
+}
+
+for (const member of [true, false]) {
+  test(`an unsure feature answer leaves ${member ? "Community on for a member" : "Community off"} as the last sure answer had it`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => ({ community: false, unsure: true }) }) });
+    own.navigator.onLine = true;
+    const stored = JSON.stringify({ community: member, at: Date.now() - 60000, v: 2 });
+    own.localStorage.setItem("ff-features-v1", stored);
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), member);
+    assert.equal(own.localStorage.getItem("ff-features-v1"), stored, "the stored answer and its age are unchanged");
+    assert.equal(own.settingsNotInBeta(since), false, "an unsure check never calls anyone outside the beta");
+  });
+}
+
+test("settings Your account offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
-    assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
+    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });
