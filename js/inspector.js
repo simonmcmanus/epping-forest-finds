@@ -1114,7 +1114,7 @@ function staticNearbyIndexFiltersAreDefault() {
 }
 
 // Whether the server-rendered list may stay on screen: no real location fix yet, and for bare
-// /nearby the filters still match the ones it was built for. Anything else rebuilds the live list.
+// /nearby the filters and walking radius still match the ones it was built for. Anything else rebuilds the live list.
 // A town hub or walks page (data-server-rendered-town) keeps its content until the town sheet can render for real: the towns,
 // the places and the walks have each arrived or failed. A real location fix does not end it by itself.
 let _serverRenderedTownPage = null;
@@ -1136,7 +1136,8 @@ function serverRenderedNearbyListStillValid() {
   if (_serverRenderedTownsIndex) return onTownsPage() && !state.townSlug;
   if (_serverRenderedNearbyList && _serverRenderedTownPage) return !townSheetReadyToRender();
   if (!_serverRenderedNearbyList || hasRealLocation() || (_landingStaticListEmpty && state.dataLoaded)) return false;
-  return !_staticNearbyIndex || staticNearbyIndexFiltersAreDefault();
+  // Bare /nearby's list and its sentence also state the default walking radius: a resized ring rebuilds them.
+  return !_staticNearbyIndex || (staticNearbyIndexFiltersAreDefault() && state.walkingDistanceMinutes === DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES);
 }
 
 // Starts the inline "Finding your location..." line while a reader's own location request is pending (locateUser,

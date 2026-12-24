@@ -112,6 +112,21 @@ async function expectNoPendingCue(page) {
 const fix = (page) => page.evaluate((f) => window.__geo[0].ok({ coords: f, timestamp: Date.now() }), FOREST_FIX);
 
 test.describe("Nearby loading hold", () => {
+  test("with location refused, resizing the walking ring updates the minutes bare Nearby's sentence states", async ({ page }) => {
+    await prepare(page);
+    await page.goto("/nearby");
+    await freezeAtPendingLocation(page);
+    await letDatasetsArrive(page);
+    await page.evaluate(() => window.__geo[0].err({ code: 1, message: "denied" }));
+    await advanceUntil(page, () => page.evaluate(() => !document.getElementById("inspectorBody").hasAttribute("aria-busy")));
+    const line = page.locator("#inspectorBody .nearby-summary-sentence");
+    await expect(line).toHaveText("Showing these within a 5 min walk of High Beach");
+    await page.evaluate(() => { applyWalkingRadiusGesture(12); finishRadiusGesture(); });
+    await page.clock.runFor(1000);
+    await expect(line).toHaveText("Showing these within a 12 min walk of High Beach");
+    await expect(page.locator("#inspectorBody .rail-fold")).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("bare Nearby holds its list while the fix is pending, then redraws it once", async ({ page }) => {
     await prepare(page);
     await page.goto("/nearby");
