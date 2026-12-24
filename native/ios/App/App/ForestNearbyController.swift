@@ -195,7 +195,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
 
     // The Watch app's "Near you" screen chooses from the same trees and places. Never the person's position.
     private func shareWithWatch() {
-        guard let state = state, let list = list else { return }
+        guard let state = state, !state.ended, let list = list else { return }
         let here = fix
         sharedFrom = here
         let done = verifiedTargets(in: list)
@@ -495,7 +495,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         }
         if first.kind == "trees" { glance.note = ForestGlance.earnNote(pays: first.item.coins, atTree: false) }
         // On the Watch a place within reach of a hand says only that you are there.
-        if first.kind != "trees", first.metres <= Self.atTreeMetres {
+        if first.kind != "trees", first.metres <= ForestVerify.atTreeMetres {
             glance = ForestGlance(face: .arrived, name: first.item.name, icon: first.item.icon)
         }
         content.glance = glance
