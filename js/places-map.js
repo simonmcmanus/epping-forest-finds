@@ -22,6 +22,8 @@ const placesMap3d = {
   // The click that is about to change the screen: the engine's move follows once the app has changed it.
   tap: null,
   release: 0, size: "", insets: { left: 0, top: 0, right: 0, bottom: 0 }, marks: null,
+  // The markers the 2D map last painted: the engine clears its trees from over them.
+  painted: [],
 };
 
 function placesMapStage() { return document.getElementById("placesMapStage"); }
@@ -224,6 +226,7 @@ function placesMapHost() {
     mapCanvas: els.canvas,
     assetBase: "./data/places-map/",
     insets: () => placesMap3d.insets,
+    pins: placesMapPinBoxes,
     viewport: () => {
       const dpr = pixelRatio();
       return { scale: state.viewport.scale / dpr, tx: state.viewport.tx / dpr, ty: state.viewport.ty / dpr };
@@ -320,7 +323,7 @@ function placesMapTap(screen) {
 // Where the 2D map last painted its pins and clusters, as boxes in CSS pixels.
 function placesMapPinBoxes() {
   const dpr = pixelRatio();
-  return (placesMap3d.painted || []).map((marker) => {
+  return placesMap3d.painted.map((marker) => {
     const count = marker.items.length;
     const scale = count > 1 ? clusterFaceScale(marker.worldPt) : mapEmojiScale() * aheadPinScale();
     const rects = markerPaintedRects(marker.screenPt.x, marker.screenPt.y, count, dpr, scale);

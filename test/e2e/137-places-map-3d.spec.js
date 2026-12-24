@@ -189,6 +189,79 @@ test.describe("The 3D Places map", () => {
   }
 });
 
+// The real engine, on a town page or the forest, once it is showing.
+async function openReal(page, path) {
+  await open(page, path, { engine: "real" });
+  const mode = path === "/places/" ? "forest" : `town:${path.split("/")[2]}`;
+  await page.waitForFunction((wanted) => placesMap3d.mode === wanted && !state.viewportAnimationTo, mode);
+  // The forest is the engine's own picture: the loading strip comes and goes with data it does not draw from.
+  if (path !== "/places/") await expect(page.locator("#loadingOverlay")).toBeHidden();
+  await waitForUiToSettle(page);
+}
+
+test.describe("The 3D Places map, real engine", () => {
+  test("on a town page no tree stands over a pin or a cluster @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const covered = () => page.evaluate(() => {
+      const trees = placesMap3d.map.trees();
+      const pins = placesMapPinBoxes();
+      const under = trees.filter((a) => pins.some((b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y));
+      return { trees: trees.length > 0, pins: pins.length > 0, under: under.length };
+    });
+    await expect.poll(covered).toEqual({ trees: true, pins: true, under: 0 });
+    // The pins move with the map, and the trees make way where they land.
+    await page.evaluate(() => { state.viewport.tx += 60 * pixelRatio(); requestDraw(); });
+    await expect.poll(covered).toEqual({ trees: true, pins: true, under: 0 });
+  });
+
+  test("a monument stands in for its own pin, and every monument with a page matches its place @desktop", async ({ page }) => {
+    await openReal(page, "/places/loughton/");
+    const unmatched = await page.evaluate(() => placesMap3d.map.slugs.flatMap((slug) => placesMap3d.map.monuments(slug)).filter(({ link }) => {
+      const place = state.landmarks.find((item) => [placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`].includes(link));
+      if (!place) return true;
+      const before = placesMap3d.marks;
+      placesMap3d.marks = new Set([link]);
+      const left = placesMapPins([{ items: [place] }]).length;
+      placesMap3d.marks = before;
+      return left !== 0;
+    }).map(({ link }) => link));
+    // St Mary's in Woodford has no page of its own: its monument opens the town.
+    expect(unmatched).toEqual(["/places/woodford/"]);
+    // Close up, where the church would have a pin to itself.
+    await page.evaluate(() => {
+      const church = state.landmarks.find((item) => item.findSlug === "st-john-the-baptist-ig10");
+      const scale = state.viewport.scale * 12;
+      state.viewport = { ...state.viewport, scale, tx: els.canvas.width / 2 - church.point.x * scale, ty: els.canvas.height / 4 - church.point.y * scale };
+      requestDraw();
+    });
+    const lone = () => page.evaluate(() => {
+      const slug = "st-john-the-baptist-ig10";
+      const alone = (markers) => markers.some((marker) => marker.items.length === 1 && marker.items[0].findSlug === slug);
+      return { grouped: alone(buildActiveMapMarkers(worldToScreen)), painted: alone(mapMarkersToPaint(worldToScreen, false)) };
+    });
+    await expect.poll(lone).toEqual({ grouped: true, painted: false });
+  });
+
+  test("a station's sign is a green disc, with no blue bar @desktop", async ({ page }) => {
+    await openReal(page, "/places/");
+    const at = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
+    await page.mouse.move(at[0], at[1] - 8);
+    const colours = () => page.evaluate(() => {
+      const canvas = document.querySelector(".places-map-3d-names");
+      const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+      const near = (i, [r, g, b]) => data[i + 3] === 255 && Math.abs(data[i] - r) < 6 && Math.abs(data[i + 1] - g) < 6 && Math.abs(data[i + 2] - b) < 6;
+      let green = 0;
+      let blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (near(i, [47, 107, 57])) green += 1;
+        if (near(i, [0, 25, 168]) || near(i, [28, 63, 148])) blue += 1;
+      }
+      return { sign: green > 60, blue };
+    });
+    await expect.poll(colours).toEqual({ sign: true, blue: 0 });
+  });
+});
+
 for (const theme of ["light", "dark"]) {
   test.describe(`The 3D Places map, ${theme}`, () => {
     test.beforeEach(async ({ page }) => {

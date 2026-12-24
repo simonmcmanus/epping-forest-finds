@@ -392,12 +392,18 @@ export function start({ host, R, canvas, over, tex, size }) {
     const gap = (phone() ? 15 : 24) / k;
     const stay = t.trees.geometry.attributes.stay;
     const mine = W.marks.filter((m) => m.t === t.slug);
-    t.wood.forEach((v, i) => {
+    const first = !t.base;
+    t.base = t.wood.map((v) => {
       const hides = mine.some((m) => Math.abs(m.p[0] - v.x) < gap && v.y > m.p[1] - gap * 0.4 && v.y < m.p[1] + gap);
-      stay.setX(i, v.wood && !v.side && !v.bush && !hides ? 1 : 0);
+      return v.wood && !v.side && !v.bush && !hides ? 1 : 0;
     });
-    stay.needsUpdate = true;
+    t.goal = [...t.base];
+    if (first) {
+      stay.array.set(t.base);
+      stay.needsUpdate = true;
+    }
     t.thinned = k;
+    repinned = true;
   }
   /* where a tree is drawn over the app's map, in screen pixels */
   function treeBox(t, v, stay) {
@@ -406,6 +412,33 @@ export function start({ host, R, canvas, over, tex, size }) {
     const w = v.w * size;
     const h = v.h * size;
     return { x: x - w / 2, y: y - h, w, h };
+  }
+  /* nor any over one of the app's own pins: those trees shrink away, and grow back when the pin has gone by */
+  let repinned = false;
+  let pinnedAt = '';
+  function clearPins(dt) {
+    const t = townBy(dive.slug);
+    if (!t?.base || !dive.clear) return;
+    const stay = t.trees.geometry.attributes.stay;
+    const where = [t.slug, view.x, view.z, view.dist].join();
+    if (repinned || where !== pinnedAt) {
+      repinned = false;
+      pinnedAt = where;
+      const pins = host.pins?.() || [];
+      t.wood.forEach((v, i) => {
+        if (!t.base[i]) return (t.goal[i] = 0);
+        const b = pins.length ? treeBox(t, v, 1) : null;
+        t.goal[i] = pins.some((p) => b.x < p.x + p.w && b.x + b.w > p.x && b.y < p.y + p.h && b.y + b.h > p.y) ? 0 : 1;
+      });
+    }
+    /* at once before anything has been seen, or for a reader who wants no movement */
+    const f = calm() || !fade ? 1 : 1 - Math.exp(-12 * dt);
+    t.goal.forEach((goal, i) => {
+      const was = stay.array[i];
+      if (was === goal) return;
+      stay.array[i] = Math.abs(goal - was) < 0.02 ? goal : lerp(was, goal, f);
+      stay.needsUpdate = true;
+    });
   }
   /* what stands on the land while the app's map is under it */
   function settle(k) {
@@ -476,6 +509,7 @@ export function start({ host, R, canvas, over, tex, size }) {
     openingStep(dt * 1000);
     graze(dt, k);
     aim(cam, view);
+    clearPins(dt);
     you.step(dt, now, h / (2 * view.dist * Math.tan((cam.fov * Math.PI) / 360)), dive.on ? 1 - dive.gone : smooth(2130, 2480, introT));
     lighting(dt);
     scene.fog.near = view.dist * 1.12;
@@ -845,6 +879,7 @@ export function start({ host, R, canvas, over, tex, size }) {
     },
     painted() {
       dive.painted();
+      repinned = true;
       /* the app's map has just moved: move with it in this same frame, not the next */
       if (!dive.clear || !shown) return;
       Object.assign(view, dive.above(host.viewport()));
