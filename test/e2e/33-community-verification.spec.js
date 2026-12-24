@@ -1739,13 +1739,14 @@ test.describe("Reported clue on Nearby list rows", () => {
     await expect(row).toBeVisible();
     await expect(page.locator(".nearest-item .nearest-community-clue"), "with no report there is no clue").toHaveCount(0);
     // One round trip: a re-render drops the attribute, and so would an unrelated list refresh landing between two calls.
-    const untouched = await row.evaluate((el, rn) => {
+    const shownInPlace = await row.evaluate((el, { rn, clue }) => {
       el.dataset.sameNode = "1";
       communityWriteLocal({ ...communityReadLocal(), [`tree:${rn}`]: { id: "a", status: "VERIFIED", ts: Date.now() } });
       communityRefreshStatusSlots();
-      return el.isConnected && el.dataset.sameNode === "1";
-    }, FIXTURE_TREE.recordNumber);
-    expect(untouched, "the row was not re-rendered").toBe(true);
+      return el.isConnected && el.dataset.sameNode === "1"
+        && (el.querySelector(clue)?.textContent ?? "").includes("Verified by you");
+    }, { rn: FIXTURE_TREE.recordNumber, clue: CLUE });
+    expect(shownInPlace, "the clue appears on the row without re-rendering it").toBe(true);
     await expect(row.locator(CLUE)).toContainText("Verified by you");
   });
 
