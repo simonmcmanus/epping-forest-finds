@@ -55,7 +55,7 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **55,797 notable trees.** Of them, 24,906 veteran trees make up the complete
+1. **70,848 notable trees.** Of them, 24,906 veteran trees make up the complete
    Veteran Tree Register, searchable by physical tag number, with navigation to
    individual trees and estimated ages. The rest are public and protected trees
    in the four beta towns, which have no tag and are not in the register.
@@ -80,11 +80,11 @@ Epping Forest." so the first line leads.
 
 ### 3.2 Hero sub-line
 
-> A free, offline map of Epping Forest, open to everyone. Find 55,797 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Leytonstone in the south.
+> A free, offline map of Epping Forest, open to everyone. Find 70,848 notable trees, forest paths, pubs and grazing cattle. It covers the towns around the forest, from Epping in the north to Forest Gate in the south.
 
 ### 3.3 One-line description (meta description, manifest, store listings)
 
-> Explore 55,797 notable trees in Epping Forest. Find the 24,906 veteran trees by
+> Explore 70,848 notable trees in Epping Forest. Find the 24,906 veteran trees by
 > tag number, navigate to them and see estimated ages, on an offline map.
 
 ### 3.4 Pillar headings and bodies
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 55,797 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 70,848 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,301 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
