@@ -235,18 +235,24 @@ test.describe("Saved for offline: with the real service worker", () => {
     // The page asks the worker for a sync once its own downloads have landed; the worker answers with what it holds.
     await expect.poll(() => page.evaluate(() => state.offlineSave && state.offlineSave.complete), { timeout: 180_000 }).toBe(true);
     await expect(page.locator("#offlineSavedBanner")).toBeVisible();
-    const sizes = await page.evaluate(async () => {
-      const found = new Set();
+    const saved = await page.evaluate(async () => {
+      const found = [];
       for (const name of await caches.keys()) {
         for (const request of await (await caches.open(name)).keys()) {
-          const m = /\/data\/icons\/(?:walk-badges\/|town-).*-(96|192|384)\.png$/.exec(request.url);
-          if (m) found.add(Number(m[1]));
+          const m = /\/data\/icons\/town-(.+)-badge-(\d+)\.png$/.exec(request.url);
+          if (m) found.push(`${m[1]}-${m[2]}`);
         }
       }
-      return [...found];
+      return [...new Set(found)];
     });
-    // Every size this screen can select at its density is saved up front; a size outside that is only there if this page itself used it (cached on use).
-    for (const size of await page.evaluate(() => deviceBadgeSizes())) expect(sizes).toContain(size);
+    // Every town badge is saved up front at each size this screen can select at its density, up to 192 px.
+    // The 384 px copies are saved the first time they are shown, so a complete save does not require them.
+    const towns = ["buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone", "loughton", "theydon-bois", "wanstead", "woodford"];
+    const precached = (await page.evaluate(() => deviceBadgeSizes())).filter((size) => size !== 384);
+    expect(precached.length).toBeGreaterThan(0);
+    for (const size of precached) {
+      expect(saved).toEqual(expect.arrayContaining(towns.map((id) => `${id}-${size}`)));
+    }
     await page.click("#settingsToggle");
     await expect(page.locator("#offlineSaveStatus")).toHaveText("Saved for offline");
   });
