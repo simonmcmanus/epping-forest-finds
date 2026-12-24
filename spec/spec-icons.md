@@ -442,8 +442,10 @@ After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`
 (it also refreshes the icon inventory; a second run changes nothing).
 `test/image-budget.test.js` fails until it has been run for an image over budget
-or one that replaces art with a kept original. The app screenshots, the
-homepage hero and the town badges are prepared separately and are out of scope.
+or one that replaces art with a kept original. The app screenshots and the
+homepage hero are prepared separately and are out of scope. Town badges are
+sized by width (the number in the name), so their rules allow a longest side of
+up to 1.75x that width.
 
 ## Optional destination motion
 
