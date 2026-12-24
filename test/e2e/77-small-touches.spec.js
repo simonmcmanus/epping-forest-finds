@@ -52,28 +52,28 @@ test.describe("Cow card", () => {
 });
 
 test.describe("Nearby sunset line", () => {
-  test("in the last two hours of light Nearby says when the sun sets and how long is left", async ({ page }) => {
+  test("in the last two hours of light the sunset line says when, how long is left, and sits after the list", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"));
-    await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 1 hour 20 minutes of light left.");
+    await test.step("in the last two hours of light Nearby says when the sun sets and how long is left", async () => {
+      await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 1 hour 20 minutes of light left.");
+    });
+    await test.step("the line sits after the list, so the first results are not pushed down", async () => {
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await expect(page.locator(SUNSET_LINE)).toBeVisible();
+      const order = await page.evaluate(() => {
+        const list = document.querySelector("#inspectorBody .nearest-list");
+        const note = document.querySelector("#inspectorBody .nearby-sunset");
+        const footer = document.querySelector("#inspectorBody .nearby-missing-footer");
+        const after = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+        return { afterList: after(list, note), beforeFooter: after(note, footer) };
+      });
+      expect(order).toEqual({ afterList: true, beforeFooter: true });
+    });
   });
 
   test("under an hour it counts in minutes, to the nearest five", async ({ page }) => {
     await openAt(page, AFTERNOON("15:12"));
     await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 40 minutes of light left.");
-  });
-
-  test("the line sits after the list, so the first results are not pushed down", async ({ page }) => {
-    await openAt(page, AFTERNOON("14:32"));
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator(SUNSET_LINE)).toBeVisible();
-    const order = await page.evaluate(() => {
-      const list = document.querySelector("#inspectorBody .nearest-list");
-      const note = document.querySelector("#inspectorBody .nearby-sunset");
-      const footer = document.querySelector("#inspectorBody .nearby-missing-footer");
-      const after = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return { afterList: after(list, note), beforeFooter: after(note, footer) };
-    });
-    expect(order).toEqual({ afterList: true, beforeFooter: true });
   });
 
   test("more than two hours before sunset there is no line", async ({ page }) => {
@@ -120,35 +120,35 @@ test.describe("Nearby sunset line", () => {
     await expect(page.locator(SUNSET_LINE)).toHaveText("Sunset is at 3:52pm. About 30 minutes of light left.");
   });
 
-  // Regression guard: the in-place patch must never close the card or move the scroll (passes on the earlier code too).
-  test("the minute update leaves an open filter card and the scroll position alone", async ({ page }) => {
+  test("the minute update leaves an open filter card, the scroll and a held skeleton alone", async ({ page }) => {
     await openAt(page, AFTERNOON("14:32"), { install: true });
-    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
-    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
-    const scrolled = await page.evaluate(() => { const b = document.getElementById("inspectorBody"); b.scrollTop = 40; return b.scrollTop; });
-    await page.clock.runFor(5 * 60_000);
-    await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 15 minutes");
-    await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
-    expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
-  });
-
-  // Regression guard: the app's own 8s bound ends a boot hold long before a minute passes, so a hold is staged here by
-  // hand and its bound dropped. It passes on the earlier redraw-per-minute code too (other guards keep the node), so it
-  // pins the outcome, not the cause.
-  test("regression guard: the minute update leaves a held Nearby skeleton alone, and the line shows once it is released", async ({ page }) => {
-    await openAt(page, AFTERNOON("14:32"), { install: true });
-    await expect(page.locator(SUNSET_LINE)).toBeVisible();
-    await page.evaluate(() => {
-      beginNearbySkeleton("skeleton");
-      clearTimeout(_nearbySkeletonTimer);
-      document.querySelector("#inspectorBody .nearby-skeleton").setAttribute("data-marked", "1");
+    // Regression guard: the in-place patch must never close the card or move the scroll (passes on the earlier code too).
+    await test.step("the minute update leaves an open filter card and the scroll position alone", async () => {
+      await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
+      await page.locator('#inspectorBody .rail-ico[data-rail-key="nature"]').click();
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+      const scrolled = await page.evaluate(() => { const b = document.getElementById("inspectorBody"); b.scrollTop = 40; return b.scrollTop; });
+      await page.clock.runFor(5 * 60_000);
+      await expect(page.locator(SUNSET_LINE)).toContainText("About 1 hour 15 minutes");
+      await expect(page.locator("#inspectorBody .rail-peek")).toBeVisible();
+      expect(await page.evaluate(() => document.getElementById("inspectorBody").scrollTop)).toBe(scrolled);
     });
-    await page.clock.runFor(60_000);
-    await expect(page.locator("#inspectorBody .nearby-skeleton[data-marked]")).toBeVisible();
-    await expect(page.locator(SUNSET_LINE)).toHaveCount(0);
-    await page.evaluate(() => releaseNearbySkeleton());
-    await expect(page.locator(SUNSET_LINE)).toBeVisible();
+    // Regression guard: the app's own 8s bound ends a boot hold long before a minute passes, so a hold is staged here by
+    // hand and its bound dropped. It passes on the earlier redraw-per-minute code too (other guards keep the node), so it
+    // pins the outcome, not the cause.
+    await test.step("regression guard: the minute update leaves a held Nearby skeleton alone, and the line shows once it is released", async () => {
+      await expect(page.locator(SUNSET_LINE)).toBeVisible();
+      await page.evaluate(() => {
+        beginNearbySkeleton("skeleton");
+        clearTimeout(_nearbySkeletonTimer);
+        document.querySelector("#inspectorBody .nearby-skeleton").setAttribute("data-marked", "1");
+      });
+      await page.clock.runFor(60_000);
+      await expect(page.locator("#inspectorBody .nearby-skeleton[data-marked]")).toBeVisible();
+      await expect(page.locator(SUNSET_LINE)).toHaveCount(0);
+      await page.evaluate(() => releaseNearbySkeleton());
+      await expect(page.locator(SUNSET_LINE)).toBeVisible();
+    });
   });
 
   test("the line appears, counts down and goes as the minutes pass", async ({ page }) => {
@@ -217,9 +217,20 @@ test.describe("Since you were last here", () => {
     if (community && body.generatedAt > 0) await page.waitForFunction(() => communityOverlay.generatedAt > 0);
   }
 
-  test("a walker back after a few days is told how many trees were checked while they were away", async ({ page }) => {
+  test("a returning walker is told what was checked, and a new account's visit is noted", async ({ page }) => {
     await openCommunity(page);
-    await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
+    await test.step("a walker back after a few days is told how many trees were checked while they were away", async () => {
+      await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
+    });
+    await test.step("when the account changes with the screen open, the new account's visit is noted too", async () => {
+      await expect(page.locator(LINE)).toBeVisible();
+      await page.evaluate(() => {
+        localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-b": "device-b" }));
+        communityAccountMemory = { signedIn: true, account: "acct-b" };
+        communityRenderContributions();
+      });
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("ff-community-last-visit-v1:device-b"))).toBe(String(NOW.getTime()));
+    });
   });
 
   test("one tree reads in the singular", async ({ page }) => {
@@ -276,17 +287,6 @@ test.describe("Since you were last here", () => {
     release();
     await expect(page.locator(LINE)).toHaveText("Since you were last here: 14 trees checked in the Forest.");
     await expect(page.locator("#communityContributions.is-loading")).toHaveCount(0);
-  });
-
-  test("when the account changes with the screen open, the new account's visit is noted too", async ({ page }) => {
-    await openCommunity(page);
-    await expect(page.locator(LINE)).toBeVisible();
-    await page.evaluate(() => {
-      localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-b": "device-b" }));
-      communityAccountMemory = { signedIn: true, account: "acct-b" };
-      communityRenderContributions();
-    });
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("ff-community-last-visit-v1:device-b"))).toBe(String(NOW.getTime()));
   });
 
   test("a walker's own checks since the last visit are not counted", async ({ page }) => {
