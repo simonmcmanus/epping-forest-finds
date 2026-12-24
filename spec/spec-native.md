@@ -252,6 +252,9 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
 ### Rules
 
 - **Arrival** matches the phone's check-in rule (`js/walks.js`): within 75 m, lost again beyond 90 m, on a fix accurate to 75 m and no older than 2 minutes. Anything else is Weak signal.
+- **Automatic check-in.** A fix within 10 m of the next stop, accurate to 20 m or better and no more than 15 seconds old, checks the walker in: one haptic tap, the stop is marked reached and sent to the iPhone as **I'm here** does, and the "checked in" screen (or Walk finished) shows. **I'm here** within 75 m stays for a weaker fix.
+  - A stop checks in once. While the "checked in" screen is up nothing else checks in, so a following stop also within 10 m waits for **Next stop** (kept across a relaunch).
+  - After "Start again" on the iPhone, a stop does not check in by itself until the walker has been more than 15 m from it. The same applies to the next stop when the one before it was reached on the iPhone.
 - **Next stop** matches `walkNextStopIndex`: the first stop not reached after the last one reached, wrapping.
 - **Stops only.** Tree checkpoints and coins are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints.
 - **Background.** While a walk is being followed the app runs an outdoor-walking `HKWorkoutSession`, started only while the app is on screen and ended when the walk is finished, cleared or stale. No workout is saved to Health (no workout builder). Only one workout session can run on a Watch, so starting this one ends another app's.
@@ -273,6 +276,9 @@ The Swift has no automated tests, and the Linux dev environment cannot compile i
 
 - The app installs with the iPhone app and shows its icon; opening a walk on the iPhone brings it to the Watch.
 - The arrow points at the stop as the wrist turns, and the distance falls while walking.
+- Walking onto a stop checks in without a touch, wrist up and wrist down, with one tap (also when it had already tapped on reaching 75 m), and the iPhone shows it. Note how often the fix is good enough (within 10 m, accurate to 20 m), in the open and under trees; where it is not, **I'm here** works.
+- Two stops close together: the second waits for **Next stop**. "Start again" on the iPhone while standing on a stop does not check it in again until you have walked away and come back.
+- The last stop checks in by itself, shows Walk finished, and the tap is still felt with the wrist down.
 - With the wrist down for several minutes the screen stays on the walk, dimmed, and arriving still taps the wrist.
 - A check-in with the iPhone away (or its app closed) appears on the iPhone when it is next opened, once.
 - "Start again" on the iPhone clears the Watch.

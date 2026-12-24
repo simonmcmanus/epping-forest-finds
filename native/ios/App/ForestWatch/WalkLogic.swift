@@ -48,6 +48,11 @@ struct WalkState: Codable, Equatable {
     var pending: [PendingCheckIn] = []
     /// The stop most recently reached: the next stop is looked for after it.
     var lastReached: Int?
+    /// The stop (by its position in `stops`) checked in on the Watch whose "checked in" screen is still up. Nothing
+    /// checks in by itself until "Next stop" clears it.
+    var justCheckedIn: Int?
+    /// Stop indexes that do not check in by themselves until the walker has been beyond Reach.autoLeaveMetres of them.
+    var held: Set<Int>?
 
     var stops: [WalkSnapshot.Item] { snapshot?.stops ?? [] }
 
@@ -83,7 +88,19 @@ struct WalkState: Codable, Equatable {
         let index = stops[position].stopIndex!
         pending.append(PendingCheckIn(walkId: snapshot.walkId, stopIndex: index, checkedAt: nowMs))
         lastReached = index
+        justCheckedIn = position
         return true
+    }
+
+    /// Checks in at the next stop when a good enough fix puts the walker on it; true when it did.
+    mutating func autoCheckIn(_ fix: Fix?, now: Date) -> Bool {
+        guard let fix = fix, Reach.supportsAutoCheckIn(fix, now: now) else { return false }
+        let metres = { (stop: WalkSnapshot.Item) in Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon) }
+        let left = stops.filter { metres($0) > Reach.autoLeaveMetres }.map { $0.stopIndex! }
+        held?.subtract(left)
+        guard justCheckedIn == nil, let position = nextStop, metres(stops[position]) <= Reach.autoMetres,
+              held?.contains(stops[position].stopIndex!) != true else { return false }
+        return checkIn(position, nowMs: now.timeIntervalSince1970 * 1000)
     }
 
     /// Takes the iPhone's latest snapshot. Check-ins it confirms are forgotten; "Start again" on the iPhone clears
@@ -92,6 +109,7 @@ struct WalkState: Codable, Equatable {
     mutating func receive(_ next: WalkSnapshot) -> Bool {
         guard next.v == 1 else { return false }
         var restarted = false
+        var reachedElsewhere = false
         let reachedNow = Set(next.stops.filter { $0.reached }.map { $0.stopIndex! })
         if let old = snapshot, old.walkId == next.walkId {
             let reachedBefore = Set(old.stops.filter { $0.reached }.map { $0.stopIndex! })
@@ -100,9 +118,14 @@ struct WalkState: Codable, Equatable {
                 pending.removeAll { $0.walkId == next.walkId }
                 lastReached = nil
             }
-            if let newest = reachedNow.subtracting(reachedBefore).max() { lastReached = newest }
+            let newlyReached = reachedNow.subtracting(reachedBefore)
+            if let newest = newlyReached.max() { lastReached = newest }
+            let ownCheckIns = Set(pending.filter { $0.walkId == next.walkId }.map { $0.stopIndex })
+            reachedElsewhere = !newlyReached.subtracting(ownCheckIns).isEmpty
         } else {
             lastReached = reachedNow.max()
+            justCheckedIn = nil
+            held = nil
         }
         // "Start again" whose earlier snapshots never arrived: the iPhone had the check-in, yet now has nothing reached.
         if reachedNow.isEmpty && next.completedAt == nil {
@@ -118,6 +141,14 @@ struct WalkState: Codable, Equatable {
         }
         pending.removeAll { $0.walkId == next.walkId && reachedNow.contains($0.stopIndex) }
         snapshot = next
+        if restarted {
+            // The walker may still be standing on a stop that was just cleared.
+            justCheckedIn = nil
+            held = Set(next.stops.map { $0.stopIndex! })
+        } else if reachedElsewhere, let position = nextStop {
+            // Reached on the iPhone: the stop after it must not follow on the spot.
+            held = (held ?? []).union([stops[position].stopIndex!])
+        }
         return restarted
     }
 }
@@ -135,6 +166,18 @@ enum Reach {
     static let rangeMetres = 75.0
     static let leaveMetres = 90.0
     static let maxFixAge: TimeInterval = 2 * 60
+
+    /// A stop checks in by itself within this distance, on a fix at least this accurate and this recent. Anything
+    /// weaker is left to "I'm here".
+    static let autoMetres = 10.0
+    static let autoAccuracyMetres = 20.0
+    static let autoMaxFixAge: TimeInterval = 15
+    /// How far away counts as having left a held stop; more than autoMetres so GPS wobble does not release it.
+    static let autoLeaveMetres = 15.0
+
+    static func supportsAutoCheckIn(_ fix: Fix, now: Date) -> Bool {
+        fix.accuracy >= 0 && fix.accuracy <= autoAccuracyMetres && now.timeIntervalSince(fix.time) <= autoMaxFixAge
+    }
 
     static func isTrusted(_ fix: Fix?, now: Date) -> Bool {
         guard let fix = fix else { return false }

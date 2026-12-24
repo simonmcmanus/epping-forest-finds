@@ -35,7 +35,6 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private var inRange = false
     private var target: String?
     private var buzzed: Set<String> = []
-    private var checkedInStop: Int?
     private var healthNoticeSeen = false
     private var timer: Timer?
 
@@ -69,15 +68,13 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     func checkIn() {
         guard case .arrived = screen, let position = walk.nextStop else { return }
         guard walk.checkIn(position, nowMs: nowMs) else { return }
-        checkedInStop = position
-        WKInterfaceDevice.current().play(.success)
-        sendPending()
-        save()
+        didCheckIn()
         refresh()
     }
 
     func showNextStop() {
-        checkedInStop = nil
+        walk.justCheckedIn = nil
+        save()
         refresh()
     }
 
@@ -94,6 +91,26 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways
     }
 
+    /// One tap of the wrist, and the check-in goes to the iPhone.
+    private func didCheckIn() {
+        WKInterfaceDevice.current().play(.success)
+        sendPending()
+        save()
+    }
+
+    /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way.
+    private func autoCheckIn() {
+        guard walk.snapshot != nil, !walk.isStale(nowMs: nowMs), !walk.isFinished,
+              locationAllowed, location.accuracyAuthorization != .reducedAccuracy,
+              !(workout.isRefused && !healthNoticeSeen) else { return }
+        // On a copy, so the view is only told when something changed.
+        var next = walk
+        let checked = next.autoCheckIn(fix, now: Date())
+        guard next != walk else { return }
+        walk = next
+        if checked { didCheckIn() } else { save() }
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(walk) {
             UserDefaults.standard.set(data, forKey: WalkModel.storageKey)
@@ -102,6 +119,8 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     /// Starts and stops the sensors and the workout session to suit the walk, then works out the screen.
     private func refresh() {
+        // First, so that finishing the walk here also ends the sensors and the workout below.
+        autoCheckIn()
         let following = walk.snapshot != nil && !walk.stops.isEmpty && !walk.isStale(nowMs: nowMs) && !walk.isFinished
 
         if following && isActive && location.authorizationStatus == .notDetermined {
@@ -139,7 +158,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isStale(nowMs: nowMs) else { return .noWalk }
         let total = walk.stops.count
         if walk.isFinished { return .finished(title: snapshot.title, stops: total) }
-        if let done = checkedInStop, let next = walk.nextStop {
+        if let done = walk.justCheckedIn, let next = walk.nextStop {
             return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name)
         }
         guard following, let position = walk.nextStop else { return .noWalk }
@@ -178,9 +197,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         guard let json = context["snapshot"] as? String,
               let snapshot = try? JSONDecoder().decode(WalkSnapshot.self, from: Data(json.utf8)) else { return }
         DispatchQueue.main.async {
-            if snapshot.walkId != self.walk.snapshot?.walkId { self.checkedInStop = nil }
             if self.walk.receive(snapshot) {
-                self.checkedInStop = nil
                 self.buzzed = self.buzzed.filter { !$0.hasPrefix("\(snapshot.walkId)#") }
                 self.target = nil
             }
