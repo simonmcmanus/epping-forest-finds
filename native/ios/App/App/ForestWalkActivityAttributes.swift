@@ -28,7 +28,16 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var linkURL: URL?
         /// Where tapping the card opens the app.
         var url: URL?
+        /// Shown opposite the title: when the card stops.
+        var trailing: String? = nil
+        /// Further lines under the main one; set (even empty) on the nearby-trees card.
+        var others: [String]? = nil
+        /// The Dynamic Island's symbol; a walker when nil.
+        var symbol: String? = nil
     }
+
+    /// The nearby-trees card's `walkId`; no walk has it.
+    static let nearbyId = "nearby-trees"
 
     var walkId: String
 }

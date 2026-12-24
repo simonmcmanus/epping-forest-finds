@@ -95,6 +95,7 @@ const APP_SHELL = [
   "./js/walk-share.js",
   "./js/walk-snapshot.js",
   "./js/walk-lockscreen.js",
+  "./js/nearby-lockscreen.js",
   "./js/tracker.js",
   "./js/outbox.js",
   "./js/points-currency.js",

@@ -60,16 +60,19 @@ function walkLockRedraw() {
   if (walkScreen()) renderWalkScreen({ inPlace: true });
 }
 
-function openWalkLockSheet(answer) {
-  if (document.getElementById(WALK_LOCK_SHEET_ID)) return;
-  const { overlay, card, close } = uiModalCard({ id: WALK_LOCK_SHEET_ID, overlayClass: "walk-lock-overlay", cardClass: "walk-lock-card", labelledBy: "walkLockTitle", describedBy: "walkLockBody" });
+// The one-time question both lock-screen cards ask (this walk's and the nearby trees'): yes, or Not now / close.
+function openLockScreenSheet({ id, title: titleText, body: bodyText, small: smallText }, answer) {
+  if (document.getElementById(id)) return;
+  const titleId = `${id}Title`;
+  const bodyId = `${id}Body`;
+  const { overlay, card, close } = uiModalCard({ id, overlayClass: "walk-lock-overlay", cardClass: "walk-lock-card", labelledBy: titleId, describedBy: bodyId });
   const content = uiEl("div", "onboarding-content");
-  const title = uiEl("h2", "onboarding-step-title", { id: "walkLockTitle" });
-  title.textContent = "Follow this walk on your lock screen?";
-  const body = uiEl("p", "badge-moment-body", { id: "walkLockBody" });
-  body.textContent = "See your next stop, how far it is and your coins while your phone is locked.";
+  const title = uiEl("h2", "onboarding-step-title", { id: titleId });
+  title.textContent = titleText;
+  const body = uiEl("p", "badge-moment-body", { id: bodyId });
+  body.textContent = bodyText;
   const small = uiEl("p", "onboarding-hint");
-  small.textContent = "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.";
+  small.textContent = smallText;
   content.append(title, body, small);
   const actions = uiEl("div", "onboarding-actions");
   const yes = uiEl("button", "button", { type: "button" });
@@ -89,6 +92,15 @@ function openWalkLockSheet(answer) {
   close.addEventListener("click", () => finish(false));
   modal.open();
   yes.focus();
+}
+
+function openWalkLockSheet(answer) {
+  openLockScreenSheet({
+    id: WALK_LOCK_SHEET_ID,
+    title: "Follow this walk on your lock screen?",
+    body: "See your next stop, how far it is and your coins while your phone is locked.",
+    small: "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.",
+  }, answer);
 }
 
 // Asks once, then starts following if the answer is yes. `then` runs either way: declining never blocks the walk.
@@ -148,6 +160,8 @@ function walkLockFollow(walk) {
   const { following } = walkLockStored();
   const same = Boolean(following && following.walkId === walk.id && walkLockFollowing(walk));
   const next = { walkId: walk.id, since: same ? following.since : Date.now() };
+  // One card at a time: a walk replaces the nearby trees.
+  if (typeof nearbyLockReplaced === "function") nearbyLockReplaced();
   const switching = Boolean(following) && !same;
   walkLockProblem = null;
   walkLockSentKey = "";
@@ -269,7 +283,8 @@ function walkLockWhenReady(then, attempts = 240) {
 }
 
 // The card was tapped: the app opens at that stop or tree.
-function walkLockOpen({ walkId, stopIndex = null, checkpoint = null }) {
+function walkLockOpen({ walkId, treeKey, stopIndex = null, checkpoint = null }) {
+  if (treeKey) { nearbyLockOpenTree(treeKey); return; }
   walkLockWhenReady(() => walkLockMerge().then(() => openWalk(walkId, { stopIndex, checkpoint })));
 }
 

@@ -302,8 +302,12 @@
   function walkLink(raw) {
     let url;
     try { url = new URL(String(raw)); } catch { return null; }
-    const walkId = decodeURIComponent(url.pathname.replace(/^\//, ""));
-    if (url.protocol !== "eppingforestfinds:" || url.hostname !== "walk" || !walkId) return null;
+    const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    if (url.protocol !== "eppingforestfinds:" || !id) return null;
+    // The nearby-trees card's link: one tree, by its #tree= key.
+    if (url.hostname === "tree") return { treeKey: id };
+    if (url.hostname !== "walk") return null;
+    const walkId = id;
     const number = (name) => (/^\d+$/.test(url.searchParams.get(name) || "") ? Number(url.searchParams.get(name)) : null);
     return { walkId, stopIndex: number("stop"), checkpoint: number("checkpoint") };
   }
@@ -319,6 +323,10 @@
       update: (options) => Activity.update(options),
       stop: () => Activity.stop(),
       getState: () => Activity.getState(),
+      startNearby: (options) => Activity.startNearby(options),
+      updateNearby: (options) => Activity.updateNearby(options),
+      stopNearby: () => Activity.stopNearby(),
+      getNearbyState: () => Activity.getNearbyState(),
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;

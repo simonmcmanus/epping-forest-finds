@@ -5306,6 +5306,7 @@ function placeWalkRowsHtml(place) {
 // Listeners for the walk and town modules, registered here so they keep their place in the boot order.
 wireWalkCheckpointRetry();
 wireWalkLockScreen();
+wireNearbyLockScreen();
 
 // The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
 // Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so
@@ -6404,7 +6405,8 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const lockRowHtml = typeof nearbyLockRowHtml === "function" ? nearbyLockRowHtml() : "";
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${lockRowHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.

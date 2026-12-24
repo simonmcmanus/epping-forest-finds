@@ -24,6 +24,7 @@
 		E5FA00000000000000000012 /* ForestWalkController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000002 /* ForestWalkController.swift */; };
 		E5FA00000000000000000013 /* ForestWalkActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000003 /* ForestWalkActivityPlugin.swift */; };
 		E5FA00000000000000000014 /* ForestWalkLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000004 /* ForestWalkLocation.swift */; };
+		E5FA00000000000000000041 /* ForestNearbyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000040 /* ForestNearbyController.swift */; };
 		E5FA00000000000000000015 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000001 /* ForestWalkActivityAttributes.swift */; };
 		E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetBundle.swift */; };
 		E5FA00000000000000000017 /* ForestWalkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000006 /* ForestWalkLiveActivity.swift */; };
@@ -75,6 +76,7 @@
 		E5FA00000000000000000002 /* ForestWalkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkController.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000003 /* ForestWalkActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityPlugin.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000004 /* ForestWalkLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLocation.swift; sourceTree = "<group>"; };
+		E5FA00000000000000000040 /* ForestNearbyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestNearbyController.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000005 /* EFFWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFFWidgetBundle.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000006 /* ForestWalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLiveActivity.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 				E5FA00000000000000000003 /* ForestWalkActivityPlugin.swift */,
 				E5FA00000000000000000002 /* ForestWalkController.swift */,
 				E5FA00000000000000000004 /* ForestWalkLocation.swift */,
+				E5FA00000000000000000040 /* ForestNearbyController.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -278,6 +281,7 @@
 				E5FA00000000000000000013 /* ForestWalkActivityPlugin.swift in Sources */,
 				E5FA00000000000000000012 /* ForestWalkController.swift in Sources */,
 				E5FA00000000000000000014 /* ForestWalkLocation.swift in Sources */,
+				E5FA00000000000000000041 /* ForestNearbyController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

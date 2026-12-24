@@ -156,7 +156,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
     func stop() {
         stopLocation()
         if #available(iOS 16.1, *) {
-            for activity in Activity<ForestWalkActivityAttributes>.activities { end(activity, after: nil) }
+            for activity in walkActivities() { end(activity, after: nil) }
         }
         state = nil
         shown = nil
@@ -184,6 +184,12 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         }
         next.snapshot = merged
         state = next
+    }
+
+    // Every card but the nearby-trees one, which ForestNearbyController looks after.
+    @available(iOS 16.1, *)
+    private func walkActivities() -> [Activity<ForestWalkActivityAttributes>] {
+        Activity<ForestWalkActivityAttributes>.activities.filter { $0.attributes.walkId != ForestWalkActivityAttributes.nearbyId }
     }
 
     // MARK: Location
@@ -221,7 +227,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
 
     // MARK: The card
 
-    private func distanceText(_ metres: Double) -> String {
+    static func distanceText(_ metres: Double) -> String {
         if metres.rounded() < 1000 { return "\(Int(metres.rounded()))m" }
         let km = metres / 1000
         var text = String(format: km < 10 ? "%.1f" : "%.0f", km)
@@ -274,9 +280,9 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         func metres(_ i: Int) -> Double { here.distance(from: CLLocation(latitude: items[i].lat, longitude: items[i].lon)) }
         if let i = next {
             let away = metres(i)
-            content.distance = distanceText(away)
+            content.distance = Self.distanceText(away)
             content.headline = items[i].name
-            content.detail = "\(distanceText(away)) · \(timeText(away, pace: state!.metresPerMinute)) · \(position(i))"
+            content.detail = "\(Self.distanceText(away)) · \(timeText(away, pace: state!.metresPerMinute)) · \(position(i))"
         }
         guard let reached = last else { return content }
         let item = items[reached]
@@ -380,7 +386,7 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         if #available(iOS 16.1, *), let walk = state?.snapshot {
             let finished = walk.completedAt != nil
             let content = finished ? makeContent() : nil
-            for activity in Activity<ForestWalkActivityAttributes>.activities {
+            for activity in walkActivities() {
                 end(activity, after: finished ? Self.lingerAfterFinish : nil, content: content)
             }
         }

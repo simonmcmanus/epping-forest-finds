@@ -106,3 +106,13 @@ test("tapping the same card again later opens the walk again, replayed launch ev
   listeners.appUrlOpen({ url: CARD });
   assert.equal(opened, 2);
 });
+
+test("tapping the nearby-trees card opens the app at that tree", async () => {
+  const { Native, listeners } = nativeFor();
+  const opened = [];
+  Native.walkActivity.onOpen((link) => opened.push({ ...link }));
+  await settled();
+  listeners.appUrlOpen({ url: "eppingforestfinds://tree/r123" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://tree/" });
+  assert.deepEqual(opened, [{ treeKey: "r123" }]);
+});

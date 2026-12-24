@@ -138,6 +138,7 @@ const mobileTestMatch = [
   "**/114-walks-badges-pulse-in-turn.spec.js",
   "**/120-walk-draws-itself.spec.js",
   "**/121-walk-lock-screen.spec.js",
+  "**/122-nearby-lock-screen.spec.js",
   "**/81-section-tabs.spec.js",
   "**/83-panel-header.spec.js",
   "**/84-places-map-labels.spec.js",

@@ -60,6 +60,8 @@ private struct Words {
     let headline: String
     let detail: String
     let distance: String?
+    let others: [String]
+    let linkTitle: String?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
         let state = context.state
@@ -68,6 +70,8 @@ private struct Words {
         headline = stale ? "Looking for your location" : state.headline
         detail = stale ? state.position : state.detail
         distance = stale ? nil : state.distance
+        others = stale ? [] : state.others ?? []
+        linkTitle = stale && state.others != nil ? nil : state.linkTitle
     }
 }
 
@@ -80,18 +84,28 @@ struct ForestWalkLiveActivity: Widget {
                 HStack {
                     Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
                     Spacer()
+                    if let trailing = state.trailing {
+                        Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                    }
                     Coins(text: state.coins).foregroundColor(Palette.ink)
                 }
                 Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
-                Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                if !words.detail.isEmpty {
+                    Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                }
+                ForEach(Array(words.others.enumerated()), id: \.offset) { _, line in
+                    Text(line).font(.footnote).foregroundColor(Palette.muted).lineLimit(1)
+                }
                 if let caption = state.caption {
                     Text(caption).font(.footnote).foregroundColor(Palette.green).lineLimit(1)
                 }
-                if let title = state.linkTitle, let url = state.linkURL {
+                if let title = words.linkTitle, let url = state.linkURL {
                     Link(title, destination: url).font(.subheadline.weight(.semibold)).foregroundColor(Palette.green)
                 }
-                Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
-                    .padding(.top, 4)
+                if !state.bars.isEmpty {
+                    Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
+                        .padding(.top, 4)
+                }
             }
             .padding(16)
             .activityBackgroundTint(Palette.surface)
@@ -110,20 +124,21 @@ struct ForestWalkLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(words.headline).font(.headline).lineLimit(2)
-                        Text(state.position.isEmpty ? state.title : "\(state.title) · \(state.position)")
+                        // A walk says where in the walk it is; the nearby trees say how far, or what to look for.
+                        Text(state.others != nil && !words.detail.isEmpty ? words.detail : state.position.isEmpty ? state.title : "\(state.title) · \(state.position)")
                             .font(.footnote).foregroundColor(Palette.islandMuted).lineLimit(1)
-                        if let title = state.linkTitle, let url = state.linkURL {
+                        if let title = words.linkTitle, let url = state.linkURL {
                             Link(title, destination: url).font(.footnote.weight(.semibold)).foregroundColor(Palette.islandGreen)
                         }
                         Segments(bars: state.bars, current: state.current, done: Palette.islandGreen, ahead: Palette.islandLine, here: Palette.islandMuted)
                     }
                 }
             } compactLeading: {
-                Image(systemName: "figure.walk").foregroundColor(Palette.islandGreen).accessibilityLabel(state.title)
+                Image(systemName: state.symbol ?? "figure.walk").foregroundColor(Palette.islandGreen).accessibilityLabel(state.title)
             } compactTrailing: {
                 Text(words.distance ?? "")
             } minimal: {
-                Image(systemName: "figure.walk").foregroundColor(Palette.islandGreen).accessibilityLabel(state.title)
+                Image(systemName: state.symbol ?? "figure.walk").foregroundColor(Palette.islandGreen).accessibilityLabel(state.title)
             }
             .widgetURL(state.url)
         }

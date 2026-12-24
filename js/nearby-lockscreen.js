@@ -1,0 +1,255 @@
+// Nearby trees on the iPhone's lock screen, when not on a walk (spec/spec-native.md "Nearby trees on the lock screen"): the
+// sheet that asks, the row on Nearby and the list of trees the native side chooses from while the phone is locked. Everything
+// here does nothing unless Native.walkActivity exists and the phone supports Live Activities, so the website and Android are
+// unchanged. Loaded after walk-lockscreen.js; wired by app.js (wireNearbyLockScreen).
+//
+// nearbyLockStart() and nearbyLockStop() are the only places the card is started and stopped.
+
+const NEARBY_LOCK_KEY = "ff-nearby-lockscreen-v1";
+// The native side ends the card after this long too (ForestNearbyController.swift).
+const NEARBY_LOCK_MAX_MS = 3 * 60 * 60 * 1000;
+const NEARBY_LOCK_SHEET_ID = "nearbyLockSheet";
+// How much of the register the native side is handed: enough to walk a few kilometres with the app locked.
+const NEARBY_LOCK_TREES = 300;
+const NEARBY_LOCK_REACH_METRES = 5000;
+const NEARBY_LOCK_REFRESH_MS = 5000;
+
+let nearbyLockSupported = false;
+let nearbyLockProblem = ""; // why the last "turn on" did not take
+let nearbyLockSentKey = "";
+let nearbyLockTimer = 0;
+let nearbyLockQueue = Promise.resolve();
+
+// { choice: "on" | "off" | null, since: the running session's start, or null }. No position is ever stored.
+function nearbyLockStored() {
+  try {
+    const value = JSON.parse(localStorage.getItem(NEARBY_LOCK_KEY) || "null");
+    return {
+      choice: value && (value.choice === "on" || value.choice === "off") ? value.choice : null,
+      since: value && Number.isFinite(value.since) ? value.since : null,
+    };
+  } catch {
+    return { choice: null, since: null };
+  }
+}
+
+function nearbyLockStore(changes) {
+  try { localStorage.setItem(NEARBY_LOCK_KEY, JSON.stringify({ ...nearbyLockStored(), ...changes })); } catch {}
+}
+
+function nearbyLockAvailable() {
+  return nearbyLockSupported && Boolean(walkLockPlugin());
+}
+
+function nearbyLockOn() {
+  const { since } = nearbyLockStored();
+  return since !== null && Date.now() - since < NEARBY_LOCK_MAX_MS;
+}
+
+function nearbyLockWalkFollowed() {
+  const { following } = walkLockStored();
+  return Boolean(following && Date.now() - following.since < WALK_LOCK_MAX_MS);
+}
+
+// Plain forest Nearby: not a town, a category page, the Places or Walks lists.
+function nearbyLockScreenShowing() {
+  return isOverviewScreenActive() && !state.townChoosing && !state.walksPage && !state.overviewFiltersEphemeral && overviewScreenKey() === "nearby";
+}
+
+/** The row on Nearby, once the question has been answered; "" on the website, where the feature does not exist. */
+function nearbyLockRowHtml() {
+  if (!nearbyLockAvailable() || !nearbyLockScreenShowing() || nearbyLockWalkFollowed()) return "";
+  if (nearbyLockStored().choice === null) return "";
+  const on = nearbyLockOn();
+  const problem = on ? "" : nearbyLockProblem;
+  return `<div class="settings-switch walk-lock-row nearby-lock-row"><span><strong>Trees on your lock screen</strong>` +
+    `<span class="settings-description">${escapeHtml(problem || "Location stays on for up to 3 hours")}</span></span>` +
+    `<button class="button button-ghost" type="button" data-nearby-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
+}
+
+function nearbyLockRedraw() {
+  if (nearbyLockScreenShowing()) selectOverview();
+}
+
+/** After Nearby is drawn: a changed filter or position goes to the card at once, and the question is asked if it is due. */
+function nearbyLockAfterRender() {
+  nearbyLockSync();
+  nearbyLockMaybeAsk();
+}
+
+/** Asks once, the first time Nearby is showing trees around a real position with nothing else in the way. */
+function nearbyLockMaybeAsk() {
+  if (!nearbyLockAvailable() || nearbyLockStored().choice !== null || !nearbyLockScreenShowing()) return;
+  if (!state.dataLoaded || !hasRealLocation() || !hasCompletedOnboarding() || nearbyLockWalkFollowed()) return;
+  if (!loadStoredOverviewFilters().includes("trees") || document.visibilityState !== "visible" || badgeMomentCovering()) return;
+  openLockScreenSheet({
+    id: NEARBY_LOCK_SHEET_ID,
+    title: "Show nearby trees on your lock screen?",
+    body: "See the closest trees that match your filters, and get asked to verify one when you are within 10 m.",
+    small: "Location stays on for up to 3 hours and is used only on your phone.",
+  }, (accepted) => {
+    if (accepted) nearbyLockStart();
+    else nearbyLockStore({ choice: "off" });
+    nearbyLockRedraw();
+  });
+}
+
+// The trees this person has already verified, as far as this device knows.
+function nearbyLockVerified() {
+  if (typeof communityReadLocal !== "function") return new Set();
+  return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && entry.status === "VERIFIED" && !entry.failed).map(([target]) => target));
+}
+
+// What the list depends on. A position to three places (about 100 m) is enough to choose again.
+function nearbyLockInputs() {
+  const here = hasRealLocation() ? state.userLocation : null;
+  return {
+    here,
+    treesOn: loadStoredOverviewFilters().includes("trees"),
+    coins: typeof communityEnabled === "function" && communityEnabled(),
+    withinMetres: Math.round(walkingDistanceToMetres(state.walkingDistanceMinutes)),
+    verified: nearbyLockVerified(),
+  };
+}
+
+/**
+ * { v, coins, withinMetres, trees: [{ key, name, tag, lat, lon }] | null }. null: not known yet (no position or no trees loaded),
+ * so the native side keeps what it has. [] : nothing to show (trees are filtered off).
+ */
+function nearbyLockList({ here, treesOn, coins, withinMetres, verified } = nearbyLockInputs()) {
+  const list = { v: 1, coins, withinMetres, trees: null };
+  if (!treesOn) return { ...list, trees: [] };
+  if (!here || !state.trees.length) return list;
+  list.trees = state.trees
+    .filter((tree) => treeIsTagged(tree) && !verified.has(communityTreeTarget(tree)))
+    .map((tree) => ({ tree, metres: distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) }))
+    .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
+    .sort((a, b) => a.metres - b.metres)
+    .slice(0, NEARBY_LOCK_TREES)
+    .map(({ tree }) => ({ key: treeHashKey(tree), name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude }));
+  return list;
+}
+
+function nearbyLockKeyOf({ here, treesOn, coins, withinMetres, verified }) {
+  return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), state.trees.length, treesOn, coins, withinMetres, [...verified].sort()]);
+}
+
+/** Hands the native side a new list when something it depends on changed. Cheap to call often. */
+function nearbyLockSync() {
+  if (!nearbyLockAvailable() || !nearbyLockOn() || document.visibilityState === "hidden") return;
+  const inputs = nearbyLockInputs();
+  const key = nearbyLockKeyOf(inputs);
+  if (key === nearbyLockSentKey) return;
+  nearbyLockSentKey = key;
+  const { since } = nearbyLockStored();
+  Promise.resolve(walkLockPlugin().updateNearby({ list: nearbyLockList(inputs), session: since })).catch(() => { nearbyLockSentKey = ""; });
+}
+
+function nearbyLockWatch() {
+  if (!nearbyLockTimer) nearbyLockTimer = setInterval(() => { if (nearbyLockOn()) nearbyLockSync(); else nearbyLockMerge(); }, NEARBY_LOCK_REFRESH_MS);
+}
+
+function nearbyLockUnwatch() {
+  clearInterval(nearbyLockTimer);
+  nearbyLockTimer = 0;
+  nearbyLockSentKey = "";
+}
+
+// Starts (or, after a relaunch, restarts) the native side for one session.
+function nearbyLockRun(since) {
+  nearbyLockQueue = nearbyLockQueue.then(async () => {
+    // Turned off before its turn came.
+    if (nearbyLockStored().since !== since) return;
+    const inputs = nearbyLockInputs();
+    nearbyLockSentKey = nearbyLockKeyOf(inputs);
+    await walkLockPlugin().startNearby({ list: nearbyLockList(inputs), session: since });
+    nearbyLockWatch();
+  }).catch(async (error) => {
+    if (nearbyLockStored().since !== since) return;
+    await nearbyLockStop();
+    nearbyLockProblem = WALK_LOCK_PROBLEMS[error && error.code === "denied" ? "denied" : "failed"];
+    nearbyLockRedraw();
+  });
+  return nearbyLockQueue;
+}
+
+function nearbyLockStart() {
+  if (!nearbyLockAvailable() || nearbyLockWalkFollowed()) return nearbyLockQueue;
+  const since = Date.now();
+  nearbyLockProblem = "";
+  nearbyLockStore({ choice: "on", since });
+  return nearbyLockRun(since);
+}
+
+function nearbyLockStop() {
+  nearbyLockStore({ since: null });
+  nearbyLockUnwatch();
+  const plugin = walkLockPlugin();
+  return plugin ? Promise.resolve(plugin.stopNearby()).catch(() => {}) : Promise.resolve();
+}
+
+/** A walk took the lock screen. */
+function nearbyLockReplaced() {
+  nearbyLockProblem = "";
+  if (nearbyLockStored().since !== null) nearbyLockStop();
+}
+
+/** The row's button. */
+function nearbyLockToggle() {
+  if (!nearbyLockAvailable()) return;
+  if (nearbyLockOn()) {
+    nearbyLockStore({ choice: "off" });
+    nearbyLockStop();
+  } else {
+    nearbyLockStart();
+  }
+  nearbyLockRedraw();
+}
+
+// Matches what the app believes with what the phone did while it was away: ended (3 hours, swiped away) or stopped by closing.
+function nearbyLockMerge() {
+  if (!nearbyLockAvailable() || nearbyLockStored().since === null) return nearbyLockQueue;
+  nearbyLockQueue = nearbyLockQueue.then(async () => {
+    const { since } = nearbyLockStored();
+    if (since === null) return;
+    const native = nearbyLockOn() ? await walkLockPlugin().getNearbyState() : null;
+    if (nearbyLockStored().since !== since) return;
+    if (!native || !native.active || native.session !== since) {
+      await nearbyLockStop();
+      nearbyLockRedraw();
+    } else if (!native.running) {
+      nearbyLockRun(since);
+    } else {
+      nearbyLockWatch();
+      nearbyLockSync();
+    }
+  }).catch(() => {});
+  return nearbyLockQueue;
+}
+
+// The card was tapped: the app opens at that tree, once the register has arrived.
+function nearbyLockOpenTree(key, attempts = 240) {
+  if (typeof routerBooting !== "undefined" && !routerBooting && findTreeByHashKey(key)) {
+    window.location.hash = `tree=${key}`;
+    return;
+  }
+  if (attempts > 0) setTimeout(() => nearbyLockOpenTree(key, attempts - 1), 250);
+}
+
+function wireNearbyLockScreen() {
+  const plugin = walkLockPlugin();
+  if (!plugin) return;
+  Promise.resolve(plugin.isSupported()).then((answer) => {
+    if (!answer || !answer.supported) return;
+    nearbyLockSupported = true;
+    // Not before boot has drawn the screen: a redraw then would replace it.
+    const ready = (attempts) => {
+      if (typeof routerBooting !== "undefined" && !routerBooting && state.dataLoaded) {
+        nearbyLockRedraw();
+        nearbyLockMerge();
+      } else if (attempts > 0) setTimeout(() => ready(attempts - 1), 250);
+    };
+    ready(240);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") nearbyLockMerge().then(nearbyLockRedraw); });
+  }).catch(() => {});
+}
