@@ -108,6 +108,15 @@ test("native login with a valid challenge and state goes to the provider with th
   });
 });
 
+test("signing in from the app always asks which account to use; web sign-in is left as it was", async () => {
+  await withEnv(async () => {
+    const { result } = await startNative();
+    assert.strictEqual(new URL(result.headers.Location).searchParams.get("prompt"), "select_account");
+    const web = await login.handler({ queryStringParameters: { return: "/community" }, headers: HOST });
+    assert.strictEqual(new URL(web.headers.Location).searchParams.has("prompt"), false);
+  });
+});
+
 test("native login refuses a malformed challenge or state with a 400", async () => {
   await withEnv(async () => {
     const bad = [
