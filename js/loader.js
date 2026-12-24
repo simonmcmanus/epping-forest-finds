@@ -584,7 +584,7 @@ async function loadMapData() {
     else { refreshOpenSearchResults(); requestDraw(); }
   };
   const applyWalks = (doc) => {
-    const linkWaiting = walkLinkPending() && state.dataLoaded && !state.selected && launchRouteStillToApply();
+    const linkWaiting = walkLinkPending() && state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
     setLoadedWalks(doc);
     // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
     // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.
