@@ -85,11 +85,12 @@ test.describe("Place detail panel layout", () => {
       await gapBetween(actions, details),
       await gapBetween(details, check),
       await gapBetween(related, nearby),
-      await gapBetween(nearby, report),
     ];
     for (const gap of gaps) {
       expect(Math.abs(gap - panelGapPx)).toBeLessThan(1);
     }
+    // The check card is this page's one way to report, so the problem link takes no room.
+    await expect(report).toBeHidden();
   });
 });
 
