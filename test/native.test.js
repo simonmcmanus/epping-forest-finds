@@ -1408,3 +1408,169 @@ test("links to other hosts, schemes, ports or with a username are not opened", a
     assert.deepEqual(shell.paths, [], launch);
   }
 });
+
+// --- Apple Watch (spec/spec-native.md "Apple Watch") -----------------------------------------
+
+function fakeForestWatch({ held = [] } = {}) {
+  const sent = [];
+  const acked = [];
+  let listener = null;
+  return {
+    sent,
+    acked,
+    // Check-ins the plugin still holds natively, until acknowledged.
+    pending: async () => ({ checkIns: held }),
+    ack: async (entry) => { acked.push({ ...entry }); },
+    checkIn: (event) => listener && listener(event),
+    send: async ({ snapshot }) => { sent.push(JSON.parse(snapshot)); },
+    addListener: (event, fn) => { if (event === "checkIn") listener = fn; return { remove() {} }; },
+  };
+}
+
+const WATCH_WALK = {
+  id: "royal", title: "Royal forest", town: "chingford", stops: [
+    { name: "The Lodge", lat: 51.6340, lon: 0.0160 },
+    { name: "Connaught Water", lat: 51.6420, lon: 0.0230 },
+  ], start: { name: "Chingford station", lat: 51.633, lon: 0.0099 },
+  route: [[0.0160, 51.6340], [0.0230, 51.6420]], routeGaps: [], km: 1,
+};
+
+// The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+  const ForestWatch = fakeForestWatch({ held });
+  const capacitor = fakeCapacitor();
+  capacitor.Plugins.ForestWatch = ForestWatch;
+  const app = loadNative({ capacitor, storage });
+  const { context } = app;
+  Object.assign(context, {
+    state: { selected: null },
+    document: { querySelector: () => null, getElementById: () => null },
+    fetchMapData: () => new Promise(() => {}),
+    WALK_CHECKPOINTS_URL: "data/walk-checkpoints.json",
+    requestDraw() {},
+  });
+  for (const file of ["walks.js", "walk-progress.js", "walk-checkpoints.js", "walk-screen.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  }
+  if (walks) context.setLoadedWalks({ walks });
+  const progress = () => context.progressFor("royal", 2);
+  if (context.wireWatchCheckIns) context.wireWatchCheckIns();
+  return { ...app, ForestWatch, progress };
+}
+
+test("a check-in from the Watch marks the stop reached on the phone with the walk screen closed, and tells the Watch", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  assert.deepEqual([...progress().reached], [0]);
+  assert.equal(progress().status, "in-progress");
+  const snapshot = ForestWatch.sent.at(-1);
+  assert.deepEqual(
+    { v: snapshot.v, walkId: snapshot.walkId, title: snapshot.title, coins: snapshot.coins, completedAt: snapshot.completedAt },
+    { v: 1, walkId: "royal", title: "Royal forest", coins: { earned: 0, total: 0 }, completedAt: null },
+  );
+  assert.deepEqual(snapshot.items, [
+    { kind: "stop", stopIndex: 0, name: "The Lodge", lat: 51.634, lon: 0.016, reached: true },
+    { kind: "stop", stopIndex: 1, name: "Connaught Water", lat: 51.642, lon: 0.023, reached: false },
+  ]);
+  assert.ok(snapshot.updatedAt > 0);
+});
+
+test("the last check-in from the Watch finishes the walk, and a second one for a reached stop changes nothing", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1 });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  const done = progress();
+  assert.equal(done.status, "complete");
+  assert.ok(done.completedAt);
+  assert.equal(ForestWatch.sent.at(-1).completedAt, done.completedAt);
+  const sent = ForestWatch.sent.length;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  assert.equal(progress().completedAt, done.completedAt);
+  assert.equal(ForestWatch.sent.length, sent);
+});
+
+test("a Watch check-in that arrives before the walks have loaded is kept, across a relaunch, and applied once they have", () => {
+  const first = loadWatchApp({ walks: null });
+  first.ForestWatch.checkIn({ walkId: "royal", stopIndex: 1 });
+  assert.equal(first.progress().count, 0);
+  const next = loadWatchApp({ walks: null, storage: Object.fromEntries(first.store) });
+  next.context.setLoadedWalks({ walks: [WATCH_WALK] });
+  next.context.applyWatchCheckIns();
+  assert.deepEqual([...next.progress().reached], [1]);
+  // Once applied it is gone: "Start again" is not undone by a replay.
+  next.context.resetWalk("royal");
+  next.context.applyWatchCheckIns();
+  assert.equal(next.progress().count, 0);
+});
+
+test("a malformed Watch check-in, or a stop the walk does not have, is ignored", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  for (const event of [null, {}, { walkId: "royal" }, { walkId: "royal", stopIndex: -1 }, { walkId: "royal", stopIndex: 7 }, { walkId: "royal", stopIndex: null }]) ForestWatch.checkIn(event);
+  assert.equal(progress().count, 0);
+});
+
+test("the Watch is sent each change once, and nothing outside the iPhone app", () => {
+  const { Native } = loadWatchApp();
+  assert.ok(Native.watch);
+  const ForestWatch = fakeForestWatch();
+  const link = loadNative({ capacitor: withPlugins({ ForestWatch }) }).Native.watch;
+  const snapshot = { v: 1, walkId: "royal", items: [], updatedAt: 1 };
+  link.send(snapshot);
+  link.send({ ...snapshot, updatedAt: 2 });
+  link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 3 });
+  // Opening the walk again sends it even if unchanged, and says when it was opened.
+  link.opened();
+  link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 4 });
+  assert.deepEqual(ForestWatch.sent.map((s) => s.updatedAt), [1, 3, 4]);
+  // Progress keeps the time of the last opening, so a walk ended on the Watch stays ended.
+  assert.deepEqual(ForestWatch.sent.map((s) => s.openedAt > 0), [false, false, true]);
+  link.send({ ...snapshot, updatedAt: 5 });
+  assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
+  assert.equal(link.walkId, "royal");
+  assert.equal(loadNative().Native.watch, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+});
+
+test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
+  const { context, ForestWatch, progress } = loadWatchApp();
+  const before = Date.now() - 60000;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: before });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  context.state.selected = null;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: before });
+  assert.equal(progress().count, 0);
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: Date.now() + 1000 });
+  assert.deepEqual([...progress().reached], [1]);
+});
+
+test("\"Start again\" drops a Watch check-in still waiting for its walk", () => {
+  const { context, ForestWatch, store } = loadWatchApp({ walks: null });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  ForestWatch.checkIn({ walkId: "other", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  assert.deepEqual(JSON.parse(store.get("ff-watch-checkins-v1")).map((entry) => entry.walkId), ["other"]);
+});
+
+test("a check-in the iPhone shell still holds is applied at the next launch and then acknowledged", async () => {
+  const entry = { walkId: "royal", stopIndex: 1, checkedAt: 1000 };
+  const { ForestWatch, progress } = loadWatchApp({ held: [entry] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...progress().reached], [1]);
+  assert.deepEqual(ForestWatch.acked, [entry]);
+});
+
+test("the snapshot lists a walk's tree checkpoints among its stops", () => {
+  const { walkSnapshotOf } = require("../js/walks.js");
+  const checkpoint = { walk: "royal", order: 1, lat: 51.638, lon: 0.02, feature: { type: "veteran-tree", name: "English Oak" } };
+  const snapshot = walkSnapshotOf(WATCH_WALK, { reached: [], completedAt: null }, {
+    journey: [{ kind: "stop", stopIndex: 0 }, { kind: "checkpoint", cp: checkpoint }, { kind: "stop", stopIndex: 1 }],
+    reachedIds: ["royal#1"], coins: { earned: 1, total: 2 }, now: 5,
+  });
+  assert.deepEqual(snapshot.items[1], { kind: "checkpoint", name: "English Oak", lat: 51.638, lon: 0.02, reached: true });
+  assert.deepEqual(snapshot.coins, { earned: 1, total: 2 });
+  assert.equal(snapshot.updatedAt, 5);
+});

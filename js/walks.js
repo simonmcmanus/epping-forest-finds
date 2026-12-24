@@ -175,6 +175,23 @@ function walkRoutePiecesUncached(walk) {
   return pieces.filter((piece) => piece.length >= 2);
 }
 
+/**
+ * A walk as the iPhone shell's other faces see it (the Apple Watch, spec/spec-native.md "Apple Watch"): plain data with no
+ * DOM, and the one builder of it. `journey` (walkJourneyItems) puts the tree checkpoints among the stops in route order;
+ * without one the stops are followed by `checkpoints` (a trail walk).
+ */
+function walkSnapshotOf(walk, progress, { journey = null, checkpoints = [], reachedIds = [], coins = { earned: 0, total: 0 }, now = Date.now() } = {}) {
+  const entries = journey || walk.stops.map((stop, stopIndex) => ({ kind: "stop", stopIndex })).concat(checkpoints.map((cp) => ({ kind: "checkpoint", cp })));
+  const items = entries.map((entry) => {
+    if (entry.kind === "stop") {
+      const stop = walk.stops[entry.stopIndex];
+      return { kind: "stop", stopIndex: entry.stopIndex, name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(entry.stopIndex) };
+    }
+    return { kind: "checkpoint", name: checkpointTitleText(entry.cp), lat: entry.cp.lat, lon: entry.cp.lon, reached: reachedIds.includes(`${walk.id}#${entry.cp.order}`) };
+  });
+  return { v: 1, walkId: walk.id, title: walk.title, coins: { earned: coins.earned, total: coins.total }, items, completedAt: progress.completedAt || null, updatedAt: now };
+}
+
 // --- The journey: a curated walk's stops and its tree checkpoints as ONE numbered list ----------------------------------------
 // Walkers see one run of stops along the way (1..N). The real stops (data/walks.json) and the tree checkpoints
 // (data/walk-checkpoints.json) are merged by where each stands along the route line.
@@ -1277,6 +1294,7 @@ if (typeof module !== "undefined" && module.exports) {
     walkCountMarkup,
     walkProgressSummaryMarkup,
     walkNextStopIndex,
+    walkSnapshotOf,
     nextWalkAfter,
     walkKickerText,
     walkDetailMarkup,
