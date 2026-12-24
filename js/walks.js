@@ -512,6 +512,39 @@ function walkMapPreviewSvg(walk, backdrop, project) {
     `<circle cx="${endX}" cy="${endY}" r="4" class="walk-map-end"/><circle cx="${startX}" cy="${startY}" r="4" class="walk-map-start"/></svg>`;
 }
 
+// What a card's entrance (css .walk-list > li.is-waiting / .is-entering) adds to its map, and takes off again.
+let walkEntranceMasks = 0;
+
+// The route is revealed through a mask (its own strokes are non-scaling, so dashes on them would measure in screen pixels), and a
+// dot rides the head of the draw. Both follow the route as one line, so it draws start to end across any gap; the gap itself is
+// never drawn (the route's own strokes are still broken there).
+function prepareWalkRoute(card) {
+  const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
+  if (!lines.length) return;
+  const svg = lines[0].ownerSVGElement;
+  const make = (tag, attrs) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+    return el;
+  };
+  const id = `walk-draw-${++walkEntranceMasks}`;
+  const box = svg.viewBox.baseVal;
+  const d = lines[0].getAttribute("d").replace(/(?!^)M/g, "L");
+  const along = { d, pathLength: 1, fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" };
+  const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
+  mask.append(make("path", { ...along, class: "walk-map-draw", stroke: "white", "stroke-width": 14 }));
+  const walker = make("g", { class: "walk-walker" });
+  walker.append(...["walk-walker-halo", "walk-walker-rim", "walk-walker-core"].map((name) => make("path", { ...along, class: name })));
+  svg.append(mask, walker);
+  for (const line of lines) line.setAttribute("mask", `url(#${id})`);
+}
+
+function unholdWalkCard(card) {
+  card.classList.remove("is-waiting", "is-entering");
+  card.querySelectorAll(".walk-map-svg mask, .walk-walker").forEach((el) => el.remove());
+  card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
+}
+
 /**
  * One walk card, full width: a large map preview with the walk's icon sitting on it, then the title, "N stops · X.X km · about
  * N min", its difficulty and coin chips, and the progress. A button, so the whole card is the target. `summary` is
@@ -1290,6 +1323,8 @@ if (typeof module !== "undefined" && module.exports) {
     walkThumbnailSvg,
     walkProgressMarkup,
     walkCardMarkup,
+    prepareWalkRoute,
+    unholdWalkCard,
     walkPlacesMarkup,
     walksCrumbMarkup,
     walkCardMarkupMemoised,

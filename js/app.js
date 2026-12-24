@@ -4883,11 +4883,11 @@ function townTabsHtml() {
   return enter.cls ? html.replace('<nav class="town-tabs"', `<nav class="town-tabs ${enter.cls}"${enter.attr}`) : html;
 }
 
-// The town page's entrance animation (css "town-enter", "walk-list--enter") plays until it has actually finished once for a town (an
+// The town page's entrance animation (css "town-enter") plays until it has actually finished once for a town (an
 // animationend on the painted element), then never again for it: a GPS fix, a refresh or a tab change redraws the part without the
 // class, so it just appears settled. A render replaced mid-animation restarts it rather than cutting it off.
 // `pulse` is the Walks page's badge pulse: it plays once per page open (openWalksPage clears it), until its last badge has finished.
-const townEntered = { sign: new Set(), tabs: new Set(), walks: new Set(), about: new Set(), pulse: new Set() };
+const townEntered = { sign: new Set(), tabs: new Set(), about: new Set(), pulse: new Set() };
 function townEntranceAttrs(part, slug, extraClass = "") {
   if (townEntered[part].has(slug)) return { cls: extraClass, attr: "" };
   return { cls: `${extraClass} town-enter`.trim(), attr: ` data-enter="${part}:${escapeHtml(slug)}"` };
@@ -5168,58 +5168,35 @@ function walkCardTileHtml(walk) {
   );
 }
 
-// A walk card's entrance ("the walk draws itself": css .walk-list > li.is-waiting / .is-entering) plays once per card per list, when the
-// card is first scrolled into view. Cards are drawn complete; only this script holds one back, so without it (or under reduced motion)
-// every card is simply readable. A re-render mid-entrance carries on from where it was rather than starting again.
-const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing }, or "done"
-const WALK_ENTRANCE_MS = 1500; // longer than the whole entrance
+// A walk card's entrance ("unfold the map": css .walk-list > li.is-waiting / .is-entering) plays once per card per list, when the
+// card is first scrolled into view; a town heading on /walks slides in the same way. Cards are drawn complete; only this script
+// holds one back, so without it (or under reduced motion) every card is simply readable. A re-render mid-entrance carries on from
+// where it was rather than starting again.
+const walkEntrances = new Map(); // "list/walk id" -> { at: performance.now() it started, listing: which of its cards is playing, order }, or "done"
+const WALK_ENTRANCE_MS = 4000; // longer than the whole entrance, the last of the staggered cards included
 let walkEntranceMutations = null;
 let walkEntranceObserver = null;
-let walkEntranceMasks = 0;
-
-// The route is revealed through a mask: its own strokes are non-scaling, so dashes on them would measure in screen pixels.
-function maskWalkRoute(card) {
-  const lines = card.querySelectorAll(".walk-map-route-casing, .walk-map-route");
-  if (!lines.length) return;
-  const svg = lines[0].ownerSVGElement;
-  const make = (tag, attrs) => {
-    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
-    return el;
-  };
-  const id = `walk-draw-${++walkEntranceMasks}`;
-  const box = svg.viewBox.baseVal;
-  const mask = make("mask", { id, maskUnits: "userSpaceOnUse", x: 0, y: 0, width: box.width, height: box.height });
-  mask.append(make("path", { class: "walk-map-draw", d: lines[0].getAttribute("d"), pathLength: 1, fill: "none", stroke: "white", "stroke-width": 14, "stroke-linecap": "round", "stroke-linejoin": "round" }));
-  svg.append(mask);
-  for (const line of lines) line.setAttribute("mask", `url(#${id})`);
-}
-
-function unholdWalkCard(card) {
-  card.classList.remove("is-waiting", "is-entering");
-  card.querySelector(".walk-map-svg mask")?.remove();
-  card.querySelectorAll("[mask]").forEach((line) => line.removeAttribute("mask"));
-}
 
 function settleWalkCard(card) {
   walkEntrances.set(card.dataset.walkEnter, "done");
   unholdWalkCard(card);
 }
 
-// Each tile's rise (css .walk-list--enter > li) is taken off once it has played: left on, it starts again whenever the cards are
-// shown again (expanding the panel) or copied or moved (a screen or tab slide), and a card already seen is blanked and rises twice.
-function settleWalkRise(list) {
-  list.classList.remove("walk-list--enter");
-  const mark = list.getAttribute("data-enter");
-  if (mark) townEntered.walks.add(mark.slice(mark.indexOf(":") + 1));
+function settleWalkHeading(heading) {
+  heading.classList.remove("walk-heading-waiting", "walk-heading-entering");
 }
-const walkRiseTimed = new WeakSet();
+
+// Calls `done` once every entrance animation on `el` has finished (or been cancelled).
+function afterWalkEntrance(el, done) {
+  const playing = (el.getAnimations?.({ subtree: true }) || []).filter((a) => a.animationName?.startsWith("walk-") && a.animationName !== "walk-coin-pulse");
+  Promise.allSettled(playing.map((a) => a.finished)).then(done);
+}
 
 // Completes every card that has started. Called before the panel's content is moved (tab slide), cloned (screen slide) or hidden
 // (minimise): each of those restarts CSS animations, which would blank the card and play it again. Waiting cards keep waiting.
 function settleWalkEntrances(root = els.inspectorBody) {
-  root?.querySelectorAll(".walk-list--enter").forEach(settleWalkRise);
   root?.querySelectorAll("li.is-entering").forEach(settleWalkCard);
+  root?.querySelectorAll(".walk-heading-entering").forEach(settleWalkHeading);
 }
 
 // /walks lists a walk under each town it passes through, so one key can have several cards.
@@ -5232,18 +5209,19 @@ function playWalkCard(card, order, elapsed) {
   card.style.setProperty("--walk-elapsed", `${Math.round(elapsed)}ms`);
   card.classList.remove("is-waiting");
   card.classList.add("is-entering");
+  afterWalkEntrance(card, () => { if (card.isConnected && card.classList.contains("is-entering")) settleWalkCard(card); });
+}
+
+function playWalkHeading(heading) {
+  walkEntrances.set(heading.dataset.walkHeading, "done");
+  heading.classList.replace("walk-heading-waiting", "walk-heading-entering");
+  afterWalkEntrance(heading, () => settleWalkHeading(heading));
 }
 
 function armWalkEntrances() {
   const body = els.inspectorBody;
-  // The rise's animationend never comes for cards that are hidden or not animated, so a timer takes it off too.
-  for (const list of body.querySelectorAll(".walk-list--enter")) {
-    if (walkRiseTimed.has(list)) continue;
-    walkRiseTimed.add(list);
-    setTimeout(() => { if (list.isConnected) settleWalkRise(list); }, WALK_ENTRANCE_MS);
-  }
   const fresh = [...body.querySelectorAll("li[data-walk-enter]:not([data-walk-armed])")];
-  if (!fresh.length && body.querySelector("li.is-waiting")) return;
+  if (!fresh.length && body.querySelector("li.is-waiting, .walk-heading-waiting")) return;
   walkEntranceObserver?.disconnect();
   walkEntranceObserver = null;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -5255,12 +5233,21 @@ function armWalkEntrances() {
     // A redraw mid-entrance carries on the one listing that was playing (the last, if there are now fewer); the rest are complete.
     if (started && (performance.now() - started.at > WALK_ENTRANCE_MS
       || walkListings(key).indexOf(card) !== Math.min(started.listing, walkListings(key).length - 1))) continue;
-    maskWalkRoute(card);
+    prepareWalkRoute(card);
     if (!started) card.classList.add("is-waiting");
-    else playWalkCard(card, 0, performance.now() - started.at);
+    else playWalkCard(card, started.order, performance.now() - started.at);
+  }
+  // A town's heading waits with its first card, and slides in once, when the heading itself is first in view.
+  for (const card of fresh) {
+    const group = !card.previousElementSibling && card.classList.contains("is-waiting") && card.closest(".walks-town-group");
+    const heading = group && group.querySelector(":scope > h3");
+    if (!heading || walkEntrances.get(`heading/${group.dataset.walksTown}`)) continue;
+    heading.dataset.walkHeading = `heading/${group.dataset.walksTown}`;
+    heading.classList.add("walk-heading-waiting");
   }
   const waiting = body.querySelectorAll("li.is-waiting");
-  if (!waiting.length) return;
+  const headings = body.querySelectorAll(".walk-heading-waiting");
+  if (!waiting.length && !headings.length) return;
   // A quarter of the map in view, or of the panel where that is less (a short or narrow panel), so a card is never left blank in view.
   // A foot in view under a map that is scrolled off the top (less than that left) completes the card: there is no map to draw, and the
   // walk's name must show.
@@ -5268,8 +5255,12 @@ function armWalkEntrances() {
   walkEntranceObserver = new IntersectionObserver((entries) => {
     let order = 0;
     for (const entry of entries) {
+      if (entry.target.classList.contains("walk-heading-waiting")) {
+        if (entry.isIntersecting) playWalkHeading(entry.target);
+        continue;
+      }
       const card = entry.target.closest("li");
-      if (!entry.isIntersecting || !card.classList.contains("is-waiting")) continue;
+      if (!card || !entry.isIntersecting || !card.classList.contains("is-waiting")) continue;
       const map = card.querySelector(".walk-card-map").getBoundingClientRect();
       const enough = 0.25 * Math.min(map.height, panel.clientHeight);
       if (entry.target.classList.contains("walk-card-foot")) {
@@ -5282,12 +5273,13 @@ function armWalkEntrances() {
       if (entry.intersectionRect.height < enough) continue;
       walkEntranceObserver.unobserve(entry.target);
       const listings = walkListings(card.dataset.walkEnter);
-      walkEntrances.set(card.dataset.walkEnter, { at: performance.now(), listing: listings.indexOf(card) });
+      walkEntrances.set(card.dataset.walkEnter, { at: performance.now(), listing: listings.indexOf(card), order });
       playWalkCard(card, order++, 0);
-      // It draws itself once: its other listings are simply complete.
+      // It plays once: its other listings are simply complete.
       listings.filter((other) => other !== card).forEach(unholdWalkCard);
     }
   }, { threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25] });
+  headings.forEach((heading) => walkEntranceObserver.observe(heading));
   waiting.forEach((card) => card.querySelectorAll(".walk-card-map, .walk-card-foot").forEach((part) => walkEntranceObserver.observe(part)));
 }
 
@@ -5298,14 +5290,6 @@ function watchWalkEntrances() {
   walkEntranceMutations.observe(els.inspectorBody, { childList: true, subtree: true });
   new MutationObserver(() => { if (els.inspector.classList.contains("minimized")) settleWalkEntrances(); })
     .observe(els.inspector, { attributes: true, attributeFilter: ["class"] });
-  els.inspectorBody.addEventListener("animationend", (event) => {
-    // The last tile of a list rises last.
-    const list = event.animationName === "town-about-rise" && event.target.parentElement;
-    if (list && list.classList.contains("walk-list--enter") && event.target === list.lastElementChild) settleWalkRise(list);
-    // The text is the last thing to settle.
-    const card = event.animationName === "walk-text-in" && event.target.closest("li.is-entering");
-    if (card) settleWalkCard(card);
-  });
 }
 
 // `pulseFrom` is how many badges the groups above this list already hold: on the Walks page each badge pulses in its turn down the whole page.
@@ -5314,10 +5298,9 @@ function walkCardsHtml(entries, pulseFrom = 0) {
   // Off a town page the key is the walk alone, so a list regrouping under town headings (a retried towns.json landing after a
   // failed first read) replays nothing, and a walk listed under several towns draws once.
   const listKey = state.townSlug || "walks";
-  const enter = townEntranceAttrs("walks", listKey);
   const pulse = state.walksPage && !townEntered.pulse.has("walks");
   watchWalkEntrances();
-  const cards = real.length ? `<ul class="walk-list${enter.cls ? " walk-list--enter" : ""}${pulse ? " walk-list--pulse" : ""}"${enter.attr}>${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}" style="--walk-index:${index}${pulse ? `;--walk-pulse:${Math.min(pulseFrom + index, 8)}` : ""}">`)).join("")}</ul>` : "";
+  const cards = real.length ? `<ul class="walk-list${pulse ? " walk-list--pulse" : ""}">${real.map(({ walk }, index) => walkCardTileHtml(walk).replace(/^<li>/, `<li data-walk-enter="${escapeHtml(`${listKey}/${walk.id}`)}"${pulse ? ` style="--walk-pulse:${Math.min(pulseFrom + index, 8)}"` : ""}>`)).join("")}</ul>` : "";
   return cards;
 }
 

@@ -138,7 +138,7 @@
 
   function tokenGroup(name) {
     if (/status|^--ok-|warn|surface-warning|reported-amber|tint-ok|amber-line|moved-line|error-ink|recover-ink/.test(name)) return "Status";
-    if (/^--walk-(map|route)/.test(name)) return "Walk map";
+    if (/^--walk-(map|route|crease)/.test(name)) return "Walk map";
     if (/^--tile-/.test(name) || /verified-green/.test(name)) return "Tile";
     if (/surface|^--(panel|paper|hover-surface|divider-soft|rail-on-bg|tint-disc|disc-idle|card-hover-bg|action-hover-bg|disabled-bg)|tree-guide-frame|tree-guide-photo-rule|current-soft/.test(name)) return "Surface";
     if (/^--(ink|muted|line|chip-outline|chip-ink|on-fill|disabled-line|tint-hairline|tint-border|edge-|border-|nav-active-ink|cta-ink|c-hairline)|chip-outline/.test(name)) return "Ink and lines";
@@ -415,12 +415,23 @@
     const cards = chosen.map((walk, i) => walkCardMarkup(walk, WALK_PROGRESS[i], walkSummaryText(walk, undefined, 80), esc, {
       colour: walkColourFor(walk, walks), iconHtml: icon(walk.icon, "app-icon"), coinTotal: i === 1 ? 3 : 0, coinIconHtml: coinIcon(),
     })).join("");
-    demo("walk-tile", {
+    const figure = demo("walk-tile", {
       title: "Not started, in progress, complete",
       html: `<ul class="walk-list" style="max-width:420px;margin:0 auto">${cards}</ul>`,
       classes: [".walk-card", ".walk-card-map", ".walk-card-foot", ".walk-card-title", ".walk-card-meta", ".walk-card-chips", ".walk-progress-ring", ".walk-card-icon"],
       source: "js/walks.js walkCardMarkup(), walkMapPreviewSvg(), walkProgressMarkup()",
-      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app.",
+      note: "Real walks from data/walks.json. The map preview is the route alone (no backdrop), as on first paint in the app. The entrance (\"unfold the map\", li.is-entering) plays once as a card is first seen; reduced motion keeps every card still.",
+    });
+    if (!figure) return;
+    figure.querySelector(".ds-stage").insertAdjacentHTML("beforeend", '<button type="button" class="button button-ghost button-small" data-ds-walk-replay>Play the entrance</button>');
+    figure.querySelector("[data-ds-walk-replay]").addEventListener("click", () => {
+      figure.querySelectorAll(".walk-list > li").forEach((card, order) => {
+        unholdWalkCard(card);
+        void card.offsetWidth; // so the animations start again
+        prepareWalkRoute(card);
+        card.style.setProperty("--walk-order", order);
+        card.classList.add("is-entering");
+      });
     });
   }
 

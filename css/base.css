@@ -165,6 +165,9 @@
   --recover-ink: #2f6b3a;
   /* Walk route drawings. The cards pick the -dark values in dark mode; thumbnails stay on the light map. */
   --walk-map-bg: #e6efe0;
+  /* The fold's crease on a walk card as it unfolds: shade and catch-light over its map. */
+  --walk-crease-shade: rgba(0, 0, 0, 0.28);
+  --walk-crease-light: rgba(255, 255, 255, 0.35);
   --walk-route: #1f5f8b;
   --walk-route-dark: #6fb4e6;
   --walk-route-casing-dark: #10161c;
