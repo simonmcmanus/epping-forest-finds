@@ -318,6 +318,27 @@ a.nearest-item {
   .nearest-excluded .nearest-more-btn:active { transform: none; }
 }
 
+/* The same row at the head of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
+   filterNudgeRowHtml): the sentence and its button side by side, so it takes little of the sheet; the button wraps below when the sentence would be squeezed. */
+.nearest-hidden-near {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 0 0 var(--space-1);
+  text-align: start;
+}
+
+/* With less than this beside the button (a narrow phone, large text), the button goes below. */
+.nearest-hidden-near .source-note {
+  flex: 1 1 15ch;
+  color: var(--ink);
+}
+
+.nearest-hidden-near .nearest-more-btn {
+  padding: 0 var(--space-4);
+}
+
 .nearest-kind {
   display: inline-flex;
   align-items: center;
@@ -579,6 +600,124 @@ a.nearest-item {
 
 .recentre-map-button[hidden] {
   display: none;
+}
+
+/* What the map leaves out when it shows only what is ahead: "Common Beech 40m behind you", in a bottom corner beside the
+   blue dot (js/ahead-hint.js, which sets the transform and the widest it may be). Never shown with Recentre. */
+.ahead-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--tile-radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-out), visibility 0s linear var(--motion-base);
+}
+
+.ahead-hint.is-shown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.ahead-hint-arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--tree);
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ahead-hint-arrow.is-swinging {
+  transition: transform var(--motion-slow) var(--ease-out);
+}
+
+.ahead-hint-text {
+  display: grid;
+  min-width: 0;
+}
+
+.ahead-hint-name,
+.ahead-hint-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.ahead-hint-name {
+  font-weight: 700;
+}
+
+.ahead-hint-where {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Text too large to fit beside the dot: across the top of the map, on as many lines as it takes. */
+.ahead-hint.is-wide {
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A narrow map: tighter, and "40m behind" or "40m to left", with the rest of the words for a screen reader only. */
+.ahead-hint.is-short {
+  gap: var(--space-1);
+  padding-inline: var(--space-1);
+}
+
+.ahead-hint.is-short .ahead-hint-arrow {
+  font-size: 0.8125rem;
+}
+
+.ahead-hint.is-short .ahead-hint-spare {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.ahead-hint:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .ahead-hint:hover {
+    background: var(--hover-surface);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ahead-hint,
+  .ahead-hint-arrow.is-swinging {
+    transition: none;
+  }
 }
 
 /* On a free-panned selected place the control says where it leads: a labelled button, "Back to route"

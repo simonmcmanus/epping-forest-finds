@@ -199,7 +199,9 @@ test("choosing a place while the map is on its way back to the walker ends on th
   // The row is tapped on the first frame of the camera's move back, not whenever a later round trip gets there.
   const tap = page.evaluate((wanted) => new Promise((resolve) => {
     const tick = () => {
-      if (state.freePan || state.viewportAnimationTo == null) return requestAnimationFrame(tick);
+      // On the ahead view a walk back is the view's own ease, not a camera tween: either is the map on its way.
+      const moving = state.viewportAnimationTo != null || Boolean(state.aheadTransition && !state.aheadTransition.anchorOnly);
+      if (state.freePan || !moving) return requestAnimationFrame(tick);
       const listed = [...document.querySelectorAll("#inspectorBody .nearest-item .nearest-name")];
       const matches = listed.filter((el) => el.textContent === wanted);
       if (matches.length === 1) matches[0].closest(".nearest-item").click();

@@ -927,7 +927,7 @@ function nearestOfTargetStep(target) {
     const [entry] = keys
       .flatMap((key) => nearestOverviewEntriesForFilter(key, latitude, longitude, 1))
       .sort((a, b) => a.metres - b.metres);
-    if (entry) focusOverviewItem(entry.type, overviewEntryKey(entry));
+    if (entry) focusOverviewItem(entry.type, nearestEntryKey(entry));
     return true;
   };
 }

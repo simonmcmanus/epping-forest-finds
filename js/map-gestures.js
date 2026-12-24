@@ -14,17 +14,19 @@ const MAP_GESTURE_RULES = {
   community: { zoom: "camera", takes: true, resumes: true },
   place: { zoom: "camera", takes: true, resumes: false },
   survey: { zoom: "camera", takes: false, resumes: false },
+  ahead: { zoom: "camera", takes: true, resumes: true },
   nearby: { zoom: "radius", takes: false, resumes: true },
 };
 
 // Which row of the table the screen on show is. Order matters: the first that holds wins.
-// facts: { townMap, community, walk, selected, survey }, each a boolean.
+// facts: { townMap, community, walk, selected, survey, ahead }, each a boolean. ahead: Nearby with a live compass (js/nearby-ahead.js).
 function mapGestureScreen(facts) {
   if (facts.townMap) return "town";
   if (facts.community) return "community";
   if (facts.walk) return "walk";
   if (facts.selected) return "place";
   if (facts.survey) return "survey";
+  if (facts.ahead) return "ahead";
   return "nearby";
 }
 

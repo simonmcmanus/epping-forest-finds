@@ -314,11 +314,15 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             content.body = "Verify the tree to earn a coin."
         case .beside:
             content.title = "Find tree tag \(target.tag)"
-            content.body = "You’re beside it. Verify the tree to earn a coin."
+            let detail = "You’re beside it."
+            let button = "Verify the tree to earn a coin"
+            content.body = "\(detail) \(button)."
             content.categoryIdentifier = Self.besideCategory
+            // The expanded view (EFFNotification) shows the two apart.
+            content.userInfo = ["forestAlertDetail": detail, "forestAlertButton": button]
         }
         content.sound = .default
-        content.userInfo = ["forestTreeId": target.id]
+        content.userInfo["forestTreeId"] = target.id
         if let attachment = thumbnail(for: stage) {
             content.attachments = [attachment]
         }

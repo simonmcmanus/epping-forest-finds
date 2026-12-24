@@ -112,6 +112,14 @@
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
 
+      <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
+           (js/ahead-hint.js). Opens that place, as its row in the list does. -->
+      <button type="button" id="aheadHint" class="ahead-hint">
+        <span class="ahead-hint-arrow" aria-hidden="true">&uarr;</span>
+        <span class="ahead-hint-text"><span class="ahead-hint-name"></span> <span class="ahead-hint-where"></span></span>
+      </button>
+      <p id="aheadHintStatus" class="sr-only" role="status"></p>
+
       <!-- Shown on a walk's screen once the reader has moved the map away from the walk's frame (js/app.js
            syncWalkBackButton); activating it frames the whole route again. A gold pill like "Use my location". -->
       <button type="button" id="walkBackButton" class="walk-back-button" aria-label="Back to the walk" title="Back to the walk" hidden>
@@ -340,6 +348,8 @@
   <script src="js/tilt.js"></script>
   <script src="js/event-alert.js"></script>
   <script src="js/heads-up.js"></script>
+  <script src="js/nearby-ahead.js"></script>
+  <script src="js/ahead-hint.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tree-alerts.js"></script>
   <script src="js/beta-notices.js"></script>
