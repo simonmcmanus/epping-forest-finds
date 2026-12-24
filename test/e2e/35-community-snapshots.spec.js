@@ -1402,6 +1402,15 @@ test.describe("Your Finds points snapshots", () => {
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-rows-expanded-first-check.png");
   });
 
+  test("snapshot: community screen, Your Finds row expanded for a pin-off check", async ({ page }) => {
+    const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-pin-off", kind: "tree", status: "VERIFIED_OFFSET" } }];
+    await seedFinds(page, finds, [paidReport(finds[0], { firstPaid: true })]);
+    await openYourFindsLog(page, 1);
+    await openRow(page, rowFor(page, "English Oak"));
+    await expect(rowFor(page, "English Oak")).toContainText("Verified here, pin a bit off");
+    await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-pin-off.png");
+  });
+
   test("snapshot: community screen, Your Finds adventure row expanded with first-check coin", async ({ page }) => {
     const finds = [{ key: `tree:${FIXTURE_TREE.recordNumber}`, value: { id: "snap-paid-adventure", kind: "tree", status: "VERIFIED", adventure: true } }];
     await seedFinds(page, finds, [paidReport(finds[0], { adventurePaid: true, firstPaid: true })]);

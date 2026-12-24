@@ -36,6 +36,15 @@ async function settle(page) {
   await settleMapIconsAndDraw(page);
 }
 
+// The picture is of the portrait, so it has to be wholly on screen when the picture is taken (a phone's sheet can cut it off).
+async function settleOnPortrait(page) {
+  await settle(page);
+  const img = page.locator(`${BADGE} img`);
+  await img.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await waitForUiToSettle(page);
+  await expect(img).toBeInViewport({ ratio: 1 });
+}
+
 test.describe("a place's era badge", () => {
   test("a plaque with a sourced year shows the reign it began in, with that monarch's portrait", async ({ page }) => {
     await openPlaceNamed(page, "Blue Plaque: Sir Jacob Epstein");
@@ -66,7 +75,7 @@ test.describe("a place's era badge", () => {
     await openPlaceNamed(page, "Blue Plaque: Sir Jacob Epstein");
     await expect(page.locator(BADGE)).toContainText("From 1933, in George V's reign.");
     await expectPortrait(page, "data/icons/monarchs/george-v.png");
-    await settle(page);
+    await settleOnPortrait(page);
     await expect(page).toHaveScreenshot("plaque-detail-reign-portrait.png", { fullPage: false });
   });
 
@@ -99,7 +108,7 @@ test.describe("a place's era badge", () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
     await expect(page.locator(BADGE)).toContainText("From 1933, in George V's reign.");
     await expectPortrait(page, "data/icons/monarchs/george-v.png");
-    await settle(page);
+    await settleOnPortrait(page);
     await expect(page).toHaveScreenshot("plaque-detail-reign-portrait-dark.png", { fullPage: false });
   });
 
@@ -107,7 +116,7 @@ test.describe("a place's era badge", () => {
     await openPlaceNamed(page, "Chingford War Memorial");
     await expect(page.locator(BADGE)).toContainText("From 1921, in George V's reign.");
     await expectPortrait(page, "data/icons/monarchs/george-v.png");
-    await settle(page);
+    await settleOnPortrait(page);
     await expect(page).toHaveScreenshot("historic-place-detail-reign-portrait.png", { fullPage: false });
   });
 
@@ -115,7 +124,7 @@ test.describe("a place's era badge", () => {
     await openPlaceNamed(page, "Ambresbury Banks");
     await expect(page.locator(BADGE)).toContainText("Ancient site, from before 1066.");
     await expectPortrait(page, "data/icons/history.png");
-    await settle(page);
+    await settleOnPortrait(page);
     await expect(page).toHaveScreenshot("ancient-site-detail-history-scroll.png", { fullPage: false });
   });
 });

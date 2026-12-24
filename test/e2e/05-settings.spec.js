@@ -1451,9 +1451,14 @@ test.describe("Settings Your account", () => {
     await expect(page.locator("p").filter({ hasText: "If a deletion cannot finish" })).toContainText("for up to about 31 days after your last attempt");
   });
 
-  async function snapshotDelete(page, name) {
+  // `message`, where the state ends in one, must be on screen in the picture: the Delete account block is scrolled to last.
+  async function snapshotDelete(page, name, message = "") {
+    await page.locator("#settingsAccount").scrollIntoViewIfNeeded();
     await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
-    await snapshotAccess(page, name);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    if (message) await expect(page.locator("#settingsAccount").getByText(message).last()).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot(name, { fullPage: false, mask: [page.locator("#appVersionDisplay")] });
   }
 
   const deleteButton = (page) => page.locator("#settingsAccount").getByRole("button", { name: "Delete account" });
@@ -1503,7 +1508,7 @@ test.describe("Settings Your account", () => {
     await context.setOffline(true);
     await expect(deleteButton(page)).toBeDisabled();
     await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_DELETE);
-    await snapshotDelete(page, "settings-delete-account-offline.png");
+    await snapshotDelete(page, "settings-delete-account-offline.png", OFFLINE_DELETE);
   });
 
   test("snapshot: settings delete account offline with the question open", async ({ page, context }) => {
@@ -1513,7 +1518,7 @@ test.describe("Settings Your account", () => {
     await expect(page.getByRole("button", { name: "Yes, delete it" })).toBeDisabled();
     await expect(deleteDialog(page)).toBeVisible();
     await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_DELETE);
-    await snapshotDelete(page, "settings-delete-account-offline-confirm.png");
+    await snapshotDelete(page, "settings-delete-account-offline-confirm.png", OFFLINE_DELETE);
   });
 
   test("snapshot: settings delete account done", async ({ page }) => {
@@ -1521,7 +1526,7 @@ test.describe("Settings Your account", () => {
     await askToDelete(page);
     await confirmDelete(page);
     await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
-    await snapshotDelete(page, "settings-delete-account-done.png");
+    await snapshotDelete(page, "settings-delete-account-done.png", DONE_TEXT);
   });
 
   test("snapshot: settings delete account failed", async ({ page }) => {
@@ -1529,7 +1534,7 @@ test.describe("Settings Your account", () => {
     await askToDelete(page);
     await confirmDelete(page);
     await expect(page.locator("#settingsAccount")).toContainText(FAILED_TEXT);
-    await snapshotDelete(page, "settings-delete-account-failed.png");
+    await snapshotDelete(page, "settings-delete-account-failed.png", FAILED_TEXT);
   });
 
   test("snapshot: settings troubleshooting open", async ({ page }) => {
