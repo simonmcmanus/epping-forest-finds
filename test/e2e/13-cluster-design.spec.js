@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
+const { browseBesideReader, setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
@@ -1429,6 +1429,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     });
     await waitForUiToSettle(page);
+    await browseBesideReader(page);
     const tilted = await page.evaluate(MEASURE);
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
@@ -1452,6 +1453,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     });
     await waitForUiToSettle(page);
+    await browseBesideReader(page);
     // One synchronous measure, so no frame advances the ease between the two outlines: the same view drawn
     // settled, then mid-ease at the same drawn heading, must give the same footprints.
     const result = await page.evaluate(() => {

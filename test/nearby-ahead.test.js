@@ -1,7 +1,7 @@
 // Which finds the ahead view shows (js/nearby-ahead.js), as pure rules. Offsets are metres: `at(metres, bearing)` from the reader.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseAheadFinds, aheadChoiceStale } = require("../js/nearby-ahead.js");
+const { chooseAheadFinds, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
 
 const at = (name, metres, bearing) => {
   const r = bearing * Math.PI / 180;
@@ -109,4 +109,25 @@ test("a choice is held until the phone turns 10 degrees, the reader walks 4 metr
   assert.equal(aheadChoiceStale(null, was, false), true);
   assert.equal(stale({ heading: 90, at: 100 }, true), false, "a phone mid-turn is not answered on every reading");
   assert.equal(stale({ heading: 90, at: 100 }, false), true, "one that has stopped is");
+});
+
+const tip = (item, x, y) => ({ item, x, y });
+
+test("finds whose pointers stand clearly apart are never one marker, however close", () => {
+  assert.deepEqual(aheadPinGroups([tip("a", 0, 0), tip("b", 17, 0), tip("c", 0, 17), tip("d", 17, 17)]), [[0], [1], [2], [3]]);
+});
+
+test("finds on practically the same spot are one marker, and a row of them is not chained into one", () => {
+  assert.deepEqual(aheadPinGroups([tip("a", 0, 0), tip("b", 10, 5)]), [[0, 1]]);
+  assert.deepEqual(aheadPinGroups([tip("a", 0, 0), tip("b", 12, 0), tip("c", 24, 0), tip("d", 36, 0)]), [[0, 1], [2, 3]]);
+});
+
+test("a pair at the limit does not part and rejoin while the map turns a little", () => {
+  const apart = (px, held) => aheadPinGroups([tip("a", 0, 0), tip("b", px, 0)], held).length;
+  const one = new Map([["a", ["a", "b"]]]);
+  const two = new Map([["a", ["a"]], ["b", ["b"]]]);
+  assert.equal(apart(17, one), 1);
+  assert.equal(apart(17, two), 2);
+  assert.equal(apart(21, one), 2);
+  assert.equal(apart(15, two), 1);
 });

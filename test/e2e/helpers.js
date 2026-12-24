@@ -603,7 +603,22 @@ async function installPhoneMotion(page) {
   });
 }
 
+/**
+ * Browses a spot a few steps from the reader, as a tap on open ground there does. With a live compass plain Nearby shows only
+ * the finds ahead (js/nearby-ahead.js); a browsed spot still has the walking ring, with all its pins and clusters, and still
+ * turns with the phone. For tests about the ring or its clusters on a turned or tilted map.
+ */
+async function browseBesideReader(page) {
+  await page.evaluate(() => {
+    const { point } = state.userLocation;
+    const world = { x: point.x + 25 / metresPerWorldUnit(state.userLocation.latitude), y: point.y };
+    focusNearbyOnMapPoint(unprojectPoint(world), world);
+  });
+  await waitForUiToSettle(page);
+}
+
 module.exports = {
+  browseBesideReader,
   installPhoneMotion,
   useSourcePlaces,
   waitForMapData,
