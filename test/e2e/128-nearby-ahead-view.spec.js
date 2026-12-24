@@ -358,6 +358,37 @@ test("a wheel or drag looks around freely, leaves the walking radius alone, and 
   expect(Math.abs(back.scale / home.scale - 1)).toBeLessThan(0.02);
 });
 
+test("after a look around, walking on brings the map back to the finds ahead by itself, in one eased move", async ({ page, context }) => {
+  // The quiet spell is waited out by moving the page's clock on, not by waiting.
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    let skipped = 0;
+    performance.now = () => now() + skipped;
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => nextFrame((stamp) => callback(stamp + skipped));
+    window.__passTime = (ms) => { skipped += ms; state.compassLastEventAt = performance.now(); };
+  });
+  await openAhead(page, 90, 0);
+  const home = await look(page);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 300);
+  const recentre = page.getByRole("button", { name: "Recentre map" });
+  await expect(recentre).toBeVisible();
+  await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeLessThan(home.scale * 0.5);
+  await page.evaluate(() => window.__passTime(11_000));
+  await record(page);
+  for (const metres of [30, 32]) {
+    const latitude = FOREST.latitude + metres / 111320;
+    await context.setGeolocation({ ...FOREST, latitude });
+    await page.waitForFunction((lat) => Math.abs(state.rawUserLocation.latitude - lat) < 1e-9, latitude);
+  }
+  await expect(recentre).toBeHidden();
+  await settled(page);
+  expectEased(await recorded(page), "walking on after a look around");
+  expectAheadView(await look(page));
+});
+
 test("taking hold of the map while it is still closing in keeps the 3D horizon still under the finger", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { state.map3dEnabled = true; });
@@ -483,7 +514,12 @@ test("losing the compass for good eases the map out to the ring", async ({ page 
   await page.waitForFunction(() => !state.aheadView, null, { timeout: 15000 });
   await waitForUiToSettle(page);
   await settled(page);
-  expectEased(await recorded(page), "easing out to the ring");
+  const frames = await recorded(page);
+  expectEased(frames, "easing out to the ring");
+  const back = frames.slice(1).map((f, i) => f.scale / frames[i].scale - 1).filter((step) => step > 1e-9);
+  expect(back, "the zoom only ever goes out").toEqual([]);
+  const fit = await page.evaluate(() => bottomEdgeRadiusFrame(bestVisibleCanvasRect()).scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO));
+  expect(Math.abs(frames.at(-1).scale / fit - 1), "the zoom rests on the ring's own fit").toBeLessThan(1e-6);
   const view = await look(page);
   expect(view.ring, "the walking ring is drawn again").toBe(1);
   expect(Math.abs(view.scale / ring.scale - 1), "the framing Nearby has without a compass").toBeLessThan(0.03);
@@ -815,6 +851,44 @@ test.describe("the framing changing while the map is still closing in", () => {
     expectEased(frames, "closing in while tilting");
     expectAheadView(await look(page));
   });
+});
+
+test("raising the sheet while the map is still closing in never leaves the dot behind it", async ({ page }) => {
+  await open(page);
+  await useFrameClock(page);
+  await page.evaluate(() => {
+    window.__sheet = [];
+    const handle = document.getElementById("inspectorDragHandle");
+    const canvas = document.getElementById("mapCanvas");
+    const box = handle.getBoundingClientRect();
+    const send = (type, up) => handle.dispatchEvent(new PointerEvent(type, {
+      pointerId: 51, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top + 10 - up,
+    }));
+    let raised = null;
+    const tick = () => {
+      const dot = canvas.getBoundingClientRect().top + rawWorldToScreen(state.userLocation.point).y / pixelRatio();
+      if (raised != null) window.__sheet.push({ clear: document.getElementById("inspector").getBoundingClientRect().top - dot, raised });
+      const change = state.aheadTransition;
+      if (raised == null && change && change.startedAt != null && performance.now() - change.startedAt >= change.durationMs * 0.8) {
+        window.__raisedAt = (performance.now() - change.startedAt) / change.durationMs;
+        send("pointerdown", 0);
+        raised = 0;
+      }
+      // Up 100px in ten frames, held there under the finger for a second and a half, then let go.
+      if (raised != null && raised < 100) { raised += 10; send("pointermove", raised); }
+      if (window.__sheet.length === 56) send("pointerup", raised);
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => window.__sheet.length > 70);
+  await settled(page);
+  expect(await page.evaluate(() => window.__raisedAt), "sanity: the map was still closing in").toBeLessThan(1);
+  const sheet = await page.evaluate(() => window.__sheet);
+  expect(Math.min(...sheet.map((f) => f.clear)), "how far the dot stays above the sheet, in px").toBeGreaterThan(0);
+  expect(Math.min(...sheet.slice(12).map((f) => f.clear)), "the dot's halo is clear of the raised sheet").toBeGreaterThanOrEqual(33 - 0.5);
+  expectAheadView(await look(page));
 });
 
 test("a phone that bobs as its reader walks changes neither the finds nor the zoom", async ({ page }) => {

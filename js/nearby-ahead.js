@@ -321,6 +321,21 @@ function startAheadTransition() {
   transition.startedAt = performance.now();
 }
 
+// Recentre while the dot is still gliding to a fix (walking back on, above all). A camera tween aims where the dot was as
+// it set off, so the map would land behind it and then jump: the view's own ease makes the move instead, and follows it.
+// False when there is no such glide or nothing to ease from, and the usual tween makes the move.
+function easeBackToAheadView() {
+  if (!state.locationGlide || !aheadViewActive() || prefersReducedMotion()) return false;
+  const pose = aheadPoseDrawn();
+  if (!pose) return false;
+  state.aheadTransition = {
+    ...pose, fromAnchor: drawnNearbyAnchor(), inFlight: false, withSlide: false, startedAt: null,
+    durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
+  };
+  requestDraw();
+  return true;
+}
+
 // An animated refit is waiting for the camera move just landed (deferAnimatedNearbyRefit): it makes the change of view, as
 // one move.
 function aheadChangeLeftToQueuedRefit() {
@@ -353,9 +368,11 @@ function aheadTransitionProgress(now = performance.now()) {
 }
 
 // The zoom and the dot's place part-way through a change of view, on their way to `target` ({ scale, x, y }). The framing can
-// change on the way: the reader turns and the finds are chosen again, or the map tilts up. Each change then has an ease of
-// its own, from rest, on top of what is already moving, so neither the place nor the speed of anything on screen steps, and a
+// change on the way: the reader turns and the finds are chosen again, or the map tilts up. Each new zoom then has an ease of
+// its own, from rest, on top of what is already moving, so neither the zoom nor its speed steps, and a
 // change that comes late in the first ease still has its full time. The zoom is added up as a logarithm (zoomAlongTween).
+// The dot's place in the ahead view only changes with the visible map, so it moves with the sheet at once: an ease of its
+// own would leave the dot behind a sheet being raised.
 function easedAheadFraming(transition, target, fromScale) {
   const now = performance.now();
   const to = { zoom: Math.log(target.scale), x: target.x, y: target.y };
@@ -369,22 +386,17 @@ function easedAheadFraming(transition, target, fromScale) {
     // ease simply heads for where it is now.
     const { first } = transition;
     transition.first = { zoom: first.zoom + by.zoom, x: first.x + by.x, y: first.y + by.y };
-  } else if (by.zoom || by.x || by.y) {
-    transition.changes.push({ ...by, startedAt: now });
+  } else if (by.zoom) {
+    transition.changes.push({ zoom: by.zoom, startedAt: now });
   }
   transition.to = to;
   transition.changes = transition.changes.filter((change) => now - change.startedAt < AHEAD_VIEW_EASE_MS);
   const progress = aheadTransitionProgress(now);
   transition.landed = progress >= 1 && !transition.changes.length;
-  const left = { zoom: 0, x: 0, y: 0 };
-  const add = (change, share) => {
-    left.zoom += change.zoom * share;
-    left.x += change.x * share;
-    left.y += change.y * share;
-  };
-  add(transition.first, 1 - progress);
-  for (const change of transition.changes) add(change, 1 - headingUpEntryEase((now - change.startedAt) / AHEAD_VIEW_EASE_MS));
-  return { scale: target.scale * Math.exp(-left.zoom), x: to.x - left.x, y: to.y - left.y };
+  const { first } = transition;
+  let zoomLeft = first.zoom * (1 - progress);
+  for (const change of transition.changes) zoomLeft += change.zoom * (1 - headingUpEntryEase((now - change.startedAt) / AHEAD_VIEW_EASE_MS));
+  return { scale: target.scale * Math.exp(-zoomLeft), x: to.x - first.x * (1 - progress), y: to.y - first.y * (1 - progress) };
 }
 
 // A camera tween is taking the zoom and the dot the rest of the way: only the 3D camera distance still eases, inside it.

@@ -1218,8 +1218,12 @@ function showInstallButton(visible) {
 }
 
 function setupUiZoomLock() {
+  // The map zooms itself, so the browser must not zoom the page under a pinch there. Everywhere else it may,
+  // so small text can be enlarged. Safari's gesture events below are left blocked everywhere.
+  const onMap = (node) => node === els.canvas || node === els.overlayCanvas;
+
   window.addEventListener("wheel", (event) => {
-    if (event.ctrlKey) event.preventDefault();
+    if (event.ctrlKey && onMap(event.target)) event.preventDefault();
   }, { passive: false });
 
   document.addEventListener("gesturestart", (event) => event.preventDefault(), { passive: false });
@@ -1227,7 +1231,7 @@ function setupUiZoomLock() {
   document.addEventListener("gestureend", (event) => event.preventDefault(), { passive: false });
 
   document.addEventListener("touchmove", (event) => {
-    if (event.touches.length > 1) event.preventDefault();
+    if (event.touches.length > 1 && Array.from(event.touches).some((touch) => onMap(touch.target))) event.preventDefault();
   }, { passive: false });
 }
 
@@ -1868,9 +1872,11 @@ function setupSearchAndNavHandlers() {
   // fragment fires hashchange alone; applyRouteFromUrl no-ops when the app is already on the
   // screen the URL names, so being called twice for one change costs nothing.
   window.addEventListener("popstate", () => {
-    restoreNearbyAnchorFromHistory();
+    if (settleSetupHistoryReturn()) return;
+    const direction = popstateDirection();
     const slideSeq = screenSlideSeq();
-    applyRouteFromUrl(popstateDirection());
+    restoreNearbyAnchorFromHistory(direction);
+    applyRouteFromUrl(direction);
     // A step that slid to another screen has just drawn it; drawing /walks again would cancel that slide.
     if (screenSlideSeq() === slideSeq && typeof redrawRestoredWalksList === "function") redrawRestoredWalksList();
   });
@@ -2278,7 +2284,7 @@ function applyNearbyAnchorFromRoute(anchor) {
 // next back press had an extra entry to undo before the browser history matched what was on
 // screen. Reported as the back button only updating the map (the anchor/camera) and not the
 // inspector panel.
-function restoreNearbyAnchorFromHistory() {
+function restoreNearbyAnchorFromHistory(direction = null) {
   const entry = history.state;
   const snapshot = entry ? entry[NEARBY_ANCHOR_KEY] : null;
   const current = state.nearbyAnchor;
@@ -2292,6 +2298,10 @@ function restoreNearbyAnchorFromHistory() {
     ? clusterSnapshotsMatch(snapshot.cluster, clusterHistorySnapshot(state.clusterExpanded))
     : true);
   if (unchanged) return;
+  // This draws the screen being returned to before the route is applied, so it has to know which way it is going:
+  // without it, leaving a place for the spot being browsed swaps the panel with no slide.
+  const outerDirection = routeNavDirection;
+  routeNavDirection = direction;
   routeApplyDepth += 1;
   try {
     stopViewportAnimation();
@@ -2346,6 +2356,7 @@ function restoreNearbyAnchorFromHistory() {
     refreshNearbyRadiusView({ animate: !clusterAboutToExit, durationMs: NEARBY_ORIGIN_TRANSITION_MS });
   } finally {
     routeApplyDepth -= 1;
+    routeNavDirection = outerDirection;
   }
 }
 
@@ -3797,7 +3808,7 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 // navigation, pans it freely and it
 // stays where the finger left it, north-up and heading-up alike. While it is free-panned
 // (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
-// keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
+// the resize refit), the map keeps the heading it was explored at, and
 // the recentre button is shown. A deliberate move (a refit with force/animate, a selection, a
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
@@ -3886,6 +3897,7 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    if (followsWalkerHeadingUp()) _walkOnNudge = newWalkOnNudge();
     _freePanFadedRing = !selectedCompassTarget();
     if (_freePanFadedRing) fadeWalkingRingTo(0);
   }
@@ -4055,6 +4067,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   const heldHeading = state.freePanHeading;
   const heldPivot = state.freePanPivot;
   state.freePan = false;
+  cancelWalkOnRecentre();
   state.freePanPivot = null;
   state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
     ? { from: heldPivot, startedAt: performance.now(), durationMs }
@@ -4116,13 +4129,80 @@ function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
   endFreePan({ fade: true });
-  if (navigationAnchorActive()) returnAnchoredMapAfterDrag({ recentre: true });
+  if (navigationAnchorActive()) {
+    if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
+  }
   // A selected place whose heading was lost mid-pan has no anchored framing: the plain selection fit is the way back.
   else ensureUserAndSelectionVisible({
     animate: !prefersReducedMotion(),
     force: true,
     durationMs: ANCHORED_DRAG_RETURN_MS,
     deliberate: true,
+  });
+}
+
+// -- Going back to the walker by itself ------------------------------------------------------------
+//
+// A nudge while the map follows the walker heading-up stops the following, and the You dot walks off the map. Once
+// they have left the screen alone (WALK_ON_QUIET_MS) and walked on (walkedOnSinceNudge, js/map-gestures.js), the map
+// recentres as if they had tapped Recentre. It is judged only as a GPS fix arrives: there is no timer to leave running,
+// and nobody standing still is pulled away. Held from the nudge until the pan ends or it is cancelled, never re-armed
+// within the same pan.
+let _walkOnNudge = null;
+let _touchesDown = 0;
+
+// The map is following the walker, heading-up, on a screen whose Recentre returns to them: their own real position
+// near the forest, not the High Beach stand-in or a spot they are browsing.
+function followsWalkerHeadingUp() {
+  return Boolean(mapGesturePolicyNow().resumes && nearbyHeadingUpActive()
+    && hasRealLocation() && !isFarFromForest() && !state.nearbyAnchor);
+}
+
+// Measured from the drawn position, which GPS wander is already smoothed out of.
+function newWalkOnNudge() {
+  const { latitude, longitude, accuracy } = state.userLocation;
+  return { at: performance.now(), latitude, longitude, accuracy, fixes: 0 };
+}
+
+function cancelWalkOnRecentre() {
+  _walkOnNudge = null;
+}
+
+// Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
+function restartWalkOnWait(event) {
+  if (event.touches) {
+    _touchesDown = event.touches.length;
+    // A row rebuilt under the finger leaves the page, and the end of the touch then reaches that row alone: hear it there.
+    const heard = event.type === "touchstart" ? "addEventListener" : event.targetTouches.length ? null : "removeEventListener";
+    if (heard) for (const type of ["touchend", "touchcancel"]) event.target[heard](type, restartWalkOnWait);
+  }
+  if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
+  _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
+}
+
+// Called with each fix the location watch delivers, after the fix has moved the You dot.
+function recentreIfWalkedOn({ latitude, longitude, accuracy }) {
+  const nudge = _walkOnNudge;
+  if (!nudge) return;
+  if (!followsWalkerHeadingUp() || !freePanEligible() || state.freePanScreen !== freePanScreenKey()) {
+    cancelWalkOnRecentre();
+    return;
+  }
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS) return;
+  // A finger resting on the map or the sheet has moved nothing lately but is still a touch.
+  if (_touchesDown || state.inspectorDragging) return;
+  recentreMap();
+}
+
+function setupWalkOnRecentre() {
+  const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "touchcancel", "wheel", "gesturechange", "keydown"];
+  for (const type of types) document.addEventListener(type, restartWalkOnWait, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    cancelWalkOnRecentre();
+    _touchesDown = 0; // a finger lifted while the page is away is never heard
   });
 }
 
@@ -4413,7 +4493,7 @@ function setupMapCanvasHandlers() {
     if (state.activePointers.size === 0) state.multiTouchOccurred = false;
   });
 
-  els.canvas.addEventListener("wheel", (event) => {
+  const onMapWheel = (event) => {
     event.preventDefault();
     // An anchored drag in progress owns the camera until release; zooming under it would resize
     // the ring and list with the refit blocked, and nothing would put the camera right afterwards.
@@ -4440,7 +4520,8 @@ function setupMapCanvasHandlers() {
       return;
     }
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
-  }, { passive: false });
+  };
+  els.canvas.addEventListener("wheel", onMapWheel, { passive: false });
 
   // Safari's trackpad pinch (see startNearbyRadiusGesture). setupUiZoomLock already stops these
   // from zooming the page itself; here they resize the ring instead, on the same screens the
@@ -4508,6 +4589,7 @@ function setupMapCanvasHandlers() {
   window.addEventListener("blur", () => endAllZoomGestures({ dropPointers: true }));
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
+  setupWalkOnRecentre();
   setupMapHoverHandlers();
   if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }

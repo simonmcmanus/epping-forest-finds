@@ -79,6 +79,16 @@
   <link rel="stylesheet" href="css/tracking.css">
 </head>
 <body>
+  <!-- Shown by js/theme.js when one of the scripts below does not load, which would otherwise leave a blank screen. -->
+  <div id="bootFailed" class="consent-banner" role="alert" hidden>
+    <div class="consent-banner-copy">
+      <strong>The app didn't load properly</strong>
+      <p>Part of it is missing, often because the signal dropped. Reload to try again.</p>
+    </div>
+    <div class="consent-banner-actions">
+      <button id="bootReloadButton" class="button" type="button">Reload</button>
+    </div>
+  </div>
   <div class="app">
     <main class="map-stage">
       <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
@@ -240,7 +250,7 @@
             <p id="consentBannerText">Shows nearby finds and their distance from you, and helps us understand how people use this site — enabling covers both. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="consentBannerAccept" class="button" type="button">Enable location &amp; cookies</button>
           </div>
         </div>
@@ -253,7 +263,7 @@
             <p id="locationInviteMessage"></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="locationInviteButton" class="button" type="button">Enable location</button>
           </div>
         </div>
@@ -275,7 +285,7 @@
               </div>
               <!-- Header action slot: stays hidden on Nearby (its radius pill is in the body); Community uses the corner for Sign out. -->
               <span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>
-              <span id="compassArrow" class="title-compass-arrow" aria-label="Direction to selected location" hidden>↑</span>
+              <span id="compassArrow" class="title-compass-arrow" role="img" aria-label="Direction to selected location" hidden>↑</span>
               <!-- Community, signed in: Sign out sits in the same corner (js/community.js communityApplyHeader). -->
               <a id="communitySignOut" class="community-signout" href="/api/auth/logout?return=/community" hidden>Sign out</a>
             </div>
