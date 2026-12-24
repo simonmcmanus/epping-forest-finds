@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove, waitForNearbyListStable } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 const AWAY = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
@@ -237,6 +237,8 @@ test("snapshot: town About while the public and protected tree counts load", asy
   try {
     await open(page, "/places/chingford/");
     await expect(note(page)).toHaveText("Loading public and protected tree counts…");
+    // A late data refresh redraws the note, so the scroll waits for the page to stop rebuilding.
+    await waitForNearbyListStable(page);
     await note(page).scrollIntoViewIfNeeded();
     await snapshot(page, "town-trees-about-loading.png");
   } finally {
@@ -249,6 +251,7 @@ test("snapshot: a tree link that could not be loaded, with the Trees filter off"
   await serveTownTrees(page, (route) => route.abort());
   await open(page, "/nearby/pubs#towntree=lat5163_lon0~gla:1");
   await expect(note(page)).toContainText("Couldn't load the tree from your link.");
+  await waitForNearbyListStable(page);
   await note(page).scrollIntoViewIfNeeded();
   await snapshot(page, "town-tree-link-failed.png");
 });

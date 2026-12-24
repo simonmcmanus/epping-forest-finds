@@ -185,18 +185,19 @@ const WALK_STOP_BADGE_URLS = [
   "./data/icons/walk-stops/stop-20.png",
 ];
 
-// Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. Only the town badges' 96 and
-// 192 px copies are saved ahead of use. The walk badges (beta, ~18 MB) and every 384 px copy (town and achievement,
-// ~200 KB each) made a first visit much heavier: each is saved the first time it is shown (the runtime handler below),
-// and offline a copy never seen is answered by a saved size or a plain walk picture.
+// Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. The town badges are saved
+// ahead of use at every size this device renders (~1 MB for all nine at 384 px). The walk badges (beta, ~18 MB) and
+// the 384 px achievement badges made a first visit much heavier: each is saved the first time it is shown (the
+// runtime handler below), and offline a copy never seen is answered by a saved size or a plain walk picture.
 const WALK_BADGE_SIZES = [96, 192, 384];
-const PRECACHE_BADGE_SIZES = [96, 192];
+// What install fetches for a device that has not said which sizes it renders: nobody gets 384 px unasked.
+const INSTALL_DEFAULT_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
   "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
   "loughton", "theydon-bois", "wanstead", "woodford",
 ];
 // Smallest size first: the install fetch and the data sync work through this list in order.
-const RESPONSIVE_BADGE_URLS = PRECACHE_BADGE_SIZES.flatMap((size) =>
+const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
   TOWN_BADGE_IDS.map((id) => `./data/icons/town-${id}-badge-${size}.png`)
 );
 // Walks data (beta, gated in js/loader.js). In neither list below: a device without the beta never downloads them. The page's own
@@ -550,8 +551,8 @@ const DATA_CACHE_OPPORTUNISTIC = [
 // adding a new offline asset cannot make the refresh path forget to download it.
 const ALL_DATA_URLS = [...new Set([...GUIDE_PHOTO_URLS, ...DATA_SHELL, ...DATA_CACHE_OPPORTUNISTIC])];
 
-// A phone shows each walk and town badge at one of three generated sizes, chosen by its own screen
-// density, so it needs one size cached, not all three (~14 MB of the 384 px copies alone). The page says
+// A phone shows each town badge at one of three generated sizes, chosen by its own screen density, so
+// it needs only those sizes cached, not all three. The page says
 // which size(s) it renders (js/nav.js deviceBadgeSizes) and the worker remembers it. A device that never
 // said falls back to every size. A size nobody precached is cached the first time it is used (the
 // runtime handler below), and offline a never-seen size is answered with a cached sibling.
@@ -876,8 +877,7 @@ self.addEventListener("install", (event) => {
     .open(DATA_CACHE_NAME)
     .then(async (cache) => {
       await adoptPreviousDataCache(cache);
-      // Walk and town badge derivatives (RESPONSIVE_BADGE_URLS) are ~20 MB and optional (town badges are for
-      // every visitor, walk badges are used when walks are on). They are in DATA_CACHE_OPPORTUNISTIC, fired
+      // Town badge derivatives (RESPONSIVE_BADGE_URLS) are optional. They are in DATA_CACHE_OPPORTUNISTIC, fired
       // un-awaited after install's shell work, and syncData prioritises them, so a slow network or one
       // missing image cannot fail or stall install.
       // A visitor's very first install (no older worker in this registration) has nothing to adopt, and
@@ -892,7 +892,7 @@ self.addEventListener("install", (event) => {
 
       // Pre-cache optional data in the background, again only what is missing. These files are not
       // part of install's critical path because the app can render without them.
-      const wantedUrls = new Set(neededDataUrls(await readBadgeSizes(cache)));
+      const wantedUrls = new Set(neededDataUrls((await readBadgeSizes(cache)) || INSTALL_DEFAULT_BADGE_SIZES));
       missingFromCache(cache, DATA_CACHE_OPPORTUNISTIC.filter((url) => wantedUrls.has(url))).then((optional) => {
         optional.forEach((url) => cache.add(url).catch(() => {}));
       });
