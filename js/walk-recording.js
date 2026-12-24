@@ -54,12 +54,13 @@ async function pollWalkRecording() {
 
 function walkRecordingDistanceText(metres) {
   const value = Number.isFinite(metres) ? metres : 0;
-  return Math.round(value) < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(1)} km`;
+  // Non-breaking spaces keep each number with its unit when the chip wraps.
+  return Math.round(value) < 1000 ? `${Math.round(value)}\u00a0m` : `${(value / 1000).toFixed(1)}\u00a0km`;
 }
 
 function walkRecordingTimeText(seconds) {
   const minutes = Math.floor((Number.isFinite(seconds) ? seconds : 0) / 60);
-  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return minutes < 60 ? `${minutes}\u00a0min` : `${Math.floor(minutes / 60)}\u00a0h\u00a0${minutes % 60}\u00a0min`;
 }
 
 function walkRecordingChipText() {

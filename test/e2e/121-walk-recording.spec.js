@@ -169,6 +169,16 @@ test.describe("recording a walk for Apple Health", () => {
     await expect(recordButton(page)).toHaveCount(0);
   });
 
+  // Playwright's text matchers treat a non-breaking space as a plain space, so read the raw text.
+  test("the chip never breaks a distance or time from its unit", async ({ page }) => {
+    await open(page);
+    await recordButton(page).click();
+    await page.evaluate(() => window.__recorder.move(1200, 65 * 60));
+    await expect(chip(page)).toContainText("1 h 5 min", { timeout: 15_000 });
+    const words = await chip(page).locator("[data-walk-record-words]").evaluate((node) => node.textContent);
+    expect(words).toBe("Recording \u00b7 1.2\u00a0km \u00b7 1\u00a0h\u00a05\u00a0min");
+  });
+
   test("finishing early and saving keeps the walk unfinished, and Saved is not shown again after leaving", async ({ page }) => {
     await open(page);
     await recordAndFinish(page);
