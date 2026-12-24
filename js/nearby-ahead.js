@@ -364,9 +364,12 @@ function easedAheadFraming(transition, target, fromScale) {
   if (!transition.to) {
     transition.first = by;
     transition.changes = [];
-  } else if ((by.zoom || by.x || by.y) && (state.aheadView || aheadTransitionProgress(now) < 1)) {
-    // The ring is fitted to every small movement of the phone: once the map has eased out to it, it is followed directly,
-    // or the change of view would never end.
+  } else if (!state.aheadView) {
+    // Going out to the ring, whose own framing never steps: it follows the pitch and a browse slide continuously, so the one
+    // ease simply heads for where it is now.
+    const { first } = transition;
+    transition.first = { zoom: first.zoom + by.zoom, x: first.x + by.x, y: first.y + by.y };
+  } else if (by.zoom || by.x || by.y) {
     transition.changes.push({ ...by, startedAt: now });
   }
   transition.to = to;
