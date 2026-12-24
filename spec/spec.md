@@ -217,7 +217,7 @@ job is to be a map:
 - **A half-loaded app offers Reload.** If any app script fails to download, or arrives cut short, a card (`#bootFailed`, shown by `js/theme.js`) reads "The app didn't load properly" / "Part of it is missing, often because the signal dropped. Reload to try again." with a **Reload** button. A failure to load the map data says "Couldn't load the map. Check your connection and reload the page."
 - **Closing Map setup leaves no extra history entry**, so the next Back goes to the previous screen. Back from a place to a browsed spot slides like other Back steps.
 - **A still phone stops repainting.** Compass readings that turn the map by less than 0.05 degrees are not redrawn.
-- **Zoom and keyboard.** Browser pinch and ctrl-wheel zoom are cancelled only over the map (Safari's gesture events are still blocked everywhere). The map can be focused: arrow keys pan it, plus and minus act as one wheel notch at its middle.
+- **Page zoom.** Browser pinch and ctrl-wheel zoom are cancelled only over the map (Safari's gesture events are still blocked everywhere).
 - A `hideWithFade(el, onDone?)` utility handles all fade-out transitions: adds `.fading-out` class, waits for `transitionend` (420ms fallback), then sets `hidden = true`.
 
 **Performance optimizations:**

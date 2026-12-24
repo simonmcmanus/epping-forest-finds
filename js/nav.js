@@ -4208,44 +4208,6 @@ function renderRecentreMapIcon() {
   button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
 }
 
-// The keyboard's drag and wheel for the focused map. An arrow looks that way (the map slides the other), as a
-// finger drag would, leaving the map where it is put until Recentre. Plus and minus are one wheel notch at the
-// middle of the map: the search area on Nearby, the map itself once it has been moved or a place is open.
-const MAP_KEY_PAN_PX = 80;
-const MAP_KEY_PANS = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-const MAP_KEY_ZOOMS = { "+": -100, "=": -100, "-": 100, "_": 100 };
-
-function onMapKeydown(event, wheel) {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  const pan = MAP_KEY_PANS[event.key];
-  const notch = MAP_KEY_ZOOMS[event.key];
-  if (!pan && !notch) return;
-  event.preventDefault();
-  if (notch) {
-    const rect = els.canvas.getBoundingClientRect();
-    wheel({ deltaY: notch, deltaMode: 0, ctrlKey: false, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, preventDefault() {} });
-    return;
-  }
-  if (state.anchoredDragHold || state.dragging) return;
-  // As a press does: a radius glide from plus or minus ends here, or it would pull the panned map back.
-  if (state.wheelRadiusTargetMinutes != null || state.wheelRadiusSettleTimer != null) {
-    clearTimeout(state.wheelRadiusSettleTimer);
-    endNearbyRadiusWheel();
-  }
-  stopViewportAnimation();
-  markMapMovedAway();
-  state.clusterZoomed = false;
-  exitClusterExpansion({ forgetInHistory: true });
-  if (freePanEligible()) beginFreePan();
-  const step = MAP_KEY_PAN_PX * pixelRatio();
-  beginPanLimitGesture();
-  state.viewport.tx += pan[0] * step;
-  state.viewport.ty += pan[1] * step;
-  clampViewportToPanBounds();
-  if (state.freePan) schedulePanSettle();
-  requestDraw();
-}
-
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
@@ -4525,7 +4487,6 @@ function setupMapCanvasHandlers() {
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
   };
   els.canvas.addEventListener("wheel", onMapWheel, { passive: false });
-  els.canvas.addEventListener("keydown", (event) => onMapKeydown(event, onMapWheel));
 
   // Safari's trackpad pinch (see startNearbyRadiusGesture). setupUiZoomLock already stops these
   // from zooming the page itself; here they resize the ring instead, on the same screens the

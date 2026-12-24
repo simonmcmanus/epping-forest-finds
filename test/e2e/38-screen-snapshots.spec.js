@@ -1160,16 +1160,6 @@ test("snapshot: station departures with a long line name and a Due row", async (
   await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
 });
 
-test("snapshot: map focused from the keyboard, showing its focus ring", async ({ page }) => {
-  await setup(page, "/nearby");
-  await settle(page);
-  await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies to a scripted focus
-  await page.locator("#mapCanvas").focus();
-  expect(await page.locator("#mapCanvas").evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-  await settle(page);
-  await expect(page).toHaveScreenshot("map-keyboard-focus.png", { fullPage: false });
-});
-
 test.describe("offline, with the service worker", () => {
   test.use({ serviceWorkers: "allow" });
 
