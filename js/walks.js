@@ -758,7 +758,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute, stopCount = walk.s
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null, keepScreenOnHtml = "" }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -798,7 +798,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     ? `<ul class="walk-stats${walk.difficulty ? " walk-stats--tight" : ""}" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}${hasStats ? difficultyChip : ""}${statsCoinTile}</ul>`
     : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
-    `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
+    `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>${keepScreenOnHtml}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;

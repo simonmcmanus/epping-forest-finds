@@ -13,6 +13,89 @@ function walkScreen() {
   return selected && selected.type === "walk" ? selected : null;
 }
 
+// --- Keep screen on (spec/spec-data-rendering.md "Walks as quests", spec/spec-native.md "Walking aids") -----------------
+// The one owner of the screen-awake wants: the walk page's remembered switch and, in the app, the walking aid
+// (syncNativeWalkingAids, js/app.js), combined so that neither releases the other's. The app holds the screen through
+// Native.keepAwake; the website through the Screen Wake Lock API, for the switch only.
+const KEEP_SCREEN_ON_KEY = "ff-keep-screen-on-v1";
+let keepScreenOnChoice = null; // read once; kept here so the switch still works when storage refuses
+let walkingAidWantsAwake = false;
+let wakeLock = null;
+let wakeLockPending = false;
+let wakeLockWanted = false;
+let wakeLockRefused = false; // not asked again until a new moment: the want lapsing, or a walk screen being drawn
+let wakeLockDroppedWhilePending = false;
+
+function keepScreenOnEnabled() {
+  if (keepScreenOnChoice === null) {
+    try { keepScreenOnChoice = localStorage.getItem(KEEP_SCREEN_ON_KEY) === "1"; } catch { keepScreenOnChoice = false; }
+  }
+  return keepScreenOnChoice;
+}
+
+function setKeepScreenOn(on) {
+  keepScreenOnChoice = Boolean(on);
+  try { localStorage.setItem(KEEP_SCREEN_ON_KEY, on ? "1" : "0"); } catch {}
+  wakeLockRefused = false;
+  syncScreenAwake();
+}
+
+function webWakeLockSupported() {
+  return typeof navigator !== "undefined" && Boolean(navigator.wakeLock) && typeof navigator.wakeLock.request === "function";
+}
+
+function keepScreenOnSupported() {
+  return Native.keepAwake.supported || webWakeLockSupported();
+}
+
+// `navigating` is the walking aid's want; left out, the last one said stands.
+function syncScreenAwake({ navigating = walkingAidWantsAwake, retry = false } = {}) {
+  walkingAidWantsAwake = navigating;
+  if (retry) wakeLockRefused = false;
+  const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+  const forWalk = visible && keepScreenOnEnabled() && Boolean(walkScreen());
+  if (Native.keepAwake.supported) Native.keepAwake.set(visible && (navigating || forWalk));
+  else if (webWakeLockSupported()) setWakeLock(forWalk);
+}
+
+// Everything is let go while the app is in the background.
+function releaseScreenAwake() {
+  walkingAidWantsAwake = false;
+  Native.keepAwake.set(false);
+  setWakeLock(false);
+}
+
+function setWakeLock(wanted) {
+  wakeLockWanted = wanted;
+  if (!wanted) {
+    wakeLockRefused = false;
+    if (wakeLockPending) wakeLockDroppedWhilePending = true;
+    const held = wakeLock;
+    wakeLock = null;
+    if (held) held.release().catch(() => {});
+    return;
+  }
+  if ((wakeLock && !wakeLock.released) || wakeLockPending || wakeLockRefused) return;
+  wakeLockPending = true;
+  wakeLockDroppedWhilePending = false;
+  navigator.wakeLock.request("screen").then((lock) => {
+    wakeLockPending = false;
+    if (!wakeLockWanted) { lock.release().catch(() => {}); return; }
+    wakeLock = lock;
+    lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+  }, () => {
+    wakeLockPending = false;
+    // A request the page hid or switched off under is not a refusal of the one wanted now.
+    if (wakeLockDroppedWhilePending) { if (wakeLockWanted) setWakeLock(true); }
+    else wakeLockRefused = true;
+  });
+}
+
+function walkKeepScreenOnRowHtml() {
+  if (!keepScreenOnSupported()) return "";
+  return `<label class="settings-switch"><span><strong>Keep screen on</strong><span class="settings-description">Stays awake while this walk is open. Uses more battery.</span></span><input type="checkbox" data-walk-keep-screen-on${keepScreenOnEnabled() ? " checked" : ""}></label>`;
+}
+
 function walkProgressOf(walk) {
   return progressFor(walk.id, walk.stops.length);
 }
@@ -135,7 +218,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [] }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, keepScreenOnHtml: walkKeepScreenOnRowHtml() }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -420,6 +503,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   };
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), technicalOpen ? reopenTechnical : null, { preserveScroll: inPlace });
   if (keptSegments) keepWalkSegments(keptSegments);
+  // A walk or one of its stages drawn afresh is a new moment to ask again after a refusal.
+  syncScreenAwake({ retry: !inPlace });
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
@@ -432,7 +517,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   else if (heldFocus) {
     const target = els.inspectorBody.querySelector(heldFocus);
     if (target) {
-      if (!target.matches("button, a[href], summary, [tabindex]")) target.setAttribute("tabindex", "-1");
+      if (!target.matches("button, a[href], input, summary, [tabindex]")) target.setAttribute("tabindex", "-1");
       target.focus({ preventScroll: true });
     }
   }
@@ -779,6 +864,8 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
+  // The label's click reaches the checkbox as a click of its own, already toggled.
+  if (target.matches("[data-walk-keep-screen-on]")) { setKeepScreenOn(target.checked); return true; }
   if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }

@@ -283,6 +283,7 @@
         Promise.resolve(wanted ? KeepAwake.keepAwake() : KeepAwake.allowSleep()).catch(() => {});
       },
       get active() { return awake; },
+      get supported() { return Boolean(KeepAwake); },
     };
   }
 

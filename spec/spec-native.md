@@ -33,7 +33,7 @@ The client is vanilla HTML/CSS/JS with root-relative asset paths (`<base href="/
 
 Alternatives considered and rejected:
 
-- **PWA install only.** Zero effort, but it cannot deliver the reasons this project exists: iOS gives no Screen Wake Lock, a `DeviceOrientationEvent.requestPermission()` grant that is re-prompted and lost across relaunches, and no store presence.
+- **PWA install only.** Zero effort, but it cannot deliver the reasons this project exists: a `DeviceOrientationEvent.requestPermission()` grant that is re-prompted and lost across relaunches, and no store presence.
 - **React Native / Flutter.** A full rewrite of a working, tuned canvas renderer. The rendering work in `js/renderer.js` and the tilt projection in particular are the product.
 - **Tauri mobile.** Same shape as Capacitor but a far smaller mobile plugin ecosystem; no advantage here given the app ships no Rust.
 
@@ -77,7 +77,8 @@ Native.locationPermissionState() // "granted" | "denied" | "prompt" | "unknown",
 Native.compassNeedsPrompt        // false in the shell: there is no compass ask to make there
 Native.unlockMotionOnFirstGesture(onGranted)
 Native.heading                   // null on web; { start(onReading), stop(), setLocation(lat, lon) } in the shell
-Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
+Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web (the website's walk switch uses the Screen Wake Lock API)
+Native.keepAwake.supported       // the shell has the KeepAwake plugin
 Native.haptics.rail() / .select() / .arrive() / .reward() / .checkpoint()  // no-op on web
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
@@ -99,7 +100,7 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 5. **Compass** — `compassPermissionCanBeRequested()` is false in the shell, so the non-blocking location card does not mention compass, the calibration hint never offers a permission action, and the stored grant is never downgraded on launch.
 6. **Sign-in** — Settings and Community sign in through the system browser (iOS: the system web authentication sheet, which reuses the person's Safari session) and a bearer token (`Native.auth`, see [Native sign-in (client)](#native-sign-in-client)); where the shell lacks the Browser, App or SecureStorage plugin the app keeps the old signed-out-only behaviour. Settings has no "Merge another sign-in" in the shell.
 7. **Heading** — `startNativeHeading()`/`onNativeHeading()` (`js/app.js`) feed the plugin into the compass as `HEADING_SOURCE_NATIVE`, ranked above WebKit's; stopped on pause, restarted on resume.
-8. **Walking aids** — `syncNativeWalkingAids()` (`js/app.js`, called from `updateCompassOverlay()` on every fix and selection change) keeps the screen awake while walking to a find in the foreground and the arrival haptic now comes from the shared arrival moment (`js/arrival.js`, `syncArrival`: 10 m for a tree, the place reach for a place, once per selection) via `appHaptic`, so the tick still plays under reduced motion (only the settle ring is skipped) but not on a fix with accuracy worse than 25 m, and is not played when the walker is already at the find when it is selected ("You're here"; see the arrival line under Details Content Requirements in `spec/spec.md`); a tap on a Nearby list row plays the selection haptic (`js/nav.js`).
+8. **Walking aids** — `syncNativeWalkingAids()` (`js/app.js`, called from `updateCompassOverlay()` on every fix and selection change) keeps the screen awake while walking to a find in the foreground (`syncScreenAwake()`, `js/walk-screen.js`, is the one owner of `Native.keepAwake`: it combines that want with a walk page's "Keep screen on" switch so neither releases the other; spec-data-rendering.md "Walks as quests") and the arrival haptic now comes from the shared arrival moment (`js/arrival.js`, `syncArrival`: 10 m for a tree, the place reach for a place, once per selection) via `appHaptic`, so the tick still plays under reduced motion (only the settle ring is skipped) but not on a fix with accuracy worse than 25 m, and is not played when the walker is already at the find when it is selected ("You're here"; see the arrival line under Details Content Requirements in `spec/spec.md`); a tap on a Nearby list row plays the selection haptic (`js/nav.js`).
 9. **Share** — `shareCurrentLocation()` (`js/inspector.js`) goes through `Native.share` with the website address.
 10. **Website-only links** — `js/native.js` opens `/`, `/reports/`, `/contribute` and `/terms.html`, and any new-window link, on the website in the system browser: in iOS's WebView a new-window link to a bundle path is handed to the system as a `capacitor://` address that cannot open.
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
