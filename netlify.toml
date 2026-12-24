@@ -449,8 +449,8 @@
   [headers.values]
     Cache-Control = "no-cache"
 
-# Apple reads this to let a trail sign's QR code open the App Clip (spec/spec-native.md "App Clip"). It has no extension,
-# so its type has to be named.
+# iOS universal links: Apple reads this file (no extension, so the type must be set) to learn which addresses open the
+# installed app. See spec/spec-native.md "Universal links".
 [[headers]]
   for = "/.well-known/apple-app-site-association"
   [headers.values]

@@ -25,19 +25,16 @@ function plistValues(file, key) {
 
 test("the site tells Apple the App Clip may open its links, as JSON", () => {
   const association = JSON.parse(read(ROOT, ".well-known", "apple-app-site-association"));
-  assert.equal(association.appclips.apps.length, 1);
-  assert.match(association.appclips.apps[0], new RegExp(`^[A-Z0-9]+\\.${APP_ID.replace(/\./g, "\\.")}\\.Clip$`));
+  assert.deepEqual(association.appclips.apps, [`CD4APQ3QUT.${APP_ID}.Clip`]);
   const headers = read(ROOT, "netlify.toml").split("[[headers]]").find((block) => block.includes('for = "/.well-known/apple-app-site-association"'));
   assert.match(headers, /Content-Type = "application\/json"/);
 });
 
-test("the app and the App Clip name each other and the sign's domain", () => {
+test("the app and the App Clip name each other, and the Clip claims the sign's domain", () => {
   assert.deepEqual(plistValues("Clip/Clip.entitlements", "com.apple.developer.parent-application-identifiers"), [`$(AppIdentifierPrefix)${APP_ID}`]);
   assert.deepEqual(plistValues("Clip/Clip.entitlements", "com.apple.developer.on-demand-install-capable"), ["true"]);
   assert.deepEqual(plistValues("App/App.entitlements", "com.apple.developer.associated-appclip-app-identifiers"), [`$(AppIdentifierPrefix)${APP_ID}.Clip`]);
-  for (const file of ["Clip/Clip.entitlements", "App/App.entitlements"]) {
-    assert.ok(plistValues(file, "com.apple.developer.associated-domains").includes("appclips:www.eppingforestfinds.uk"), file);
-  }
+  assert.ok(plistValues("Clip/Clip.entitlements", "com.apple.developer.associated-domains").includes("appclips:www.eppingforestfinds.uk"));
 });
 
 test("the Clip asks for when-in-use location only and registers no URL scheme", () => {
