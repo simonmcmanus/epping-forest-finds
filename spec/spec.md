@@ -35,7 +35,7 @@ Provide a fast, mobile-first field map that still works in poor signal condition
 - `data/trees/index.json` and `data/trees/chunk-*.json` (preferred chunked veteran tree register)
 - `Veteran_Tree_Register.json` (full-file fallback)
 - `Veteran_Tree_Register.enriched.with_named_trees.json` (legacy enriched fallback)
-- `data/town-trees/index.json` and `data/town-trees/chunk-*.json` (beta: public-realm and protected trees in Chingford, Woodford, Wanstead, Leytonstone and Leyton, from Open Government Licence sources; fetched by area, see spec-data-fetching.md "Town trees")
+- `data/town-trees/index.json` and `data/town-trees/chunk-*.json` (beta: public-realm and protected trees in Chingford, Woodford, Wanstead and Leytonstone, from Open Government Licence sources; fetched by area, see spec-data-fetching.md "Town trees")
 - `data/epping-forest-land.geojson`
 - `data/epping-buffer-land.geojson`
 - **Landmarks (split into category files for GitHub size limits):**

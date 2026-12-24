@@ -34,24 +34,15 @@
       "protected": 0
     },
     "leytonstone": {
-      "ordinary": 3728,
-      "protected": 248
-    },
-    "leyton": {
-      "ordinary": 5128,
-      "protected": 144
+      "ordinary": 4669,
+      "protected": 265
     }
   },
   "chunks": [
     {
       "key": "lat5155_lon-1",
-      "count": 600,
+      "count": 499,
       "file": "chunk-lat5155_lon-1.json"
-    },
-    {
-      "key": "lat5155_lon-2",
-      "count": 511,
-      "file": "chunk-lat5155_lon-2.json"
     },
     {
       "key": "lat5155_lon0",
@@ -80,28 +71,13 @@
     },
     {
       "key": "lat5156_lon-1",
-      "count": 810,
+      "count": 761,
       "file": "chunk-lat5156_lon-1.json"
     },
     {
       "key": "lat5156_lon-2",
-      "count": 759,
+      "count": 16,
       "file": "chunk-lat5156_lon-2.json"
-    },
-    {
-      "key": "lat5156_lon-3",
-      "count": 1899,
-      "file": "chunk-lat5156_lon-3.json"
-    },
-    {
-      "key": "lat5156_lon-4",
-      "count": 289,
-      "file": "chunk-lat5156_lon-4.json"
-    },
-    {
-      "key": "lat5156_lon-5",
-      "count": 62,
-      "file": "chunk-lat5156_lon-5.json"
     },
     {
       "key": "lat5156_lon0",
@@ -132,26 +108,6 @@
       "key": "lat5156_lon5",
       "count": 90,
       "file": "chunk-lat5156_lon5.json"
-    },
-    {
-      "key": "lat5157_lon-2",
-      "count": 382,
-      "file": "chunk-lat5157_lon-2.json"
-    },
-    {
-      "key": "lat5157_lon-3",
-      "count": 180,
-      "file": "chunk-lat5157_lon-3.json"
-    },
-    {
-      "key": "lat5157_lon-4",
-      "count": 90,
-      "file": "chunk-lat5157_lon-4.json"
-    },
-    {
-      "key": "lat5157_lon-5",
-      "count": 8,
-      "file": "chunk-lat5157_lon-5.json"
     },
     {
       "key": "lat5157_lon0",

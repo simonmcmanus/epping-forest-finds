@@ -433,7 +433,6 @@ const ICON_PATHS = {
   "town-leytonstone-sign": "data/icons/town-leytonstone-sign.png",
   "town-leytonstone-sign-no-post": "data/icons/town-leytonstone-sign-no-post.png",
   "town-leytonstone-badge": "data/icons/town-leytonstone-badge.png",
-  "town-leyton": "data/icons/town-leyton.png",
   "town-leyton-sign": "data/icons/town-leyton-sign.png",
   "town-leyton-sign-no-post": "data/icons/town-leyton-sign-no-post.png",
   "town-leyton-badge": "data/icons/town-leyton-badge.png",

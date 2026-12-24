@@ -499,7 +499,7 @@ test.describe("serving requests", () => {
     const towns = loadTowns(root);
     assert.ok(towns.length >= 9);
     for (const town of towns) {
-      for (const name of [town.icon, town.signpost]) {
+      for (const name of [town.icon, town.signpost].filter(Boolean)) {
         assert.ok(downloads.has(`./${ICON_PATHS[name]}`), `${name} is downloaded for offline use`);
       }
     }
