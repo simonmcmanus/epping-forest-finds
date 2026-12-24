@@ -343,7 +343,7 @@ const preflight = (handler, pathname, origin = "https://localhost") => handler(n
   headers: { Origin: origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type, authorization, x-admin-key" },
 }), ctx());
 
-const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link"];
+const NATIVE_AUTH_PATHS = ["/api/auth/native-token", "/api/auth/native-logout", "/api/auth/me", "/api/auth/link", "/api/auth/delete-account"];
 
 const SESSION_READING_PATHS = ["/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track"];
 

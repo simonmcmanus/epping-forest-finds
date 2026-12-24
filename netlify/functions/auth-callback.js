@@ -81,8 +81,8 @@ exports.handler = async (event) => {
       // aliased to it. The session cookie is left exactly as it was (still the first account).
       let outcome = "failed";
       try {
-        const current = auth.sessionFrom(event);
         const store = getStore(event);
+        const current = await auth.sessionFromStore(event, store);
         if (current && (await accountOf(store, current)) === pending.merge) {
           const result = await mergeAccounts(store, accountKey(String(user.sub)), pending.merge);
           outcome = result.ok ? (result.same ? "same" : "merged") : "failed";

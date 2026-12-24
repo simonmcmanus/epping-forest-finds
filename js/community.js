@@ -4,6 +4,8 @@
 // server update (/api/community/overlay). Reports travel through the offline outbox (js/outbox.js).
 const COMMUNITY_DEVICE_KEY = "ff-community-device-v1";
 const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
+// Not under `ff-community-`: the sweep of a deleted id's records must not take it.
+const COMMUNITY_SPARE_DEVICE_KEY = "ff-spare-device-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
@@ -243,10 +245,23 @@ function communitySaveAccountDevice(account, deviceId) {
   communityMarksInvalidate();
 }
 
+// The id this browser uses when no account has its own: the first one it made, or the spare it took when a deletion
+// left that one to another account (communityForgetDevices).
+// Held in the page only when it could not be stored: a stored spare that another tab removes (a restored code) is gone.
+let communitySpareDeviceMemory = "";
+
+function communityBrowserDeviceId() {
+  try {
+    const spare = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY);
+    if (spare) return spare;
+  } catch {}
+  return communitySpareDeviceMemory || communityPrimaryDeviceId();
+}
+
 // The id reports and score requests use right now: the signed-in account's own device id on this browser,
-// otherwise the browser's primary one.
+// otherwise the browser's own.
 function communityDeviceId() {
-  const primary = communityPrimaryDeviceId();
+  const primary = communityBrowserDeviceId();
   const account = communityReadAccount();
   if (account && account.signedIn && account.account) {
     const own = communityAccountDevices()[account.account];
@@ -392,7 +407,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const key = event && event.key;
     // key is null when another tab cleared storage.
     if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
-      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
+      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_SPARE_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
     communityMarksInvalidate();
     if (typeof communityMarksChanged === "function") communityMarksChanged();
   });
@@ -3458,6 +3473,8 @@ async function communityRestore() {
     // A code nothing was ever reported under is most likely mistyped: switching to it would leave the coins behind.
     if (!adopted) return say("No reports found for that code. Check it and try again. Nothing on this device has changed.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
+    localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY);
+    communitySpareDeviceMemory = "";
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
@@ -3688,6 +3705,8 @@ if (typeof window !== "undefined" && window.addEventListener) {
   window.addEventListener("outbox:change", () => {
     if (document.getElementById("communityContributions") && typeof communityRenderContributions === "function") communityRenderContributions();
   });
+  window.addEventListener("outbox:device-deleted", (event) => { communityForgetDeletedDevice(event.detail.deviceId); });
+  window.addEventListener("outbox:confirm-hold", () => { communityRefreshAccount().catch(() => {}); });
   window.addEventListener("outbox:sent", (event) => {
     const detail = event.detail;
     if (!detail || !detail.item) return;
@@ -5317,10 +5336,166 @@ async function communityPostLink(deviceId) {
     throw error;
   });
   if (!response) return { ok: false, status: 0, error: "" };
-  return { ok: response.ok, status: response.status, error: response.ok ? "" : (await response.json().catch(() => ({}))).error || "" };
+  const body = response.ok ? {} : await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, error: body.error || "", deviceDeleted: response.status === 410 && Boolean(body.deviceDeleted) };
 }
 
 const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on this device. Signing in isn't available in the app yet.`;
+
+// --- Deleting the account (Settings > Your account; spec-community.md "Data deletion") ---
+const COMMUNITY_DELETE_URL = "/api/auth/delete-account";
+// A request that ran out of time answers "not finished"; the same request carries on where it stopped.
+const COMMUNITY_DELETE_ATTEMPTS = 3;
+
+// How often this page has been told the account was deleted (communityRefreshAccountOnce).
+let communityDeletionsSeen = 0;
+
+// The hash the server names a deleted device id by (lib/deleted-devices.js), or "" where the browser cannot hash.
+async function communityDeviceHash(id) {
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`ff-device:${id}`));
+    return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  } catch { return ""; }
+}
+
+// Everything this browser holds under deleted device ids is forgotten, so nothing of it is sent again or shown:
+// their reports, score, history and queued uploads, and the ids themselves (a new one is made when next needed).
+async function communityForgetDevices(gone) {
+  await outboxPurge((item) => Boolean(item.payload) && gone.has(item.payload.deviceId));
+  const devices = communityAccountDevices();
+  for (const [key, id] of Object.entries(devices)) {
+    if (gone.has(id)) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  }
+  try {
+    const primary = communityPrimaryDeviceId();
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith("ff-community-") || [COMMUNITY_NUDGE_OFF_KEY, COMMUNITY_ACCOUNT_DEVICES_KEY, COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY].includes(key)) continue;
+      const colon = key.indexOf(":");
+      if (gone.has(colon < 0 ? primary : key.slice(colon + 1))) localStorage.removeItem(key);
+    }
+    if (gone.has(String(localStorage.getItem(COMMUNITY_LINKED_KEY)).split("|")[0])) localStorage.removeItem(COMMUNITY_LINKED_KEY);
+    localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices));
+  } catch {}
+  if (gone.has(communityVolatileDeviceId)) communityVolatileDeviceId = null;
+  if (gone.has(communitySpareDeviceMemory)) communitySpareDeviceMemory = "";
+  try { if (gone.has(localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY))) localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY); } catch {}
+  // Someone else's account holds the id this browser would fall back to: nothing more is sent under it.
+  if (Object.values(communityAccountDevices()).includes(communityBrowserDeviceId())) {
+    const spare = communityRandomId();
+    let kept = false;
+    try {
+      localStorage.setItem(COMMUNITY_SPARE_DEVICE_KEY, spare);
+      kept = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY) === spare;
+    } catch {}
+    communitySpareDeviceMemory = kept ? "" : spare;
+  }
+  communityPreviousVisits.clear();
+  communityOutboxIds = new Set();
+  communityMarksInvalidate();
+  communityHighValueChanged();
+  communityPointsHudSync();
+}
+
+// The server refused this id as deleted. Only an id this browser still uses needs forgetting.
+async function communityForgetDeletedDevice(deviceId) {
+  if (![communityPrimaryDeviceId(), communityBrowserDeviceId(), ...Object.values(communityAccountDevices())].includes(deviceId)) return;
+  await communityForgetDevices(new Set([deviceId]));
+  communityRefreshStatusSlots();
+  // Signed in: the account may be what was deleted. Not awaited (the account check itself calls this), but a report
+  // sent next waits for it (communityWhenDeviceDecided).
+  const account = communityReadAccount();
+  if (account && account.signedIn) communityRefreshAccount().catch(() => {});
+}
+
+// The account is gone. `answer` names the sign-ins (`accounts`, merged ones included) and device-id hashes (`devices`)
+// that went. Another account's records on a shared browser are left alone, as are preferences and what was never tied
+// to an account (walk progress, visit history).
+async function communityForgetDeletedAccount(account, answer = {}) {
+  const accounts = new Set(answer.accounts && answer.accounts.length ? answer.accounts : [account]);
+  const hashes = new Set(answer.devices || []);
+  const devices = communityAccountDevices();
+  const primary = communityPrimaryDeviceId();
+  const others = new Set(Object.entries(devices).filter(([key]) => !accounts.has(key)).map(([, id]) => id));
+  const gone = new Set([...accounts].map((key) => devices[key]).filter(Boolean));
+  // An account with no device record here acts as the browser's own id. Where the server names the devices that went
+  // (none included) and this browser can hash, only those names say whether that id goes.
+  const named = Array.isArray(answer.devices) && Boolean(await communityDeviceHash(primary));
+  if (!named && account && accounts.has(account) && !devices[account] && !others.has(primary)) gone.add(primary);
+  for (const id of new Set([primary, communityBrowserDeviceId(), ...Object.values(devices)])) {
+    if (hashes.has(await communityDeviceHash(id))) gone.add(id);
+  }
+  // The server named the devices that went, so the browser's first id stays unless it is one of them.
+  const primaryHash = hashes.size ? await communityDeviceHash(primary) : "";
+  if (primaryHash && !hashes.has(primaryHash)) gone.delete(primary);
+  for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
+  try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
+  await communityForgetDevices(gone);
+  communityAccountMemory = { signedIn: false };
+  communityFeaturesMemory = { community: false, at: Date.now(), v: 2 };
+  try {
+    for (const key of [COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY, "ff-beta-name-v1", "ff-beta-welcome-v1"]) localStorage.removeItem(key);
+    localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory));
+  } catch {}
+  if (typeof applyFeatureGates === "function") applyFeatureGates();
+  communityPointsHudSync();
+}
+
+// Whether the server is known to count this device as the account's, linking it now if need be.
+async function communityDeviceLinked(account) {
+  const deviceId = communityDeviceId();
+  try {
+    if (localStorage.getItem(COMMUNITY_LINKED_KEY) === `${deviceId}|${account}`) return true;
+  } catch {}
+  return (await communityPostLink(deviceId).catch(() => ({ ok: false }))).ok;
+}
+
+// "deleted", "failed" (try again) or "signedOut" (the sign-in had already ended).
+async function communityDeleteAccount() {
+  const seen = communityDeletionsSeen;
+  // Not waited for: the token is forgotten at once, and the server has already revoked it.
+  const deleted = () => { if (Native.auth) Native.auth.signOut(); return "deleted"; };
+  await communityRefreshAccount().catch(() => {});
+  // An earlier attempt whose answer was lost had worked.
+  if (communityDeletionsSeen !== seen) return deleted();
+  const known = Native.auth ? Native.auth.account : communityReadAccount();
+  if (!known || !known.signedIn) return "signedOut";
+  // Its reports go with the account only once it is linked; wiping it otherwise would leave them on the server.
+  if (!(await communityDeviceLinked(known.account))) return "failed";
+  await outboxHold();
+  let outcome = "unknown";
+  let status = 0;
+  try {
+    for (let attempt = 0; attempt < COMMUNITY_DELETE_ATTEMPTS; attempt += 1) {
+      outcome = "unknown";
+      const response = await fetch(COMMUNITY_DELETE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "delete" }),
+        signal: AbortSignal.timeout(30000),
+      });
+      status = response.status;
+      if (!response.ok) break;
+      const body = await response.json();
+      if (body && body.deleted === true) {
+        await communityForgetDeletedAccount(known.account, body);
+        outcome = "deleted";
+        break;
+      }
+      outcome = "unfinished";
+    }
+  } catch {
+    outcome = "unknown";
+  }
+  if (outcome !== "unknown") {
+    outboxRelease();
+    return outcome === "deleted" ? deleted() : "failed";
+  }
+  // No usable answer: the account check says which it was, and the queue waits for it.
+  outboxAwaitConfirm();
+  await communityRefreshAccount().catch(() => {});
+  if (communityDeletionsSeen !== seen) return deleted();
+  return status === 401 ? "signedOut" : "failed";
+}
 
 // Resolves "ok" once /api/auth/me has answered (and the device is linked), "offline" when there is no network
 // (the last known account stands), or "failed" when the network is there but who is signed in could not be found out.
@@ -5331,6 +5506,7 @@ async function communityRefreshAccountOnce() {
     communityAccountMemory = { signedIn: false };
     communityMarksInvalidate();
     communityRenderAccount(communityAccountMemory, COMMUNITY_NATIVE_ACCOUNT_NOTE);
+    outboxConfirmHold();
     return "ok";
   }
   // The app with no token has no one to ask about: signed out, with no request (and none while offline).
@@ -5360,7 +5536,18 @@ async function communityRefreshAccountOnce() {
       }
       if (response.ok) account = await response.json();
     }
-    const previous = communityReadAccount();
+    let previous = communityReadAccount();
+    // The account has been deleted (from another device, or by a request whose answer was lost): what this browser
+    // holds for it goes. Anything of it already being sent is refused by the server.
+    if (account.accountDeleted) {
+      const gone = previous && previous.signedIn ? previous.account : (account.accounts || [])[0];
+      if (gone) await communityForgetDeletedAccount(gone, account);
+      communityDeletionsSeen += 1;
+      account = { signedIn: false };
+      previous = null;
+    }
+    // Whether a deletion whose outcome was unknown happened is now settled: the queue can go.
+    outboxConfirmHold();
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.
@@ -5387,9 +5574,14 @@ async function communityRefreshAccountOnce() {
       // An account that already has a device record here acts as its own device, so it never raises the flag.
       const takesOver = Boolean(switched && previous.account && previous.account !== account.account && !devices[account.account]);
       if (takesOver) communityScopeForeign = true;
-      let deviceId = devices[account.account] || communityPrimaryDeviceId();
+      let deviceId = devices[account.account] || communityBrowserDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {
         let linked = await communityPostLink(deviceId);
+        if (linked.deviceDeleted) {
+          await communityForgetDeletedDevice(deviceId);
+          deviceId = communityAccountDevices()[account.account] || communityBrowserDeviceId();
+          linked = await communityPostLink(deviceId);
+        }
         if (!linked.ok && linked.status === 409 && !devices[account.account]) {
           // This browser's own id already belongs to another account. Rather than show that account's
           // history and score to this one (or file this one's reports under it), this account gets a new

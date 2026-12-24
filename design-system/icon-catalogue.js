@@ -341,7 +341,8 @@
     { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
-  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "app.html": 16 };
+  // js/settings.js: the © in the OpenStreetMap credit, which is a legal mark rather than an icon.
+  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/settings.js": 1, "app.html": 16 };
 
   return { groups, rules, extraFiles, families, needles, inlineSvgs, excluded, emoji, emojiBudget };
 });

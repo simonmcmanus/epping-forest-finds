@@ -10503,6 +10503,22 @@ test("settings form shows the app version", () => {
   assertHasElement(html, "span#appVersionDisplay", "settings form should include the version span for dynamic updates");
 });
 
+test("Settings > About credits OpenStreetMap for the map data and links to its copyright page", () => {
+  const html = app.settingsFormHtml();
+  const about = html.slice(html.indexOf(">About</h3>"));
+  assertShowsText(about, "Map data © OpenStreetMap contributors", "About should credit OpenStreetMap");
+  assertElementShowsText(about, 'p.settings-description a[href="https://www.openstreetmap.org/copyright"][target="_blank"]', "OpenStreetMap");
+});
+
+test("the privacy policy tells iPhone app users what Apple Health, locked-phone location, alerts, widgets and the Watch do", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "terms.html"), "utf8");
+  assertElementShowsText(html, "h2#iphone-app", "The iPhone app");
+  for (const topic of ["Apple Health", "Location with your phone locked", "Notifications", "Widgets", "Apple Watch"]) {
+    assert.ok(queryHtmlAll(html, "li strong").some((el) => htmlNodeText(el) === topic), `the policy should cover ${topic}`);
+  }
+  assertShowsText(html, "it never reads your Health data", "the policy should say Health is write-only");
+});
+
 test("settings form's walking-time value is hidden from assistive tech in favour of the slider's own aria-valuetext", () => {
   resetData(app);
   app.state.userLocation = null;
@@ -31245,16 +31261,28 @@ test("a second report of a place whose reply was lost has its comment erased", a
   });
 });
 
+test("a second report of a place whose reply was lost is erased even if the app never sends it again", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 test("sending someone else's request id records nothing against the sender", async () => {
   for (const openIssue of [null, someoneElsesPlace()]) {
     await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
       const event = openIssue ? placeCheckEvent : feedbackEvent;
       await handler(event(extra));
+      const before = ["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix));
       const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
       assert.equal(JSON.parse(attacker.body).duplicate, true);
-      assert.deepEqual(keysWith(store, "issues/"), []);
-      assert.deepEqual(keysWith(store, "mine/"), []);
-      assert.deepEqual(keysWith(store, "refs/"), []);
+      // Only what the first sender's own lost send left behind (a lost comment's issue number is known).
+      assert.deepEqual(["issues/", "mine/", "refs/"].flatMap((prefix) => keysWith(store, prefix)), before);
+      assert.deepEqual(keysWith(store, `issues/${OTHER_B1}/`), []);
+      assert.deepEqual(keysWith(store, `mine/${OTHER_B1}`), []);
     });
   }
 });
@@ -31278,6 +31306,181 @@ test("a comment GitHub accepted but answered with a server error is erased along
     const { summary } = await erase();
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
+// Account deletion holds against a report being filed, or retried, while or after its device is deleted.
+const { writeDeviceTombstones: tombstoneDevices } = require("../netlify/functions/lib/deleted-devices");
+const namesDevice = (store) => ["refs/", "issues/", "mine/", "photo-unfiled/"].flatMap((prefix) => keysWith(store, prefix));
+
+test("no kind of report from a deleted device reaches GitHub or the store, a retry of a lost reply included", async () => {
+  await withReportFiler(newIssue, async ({ handler, store, photos, posts }) => {
+    // The entry check reads the same store in production; the helper gives the limiter its own.
+    require("../netlify/functions/report-missing-data").setRateLimitStore(store);
+    await tombstoneDevices(store, [ERASED_A1]);
+    for (const event of [
+      feedbackEvent(withPhoto),
+      feedbackEvent({ ...withPhoto, reportType: "missing-from-nearby" }),
+      feedbackEvent({ ...withPhoto, reportType: "location-issue" }),
+      placeCheckEvent(withPhoto),
+      placeCheckEvent({ ...withPhoto, placeCheck: { status: "NEW_PLACE", key: "new:51.6,0.0", name: "Hut", category: "Other" } }),
+    ]) {
+      const refused = await handler(event);
+      assert.equal(refused.statusCode, 410);
+      assert.equal(JSON.parse(refused.body).deviceDeleted, true);
+    }
+    assert.deepEqual(posts, []);
+    assert.equal(photos.size, 0);
+    assert.deepEqual(namesDevice(store), []);
+  });
+});
+
+test("a device deleted while GitHub loses or fails its report leaves no record or unfiled photo behind", async () => {
+  const openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  for (const [name, issue, lost] of [
+    ["failed comment, new issue filed", openIssue, (url) => (url.endsWith("/comments") ? jsonResponse(502, {}) : newIssue())],
+    ["lost issue reply", null, lostPost],
+  ]) {
+    let store;
+    const respond = async (url) => {
+      await tombstoneDevices(store, [ERASED_A1]);
+      return lost(url);
+    };
+    respond.openIssue = issue;
+    await withReportFiler(respond, async (filer) => {
+      store = filer.store;
+      await filer.handler(placeCheckEvent(withPhoto));
+      assert.deepEqual(namesDevice(store), [], name);
+      if (!issue) assert.equal(filer.photos.size, 0, name);
+    });
+  }
+});
+
+// A report GitHub accepts while its account is being deleted: records are written first and the deletion checked
+// afterwards, so either the deletion finds them or the report takes itself back out.
+const { setDeployStamp: stampDeploy } = require("../netlify/functions/lib/deploy-context");
+
+// Runs `run` with GitHub answering for one new issue (#41) and an open place issue (#7) that is someone else's.
+// `tombstoneOn` says when the deletion lands: "github" (during the POST) or "records" (as the records are written).
+async function withReportDuringDeletion({ tombstoneOn, comment = null, production = true }, run) {
+  let filer;
+  let commented = "";
+  const respond = async (url) => {
+    const post = filer.posts.at(-1);
+    const creating = post.body && (url.endsWith("/issues") || url.endsWith("/comments"));
+    if (creating && tombstoneOn === "github") await tombstoneDevices(filer.store, [ERASED_A1]);
+    if (url.endsWith("/comments") && post.body) { commented = post.body.body; return comment ? comment() : jsonResponse(201, { id: 9 }); }
+    if (url.endsWith("/issues")) return newIssue();
+    if (url.includes("/comments?")) return jsonResponse(200, commented ? [{ id: 9, body: commented }] : []);
+    if (url.endsWith("/issues/41")) return jsonResponse(200, { number: 41, body: filer.posts.find((p) => p.url.endsWith("/issues")).body.body });
+    if (url.endsWith("/issues/7")) return jsonResponse(200, { number: 7, body: filedBy(OTHER_B1) });
+    return jsonResponse(200, {});
+  };
+  if (comment !== null) respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  stampDeploy(production ? { production: true } : null);
+  try {
+    await withReportFiler(respond, async (loaded) => {
+      filer = loaded;
+      if (tombstoneOn === "records") {
+        const put = filer.store.put;
+        filer.store.put = async (key, value) => {
+          if (key.startsWith("refs/") || key.startsWith("photo-unfiled/")) await tombstoneDevices(filer.store, [ERASED_A1]);
+          return put.call(filer.store, key, value);
+        };
+      }
+      await run(filer, warnings);
+    });
+  } finally {
+    console.warn = warn;
+    stampDeploy(null);
+  }
+}
+
+for (const tombstoneOn of ["github", "records"]) {
+  test(`a report filed while its account is deleted (${tombstoneOn}) is redacted, keeps no photo or record, and says it was not sent`, async () => {
+    await withReportDuringDeletion({ tombstoneOn }, async ({ handler, store, photos, posts }) => {
+      const answer = await handler(feedbackEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      assert.equal(JSON.parse(answer.body).deviceDeleted, true);
+      const edit = posts.find((p) => p.url.endsWith("/issues/41") && p.body);
+      assert.equal(edit.body.state, "closed");
+      assert.doesNotMatch(edit.body.body, /tag is hard to read/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  });
+}
+
+test("a comment filed while its account is deleted is redacted, or left for a person where it cannot be edited", async () => {
+  for (const production of [true, false]) {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production }, async ({ handler, store, photos, posts }, warnings) => {
+      const answer = await handler(placeCheckEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      const edit = posts.find((p) => p.url.endsWith("/issues/comments/9"));
+      assert.equal(Boolean(edit), production);
+      if (!production) assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[7\]/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  }
+});
+
+test("a comment answered with a server error while its account is deleted files no second, new issue", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(502, {}), production: false }, async ({ handler, store, photos, posts }, warnings) => {
+    assert.equal((await handler(placeCheckEvent(withPhoto))).statusCode, 410);
+    assert.equal(posts.filter((p) => p.url.endsWith("/issues") && p.body).length, 0);
+    assert.match(warnings.join("\n"), /check by hand.*"pending":\[7\]/);
+    assert.equal(photos.size, 0);
+    assert.deepEqual(namesDevice(store), []);
+  });
+});
+
+test("a filed report whose deleted-account check cannot be read is logged by number to check by hand", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "never" }, async (filer, warnings) => {
+    let filed = false;
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) filed = true; return reach(url, options); };
+    for (const method of ["get", "getStrict", "getLatest"]) {
+      const read = filer.store[method];
+      if (read) filer.store[method] = async (key) => { if (filed && key.startsWith("deleted-device/")) throw new Error("store down"); return read.call(filer.store, key); };
+    }
+    assert.equal((await filer.handler(feedbackEvent(withPhoto))).statusCode, 200);
+    assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[41\]/);
+  });
+});
+
+for (const failing of ["write", "read"]) {
+  test(`a report taken back after its issue record could not be ${failing === "write" ? "written" : "read"} leaves an earlier report's record`, async () => {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production: false }, async (filer) => {
+      const key = `issues/${ERASED_A1}/7`;
+      await filer.store.put(key, { ts: 1, photos: ["aaaa-1111.jpg"] });
+      let broken = true;
+      const methods = failing === "write" ? ["put", "update"] : ["get", "getStrict"];
+      for (const method of methods) {
+        const real = filer.store[method];
+        if (!real) continue;
+        filer.store[method] = async (k, ...rest) => {
+          // The first touch only: the take-back that follows can read and write again.
+          if (broken && k === key) { broken = false; throw new Error("store down"); }
+          return real.call(filer.store, k, ...rest);
+        };
+      }
+      assert.equal((await filer.handler(placeCheckEvent(withPhoto))).statusCode, 410);
+      assert.deepEqual((await filer.store.get(key))?.photos, ["aaaa-1111.jpg"]);
+    });
+  });
+}
+
+test("an account deleted just as a lost report's photo is noted leaves neither the photo nor the note", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "records" }, async (filer) => {
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) throw new Error("socket hang up"); return reach(url, options); };
+    await filer.handler(feedbackEvent(withPhoto));
+    assert.equal(filer.photos.size, 0);
+    assert.deepEqual(namesDevice(filer.store), []);
   });
 });
 

@@ -284,6 +284,8 @@ async function sendOrQueueReport(payload) {
   clearTimeout(timeoutId);
   const serverDown = result && result !== TIMED_OUT && (result.response.status >= 500 || result.response.status === 408);
   if (result && result !== TIMED_OUT && !serverDown) {
+    // This device's account was deleted elsewhere: it takes a new id, so sending again works.
+    if (result.response.status === 410 && result.data.deviceDeleted && typeof communityForgetDeletedDevice === "function") await communityForgetDeletedDevice(payload.deviceId);
     // Refused outright: it was not sent, so it does not stay in Your Finds.
     if (!result.response.ok && typeof communityForgetFeedback === "function") communityForgetFeedback(payload);
     return result;

@@ -147,7 +147,7 @@
       <li>Your name or any account details, unless you choose to sign in to the Community features (section 13). The app works fully without signing in</li>
       <li>Device identifiers (IMEI, advertising ID, etc.)</li>
       <li>Contacts or any personal files. The only photo we receive is one you choose to attach to a report (section 13)</li>
-      <li>Location data when the app is not open</li>
+      <li>Location data when the app is not on screen. The iPhone app can use your location while your phone is locked, and its widget while the app is closed, but that position is not sent to us (section 14)</li>
     </ul>
     <p>If you choose to join our mailing list we hold your email address, and only then. That is covered separately in section 12 below, and it is never connected to the anonymous usage data described in section 1.</p>
 
@@ -178,7 +178,7 @@
     <p>If you are located in the UK or EU, you have the right to:</p>
     <ul>
       <li><strong>Access</strong> — request a copy of the data we hold about your anonymous ID</li>
-      <li><strong>Erasure</strong> — request deletion of all data linked to your anonymous ID, including your Community reports and any account link (section 13)</li>
+      <li><strong>Erasure</strong> — request deletion of all data linked to your anonymous ID, including your Community reports and any account link (section 13). If you are signed in, you can delete your account and its Community data yourself in <em>Settings → Your account</em></li>
       <li><strong>Withdraw consent</strong> — turn usage analytics off at any time via <em>Settings → Privacy</em> in the app; this stops all future data collection immediately and deletes the anonymous ID and analytics cookies from your device</li>
       <li><strong>Portability</strong> — request your data in machine-readable format</li>
       <li><strong>Objection</strong> — object to processing for direct marketing purposes</li>
@@ -245,9 +245,34 @@
       <li><strong>Who processes it</strong> — Auth0 processes your login under its own privacy policy. Our servers are hosted by Netlify.</li>
     </ul>
     <h3>Keeping and deleting it</h3>
-    <p>We keep Community reports, the Community ID's score and any account link until you ask us to delete them. To have them deleted, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. Deleting removes your reports, score and account link from our servers, and we will close or edit any public GitHub issue we filed from your report; the combined results already shown to others are recalculated without you. Requests are handled by hand, and we will tell you when it is done. Signing out does not delete anything. Deleting our records does not delete your account with the login provider you used (Auth0 and, through it, a social account): that is held by them and you can remove it with them.</p>
+    <p>We keep Community reports, the Community ID's score and any account link until you delete your account or ask us to delete them. Signing out does not delete anything.</p>
+    <p><strong>If you are signed in</strong>, choose <em>Settings → Your account → Delete account</em>. It happens straight away and cannot be undone. It removes, for every device and merged sign-in on your account: your reports and any photos you sent, your coins and score, the links between your account and your devices, your beta access and the name stored with your invite. It removes the content of the public GitHub issues and comments we filed from your reports, closes the issues that were yours, and recalculates the combined results others see. You are signed out everywhere.</p>
+    <p><strong>If you are not signed in</strong>, or cannot use the app, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. These requests are handled by hand, and we will tell you when it is done.</p>
+    <p><strong>What remains after deletion:</strong></p>
+    <ul>
+      <li>Your account with the login provider you used (Auth0 and, through it, any social account). It is held by them; email us to have the Auth0 record removed, or remove a social account with its provider. Signing in again with it starts a new, empty account.</li>
+      <li>GitHub keeps the earlier versions and old titles of edited issues, as described above. An issue we cannot tie to you with certainty is left for a person to check.</li>
+      <li>An invite link you used stays used, with no record of who used it.</li>
+      <li>A one-way hash of your sign-in, kept for up to 31 days so that your other devices are signed out, and the deleted Community IDs, kept for up to a day so their coins are not paid again.</li>
+      <li>A one-way hash of each deleted Community ID, kept for 12 months. Anything still waiting to be sent under that ID, from any device, is refused and thrown away. A deleted ID is never used again.</li>
+      <li>Copies of published results already downloaded by others, and photos already cached by a browser (up to a day, or longer for photos sent before that limit was set).</li>
+      <li>Anonymous usage data (section 1), Google Analytics and the mailing list (section 12), which are not linked to your account and are handled as those sections describe.</li>
+      <li>Something whose sending was never confirmed, or that you sent while deleting your account, may already be public. Email us and we will remove it.</li>
+      <li>What is stored on your other devices. A device that is still signed in clears it when it next checks your sign-in; a sign-in lasts 30 days, so a device first opened after that keeps its own copy until you clear the app or browser data there. Either way, nothing it sends under a deleted ID is accepted.</li>
+    </ul>
 
-    <h2>14. Who we are</h2>
+    <h2 id="iphone-app">14. The iPhone app</h2>
+    <p>The iPhone app has some features the website does not. None of them sends your location, your route or any health data to us. Usage analytics, if you have it on, still records your position while the app is on screen, as in section 1.</p>
+    <ul>
+      <li><strong>Apple Health</strong> — if you choose "Start and record for Apple Health" on a walk, the app records your route, distance and time, including while your phone is locked. The recording is held on your phone and written to Apple Health only if you then tap "Save to Apple Health". "Don't save" throws it away, and it is lost if the app is closed before you save. The app only writes to Apple Health; it never reads your Health data.</li>
+      <li><strong>Location with your phone locked</strong> — the app follows your position while your phone is locked only for a walk you are recording (until it is finished), a walk on your lock screen (up to 4 hours), nearby trees on your lock screen (up to 3 hours) and tree alerts, if you turn them on (up to 3 hours after you last used the app). Your iPhone shows that location is in use. The position is used on your phone to measure your walk, show distances, tick off stops and find trees near you.</li>
+      <li><strong>Notifications</strong> — tree alerts are created by your iPhone itself, not sent from our servers. Your phone keeps a note of which trees it has alerted you about, so it does not repeat itself.</li>
+      <li><strong>Widgets</strong> — the widget can read your location, where your iPhone allows it, even when the app is closed. It keeps the last position on your phone so it can still show it, and deletes it when it finds location is no longer allowed. The app shares your chosen categories, visit history, walk progress and checked trees with the widget, on your phone only.</li>
+      <li><strong>Apple Watch</strong> — your iPhone sends the walk you have open, with your progress, to your Watch, and the Watch sends back the stops you check in. The Watch uses its own location to point you to the next stop; that position stays on the Watch. It asks for Apple Health permission only so the walk keeps running with your wrist down, and saves no workout.</li>
+    </ul>
+    <p>If usage analytics is on, a stop you reached with your phone locked or on your Watch is counted, sometimes while your phone is still locked and sometimes when you next open the app, as which walk it was and how far through it you were, never your position. Verifying a tree after an alert is an ordinary Community report (section 13), which includes your position when you send it.</p>
+
+    <h2>15. Who we are</h2>
     <p>Epping Forest Finds is run by Simon McManus, who is the data controller for the purposes of UK GDPR. Contact details are below.</p>
 
     <hr>
