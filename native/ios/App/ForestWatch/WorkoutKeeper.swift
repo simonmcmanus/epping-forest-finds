@@ -5,7 +5,8 @@ import HealthKit
 final class WorkoutKeeper: NSObject, HKWorkoutSessionDelegate {
     private let store = HKHealthStore()
     private var session: HKWorkoutSession?
-    private var asking = false
+    /// Health access is asked for at most once per launch, however the question is left.
+    private var asked = false
 
     /// Called on the main queue when running or the refusal changes.
     var onChange: (() -> Void)?
@@ -17,12 +18,12 @@ final class WorkoutKeeper: NSObject, HKWorkoutSessionDelegate {
 
     /// Starts the session, asking for Health access the first time. Call only while the app is on screen.
     func start() {
-        guard session == nil, !asking, !isRefused else { return }
+        guard session == nil, !isRefused else { return }
         if store.authorizationStatus(for: HKObjectType.workoutType()) == .notDetermined {
-            asking = true
+            guard !asked else { return }
+            asked = true
             store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: []) { [weak self] _, _ in
                 DispatchQueue.main.async {
-                    self?.asking = false
                     self?.onChange?()
                 }
             }

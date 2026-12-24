@@ -17,6 +17,8 @@ async function openAsIPhoneApp(page, path) {
         ForestWatch: {
           send: async ({ snapshot }) => { window.__watchSent.push(JSON.parse(snapshot)); },
           addListener: (event, callback) => { window.__watchCheckIn = callback; return { remove() {} }; },
+          pending: async () => ({ checkIns: [] }),
+          ack: async () => {},
         },
       },
     };
@@ -54,6 +56,16 @@ test("the walk open on the iPhone follows to the Watch, a Watch check-in ticks t
 test("a Watch check-in with the walk closed is saved and shown when the walk is opened", async ({ page }) => {
   await openAsIPhoneApp(page, "/nearby");
   await page.evaluate(() => window.__watchCheckIn({ walkId: "save-the-forest", stopIndex: 1 }));
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}")["save-the-forest"]?.reached, PROGRESS_KEY)).toEqual([1]);
+  await page.evaluate(() => openWalk("save-the-forest"));
+  await expect(page.locator("#inspectorBody .walk-stop-row.is-reached[data-walk-stop='1']")).toBeVisible();
+});
+
+test("a Watch check-in saved before the app was closed is shown once the walks load", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("ff-watch-checkins-v1", JSON.stringify([{ walkId: "save-the-forest", stopIndex: 1, checkedAt: Date.now() }]));
+  });
+  await openAsIPhoneApp(page, "/nearby");
   await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "{}")["save-the-forest"]?.reached, PROGRESS_KEY)).toEqual([1]);
   await page.evaluate(() => openWalk("save-the-forest"));
   await expect(page.locator("#inspectorBody .walk-stop-row.is-reached[data-walk-stop='1']")).toBeVisible();

@@ -277,23 +277,33 @@
   const WATCH_WALK_KEY = "ff-watch-walk-v1";
   function watchLink(ForestWatch) {
     let sent = null;
+    // When the walk screen was last opened or started again: the Watch stays ended until this is newer (0: not since launch).
+    let openedAt = 0;
     return {
       get walkId() {
         try { return localStorage.getItem(WATCH_WALK_KEY); } catch { return null; }
       },
       // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamp is not sent again.
       send(snapshot) {
-        const { updatedAt, ...content } = snapshot;
+        const stamped = { ...snapshot, openedAt };
+        const { updatedAt, ...content } = stamped;
         const key = JSON.stringify(content);
         if (key === sent) return;
         sent = key;
         try { localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId); } catch {}
-        Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(snapshot) })).catch(() => { if (sent === key) sent = null; });
+        Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(stamped) })).catch(() => { if (sent === key) sent = null; });
       },
-      // The next send goes even if unchanged.
-      forget() { sent = null; },
-      // fn({ walkId, stopIndex }); the plugin holds check-ins until this is listening.
-      onCheckIn(fn) { Promise.resolve(ForestWatch.addListener("checkIn", fn)).catch(() => {}); },
+      // The walker opened the walk screen or started again: the next send goes even if unchanged.
+      opened() { openedAt = Date.now(); sent = null; },
+      // fn({ walkId, stopIndex, checkedAt }). The plugin keeps each check-in until ack(), and those it still holds are
+      // handed over once this is listening, so fn must cope with a repeat.
+      onCheckIn(fn) {
+        Promise.resolve(ForestWatch.addListener("checkIn", fn))
+          .then(() => ForestWatch.pending())
+          .then((result) => ((result && result.checkIns) || []).forEach(fn))
+          .catch(() => {});
+      },
+      ack(entry) { Promise.resolve(ForestWatch.ack(entry)).catch(() => {}); },
     };
   }
 

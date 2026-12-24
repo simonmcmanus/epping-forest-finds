@@ -20,6 +20,8 @@ struct WalkSnapshot: Codable, Equatable {
     var items: [Item]
     var completedAt: Double?
     var updatedAt: Double
+    /// When the walk screen was last opened on the iPhone, or the walk started again; 0 or absent when not since it launched.
+    var openedAt: Double?
 
     /// The walk's stops in walking order; tree checkpoints are not shown on the Watch.
     var stops: [Item] {
@@ -49,10 +51,15 @@ struct WalkState: Codable, Equatable {
     /// The stop most recently reached: the next stop is looked for after it.
     var lastReached: Int?
     /// The stop (by its position in `stops`) checked in on the Watch whose "checked in" screen is still up. Nothing
-    /// checks in by itself until "Next stop" clears it.
+    /// checks in by itself until "Next stop" clears it, or a good fix puts the walker Reach.autoLeaveMetres away from it.
     var justCheckedIn: Int?
     /// Stop indexes that do not check in by themselves until the walker has been beyond Reach.autoLeaveMetres of them.
     var held: Set<Int>?
+    /// Set by "End walk": the snapshot's openedAt at that moment. The walk is not followed until the iPhone sends a newer
+    /// one, or another walk; progress alone leaves it ended.
+    var endedOpenedAt: Double?
+
+    var isEnded: Bool { endedOpenedAt != nil }
 
     var stops: [WalkSnapshot.Item] { snapshot?.stops ?? [] }
 
@@ -92,12 +99,25 @@ struct WalkState: Codable, Equatable {
         return true
     }
 
+    mutating func end() {
+        guard let snapshot = snapshot else { return }
+        endedOpenedAt = snapshot.openedAt ?? 0
+        justCheckedIn = nil
+    }
+
     /// Checks in at the next stop when a good enough fix puts the walker on it; true when it did.
     mutating func autoCheckIn(_ fix: Fix?, now: Date) -> Bool {
-        guard let fix = fix, Reach.supportsAutoCheckIn(fix, now: now) else { return false }
+        guard !isEnded, let fix = fix, Reach.supportsAutoCheckIn(fix, now: now) else { return false }
         let metres = { (stop: WalkSnapshot.Item) in Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon) }
         let left = stops.filter { metres($0) > Reach.autoLeaveMetres }.map { $0.stopIndex! }
         held?.subtract(left)
+        if let done = justCheckedIn, stops.indices.contains(done), metres(stops[done]) > Reach.autoLeaveMetres {
+            // Walked on without tapping "Next stop". A next stop already within range must not follow on the spot.
+            justCheckedIn = nil
+            if let position = nextStop, metres(stops[position]) <= Reach.autoMetres {
+                held = (held ?? []).union([stops[position].stopIndex!])
+            }
+        }
         guard justCheckedIn == nil, let position = nextStop, metres(stops[position]) <= Reach.autoMetres,
               held?.contains(stops[position].stopIndex!) != true else { return false }
         return checkIn(position, nowMs: now.timeIntervalSince1970 * 1000)
@@ -126,7 +146,9 @@ struct WalkState: Codable, Equatable {
             lastReached = reachedNow.max()
             justCheckedIn = nil
             held = nil
+            endedOpenedAt = nil
         }
+        if let ended = endedOpenedAt, (next.openedAt ?? 0) > ended { endedOpenedAt = nil }
         // "Start again" whose earlier snapshots never arrived: the iPhone had the check-in, yet now has nothing reached.
         if reachedNow.isEmpty && next.completedAt == nil {
             let count = pending.count

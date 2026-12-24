@@ -84,11 +84,13 @@ struct WalkView: View {
                 primaryButton("Next stop") { model.showNextStop() }
             }
         case let .weakSignal(stop):
-            message(title: stop, text: "Waiting for a clearer location fix") {
-                ProgressView().tint(Palette.cta)
+            endable {
+                message(title: stop, text: "Waiting for a clearer location fix") {
+                    ProgressView().tint(Palette.cta)
+                }
             }
         case let .arrived(number, stop):
-            VStack(spacing: 2) {
+            endable { VStack(spacing: 2) {
                 Text("\(number)")
                     .font(.system(size: 22, weight: .bold, design: .serif))
                     .frame(width: 42, height: 42)
@@ -97,9 +99,9 @@ struct WalkView: View {
                 subtitle("You’ve arrived")
                 Spacer(minLength: 2)
                 primaryButton("I’m here") { model.checkIn() }
-            }
+            } }
         case let .following(metres, arrow, stop):
-            VStack(spacing: 2) {
+            endable { VStack(spacing: 2) {
                 if let arrow = arrow {
                     Arrow()
                         .fill(dimmed ? Palette.muted : Palette.cta)
@@ -117,6 +119,27 @@ struct WalkView: View {
                     .minimumScaleFactor(0.6)
                 name(stop)
                 Spacer(minLength: 0)
+            } }
+        }
+    }
+
+    /// The content at full height, with "End walk" below it, reached by scrolling.
+    private func endable<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 12) {
+                    content()
+                        .frame(width: space.size.width, height: space.size.height)
+                    Button(action: model.endWalk) {
+                        Text("End walk")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, minHeight: 36)
+                            .background(Capsule().stroke(Palette.line))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }

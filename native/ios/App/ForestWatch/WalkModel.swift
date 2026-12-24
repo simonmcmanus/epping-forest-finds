@@ -78,6 +78,13 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         refresh()
     }
 
+    /// "End walk": the sensors and the workout stop, until the iPhone opens or restarts a walk.
+    func endWalk() {
+        walk.end()
+        save()
+        refresh()
+    }
+
     func dismissHealthNotice() {
         healthNoticeSeen = true
         refresh()
@@ -121,7 +128,8 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private func refresh() {
         // First, so that finishing the walk here also ends the sensors and the workout below.
         autoCheckIn()
-        let following = walk.snapshot != nil && !walk.stops.isEmpty && !walk.isStale(nowMs: nowMs) && !walk.isFinished
+        let following = walk.snapshot != nil && !walk.stops.isEmpty && !walk.isEnded && !walk.isStale(nowMs: nowMs)
+            && !walk.isFinished
 
         if following && isActive && location.authorizationStatus == .notDetermined {
             location.requestWhenInUseAuthorization()
@@ -155,7 +163,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     }
 
     private func makeScreen(following: Bool) -> WalkScreen {
-        guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isStale(nowMs: nowMs) else { return .noWalk }
+        guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isEnded, !walk.isStale(nowMs: nowMs) else { return .noWalk }
         let total = walk.stops.count
         if walk.isFinished { return .finished(title: snapshot.title, stops: total) }
         if let done = walk.justCheckedIn, let next = walk.nextStop {
@@ -174,8 +182,9 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         }
         guard let fix = fix else { return .weakSignal(name: stop.name) }
         let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
-        inRange = Reach.inRange(metres: metres, wasInRange: inRange)
+        // A poor fix neither gains nor loses the stop.
         guard Reach.isTrusted(fix, now: Date()) else { return .weakSignal(name: stop.name) }
+        inRange = Reach.inRange(metres: metres, wasInRange: inRange)
         if inRange {
             if !buzzed.contains(key) {
                 buzzed.insert(key)
@@ -211,7 +220,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
         for index in walk.pending.indices where !walk.pending[index].sent {
             let entry = walk.pending[index]
-            WCSession.default.transferUserInfo(["walkId": entry.walkId, "stopIndex": entry.stopIndex])
+            WCSession.default.transferUserInfo(["walkId": entry.walkId, "stopIndex": entry.stopIndex, "checkedAt": entry.checkedAt.rounded()])
             walk.pending[index].sent = true
         }
     }

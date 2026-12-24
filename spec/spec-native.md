@@ -79,7 +79,7 @@ Native.unlockMotionOnFirstGesture(onGranted)
 Native.heading                   // null on web; { start(onReading), stop(), setLocation(lat, lon) } in the shell
 Native.keepAwake.set(wanted)     // repeat requests dropped; no-op on web
 Native.haptics.select() / .arrive()  // no-op on web
-Native.watch                     // the Apple Watch link in the iOS shell, else null: { send(snapshot), forget(), walkId, onCheckIn(fn) }
+Native.watch                     // the Apple Watch link in the iOS shell, else null: { send(snapshot), opened(), walkId, onCheckIn(fn), ack(checkIn) }
 Native.share({ title, url })     // native sheet, else Web Share, else clipboard: "shared" | "copied" | "failed"
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
@@ -245,30 +245,32 @@ Dark tokens on black, stop names in the system serif. A walk's title and one pro
 | Checked in | Tick, "Stop N of M reached", "Next", the next stop's name, **Next stop** |
 | Walk finished | Tick, "Walk finished", the walk's title and "All M stops reached" |
 | Weak signal | Spinner, stop name, "Waiting for a clearer location fix" |
-| No walk yet | Walking figure, "Open a walk on your iPhone" |
+| No walk yet | Walking figure, "Open a walk on your iPhone". Also after **End walk** |
 | Location refused / Precise Location off | What to turn on in the Watch's Settings |
 | Health refused | Once per launch, that the arrow stops when the wrist is down and how to change it; **Continue** carries on, and everything works while on screen |
 
 ### Rules
 
-- **Arrival** matches the phone's check-in rule (`js/walks.js`): within 75 m, lost again beyond 90 m, on a fix accurate to 75 m and no older than 2 minutes. Anything else is Weak signal.
+- **End walk.** Following, Arrived and Weak signal have a quiet **End walk** button below the screen, reached by scrolling. It ends the workout session and location updates and shows No walk yet. The walk stays ended, across relaunches and through progress updates, until the iPhone sends a snapshot with a newer `openedAt` (the walk screen opened anew, or **Start again**) or a different walk. Progress already made is kept.
+- **Arrival** matches the phone's check-in rule (`js/walks.js`): within 75 m, lost again beyond 90 m, on a fix accurate to 75 m and no older than 2 minutes. Anything else is Weak signal, and neither gains nor loses the stop.
 - **Automatic check-in.** A fix within 10 m of the next stop, accurate to 20 m or better and no more than 15 seconds old, checks the walker in: one haptic tap, the stop is marked reached and sent to the iPhone as **I'm here** does, and the "checked in" screen (or Walk finished) shows. **I'm here** within 75 m stays for a weaker fix.
   - A stop checks in once. While the "checked in" screen is up nothing else checks in, so a following stop also within 10 m waits for **Next stop** (kept across a relaunch).
+  - **Next stop** need not be tapped: a fix good enough to check in by itself that puts the walker more than 15 m from the checked-in stop clears the screen too. If the next stop is already within 10 m at that moment, it does not check in by itself until the walker has been more than 15 m from it.
   - After "Start again" on the iPhone, a stop does not check in by itself until the walker has been more than 15 m from it. The same applies to the next stop when the one before it was reached on the iPhone.
 - **Next stop** matches `walkNextStopIndex`: the first stop not reached after the last one reached, wrapping.
 - **Stops only.** Tree checkpoints and coins are in the snapshot but not shown, so N and M count stops alone and can differ from the phone's numbering on a walk with checkpoints.
-- **Background.** While a walk is being followed the app runs an outdoor-walking `HKWorkoutSession`, started only while the app is on screen and ended when the walk is finished, cleared or stale. No workout is saved to Health (no workout builder). Only one workout session can run on a Watch, so starting this one ends another app's.
+- **Background.** While a walk is being followed the app runs an outdoor-walking `HKWorkoutSession`, started only while the app is on screen and ended when the walk is finished, cleared or stale. No workout is saved to Health (no workout builder). **End walk** ends it too. Only one workout session can run on a Watch, so starting this one ends another app's.
 - **Stale walk.** A walk with no snapshot or Watch check-in for 12 hours is no longer followed (No walk yet) until it is opened on the iPhone again.
 
 ### Phone and Watch
 
-- **Phone to Watch**: when a walk screen opens and on every change of its progress (including "Start again"), the client sends `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", stopIndex (stops only), name, lat, lon, reached }], completedAt: ms | null, updatedAt: ms }` as JSON in `WCSession.updateApplicationContext` (only the newest is kept). `walkSnapshotOf` (`js/walks.js`) is the one builder.
-- **Watch to phone**: a check-in is `{ walkId, stopIndex }` through `transferUserInfo`, which is queued until the iPhone app runs; `ForestWatchPlugin` (`App/ForestWatchPlugin.swift`, registered by `MainViewController`) holds it until the client listens. The client stores it (`ff-watch-checkins-v1`) until the walks have loaded, then records it exactly as "I'm here" does (stop, walk completion, walk events, redraw), with the walk screen open or not; a stop already reached is ignored. No distance check is repeated on the phone.
+- **Phone to Watch**: when a walk screen opens and on every change of its progress (including "Start again"), the client sends `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", stopIndex (stops only), name, lat, lon, reached }], completedAt: ms | null, updatedAt: ms, openedAt: ms }` (`openedAt`: when the walk screen was last opened or started again, 0 if not since the app launched; added by `Native.watch`) as JSON in `WCSession.updateApplicationContext` (only the newest is kept). `walkSnapshotOf` (`js/walks.js`) is the one builder.
+- **Watch to phone**: a check-in is `{ walkId, stopIndex, checkedAt }` through `transferUserInfo`, which is queued until the iPhone app runs; `ForestWatchPlugin` (`App/ForestWatchPlugin.swift`, registered by `MainViewController`) keeps it in `UserDefaults` until the client acknowledges it, and hands over those still kept each time the client listens. The client ignores one made before that walk was last started again (`ff-watch-resets-v1`; **Start again** also drops any still waiting), and otherwise stores it (`ff-watch-checkins-v1`) until the walks have loaded, then records it exactly as "I'm here" does (stop, walk completion, walk events, redraw), with the walk screen open or not; a stop already reached is ignored. No distance check is repeated on the phone.
 - **Merging**: the Watch marks its own check-ins reached at once, so it works with the phone away, and keeps them until a snapshot shows them reached. A snapshot that un-reaches a stop, or one with nothing reached sent after a check-in was delivered, is "Start again" and clears them.
 
 ### Permissions and privacy
 
-The Watch asks for location while in use, and Health permission to run a workout (no Health data is read or written). Both asks happen only once a walk is being followed. Location stays on the Watch. `ForestWatch/` has its own `Info.plist` (`WKBackgroundModes` `workout-processing`, `UIBackgroundModes` `location`), HealthKit entitlement and privacy manifest; the iPhone app gains neither.
+The Watch asks for location while in use, and Health permission to run a workout (no Health data is read or written). Both asks happen only once a walk is being followed, and Health is asked at most once per launch. Location stays on the Watch. `ForestWatch/` has its own `Info.plist` (`WKBackgroundModes` `workout-processing`, `UIBackgroundModes` `location`), HealthKit entitlement and privacy manifest; the iPhone app gains neither.
 
 ### What can only be tested on a real Watch
 
@@ -281,7 +283,9 @@ The Swift has no automated tests, and the Linux dev environment cannot compile i
 - The last stop checks in by itself, shows Walk finished, and the tap is still felt with the wrist down.
 - With the wrist down for several minutes the screen stays on the walk, dimmed, and arriving still taps the wrist.
 - A check-in with the iPhone away (or its app closed) appears on the iPhone when it is next opened, once.
-- "Start again" on the iPhone clears the Watch.
+- "Start again" on the iPhone clears the Watch, including when a Watch check-in made before it arrives afterwards.
+- Check in a stop, leave **Next stop** alone and walk on: the screen clears by itself and the following stop checks in.
+- **End walk** (scroll down) shows No walk yet, the arrow and workout stop, walking onto a stop does nothing, and opening the walk on the iPhone again brings it back.
 - Refuse location, and separately Health: the stated screens show, and without Health the arrow still works on screen.
 - The workout session ends when the walk finishes, nothing appears in Health or Fitness, and battery use over a one-hour walk is acceptable.
 - Smallest and largest Watch sizes: no clipped names or buttons.

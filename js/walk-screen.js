@@ -5,8 +5,9 @@
 // A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
 // the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
 // place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
-// at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
-// device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).
+// at a stop (`stopIndex` set) and the walk-complete card (`complete`). On this screen reaching a stop is the reader's own tap
+// ("I'm here"). The iPhone app's Watch app also checks a stop in by itself, using the Watch's GPS; that arrives here as a
+// check-in (see "The Apple Watch" below). Progress is js/walk-progress.js, and coins are worked out from it.
 
 function walkScreen() {
   const selected = state.selected;
@@ -531,7 +532,7 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   if (!walk) return false;
   clearWalkRewardState();
   // Opening a walk tells the Watch again even if nothing about it has changed.
-  if (typeof Native !== "undefined" && Native.watch) Native.watch.forget();
+  if (typeof Native !== "undefined" && Native.watch) Native.watch.opened();
   // Each walk opens with every category off on its page.
   walkPageFilterKeys = [];
   walkHighlightedCheckpoint = null;
@@ -668,6 +669,34 @@ function publishWalkSnapshot(walk) {
   if (typeof Native !== "undefined" && Native.watch) Native.watch.send(walkLiveSnapshot(walk));
 }
 
+// When each walk was last started again: a Watch check-in made before that is out of date.
+const WATCH_RESETS_KEY = "ff-watch-resets-v1";
+
+function readWatchResets() {
+  try {
+    const resets = JSON.parse(localStorage.getItem(WATCH_RESETS_KEY) || "{}");
+    return resets && typeof resets === "object" ? resets : {};
+  } catch {
+    return {};
+  }
+}
+
+function isBeforeReset(entry, resets) {
+  const resetAt = resets[entry.walkId];
+  return Number.isFinite(resetAt) && !(entry.checkedAt > resetAt);
+}
+
+// "Start again": the Watch is told it is a fresh start, and nothing it checked in before now counts.
+function resetWatchCheckIns(walkId) {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  try {
+    localStorage.setItem(WATCH_RESETS_KEY, JSON.stringify({ ...readWatchResets(), [walkId]: Date.now() }));
+  } catch {}
+  watchCheckInsWaiting = (watchCheckInsWaiting || readWatchCheckIns()).filter((entry) => entry.walkId !== walkId);
+  writeWatchCheckIns(watchCheckInsWaiting);
+  Native.watch.opened();
+}
+
 // Check-ins from the Watch wait here (and in storage, across a relaunch) until their walk has loaded.
 const WATCH_CHECK_INS_KEY = "ff-watch-checkins-v1";
 const WATCH_CHECK_INS_MAX = 50;
@@ -685,7 +714,10 @@ function writeWatchCheckIns(list) {
   try {
     if (list.length) localStorage.setItem(WATCH_CHECK_INS_KEY, JSON.stringify(list));
     else localStorage.removeItem(WATCH_CHECK_INS_KEY);
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isWatchCheckIn(entry) {
@@ -696,9 +728,17 @@ let watchCheckInsWaiting = null;
 
 function receiveWatchCheckIn(event) {
   if (!isWatchCheckIn(event)) return;
+  const entry = { walkId: event.walkId, stopIndex: event.stopIndex, checkedAt: event.checkedAt };
+  if (isBeforeReset(entry, readWatchResets())) {
+    Native.watch.ack(entry);
+    return;
+  }
   if (!watchCheckInsWaiting) watchCheckInsWaiting = readWatchCheckIns();
-  watchCheckInsWaiting = watchCheckInsWaiting.concat({ walkId: event.walkId, stopIndex: event.stopIndex }).slice(-WATCH_CHECK_INS_MAX);
-  writeWatchCheckIns(watchCheckInsWaiting);
+  watchCheckInsWaiting = watchCheckInsWaiting
+    .filter((other) => other.walkId !== entry.walkId || other.stopIndex !== entry.stopIndex)
+    .concat(entry).slice(-WATCH_CHECK_INS_MAX);
+  // Once stored here the shell can let it go; if storage refuses, the shell hands it over again at the next launch.
+  if (writeWatchCheckIns(watchCheckInsWaiting)) Native.watch.ack(entry);
   applyWatchCheckIns();
 }
 
@@ -785,6 +825,7 @@ function walkRestart() {
   if (!screen) return;
   resetWalk(screen.walkId);
   resetWalkCheckpoints(screen.walkId);
+  resetWatchCheckIns(screen.walkId);
   setWalkView({});
 }
 

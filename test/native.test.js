@@ -1151,11 +1151,16 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
 
 // --- Apple Watch (spec/spec-native.md "Apple Watch") -----------------------------------------
 
-function fakeForestWatch() {
+function fakeForestWatch({ held = [] } = {}) {
   const sent = [];
+  const acked = [];
   let listener = null;
   return {
     sent,
+    acked,
+    // Check-ins the plugin still holds natively, until acknowledged.
+    pending: async () => ({ checkIns: held }),
+    ack: async (entry) => { acked.push({ ...entry }); },
     checkIn: (event) => listener && listener(event),
     send: async ({ snapshot }) => { sent.push(JSON.parse(snapshot)); },
     addListener: (event, fn) => { if (event === "checkIn") listener = fn; return { remove() {} }; },
@@ -1171,8 +1176,8 @@ const WATCH_WALK = {
 };
 
 // The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
-function loadWatchApp({ storage = {}, walks = [WATCH_WALK] } = {}) {
-  const ForestWatch = fakeForestWatch();
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+  const ForestWatch = fakeForestWatch({ held });
   const capacitor = fakeCapacitor();
   capacitor.Plugins.ForestWatch = ForestWatch;
   const app = loadNative({ capacitor, storage });
@@ -1253,13 +1258,49 @@ test("the Watch is sent each change once, and nothing outside the iPhone app", (
   link.send(snapshot);
   link.send({ ...snapshot, updatedAt: 2 });
   link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 3 });
-  // Opening the walk again sends it even if unchanged.
-  link.forget();
+  // Opening the walk again sends it even if unchanged, and says when it was opened.
+  link.opened();
   link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 4 });
   assert.deepEqual(ForestWatch.sent.map((s) => s.updatedAt), [1, 3, 4]);
+  // Progress keeps the time of the last opening, so a walk ended on the Watch stays ended.
+  assert.deepEqual(ForestWatch.sent.map((s) => s.openedAt > 0), [false, false, true]);
+  link.send({ ...snapshot, updatedAt: 5 });
+  assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
   assert.equal(link.walkId, "royal");
   assert.equal(loadNative().Native.watch, null);
   assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+});
+
+test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
+  const { context, ForestWatch, progress } = loadWatchApp();
+  const before = Date.now() - 60000;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: before });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  context.state.selected = null;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: before });
+  assert.equal(progress().count, 0);
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: Date.now() + 1000 });
+  assert.deepEqual([...progress().reached], [1]);
+});
+
+test("\"Start again\" drops a Watch check-in still waiting for its walk", () => {
+  const { context, ForestWatch, store } = loadWatchApp({ walks: null });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  ForestWatch.checkIn({ walkId: "other", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  assert.deepEqual(JSON.parse(store.get("ff-watch-checkins-v1")).map((entry) => entry.walkId), ["other"]);
+});
+
+test("a check-in the iPhone shell still holds is applied at the next launch and then acknowledged", async () => {
+  const entry = { walkId: "royal", stopIndex: 1, checkedAt: 1000 };
+  const { ForestWatch, progress } = loadWatchApp({ held: [entry] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...progress().reached], [1]);
+  assert.deepEqual(ForestWatch.acked, [entry]);
 });
 
 test("the snapshot lists a walk's tree checkpoints among its stops", () => {

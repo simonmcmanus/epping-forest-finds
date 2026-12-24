@@ -2,14 +2,22 @@ import Capacitor
 import WatchConnectivity
 
 /// The link to the Apple Watch app (ForestWatch/, spec/spec-native.md "Apple Watch"). The client builds the walk snapshot
-/// and applies check-ins; this only carries them. Check-ins are held until the client listens.
+/// and applies check-ins; this only carries them. Each check-in is kept in UserDefaults until the client acknowledges it, and
+/// the client asks for those still kept (`pending`) each time it starts listening.
 @objc(ForestWatchPlugin)
 public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
     public let identifier = "ForestWatchPlugin"
     public let jsName = "ForestWatch"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "send", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pending", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "ack", returnType: CAPPluginReturnPromise),
     ]
+
+    private static let checkInsKey = "ff-watch-checkins-v1"
+    private static let checkInsMax = 50
+    /// Guards the stored check-ins: they arrive on WatchConnectivity's queue.
+    private let checkInsQueue = DispatchQueue(label: "uk.eppingforestfinds.watch-checkins")
 
     /// The newest snapshot, kept until the session is ready and a Watch app is installed. Main queue only.
     private var snapshot: String?
@@ -31,6 +39,36 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
             self.deliver()
             call.resolve()
         }
+    }
+
+    @objc func pending(_ call: CAPPluginCall) {
+        let held = checkInsQueue.sync { storedCheckIns() }
+        call.resolve(["checkIns": held])
+    }
+
+    @objc func ack(_ call: CAPPluginCall) {
+        guard let walkId = call.getString("walkId"), let stopIndex = call.getInt("stopIndex") else {
+            call.reject("No check-in")
+            return
+        }
+        let checkedAt = call.getDouble("checkedAt")
+        checkInsQueue.sync {
+            store(storedCheckIns().filter { !matches($0, walkId: walkId, stopIndex: stopIndex, checkedAt: checkedAt) })
+        }
+        call.resolve()
+    }
+
+    private func storedCheckIns() -> [[String: Any]] {
+        UserDefaults.standard.array(forKey: ForestWatchPlugin.checkInsKey) as? [[String: Any]] ?? []
+    }
+
+    private func store(_ checkIns: [[String: Any]]) {
+        UserDefaults.standard.set(Array(checkIns.suffix(ForestWatchPlugin.checkInsMax)), forKey: ForestWatchPlugin.checkInsKey)
+    }
+
+    private func matches(_ entry: [String: Any], walkId: String, stopIndex: Int, checkedAt: Double?) -> Bool {
+        entry["walkId"] as? String == walkId && entry["stopIndex"] as? Int == stopIndex
+            && entry["checkedAt"] as? Double == checkedAt
     }
 
     private func deliver() {
@@ -58,6 +96,14 @@ public class ForestWatchPlugin: CAPPlugin, CAPBridgedPlugin, WCSessionDelegate {
 
     public func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         guard let walkId = userInfo["walkId"] as? String, let stopIndex = userInfo["stopIndex"] as? Int else { return }
-        notifyListeners("checkIn", data: ["walkId": walkId, "stopIndex": stopIndex], retainUntilConsumed: true)
+        var checkIn: [String: Any] = ["walkId": walkId, "stopIndex": stopIndex]
+        let checkedAt = userInfo["checkedAt"] as? Double
+        if let checkedAt = checkedAt { checkIn["checkedAt"] = checkedAt }
+        // Stored before returning: the system counts the transfer as delivered once this does.
+        checkInsQueue.sync {
+            let others = storedCheckIns().filter { !matches($0, walkId: walkId, stopIndex: stopIndex, checkedAt: checkedAt) }
+            store(others + [checkIn])
+        }
+        notifyListeners("checkIn", data: checkIn)
     }
 }
