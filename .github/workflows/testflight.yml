@@ -25,8 +25,9 @@ jobs:
   upload:
     name: Archive, sign and upload
     # Apple Silicon, not macos-15-intel: the Intel runners look like one machine to Apple, so automatic signing
-    # fails there once an earlier run has made a development certificate ("Revoke certificate").
-    runs-on: macos-15
+    # fails there once an earlier run has made a development certificate ("Revoke certificate"). macos-26 rather
+    # than macos-15: the macos-15 queue has left jobs without a runner.
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
