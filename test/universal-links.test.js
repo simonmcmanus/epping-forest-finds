@@ -83,14 +83,14 @@ test("an old /find/ address that the website redirects opens the website, not th
 
 test("the association names the iOS app, and the app claims the website's domain", () => {
   const project = read("native/ios/App/App.xcodeproj/project.pbxproj");
-  // The Watch app has its own id under the phone app's; links open the phone app only.
-  const bundleIds = new Set([...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]).filter((id) => !/\.(watchkitapp|widgets|Clip)$/.test(id)));
+  // The Watch app and the extensions have their own ids under the phone app's; links open the phone app only.
+  const bundleIds = new Set([...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]).filter((id) => !/\.(watchkitapp|widgets|notification|Clip)$/.test(id)));
   assert.equal(bundleIds.size, 1);
   const [bundleId] = bundleIds;
   assert.deepEqual(association().applinks.details.flatMap((d) => d.appIDs), [`CD4APQ3QUT.${bundleId}`]);
 
   // Debug and Release of the app both sign with the entitlements.
-  const signed = [...project.matchAll(/buildSettings = \{([^}]*?PRODUCT_BUNDLE_IDENTIFIER[^}]*?)\};/g)].filter((m) => !/uk\.eppingforestfinds\.app\.(watchkitapp|widgets|Clip)\b/.test(m[1])).map(
+  const signed = [...project.matchAll(/buildSettings = \{([^}]*?PRODUCT_BUNDLE_IDENTIFIER[^}]*?)\};/g)].filter((m) => !/uk\.eppingforestfinds\.app\.(watchkitapp|widgets|notification|Clip)\b/.test(m[1])).map(
     (m) => /CODE_SIGN_ENTITLEMENTS = ([^;]+);/.exec(m[1])?.[1],
   );
   assert.deepEqual(signed, ["App/App.entitlements", "App/App.entitlements"]);
