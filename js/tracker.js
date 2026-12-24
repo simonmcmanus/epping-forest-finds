@@ -261,6 +261,8 @@ function trackLocation(lat, lng, heading) {
 // couple of metres, but a heat-map of real visits should be built from the real readings.
 function trackedLocation() {
   if (typeof state === "undefined") return null;
+  // In the app a followed walk keeps location running while the phone is locked: nothing is sent from there.
+  if (typeof Native !== "undefined" && Native.isNative && typeof document !== "undefined" && document.visibilityState === "hidden") return null;
   const fix = state.rawUserLocation || state.userLocation || null;
   // receivedAt is stamped when the fix arrives (ingestLocationFix, js/app.js). A fix without one, or
   // an older one, is not sent.

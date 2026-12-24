@@ -135,7 +135,7 @@ function walkScreenHtml(walk, screen) {
   if (Number.isInteger(screen.stopIndex)) {
     return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [] }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -224,6 +224,7 @@ function walkCheckpointEarnedIds(walk) {
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
 function walkCheckpointVerified() {
   if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
+  else if (typeof walkLockSync === "function") walkLockSync();
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -422,6 +423,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
+  if (typeof walkLockSync === "function") walkLockSync();
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
   else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
@@ -603,6 +605,25 @@ function showWalkBanner(walk) {
   walkConfettiBurst(lastPointerPoint);
 }
 
+// Records a reached stop, and the finish once every stop is, with their first-party events: the tap on "I'm here" and a
+// check-in made on the lock screen (js/walk-lockscreen.js) both end here. `failure` is "stop" or "complete" when storage refused.
+function walkRecordStop(walk, stopIndex) {
+  const before = walkProgressOf(walk);
+  let progress = markStopReached(walk.id, stopIndex, walk.stops.length);
+  if (!progress.saved) return { failure: "stop", finished: false };
+  // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, stopIndex, walk.stops.length);
+  }
+  if (progress.count >= walk.stops.length && !progress.completedAt) {
+    progress = markWalkComplete(walk.id, walk.stops.length);
+    if (!progress.saved) return { failure: "complete", finished: false };
+    if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
+  }
+  return { failure: null, finished: progress.status === "complete" && before.status !== "complete" };
+}
+
 function walkReachCurrentStop() {
   const screen = walkScreen();
   const walk = screen && loadedWalkById(screen.walkId);
@@ -615,32 +636,17 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const before = walkProgressOf(walk);
-  const wasComplete = before.status === "complete";
-  let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
-  if (!progress.saved) {
-    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+  const { failure, finished } = walkRecordStop(walk, screen.stopIndex);
+  if (failure) {
+    // The browser refused the write: the stop would not stay reached, or the finish would vanish on reload, so say so rather
+    // than celebrate it.
     const live = document.getElementById("walkLive");
-    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    if (live) live.textContent = failure === "stop"
+      ? "Could not save your progress on this device, so this stop was not marked as reached."
+      : "Could not save your progress on this device, so this walk was not marked as complete.";
     return;
   }
-  // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
-  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
-    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
-    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
-  }
-  if (progress.count >= walk.stops.length && !progress.completedAt) {
-    progress = markWalkComplete(walk.id, walk.stops.length);
-    if (!progress.saved) {
-      // The finish could not be stored, so do not celebrate a completion that would vanish on reload.
-      const live = document.getElementById("walkLive");
-      if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
-      return;
-    }
-    if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
-  }
   if (typeof appHaptic === "function") appHaptic("reward");
-  const finished = progress.status === "complete" && !wasComplete;
   showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
   setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });
   showWalkBanner(walk);
@@ -687,6 +693,7 @@ function walkRestart() {
   if (!screen) return;
   resetWalk(screen.walkId);
   resetWalkCheckpoints(screen.walkId);
+  if (typeof walkLockRestart === "function") walkLockRestart(screen.walkId);
   setWalkView({});
 }
 
@@ -778,7 +785,8 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
-  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-start]")) { walkLockStartWalk(() => walkNextStop({ startDirections: true })); return true; }
+  if (open("[data-walk-lock-toggle]")) { walkLockToggle(); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-share-location]")) {

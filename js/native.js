@@ -296,6 +296,37 @@
     };
   }
 
+  // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
+  // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
+  // link, both from a running app and as the address that launched it.
+  function walkLink(raw) {
+    let url;
+    try { url = new URL(String(raw)); } catch { return null; }
+    const walkId = decodeURIComponent(url.pathname.replace(/^\//, ""));
+    if (url.protocol !== "eppingforestfinds:" || url.hostname !== "walk" || !walkId) return null;
+    const number = (name) => (/^\d+$/.test(url.searchParams.get(name) || "") ? Number(url.searchParams.get(name)) : null);
+    return { walkId, stopIndex: number("stop"), checkpoint: number("checkpoint") };
+  }
+
+  function walkActivityControl(Activity, App) {
+    const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
+    return {
+      isSupported: () => Activity.isSupported(),
+      start: (options) => Activity.start(options),
+      update: (options) => Activity.update(options),
+      stop: () => Activity.stop(),
+      getState: () => Activity.getState(),
+      onCheckIn: (handler) => listen(Activity, "checkIn", handler),
+      onOpen(handler) {
+        if (!App) return;
+        let launched = null;
+        const open = (raw) => { const link = walkLink(raw); if (link) handler(link); };
+        listen(App, "appUrlOpen", (event) => { if (event && event.url !== launched) open(event.url); launched = null; });
+        if (App.getLaunchUrl) Promise.resolve(App.getLaunchUrl()).then((event) => { if (event && event.url) { launched = event.url; open(event.url); } }).catch(() => {});
+      },
+    };
+  }
+
   // The address to share or open on the website. Inside the shell the page's own location is
   // the bundle (capacitor://localhost/...), which means nothing to anyone else.
   function websiteUrl(path) {
@@ -744,6 +775,8 @@
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
+    // null everywhere but the iOS shell with its plugin: the website and Android have no lock-screen walk.
+    walkActivity: isNative && platform === "ios" && plugins.ForestWalkActivity ? walkActivityControl(plugins.ForestWalkActivity, plugins.App) : null,
     share,
     canShare,
     websiteUrl,

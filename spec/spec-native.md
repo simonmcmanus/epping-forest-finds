@@ -84,9 +84,10 @@ Native.websiteUrl(path?)         // the website address of a path (the page's ow
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
 Native.appInfo()                 // { version, build } in the shell, null on web
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
+Native.walkActivity              // null except iOS with its plugin; { isSupported(), start, update, stop, getState, onCheckIn(fn), onOpen(fn) }
 ```
 
-Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession` and `ForestWalkActivity`.
 
 ## Changes to the Existing Client
 
@@ -105,6 +106,8 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
 12. **Version** — Settings → About and bug reports show `1.0.0 (build) · data vNN` from `Native.appInfo()` and `Native.data.activeVersion` (`setupPwa`, `js/nav.js`).
 13. **Safe areas** — the compass and nearby-event banners pinned to the top of the map clear `env(safe-area-inset-top)`.
+14. **Walk on the lock screen** — `js/walk-snapshot.js` and `js/walk-lockscreen.js` (with a row, a Start/Continue hook and a shared `walkRecordStop` in `js/walk-screen.js`); both do nothing without `Native.walkActivity` (see [Walk on the lock screen](#walk-on-the-lock-screen)).
+15. **No position sent while hidden** — inside the shell `js/tracker.js` sends no location or navigation position while the page is hidden (a locked phone included).
 
 ## Permissions Model
 
@@ -112,14 +115,15 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 - **Location: one system dialog, never two.** `navigator.geolocation` inside `WKWebView` shows the app's own location prompt and then WebKit's per-origin "localhost would like to use your current location" prompt on top, every launch. Location therefore always goes through `@capacitor/geolocation` (via `Native.geolocation`), which asks once, through the OS, and is remembered by the OS.
 - **Compass: no ask.** Capacitor's `WKWebView` delegate grants device-orientation access without a dialog; WebKit still only accepts `requestPermission()` from a tap, so `Native.unlockMotionOnFirstGesture` collects the grant silently on the first tap of a session and re-attaches the listeners. Android needs no permission for orientation.
-- **Foreground only.** Nothing in the app records a walk, so there is no background location, no foreground service and no notification permission. They are added only together with a user-started walk-recording feature, never for analytics (see below).
+- **Background location only for a followed walk.** iOS alone, and only while the person has a walk on their lock screen ([Walk on the lock screen](#walk-on-the-lock-screen)): "When In Use" permission, started in the foreground, with iOS's location indicator. Nothing records a walk or a route. No "Always" permission, no Android foreground service, no notification permission.
 
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
 - `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
-- No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
+- `UIBackgroundModes`: `location` only. `NSSupportsLiveActivities` true.
+- No `NSLocationAlways…`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
@@ -129,7 +133,23 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 ### Hard constraint: background location is for the user, not for analytics
 
-Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a user-started walk recording whose result the user can see; usage analytics stays a separate, independently revocable, foreground-only consent.
+Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a user-started walk feature whose result the user can see (following a walk on the lock screen); usage analytics stays a separate, independently revocable, foreground-only consent.
+
+## Walk on the lock screen
+
+iPhone app only (iOS 16.1 or later; the app still runs on 15.0). The website and Android show none of it. A curated walk can be followed as a Live Activity on the lock screen and in the Dynamic Island; a trail walk (one start marker) is not offered.
+
+**Asking.** The first tap on **Start the walk** / **Continue the walk** opens a sheet: "Follow this walk on your lock screen?", "See your next stop, how far it is and your coins while your phone is locked.", "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.", **Show on lock screen** and **Not now** (closing it is Not now). It is asked once and the answer remembered; either answer carries on into the walk. Yes follows the walk on that and later Start/Continue taps. A row on the walk screen (until the walk is complete), "On your lock screen" / "Location stays on while locked", offers **Turn off** or **Turn on** (which shows the sheet first if it was never answered). If location is refused, or the activity cannot start, the row says so and stays off.
+
+**Check-ins.** While following, stops and tree checkpoints check in by themselves within 10 m, locked or not; fixes with horizontal accuracy worse than 20 m are ignored. "I'm here" (75 m) stays as before. The native side keeps the check-ins (which item and when, never a position) until the client merges them: when the app returns to the foreground, at launch and on the plugin's `checkIn` event. Merging writes the same stores and sends the same walk events as a tap, changes nothing the second time, and takes only check-ins of the current attempt: **Start again** ends the activity and discards them. Coins still come only from verifying a tree.
+
+**The card.** Walk title; coins "N of M" with the app's coin (hidden when the walk has no coin tree); the next item's name; "distance · walking time · Stop i of n" over the merged stops-and-trees list; a segment per item. For a minute after a check-in: "Next: <name>" and "Checked in at <name>". Within 10 m of a coin tree just checked in: "You're at a veteran tree", "Checked in · Stop i of n" and a **Verify this tree for 1 coin** link to that checkpoint in the app; once verified, "Tree verified. 1 coin earned". With no good fix in the last 20 s: "Looking for your location", never an old distance (iOS 16.2 also does this if the app stops updating the card). Finished (every stop reached): "Walk complete" / "All stops reached", removed after 15 minutes. Tapping the card opens the app at the item shown. Dynamic Island: compact is a walking icon and the distance, minimal the icon, expanded the distance, coins, next name, "<walk> · Stop i of n" and the segments. Light and dark follow the system on the lock screen, in the app's colours.
+
+**Ending.** Location stops and the activity ends on **Turn off**, **Start again**, walk completion, the card being swiped away, the app being closed, or after four hours.
+
+**Contract.** `js/walk-snapshot.js` is the one place the client describes a walk in progress (other surfaces reuse it): `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", name, lat, lon, reached, stopIndex? | order?, coin?, verified? }], completedAt, updatedAt }`, items in journey order, `coin`/`verified` on checkpoints. The client calls `start({ snapshot, session, metresPerMinute })`, `update({ snapshot, session })`, `stop()` and `getState()` → `{ active, running, session, walkId, checkIns: [{ kind, index, at }] }`; `session` is the attempt's start time. The card opens `eppingforestfinds://walk/<id>?stop=N` or `?checkpoint=N`.
+
+**Native.** `App/ForestWalkLocation.swift` is the shared location source (`ForestWalkLocationListener`, `ForestWalkLocation.shared.add/remove`; updates run while any listener is registered). `ForestWalkController.swift` follows the walk and writes the card's words; `ForestWalkActivityPlugin.swift` is its bridge. `EFFWidgets/` is the widget extension (`uk.eppingforestfinds.app.widgets`, iOS 16.1, one `WidgetBundle`) that lays them out; `ForestWalkActivityAttributes.swift` is compiled into both.
 
 ## Native Heading Plugin (`forest-heading`)
 
@@ -244,6 +264,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - **Unit** — `test/native.test.js` (in `npm test`): `js/native.js` executed against a fake Capacitor (web identity; API URLs sent to the site and bundled files kept local; the plugin behind the browser's callback API, including refusal vs time-out codes and clearing a watch; permission states; the silent first-tap motion grant); the sync's output (entry page is the app, nothing forbidden ships, every file `app.html` links and every dataset the service worker caches is present, geometry-only rounding); and the CORS edge function (both native origins, preflight never reaching the function, only `Content-Type` granted as a request header, no grant for any other origin, no credentials).
   It also covers the heading adapter (one listener however often started, location re-sent only after a real move), keep-awake (each change sent once), share (the website address), app info, and data updates (only changed files downloaded, a checksum mismatch never adopted, files used from the next launch only, at most one check a day, downloads dropped after an app update).
 - **BDD** — `test/e2e/40-native-shell.spec.js` runs the client's native branches under `__FORCE_NATIVE_SHIM__` with fake plugins: location only through the plugin, no service worker, no compass card, live data from the site's origin, no web update controls, the native heading turning the map and outranking WebKit's, keep-awake and the arrival haptic while walking to a find, share with the website address, website-only links opening in the browser, and Settings' version and map-data rows. `test/e2e/41-native-signin.spec.js` covers native sign-in with fake Browser, App and SecureStorage plugins (and, for the iOS path, a fake `ForestAuthSession` whose sheet the test ends with a callback, `cancelled` or another error) and route-mocked `/api/auth/*`: sign in, wrong state ignored, cancel, failure and retry, offline, restore, sign out (server reachable or not), a rejected token, Settings, the bearer going only to the session-reading endpoints, no Cancel mid-exchange, a remembered sign-in surviving an unreachable or 503 `/me`, and the "sign-in ended" line; plus `"snapshot: ..."` tests for signed out, signing in, failed, offline, ended and signed in (Community, signed in also in dark) and signed out, signing in, failed, offline and signed in (Settings, signed in also in dark); the controls reuse the web's classes and theme variables, so dark needs no CSS of its own. The unit suite also covers the PKCE challenge against the RFC 7636 vector, replay and state checks, and token scoping. The no-plugin fallback copy is covered by the two `40-native-shell` specs, whose shim has no sign-in plugins. The ask rules themselves are covered on the web in `test/e2e/39-permission-asks.spec.js`.
+- **Lock-screen walk** — `test/walk-lockscreen.test.js` (snapshot, iOS-only gating, the card's link), `test/tracker.test.js` (no position while hidden) and `test/e2e/121-walk-lock-screen.spec.js` with a fake `ForestWalkActivity` (sheet, row, merge, restart, relaunch, link, nothing on web or Android; `"snapshot: walk lock screen ..."` for the sheet and both rows).
 - **Build** — `.github/workflows/native-build.yml` compiles both apps and keeps installable artifacts.
 
 **Manual device checklist** — before each store submission, since nothing automated covers the native half:
@@ -259,13 +280,14 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Usage analytics asked once alongside the first-run location choice; "Maybe later" sends nothing (verify no `/api/track` requests).
 - Android back button walks the screen history and exits at the end.
 - Android cold start on an API 31+ device and an API 30-or-lower device: no blank or white frame between tap and first paint; the launch screen releases once the first page has loaded; with the first page load blocked or delayed (a debug build that blocks or delays the first page, or a remote `server.url` pointing at an unreachable host; airplane mode alone does not stall it because Capacitor serves the bundle locally) it still releases after about 3 s rather than hanging.
+- Walk on the lock screen (real iPhone, not compiled or run in the Linux dev environment): accept the sheet, lock the phone and walk. Check the card in light and dark, the Dynamic Island's three forms, a stop and a tree checking in within 10 m, "Looking for your location" under poor signal, the verify link and card tap (app running and closed), Turn off, Start again, completion leaving after 15 minutes, swiping the card away, closing the app, refused location and Live Activities switched off; the blue location indicator shows only while following; on iOS 15 nothing is offered.
 - Oldest supported OS on both platforms; one small and one tall screen (the tilt horizon is screen-height dependent).
 
 ## Store Submission Requirements
 
 ### Apple guideline 4.2 (minimum functionality)
 
-A WebView wrapper with no native value is rejected under 4.2. The review notes must say concretely what the app does natively: fully offline datasets updated in the background without a network requirement, OS-remembered while-in-use location, `CLLocationManager` true heading driving a live heading-up map, wake lock during navigation, haptics and native share.
+A WebView wrapper with no native value is rejected under 4.2. The review notes must say concretely what the app does natively: fully offline datasets updated in the background without a network requirement, OS-remembered while-in-use location, a walk followed as a Live Activity with its location background mode, `CLLocationManager` true heading driving a live heading-up map, wake lock during navigation, haptics and native share.
 
 Built: `ios/App/App/PrivacyInfo.xcprivacy` declares precise location, product interaction and a device id, each collected for analytics only, linked to the (random) device id, not used for tracking, and collected only after the in-app usage-analytics consent. Outstanding: App Store screenshots at every required size, age rating, and the privacy policy URL (`/terms.html`).
 

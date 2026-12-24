@@ -77,6 +77,12 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where you are on the forest map and points you toward trees and places nearby.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

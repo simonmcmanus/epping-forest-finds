@@ -93,6 +93,8 @@ const APP_SHELL = [
   "./js/walk-confetti.js",
   "./js/walk-screen.js",
   "./js/walk-share.js",
+  "./js/walk-snapshot.js",
+  "./js/walk-lockscreen.js",
   "./js/tracker.js",
   "./js/outbox.js",
   "./js/points-currency.js",

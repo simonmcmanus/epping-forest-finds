@@ -1,0 +1,266 @@
+// A walk on the iPhone's lock screen (spec/spec-native.md "Walk on the lock screen"): the sheet that asks, the row on the walk
+// screen, and the merge of the check-ins the native side made while the phone was locked. Everything here does nothing unless
+// Native.walkActivity exists (the iOS shell with its plugin) and the phone supports Live Activities, so the website is
+// unchanged. Loaded after walk-snapshot.js; wired by app.js (wireWalkLockScreen).
+
+const WALK_LOCK_KEY = "ff-walk-lockscreen-v1";
+// The native side ends the activity after this long too (ForestWalkController.swift).
+const WALK_LOCK_MAX_MS = 4 * 60 * 60 * 1000;
+const WALK_LOCK_SHEET_ID = "walkLockSheet";
+const WALK_LOCK_PROBLEMS = {
+  denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
+  failed: "Couldn't start. Check that Live Activities are on for Forest Finds in your phone's Settings.",
+};
+
+let walkLockSupported = false;
+let walkLockProblem = null; // { walkId, reason }: why the last "turn on" did not take
+let walkLockSentKey = "";
+let walkLockQueue = Promise.resolve();
+
+function walkLockPlugin() {
+  return typeof Native !== "undefined" && Native.walkActivity ? Native.walkActivity : null;
+}
+
+// { choice: "on" | "off" | null, following: { walkId, since } | null }. The choice is the answer to the sheet, asked once.
+function walkLockStored() {
+  try {
+    const value = JSON.parse(localStorage.getItem(WALK_LOCK_KEY) || "null");
+    const following = value && value.following && typeof value.following.walkId === "string" && Number.isFinite(value.following.since) ? value.following : null;
+    return { choice: value && (value.choice === "on" || value.choice === "off") ? value.choice : null, following };
+  } catch {
+    return { choice: null, following: null };
+  }
+}
+
+function walkLockStore(changes) {
+  try { localStorage.setItem(WALK_LOCK_KEY, JSON.stringify({ ...walkLockStored(), ...changes })); } catch {}
+}
+
+// A walk with a journey of its own to follow. A trail walk is one start marker, which a check-in would complete at once.
+function walkLockAvailable(walk) {
+  return walkLockSupported && Boolean(walk) && !walk.routeKind && Boolean(walkLockPlugin());
+}
+
+function walkLockFollowing(walk) {
+  const { following } = walkLockStored();
+  return Boolean(following && following.walkId === walk.id && Date.now() - following.since < WALK_LOCK_MAX_MS);
+}
+
+/** The row on the walk screen; "" on the website, where the feature does not exist. */
+function walkLockRowHtml(walk) {
+  if (!walkLockAvailable(walk) || walkProgressOf(walk).status === "complete") return "";
+  const on = walkLockFollowing(walk);
+  const problem = !on && walkLockProblem && walkLockProblem.walkId === walk.id ? WALK_LOCK_PROBLEMS[walkLockProblem.reason] : "";
+  return `<div class="settings-switch walk-lock-row"><span><strong>On your lock screen</strong>` +
+    `<span class="settings-description">${escapeHtml(problem || "Location stays on while locked")}</span></span>` +
+    `<button class="button button-ghost" type="button" data-walk-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
+}
+
+function walkLockRedraw() {
+  if (walkScreen()) renderWalkScreen({ inPlace: true });
+}
+
+function openWalkLockSheet(answer) {
+  if (document.getElementById(WALK_LOCK_SHEET_ID)) return;
+  const { overlay, card, close } = uiModalCard({ id: WALK_LOCK_SHEET_ID, overlayClass: "walk-lock-overlay", cardClass: "walk-lock-card", labelledBy: "walkLockTitle", describedBy: "walkLockBody" });
+  const content = uiEl("div", "onboarding-content");
+  const title = uiEl("h2", "onboarding-step-title", { id: "walkLockTitle" });
+  title.textContent = "Follow this walk on your lock screen?";
+  const body = uiEl("p", "badge-moment-body", { id: "walkLockBody" });
+  body.textContent = "See your next stop, how far it is and your coins while your phone is locked.";
+  const small = uiEl("p", "onboarding-hint");
+  small.textContent = "Your location is used only on your phone, only while a walk is running. It isn't saved or sent.";
+  content.append(title, body, small);
+  const actions = uiEl("div", "onboarding-actions");
+  const yes = uiEl("button", "button", { type: "button" });
+  yes.textContent = "Show on lock screen";
+  const no = uiEl("button", "button button-ghost", { type: "button" });
+  no.textContent = "Not now";
+  actions.append(yes, no);
+  card.append(close, content, actions);
+  overlay.append(card);
+  const finish = (accepted) => {
+    modal.close();
+    answer(accepted);
+  };
+  const modal = uiModalBehaviour(overlay, { dismiss: () => finish(false), home: () => yes });
+  yes.addEventListener("click", () => finish(true));
+  no.addEventListener("click", () => finish(false));
+  close.addEventListener("click", () => finish(false));
+  modal.open();
+  yes.focus();
+}
+
+// Asks once, then starts following if the answer is yes. `then` runs either way: declining never blocks the walk.
+function walkLockAsk(walk, then = () => {}) {
+  openWalkLockSheet((accepted) => {
+    walkLockStore({ choice: accepted ? "on" : "off" });
+    if (accepted) walkLockFollow(walk);
+    then();
+  });
+}
+
+/** Start the walk / Continue: `proceed` is what the button did before. */
+function walkLockStartWalk(proceed) {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walkLockAvailable(walk)) { proceed(); return; }
+  const { choice } = walkLockStored();
+  if (choice === null) { walkLockAsk(walk, proceed); return; }
+  if (choice === "on") walkLockFollow(walk);
+  proceed();
+}
+
+/** The row's button. */
+function walkLockToggle() {
+  const screen = walkScreen();
+  const walk = screen && loadedWalkById(screen.walkId);
+  if (!walkLockAvailable(walk)) return;
+  if (walkLockFollowing(walk)) {
+    walkLockStore({ choice: "off" });
+    // What was checked in while locked is kept before the native side forgets it.
+    walkLockMerge().then(() => walkLockStop()).then(walkLockRedraw);
+    return;
+  }
+  if (walkLockStored().choice === null) { walkLockAsk(walk, walkLockRedraw); return; }
+  walkLockStore({ choice: "on" });
+  walkLockFollow(walk);
+  walkLockRedraw();
+}
+
+function walkLockStop() {
+  walkLockStore({ following: null });
+  walkLockSentKey = "";
+  const plugin = walkLockPlugin();
+  return plugin ? Promise.resolve(plugin.stop()).catch(() => {}) : Promise.resolve();
+}
+
+/** "Start again": the activity goes, and nothing it checked in can tick the fresh attempt. */
+function walkLockRestart(walkId) {
+  const { following } = walkLockStored();
+  if (!walkLockPlugin() || (following && following.walkId !== walkId)) return;
+  walkLockStop();
+}
+
+// Starts (or resumes) following a walk. Starts and merges share one queue, so a merge never asks about an attempt the native
+// side has not been given yet.
+function walkLockFollow(walk) {
+  const { following } = walkLockStored();
+  const same = Boolean(following && following.walkId === walk.id && walkLockFollowing(walk));
+  const next = { walkId: walk.id, since: same ? following.since : Date.now() };
+  const switching = Boolean(following) && !same;
+  walkLockProblem = null;
+  walkLockSentKey = "";
+  // Another walk's check-ins are merged before the native side moves on to this one.
+  if (switching) walkLockMerge();
+  else walkLockStore({ following: next });
+  walkLockQueue = walkLockQueue.then(async () => {
+    if (switching) { walkLockStore({ following: next }); walkLockRedraw(); }
+    // Turned off or restarted before its turn came.
+    const current = walkLockStored().following;
+    if (!current || current.since !== next.since) return;
+    await walkLockPlugin().start({ snapshot: walkSnapshotFor(walk), session: next.since, metresPerMinute: walkingDistanceToMetres(1) });
+  }).catch((error) => {
+    walkLockStore({ following: null });
+    walkLockProblem = { walkId: walk.id, reason: error && error.code === "denied" ? "denied" : "failed" };
+    walkLockRedraw();
+  });
+  return walkLockQueue;
+}
+
+/** Sends the native side what changed (a stop reached by tap, a verified tree, the finish). Cheap to call after any redraw. */
+function walkLockSync() {
+  const plugin = walkLockPlugin();
+  const { following } = plugin ? walkLockStored() : { following: null };
+  if (!following) return;
+  if (Date.now() - following.since >= WALK_LOCK_MAX_MS) return; // the merge picks up its check-ins, then lets it go
+  const walk = loadedWalkById(following.walkId);
+  // Without the checkpoints the list would be short of its trees: keep what the native side has.
+  if (!walk || !walkCheckpointsData) return;
+  const snapshot = walkSnapshotFor(walk);
+  const key = JSON.stringify({ ...snapshot, updatedAt: 0, session: following.since });
+  if (key === walkLockSentKey) return;
+  walkLockSentKey = key;
+  Promise.resolve(plugin.update({ snapshot, session: following.since })).catch(() => { walkLockSentKey = ""; });
+  // Finished: the native side shows it, stops location and takes the card away after 15 minutes.
+  if (snapshot.completedAt) walkLockStore({ following: null });
+}
+
+// Writes one walk's native check-ins into the same stores a tap writes, with the same first-party walk events. Reaching
+// something twice changes nothing.
+function walkLockApply(walk, checkIns) {
+  let changed = false;
+  let finished = false;
+  for (const checkIn of checkIns) {
+    if (checkIn.kind === "stop") {
+      if (!Number.isInteger(checkIn.index) || checkIn.index < 0 || checkIn.index >= walk.stops.length) continue;
+      if (walkProgressOf(walk).reached.includes(checkIn.index)) continue;
+      const result = walkRecordStop(walk, checkIn.index);
+      if (result.failure) continue;
+      changed = true;
+      finished = finished || result.finished;
+    } else if (checkIn.kind === "checkpoint" && Number.isInteger(checkIn.index)) {
+      const all = readWalkCheckpoints();
+      const id = `${walk.id}#${checkIn.index}`;
+      const reached = all[walk.id] || [];
+      if (reached.includes(id)) continue;
+      all[walk.id] = reached.concat(id);
+      changed = writeWalkCheckpoints(all) || changed;
+    }
+  }
+  return { changed, finished };
+}
+
+async function walkLockMergeOnce() {
+  const plugin = walkLockPlugin();
+  const { following } = plugin ? walkLockStored() : { following: null };
+  if (!following) return;
+  const native = await plugin.getState();
+  const walk = loadedWalkById(following.walkId);
+  const current = walkLockStored().following;
+  // Restarted or turned off while the answer was on its way, or the walks are not loaded yet.
+  if (!walk || !current || current.since !== following.since || current.walkId !== following.walkId) return;
+  const ours = native && native.session === following.since && native.walkId === following.walkId;
+  const checkIns = ours && Array.isArray(native.checkIns) ? native.checkIns.filter((item) => item && item.at >= following.since).sort((a, b) => a.at - b.at) : [];
+  const { changed, finished } = walkLockApply(walk, checkIns);
+  const active = ours && native.active && Date.now() - following.since < WALK_LOCK_MAX_MS;
+  if (!active) walkLockStore({ following: null });
+  // The app was closed and reopened: location is not running any more, so start it again for the same attempt.
+  else if (!native.running) walkLockFollow(walk);
+  const screen = walkScreen();
+  if (finished && screen && screen.walkId === walk.id) setWalkView({ complete: true });
+  else if (changed || !active) walkLockRedraw();
+  if (active) walkLockSync();
+}
+
+/** One merge at a time. */
+function walkLockMerge() {
+  walkLockQueue = walkLockQueue.then(walkLockMergeOnce).catch(() => {});
+  return walkLockQueue;
+}
+
+// Walks and their checkpoints load after boot; wait for them (bounded) before merging or opening a walk from a link.
+function walkLockWhenReady(then, attempts = 240) {
+  const ready = typeof routerBooting !== "undefined" && !routerBooting && loadedWalks();
+  if (ready) ensureWalkCheckpointsLoaded();
+  if (ready && walkCheckpointsData) { then(); return; }
+  if (attempts > 0) setTimeout(() => walkLockWhenReady(then, attempts - 1), 250);
+}
+
+// The card was tapped: the app opens at that stop or tree.
+function walkLockOpen({ walkId, stopIndex = null, checkpoint = null }) {
+  walkLockWhenReady(() => walkLockMerge().then(() => openWalk(walkId, { stopIndex, checkpoint })));
+}
+
+function wireWalkLockScreen() {
+  const plugin = walkLockPlugin();
+  if (!plugin) return;
+  Promise.resolve(plugin.isSupported()).then((answer) => {
+    walkLockSupported = Boolean(answer && answer.supported);
+    if (!walkLockSupported) return;
+    walkLockWhenReady(() => { walkLockRedraw(); walkLockMerge(); });
+    plugin.onCheckIn(() => walkLockMerge());
+    plugin.onOpen(walkLockOpen);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") walkLockMerge(); });
+  }).catch(() => {});
+}
