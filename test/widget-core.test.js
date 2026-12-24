@@ -15,7 +15,8 @@ const DRIVER = path.join(ROOT, "native", "test-widget");
 const FIXTURES = path.join(DRIVER, "fixtures");
 const SWIFTC = process.env.SWIFTC || "swiftc";
 const missing = !process.env.SWIFTC && spawnSync(SWIFTC, ["--version"]).error;
-const skip = missing ? "no Swift compiler: set SWIFTC or put swiftc on PATH" : false;
+// CI (GitHub's Ubuntu runners ship Swift) must run these: there a missing compiler fails instead of skipping.
+const skip = missing && !process.env.CI ? "no Swift compiler: set SWIFTC or put swiftc on PATH" : false;
 
 const data = JSON.parse(fs.readFileSync(path.join(FIXTURES, "widget-data.json"), "utf8"));
 
@@ -42,7 +43,7 @@ add("atTree", CAMP, { state: member({ visits: { "id:camp": visit(1) } }) });
 add("forest", north(CAMP, 300));
 add("onWalk", HALL, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
 add("nothing", { lat: 51.668, lon: 0.03 }, { state: member({ filters: ["pubs", "cafes"] }) });
-add("away", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { fix: { areaName: "City of London" }, state: member({ visits: { "id:hall": visit(1, TUESDAY), "tree:r1": visit(1, TUESDAY - MINUTE) } }) });
+add("away", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { state: member({ visits: { "id:hall": visit(1, TUESDAY), "tree:r1": visit(1, TUESDAY - MINUTE) } }) });
 add("far", { lat: 52.95, lon: -1.15 }, { state: member({ visits: { "id:hall": visit(1, TUESDAY), "id:camp": visit(2, TUESDAY + MINUTE), "id:hobo": visit(1, TUESDAY - MINUTE) } }) });
 add("off", null, { authorisation: "denied" });
 add("notAsked", null, { authorisation: "notDetermined" });
@@ -84,6 +85,23 @@ add("farTiles", { lat: 52.95, lon: -1.15 });
 add("treeTown", { lat: 52.95, lon: -1.15 }, { state: member({ visits: { "tree:r77": visit(1, TUESDAY) } }) });
 add("treeVisitedSince", { lat: 51.655 - 8000 * METRE, lon: 0.05 }, { state: member({ visits: { "id:hall": visit(1, TUESDAY), "tree:r999": visit(1, TUESDAY + MINUTE) } }) });
 
+// A walk in progress goes stale after a day.
+const HOUR = 60 * MINUTE;
+const walking = (startedAt) => member({ activeWalk: { id: "save-the-forest", reached: [0], startedAt } });
+add("walk23h", HALL, { state: walking(NOW - 23 * HOUR) });
+add("walk25h", HALL, { state: walking(NOW - 25 * HOUR) });
+const stories = (filters) => ({ showNearby: true, showStories: true, showWalks: false, showGettingHome: false, useAppFilters: false, filters });
+add("storyAlreadyListed", north(HALL, 30), { settings: stories(["plaques", "pubs"]) });
+// "Nothing within 500 m" is only said of what the widget knows about.
+const STATION = { lat: 51.6412266, lon: 0.0553234 };
+const EMPTY = { lat: 51.668, lon: 0.03 };
+add("besideStation", STATION, { state: member({ filters: ["underground"] }) });
+add("besideStationNoGettingHome", STATION, { settings: { ...stories(["underground"]), showStories: false } });
+add("stationFurther", EMPTY, { state: member({ filters: ["underground"] }) });
+add("liveOnly", EMPTY, { state: member({ filters: ["cows", "events"] }) });
+add("liveAndPubs", EMPTY, { state: member({ filters: ["cows", "pubs"] }) });
+add("liveAndMany", EMPTY, { state: member({ filters: ["cows", "events", "pubs", "cafes", "shops", "bus"] }) });
+
 // Folders of their own, written before the driver runs.
 const variants = {};
 const variant = (name, point, change, extra = {}) => {
@@ -107,8 +125,17 @@ variant("routeTreeFar", HALL, (d) => {
 }, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] } }) });
 variant("routeTreeVerified", HALL, variants.routeTreeFar, { state: member({ activeWalk: { id: "save-the-forest", reached: [0] }, verifiedTrees: ["tree:r50"] }) });
 
+// The card for a walk whose coin trees this reader has partly, or wholly, verified already.
+const paying = (d) => {
+  d.walks[0].coins = 2;
+  d.walks[0].checkpoints = ["tree:r60", "tree:r61"].map((key) => ({ key, name: "Holly", lat: HALL.lat, lon: HALL.lon }));
+};
+variant("walkOneVerified", HALL, paying, { state: member({ verifiedTrees: ["tree:r60"] }) });
+variant("walkAllVerified", HALL, paying, { state: member({ verifiedTrees: ["tree:r60", "tree:r61"] }) });
+
 let models;
 let loaded;
+let real;
 if (!skip) {
   test.before(() => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "widget-core-"));
@@ -123,6 +150,15 @@ if (!skip) {
       fs.writeFileSync(path.join(folder, "widget-data.json"), JSON.stringify(copy));
       cases[name].folder = folder;
     }
+    // The data the app actually ships, built as sync:www builds it.
+    const out = path.join(dir, "generated");
+    require("../native/scripts/build-widget-data.js").build({ out });
+    const built = JSON.parse(fs.readFileSync(path.join(out, "widget-data.json"), "utf8"));
+    const hall = built.items.find((entry) => entry.name === "Blue Plaque: Lopping Hall");
+    const tiles = built.treeCells.map((cell) => JSON.parse(fs.readFileSync(path.join(out, "trees", `${cell}.json`), "utf8")).items);
+    const away = (tree) => Math.hypot(tree.lat - hall.lat, (tree.lon - hall.lon) * 0.62);
+    real = { town: "Loughton", item: tiles.flat().reduce((best, tree) => (away(tree) < away(best) ? tree : best)).key };
+    add("realData", { lat: hall.lat, lon: hall.lon }, { folder: out });
     ({ models, trees: loaded } = JSON.parse(execFileSync(driver, { input: JSON.stringify({ folder: FIXTURES, cases: Object.values(cases) }), maxBuffer: 16 * 1024 * 1024 })));
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -207,7 +243,8 @@ check("nothing matches the filters: the nearest beyond and Change filters", () =
 check("away: distance, Central line, station, last visit, View and the towns", () => {
   const m = models.away;
   assert.equal(m.kind, "away");
-  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "as of 10:42 · City of London"]);
+  // No area name: naming one would mean sending the position off the device.
+  assert.deepEqual([m.large.header.title, m.large.header.asOf], ["Epping Forest is 8 km away", "as of 10:42"]);
   // No Central line station anywhere near this person, so no claim of a direct train.
   assert.equal(m.large.header.subtitle ?? null, null);
   assert.deepEqual(m.large.rows.map((r) => [r.title, r.detail]), [["Loughton station", "A walk starts 6 min from here"], ["Lopping Hall", "Your last visit · Tuesday"]]);
@@ -344,4 +381,39 @@ check("an older place is not called the last visit when a tree was visited since
 check("away prefers a Central line station with a walk, else the nearest with one", () => {
   assert.equal(models.centralPreferred.large.rows[0].title, "Loughton station");
   assert.equal(models.noCentralWalk.large.rows[0].title, "Roding Valley station");
+});
+
+check("a walk card offers only the coins still to be earned", () => {
+  assert.equal(models.walkOneVerified.large.walk.coins, 1);
+  assert.equal(models.walkAllVerified.large.walk.coins ?? null, null);
+});
+
+check("a walk started more than a day ago is no longer under way", () => {
+  assert.equal(models.walk23h.kind, "onWalk");
+  assert.notEqual(models.walk25h.kind, "onWalk");
+});
+
+check("a plaque already listed gets its story row, not two rows", () => {
+  const { rows } = models.storyAlreadyListed.large;
+  assert.deepEqual(rows.map((r) => r.title), ["Lopping Hall", "The Hobo Club"]);
+  assert.equal(rows[0].detail, "Built in 1883.");
+});
+
+check("nothing within 500 m is never claimed of a station beside you, or of cows and events", () => {
+  for (const name of ["besideStation", "besideStationNoGettingHome", "liveOnly"]) {
+    assert.notEqual(models[name].kind, "nothingMatches", name);
+    assert.doesNotMatch(JSON.stringify(models[name]), /within 500 m|Nothing matches/, name);
+  }
+  assert.equal(models.stationFurther.kind, "nothingMatches");
+  assert.match(models.stationFurther.large.rows[0].title, /Loughton station$/);
+  assert.equal(models.liveAndPubs.large.header.subtitle, "No pubs within 500 m");
+  assert.equal(models.liveAndMany.large.header.subtitle, "No places in your filters within 500 m");
+});
+
+check("the generator's real output decodes and draws", () => {
+  const { item, town } = real;
+  assert.equal(models.realData.kind, "inTown");
+  assert.equal(models.realData.large.header.title, `You're in ${town}`);
+  assert.ok(models.realData.large.rows.length > 0 && models.realData.large.walk);
+  assert.ok(loaded.realData.includes(item), "a tree tile was read");
 });

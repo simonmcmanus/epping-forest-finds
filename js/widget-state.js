@@ -12,7 +12,7 @@ function widgetActiveWalk() {
   for (const [id, entry] of Object.entries(readWalkProgress())) {
     if (entry.completedAt || !entry.reached.length || entry.startedAt < startedAt) continue;
     startedAt = entry.startedAt;
-    active = { id, reached: entry.reached };
+    active = { id, reached: entry.reached, startedAt };
   }
   return active;
 }
@@ -24,8 +24,13 @@ function widgetVerifiedTrees() {
   return Object.keys(communityReadLocal()).flatMap((key) => (/^tree:\d+$/.test(key) ? [`tree:r${key.slice(5)}`] : [])).sort();
 }
 
+// Membership is the account's: signed out in the app, the last /api/features answer on the device no longer counts.
+function widgetMember() {
+  return walksEnabled() && !(Native.auth && !Native.auth.token());
+}
+
 function widgetState() {
-  const member = walksEnabled();
+  const member = widgetMember();
   const visits = {};
   if (visitLogEnabled()) {
     for (const [key, entry] of Object.entries(readVisitLog())) visits[key] = { count: entry.count, lastAt: entry.lastAt };
@@ -35,7 +40,7 @@ function widgetState() {
     walksMember: member,
     visits,
     activeWalk: member ? widgetActiveWalk() : null,
-    verifiedTrees: widgetVerifiedTrees(),
+    verifiedTrees: member ? widgetVerifiedTrees() : [],
   };
 }
 
@@ -61,7 +66,9 @@ function widgetStateChanged() {
 if (Native.widget) {
   // Straight away on leaving the app: a queued timer may never run once iOS suspends the page.
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") publishWidgetState(); });
-  // The first send waits for js/app.js, which declares the filter storage key.
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", widgetStateChanged, { once: true });
-  else widgetStateChanged();
+  if (Native.auth) Native.auth.onChange(widgetStateChanged);
+  // The first send waits for js/app.js, which declares the filter storage key, and for the stored sign-in to be read.
+  const first = () => (Native.auth ? Native.auth.ready.then(widgetStateChanged) : widgetStateChanged());
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", first, { once: true });
+  else first();
 }

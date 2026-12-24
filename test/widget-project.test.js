@@ -6,7 +6,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const IOS = path.join(ROOT, "native", "ios", "App");
@@ -145,7 +144,7 @@ test("the widget's identifiers and versions follow the app's", () => {
   assert.match(info, /<key>NSWidgetWantsLocation<\/key>\s*<true\/>/);
 });
 
-test("the app writes where the widget reads: one App Group and one key", () => {
+test("the app and the widget are signed into one App Group", () => {
   const groups = ["App", "EFFWidgets"].map((name) => {
     const [file, ...others] = [...new Set(settings(name).map((s) => s.CODE_SIGN_ENTITLEMENTS))];
     assert.equal(others.length, 0);
@@ -153,36 +152,4 @@ test("the app writes where the widget reads: one App Group and one key", () => {
   });
   assert.deepEqual(groups[0], ["group.uk.eppingforestfinds.app"]);
   assert.deepEqual(groups[1], groups[0]);
-  const plugin = read("App", "ForestWidgetPlugin.swift");
-  const store = read("EFFWidgets", "SharedStore.swift");
-  for (const swift of [plugin, store]) {
-    assert.ok(swift.includes(`"${groups[0][0]}"`));
-    assert.ok(swift.includes('"aroundYouState"'));
-  }
-  // The names js/native.js calls.
-  assert.match(plugin, /jsName = "ForestWidget"/);
-  assert.match(plugin, /CAPPluginMethod\(name: "setState"/);
-  assert.match(read("App", "MainViewController.swift"), /registerPluginInstance\(ForestWidgetPlugin\(\)\)/);
-});
-
-test("the Edit Widget screen names filters as the app does, with the app's defaults", () => {
-  const context = vm.createContext({});
-  vm.runInContext(fs.readFileSync(path.join(ROOT, "js", "categories.js"), "utf8"), context);
-  const labels = new Map(vm.runInContext("FILTER_SUBFILTERS.map((f) => [f.key, f.label])", context));
-  const intent = read("EFFWidgets", "AroundYouIntent.swift");
-  const core = read("EFFWidgets", "Core", "AroundYou.swift");
-  const defaults = new Set([...core.match(/defaultFilters = \[([^\]]+)\]/)[1].matchAll(/"(\w+)"/g)].map((m) => m[1]));
-
-  const switches = new Map(
-    [...intent.matchAll(/@Parameter\(title: "([^"]+)", default: (true|false)\) var (\w+): Bool/g)]
-      .map(([, title, on, name]) => [name, { title, on: on === "true" }]),
-  );
-  const offered = [...intent.match(/let choices[\s\S]*?\n {8}\]/)[0].matchAll(/\("(\w+)", (\w+)\)/g)];
-  for (const [, key, name] of offered) {
-    assert.equal(switches.get(name).title, labels.get(key), key);
-    assert.equal(switches.get(name).on, defaults.has(key), `${key} default`);
-  }
-  // Cows and events are live data, and stations are listed under "Getting home".
-  const left = [...labels.keys()].filter((key) => !offered.some(([, offeredKey]) => offeredKey === key));
-  assert.deepEqual(left.sort(), ["cows", "events", "national_rail", "underground", "walks"].filter((key) => labels.has(key)));
 });

@@ -75,6 +75,8 @@ public struct AppState: Codable {
         public var id: String
         /// Zero-based stop indexes.
         public var reached: [Int]
+        /// When the first stop was reached.
+        public var startedAt: Double?
     }
     public var schema: Int
     public var updatedAt: Double?
@@ -92,15 +94,12 @@ public struct LocationFix: Codable {
     /// Metres.
     public var accuracy: Double
     public var timestamp: Double
-    /// Optional: the reverse-geocoded area ("City of London"), shown when away from the Forest.
-    public var areaName: String?
 
-    public init(lat: Double, lon: Double, accuracy: Double, timestamp: Double, areaName: String? = nil) {
+    public init(lat: Double, lon: Double, accuracy: Double, timestamp: Double) {
         self.lat = lat
         self.lon = lon
         self.accuracy = accuracy
         self.timestamp = timestamp
-        self.areaName = areaName
     }
 }
 

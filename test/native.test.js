@@ -1174,8 +1174,8 @@ test("only the iPhone app with the widget plugin gets a widget bridge", async ()
 });
 
 // The real stores and js/widget-state.js in one page, with the bridge from js/native.js.
-function loadWidgetApp({ plugin = widgetPlugin(), storage = {}, member = true, platform = "ios" } = {}) {
-  const page = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ForestWidget: plugin } }), storage, document: { addEventListener() {} } });
+function loadWidgetApp({ plugin = widgetPlugin(), storage = {}, member = true, platform = "ios", plugins = {} } = {}) {
+  const page = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ...plugins, ForestWidget: plugin } }), storage, document: { addEventListener() {} } });
   const { context } = page;
   const timers = [];
   const handlers = {};
@@ -1214,9 +1214,9 @@ test("the widget is told the saved filters, visits and walk under way, and only 
   await app.run("createVisitTracker().onFix({ latitude: 51.6, longitude: 0.05, accuracy: 5 }, [{ id: 'hall', latitude: 51.6, longitude: 0.05 }], { key: () => 'id:hall', now: 1000 });");
   assert.deepEqual(app.plugin.sent.at(-1).visits, { "id:hall": { count: 1, lastAt: 1000 } });
   await app.run("markStopReached('older', 0, 3, null, 10); markStopReached('newer', 1, 3, null, 20);");
-  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "newer", reached: [1] });
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "newer", reached: [1], startedAt: 20 });
   await app.run("markWalkComplete('newer', 3);");
-  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "older", reached: [0] });
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "older", reached: [0], startedAt: 10 });
   await app.run("resetWalk('older');");
   assert.equal(app.plugin.sent.at(-1).activeWalk, null);
 });
@@ -1246,7 +1246,7 @@ test("someone without the beta sends no walk, and leaving the beta is picked up"
   const storage = { "ff-walk-progress-v1": JSON.stringify({ w: { reached: [0], startedAt: 1, completedAt: null } }) };
   const app = loadWidgetApp({ storage });
   await app.settle();
-  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "w", reached: [0] });
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "w", reached: [0], startedAt: 1 });
   app.gate.member = false;
   await app.run("widgetStateChanged();");
   assert.equal(app.plugin.sent.at(-1).walksMember, false);
@@ -1261,4 +1261,19 @@ test("a state the widget did not accept is sent again at the next chance, and ot
   const android = loadWidgetApp({ platform: "android" });
   await android.run("saveFilterState();");
   assert.equal(android.plugin.sent.length, 0);
+});
+
+test("signing out in the app tells the widget at once that this reader is no longer a member, offline too", async () => {
+  const forest = widgetPlugin();
+  const auth = authPlugins({ stored: SIGNED_IN });
+  const app = loadWidgetApp({ plugin: forest, plugins: auth.plugins });
+  app.context.communityReadLocal = () => ({ "tree:12": { status: "VERIFIED" } });
+  app.context.markStopReached("walk", 0, 3, null, 10);
+  await settle();
+  await app.settle();
+  assert.deepEqual([forest.sent.at(-1).walksMember, forest.sent.at(-1).verifiedTrees.length], [true, 1]);
+  await app.Native.auth.signOut();
+  await app.settle();
+  const last = forest.sent.at(-1);
+  assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
 });

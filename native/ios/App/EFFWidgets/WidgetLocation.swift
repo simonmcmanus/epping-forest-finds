@@ -51,16 +51,4 @@ final class WidgetLocation: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in self.finish(nil) }
     }
-
-    /// "City of London", or nil offline or if Apple has no name for the spot.
-    static func areaName(_ location: CLLocation) async -> String? {
-        let geocoder = CLGeocoder()
-        let watchdog = Task {
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
-            if !Task.isCancelled { geocoder.cancelGeocode() }
-        }
-        defer { watchdog.cancel() }
-        let places = try? await geocoder.reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "en_GB"))
-        return places?.first?.subLocality ?? places?.first?.locality
-    }
 }

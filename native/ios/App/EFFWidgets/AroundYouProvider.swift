@@ -71,16 +71,9 @@ struct AroundYouProvider: AppIntentTimelineProvider {
         guard let reading = await location.read(), reading.horizontalAccuracy >= 0 else {
             return (authorisation, SharedStore.lastFix())
         }
-        var fix = LocationFix(lat: reading.coordinate.latitude, lon: reading.coordinate.longitude,
+        let fix = LocationFix(lat: reading.coordinate.latitude, lon: reading.coordinate.longitude,
                               accuracy: reading.horizontalAccuracy,
                               timestamp: reading.timestamp.timeIntervalSince1970 * 1000)
-        // The area is only named when away from the Forest (not so far that only the distance matters).
-        if let data = try? AroundYou.loadData(folder: Self.dataFolder, near: nil) {
-            let toForest = Geo.metresTo(rings: data.forest.polygons, lat: fix.lat, lon: fix.lon)
-            if toForest > AroundYou.nearForest && toForest <= AroundYou.farAway {
-                fix.areaName = await WidgetLocation.areaName(reading)
-            }
-        }
         SharedStore.saveLastFix(fix)
         return (authorisation, fix)
     }

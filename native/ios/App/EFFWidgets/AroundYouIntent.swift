@@ -2,8 +2,8 @@ import AppIntents
 import WidgetKit
 
 /// The Edit Widget screen. iOS lists the switches in this order. The filter names are the app's own
-/// (js/categories.js; test/widget-project.test.js keeps them in step). Cows and events are live data the
-/// widget does not have, and stations are under "Getting home", so those have no switch.
+/// (keep them in step with js/categories.js). Cows and events are live data the widget does not have,
+/// and stations are under "Getting home", so those have no switch.
 struct AroundYouIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Around you"
     static var description = IntentDescription("Choose what this widget lists.")

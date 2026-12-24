@@ -122,19 +122,24 @@ The "Around you" home and lock screen widget (iPhone only). The widget has two i
 
 ```
 { "schema": 1, "updatedAt": ms, "filters": [filter keys], "walksMember": bool,
-  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index] } | null,
+  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index], "startedAt": ms } | null,
   "verifiedTrees": ["tree:rNNN"] }
 ```
 
-It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged or the beta answer arrives, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta. `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged, the beta answer arrives or the app's sign-in changes, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta; the widget treats one started more than 24 hours ago as not under way. Signed out in the app (no token), `walksMember` is false and `activeWalk` and `verifiedTrees` are empty, even while the device still holds an earlier beta answer (offline, say). `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
 
 ### Widget extension (`ios/App/EFFWidgets`)
 
 A WidgetKit extension (`uk.eppingforestfinds.app.widgets`, iOS 17; the app stays on iOS 15) embedded in the app. It offers small, medium, large and lock screen rectangular sizes, and Edit Widget has switches for Nearby, Right here (stories), Walks, Getting home and "Same filters as the app", with its own filter switches for when that is off. `Core/` is Foundation-only and decides every string and row (`test/widget-core.test.js` runs it on Linux); the views only draw it. The bundled `Generated/` folder is the data above, so `sync:www` must run before an Xcode build.
 
 - The app and the extension share the App Group `group.uk.eppingforestfinds.app`. The app's own `ForestWidget` plugin (`App/ForestWidgetPlugin.swift`, one method, `setState`) stores the state there as `aroundYouState` and asks WidgetKit to reload.
-- Location: the widget never asks for permission; it reads a position only where iOS allows the app's widgets to (`NSWidgetWantsLocation`). It keeps its last fix in the App Group as `aroundYouLastFix`, so an old position can be shown as "Last seen", and deletes it when location is no longer allowed. More than 500 m and no more than 50 km from the Forest it asks Apple's geocoder to name the area, which sends that position to Apple; the app and our servers receive nothing from the widget.
+- Location: the widget never asks for permission; it reads a position only where iOS allows the app's widgets to (`NSWidgetWantsLocation`). It keeps its last fix in the App Group as `aroundYouLastFix`, so an old position can be shown as "Last seen", and deletes it when location is no longer allowed. The position is used on the device only: it is not sent to Apple's geocoder or anywhere else, so the away header names no area.
 - Privacy manifests: the app's and the extension's both declare `UserDefaults` with reason `1C8F.1` (shared through the App Group). The extension declares no collected data.
+
+What the widget says, where the app can differ:
+
+- A tree shows a flat "+2" (verify plus first check or confirmation, [docs/community-points.md](../docs/community-points.md)). This can overstate: the app may pay only 1 (for example a tree whose first checker changed their mind and nobody else has checked). A walk card counts its coin trees less those in `verifiedTrees`.
+- Cows and events are live data the widget does not have, so with only those filters on it never says nothing is nearby, and beside other filters its "within 500 m" line speaks of places only. A selected station within 500 m counts as something nearby.
 
 Widget links are `eppingforestfinds://open/<path>`. The app's handler for them comes from a separate change (PR #1490); until that is merged, a tap does not open the item.
 
@@ -155,6 +160,8 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
 12. **Version** — Settings → About and bug reports show `1.0.0 (build) · data vNN` from `Native.appInfo()` and `Native.data.activeVersion` (`setupPwa`, `js/nav.js`).
 13. **Safe areas** — the compass and nearby-event banners pinned to the top of the map clear `env(safe-area-inset-top)`.
+14. **Widget state** — `js/widget-state.js` (loaded before `js/app.js`, cached by `sw.js`) does nothing without `Native.widget`. The stores call `widgetStateChanged()` behind a `typeof` guard: `saveFilterState` (`js/filter-state.js`), the visit log's writes (`js/visit-log.js`), `writeWalkProgress` (`js/walk-progress.js`), and the features answer and reports log (`js/community.js`). See [iPhone widgets](#iphone-widgets).
+15. **Shared keys** — `placeHashKey` and `treeVisitKey` live in `js/normalize.js` (moved from `js/app.js`) so the widget's data build writes the keys the app records.
 
 ## Permissions Model
 

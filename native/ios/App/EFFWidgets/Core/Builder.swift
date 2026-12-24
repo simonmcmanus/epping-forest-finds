@@ -4,7 +4,7 @@ private typealias Model = AroundYouModel
 private typealias Near = (item: WidgetData.Item, metres: Double)
 
 private let nouns: [(key: String, one: String, many: String)] = [
-    ("trees", "tree", "trees"), ("cows", "cow", "cows"), ("ponds_streams", "pond or stream", "ponds and streams"),
+    ("trees", "tree", "trees"), ("ponds_streams", "pond or stream", "ponds and streams"),
     ("pubs", "pub", "pubs"), ("restaurants", "restaurant", "restaurants"), ("cafes", "café", "cafés"), ("shops", "shop", "shops"),
     ("bus", "bus stop", "bus stops"), ("parking", "car park", "car parks"), ("historic", "historic site", "historic sites"),
     ("plaques", "plaque", "plaques"), ("monuments", "monument", "monuments"), ("ww2", "WWII site", "WWII sites"),
@@ -12,6 +12,9 @@ private let nouns: [(key: String, one: String, many: String)] = [
 ]
 /// Places worth naming in the header even when they are not in the person's filters.
 private let landmarkFilters: Set<String> = ["historic", "plaques", "monuments", "ww2", "churches", "legends", "literature", "film_tv", "art"]
+
+/// Filters for live data the widget does not have: it can never say there are none of these.
+private let liveFilters: Set<String> = ["cows", "events"]
 
 private enum Icon {
     static let tree = "icons/tree.png"
@@ -159,10 +162,13 @@ struct Builder {
     private func walkCard(_ walk: WidgetData.Walk, button: String) -> Model.WalkCard {
         let count = walk.stops.count
         let shown = count <= 3 ? Array(0..<count) : [0, 1, count - 1]
+        // A tree this reader has verified pays nothing more.
+        let verified = Set(state?.verifiedTrees ?? [])
+        let earnable = walk.coins - (walk.checkpoints ?? []).filter { $0.key.map(verified.contains) == true }.count
         return Model.WalkCard(
             badge: walk.badge, title: Format.walkTitle(walk.title),
             detail: "\(Format.distance(walk.km * 1000)) · \(Format.duration(minutes: Double(walk.minutes)))", walker: true,
-            coins: signedIn && walk.coins > 0 ? walk.coins : nil,
+            coins: signedIn && earnable > 0 ? earnable : nil,
             button: Model.Button(title: button, url: AroundYou.url(walk.path)),
             stops: shown.map { Model.Stop(mark: "\($0 + 1)", name: Format.stopName(walk.stops[$0].name), reached: false) },
             url: AroundYou.url(walk.path))
@@ -197,8 +203,10 @@ struct Builder {
             .filter { $0.item.kind != "tree" && $0.item.station != true && !listedKeys.contains($0.item.key) }
         let headline = checked ?? candidates.first { landmarkFilters.contains($0.item.filter) || $0.item.story != nil } ?? candidates.first
 
-        let noneClose = settings.showNearby && !near.prefix { $0.metres <= AroundYou.nothingRadius }
-            .contains { $0.item.station != true && filters.contains($0.item.filter) && !excluded.contains($0.item.key) }
+        // With only live filters on there is nothing the widget could truthfully call missing.
+        let known = filters.subtracting(liveFilters)
+        let noneClose = settings.showNearby && (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.nothingRadius }
+            .contains { filters.contains($0.item.filter) && !excluded.contains($0.item.key) }
         let nothing = checked == nil && noneClose
 
         let title = placeTitle(town: town, toForest: toForest, checked: checked != nil)
@@ -212,14 +220,15 @@ struct Builder {
         var atTree: Near?
 
         if nothing {
-            let wanted = nouns.filter { filters.contains($0.key) }
-            let short = !wanted.isEmpty && wanted.count == filters.count && wanted.count <= 3
+            let wanted = nouns.filter { known.contains($0.key) }
+            let short = !wanted.isEmpty && wanted.count == known.count && wanted.count <= 3
             let subtitle = filters.isEmpty ? "No filters are on"
-                : short ? "No \(Format.joined(wanted.map { $0.many }, "or")) within 500 m" : "Nothing in your filters within 500 m"
+                : short ? "No \(Format.joined(wanted.map { $0.many }, "or")) within 500 m"
+                : known.count < filters.count ? "No places in your filters within 500 m" : "Nothing in your filters within 500 m"
             head = header(icon, title, subtitle, asOf: "\(asOf) · showing your filters")
-            let nearest = near.first { $0.item.station != true && filters.contains($0.item.filter) && $0.metres <= AroundYou.farAway }
+            let nearest = near.first { filters.contains($0.item.filter) && $0.metres <= AroundYou.farAway }
             if let nearest = nearest {
-                let noun = nouns.first { $0.key == nearest.item.filter }?.one ?? "match"
+                let noun = nearest.item.station == true ? "station" : nouns.first { $0.key == nearest.item.filter }?.one ?? "match"
                 rows.append(row(nearest, title: "Nearest \(noun): \(Format.name(nearest.item))"))
             }
             let listing = short ? "Listing \(Format.joined(wanted.map { $0.many }, "and"))." : "Listing your chosen filters."
@@ -254,7 +263,10 @@ struct Builder {
         }
 
         if settings.showStories, let story = near.prefix(while: { $0.metres <= AroundYou.storyRadius }).first(where: { $0.item.story != nil }) {
-            rows.insert(row(story, detail: story.item.story, walker: false, icon: Icon.stories), at: 0)
+            let line = row(story, detail: story.item.story, walker: false, icon: Icon.stories)
+            // A plaque already listed gets the story in place of its plain row.
+            rows.removeAll { $0.url == line.url }
+            rows.insert(line, at: 0)
         }
 
         let walk = walksShown ? nearestWalk(fix.lat, fix.lon).map { walkCard($0, button: "Start") } : nil
@@ -297,8 +309,12 @@ struct Builder {
 
     // MARK: On a walk
 
+    /// When a walk under way stops counting as one: a day after it started.
+    private func walkExpiry(_ walk: AppState.ActiveWalk) -> Double? { walk.startedAt.map { $0 + AroundYou.walkLifetime } }
+
     private func walkInProgress(_ fix: LocationFix) -> (walk: WidgetData.Walk, reached: Set<Int>, next: Int)? {
-        guard signedIn, settings.showWalks, let active = state?.activeWalk, let walk = data.walks.first(where: { $0.id == active.id }),
+        guard signedIn, settings.showWalks, let active = state?.activeWalk, walkExpiry(active).map({ now <= $0 }) != false,
+              let walk = data.walks.first(where: { $0.id == active.id }),
               let next = walk.stops.indices.first(where: { !active.reached.contains($0) }),
               walk.stops.contains(where: { Geo.metres(fix.lat, fix.lon, $0.lat, $0.lon) <= AroundYou.onWalkRadius }) else { return nil }
         return (walk, Set(active.reached.filter { walk.stops.indices.contains($0) }), next)
@@ -345,7 +361,8 @@ struct Builder {
                      medium: Model.Medium(header: head, row: nextRow),
                      small: Model.Small(icon: head.icon, stamp: nil, coins: nil, title: "You're on a walk", subtitle: "Next: \(name)", walker: false),
                      lock: Model.LockScreen(caption: walk.title, headline: "Next: \(name)", detail: Format.travel(toStop)),
-                     refreshAfter: 5, notLaterThan: [fix.timestamp + AroundYou.oldFixAge], url: url)
+                     refreshAfter: 5,
+                     notLaterThan: [fix.timestamp + AroundYou.oldFixAge] + [state?.activeWalk.flatMap(walkExpiry)].compactMap { $0 }, url: url)
     }
 
     // MARK: Away
@@ -407,8 +424,7 @@ struct Builder {
             .contains { $0.item.station == true && $0.item.line?.contains("Central") == true }
         let direct = central ? "Direct on the Central line" : nil
         let time = "as of \(Format.clock(fix.timestamp, calendar))"
-        let area = fix.areaName.map { "\(time) · \($0)" } ?? time
-        let head = header(Icon.tree, "Epping Forest is \(distance) away", direct, asOf: area)
+        let head = header(Icon.tree, "Epping Forest is \(distance) away", direct, asOf: time)
 
         var rows: [Model.Row] = []
         let target = settings.showGettingHome ? arrival(near) : nil
