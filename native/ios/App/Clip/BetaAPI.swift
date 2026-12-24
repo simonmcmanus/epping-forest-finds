@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two read-only questions the Clip asks the site with its bearer token.
+/// The questions the Clip asks the site with its bearer token, and the sign-out.
 enum BetaAccess {
     case member
     case notMember
@@ -35,6 +35,14 @@ enum BetaAPI {
         guard let (data, response) = try? await network.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// Ends the token on the server too. Best effort: it is discarded here either way.
+    static func revoke(token: String) async {
+        var request = URLRequest(url: base.appendingPathComponent("api/auth/native-logout"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        _ = try? await network.data(for: request)
     }
 
     static func access(token: String) async -> BetaAccess {

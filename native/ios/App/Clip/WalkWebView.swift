@@ -2,21 +2,28 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// The website's walk page. It is created only after the native membership check has said "member";
-/// beta-gate.js then tells the page's own (client-side) gate the same, without giving it the token.
+/// The website in a web view. With `member` (only after the native membership check has said so) beta-gate.js
+/// tells the page's own (client-side) gate the same, without giving it the token. Otherwise it is the website
+/// as anyone sees it. The page's sign-in and sign-out links are handed to the Clip.
 struct WalkWebView: UIViewRepresentable {
     let url: URL
+    let member: Bool
     let onFailure: () -> Void
+    let onSignIn: () -> Void
+    let onSignOut: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onFailure: onFailure)
+        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn, onSignOut: onSignOut)
     }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
-        // Fail closed: without the script the page would just drop to Nearby.
-        if let file = Bundle.main.url(forResource: "beta-gate", withExtension: "js"),
-           let source = try? String(contentsOf: file, encoding: .utf8) {
+        if !member {
+            // Nothing a member's view stored (the page's cached membership answer above all) may reach this one.
+            configuration.websiteDataStore = .nonPersistent()
+        } else if let file = Bundle.main.url(forResource: "beta-gate", withExtension: "js"),
+                  let source = try? String(contentsOf: file, encoding: .utf8) {
+            // Fail closed: without the script the page would just drop to Nearby.
             configuration.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
@@ -37,11 +44,17 @@ struct WalkWebView: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        let member: Bool
         var onFailure: () -> Void
+        let onSignIn: () -> Void
+        let onSignOut: () -> Void
         var requested: URL?
 
-        init(onFailure: @escaping () -> Void) {
+        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+            self.member = member
             self.onFailure = onFailure
+            self.onSignIn = onSignIn
+            self.onSignOut = onSignOut
         }
 
         private func isSite(_ url: URL) -> Bool {
@@ -59,10 +72,14 @@ struct WalkWebView: UIViewRepresentable {
             // A new window (nil frame) is handled by createWebViewWith; frames inside the page are the page's business.
             guard let frame = navigationAction.targetFrame, frame.isMainFrame else { return .allow }
             if isSite(target) {
-                // Web sign-in would leave for the provider and come back to Safari, not here.
-                if target.path.hasPrefix("/api/auth/") { return .cancel }
-                // The homepage is where the closed-alpha gate sends a full load of a gated screen: stay on the walk.
-                if target.path == "/" || target.path.isEmpty {
+                // Web sign-in would leave for the provider and come back to Safari, not here: the Clip signs in itself.
+                if target.path.hasPrefix("/api/auth/") {
+                    if target.path == "/api/auth/login" { onSignIn() }
+                    if target.path == "/api/auth/logout" { onSignOut() }
+                    return .cancel
+                }
+                // The homepage is where the closed-alpha gate sends a full load of a gated screen: a member stays on the walk.
+                if member && (target.path == "/" || target.path.isEmpty) {
                     if let walk = requested { webView.load(URLRequest(url: walk)) }
                     return .cancel
                 }
