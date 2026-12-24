@@ -93,6 +93,13 @@ function asideKey(entry) {
   return `${entry.type}:${nearestEntryKey(entry)}`;
 }
 
+// A cow with no serial number is keyed by where it stands, so one that has wandered between two reports of the herd has
+// a new key: it is the same animal when the report that named it is gone and this one now stands nearest there.
+function asideSameCow(was, entry) {
+  return Boolean(was) && was.type === "cow" && entry.type === "cow" && !cowHasSerial(was.item)
+    && !state.cows.includes(was.item) && cowNearPosition(state.cows, was.item.latitude, was.item.longitude) === entry.item;
+}
+
 // The find aside for the held choice. Worked out once per choice, not per frame.
 function asideFindFor(choice, heading) {
   if (_aside.choiceId === choice.id) return _aside.find;
@@ -139,7 +146,7 @@ function syncAheadHint() {
 }
 
 function paintAheadHint(find, relative) {
-  const swapped = _aside.shown && _aside.key && _aside.key !== find.key;
+  const swapped = _aside.shown && _aside.key && _aside.key !== find.key && !asideSameCow(_aside.entry, find.entry);
   const { arrow, where } = _aside.parts;
   _aside.key = find.key;
   _aside.entry = find.entry;

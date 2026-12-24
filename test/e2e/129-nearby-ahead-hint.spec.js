@@ -449,6 +449,34 @@ test("a cow the pill names is still the same cow when the herd is reported afres
   await expect(pill(page)).toBeVisible();
 });
 
+test("a cow with no serial number that has wandered is still the same cow to the pill", async ({ page }) => {
+  await open(page);
+  const bearing = await page.evaluate(() => {
+    const { point, latitude, longitude } = state.userLocation;
+    const cow = { ...state.cows[0], serialNo: undefined, latitude: latitude + 15 / 111320, longitude, point: { x: point.x, y: point.y - 15 / metresPerWorldUnit(latitude) } };
+    state.cows = [cow];
+    setOverviewFilters(["cows"], { persist: false });
+    return bearingDegrees(latitude, longitude, cow.latitude, cow.longitude);
+  });
+  await aim(page, (bearing + 180) % 360);
+  await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+  await settled(page);
+  await expect(pill(page)).toContainText(/behind you/);
+  await page.evaluate(() => {
+    window.__swings = 0;
+    const arrow = document.querySelector(".ahead-hint-arrow");
+    new MutationObserver(() => { if (arrow.classList.contains("is-swinging")) window.__swings += 1; }).observe(arrow, { attributeFilter: ["class"] });
+    // The next report of the herd: the same animal, five metres further on.
+    const metres = 5 / metresPerWorldUnit(state.userLocation.latitude);
+    applyCowData(state.cows.map((cow) => ({ ...cow, latitude: cow.latitude + 5 / 111320, point: { x: cow.point.x, y: cow.point.y - metres } })), state.cowPastures, Date.now(), { persist: false });
+    requestDraw();
+  });
+  await page.waitForFunction(() => _aside.entry.item === state.cows[0]);
+  await waitForFrames(page, 5);
+  expect(await page.evaluate(() => window.__swings), "it does not turn as if to another find").toBe(0);
+  await expect(pill(page)).toBeVisible();
+});
+
 test("dragging the sheet does not write the pill's words again", async ({ page }) => {
   await openAhead(page, 0, 40, { near: treeBehind(0) });
   await expect(pill(page)).toBeVisible();
