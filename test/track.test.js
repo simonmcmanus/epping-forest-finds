@@ -598,6 +598,45 @@ test("an old-layout file that can never be read is logged and skipped, not left 
   });
 });
 
+test("a briefly unreadable old-layout file is copied once it can be read, and given up on only after three runs", async () => {
+  for (const hiccups of [1, Infinity]) {
+    await onLiveSite(async ({ old, run }) => {
+      await tracking.storeBatch(old, [location("fine", Date.now() - 3 * DAY)]);
+      await tracking.compact(old);
+      await run();
+      await old.setJSON("location/1_slow.json", [location("slow", Date.now() - 5 * DAY)]);
+      const read = old.getJSON;
+      let left = hiccups;
+      let copyRead = true;
+      old.getJSON = async (key) => {
+        // Only the copy's own read fails (compaction of the old store reads it again straight after).
+        if (key === "location/1_slow.json") {
+          if (copyRead && left > 0) { copyRead = false; left -= 1; throw new Error("blob hiccup"); }
+          if (hiccups === Infinity) { copyRead = true; throw new Error("blob hiccup"); }
+        }
+        return read(key);
+      };
+      const warn = console.warn;
+      console.warn = () => {};
+      try {
+        await run();
+        assert.deepStrictEqual(uids(await adminRead(30)), [], "the copy waits for the next run");
+        await run();
+        if (hiccups === Infinity) {
+          assert.deepStrictEqual(uids(await adminRead(30)), [], "still waiting after two failures");
+          await run();
+          assert.deepStrictEqual(uids(await adminRead(30)), ["fine"], "given up on the third");
+        } else {
+          await run();
+          assert.deepStrictEqual(uids(await adminRead(30)), ["fine", "slow"]);
+        }
+      } finally {
+        console.warn = warn;
+      }
+    });
+  }
+});
+
 test("a copy that runs out of time carries on where it stopped", async () => {
   const source = memoryStore();
   const target = memoryStore();

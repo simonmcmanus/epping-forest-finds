@@ -300,6 +300,25 @@ exports.handler = async (event) => {
   let storedPhoto = null;
   let photoStore = null;
   const dropPhoto = async () => { if (storedPhoto) await photoStore.delete(`photos/${storedPhoto}`).catch(() => {}); storedPhoto = null; };
+  // Set once a POST's answer is lost or is a server error: GitHub may have accepted it, so the photo it links stays.
+  let mayBeFiled = false;
+  const post = async (url, body) => {
+    try {
+      const answer = await fetch(url, { method: "POST", headers: { ...apiHeaders, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (answer.status >= 500) mayBeFiled = true;
+      return answer;
+    } catch (error) {
+      mayBeFiled = true;
+      throw error;
+    }
+  };
+  // A kept photo that no issue record names is noted against the device, so that erasure can find it.
+  const dropOrKeepPhoto = async () => {
+    if (!mayBeFiled) return dropPhoto();
+    if (storedPhoto && deviceId) {
+      try { await openStore(event).put(`photo-unfiled/${deviceId}/${storedPhoto}`, { ts: Date.now() }); } catch {}
+    }
+  };
   const finishClaim = async (issue) => {
     if (claimKey) await claimStore.put(claimKey, { status: "filed", at: Date.now(), issueNumber: issue.number, issueUrl: issue.html_url }).catch(() => {});
   };
@@ -380,11 +399,7 @@ exports.handler = async (event) => {
           }
           if (requestId) commentLines.push(`- Request ID: request-id:${requestId}`);
           commentLines.push(`- Reporter ref: reporter-ref:${ref || "none"}`);
-          const commentResponse = await fetch(`https://api.github.com/repos/${githubRepo}/issues/${openIssue.number}/comments`, {
-            method: "POST",
-            headers: { ...apiHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({ body: commentLines.join("\n") + photoSection }),
-          });
+          const commentResponse = await post(`https://api.github.com/repos/${githubRepo}/issues/${openIssue.number}/comments`, { body: commentLines.join("\n") + photoSection });
           if (commentResponse.ok) {
             if (ref) await recordReporter(event, deviceId, ref, { id: requestId, kind: "place", status: placeCheck.status, target: placeCheck.key, issue: openIssue.number }, storedPhoto);
             await finishClaim(openIssue);
@@ -409,16 +424,12 @@ exports.handler = async (event) => {
       }).catch(() => {});
     }
 
-    const issueResponse = await fetch(`https://api.github.com/repos/${githubRepo}/issues`, {
-      method: "POST",
-      headers: { ...apiHeaders, "Content-Type": "application/json" },
-      body: JSON.stringify(issuePayload),
-    });
+    const issueResponse = await post(`https://api.github.com/repos/${githubRepo}/issues`, issuePayload);
 
     const issueData = await issueResponse.json().catch(() => ({}));
 
     if (!issueResponse.ok) {
-      await dropPhoto();
+      await dropOrKeepPhoto();
       await releaseClaim();
       // GitHub's own status and message are for the log. The visitor's report is not filed, so this is a 502
       // (an upstream failure, which the client outbox retries) rather than GitHub's status passed through.
@@ -439,7 +450,7 @@ exports.handler = async (event) => {
     });
   } catch (error) {
     console.error(`report-missing-data: request to GitHub failed: ${error && error.message}`);
-    await dropPhoto();
+    await dropOrKeepPhoto();
     await releaseClaim();
     return response(502, { error: REPORT_UNAVAILABLE });
   }

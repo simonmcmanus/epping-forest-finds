@@ -465,6 +465,8 @@ async function compact(adapter, { now = Date.now(), budgetMs = 20000, clock = Da
 // Outside every prefix the layout uses, so nothing reads or compacts it as events.
 const COPY_MARKER_KEY = "migration/tracking-dev.json";
 
+const LEGACY_TRIES = 3;
+
 // Copies `source`'s days into `target`, one day-file at a time, until `deadline`. Additive and resumable:
 // nothing is deleted or changed in `source`, and a day is marked done only once all of it was read and
 // written. Each day is written as one raw batch under a fixed key, so the target's own compaction merges
@@ -483,22 +485,38 @@ async function copyHistory(source, target, { now = Date.now(), deadline = Infini
   if (marker.complete) return summary;
 
   // The old one-blob-per-POST layout has to be in daily files first (compact() migrates it a page a run). A file
-  // that cannot be read would never leave that layout, so it is logged, recorded in the marker and passed over.
+  // that cannot be parsed would never leave that layout, so it is logged, recorded in the marker and passed over. Any
+  // other read failure waits for a later run, and is passed over the same way once it has failed on LEGACY_TRIES runs.
+  const failures = marker.failures || {};
+  let waiting = false;
+  let failed = false;
   const skipped = new Set(marker.skipped || []);
+  legacy:
   for (const type of TYPES) {
     for (const key of await source.firstPageKeys(legacyPrefix(type))) {
       if (skipped.has(key)) continue;
       try {
         await source.getJSON(key);
-        return summary;
+        waiting = true;
+        break legacy;
       } catch (error) {
-        console.warn("track-copy-legacy-skipped", key, error && error.message);
-        skipped.add(key);
-        marker.skipped = [...skipped];
-        await target.setJSON(COPY_MARKER_KEY, marker);
+        failed = true;
+        failures[key] = (failures[key] || 0) + 1;
+        if (error instanceof SyntaxError || failures[key] >= LEGACY_TRIES) {
+          console.warn("track-copy-legacy-skipped", key, error && error.message);
+          skipped.add(key);
+        } else {
+          console.warn("track-copy-legacy-retry", key, error && error.message);
+          waiting = true;
+        }
       }
     }
   }
+  if (failed) {
+    Object.assign(marker, { failures, skipped: [...skipped] });
+    await target.setJSON(COPY_MARKER_KEY, marker);
+  }
+  if (waiting) return summary;
 
   const oldest = retentionDays ? dayOf(now - retentionDays * DAY_MS) : "";
   const newest = dayOf(marker.cutoffMs);

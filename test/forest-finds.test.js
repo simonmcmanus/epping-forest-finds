@@ -30443,7 +30443,7 @@ test("a photo sent with a second report of a place goes on the open issue's comm
 
 test("when the comment fails the photo goes on the new issue, and nothing is left stored when that fails too", async () => {
   for (const issueFails of [false, true]) {
-    const respond = (url) => (url.endsWith("/comments") || issueFails ? jsonResponse(500, {}) : newIssue());
+    const respond = (url) => (url.endsWith("/comments") || issueFails ? jsonResponse(422, {}) : newIssue());
     respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
     await withReportFiler(respond, async ({ handler, store, photos, posts }) => {
       await handler(placeCheckEvent(withPhoto));
@@ -30454,6 +30454,74 @@ test("when the comment fails the photo goes on the new issue, and nothing is lef
       assert.equal((await store.get(`issues/${ERASED_A1}/41`)).photos.length, 1);
     });
   }
+});
+
+test("an erasure retry redacts another device's comment on an issue already finished for the first device", async () => {
+  const store = await deletionFixture();
+  await store.put("mine/phone-device-a1_padpadpadpadpadpadpadpad", [{ id: "f1", kind: "feedback", issue: 41, ts: 1 }, { id: "f2", kind: "feedback", issue: 44, ts: 2 }]);
+  await store.put(`issues/${ERASED_A1}/41`, { ts: 1 });
+  let broken = true;
+  const comment = `Another report\n${refLine(ERASED_A2)}`;
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) }, 42: { body: filedBy(ERASED_A2) }, 44: { body: filedBy(ERASED_A1) } }, (call, id) => broken && id === 44);
+  const first = await eraseA1(store, github, { includeAccount: true });
+  assert.deepEqual(first.issues.failed, [44]);
+  broken = false;
+  // Device B then adds a comment with a photo to the finished issue.
+  github.issues[41].comments = [{ id: 5, body: comment }];
+  await store.put(`issues/${ERASED_A2}/41`, { ts: 2, photos: ["eeee-5555.jpg"] });
+  await store.put(`devicelink/${ERASED_A2}`, { account: "acct-a" });
+  await store.put(`accountdevices/acct-a/${ERASED_A2}`, {});
+  const removed = [];
+  const retry = await eraseA1(store, github, { includeAccount: true, photos: { delete: async (id) => removed.push(id) } });
+  assert.equal(github.issues[41].comments[0].body, communityDelete.REDACTED_BODY);
+  assert.deepEqual(removed, ["eeee-5555.jpg"]);
+  assert.ok(retry.issues.redacted.includes(41));
+  assert.deepEqual(retry.issues.pending, []);
+});
+
+test("an issue finished for one device stays redacted when the other device left nothing on it", async () => {
+  const store = await deletionFixture();
+  await store.put(`issues/${ERASED_A1}/41`, { ts: 1, done: "redacted" });
+  await store.put(`issues/${ERASED_A2}/41`, { ts: 2 });
+  const github = fakeGithub({ 41: { body: filedBy(OTHER_B1) }, 42: { body: filedBy(ERASED_A2) } });
+  const summary = await eraseA1(store, github, { includeAccount: true });
+  assert.ok(summary.issues.redacted.includes(41));
+  assert.ok(!summary.issues.pending.includes(41));
+});
+
+const lostPost = () => { throw new Error("socket hang up"); };
+
+test("a photo is kept when GitHub may have accepted the report, and erased with the person later", async () => {
+  const accepted = [
+    ["lost issue reply", lostPost, null],
+    ["gateway error", () => jsonResponse(502, {}), null],
+    ["lost comment reply", lostPost, { number: 7, html_url: "https://github.com/x/y/issues/7" }],
+  ];
+  for (const [name, respond, openIssue] of accepted) {
+    const reply = (url) => respond(url);
+    reply.openIssue = openIssue;
+    await withReportFiler(reply, async ({ handler, store, photos }) => {
+      const result = await handler(placeCheckEvent(withPhoto));
+      assert.equal(result.statusCode, 502, name);
+      assert.equal(photos.size, 1, name);
+      await communityDelete.deleteCommunityData(store, { deviceId: ERASED_A1, photos: removeFrom(photos) });
+      assert.equal(photos.size, 0, name);
+      assert.deepEqual(keysWith(store, "photo-unfiled/"), [], name);
+    });
+  }
+});
+
+test("a photo is not left stored when the report was definitely refused or never sent", async () => {
+  await withReportFiler(() => jsonResponse(422, {}), async ({ handler, photos }) => {
+    await handler(feedbackEvent(withPhoto));
+    assert.equal(photos.size, 0);
+  });
+  await withReportFiler(newIssue, async ({ handler, photos }) => {
+    const stubbed = global.fetch;
+    global.fetch = async (url, options) => (String(url).includes("place-key") ? lostPost() : stubbed(url, options));
+    await handler(placeCheckEvent(withPhoto));
+    assert.equal(photos.size, 0);
+  });
 });
 
 runRegisteredTests().catch((error) => {

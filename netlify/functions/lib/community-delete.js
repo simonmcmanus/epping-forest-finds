@@ -112,6 +112,14 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
     }
   }
 
+  // Photos kept for a report GitHub may have accepted although its answer never arrived: no issue record names them.
+  if (photos) for (const device of devices) {
+    for (const key of await listAll(store, `photo-unfiled/${device}/`)) {
+      await photos.delete(key.slice(`photo-unfiled/${device}/`.length));
+      await store.delete(key);
+    }
+  }
+
   // 4. Per-device counters. The issue indexes (`mine/`, `issues/`) and references (`refs/`) are NOT deleted here:
   // they are the only record of which public issues to redact and whose they are, so they go after step 7 and a retry after any failure still reaches every issue.
   // The ownership records (`devicelink/`, `accountdevices/`) are what a retry
@@ -173,7 +181,9 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   for (const [number, held] of issues) {
     if (!Number.isInteger(number)) continue;
     const records = [...held.values()];
-    const done = records.map((record) => record.done).find(Boolean);
+    // Finished only when every holder's record says so: another device's comment or photo may not be dealt with yet.
+    const done = records.every((record) => record.done) ? (records.find((record) => record.done === "redacted") || records[0]).done : undefined;
+    const redactedBefore = records.some((record) => record.done === "redacted");
     let checkPhoto = records.some((record) => record.photoCheck);
     const mark = async (patch) => {
       for (const [device, record] of held) await store.put(`issues/${device}/${number}`, Object.assign(record, patch));
@@ -189,6 +199,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
         if (redact) {
           attempted += 1;
           result = await redactIssue(github, number, ownRefs, stored, async () => { checkPhoto = true; await mark({ photoCheck: true }); });
+          // Nothing left to edit after an earlier redaction is still a redacted issue.
+          if (redactedBefore) result = "redacted";
           await mark({ done: result });
         }
       } catch {
