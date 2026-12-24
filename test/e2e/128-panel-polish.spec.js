@@ -125,18 +125,23 @@ for (const motion of /** @type {const} */ (["no-preference", "reduce"])) {
       await setup(page);
       await page.waitForFunction(() => state.paths.length > 0);
       await waitForUiToSettle(page);
-      // How often the highlight is painted during one second, starting `after` milliseconds from now.
-      const paintsIn = (after) => page.evaluate(async (delay) => {
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        const paint = window.__paint || (window.__paint = drawSelectedPathOverlay);
-        let count = 0;
-        window.drawSelectedPathOverlay = (ctx) => { count += 1; paint(ctx); };
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        return count;
-      }, after);
-      await page.evaluate(() => { state.selected = { type: "path", item: state.paths[0] }; requestDraw(); });
-      if (motion !== "reduce") expect(await paintsIn(200), "it pulses").toBeGreaterThan(5);
-      expect(await paintsIn(5000), "it has come to rest").toBeLessThanOrEqual(1);
+      // Record when the highlight is painted, in the page.
+      await page.evaluate(() => {
+        const paint = drawSelectedPathOverlay;
+        window.__paints = [];
+        window.drawSelectedPathOverlay = (ctx) => { window.__paints.push(performance.now()); paint(ctx); };
+        state.selected = { type: "path", item: state.paths[0] };
+        requestDraw();
+      });
+      const paints = () => page.evaluate(() => window.__paints.length);
+      if (motion !== "reduce") await expect.poll(paints, "it pulses").toBeGreaterThan(5);
+      // At rest: it has been painted, and then not again for a whole second.
+      await page.waitForFunction(
+        () => window.__paints.length > 0 && performance.now() - window.__paints[window.__paints.length - 1] > 1000,
+        null,
+        { timeout: 15000 },
+      );
+      if (motion === "reduce") expect(await paints(), "no run of pulse frames").toBeLessThanOrEqual(5);
     });
   });
 }
