@@ -535,6 +535,32 @@ test("the native build workflow runs only when started by hand, with a platform 
   assert.match(on, /default: both/);
 });
 
+test("the TestFlight upload runs only when started by hand", () => {
+  const yaml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "testflight.yml"), "utf8");
+  const on = yaml.match(/^on:\n((?:[ \t]+.*\n|\n)+)/m)[1];
+  const triggers = [...on.matchAll(/^  (\w+):/gm)].map(([, name]) => name);
+  assert.deepEqual(triggers, ["workflow_dispatch"]);
+});
+
+test("the TestFlight upload stops early and names each signing value that is not set", () => {
+  const { spawnSync } = require("child_process");
+  const yaml = fs.readFileSync(path.join(ROOT, ".github", "workflows", "testflight.yml"), "utf8");
+  const step = yaml.split(/^      - /m).find((s) => s.startsWith("name: Check the signing values are set"));
+  const script = step.split(/^        run: \|\n/m)[1].replace(/^ {10}/gm, "");
+  const names = ["APP_STORE_CONNECT_KEY_ID", "APP_STORE_CONNECT_ISSUER_ID", "APP_STORE_CONNECT_PRIVATE_KEY", "APPLE_TEAM_ID"];
+  const all = Object.fromEntries(names.map((name) => [name, `value-of-${name}`]));
+  const run = (env) => spawnSync("bash", ["-e", "-c", script], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+
+  assert.equal(run(all).status, 0);
+  for (const missing of names) {
+    const result = run({ ...all, [missing]: "" });
+    assert.notEqual(result.status, 0);
+    assert.ok(result.stdout.includes(missing), `names ${missing}`);
+    for (const other of names.filter((n) => n !== missing)) assert.ok(!result.stdout.includes(other));
+    assert.ok(!result.stdout.includes("value-of-"), "never prints a value");
+  }
+});
+
 // The installed home-screen icon is the PWA's: the oak leaf on the gold gradient tile.
 function readPng(file) {
   const zlib = require("zlib");

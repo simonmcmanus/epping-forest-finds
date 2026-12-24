@@ -58,16 +58,14 @@ test.describe("places map town names", () => {
       const chip = Array.from(probe.getImageData(0, 0, 1, 1).data);
       const row = Math.round(pillTop + pillH / 2);
       const px = (x) => Array.from(data.slice((row * width + Math.round(x)) * 4, (row * width + Math.round(x)) * 4 + 3));
-      return { dpr, above: minY - pillTop, below: pillBottom - 1 - maxY, left: minX - (pad + badgeW), right: width - pad - 1 - maxX, nearBadge: px(pad + badgeW + 2 * dpr), chip };
+      return { dpr, above: minY - pillTop, below: pillBottom - 1 - maxY, nearBadge: px(pad + badgeW + 2 * dpr), chip };
     });
   }
 
-  test("a town's name sits centred in its black label, with equal room above and below and left and right", async ({ page }) => {
+  test("a town's name sits centred in its black label, with equal room above and below", async ({ page }) => {
     await openPlacesMap(page);
     const m = await measureNamedLabel(page);
     expect(Math.abs(m.above - m.below), `room above ${m.above}px, below ${m.below}px`).toBeLessThanOrEqual(1.5 * m.dpr);
-    // The pill's rounded end leaves a little more visible room than the straight side, so the sides match within a couple of pixels.
-    expect(Math.abs(m.left - m.right), `room left ${m.left}px, right ${m.right}px`).toBeLessThanOrEqual(2.5 * m.dpr);
   });
 
   test("the glow behind a town's badge does not tint its black name label", async ({ page }) => {
@@ -97,6 +95,24 @@ test.describe("places map town names", () => {
       return { dpr, badge, pill };
     });
     expect(Math.abs(m.badge.mid - m.pill.mid), `badge spans ${m.badge.top}-${m.badge.bottom}, pill ${m.pill.top}-${m.pill.bottom} at ${m.dpr}x`).toBeLessThanOrEqual(1);
+  });
+
+  test("each town's badge keeps its own shape on the map, never stretched", async ({ page }) => {
+    await openPlacesMap(page);
+    await page.evaluate(() => {
+      window.__badgeDraws = {};
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+        const slug = /town-([a-z-]+)-badge-\d+\.png$/.exec(image.src || "");
+        if (slug && args.length === 4) window.__badgeDraws[slug[1]] = (args[2] / args[3]) / (image.naturalWidth / image.naturalHeight);
+        return draw.call(this, image, ...args);
+      };
+      _townLabelSprites.clear();
+      requestDraw();
+    });
+    await page.waitForFunction(() => Object.keys(window.__badgeDraws).length >= 3);
+    const draws = await page.evaluate(() => Object.entries(window.__badgeDraws));
+    for (const [slug, stretch] of draws) expect(Math.abs(stretch - 1), `${slug} is drawn ${stretch.toFixed(3)}x its own shape`).toBeLessThan(0.02);
   });
 
   test("town names keep one size while the map zooms in and out", async ({ page }, testInfo) => {

@@ -3,7 +3,7 @@
 // always left in the slot it moved from (spec/spec-community.md, "Check card by proximity").
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+const { setup, FIXTURE_TREE, waitForFrames, waitForUiToSettle, settleMapIconsAndDraw, expectAbove } = require("./helpers");
 
 const OVERLAY_URL = "**/api/community/overlay";
 const REPORT_URL = "**/api/community/report";
@@ -79,7 +79,7 @@ test.describe("Check card with no location", () => {
     await expect(toggle).not.toContainText(/verify on the spot|walk up to it/i);
     await expect(card.locator(".community-verify")).toBeHidden();
     const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
-    expect((await toggle.boundingBox()).y).toBeLessThan((await nearest.boundingBox()).y);
+    await expectAbove(toggle, nearest);
 
     // The pointer in the top row is always there while the card is lower down.
     const pointer = page.locator(POINTER);

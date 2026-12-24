@@ -4,7 +4,7 @@
  */
 
 const { test, expect } = require("@playwright/test");
-const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
+const { useSourcePlaces, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, expectAbove } = require("./helpers");
 
 const HERE = { latitude: 51.632, longitude: 0.0095, accuracy: 10 };
 const AWAY = { latitude: 51.5074, longitude: -0.1278, accuracy: 10 };
@@ -77,7 +77,7 @@ test("a town tree link whose file fails keeps its address, and Retry opens the t
   await expect(note).toBeInViewport();
   const list = page.locator("#inspectorBody .nearest-list").first();
   await expect(list).toBeAttached();
-  expect((await note.boundingBox()).y, "said before the list, not after it").toBeLessThan((await list.boundingBox()).y);
+  await expectAbove(note, list, "said before the list, not after it");
   await expect(page).toHaveURL(/#towntree=/);
   failing = false;
   await note.getByRole("button", { name: "Retry" }).click();

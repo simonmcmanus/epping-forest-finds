@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY, expectAbove } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -62,9 +62,9 @@ test.describe("Community tree verification", () => {
       await openCheck(page);
       await box.locator(".community-or").click();
       await expect(box.locator(".community-choices")).toBeVisible();
-      const boxTop = (await box.boundingBox()).y;
-      const nearestTop = (await page.locator('h3.detail-section-heading:has-text("Nearest")').boundingBox()).y;
-      expect(boxTop).toBeLessThan(nearestTop);
+      const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
+      // The check comes before the list of nearby places.
+      await expectAbove(box, nearest);
     });
     await test.step("a fresh overlay pushed by the service worker shows without a reload", async () => {
       await expect(page.getByLabel(/Verified by \d+ people/)).toHaveCount(0);
@@ -962,7 +962,7 @@ test.describe("Community place checks", () => {
     await expect(box).toContainText("Help check this place");
     const nearest = page.locator('h3.detail-section-heading:has-text("Nearest")');
     await expect(nearest).toHaveCount(1);
-    expect((await nearest.boundingBox()).y).toBeGreaterThan((await box.boundingBox()).y);
+    await expectAbove(box, nearest);
     await expect(box.locator(".community-or")).toContainText("Something not right?");
     await expect(box.locator(".community-choices")).toBeHidden();
     await openCheck(page);
