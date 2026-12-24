@@ -272,6 +272,31 @@
     };
   }
 
+  // --- Apple Watch (native/ios/App/App/ForestWatchPlugin.swift, spec/spec-native.md "Apple Watch") ---
+  // The walk last sent, kept across launches: a late check-in for an older walk must not move the Watch back to it.
+  const WATCH_WALK_KEY = "ff-watch-walk-v1";
+  function watchLink(ForestWatch) {
+    let sent = null;
+    return {
+      get walkId() {
+        try { return localStorage.getItem(WATCH_WALK_KEY); } catch { return null; }
+      },
+      // A walk snapshot (walkSnapshotOf, js/walks.js). One that differs only in its timestamp is not sent again.
+      send(snapshot) {
+        const { updatedAt, ...content } = snapshot;
+        const key = JSON.stringify(content);
+        if (key === sent) return;
+        sent = key;
+        try { localStorage.setItem(WATCH_WALK_KEY, snapshot.walkId); } catch {}
+        Promise.resolve(ForestWatch.send({ snapshot: JSON.stringify(snapshot) })).catch(() => { if (sent === key) sent = null; });
+      },
+      // The next send goes even if unchanged.
+      forget() { sent = null; },
+      // fn({ walkId, stopIndex }); the plugin holds check-ins until this is listening.
+      onCheckIn(fn) { Promise.resolve(ForestWatch.addListener("checkIn", fn)).catch(() => {}); },
+    };
+  }
+
   // Screen kept on only while it is useful (navigating to a find in the foreground), and every
   // repeat of the same request is dropped so callers can say what they want on every fix.
   function keepAwakeControl(KeepAwake) {
@@ -742,6 +767,8 @@
     unlockMotionOnFirstGesture,
     // null on the web, where the browser's own deviceorientation events are the only source.
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
+    // null on the web and on Android.
+    watch: platform === "ios" && plugins.ForestWatch ? watchLink(plugins.ForestWatch) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
     share,

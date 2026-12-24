@@ -5314,6 +5314,7 @@ function placeWalkRowsHtml(place) {
 
 // Listeners for the walk and town modules, registered here so they keep their place in the boot order.
 wireWalkCheckpointRetry();
+wireWatchCheckIns();
 
 // The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
 // Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so

@@ -535,6 +535,8 @@ async function loadMapData() {
   // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
   // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
   const notifyWalksChange = () => {
+    // A check-in made on the Watch may be waiting for its walk.
+    if (typeof applyWatchCheckIns === "function") applyWatchCheckIns();
     if (state.walksPage || state.townTab === "walks" || state.overviewFilters.includes(WALKS_FILTER_KEY) || launchRouteStillToApply() ||
       (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
     else { refreshOpenSearchResults(); requestDraw(); }

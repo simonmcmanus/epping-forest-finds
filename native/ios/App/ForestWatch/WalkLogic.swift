@@ -1,0 +1,180 @@
+import Foundation
+
+// The Watch app's rules (spec/spec-native.md "Apple Watch"): the snapshot from the iPhone, geometry, arrival, the next stop
+// and merging. No UI, sensors or storage here. Times are milliseconds since 1970 unless a name says otherwise.
+
+/// The walk as the iPhone sends it (walkSnapshotOf, js/walks.js). Fields the Watch does not use (coins) are not decoded.
+struct WalkSnapshot: Codable, Equatable {
+    struct Item: Codable, Equatable {
+        var kind: String
+        var stopIndex: Int?
+        var name: String
+        var lat: Double
+        var lon: Double
+        var reached: Bool
+    }
+
+    var v: Int
+    var walkId: String
+    var title: String
+    var items: [Item]
+    var completedAt: Double?
+    var updatedAt: Double
+
+    /// The walk's stops in walking order; tree checkpoints are not shown on the Watch.
+    var stops: [Item] {
+        items.filter { $0.kind == "stop" && $0.stopIndex != nil }.sorted { $0.stopIndex! < $1.stopIndex! }
+    }
+}
+
+/// A stop reached on the Watch that the iPhone has not yet shown as reached.
+struct PendingCheckIn: Codable, Equatable {
+    var walkId: String
+    var stopIndex: Int
+    var checkedAt: Double
+    /// Handed to the system for delivery.
+    var sent = false
+    var deliveredAt: Double?
+}
+
+/// Everything the Watch remembers between launches.
+struct WalkState: Codable, Equatable {
+    /// A walk untouched for this long is no longer followed, so an old walk never starts a workout session.
+    static let staleAfterMs: Double = 12 * 60 * 60 * 1000
+    /// How long after a check-in reaches the iPhone a snapshot with nothing reached is taken to be "Start again".
+    static let applyGraceMs: Double = 10 * 1000
+
+    var snapshot: WalkSnapshot?
+    var pending: [PendingCheckIn] = []
+    /// The stop most recently reached: the next stop is looked for after it.
+    var lastReached: Int?
+
+    var stops: [WalkSnapshot.Item] { snapshot?.stops ?? [] }
+
+    func isReached(_ position: Int) -> Bool {
+        guard let snapshot = snapshot, stops.indices.contains(position) else { return false }
+        let stop = stops[position]
+        return stop.reached || pending.contains { $0.walkId == snapshot.walkId && $0.stopIndex == stop.stopIndex }
+    }
+
+    var reachedCount: Int { stops.indices.filter(isReached).count }
+
+    var isFinished: Bool {
+        !stops.isEmpty && (snapshot?.completedAt != nil || reachedCount == stops.count)
+    }
+
+    /// The first stop not yet reached after the last one reached, wrapping round (walkNextStopIndex, js/walks.js).
+    var nextStop: Int? {
+        let total = stops.count
+        guard total > 0, !isFinished else { return nil }
+        let from = lastReached.flatMap { index in stops.firstIndex { $0.stopIndex == index } } ?? -1
+        return (1...total).map { (from + $0) % total }.first { !isReached($0) }
+    }
+
+    func isStale(nowMs: Double) -> Bool {
+        guard let snapshot = snapshot else { return false }
+        let checked = pending.filter { $0.walkId == snapshot.walkId }.map { $0.checkedAt }.max() ?? 0
+        return nowMs - max(snapshot.updatedAt, checked) > WalkState.staleAfterMs
+    }
+
+    /// Records a check-in at a stop (by its position in `stops`); false when it was already reached.
+    mutating func checkIn(_ position: Int, nowMs: Double) -> Bool {
+        guard let snapshot = snapshot, stops.indices.contains(position), !isReached(position) else { return false }
+        let index = stops[position].stopIndex!
+        pending.append(PendingCheckIn(walkId: snapshot.walkId, stopIndex: index, checkedAt: nowMs))
+        lastReached = index
+        return true
+    }
+
+    /// Takes the iPhone's latest snapshot. Check-ins it confirms are forgotten; "Start again" on the iPhone clears
+    /// them too. Returns true for a "Start again".
+    @discardableResult
+    mutating func receive(_ next: WalkSnapshot) -> Bool {
+        guard next.v == 1 else { return false }
+        var restarted = false
+        let reachedNow = Set(next.stops.filter { $0.reached }.map { $0.stopIndex! })
+        if let old = snapshot, old.walkId == next.walkId {
+            let reachedBefore = Set(old.stops.filter { $0.reached }.map { $0.stopIndex! })
+            if !reachedBefore.subtracting(reachedNow).isEmpty {
+                restarted = true
+                pending.removeAll { $0.walkId == next.walkId }
+                lastReached = nil
+            }
+            if let newest = reachedNow.subtracting(reachedBefore).max() { lastReached = newest }
+        } else {
+            lastReached = reachedNow.max()
+        }
+        // "Start again" whose earlier snapshots never arrived: the iPhone had the check-in, yet now has nothing reached.
+        if reachedNow.isEmpty && next.completedAt == nil {
+            let count = pending.count
+            pending.removeAll { entry in
+                guard entry.walkId == next.walkId, let delivered = entry.deliveredAt else { return false }
+                return next.updatedAt > delivered + WalkState.applyGraceMs
+            }
+            if pending.count != count {
+                restarted = true
+                lastReached = nil
+            }
+        }
+        pending.removeAll { $0.walkId == next.walkId && reachedNow.contains($0.stopIndex) }
+        snapshot = next
+        return restarted
+    }
+}
+
+/// A location fix. A negative accuracy is Core Location's "invalid".
+struct Fix: Equatable {
+    var latitude: Double
+    var longitude: Double
+    var accuracy: Double
+    var time: Date
+}
+
+/// The check-in rules of js/walks.js (WALK_STOP_RANGE_METRES, WALK_STOP_LEAVE_METRES, walkFixIssue).
+enum Reach {
+    static let rangeMetres = 75.0
+    static let leaveMetres = 90.0
+    static let maxFixAge: TimeInterval = 2 * 60
+
+    static func isTrusted(_ fix: Fix?, now: Date) -> Bool {
+        guard let fix = fix else { return false }
+        return fix.accuracy >= 0 && fix.accuracy <= rangeMetres && now.timeIntervalSince(fix.time) <= maxFixAge
+    }
+
+    static func inRange(metres: Double, wasInRange: Bool) -> Bool {
+        metres <= (wasInRange ? leaveMetres : rangeMetres)
+    }
+}
+
+enum Geo {
+    static func distanceMetres(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let rad = Double.pi / 180
+        let a = pow(sin((lat2 - lat1) * rad / 2), 2) + cos(lat1 * rad) * cos(lat2 * rad) * pow(sin((lon2 - lon1) * rad / 2), 2)
+        return 2 * 6_371_000 * asin(min(1, sqrt(a)))
+    }
+
+    /// Degrees clockwise from true north, 0 up to 360.
+    static func bearing(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
+        let rad = Double.pi / 180
+        let y = sin((lon2 - lon1) * rad) * cos(lat2 * rad)
+        let x = cos(lat1 * rad) * sin(lat2 * rad) - sin(lat1 * rad) * cos(lat2 * rad) * cos((lon2 - lon1) * rad)
+        return (atan2(y, x) / rad + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    /// The angle to draw the arrow at, taken the short way round from `previous` so it never spins the long way.
+    static func unwrapped(_ angle: Double, near previous: Double) -> Double {
+        var turn = (angle - previous).truncatingRemainder(dividingBy: 360)
+        if turn > 180 { turn -= 360 }
+        if turn < -180 { turn += 360 }
+        return previous + turn
+    }
+
+    /// The app's distance format (formatDistance, js/normalize.js): "240m", "1.2km".
+    static func format(_ metres: Double) -> String {
+        if metres.rounded() < 1000 { return "\(Int(metres.rounded()))m" }
+        let km = metres / 1000
+        var text = String(format: km < 10 ? "%.1f" : "%.0f", km)
+        if text.hasSuffix(".0") { text.removeLast(2) }
+        return "\(text)km"
+    }
+}
