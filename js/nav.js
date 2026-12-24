@@ -1453,7 +1453,7 @@ function refitStageCamera(widthChanged) {
   if (walkScreen() && !(state.selected && state.selected.navTarget)) {
     // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
     // unless the reader has moved the map: it stays where they put it.
-    if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased });
+    if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased, deliberate: false });
   } else if (typeof headingUpActive === "function" && headingUpActive()) {
     // A resize changes the room the fit solves against, so it refits outright: the compass
     // follow's hold band would keep the old scale.
@@ -4721,7 +4721,7 @@ function setupInspectorDragResize() {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
       refitFramesIfOff();
-      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
+      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true, deliberate: false });
     }
   });
 
@@ -4740,7 +4740,7 @@ function setupInspectorDragResize() {
     const durationMs = options.durationMs || (animate ? 220 : 0);
     if (walkScreen() && !(state.selected && state.selected.navTarget)) {
       // A walk's frame is the whole route in the room the sheet leaves, unless the reader has moved the map.
-      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate });
+      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate, deliberate: false });
     } else if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
       fitToPoints([state.selected.item.point], false, {
         animate,
