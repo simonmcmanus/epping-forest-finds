@@ -59,6 +59,7 @@
 | --- | --- | --- | --- |
 | reviewer (correctness, tests) | not run | | |
 | accessibility-reviewer | not selected | | |
+| apple-reviewer | not selected | | |
 | design-reviewer | not selected | | |
 | history-reviewer | not selected | | |
 | offline-reviewer | not selected | | |

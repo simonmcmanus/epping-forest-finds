@@ -39,7 +39,7 @@ jobs:
             // Only these read-only reviewers may be requested. Anything else is ignored, so comment
             // text never reaches the prompt unvalidated.
             const allowed = [
-              'accessibility-reviewer', 'design-reviewer', 'history-reviewer', 'offline-reviewer',
+              'accessibility-reviewer', 'apple-reviewer', 'design-reviewer', 'history-reviewer', 'offline-reviewer',
               'performance-reviewer', 'progressive-enhancement-reviewer',
               'security-reviewer', 'seo-reviewer', 'snapshot-reviewer', 'transition-reviewer', 'ux-reviewer',
             ];
