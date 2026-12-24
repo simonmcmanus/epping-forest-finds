@@ -355,7 +355,7 @@ test.describe("Community tree verification", () => {
     await page.getByRole("button", { name: "Something missing from the map?" }).click();
     const status = page.locator(".nearby-missing .report-status");
     const send = page.getByRole("button", { name: "Send report" });
-    await expect(page.locator(".nearby-missing-location")).toContainText("Turn on location");
+    await expect(page.locator(".nearby-missing-location")).toContainText("Trees need you to be standing at the tree");
     // A tag but no usable fix.
     await page.getByLabel("Tag number").fill("T-31");
     await send.click();
@@ -367,7 +367,7 @@ test.describe("Community tree verification", () => {
     await page.evaluate(() => { state.userLocation = { x: 0, y: 0, latitude: 51.665, longitude: 0.045, accuracy: 10, isDefault: false }; });
     await page.getByRole("button", { name: "Something missing from the map?" }).click();
     await send.click();
-    await expect(status).toContainText("tag number is needed");
+    await expect(page.locator("#nearbyMissingTagError")).toContainText("tag number is needed");
     await waitForFrames(page, 20);
     expect(posted).toHaveLength(0);
     expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("ff-community-local-v1") || "{}")))).toEqual([]);
@@ -413,7 +413,7 @@ test.describe("Community tree verification with location shared", () => {
     // a tag that is already on the map is not added again
     await page.getByLabel("Tag number").fill(FIXTURE_TREE.tagNumber);
     await send.click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText("already on the map");
+    await expect(page.locator("#nearbyMissingTagError")).toContainText("already on the map");
     expect(posted).toHaveLength(0);
     await page.getByLabel("Tag number").fill("T-9001");
     expect(posted).toHaveLength(0);
@@ -2044,12 +2044,13 @@ test.describe("Add a missing place", () => {
     await setup(page, "/feedback");
     await page.getByRole("button", { name: "Something missing from the map?" }).click();
     await page.getByRole("radio", { name: "Place" }).check();
+    await page.getByRole("checkbox", { name: "I'm at this place now" }).check();
     await expect(page.locator(".nearby-missing-location")).toContainText("accurate to");
     await expect(page.locator(".nearby-missing .community-public-notice")).toContainText("public GitHub page");
     const send = page.getByRole("button", { name: "Send report" });
     await send.click();
     await expect(page.getByLabel("Name")).toBeFocused();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText("place's name");
+    await expect(page.locator("#nearbyMissingNameError")).toContainText("place's name");
     await page.getByLabel("Name").fill("The Test Tavern");
     await page.getByLabel("Type of place").selectOption("Pub");
     expect(posted).toHaveLength(0);

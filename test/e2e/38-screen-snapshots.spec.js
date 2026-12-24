@@ -99,6 +99,49 @@ for (const [kind, name] of [["Tree", "tree"], ["Place", "place"]]) {
   });
 }
 
+// The field messages and the Place checkbox on the missing report.
+for (const [name, file, kind, fill, shown] of [
+  ["place name needed", "missing-name-needed", "Place", "", "#nearbyMissingNameError"],
+  ["place type needed", "missing-type-needed", "Place", "Test Cafe", "#nearbyMissingTypeError"],
+  ["details needed", "missing-details-needed", "Something else", "", "#nearbyMissingDetailsError"],
+]) {
+  test(`snapshot: missing report, ${name}`, async ({ page }) => {
+    await setup(page, "/feedback");
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await page.getByRole("radio", { name: kind }).check();
+    if (fill) await page.getByLabel("Name").fill(fill);
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(shown)).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot(`${file}.png`, { fullPage: false });
+  });
+}
+
+test.describe("Missing report snapshots with a location", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page);
+    await page.getByRole("button", { name: "Something missing from here?" }).click();
+  });
+
+  test("snapshot: missing report, tag needed", async ({ page }) => {
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator("#nearbyMissingTagError")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("missing-tag-needed.png", { fullPage: false });
+  });
+
+  for (const ticked of [true, false]) {
+    test(`snapshot: missing place from Nearby, at the place ${ticked ? "ticked" : "unticked"}`, async ({ page }) => {
+      await page.getByRole("radio", { name: "Place" }).check();
+      await page.getByRole("checkbox", { name: "I'm at this place now" }).setChecked(ticked);
+      await settle(page);
+      await expect(page).toHaveScreenshot(`missing-place-${ticked ? "here" : "away"}.png`, { fullPage: false });
+    });
+  }
+});
+
 test("snapshot: onboarding on a first visit", async ({ page }) => {
   // No skipOnboarding(): this is the first-visit state. The map remains usable beneath the
   // non-blocking combined consent card.

@@ -723,6 +723,16 @@ test.describe("Reporting where a member has no check to answer", () => {
   });
 });
 
+test.describe("Describe it on a place says where it goes", () => {
+  test("the problem form carries the public page notice before it is sent", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await page.click("[data-action='report-issue']");
+    await expect(page.locator(".report-issue .community-public-notice")).toContainText("public GitHub page");
+  });
+});
+
 test.describe("Feedback leads to the one missing form", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -745,6 +755,13 @@ test.describe("Feedback leads to the one missing form", () => {
     await expect(link(page)).toBeFocused();
     const box = await link(page).boundingBox();
     expect(box && box.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("the header and the Community card say missing things can be reported too", async ({ page }) => {
+    await expect(page.locator("#inspectorType")).toHaveText("Report a bug, send a comment or tell us what's missing");
+    await page.click("#reportToggle");
+    await page.goto("/community");
+    await expect(page.locator(".community-feedback-link")).toContainText("Report a bug, send a comment or tell us what's missing");
   });
 
   test("a missing tree report can carry a photo of its tag", async ({ page }) => {
@@ -774,6 +791,7 @@ test.describe("Feedback leads to the one missing form", () => {
     await page.getByRole("radio", { name: "Place" }).check();
     await page.getByLabel("Name").fill("The Test Cafe");
     await page.getByLabel("Type of place").selectOption("Café");
+    await page.getByRole("checkbox", { name: "I'm at this place now" }).check();
     await page.getByRole("dialog").getByLabel(/Photo \(optional\)/).setInputFiles(TAG_PHOTO);
     await page.getByRole("button", { name: "Send report" }).click();
 

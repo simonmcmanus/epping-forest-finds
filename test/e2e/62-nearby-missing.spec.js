@@ -66,7 +66,7 @@ test.describe("Nearby: something missing from here", () => {
     const type = page.getByLabel("Type of place");
     await expect(type).toHaveValue("");
     await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText("choose the type of place");
+    await expect(page.locator("#nearbyMissingTypeError")).toContainText("choose the type of place");
     await expect(type).toBeFocused();
     await expect(type).toHaveAttribute("aria-invalid", "true");
     await waitForFrames(page, 20);
@@ -123,7 +123,7 @@ test.describe("Nearby: something missing from here", () => {
     await setup(page);
     await toggle(page).click();
     await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText(/tag number/i);
+    await expect(page.locator("#nearbyMissingTagError")).toContainText(/tag number/i);
     await expect(tagField(page)).toBeFocused();
     await expect(tagField(page)).toHaveAttribute("aria-invalid", "true");
     await waitForFrames(page, 20);
@@ -261,7 +261,7 @@ test.describe("Nearby: something missing from here", () => {
     await toggle(page).click();
     await tagField(page).fill(known);
     await page.getByRole("button", { name: "Send report" }).click();
-    await expect(page.locator(".nearby-missing .report-status")).toContainText("already on the map");
+    await expect(page.locator("#nearbyMissingTagError")).toContainText("already on the map");
     await waitForFrames(page, 20);
     expect(sent).toHaveLength(0);
     expect(community).toHaveLength(0);
@@ -755,5 +755,197 @@ test.describe("Nearby missing snapshots", () => {
     await expect(page.getByRole("button", { name: "Close" })).toBeVisible();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-missing-form-offline-queued.png", { fullPage: false });
+  });
+});
+
+const HERE_BOX = "I'm at this place now";
+const send = (page) => page.getByRole("button", { name: "Send report" }).click();
+const footStatus = (page) => page.locator(".nearby-missing .report-status");
+const openFrom = async (page, from) => {
+  if (from === "feedback") {
+    await setup(page, "/feedback");
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+  } else {
+    await setup(page);
+    await toggle(page).click();
+  }
+};
+
+// The message sits under its field, is on screen, is tied to the field and the field takes the error border.
+async function expectFieldError(page, field, text) {
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  const id = await field.getAttribute("aria-describedby");
+  const message = page.locator(`#${id}`);
+  await expect(message).toContainText(text);
+  await expect(message).toBeInViewport({ ratio: 1 });
+  const [fieldBox, messageBox] = [await field.boundingBox(), await message.boundingBox()];
+  expect(messageBox.y - (fieldBox.y + fieldBox.height)).toBeGreaterThanOrEqual(0);
+  expect(messageBox.y - (fieldBox.y + fieldBox.height)).toBeLessThan(24);
+  const wanted = await field.evaluate((el) => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--status-error)";
+    el.parentElement.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  await expect(field).toHaveCSS("border-top-color", wanted);
+  await expect(footStatus(page)).toHaveText("");
+}
+
+test.describe("Missing report: field messages sit under the field", () => {
+  test.use({ geolocation: HERE, permissions: ["geolocation"] });
+
+  test("an empty tag, name, type and details each show their message under the field, on screen", async ({ page }) => {
+    await openFrom(page, "nearby");
+    await send(page);
+    await expectFieldError(page, tagField(page), "A tag number is needed");
+    await page.getByRole("radio", { name: "Place" }).check();
+    await send(page);
+    await expectFieldError(page, page.getByLabel("Name"), "place's name");
+    await page.getByLabel("Name").fill("Test Cafe");
+    await send(page);
+    await expectFieldError(page, page.getByLabel("Type of place"), "choose the type of place");
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await send(page);
+    await expectFieldError(page, page.locator(".nearby-missing .report-textarea"), "say what is missing");
+  });
+
+  test("a field message goes when the field is edited or the kind changes", async ({ page }) => {
+    await openFrom(page, "nearby");
+    await send(page);
+    await expect(page.getByText("A tag number is needed")).toBeVisible();
+    await tagField(page).fill("1");
+    await expect(page.getByText("A tag number is needed")).toBeHidden();
+    await expect(tagField(page)).not.toHaveAttribute("aria-invalid", "true");
+    await tagField(page).fill("");
+    await send(page);
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await send(page);
+    await expect(page.getByText("Please say what is missing.")).toBeVisible();
+    await page.getByRole("radio", { name: "Tree" }).check();
+    await expect(page.getByText("A tag number is needed")).toBeHidden();
+    await expect(tagField(page)).not.toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("radio", { name: "Something else" }).check();
+    await expect(page.getByText("Please say what is missing.")).toBeHidden();
+  });
+
+  test("the location failure goes once the fix is good", async ({ page, context }) => {
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 300 });
+    await openFrom(page, "nearby");
+    await tagField(page).fill("T-90017");
+    await send(page);
+    await expect(footStatus(page)).toContainText("We need a close, accurate location");
+    await context.setGeolocation({ latitude: 51.6655, longitude: 0.0457, accuracy: 6 });
+    await expect(footStatus(page)).toHaveText("", { timeout: 15000 });
+  });
+
+  test("the location line is announced when it turns good or waiting, not as the accuracy changes", async ({ page, context }) => {
+    await openFrom(page, "nearby");
+    const line = page.locator(".nearby-missing-location");
+    const announce = page.locator(".nearby-missing-announce");
+    await expect(line).not.toHaveAttribute("aria-live", /./);
+    await expect(announce).toHaveAttribute("aria-live", "polite");
+    await expect(announce).toHaveText("");
+    await context.setGeolocation({ latitude: 51.6655, longitude: 0.0457, accuracy: 6 });
+    await expect(line).toContainText("about 6m", { timeout: 15000 });
+    await expect(announce).toHaveText("");
+    await context.setGeolocation({ latitude: 51.6655, longitude: 0.0457, accuracy: 300 });
+    await expect(announce).toContainText("only accurate to 300m", { timeout: 15000 });
+    await context.setGeolocation({ latitude: 51.6655, longitude: 0.0457, accuracy: 8 });
+    await expect(announce).toContainText(/accurate to about \d+m/, { timeout: 15000 });
+  });
+});
+
+test.describe("Missing place: am I at it?", () => {
+  test.use({ geolocation: HERE, permissions: ["geolocation"] });
+
+  test("from Nearby the box starts ticked; unticked, it goes for review with no position and no coins, and Details is needed", async ({ page }) => {
+    const sent = await captureReports(page);
+    const ledger = [];
+    await page.route("**/api/community/report", (route) => { ledger.push(1); route.fulfill({ status: 200, body: "{}" }); });
+    await openFrom(page, "nearby");
+    await pickPlace(page);
+    const here = page.getByRole("checkbox", { name: HERE_BOX });
+    await expect(here).toBeChecked();
+    await here.uncheck();
+    await expect(page.locator(".nearby-missing-location")).toBeHidden();
+    await expect(page.locator(".nearby-missing-where")).toContainText("Tell us where it is");
+    await expect(page.locator(".nearby-missing-details-hint")).toHaveText("(needed)");
+    await send(page);
+    await expectFieldError(page, page.locator(".nearby-missing .report-textarea"), "say where it is");
+    expect(sent).toHaveLength(0);
+    await page.locator(".nearby-missing .report-textarea").fill("Behind the church");
+    await send(page);
+    await expect(footStatus(page)).toContainText(/review/i);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].reportType).toBe("missing-from-nearby");
+    expect("location" in sent[0]).toBe(false);
+    expect(sent[0].details).toContain("Behind the church");
+    await waitForFrames(page, 20);
+    expect(ledger).toHaveLength(0);
+  });
+
+  test("ticked with no good fix it is refused and says how to send it anyway", async ({ page, context }) => {
+    const sent = await captureReports(page);
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 300 });
+    await openFrom(page, "nearby");
+    await pickPlace(page);
+    await expect(page.getByRole("checkbox", { name: HERE_BOX })).toBeChecked();
+    await send(page);
+    await expect(footStatus(page)).toContainText("Not there? Untick");
+    expect(sent).toHaveLength(0);
+    await page.getByRole("checkbox", { name: HERE_BOX }).uncheck();
+    await expect(footStatus(page)).toHaveText("");
+    await page.locator(".nearby-missing .report-textarea").fill("By the pond");
+    await send(page);
+    await expect.poll(() => sent.length).toBe(1);
+    expect("location" in sent[0]).toBe(false);
+  });
+
+  test("from Feedback the box starts unticked and ticking it files the place where the walker stands", async ({ page }) => {
+    const sent = await captureReports(page);
+    await openFrom(page, "feedback");
+    await pickPlace(page);
+    const here = page.getByRole("checkbox", { name: HERE_BOX });
+    await expect(here).not.toBeChecked();
+    await here.check();
+    await expect(page.locator(".nearby-missing-location")).toContainText("We'll mark the place where you're standing");
+    await send(page);
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].placeCheck).toMatchObject({ status: "NEW_PLACE" });
+  });
+});
+
+test.describe("Missing report from Feedback with location off", () => {
+  test("a place and something else are sent for review with no position, and Details is needed", async ({ page }) => {
+    const sent = await captureReports(page);
+    await openFrom(page, "feedback");
+    for (const [kind, message] of [["Place", "say where it is"], ["Something else", "say what is missing"]]) {
+      await page.getByRole("radio", { name: kind }).check();
+      if (kind === "Place") {
+        await page.getByLabel("Name").fill("Test Cafe");
+        await page.getByLabel("Type of place").selectOption("Café");
+      }
+      await expect(page.locator(".nearby-missing-details-hint")).toHaveText("(needed)");
+      await send(page);
+      await expectFieldError(page, page.locator(".nearby-missing .report-textarea"), message);
+    }
+    await page.locator(".nearby-missing .report-textarea").fill("An old gate post by the car park");
+    await send(page);
+    await expect(footStatus(page)).toContainText(/review/i);
+    expect(sent).toHaveLength(1);
+    expect("location" in sent[0]).toBe(false);
+    expect(sent[0].locationContext.type).toBe("feedback");
+  });
+
+  test("a tree still needs the walker at it and says so", async ({ page }) => {
+    const sent = await captureReports(page);
+    await openFrom(page, "feedback");
+    await tagField(page).fill("T-90017");
+    await send(page);
+    await expect(footStatus(page)).toContainText("Trees need you to be standing at the tree. Choose Place if you're not there.");
+    expect(sent).toHaveLength(0);
   });
 });

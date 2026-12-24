@@ -4811,7 +4811,11 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing .report-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .nearby-missing .nearby-missing-tree { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border-left: 4px solid var(--forest); }
 .nearby-missing .nearby-missing-place { display: grid; gap: var(--space-4); }
-.nearby-missing .nearby-missing-tree[hidden], .nearby-missing .nearby-missing-place[hidden], .nearby-missing .nearby-missing-public[hidden] { display: none; }
+.nearby-missing .nearby-missing-tree[hidden], .nearby-missing .nearby-missing-place[hidden], .nearby-missing .nearby-missing-public[hidden], .nearby-missing .community-location[hidden] { display: none; }
+.nearby-missing-field { display: grid; gap: var(--space-1); }
+.nearby-missing .nearby-missing-error { color: var(--status-error); font-weight: 700; }
+.nearby-missing .report-input[aria-invalid="true"], .nearby-missing .report-textarea[aria-invalid="true"],
+.nearby-missing .report-input[aria-invalid="true"]:focus-visible, .nearby-missing .report-textarea[aria-invalid="true"]:focus-visible { border-color: var(--status-error); outline-color: var(--status-error); }
 .community-location.is-good .nearby-missing-fix-wait, .community-location.is-wait .nearby-missing-fix-good { display: none; }
 .nearby-missing .community-location .community-icon { flex: none; }
 .nearby-missing .report-form-actions { gap: var(--space-2); padding-top: 2px; }

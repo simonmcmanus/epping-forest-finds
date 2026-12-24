@@ -12411,7 +12411,7 @@ test("a missing report opened from Search is sent without a fix, as a Search rep
       assert.match(body.details, /searched for “oak cafe”/);
       assert.match(body.details, /Round the back of the church/);
       if (kind === "place") assert.match(body.details, /Name: Oak Cafe \(Café\)/);
-      assert.match(line.textContent, /don't need to be there/i);
+      if (kind === "other") assert.match(line.textContent, /don't need to be there/i);
       assert.match(status.textContent, /review/i);
     });
   }
@@ -12505,7 +12505,7 @@ test("a missing place with no type chosen is asked for it and nothing is sent", 
 test("a Search report whose Details still equal the query sends no extra note, and Something else is accepted on the query alone", async () => {
   resetData(app);
   app.state.userLocation = null;
-  for (const [kind, text] of [["place", "oak cafe"], ["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
+  for (const [kind, text] of [["other", "oak cafe"], ["other", ""], ["other", "  oak cafe "]]) {
     const { wrapper, status } = nearbyMissingWrapper(kind, text);
     wrapper.dataset.origin = "search";
     wrapper.dataset.query = "oak cafe";
