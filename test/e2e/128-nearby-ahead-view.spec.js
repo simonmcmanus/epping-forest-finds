@@ -545,20 +545,20 @@ test("the compass reporting while the map is still tilting up closes in at once,
   await page.waitForFunction(() => secondaryScreenActive());
   await settled(page);
   await record(page);
+  await aim(page, 90, 62);
+  await page.evaluate(() => { window.__aim = null; });
   // The phone comes up as the reader goes back to Nearby, and the first heading arrives as that move lands.
   await page.evaluate(() => {
-    state.tiltBetaSensor = state.tiltBetaTarget = 62;
-    startCompassSmoothing();
     const wait = () => {
       if (state.viewportAnimationTo != null || secondaryScreenActive() || window.__frames.length < 5) { requestAnimationFrame(wait); return; }
       window.__tiltLeft = 62 - state.tiltBetaSmoothed;
       window.__aim = { heading: 90, beta: 62 };
     };
-    window.__startAim = () => requestAnimationFrame(wait);
+    state.tiltBetaSensor = state.tiltBetaTarget = 62;
+    startCompassSmoothing();
+    document.getElementById("nearbyToggle").click();
+    requestAnimationFrame(wait);
   });
-  await aim(page, 90, 62);
-  await page.evaluate(() => { window.__aim = null; window.__startAim(); });
-  await page.click("#nearbyToggle");
   await page.waitForFunction(() => state.aheadView);
   await settled(page);
   expect(await page.evaluate(() => window.__tiltLeft), "sanity: the map had far to tilt yet").toBeGreaterThan(5);

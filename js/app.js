@@ -7039,7 +7039,9 @@ function startCalibrationViewportSync() {
       return;
     }
 
-    if (navigationAnchorActive() && !state.freePan) {
+    // A move just landed on the framing for the pitch the map is still easing to keeps it: fitting the pitch drawn now
+    // would step the zoom out and chase it back in.
+    if (navigationAnchorActive() && !state.freePan && !holdingLandingTiltFit()) {
       // force: true bypasses resolveHeadingUpTargetScale's "compass sensor is actively
       // firing, defer non-urgent zoom changes" deferral. That deferral exists to stop
       // zoom fighting an in-progress rotation -- but calibration holds rotation at 0
