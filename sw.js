@@ -95,6 +95,7 @@ const APP_SHELL = [
   "./js/beta-notices.js",
   "./js/report.js",
   "./js/town-sheet.js",
+  "./js/places-map.js",
   "./js/town-entrance.js",
   "./js/walk-confetti.js",
   "./js/walk-recording.js",
@@ -1366,7 +1367,7 @@ self.addEventListener("fetch", (event) => {
         // An icon is only kept when it really is an image: a 200 HTML error page cached under a .png
         // path would leave the icon blank on every later visit.
         const type = response.headers.get("content-type") || "";
-        const badIcon = /\/data\/icons\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
+        const badIcon = /\/data\/(?:icons|places-map)\/[^?]*\.(png|webp|svg|jpg)$/i.test(requestUrl.pathname) && !/^image\//i.test(type);
         // A data file is only kept when it is not an HTML page (a captive portal's sign-in page answers 200 for any URL).
         const badData = /\/data\/[^?]*\.(json|geojson)$/i.test(requestUrl.pathname) && /^text\/html/i.test(type);
         if (response.ok && !badIcon && !badData) {

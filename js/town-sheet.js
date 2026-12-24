@@ -65,6 +65,8 @@ function townsPageLoadReveal() {
 function openTownPicker(opener, { restoreToken = null } = {}) {
   const towns = loadedTowns();
   if (!towns || townPickerState.overlay) return;
+  // From a town page with the 3D companion, the move back to the forest starts while the 2D map still shows the town.
+  if (typeof placesMapLeave === "function") placesMapLeave();
   if (typeof trackGaScreenView === "function") trackGaScreenView("Places");
   const overlay = document.createElement("div");
   overlay.className = "town-picker town-choose-bar";

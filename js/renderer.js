@@ -522,6 +522,7 @@ function draw() {
   try {
     drawFrame();
     if (typeof updateTownUserArrow === "function") updateTownUserArrow();
+    if (typeof placesMapDrew === "function") placesMapDrew();
   } finally {
     _frameFade = null;
     _frameViewScope = false;
@@ -529,6 +530,13 @@ function draw() {
     endTiltFrame();
     if (typeof endTownFrame === "function") endTownFrame();
   }
+}
+
+// The next paint shows the detail its zoom calls for, with no fade in: for a picture that is about to be copied
+// (the 3D Places map lays the 2D canvas on its ground).
+function settleMapDetail() {
+  _overviewDetail = null;
+  _lodExtraMix = 1;
 }
 
 // Zoom-level detail: 0 during a big camera move that leaves the detailed range and while the map is zoomed out past the detail threshold (outline loaded), else 1.
@@ -1007,6 +1015,8 @@ function drawFrame() {
       && typeof tiltBetaInMotion === "function" && tiltBetaInMotion()) {
     startCompassSmoothing();
   }
+  // Wholly hidden under the 3D Places map: nothing here would be seen.
+  if (typeof placesMapCovering === "function" && placesMapCovering()) return;
   if (typeof prepareCanvasForDraw === "function") prepareCanvasForDraw();
   // Before any pin is painted: a marker pause whose transition has gone must not hide the pins.
   if (typeof reconcileMarkerPauses === "function") reconcileMarkerPauses();
@@ -1114,6 +1124,7 @@ function drawOverlay() {
   // The ahead view is about to be entered or left, which only a full draw does (syncAheadView): what is painted stays up for
   // that one frame rather than the pins of a view the map is not in.
   if (aheadViewOutOfStep()) { requestDraw(); return; }
+  if (typeof placesMapCovering === "function" && placesMapCovering()) return;
   // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
   const ownsTiltFrame = typeof beginTiltFrame === "function" && beginTiltFrame();
   try {
@@ -4157,6 +4168,12 @@ function revealMapPinsAfterZoom() {
 // The markers draw()/drawOverlay() paint: normally the current build; while grouping is paused, the
 // frozen last build re-projected through the live camera.
 function mapMarkersToPaint(toScreen, tilted) {
+  const markers = builtMarkersToPaint(toScreen, tilted);
+  // A place whose monument the 3D companion shows has no pin under it (js/places-map.js).
+  return typeof placesMapPins === "function" ? placesMapPins(markers) : markers;
+}
+
+function builtMarkersToPaint(toScreen, tilted) {
   // The forest-wide towns map shows the towns alone: no place pins, thumbnails or clusters.
   // Pins that leave the screen here are forgotten, so a later pause cannot bring them back.
   if (state.townChoosing) { _lastMarkerBuild = null; return []; }

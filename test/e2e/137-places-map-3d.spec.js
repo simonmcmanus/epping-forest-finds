@@ -1,0 +1,216 @@
+// @ts-check
+// The 3D Places map (js/places-map.js with js/places-map-3d.js): /places/ grows into it, a tap opens a town, the town page
+// keeps it as a companion, and wherever it cannot run the 2D towns map is the map. Headless Chromium draws in software,
+// which gets the 2D map, so these set window.__placesMap3dForce. The journeys use a stand-in engine (what the app shows
+// and asks of it); the snapshots use the real one.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, waitForUiToSettle } = require("./helpers");
+
+const ENGINE = /\/js\/places-map-3d\.js/;
+
+// Draws nothing but its own canvas. A click on it does what window.__fake3d.pick says, as a real tap on a town, a
+// building or a cow would.
+const FAKE_ENGINE = `window.PlacesMap3d = { create: async (host) => {
+  const canvas = document.createElement("canvas");
+  canvas.setAttribute("aria-hidden", "true");
+  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;background:#3d6b45";
+  host.stage.appendChild(canvas);
+  const fake = window.__fake3d = { calls: [], host, pick: { kind: "town", slug: "loughton" }, monuments: [], hit: null };
+  const forest = (on) => { canvas.style.pointerEvents = on ? "auto" : "none"; canvas.style.opacity = on ? "1" : "0"; map.covering = on; };
+  canvas.addEventListener("click", () => {
+    const pick = fake.pick;
+    if (pick.kind === "town") host.onTown(pick.slug, { x: 1, y: 1 });
+    else if (pick.kind === "place") host.onPlace(pick.link, pick.id);
+    else host.onCow(pick.serial);
+  });
+  const map = {
+    covering: false,
+    slugs: loadedTowns().map((town) => town.slug),
+    monuments: () => fake.monuments,
+    async open({ animate }) { fake.calls.push("open:" + animate); forest(true); },
+    async enter(where) { fake.calls.push("enter:" + where.kind + ":" + (where.slug || where.id)); forest(false); },
+    async leave() { fake.calls.push("leave"); forest(true); },
+    companion(slug) { fake.calls.push("companion:" + slug); forest(false); },
+    hit: () => fake.hit,
+    hover() {}, mapDrawn() {}, resize() {}, pause() {}, resume() {},
+    destroy() { fake.calls.push("destroy"); canvas.remove(); },
+  };
+  return map;
+} };`;
+
+const stage = (page) => page.locator("#placesMapStage");
+const calls = (page) => page.evaluate(() => window.__fake3d.calls.slice());
+
+async function open(page, path, { engine = "fake", force = true, motion = false } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+  if (motion) await page.emulateMedia({ reducedMotion: "no-preference" });
+  if (force) await page.addInitScript(() => { window.__placesMap3dForce = true; });
+  if (engine === "fake") await page.route(ENGINE, (route) => route.fulfill({ contentType: "text/javascript", body: FAKE_ENGINE }));
+  if (engine === "broken") await page.route(ENGINE, (route) => route.abort());
+  await page.goto(path);
+  await page.waitForFunction(() => typeof state !== "undefined" && state.dataLoaded && routerBooting === false);
+  // The first-visit cards float over the map; these journeys are about the map under them.
+  await page.addStyleTag({ content: "#consentBanner, #locationInviteBanner, #compassCalibrationBanner { display: none !important; }" });
+}
+
+const townName = (page, slug) => page.evaluate((wanted) => loadedTownBySlug(wanted).name, slug);
+
+async function expectTownPage(page, slug) {
+  await expect(page).toHaveURL(new RegExp(`/places/${slug}/`));
+  await expect(page.locator("#inspectorTitle")).toHaveText(await townName(page, slug));
+  await expect(stage(page)).toHaveAttribute("data-mode", "town");
+}
+
+async function expectForest(page) {
+  await expect(page).toHaveURL(/\/places\/$/);
+  await expect(page.locator("[data-forest-panel]")).toBeVisible();
+  await expect(stage(page)).toHaveAttribute("data-mode", "forest");
+}
+
+// The part of the map no panel covers: what a finger on the forest or the town lands on.
+const onTheMap = (page) => ({ x: page.viewportSize().width > 900 ? page.viewportSize().width / 2 : 180, y: 160 });
+const elementAt = (page, point) => page.evaluate(({ x, y }) => {
+  const el = document.elementFromPoint(x, y);
+  return el.closest("#placesMapStage") ? "3d" : el.id;
+}, point);
+
+test.describe("The 3D Places map", () => {
+  test("/places/ shows the forest over the map, and a tap on a town opens its page @desktop", async ({ page }) => {
+    await open(page, "/places/", { motion: true });
+    await expectForest(page);
+    expect((await calls(page))[0]).toBe("open:true");
+    expect(await elementAt(page, onTheMap(page))).toBe("3d");
+    await page.mouse.click(onTheMap(page).x, onTheMap(page).y);
+    await expectTownPage(page, "loughton");
+    expect((await calls(page)).at(-1)).toBe("enter:town:loughton");
+    // The town page's map is the 2D one, with its own gestures.
+    expect(await elementAt(page, onTheMap(page))).toBe("mapCanvas");
+  });
+
+  test("Back, Forward, the Places tab and Escape move between the forest and a town @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    expect((await calls(page))[0]).toBe("open:false");
+    // The list is the same way in.
+    await page.locator('[data-forest-town="epping"]').click();
+    await expectTownPage(page, "epping");
+    await page.goBack();
+    await expectForest(page);
+    expect((await calls(page)).slice(-2)).toEqual(["enter:town:epping", "leave"]);
+    await page.goForward();
+    await expectTownPage(page, "epping");
+    expect((await calls(page)).at(-1)).toBe("enter:town:epping");
+    await page.locator("#inspectorBack").click();
+    await expectForest(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+    await page.goForward();
+    await expectTownPage(page, "epping");
+    // The town's own name in the header chooses another place: the Places view, from a town.
+    await page.locator("#inspectorTitle button.town-sheet-name").click();
+    await expectForest(page);
+    expect((await calls(page)).at(-1)).toBe("leave");
+    await page.keyboard.press("Escape");
+    await expectTownPage(page, "epping");
+  });
+
+  test("a town page loaded directly gets the companion, and it goes with any other screen @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    expect(await calls(page)).toEqual(["companion:loughton"]);
+    for (const tab of ["#searchToggle", "#settingsToggle"]) {
+      await page.locator(tab).click();
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await expect(stage(page)).toBeHidden();
+      await page.goBack();
+      await expectTownPage(page, "loughton");
+    }
+    await page.getByRole("tab", { name: "Walks" }).or(page.getByRole("link", { name: "Walks", exact: true })).first().click();
+    await expect(page).toHaveURL(/\/places\/loughton\/walks\//);
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    expect(await calls(page)).not.toContain("leave");
+  });
+
+  test("a building opens that place's own page, and Back returns to the forest @desktop", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    const link = await page.evaluate(() => placePagePath(state.landmarks.find((place) => place.findSlug)));
+    await page.evaluate((path) => { window.__fake3d.pick = { kind: "place", link: path, id: "a-building" }; }, link);
+    await page.mouse.click(onTheMap(page).x, onTheMap(page).y);
+    await expect(page).toHaveURL(new RegExp(link));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    expect(await calls(page)).toContain("enter:place:a-building");
+    expect(await page.evaluate(() => state.townChoosing)).toBe(false);
+    await page.goBack();
+    await expectForest(page);
+  });
+
+  test("on a town page a tap on a monument opens it @desktop", async ({ page }) => {
+    await open(page, "/places/loughton/");
+    await expectTownPage(page, "loughton");
+    await waitForUiToSettle(page);
+    const link = await page.evaluate(() => {
+      const path = placePagePath(state.landmarks.find((place) => place.findSlug));
+      window.__fake3d.hit = { kind: "place", link: path, id: "hall" };
+      return path;
+    });
+    await page.mouse.click(onTheMap(page).x, onTheMap(page).y);
+    await expect(page).toHaveURL(new RegExp(link));
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+  });
+
+  test("turning 3D view off in Settings leaves the 2D map", async ({ page }) => {
+    await open(page, "/places/");
+    await expectForest(page);
+    await page.locator("#settingsToggle").click();
+    await page.locator("#settingsMap3dToggle").uncheck();
+    await expect.poll(() => calls(page)).toContain("destroy");
+    await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+    await expect(stage(page).locator("canvas")).toHaveCount(0);
+  });
+
+  for (const [why, options] of [["its script does not download", { engine: "broken" }], ["the device draws in software", { force: false }]]) {
+    test(`the 2D towns map carries on when ${why} @desktop`, async ({ page }) => {
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const asked = [];
+      page.on("request", (request) => { if (ENGINE.test(request.url())) asked.push(request.url()); });
+      await open(page, "/places/", options);
+      await expect(page.locator("[data-forest-panel]")).toBeVisible();
+      if (options.engine === "broken") await expect.poll(() => asked.length).toBe(1);
+      await expect(stage(page)).toHaveAttribute("data-mode", "hidden");
+      await page.locator('[data-forest-town="loughton"]').click();
+      await expect(page).toHaveURL(/\/places\/loughton\//);
+      await expect(page.locator("#inspectorTitle")).toHaveText(await townName(page, "loughton"));
+      if (options.force === false) expect(asked).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
+for (const theme of ["light", "dark"]) {
+  test.describe(`The 3D Places map, ${theme}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((choice) => localStorage.setItem("ff-theme", choice), theme);
+    });
+    const suffix = theme === "dark" ? "-dark" : "";
+
+    test(`snapshot: the whole forest in 3D, ${theme}`, async ({ page }) => {
+      await open(page, "/places/", { engine: "real" });
+      await page.waitForFunction(() => placesMap3d.mode === "forest" && placesMap3d.map.covering);
+      // The forest is the engine's own picture; the app's loading strip comes and goes with data it does not draw from.
+      await page.addStyleTag({ content: "#loadingOverlay { display: none !important; }" });
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-forest${suffix}.png`);
+    });
+
+    test(`snapshot: a town page with its 3D companion, ${theme}`, async ({ page }) => {
+      await open(page, "/places/loughton/", { engine: "real" });
+      await page.waitForFunction(() => placesMap3d.mode === "town:loughton" && !state.viewportAnimationTo);
+      await expect(page.locator("#loadingOverlay")).toBeHidden();
+      await waitForUiToSettle(page);
+      await expect(page).toHaveScreenshot(`places-3d-town${suffix}.png`);
+    });
+  });
+}

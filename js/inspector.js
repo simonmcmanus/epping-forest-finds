@@ -52,6 +52,7 @@ function handleMapClick(event) {
     if (picked) chooseTown(picked.slug);
     return;
   }
+  if (typeof placesMapTap === "function" && placesMapTap(screen)) return;
 
   // On a walk, a tap on one of its numbered pins opens that stop (its route, its pin highlighted), never the place beside it.
   if (typeof walkScreen === "function" && walkScreen() && typeof walkStopAtScreenPoint === "function") {

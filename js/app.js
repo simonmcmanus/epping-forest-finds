@@ -2441,6 +2441,16 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   let safeDuration = Math.max(MIN_VIEWPORT_ANIMATION_MS, Number(durationMs) || DEFAULT_VIEWPORT_ANIMATION_MS);
   const cinematic = Boolean(options.cinematic);
   if (!cinematic && viewportAnimationAlreadyHeadedTo(targetViewport)) return "ignored";
+  // Under the 3D forest the 2D camera lands at once: the 3D map makes the move (js/places-map.js).
+  if (typeof placesMapSnap === "function" && placesMapSnap()) {
+    stopViewportAnimation();
+    state.viewport.scale = targetViewport.scale;
+    state.viewport.tx = targetViewport.tx;
+    state.viewport.ty = targetViewport.ty;
+    requestDraw();
+    if (typeof onComplete === "function") onComplete();
+    return;
+  }
   // options.deliberate marks a user-triggered move; whether it is big enough for the arc is
   // decided here, once, for every caller. The arc maths below is shared with `cinematic`, but a
   // deliberate arc does not take over the walking-radius ring's screen position (the reveal flags
@@ -5575,6 +5585,7 @@ wireKeepScreenOn();
 wireTapHaptics();
 
 wireTownPickerEvents();
+if (typeof wirePlacesMap3d === "function") wirePlacesMap3d();
 
 // Choosing a town is a map view: every town's area is drawn (js/renderer.js drawTownChoiceAreas) and a tap inside one
 // chooses it. The camera shows all of them.

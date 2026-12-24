@@ -361,7 +361,7 @@ function settingsFormHtml() {
         <div class="settings-segments">${appearanceOptionsHtml()}</div>
       </fieldset>
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
-      <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+      <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D, and see Places as a 3D map.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
       ${keepScreenOnRowHtml()}
     </section>
     <section class="settings-section">

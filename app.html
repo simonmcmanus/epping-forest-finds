@@ -96,6 +96,8 @@
     <main class="map-stage">
       <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+      <!-- The 3D Places map draws its own canvases in here (js/places-map.js); empty and hidden without it. -->
+      <div id="placesMapStage" class="places-map-stage" data-mode="hidden"></div>
       <!-- On a town whose frame leaves the reader outside it: points from the town towards where they are (js/app.js updateTownUserArrow). -->
       <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><img src="data/icons/map-you-are-here.png" width="28" height="28" alt="" aria-hidden="true"></div>
 
@@ -355,6 +357,7 @@
   <script src="js/beta-notices.js"></script>
   <script src="js/report.js"></script>
   <script src="js/town-sheet.js"></script>
+  <script src="js/places-map.js"></script>
   <script src="js/town-entrance.js"></script>
   <script src="js/walk-confetti.js"></script>
   <script src="js/walk-recording.js"></script>
