@@ -19,6 +19,17 @@ async function pubsOutsideTheRing(page) {
   await waitForUiToSettle(page);
 }
 
+// The only cow is about 11 km north of the reader, well past the hour's walk the radius stops at.
+async function cowsPastTheWidestRadius(page) {
+  await page.evaluate(() => {
+    const { latitude, longitude } = state.userLocation;
+    state.cows = [{ ...state.cows[0], latitude: latitude + 0.1, longitude, point: projectLonLat(longitude, latitude + 0.1) }];
+    setOverviewFilters(["cows"]);
+    applyWalkingRadiusChange(10);
+  });
+  await waitForUiToSettle(page);
+}
+
 test.describe("Nearby: outside your search area", () => {
   test.beforeEach(async ({ page }) => { await setup(page); });
 
@@ -43,6 +54,13 @@ test.describe("Nearby: outside your search area", () => {
     await expect(page.locator("#inspectorType")).toContainText(new RegExp(`^${count} Pubs and bars around`));
   });
 
+  test("matches past the widest walking radius give their distance, with no Search button that would find nothing", async ({ page }) => {
+    await cowsPastTheWidestRadius(page);
+    const block = page.locator(STATE);
+    await expect(block).toHaveText(/^No cows found nearby\. The closest is 11(\.\d)?\s?km away, outside your search area\.$/i);
+    await expect(block.getByRole("button")).toHaveCount(0);
+  });
+
   test("a list with matches inside the radius shows no outside-your-search-area state", async ({ page }) => {
     await page.evaluate(() => { setOverviewFilters(["pubs"]); applyWalkingRadiusChange(30); });
     await waitForUiToSettle(page);
@@ -55,5 +73,13 @@ test.describe("Nearby: outside your search area", () => {
     await expect(page.locator(STATE)).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-outside-search-area.png");
+  });
+
+  test("snapshot: nearby list with matches only past the widest walking radius", async ({ page }) => {
+    await cowsPastTheWidestRadius(page);
+    await expect(page.locator(STATE)).toContainText("The closest is");
+    await expect(page.locator(STATE).getByRole("button")).toHaveCount(0);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("nearby-past-widest-radius.png");
   });
 });

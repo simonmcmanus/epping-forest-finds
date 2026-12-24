@@ -6376,7 +6376,8 @@ function matchesWithinWiderRadius(minutes) {
 
 // What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
 // are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
-// offers that radius. When even the widest radius reaches none there is nothing to count: it says how far the closest is.
+// offers that radius. When even the widest radius reaches none there is nothing to count or offer: it says how far the
+// closest is, with no button.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
   if (!nearest) return "";
@@ -6389,7 +6390,7 @@ function outsideSearchAreaHtml(entries) {
   const where = count > 0
     ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} just outside your search area.`
     : `The closest is ${formatDistance(nearest.metres)} away, outside your search area.`;
-  const button = reach > state.walkingDistanceMinutes
+  const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
   return `<div class="nearby-outside-area"><p class="empty">No ${escapeHtml(noun)} found nearby. ${escapeHtml(where)}</p>${button}</div>`;
@@ -7428,7 +7429,7 @@ function ensureLocationWatch() {
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
-      if (isOverviewScreenActive()) {
+      if (isOverviewScreenActive() && !radiusGestureLive()) {
         selectOverview();
       }
       updateOverviewDirectionArrows();
@@ -10833,7 +10834,7 @@ function refreshNearbyListForHeading() {
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive()) return;
+  if (!isOverviewScreenActive() || radiusGestureLive()) return;
   if (typeof selectOverview !== "function") return;
   selectOverview();
 }
@@ -10954,8 +10955,9 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) selectOverview();
-  else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
+  if (isOverviewScreenActive()) {
+    if (!radiusGestureLive()) selectOverview();
+  } else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();
   requestDraw();

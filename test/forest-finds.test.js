@@ -7231,13 +7231,15 @@ test("the outside-your-search-area state offers the radius that reaches the clos
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.overviewFilters = ["trees"];
   app.state.walkingDistanceMinutes = 10;
-  addFixtureData(app);
+  app.state.trees.push({ id: "tree-1", commonName: "Tree", ...makePoint(app, 0.01, 0) });
 
   const html = app.overviewNearestHtml();
 
   assertShowsText(html, "No trees found nearby.");
   assertShowsText(html, "outside your search area");
-  assert.match(html, /data-nearby-widen-radius="\d+"/, "a button widens the radius");
+  const [, minutes] = /data-nearby-widen-radius="([\d.]+)"/.exec(html) || [];
+  app.state.walkingDistanceMinutes = Number(minutes);
+  assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 1, "the button's radius brings it in");
 });
 
 // Matches lie north of the reader; at 5 km/h one walking minute is about 83 m.
@@ -7274,11 +7276,11 @@ test("several filters with matches only outside the search area are counted toge
   assert.equal(one.text, "No matches found nearby. 1 match is just outside your search area.");
 });
 
-test("a closest match past the widest radius is given by its distance, never as just outside", () => {
+test("a closest match past the widest radius is given by its distance, with no Search button that would find nothing", () => {
   for (const minutes of [10, 60]) {
     const far = outsideAreaText(["cows"], { cows: [0.1] }, minutes);
     assert.match(far.text, /^No cows found nearby\. The closest is 11(\.\d)?\s?km away, outside your search area\.$/);
-    if (minutes === 60) assert.ok(Number.isNaN(far.minutes), "no wider radius to offer");
+    assert.ok(Number.isNaN(far.minutes), "no radius that reaches it to offer");
   }
 });
 

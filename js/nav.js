@@ -2660,6 +2660,12 @@ function zoomGestureLive() {
   return _zoomGestureSources.size > 0;
 }
 
+// A gesture resizing the walking radius (not a plain map zoom). Its end always rebuilds the Nearby list
+// (finishRadiusGesture), so a GPS fix, a turn or fresh cow data meanwhile leaves the list for that one rebuild.
+function radiusGestureLive() {
+  return _zoomGestureSources.has("pinch") || _zoomGestureSources.has("wheel") || _zoomGestureSources.has("safari");
+}
+
 // --- Marker grouping pause ----------------------------------------------------------------------
 //
 // A zoom gesture is one reason item pins and clusters stop being rebuilt; a
