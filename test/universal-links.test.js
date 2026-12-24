@@ -72,13 +72,14 @@ test("lists, sign-in, beta and API addresses stay in the browser", () => {
 
 test("the association names the iOS app, and the app claims the website's domain", () => {
   const project = read("native/ios/App/App.xcodeproj/project.pbxproj");
-  const bundleIds = new Set([...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]));
+  // The Watch app has its own id under the phone app's; links open the phone app only.
+  const bundleIds = new Set([...project.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g)].map((m) => m[1]).filter((id) => !id.endsWith(".watchkitapp")));
   assert.equal(bundleIds.size, 1);
   const [bundleId] = bundleIds;
   assert.deepEqual(association().applinks.details.flatMap((d) => d.appIDs), [`CD4APQ3QUT.${bundleId}`]);
 
   // Debug and Release of the app both sign with the entitlements.
-  const signed = [...project.matchAll(/buildSettings = \{([^}]*?PRODUCT_BUNDLE_IDENTIFIER[^}]*?)\};/g)].map(
+  const signed = [...project.matchAll(/buildSettings = \{([^}]*?PRODUCT_BUNDLE_IDENTIFIER[^}]*?)\};/g)].filter((m) => !m[1].includes(".watchkitapp")).map(
     (m) => /CODE_SIGN_ENTITLEMENTS = ([^;]+);/.exec(m[1])?.[1],
   );
   assert.deepEqual(signed, ["App/App.entitlements", "App/App.entitlements"]);

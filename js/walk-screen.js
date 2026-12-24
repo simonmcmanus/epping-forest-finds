@@ -5,8 +5,9 @@
 // A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
 // the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
 // place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
-// at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
-// device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).
+// at a stop (`stopIndex` set) and the walk-complete card (`complete`). On this screen reaching a stop is the reader's own tap
+// ("I'm here"). The iPhone app's Watch app also checks a stop in by itself, using the Watch's GPS; that arrives here as a
+// check-in (see "The Apple Watch" below). Progress is js/walk-progress.js, and coins are worked out from it.
 
 function walkScreen() {
   const selected = state.selected;
@@ -505,6 +506,8 @@ function renderWalkScreen({ inPlace = false } = {}) {
   if (keptSegments) keepWalkSegments(keptSegments);
   // A walk or one of its stages drawn afresh is a new moment to ask again after a refusal.
   syncScreenAwake({ retry: !inPlace });
+  // Every change of progress redraws the walk screen, so this is where the Watch hears of it.
+  publishWalkSnapshot(walk);
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
@@ -614,6 +617,8 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
+  // Opening a walk tells the Watch again even if nothing about it has changed.
+  if (typeof Native !== "undefined" && Native.watch) Native.watch.opened();
   // Each walk opens with every category off on its page.
   walkPageFilterKeys = [];
   walkHighlightedCheckpoint = null;
@@ -701,35 +706,168 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const before = walkProgressOf(walk);
-  const wasComplete = before.status === "complete";
-  let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
-  if (!progress.saved) {
-    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+  const result = walkRecordStop(walk, screen.stopIndex);
+  if (result.failed) {
+    // The browser refused the write: the stop (or the finish) would not stay, so say so rather than celebrate it.
     const live = document.getElementById("walkLive");
-    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    if (live) live.textContent = `Could not save your progress on this device, so this ${result.failed === "stop" ? "stop was not marked as reached" : "walk was not marked as complete"}.`;
     return;
   }
+  showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
+  setWalkView({ stopIndex: result.finished ? null : screen.stopIndex, complete: result.finished });
+  showWalkBanner(walk);
+}
+
+// The one check-in, from "I'm here" or from the Watch: stores the stop, completes the walk on its last one, and records the walk
+// events. Returns { finished } (this stop completed the walk) or { failed: "stop" | "walk" } when the write was refused.
+function walkRecordStop(walk, stopIndex) {
+  const before = walkProgressOf(walk);
+  const wasComplete = before.status === "complete";
+  let progress = markStopReached(walk.id, stopIndex, walk.stops.length);
+  if (!progress.saved) return { failed: "stop" };
   // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
-  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
-    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
-    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, stopIndex, walk.stops.length);
   }
   if (progress.count >= walk.stops.length && !progress.completedAt) {
     progress = markWalkComplete(walk.id, walk.stops.length);
-    if (!progress.saved) {
-      // The finish could not be stored, so do not celebrate a completion that would vanish on reload.
-      const live = document.getElementById("walkLive");
-      if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
-      return;
-    }
+    if (!progress.saved) return { failed: "walk" };
     if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
   }
   if (typeof appHaptic === "function") appHaptic("reward");
-  const finished = progress.status === "complete" && !wasComplete;
-  showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
-  setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });
-  showWalkBanner(walk);
+  return { finished: progress.status === "complete" && !wasComplete };
+}
+
+// --- The Apple Watch (spec/spec-native.md "Apple Watch"; Native.watch is null everywhere but the iPhone app) -----------------
+
+function walkLiveSnapshot(walk) {
+  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk) };
+  return walkSnapshotOf(walk, walkProgressOf(walk), {
+    journey: walkJourneyFor(walk),
+    checkpoints: walkCheckpointsData ? checkpointsFor(walk.id, walkCheckpointsData) : [],
+    reachedIds: readWalkCheckpoints()[walk.id] || [],
+    coins,
+  });
+}
+
+function publishWalkSnapshot(walk) {
+  if (typeof Native !== "undefined" && Native.watch) Native.watch.send(walkLiveSnapshot(walk));
+}
+
+// When each walk was last started again: a Watch check-in made before that is out of date.
+const WATCH_RESETS_KEY = "ff-watch-resets-v1";
+
+function readWatchResets() {
+  try {
+    const resets = JSON.parse(localStorage.getItem(WATCH_RESETS_KEY) || "{}");
+    return resets && typeof resets === "object" ? resets : {};
+  } catch {
+    return {};
+  }
+}
+
+function isBeforeReset(entry, resets) {
+  const resetAt = resets[entry.walkId];
+  return Number.isFinite(resetAt) && !(entry.checkedAt > resetAt);
+}
+
+// "Start again": the Watch is told it is a fresh start, and nothing it checked in before now counts.
+function resetWatchCheckIns(walkId) {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  try {
+    localStorage.setItem(WATCH_RESETS_KEY, JSON.stringify({ ...readWatchResets(), [walkId]: Date.now() }));
+  } catch {}
+  watchCheckInsWaiting = (watchCheckInsWaiting || readWatchCheckIns()).filter((entry) => entry.walkId !== walkId);
+  writeWatchCheckIns(watchCheckInsWaiting);
+  Native.watch.opened();
+}
+
+// Check-ins from the Watch wait here (and in storage, across a relaunch) until their walk has loaded.
+const WATCH_CHECK_INS_KEY = "ff-watch-checkins-v1";
+const WATCH_CHECK_INS_MAX = 50;
+
+function readWatchCheckIns() {
+  try {
+    const list = JSON.parse(localStorage.getItem(WATCH_CHECK_INS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter(isWatchCheckIn) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeWatchCheckIns(list) {
+  try {
+    if (list.length) localStorage.setItem(WATCH_CHECK_INS_KEY, JSON.stringify(list));
+    else localStorage.removeItem(WATCH_CHECK_INS_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWatchCheckIn(entry) {
+  return Boolean(entry) && typeof entry.walkId === "string" && entry.walkId !== "" && Number.isInteger(entry.stopIndex) && entry.stopIndex >= 0;
+}
+
+let watchCheckInsWaiting = null;
+
+function receiveWatchCheckIn(event) {
+  if (!isWatchCheckIn(event)) return;
+  const entry = { walkId: event.walkId, stopIndex: event.stopIndex, checkedAt: event.checkedAt };
+  if (isBeforeReset(entry, readWatchResets())) {
+    Native.watch.ack(entry);
+    return;
+  }
+  if (!watchCheckInsWaiting) watchCheckInsWaiting = readWatchCheckIns();
+  watchCheckInsWaiting = watchCheckInsWaiting
+    .filter((other) => other.walkId !== entry.walkId || other.stopIndex !== entry.stopIndex)
+    .concat(entry).slice(-WATCH_CHECK_INS_MAX);
+  // Once stored here the shell can let it go; if storage refuses, the shell hands it over again at the next launch.
+  if (writeWatchCheckIns(watchCheckInsWaiting)) Native.watch.ack(entry);
+  applyWatchCheckIns();
+}
+
+// Also called when the walks arrive (js/loader.js): applies whatever is waiting for them.
+function applyWatchCheckIns() {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  if (!watchCheckInsWaiting) watchCheckInsWaiting = readWatchCheckIns();
+  if (!watchCheckInsWaiting.length) return;
+  watchCheckInsWaiting = watchCheckInsWaiting.filter(({ walkId, stopIndex }) => {
+    const walk = loadedWalkById(walkId);
+    if (!walk) return true;
+    return stopIndex < walk.stops.length && !applyWatchCheckIn(walk, stopIndex);
+  });
+  writeWatchCheckIns(watchCheckInsWaiting);
+}
+
+// True once dealt with (recorded, or already reached); false when storage refused it, to try again later.
+function applyWatchCheckIn(walk, stopIndex) {
+  const before = walkProgressOf(walk);
+  if (before.reached.includes(stopIndex) && (before.completedAt || before.count < walk.stops.length)) return true;
+  const result = walkRecordStop(walk, stopIndex);
+  if (result.failed) return false;
+  const screen = walkScreen();
+  if (screen && screen.walkId === walk.id) {
+    showWalkRewardState({ walkId: walk.id, stopIndex });
+    // On that stop (or finishing the walk) the screen answers as it does to "I'm here"; any other view stays where it is.
+    if (result.finished || screen.stopIndex === stopIndex) {
+      setWalkView({ stopIndex: result.finished ? null : stopIndex, complete: result.finished });
+      showWalkBanner(walk);
+    } else renderWalkScreen({ inPlace: true });
+  } else if (document.querySelector(".walk-card")) refreshAfterLateData();
+  else if (typeof communityScreenOpen === "function" && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
+  requestDraw();
+  // The Watch hears back, unless the phone has since moved it on to another walk.
+  if (!Native.watch.walkId || Native.watch.walkId === walk.id) publishWalkSnapshot(walk);
+  return true;
+}
+
+// Registered by js/app.js. The bridge keeps a check-in made while the app was closed until this listens.
+function wireWatchCheckIns() {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  Native.watch.onCheckIn(receiveWatchCheckIn);
+  applyWatchCheckIns();
 }
 
 function walkNextStop({ startDirections = false } = {}) {
@@ -773,6 +911,7 @@ function walkRestart() {
   if (!screen) return;
   resetWalk(screen.walkId);
   resetWalkCheckpoints(screen.walkId);
+  resetWatchCheckIns(screen.walkId);
   setWalkView({});
 }
 
