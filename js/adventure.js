@@ -119,7 +119,8 @@ function treeAdventureTarget() {
   const candidates = typeof nearestTreesTo === "function"
     ? nearestTreesTo(state.userLocation.latitude, state.userLocation.longitude, 50)
     : (state.nearestTree ? [state.nearestTree] : []);
-  const tagged = candidates.filter(({ tree }) => treeAdventureTag(tree));
+  // Not a tree drawn at a confirmed new position: the server pays the adventure reward only beside the register's.
+  const tagged = candidates.filter(({ tree }) => treeAdventureTag(tree) && !tree.listed);
   // Coverage is more useful than repeatedly confirming a tree the community already knows. Keep
   // the nearest-first ordering within each group so the adventure remains genuinely local, and
   // avoid a tree this device has already reported because its detail screen will show the saved
@@ -234,5 +235,5 @@ function adventureMaybeShow() {
 
 function treeAdventureTargetIsActive(target) {
   const active = treeAdventureActiveTarget();
-  return Boolean(active && active.target === target);
+  return Boolean(active && active.target === target) && !(typeof communityConfirmedMove === "function" && communityConfirmedMove(target));
 }

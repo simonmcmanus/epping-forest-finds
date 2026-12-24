@@ -86,7 +86,7 @@ function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
 const COMMUNITY_TREE_CHOICES = [
   { status: "VERIFIED", label: "Verify", hint: "The tree and tag match", icon: "check" },
-  { status: "VERIFIED_OFFSET", label: "Pin a bit off", hint: "Tree is here", icon: "pinOff", needsPosition: true },
+  { status: "VERIFIED_OFFSET", label: "Pin a bit off", hint: "Tree is here, within 30m (logs your position)", icon: "pinOff", needsPosition: true },
   { status: "NO_TAG_LIKELY_SAME", label: "No tag", hint: "Looks right", icon: "tag" },
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
@@ -1352,7 +1352,9 @@ function communityProblemEntry(target) {
   // consensus. If the server has a shared result, use its count and status.
   // A recognised verified entry is rendered by communityVerifiedEntry() after this check. For
   // any other stale or unfamiliar entry, keep the reporter's own optimistic problem visible.
-  if (entry && !shared && (entry.s === "verified" || entry.s === "confirmed" || entry.s === "moved")) return null;
+  if (entry && !shared && (entry.s === "verified" || entry.s === "confirmed")) return null;
+  // On a moved tree the walker's own problem report still shows, except the "moved" claim the move already answers.
+  if (entry && entry.s === "moved" && mine && mine.status === "MOVED" && !(mine.ts > (communityOverlay.generatedAt || 0))) return null;
   if (!shared && mine && mine.status && !communityIsVerifyStatus(mine.status)) {
     return { s: "questioned", st: mine.status, n: 1, optimistic: true };
   }
@@ -1825,7 +1827,7 @@ function communityToggleMore(button) {
 // reporting from anywhere is allowed.
 const COMMUNITY_NEAR_METRES = 10;
 const COMMUNITY_MOVED_REACH_METRES = 30; // the server's MOVED_TO_REPORTED_METRES: the fix must be this close to the claimed spot
-const COMMUNITY_OFFSET_TOO_FAR = `You're more than ${COMMUNITY_MOVED_REACH_METRES}m from the listed spot. Use “I'm standing next to this tree” instead.`;
+const COMMUNITY_OFFSET_TOO_FAR = `You're more than ${COMMUNITY_MOVED_REACH_METRES}m from the pin. Use “I'm standing next to this tree” instead.`;
 
 function communityRange(lat, lon) {
   if (!(typeof hasRealLocation === "function" && hasRealLocation()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return { state: "none" };
@@ -3100,13 +3102,13 @@ async function communityHandleChoiceNow(button, event) {
   if (button.dataset.needsPosition) {
     const fix = communityCurrentFix();
     if (!fix.ok) {
-      if (statusEl) statusEl.textContent = communityCorrectionHint();
+      communityShowRefusal(statusEl, communityCorrectionHint());
       return;
     }
     const here = communityFixLatLon();
     // A pin that is only a little off: further than this it is the "I'm standing next to this tree" correction.
     if (status === "VERIFIED_OFFSET" && distanceMetres(here.latitude, here.longitude, targetLat, targetLon) > COMMUNITY_MOVED_REACH_METRES) {
-      if (statusEl) statusEl.textContent = COMMUNITY_OFFSET_TOO_FAR;
+      communityShowRefusal(statusEl, COMMUNITY_OFFSET_TOO_FAR);
       return;
     }
     newLat = Number(here.latitude.toFixed(6));
@@ -3123,6 +3125,13 @@ async function communityHandleChoiceNow(button, event) {
     return;
   }
   communityAnswered(section, hadFocus);
+}
+
+// Why a tap sent nothing, scrolled into view: on a small phone the line sits below the choice that was tapped.
+function communityShowRefusal(statusEl, text) {
+  if (!statusEl) return;
+  statusEl.textContent = text;
+  statusEl.scrollIntoView({ block: "nearest" });
 }
 
 function communityHandleChange(button) {
@@ -3172,6 +3181,32 @@ function communityTreesAtMovedPositions(trees, entries, enabled) {
 // The moved trees on the map, with their label, for the draw pass (no allocation per frame).
 let communityConfirmedMoves = [];
 
+// Walk checkpoints beside a moved tree move with it, so the walk's pin and tick agree with the tree's check card.
+// Returns the same data when nothing changes.
+function communityCheckpointsAtMovedPositions(data, trees) {
+  if (!data || !Array.isArray(data.checkpoints) || !Array.isArray(trees)) return data;
+  const moved = new Map(trees.filter((tree) => tree.listed).map((tree) => [String(tree.recordNumber), tree]));
+  let changed = false;
+  const checkpoints = data.checkpoints.map((cp) => {
+    const tree = cp.feature && cp.feature.type === "veteran-tree" ? moved.get(String(cp.feature.recordNumber)) : null;
+    if (!tree && !cp.listed) return cp;
+    const at = tree ? { lat: tree.latitude, lon: tree.longitude } : cp.listed;
+    if (tree && cp.lat === at.lat && cp.lon === at.lon) return cp;
+    changed = true;
+    const { listed, ...rest } = cp;
+    return tree ? { ...rest, ...at, listed: listed || { lat: cp.lat, lon: cp.lon } } : { ...rest, ...at };
+  });
+  return changed ? { ...data, checkpoints } : data;
+}
+
+function communitySyncCheckpoints() {
+  if (typeof walkCheckpointsData === "undefined") return;
+  const next = communityCheckpointsAtMovedPositions(walkCheckpointsData, state.trees);
+  if (next === walkCheckpointsData) return;
+  walkCheckpointsData = next;
+  if (typeof walkScreen === "function" && walkScreen()) renderWalkScreen({ inPlace: true });
+}
+
 // Brings state.trees in step with the overlay (and the gate). Cheap when no tree has moved.
 function communitySyncMovedPositions() {
   if (typeof state === "undefined" || !Array.isArray(state.trees)) return;
@@ -3184,6 +3219,12 @@ function communitySyncMovedPositions() {
   communityConfirmedMoves = after.filter((tree) => tree.listed)
     .map((tree) => ({ tree, listedPoint: tree.listed.point, point: tree.point, label: COMMUNITY_MOVED_COPY.confirmed(tree.movedPeople) }));
   communityMovedInvalidate();
+  communitySyncCheckpoints();
+  // The adventure's reward is measured from the register, so it is not offered (or kept on offer) for a moved tree.
+  if (after !== before && typeof treeAdventureActiveTarget === "function") {
+    const active = treeAdventureActiveTarget();
+    if (active && communityConfirmedMove(active.target)) treeAdventureDismiss();
+  }
   if (after === before) return;
   // An open tree that moved is drawn again, so its distance, Maps link and check use the new position.
   const open = state.selected && state.selected.type === "tree" ? state.selected.item : null;

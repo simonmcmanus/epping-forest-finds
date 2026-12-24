@@ -6,7 +6,7 @@
 // ledger is read through a cache (community-ledger.js), so a rebuild fetches only new reports. Scores
 // are written as small shards so "my score" reads one tiny blob, not the whole snapshot, and the
 // admin dashboard's usage figures and leaderboard are stored alongside so an admin view never reads the ledger.
-const { computeCommunityState, communityAdminStats, distanceMetres } = require("./community-consensus");
+const { computeCommunityState, communityAdminStats, distanceMetres, statusClass } = require("./community-consensus");
 const { loadDeviceOwners } = require("./community-links");
 const { buildLeaderboard, LEADERBOARD_KEY } = require("./community-leaderboard");
 const { loadLedger } = require("./community-ledger");
@@ -112,7 +112,7 @@ function carriedMovedReports(previous, reports) {
 
 // `strict` (used when rebuilding after a data deletion) makes a failed read abort the rebuild, so a snapshot is
 // never published from a partial ledger. The routine hourly rebuild keeps skipping records it cannot read.
-// The register is fetched only when the ledger holds adventure claims. If it is missing or unavailable, the rebuild
+// The register is fetched only when the ledger holds adventure claims or a tree position is to be published. If it is missing or unavailable, the rebuild
 // does not fail: adventure report ids already awarded in the stored snapshot are kept, new claims earn only the
 // normal point until a rebuild can reach the register, and the rest of the snapshot is still published.
 async function rebuildComputed(store, { strict = false, fetchJson = null } = {}) {
@@ -128,11 +128,13 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const owners = await loadDeviceOwners(store, { strict: true });
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
-  const offsetClaims = reports.some((report) => report && report.status === "VERIFIED_OFFSET");
+  // Every questioned or conflicting tree is published at the register's position, and a pin-off is measured from it.
+  const positionClaims = reports.some((report) => report && report.kind === "tree"
+    && (report.status === "VERIFIED_OFFSET" || statusClass(report.kind, report.status) === "question"));
   let adventureTargets = null;
   let adventureReportIds = null;
   let registerTargets = null; // the register's own tree positions, for the MOVED reach check
-  if (adventureClaims || movedClaims || offsetClaims) {
+  if (adventureClaims || positionClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
     registerTargets = adventureTargets;
     if (adventureClaims && adventureTargets === null) {
@@ -143,7 +145,7 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   // With the register unavailable, MOVED reports the previous snapshot agreed on keep counting: its recorded ids,
   // plus (for a snapshot without them) the reports that sit in a MOVED overlay entry it published.
   const carriedMovedAgreed = movedClaims && registerTargets === null ? carriedMovedReports(previous, reports) : null;
-  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed });
+  const state = computeCommunityState(reports, validations, owners, { adventureTargets, adventureReportIds, registerTargets, carriedMovedAgreed, previousOverlay: previous?.overlay });
   const { payouts, overlay, conflicts, conflictDetails, scores, rewards, adventureReports, movedUncounted, movedAgreed, movedConfirmed, movedConfirmPaid, firstCheckPaid, confirmationPaid, supersededReports, adminPlaces, adminMoved } = state;
   // Coins already paid stay paid: a device's points are what the ledger credits to it, and the ledger is written
   // before the scores so a failed write leaves the old scores in place.

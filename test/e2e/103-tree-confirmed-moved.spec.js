@@ -112,4 +112,56 @@ test.describe("A tree confirmed as moved", () => {
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("community-moved-confirmed-map.png", { fullPage: false });
   });
+
+  test("your own problem report still shows on a moved tree", async ({ page }) => {
+    await openMovedTree(page);
+    await page.evaluate((target) => {
+      communityWriteLocal({ ...communityReadLocal(), [target]: { id: "report-own-1", status: "NOT_HERE", ts: Date.now() } });
+      communityRefreshStatusSlots();
+    }, TARGET);
+    await expect(page.getByRole("button", { name: "You reported a problem with this tree" })).toBeVisible();
+  });
+
+  test("no adventure reward is offered for a moved tree", async ({ page }) => {
+    await openMovedTree(page);
+    const result = await page.evaluate((target) => {
+      localStorage.setItem("ff-tree-adventure-active-v1", JSON.stringify({ target, startedAt: Date.now() }));
+      const offered = treeAdventureTarget();
+      return { active: treeAdventureTargetIsActive(target), offered: offered && offered.target };
+    }, TARGET);
+    expect(result.active).toBe(false);
+    expect(result.offered).not.toBe(TARGET);
+  });
+
+  test("a walk checkpoint for a moved tree is where its check card says the tree is", async ({ page }) => {
+    await setup(page, "/walks/save-the-forest");
+    await page.waitForFunction(() => walkCheckpointsData && state.trees.length);
+    const before = await page.evaluate(() => {
+      const cp = checkpointsFor("save-the-forest", walkCheckpointsData).find((item) => item.feature.recordNumber != null);
+      const tree = state.trees.find((t) => String(t.recordNumber) === String(cp.feature.recordNumber));
+      return { order: cp.order, lat: cp.lat, record: String(tree.recordNumber), latitude: tree.latitude, longitude: tree.longitude };
+    });
+    const read = () => page.evaluate((order) => checkpointsFor("save-the-forest", walkCheckpointsData).find((item) => item.order === order).lat, before.order);
+    const push = (entries) => page.evaluate((value) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "COMMUNITY_UPDATED", data: { generatedAt: Date.now(), entries: value } } })), entries);
+    const lat = before.latitude + 60 / 110540;
+    await push({ [`tree:${before.record}`]: { s: "questioned", st: "MOVED", moved: true, n: 3, t: 1, tlat: before.latitude, tlon: before.longitude, lat, lon: before.longitude } });
+    await expect.poll(read).toBeCloseTo(lat, 6);
+    await push({});
+    await expect.poll(read).toBeCloseTo(before.lat, 6);
+  });
+
+  for (const [screen, open, field] of [
+    ["Search", () => openSearchScreen(), "#inspectorBody input"],
+    ["Filters", () => openFiltersScreen(), "#onboardingOverlay"],
+  ]) {
+    test(`a move arriving while ${screen} is open over the tree leaves ${screen} in place`, async ({ page }) => {
+      await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+      const listed = await fixturePosition(page);
+      await page.evaluate(open);
+      await expect(page.locator(field).first()).toBeVisible();
+      await pushConfirmed(page, listed);
+      await waitForUiToSettle(page);
+      await expect(page.locator(field).first()).toBeVisible();
+    });
+  }
 });

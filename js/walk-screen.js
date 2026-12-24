@@ -177,7 +177,7 @@ function ensureWalkCheckpointsLoaded() {
     if (!response.ok) throw new Error("walk checkpoints unavailable");
     return response.json();
   }).then((data) => {
-    walkCheckpointsData = data;
+    walkCheckpointsData = typeof communityCheckpointsAtMovedPositions === "function" ? communityCheckpointsAtMovedPositions(data, state.trees) : data;
     walkCheckpointsFailures = 0;
     // A shared #checkpoint-<n> the walk has no such tree for is the walk itself.
     const open = walkScreen();

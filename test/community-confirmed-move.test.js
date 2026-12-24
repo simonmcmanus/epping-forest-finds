@@ -23,7 +23,10 @@ function moved(id, letter, metres = 40, hours = 0, extra = {}) {
   };
 }
 const three = () => [moved("report-0001", "a", 38), moved("report-0002", "b", 40, 1), moved("report-0003", "c", 42, 25)];
-const compute = (reports, owners = null, register = REGISTER, validations = []) => consensus.computeCommunityState(reports, validations, owners, { registerTargets: register });
+const ACCOUNTS = Object.fromEntries("abcdefgh".split("").map((l) => [device(l), `account-${l}`]));
+const compute = (reports, owners = ACCOUNTS, register = REGISTER, validations = [], previousOverlay = null) => consensus.computeCommunityState(reports, validations, owners, { registerTargets: register, previousOverlay });
+// A check or problem report made standing at `metres` north of the listed pin, about the tree drawn there.
+const at = (id, letter, status, metres, hours = 30) => ({ id, deviceId: device(letter), kind: "tree", target: "tree:42", status, targetLat: north(metres), targetLon: LISTED.lon, lat: north(metres), lon: LISTED.lon, ts: 1000 + hours * HOUR });
 const metresFromListed = (entry) => consensus.distanceMetres(LISTED.lat, LISTED.lon, entry.lat, entry.lon);
 
 test("three people agreeing within 10 m over 24 hours confirm the move at their average", () => {
@@ -77,4 +80,79 @@ test("the City of London report names a confirmed move with its listed and repor
   assert.ok(reportToCsv(report).includes(FINDING));
   assert.equal(reportToGeoJson(report).features[0].properties.finding, FINDING);
   assert.ok(renderReportHtml(report).includes(FINDING));
+});
+
+test("a verify at a claimed spot is not a second voice for someone who already verified, until the move is confirmed", () => {
+  const claim = moved("report-0001", "g", 40, 0, { accuracy: 90 });
+  const entry = compute([claim, at("report-0010", "a", "VERIFIED", 0, 1), at("report-0011", "a", "VERIFIED", 40, 2)]).overlay["tree:42"];
+  assert.deepEqual([entry.s, entry.n], ["verified", 1]);
+});
+
+test("after a confirmed move one person's checks at the old and new spots still count once", () => {
+  const reports = [...three(), at("report-0010", "d", "NOT_HERE", 0, 30), at("report-0011", "e", "VERIFIED", 0, 31), at("report-0012", "e", "VERIFIED", 40, 32)];
+  const state = compute(reports);
+  assert.equal(state.overlay["tree:42"].moved, true);
+  assert.equal(state.scores[device("e")].verified, 1);
+});
+
+test("only signed-in walkers can move a tree; anonymous reports still question it", () => {
+  const entry = compute(three(), null).overlay["tree:42"];
+  assert.equal(entry.s, "questioned");
+  assert.equal(entry.st, "MOVED");
+  assert.equal(entry.moved, undefined);
+});
+
+test("anonymous claims elsewhere do not stop three signed-in walkers moving the tree", () => {
+  const anon = ["m", "n", "o", "p"].map((l, i) => moved(`report-02${i}0`, l, 90, i));
+  const entry = compute([...three(), ...anon]).overlay["tree:42"];
+  assert.equal(entry.moved, true);
+  assert.ok(Math.abs(metresFromListed(entry) - 40) < 0.5);
+});
+
+test("the 24 hours must separate counted reports by different accounts", () => {
+  const same = [moved("report-0001", "a", 40, 0), moved("report-0002", "a", 40, 30), moved("report-0003", "b", 40, 15), moved("report-0004", "c", 40, 15.5)];
+  assert.equal(compute(same).overlay["tree:42"].moved, undefined, "no two accounts are 24 hours apart");
+  const early = [moved("report-0005", "a", 40, -40, { accuracy: 90 }), ...three().slice(0, 2), moved("report-0006", "c", 40, 2)];
+  assert.equal(compute(early).overlay["tree:42"].moved, undefined, "an uncounted report adds no time");
+});
+
+test("every tree entry and conflict carries the register's position, not the reporter's", () => {
+  const off = (r) => ({ ...r, targetLat: north(3), lat: north(3) });
+  const questioned = compute([off(at("report-0001", "a", "NOT_HERE", 0)), off(at("report-0002", "b", "NOT_HERE", 0))]).overlay["tree:42"];
+  assert.equal(questioned.tlat, LISTED.lat);
+  const conflict = compute([off(at("report-0001", "a", "NOT_HERE", 0)), off(at("report-0002", "b", "VERIFIED", 0))]);
+  assert.equal(conflict.conflictDetails[0].tlat, LISTED.lat);
+});
+
+test("people at the new spot can undo a confirmed move", () => {
+  const one = compute([...three(), at("report-0010", "d", "NOT_HERE", 40)]).overlay["tree:42"];
+  assert.equal(one.moved, true, "one report does not undo it");
+  const two = compute([...three(), at("report-0010", "d", "NOT_HERE", 40), at("report-0011", "e", "DIFFERENT_TREE", 40)]).overlay["tree:42"];
+  assert.equal(two.s, "questioned");
+  assert.equal(two.moved, undefined);
+});
+
+test("once the register adopts the new position, checks there verify and confirm the tree", () => {
+  const agreeing = new Map([["tree:42", { lat: north(40), lon: LISTED.lon }]]);
+  const state = compute([...three(), at("report-0010", "d", "VERIFIED", 40), at("report-0011", "e", "VERIFIED", 40)], ACCOUNTS, agreeing);
+  assert.equal(state.overlay["tree:42"].s, "confirmed");
+  assert.deepEqual(state.conflicts, []);
+});
+
+test("without the register nothing new is published from report positions", () => {
+  const before = compute(three()).overlay;
+  const ids = new Set(three().map((r) => r.id));
+  const shifted = three().map((r) => ({ ...r, targetLat: north(5), newLat: r.newLat + 6 / 111195, lat: r.lat + 6 / 111195 }));
+  const run = (previousOverlay) => consensus.computeCommunityState(shifted, [], ACCOUNTS, { registerTargets: null, carriedMovedAgreed: ids, previousOverlay }).overlay["tree:42"];
+  const kept = run(before);
+  assert.deepEqual([kept.lat, kept.lon, kept.tlat, kept.tlon, kept.moved, kept.n], [before["tree:42"].lat, before["tree:42"].lon, LISTED.lat, LISTED.lon, true, 3]);
+  const fresh = run({});
+  assert.deepEqual([fresh.lat, fresh.tlat, fresh.moved], [undefined, undefined, undefined]);
+});
+
+test("the pin-off reward hides only offsets reported up to that reward", () => {
+  const off = (id, letter, ts) => ({ ...at(id, letter, "VERIFIED_OFFSET", 18), targetLat: LISTED.lat, newLat: north(18), newLon: LISTED.lon, accuracy: 8, ts });
+  const reward = [{ kind: "register", deviceId: device("a"), target: "tree:42", status: "VERIFIED_OFFSET", at: 2000 }];
+  assert.equal(compute([off("report-0001", "a", 1000)], ACCOUNTS, REGISTER, reward).overlay["tree:42"].off, undefined);
+  assert.equal(compute([off("report-0001", "a", 1000), off("report-0002", "b", 3000)], ACCOUNTS, REGISTER, reward).overlay["tree:42"].off.n, 1);
 });

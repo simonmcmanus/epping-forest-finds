@@ -46,6 +46,24 @@ test.describe("Pin a bit off", () => {
     await expect(page.locator(".nearest-item.is-verified")).toBeVisible();
   });
 
+  test("says it works within 30m of the pin and logs your position", async ({ page, context }) => {
+    const { choice } = await openChoices(page, context, 8);
+    await expect(choice).toContainText("Tree is here, within 30m (logs your position)");
+  });
+
+  test("on a small phone the refusal is on screen without scrolling", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const { card, choice } = await openChoices(page, context, 80);
+    await choice.click();
+    await expect(card.locator(".community-status")).toContainText("more than 30m from the pin");
+    await expect(card.locator(".community-status")).toBeInViewport({ ratio: 0.95 });
+    const uncovered = await card.locator(".community-status").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+    expect(uncovered).toBe(true);
+  });
+
   test("too far from the listed spot sends nothing and points at the correction", async ({ page, context }) => {
     let sent = 0;
     await page.route("**/api/community/report", (route) => { sent += 1; return route.fulfill(json({ ok: true })); });
