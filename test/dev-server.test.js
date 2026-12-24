@@ -141,3 +141,18 @@ test("the walks list opens with or without a trailing slash, as on Netlify", asy
     fs.rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test("a trail sign's address /sign/<id> redirects to the walk as a sign arrival, as on the live site", async () => {
+  const { scratch, site } = scratchLayout();
+  const server = await startServer(site);
+  try {
+    for (const pathname of ["/sign/save-the-forest", "/sign/save-the-forest/"]) {
+      const response = await fetch(`${server.base}${pathname}`, { redirect: "manual" });
+      assert.equal(response.status, 302, pathname);
+      assert.equal(response.headers.get("location"), "/walks/save-the-forest?from=sign", pathname);
+    }
+  } finally {
+    server.stop();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});

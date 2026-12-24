@@ -212,6 +212,18 @@
   to = "/app.html"
   status = 200
 
+# A trail sign's QR code. Its own prefix is what the App Clip experience is registered for, so a shared walk link never
+# opens the Clip (spec/spec-native.md "App Clip"). sw.js and server.js redirect it the same way.
+[[redirects]]
+  from = "/sign/:id"
+  to = "/walks/:id?from=sign"
+  status = 302
+
+[[redirects]]
+  from = "/sign/:id/"
+  to = "/walks/:id?from=sign"
+  status = 302
+
 # /plaques/<slug>/ is a plaque's own page, generated (scripts/generate-business-pages.js) from the app page with the plaque as static
 # markup. Netlify applies these non-forced rewrites only when no file exists, so the generated file is served and the app shell is only
 # the fallback for a plaque with no generated page. Public like /find/**: never on the alpha gate's path list, never noindex.
@@ -446,6 +458,14 @@
   for = "/js/data-cache-version.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+# iOS universal links and App Clip: Apple reads this file (no extension, so the type must be set) to learn which
+# addresses open the installed app, and that this site agrees to open the Clip. See spec/spec-native.md "Universal
+# links" and "App Clip".
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
 
 # The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
 [[headers]]
