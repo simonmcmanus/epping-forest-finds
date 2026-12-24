@@ -214,8 +214,10 @@ async function treeAlertsSyncNow() {
     treeAlertsSentFilters = filters.join();
     return;
   }
-  // With a poor or old fix the list is rebuilt from where it was last measured, so a reported tree still goes.
-  const origin = treeAlertsFix() || treeAlertsSentFrom;
+  // With a poor or old fix a running session is only trimmed or stopped, measured from where it last was and
+  // keeping its deadline: the phone may be home again, so nothing starts or runs longer.
+  const fix = treeAlertsFix();
+  const origin = fix || (treeAlertsRunning ? treeAlertsSentFrom : null);
   if (!origin || !state.trees.length) return; // still dirty: the next fix tries again
   const targets = treeAlertTargets(state.trees, {
     origin,
@@ -225,18 +227,19 @@ async function treeAlertsSyncNow() {
     targetOf: communityTreeTarget,
     keyOf: treeHashKey,
   });
-  treeAlertsDirty = false;
+  treeAlertsDirty = !fix; // the next good fix renews the session
   treeAlertsSentFrom = { latitude: origin.latitude, longitude: origin.longitude };
   treeAlertsSentFilters = filters.join();
   if (!targets.length || targets[0].metres > TREE_ALERTS_START_METRES) {
     // Also ends a session left from before the app was last closed.
     await treeAlertsStop();
-    treeAlertsDirty = false;
+    treeAlertsDirty = !fix;
     return;
   }
   treeAlertsRunning = await Native.treeAlerts.start({
     targets: targets.map(({ id, tag, lat, lon }) => ({ id, tag, lat, lon })),
     sessionSeconds: TREE_ALERTS_SESSION_SECONDS,
+    keepDeadline: !fix,
     walkMetresPerMinute: walkingDistanceToMetres(1),
     walkMinutes: TREE_ALERTS_WALK_MINUTES,
     walkMinMetres: TREE_ALERTS_WALK_MIN_METRES,

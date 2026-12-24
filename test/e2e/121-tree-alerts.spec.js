@@ -246,8 +246,40 @@ test.describe("tree alerts for a locked iPhone", () => {
     const before = (await alerts(page)).stops;
     await page.evaluate(() => setOverviewFilters(["pubs"]));
     await stops(page).toBeGreaterThan(before);
-    const sent = (await alerts(page)).starts.length;
-    await page.evaluate(() => setOverviewFilters(["trees"]));
+  });
+
+  test("a poor fix, such as reopening at home, never starts or extends alerts from the old forest position", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await starts(page).toBeGreaterThan(0);
+    const lastStart = () => page.evaluate(() => window.__alerts.starts.at(-1));
+    expect((await lastStart()).keepDeadline).toBe(false);
+    await page.evaluate(() => window.__emitFix({ latitude: 51.66501, accuracy: 100 }));
+    await expect.poll(() => page.evaluate(() => communityCurrentFix().ok)).toBe(false);
+
+    // An update while the fix is poor may only trim the running session, on its original deadline.
+    let sent = (await alerts(page)).starts.length;
+    await page.evaluate(() => treeAlertsRefresh());
+    await starts(page).toBeGreaterThan(sent);
+    expect((await lastStart()).keepDeadline).toBe(true);
+
+    // A good fix, even without having moved, renews it.
+    sent = (await alerts(page)).starts.length;
+    await page.evaluate(() => window.__emitFix());
+    await starts(page).toBeGreaterThan(sent);
+    expect((await lastStart()).keepDeadline).toBe(false);
+
+    // Once stopped, nothing starts again on a poor fix.
+    await page.evaluate(() => window.__emitFix({ latitude: 51.66501, accuracy: 100 }));
+    await expect.poll(() => page.evaluate(() => communityCurrentFix().ok)).toBe(false);
+    const before = (await alerts(page)).stops;
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await stops(page).toBeGreaterThan(before);
+    sent = (await alerts(page)).starts.length;
+    await page.evaluate(async () => { setOverviewFilters(["trees"]); await treeAlertsSync(); });
+    await waitForFrames(page, 5);
+    expect((await alerts(page)).starts.length).toBe(sent);
+    await page.evaluate(() => window.__emitFix());
     await starts(page).toBeGreaterThan(sent);
   });
 

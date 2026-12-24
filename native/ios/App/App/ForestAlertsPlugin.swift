@@ -43,6 +43,8 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
     private struct Session {
         var targets: [Target]
         var expiresAt: Date
+        /// False after an update sent without a good fix: leaving the app then keeps the deadline.
+        let renews: Bool
         let duration: TimeInterval
         let walkMetresPerMinute: Double
         let walkMinutes: Double
@@ -92,6 +94,8 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             return Target(id: id, tag: tag, location: CLLocation(latitude: lat, longitude: lon))
         }
         let duration = call.getDouble("sessionSeconds") ?? 0
+        // Only updates a session that is still running, and leaves its deadline alone.
+        let keepDeadline = call.getBool("keepDeadline") ?? false
         let walkMetresPerMinute = call.getDouble("walkMetresPerMinute") ?? 0
         let walkMinutes = call.getDouble("walkMinutes") ?? 0
         let walkMinMetres = call.getDouble("walkMinMetres") ?? 0
@@ -100,12 +104,15 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             let manager = self.manager ?? CLLocationManager()
             self.manager = manager
             let authorised = manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
-            guard authorised, manager.accuracyAuthorization == .fullAccuracy, !targets.isEmpty, duration > 0, walkMetresPerMinute > 0 else {
+            let runningUntil = self.session.map(\.expiresAt).flatMap { $0 > Date() ? $0 : nil }
+            guard authorised, manager.accuracyAuthorization == .fullAccuracy, !targets.isEmpty, duration > 0, walkMetresPerMinute > 0,
+                  !keepDeadline || runningUntil != nil else {
                 self.endSession()
                 call.resolve(["started": false])
                 return
             }
-            self.session = Session(targets: targets, expiresAt: Date().addingTimeInterval(duration), duration: duration,
+            let expiresAt = keepDeadline ? runningUntil! : Date().addingTimeInterval(duration)
+            self.session = Session(targets: targets, expiresAt: expiresAt, renews: !keepDeadline, duration: duration,
                                    walkMetresPerMinute: walkMetresPerMinute, walkMinutes: walkMinutes,
                                    walkMinMetres: walkMinMetres, besideMetres: besideMetres)
             manager.delegate = self
@@ -119,7 +126,7 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             manager.startUpdatingLocation()
             // The app is on screen, so whatever was on the lock screen has been seen.
             self.removeDeliveredAlert()
-            self.scheduleExpiry(after: duration)
+            self.scheduleExpiry(after: expiresAt.timeIntervalSinceNow)
             call.resolve(["started": true])
         }
     }
@@ -169,9 +176,10 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
 
     // MARK: - Session
 
-    /// The session runs from when the app was last on screen.
+    /// The session runs from when the app was last on screen with a good fix.
     @objc private func enteredBackground() {
-        guard let duration = session?.duration else { return }
+        guard let current = session, current.renews else { return }
+        let duration = current.duration
         session?.expiresAt = Date().addingTimeInterval(duration)
         scheduleExpiry(after: duration)
     }
