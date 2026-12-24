@@ -45,7 +45,8 @@ test("the towns map entrance plays once, and not again after a reload", { tag: "
   await gotoAndWaitForMap(page, "/places/");
   await page.waitForFunction(() => townMapEntranceState().phase === "done", null, { timeout: 15000 });
   const first = await page.evaluate(() => window.__entrance.map);
-  expect(first.length, "frames seen mid-entrance").toBeGreaterThan(3);
+  // Frame counts depend on the runner; what matters is that the map was caught part-way through the entrance, not only at its ends.
+  expect(first.some((t) => t > 0 && t < 1), "a frame seen mid-entrance with partial progress").toBe(true);
   await gotoAndWaitForMap(page, "/places/");
   await page.waitForFunction(() => townLabelHitRects && townLabelHitRects.length > 0);
   expect(await page.evaluate(() => window.__entrance.map), "no second play in the session").toEqual([]);
@@ -73,13 +74,14 @@ test("any input finishes the towns map entrance and the same tap still opens the
 test("a town page swings its crest and counts the About tiles up, reading out only the final numbers", { tag: "@desktop" }, async ({ page }) => {
   await record(page);
   await gotoAndWaitForMap(page, "/places/loughton/");
-  await page.waitForFunction(() => window.__entrance.counts.length > 3);
+  // Wait for the count-up to be on screen (it never appears if there is no entrance), then for it to finish.
+  await page.waitForFunction(() => document.querySelector(".town-stat-count-live"));
   await countsRest(page);
   const seen = await page.evaluate(() => window.__entrance);
   const text = await page.locator(".town-stat-count").first().textContent();
   const final = Number(text.replace(/,/g, ""));
   expect(seen.swings, "the header crest swung").toBeGreaterThan(0);
-  expect(Math.min(...seen.counts.map((c) => c.shown))).toBeLessThan(final);
+  expect(seen.counts.some((c) => c.shown < final), "a frame seen mid-count showed a partial number").toBe(true);
   expect([...new Set(seen.counts.map((c) => c.spoken))], "assistive tech only ever has the final number").toEqual([final]);
 
   await gotoAndWaitForMap(page, "/places/loughton/");
