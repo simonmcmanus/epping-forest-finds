@@ -97,6 +97,33 @@ test("a long message is cut to 200 characters and a JSON parse error keeps none 
   assert.equal(/Bo|Smith|name/.test(json.message), false, json.message);
 });
 
+test("quoted text holding an apostrophe, or in curly quotes, is taken out whole", () => {
+  const scrub = require("../js/tracker.js").trackerScrubMessage;
+  const cases = [
+    ["Unknown place 'King's Oak'", "Unknown place [text]"],
+    ["No entry for 'John Smith's house' in cache", "No entry for [text] in cache"],
+    ["Unknown place 'King's Oak", "Unknown place [text]"],
+    ["Bad names 'oak' and 'Jess' Cottage' here", "Bad names [text] here"],
+    ["Unknown place \u2018King\u2019s Oak\u2019", "Unknown place [text]"],
+    ["Unknown place \u201cJohn Smith\u201d", "Unknown place [text]"],
+    ["Note \u2018Bo Smith lives here", "Note [text]"],
+  ];
+  for (const [message, expected] of cases) {
+    assert.equal(scrub(message), expected, message);
+    assert.equal(scrub(expected), expected, "safe to run twice");
+  }
+});
+
+test("a plain code name in quotes and ordinary apostrophes stay readable", () => {
+  const scrub = require("../js/tracker.js").trackerScrubMessage;
+  for (const message of [
+    "Cannot read properties of undefined (reading 'name')",
+    "can't access property \"name\", x is undefined",
+    "We can't read 'name' here",
+  ]) assert.equal(scrub(message), message);
+  assert.equal(scrub("can\u2019t read \u2018name\u2019"), "can't read 'name'");
+});
+
 test("a failed image or other resource is not an app error", () => {
   const app = loadTracker();
   app.error(undefined, { target: { tagName: "IMG" } });

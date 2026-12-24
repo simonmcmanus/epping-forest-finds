@@ -605,10 +605,26 @@ function trackerFileNameOnly(url) {
   return TRACKER_FILE_NAME.test(name) ? name : "[url]";
 }
 
+// Single quotes are also apostrophes (can't, King's), so one quoted plain code name is kept only when it is the
+// only quotation; otherwise everything from the first opening quote to the last quote (or the end) goes.
+function trackerScrubSingleQuoted(text) {
+  const open = /(?<![\p{L}\p{N}])'/u.exec(text);
+  if (!open) return text;
+  const start = open.index;
+  const inWord = /^[\p{L}\p{N}]/u;
+  // Every quote from the opening one that is not inside a word.
+  const marks = [...text.matchAll(/(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/gu)].map((m) => m.index).filter((i) => i >= start);
+  if (marks.length === 2 && !inWord.test(text.slice(marks[1] + 1)) && TRACKER_IDENTIFIER.test(text.slice(start + 1, marks[1]))) return text;
+  const last = text.lastIndexOf("'");
+  const closed = last > start && !inWord.test(text.slice(last + 1));
+  return `${text.slice(0, start)}[text]${closed ? text.slice(last + 1) : ""}`;
+}
+
 // Takes personal or location detail out of an error message. It is safe to run twice.
 function trackerScrubMessage(value) {
   if (typeof value !== "string") return "";
   let text = value.slice(0, 2000).replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+  text = text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"');
   text = text.replace(/\b(?:[a-z][a-z0-9+.-]*:\/\/|blob:|data:)[^\s'"`<>()]*/gi, trackerFileNameOnly);
   text = text.replace(/(^|[\s'"`(=])((?:\.{0,2}\/)[^\s'"`<>()]+)/g, (m, lead, path) => lead + trackerFileNameOnly(path));
   text = text.replace(/[?&#][\w.%-]+=[^\s'"`)]*/g, "");
@@ -623,8 +639,7 @@ function trackerScrubMessage(value) {
       text = `${text.slice(0, first)}[text]${last > first ? text.slice(last + 1) : ""}`;
     }
   }
-  text = text.replace(/(^|[\s([{:,=])'([^']*)('(?![A-Za-z])|$)/g, (m, lead, quoted, close) => (
-    close && TRACKER_IDENTIFIER.test(quoted) ? m : `${lead}[text]`));
+  text = trackerScrubSingleQuoted(text);
   // Anything that could be a coordinate, then long ids, tokens and digit runs.
   text = text.replace(/-?\d+\.\d+/g, "[number]");
   text = text.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[id]");

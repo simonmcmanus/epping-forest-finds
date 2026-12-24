@@ -91,6 +91,42 @@ test.describe("Admin Errors page", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("admin-errors-empty.png");
   });
+
+  test("snapshot: admin errors, partial read", async ({ page }) => {
+    await openAdmin(page, "#errors", { tracks: { ...TRACKS, meta: { ...META, partial: true } } });
+    await expect(page.locator("#adminErrors")).toContainText("Partial: too much data for one read, newest shown.");
+    await expect(page.locator("#adminErrors tbody tr")).toHaveCount(2);
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-errors-partial.png");
+  });
+
+  test("snapshot: admin errors, none for beta users", async ({ page }) => {
+    const tracks = { ...TRACKS, locations: [{ ...loc("bbbbbbbb-2", "2026-10-22T10:00:00Z"), beta: true }], errors: [TRACKS.errors[0]] };
+    await openAdmin(page, "#errors", { tracks });
+    await page.getByRole("button", { name: "Beta users only" }).click();
+    await expect(page.locator("#adminErrors .nav-empty-state")).toContainText("No app errors recorded in this window for beta users.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-errors-empty-beta.png");
+  });
+
+  test("snapshot: admin errors, none for the selected user", async ({ page }) => {
+    const tracks = { ...TRACKS, locations: [...TRACKS.locations, loc("cccccccc-3", "2026-10-22T10:00:00Z")] };
+    await openAdmin(page, "#tracks", { tracks });
+    await page.locator('.admin-user-item[data-uid="cccccccc-3"]').click();
+    await page.getByRole("link", { name: "Errors", exact: true }).click();
+    await expect(page.locator("#adminErrors .nav-empty-state")).toContainText("No app errors recorded in this window for the selected user.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-errors-empty-user.png");
+  });
+
+  test("snapshot: admin errors, phone width", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await openAdmin(page, "#errors");
+    await expect(page.locator("#adminErrors tbody tr")).toHaveCount(2);
+    await expect(page.locator("#adminErrors .ov-scroll-hint")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-errors-phone.png");
+  });
 });
 
 test.describe("Admin Feedback page", () => {
@@ -158,6 +194,21 @@ test.describe("Admin Feedback page", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("admin-feedback-error.png");
   });
+
+  test("snapshot: admin feedback, capped list", async ({ page }) => {
+    await openAdmin(page, "#feedback", { feedback: (r) => json(r, 200, { items: ITEMS, capped: true }) });
+    await expect(page.locator("#adminFeedback")).toContainText("Showing the newest 2 open reports. There are more on GitHub.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-feedback-capped.png");
+  });
+
+  test("snapshot: admin feedback, network failure", async ({ page }) => {
+    await openAdmin(page, "#feedback", { feedback: (r) => r.abort() });
+    await expect(page.locator("#adminFeedbackStatus")).toHaveText("Could not load the feedback. Check your connection.");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("admin-feedback-offline.png");
+  });
 });
 
 test.describe("Admin Community conflict list", () => {
@@ -181,10 +232,15 @@ test.describe("Admin Community conflict list", () => {
     await expect(page.locator("#adminCommunity .nav-card", { hasText: "Conflicts awaiting review" })).toContainText("1");
   });
 
-  for (const [state, conflictList] of [["loaded", CONFLICTS], ["empty", []], ["older snapshot", undefined]]) {
+  for (const [state, conflictList, rowCount, text] of [
+    ["loaded", CONFLICTS, 2, "Tree 4211"],
+    ["empty", [], 0, "No conflicts to review."],
+    ["older snapshot", undefined, 0, "This snapshot doesn't list conflicts yet."],
+  ]) {
     test(`snapshot: admin community conflicts, ${state}`, async ({ page }) => {
       await openAdmin(page, "#community", { community: { ...COMMUNITY, conflictList } });
-      await expect(conflictPanel(page)).toBeVisible();
+      await expect(conflictPanel(page).locator("tbody tr")).toHaveCount(rowCount);
+      await expect(conflictPanel(page)).toContainText(text);
       await settle(page);
       await expect(conflictPanel(page)).toHaveScreenshot(`admin-conflicts-${state.replace(" ", "-")}.png`);
     });
