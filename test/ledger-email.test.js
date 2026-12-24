@@ -727,3 +727,10 @@ test("an edition that takes longer than ten minutes to go live is still sent, no
   assert.deepStrictEqual(result.sent, ["2026-11-28"]);
   assert.strictEqual(world.created.length, 1);
 });
+
+test("the email heading is the edition's date alone, not the publication name repeated", () => {
+  const page = `<h1 class="title"><span class="ledger-name">Epping Forest Ledger</span><span class="visually-hidden">, </span>Saturday, 19 December 2026</h1>` +
+    `<section id="road"><h2 class="section-title">Road</h2><div class="cards"></div></section>`;
+  const body = require("../scripts/ledger-email-body.js");
+  assert.equal(body.parseEdition(page).heading, "Saturday, 19 December 2026");
+});

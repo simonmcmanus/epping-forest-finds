@@ -6,7 +6,7 @@
 const { test, expect } = require("@playwright/test");
 const fs = require("node:fs");
 const path = require("node:path");
-const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera, holdBootReadsOpen } = require("./helpers");
 const FIXED_NOW = new Date("2026-06-01T12:00:00Z");
 
 async function panMap(page, dx, dy) {
@@ -891,6 +891,27 @@ test.describe("the /walks page", () => {
     await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby"]);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("walks-beta-off-town-page.png");
+  });
+
+  test("snapshot: walks page loading", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await holdBootReadsOpen(page);
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/towns.json", async (route) => { await gate; await route.continue(); });
+    // Not open(): that waits for the towns this holds back.
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => loadedWalks() && state.dataLoaded && !loadedTowns());
+    await expect(page.locator("#inspectorBody .walks-skeleton .walk-skel-heading")).toBeVisible();
+    await expect(page.locator("#inspectorBody .walks-skeleton .walk-skel-map").first()).toBeVisible();
+    await expect(page.locator("#inspectorBody .walk-list:not([aria-hidden]) > li")).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walks-page-loading.png");
+    release();
   });
 
   test("snapshot: walks page", async ({ page }) => {
