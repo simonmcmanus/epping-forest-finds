@@ -182,6 +182,7 @@ test("Nearby with no filters says the town trees are loading, then that they fai
   // Coming back to the list says it again, and so does a Retry that fails at once.
   await page.locator("#settingsToggle").click();
   await expect(note(page)).toHaveCount(0);
+  await expect(status(page)).not.toContainText("couldn't be loaded");
   await page.locator("#nearbyToggle").click();
   await expect(status(page)).toHaveText("Some public and protected trees couldn't be loaded.");
   await page.evaluate(() => { document.getElementById("inspectorStatus").textContent = ""; });
