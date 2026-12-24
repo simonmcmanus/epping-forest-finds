@@ -371,6 +371,23 @@
     };
   }
 
+  // --- Recording a walk for Apple Health (native/ios/App/App/ForestWalkRecorderPlugin.swift) ---
+  // Every call resolves: a plugin that fails or throws answers with that call's plain failure.
+  function walkRecorderControl(Recorder) {
+    const call = (method, fallback, options) => Promise.resolve()
+      .then(() => Recorder[method](options))
+      .then((result) => result || fallback(), () => fallback());
+    const idle = () => ({ state: "idle" });
+    return {
+      available: () => call("available", () => ({ available: false })),
+      start: ({ walkId, title } = {}) => call("start", () => ({ started: false }), { walkId, title }),
+      status: () => call("status", idle),
+      finish: () => call("finish", idle),
+      save: () => call("save", () => ({ saved: false, reason: "failed" })),
+      discard: () => call("discard", idle),
+    };
+  }
+
   // The address to share or open on the website. Inside the shell the page's own location is
   // the bundle (capacitor://localhost/...), which means nothing to anyone else.
   function websiteUrl(path) {
@@ -938,6 +955,9 @@
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
     // No-op on the web, on Android and in a build without the plugin.
     homeShortcuts: homeShortcutsControl(platform === "ios" ? plugins.ForestShortcuts : null),
+    // null everywhere but an iOS build that carries the recorder.
+    walkRecorder: isNative && platform === "ios" && plugins.ForestWalkRecorder
+      ? walkRecorderControl(plugins.ForestWalkRecorder) : null,
     share,
     canShare,
     websiteUrl,

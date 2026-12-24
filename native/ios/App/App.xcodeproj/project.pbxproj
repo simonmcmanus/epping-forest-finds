@@ -34,6 +34,8 @@
 		FA7C0A7C2F00000100000061 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000060 /* Assets.xcassets */; };
 		FA7C0A7C2F00000100000063 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */; };
 		FA7C0A7C2F00000100000010 /* ForestWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000004 /* ForestWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1F0E3022F00000100C0FFEE /* ForestWalkLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */; };
+		A1F0E3042F00000100C0FFEE /* ForestWalkRecorderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -92,6 +94,9 @@
 		FA7C0A7C2F00000100000064 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000065 /* ForestWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ForestWatch.entitlements; sourceTree = "<group>"; };
 		FA7C0A7C2F00000100000004 /* ForestWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ForestWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLocation.swift; sourceTree = "<group>"; };
+		A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkRecorderPlugin.swift; sourceTree = "<group>"; };
+		A1F0E3052F00000100C0FFEE /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -145,6 +150,9 @@
 				A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */,
 				FA7C0A7C2F00000100000001 /* ForestWatchPlugin.swift */,
 				A1F0E2012F00000100C0FFEE /* ForestAlertsPlugin.swift */,
+				A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */,
+				A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */,
+				A1F0E3052F00000100C0FFEE /* App.entitlements */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -312,6 +320,8 @@
 				FA7C0A7C2F00000100000043 /* WalkLogic.swift in Sources */,
 				FA7C0A7C2F00000100000044 /* WorkoutKeeper.swift in Sources */,
 				A1F0E2022F00000100C0FFEE /* ForestAlertsPlugin.swift in Sources */,
+				A1F0E3022F00000100C0FFEE /* ForestWalkLocation.swift in Sources */,
+				A1F0E3042F00000100C0FFEE /* ForestWalkRecorderPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

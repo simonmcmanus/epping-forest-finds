@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -72,6 +72,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   // js/native.js marks the page on Android.
   if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
   context.globalThis = context;
+  if (document) context.document = document;
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
   const fire = (type) => (listeners.get(type) || []).slice().forEach((fn) => fn({ type }));
@@ -298,6 +299,58 @@ test("the app reports the store version and build it was installed as", async ()
   const { Native } = loadNative({ capacitor: withPlugins({ App }) });
   assert.deepEqual({ ...(await Native.appInfo()) }, { version: "1.0.0", build: "42" });
   assert.equal(await loadNative().Native.appInfo(), null);
+});
+
+// --- Recording a walk for Apple Health (iOS shell only) ---
+
+function fakeRecorder(overrides = {}) {
+  const walk = { state: "recording", walkId: "w1", title: "A walk", distanceMetres: 120, durationSeconds: 90 };
+  return {
+    available: async () => ({ available: true }),
+    start: async (options) => ({ started: true, options }),
+    status: async () => walk,
+    finish: async () => ({ ...walk, state: "finished" }),
+    save: async () => ({ saved: true, route: true }),
+    discard: async () => ({ ...walk, state: "idle" }),
+    ...overrides,
+  };
+}
+
+const recorderCapacitor = (platform, recorder) =>
+  fakeCapacitor({ platform, plugins: recorder ? { ForestWalkRecorder: recorder } : {} });
+
+test("walk recording is offered only in the iOS app that carries the recorder: not on the web, Android or an older build", () => {
+  assert.equal(loadNative().Native.walkRecorder, null);
+  const document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
+  assert.equal(loadNative({ capacitor: recorderCapacitor("android", fakeRecorder()), document }).Native.walkRecorder, null);
+  assert.equal(loadNative({ capacitor: recorderCapacitor("ios") }).Native.walkRecorder, null);
+});
+
+test("in the iOS app a walk can be started, followed, finished, saved and thrown away", async () => {
+  const { walkRecorder } = loadNative({ capacitor: recorderCapacitor("ios", fakeRecorder()) }).Native;
+  assert.equal((await walkRecorder.available()).available, true);
+  const started = await walkRecorder.start({ walkId: "w1", title: "A walk" });
+  assert.equal(started.started, true);
+  assert.deepEqual({ ...started.options }, { walkId: "w1", title: "A walk" });
+  assert.equal((await walkRecorder.status()).distanceMetres, 120);
+  assert.equal((await walkRecorder.finish()).state, "finished");
+  assert.equal((await walkRecorder.save()).saved, true);
+  assert.equal((await walkRecorder.discard()).state, "idle");
+});
+
+test("a recorder that fails answers with a plain failure instead of an error", async () => {
+  const fail = async () => { throw new Error("bridge"); };
+  const throwing = () => { throw new Error("bridge"); };
+  for (const broken of [fail, throwing]) {
+    const recorder = fakeRecorder({ available: broken, start: broken, status: broken, finish: broken, save: broken, discard: broken });
+    const { walkRecorder } = loadNative({ capacitor: recorderCapacitor("ios", recorder) }).Native;
+    assert.deepEqual({ ...await walkRecorder.available() }, { available: false });
+    assert.deepEqual({ ...await walkRecorder.start({ walkId: "w1", title: "A walk" }) }, { started: false });
+    assert.deepEqual({ ...await walkRecorder.status() }, { state: "idle" });
+    assert.deepEqual({ ...await walkRecorder.finish() }, { state: "idle" });
+    assert.deepEqual({ ...await walkRecorder.save() }, { saved: false, reason: "failed" });
+    assert.deepEqual({ ...await walkRecorder.discard() }, { state: "idle" });
+  }
 });
 
 // A fake app-storage that records what was written.

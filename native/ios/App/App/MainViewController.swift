@@ -10,5 +10,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ForestShortcutsPlugin())
         bridge?.registerPluginInstance(ForestWatchPlugin())
         bridge?.registerPluginInstance(ForestAlertsPlugin())
+        bridge?.registerPluginInstance(ForestWalkRecorderPlugin())
     }
 }
