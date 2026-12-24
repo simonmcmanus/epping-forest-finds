@@ -436,7 +436,7 @@ function townNeighboursMarkup(town, explore, escape, iconHtml) {
 /** Display size (CSS px, width then height) of each town picture: the trimmed artwork keeps its own proportions, scaled so the pictures carry about the same visual weight (wide ones are wider, tall ones taller). */
 const TOWN_FIGURE_SIZES = {
   "town-epping": [119, 121], "town-buckhurst-hill": [122, 118], "town-loughton": [124, 116], "town-theydon-bois": [85, 150],
-  "town-chingford": [125, 115], "town-woodford": [99, 146], "town-wanstead": [144, 100], "town-leytonstone": [148, 52], "town-high-beach": [146, 99], "town-walthamstow": [148, 94],
+  "town-chingford": [125, 115], "town-woodford": [99, 146], "town-wanstead": [144, 100], "town-leytonstone": [148, 52], "town-high-beach": [146, 99], "town-walthamstow": [148, 94], "town-waltham-abbey": [134, 104],
 };
 
 /**
