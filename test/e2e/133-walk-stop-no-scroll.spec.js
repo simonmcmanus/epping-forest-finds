@@ -130,7 +130,7 @@ test.describe("walk stop panel layout", () => {
     test.skip(testInfo.project.name !== "mobile", "the bottom sheet is a phone layout");
     await openState(page, { width: 360, height: 740, top: 47, bottom: 34 }, { walk: "save-the-forest", stop: 0 });
     const badge = page.locator(".walk-stop-head .walk-stop-badge");
-    await expect(badge).toHaveCSS("width", "48px");
-    await expect(badge).toHaveCSS("height", "48px");
+    await expect(badge).toBeVisible();
+    expect(await badge.evaluate((el) => [el.offsetWidth, el.offsetHeight])).toEqual([48, 48]);
   });
 });
