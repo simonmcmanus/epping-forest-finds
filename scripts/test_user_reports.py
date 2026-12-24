@@ -84,7 +84,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(ur.parse_report(issue())["name"], "Tree 04406 is missing")
 
     def test_general_feedback_is_still_read_and_named_without_its_prefix(self):
-        feedback = issue(title="Feedback: The Bell has closed", labels=("feedback", "user-report"))
+        feedback = issue(title="Feedback: The Bell has closed", labels=("feedback", "user-report", "ledger-approved"))
         self.assertTrue(ur.is_map_data_report(feedback))
         self.assertEqual(ur.parse_report(feedback)["name"], "The Bell has closed")
 
