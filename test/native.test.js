@@ -280,7 +280,6 @@ test("the app reports the store version and build it was installed as", async ()
   assert.equal(await loadNative().Native.appInfo(), null);
 });
 
-// A fake app-storage that records what was written.
 // --- Recording a walk for Apple Health (iOS shell only) ---
 
 function fakeRecorder(overrides = {}) {
@@ -333,6 +332,7 @@ test("a recorder that fails answers with a plain failure instead of an error", a
   }
 });
 
+// A fake app-storage that records what was written.
 function fakeFilesystem() {
   const files = new Map();
   return {
