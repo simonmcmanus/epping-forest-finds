@@ -21,11 +21,11 @@ const { pointInRing, pointInTown, townForPoint } = require("../../js/towns.js");
 const APP_ROOT = path.join(__dirname, "..", "..");
 const TOWNS_FILE = "data/towns.json";
 
-// Every slug data/towns.json may use. The first ten are live; the rest are planned and stay
+// Every slug data/towns.json may use. All of V1_TOWN_SLUGS are live; the rest are planned and stay
 // out of the file (and out of the icon registry) until they launch.
 const V1_TOWN_SLUGS = [
   "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-  "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "high-beach",
+  "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "high-beach",
 ];
 const LATER_TOWN_SLUGS = ["waltham-abbey", "abridge"];
 const KNOWN_TOWN_SLUGS = new Set([...V1_TOWN_SLUGS, ...LATER_TOWN_SLUGS]);

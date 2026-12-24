@@ -1,5 +1,5 @@
 /**
- * The forest Places list (the ten towns under the map on /places/) is ordered nearest town first from the reader's real
+ * The forest Places list (the towns under the map on /places/) is ordered nearest town first from the reader's real
  * GPS fix. Rows never show the distance, only the order carries it. With no real fix (location declined or
  * denied) it keeps the file order. spec/spec-data-rendering.md, "Places list snippet" and "Places list order".
  */

@@ -170,7 +170,7 @@ test("data/towns.json holds the v1 towns in precedence order", () => {
   assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
   assert.deepEqual(V1_TOWN_SLUGS, [
     "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-    "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "high-beach",
+    "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "high-beach",
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
@@ -178,7 +178,7 @@ test("data/towns.json holds the v1 towns in precedence order", () => {
   assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
   assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "high-beach"];
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "leyton", "forest-gate", "high-beach"];
   for (const town of towns) {
     // The ONS ward unions, High Beach included, are areas, not parishes.
     assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
@@ -232,7 +232,7 @@ test("Chingford, Woodford, Wanstead, Leytonstone, Leyton and High Beach have rea
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "leyton", "high-beach"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "leyton", "forest-gate", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -353,9 +353,11 @@ test("every v1 town has a landmark icon and a text-free signpost, a signpost reg
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
   for (const town of towns) {
-    assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
+    // These towns have a signpost but no landmark picture.
+    const noLandmark = ["forest-gate"].includes(town.slug);
+    assert.equal(town.icon, noLandmark ? null : `town-${town.slug}`, `${town.slug} landmark icon`);
     assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
-    for (const name of [town.icon, town.signpost]) {
+    for (const name of [town.icon, town.signpost].filter(Boolean)) {
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");
@@ -623,7 +625,7 @@ test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact 
 test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const towns = loadTowns(ROOT);
-  for (const town of towns) {
+  for (const town of towns.filter((t) => t.icon)) {
     const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
     const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
     const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;

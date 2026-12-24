@@ -301,6 +301,9 @@ A red-brick Victorian railway viaduct of three round arches with a steam train o
 town-leyton-sign
 A text-free pub-style signpost showing a steam train on a two-arch brick viaduct over a marsh stream, under a London plane bough, on a cream board on a dark-green column
 
+town-forest-gate-sign
+A text-free pub-style signpost for Forest Gate & Manor Park (no landmark picture)
+
 town-high-beach
 A grey stone church with a tall slender spire and a pitched slate roof, between two trees on a small grass base
 

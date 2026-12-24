@@ -198,7 +198,7 @@ const WALK_STOP_BADGE_URLS = [
 ];
 
 // Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. The town badges are saved
-// ahead of use at every size this device renders (~1 MB for all nine at 384 px). The walk badges (beta, ~18 MB) and
+// ahead of use at every size this device renders (~1 MB at 384 px). The walk badges (beta, ~18 MB) and
 // the 384 px achievement badges made a first visit much heavier: each is saved the first time it is shown (the
 // runtime handler below), and offline a copy never seen is answered by a saved size or a plain walk picture.
 const WALK_BADGE_SIZES = [96, 192, 384];
@@ -501,6 +501,9 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-epping-sign-no-post.png",
   "./data/icons/town-epping-badge.png",
   "./data/icons/town-epping.png",
+  "./data/icons/town-forest-gate-sign.png",
+  "./data/icons/town-forest-gate-sign-no-post.png",
+  "./data/icons/town-forest-gate-badge.png",
   "./data/icons/town-high-beach-sign.png",
   "./data/icons/town-high-beach-sign-no-post.png",
   "./data/icons/town-high-beach-badge.png",
