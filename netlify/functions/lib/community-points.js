@@ -18,13 +18,24 @@ const POINTS = {
 // Highest threshold first match wins; keep ascending. `coin` is the id of the rank's level coin picture (data/icons/coin/levels/, js/points-currency.js).
 const RANKS = [
   { min: 0, name: "Seedling", coin: "seedling" },
-  { min: 5, name: "Sapling", coin: "sapling" },
-  { min: 20, name: "Woodward", coin: "woodward" },
-  { min: 50, name: "Warden", coin: "warden" },
-  { min: 100, name: "Verderer", coin: "verderer" },
-  { min: 250, name: "Conservator", coin: "conservator" },
-  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
+  { min: 25, name: "Sapling", coin: "sapling" },
+  { min: 60, name: "Woodward", coin: "woodward" },
+  { min: 120, name: "Warden", coin: "warden" },
+  { min: 250, name: "Verderer", coin: "verderer" },
+  { min: 500, name: "Conservator", coin: "conservator" },
+  { min: 1000, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
+
+// The rank targets before they were raised, in RANKS order. Coins paid under them (unmarked ledger entries,
+// community-coins.js) keep the rank they had reached: nobody loses a rank. Mirrored in js/community.js.
+const KEPT_RANK_MINS = [0, 5, 20, 50, 100, 250, 500];
+
+// Index into RANKS of the rank those earlier coins had reached (0 is Seedling, nothing to keep).
+function keptRankOf(legacyCoins) {
+  let index = 0;
+  KEPT_RANK_MINS.forEach((min, i) => { if (legacyCoins >= min) index = i; });
+  return index;
+}
 
 // A reporter further than this from the thing they report is not counted as an independent check.
 const NEAR_METRES = 10;
@@ -53,4 +64,4 @@ const MOVED_MAX_METRES = 3000;
 // each side, so it rejects claims from elsewhere on Earth but never a real tree at the Forest's edge.
 const FOREST_BOX = { minLat: 51.5, maxLat: 51.79, minLon: -0.11, maxLon: 0.22 };
 
-module.exports = { POINTS, RANKS, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, MOVED_CONFIRM_PAID_MAX, FOREST_BOX };
+module.exports = { POINTS, RANKS, KEPT_RANK_MINS, keptRankOf, NEAR_METRES, PLACE_NEAR_METRES, MOVED_TO_REPORTED_METRES, MOVED_MAX_METRES, MOVED_CONFIRM_PAID_MAX, FOREST_BOX };

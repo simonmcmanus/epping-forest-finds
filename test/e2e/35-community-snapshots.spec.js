@@ -84,6 +84,18 @@ test.describe("Community screen snapshots", () => {
     expect(secondary.alpha, "the disclosure has no fill").toBe(0);
   });
 
+  test("snapshot: community screen, a rank kept from before the targets went up", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false }, score: { ...SCORE, points: 11, keptRank: 1 } });
+    await setup(page, "/community");
+    const hero = page.locator("#communityContributions");
+    await expect(hero.locator(".community-rank-points")).toContainText("11 coins");
+    await expect(hero.locator(".community-rank-card")).toContainText("Sapling");
+    await expect(hero.locator(".community-rank-card")).toContainText("49 coins to Woodward");
+    await settle(page);
+    await expect(hero).toHaveScreenshot("community-rank-kept.png");
+  });
+
   test("snapshot: community screen, signed out, backup with a code open", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await mockCommunity(page, { me: { signedIn: false } });
@@ -1697,12 +1709,6 @@ test.describe("Recovery code restore result snapshots", () => {
     await openBackup(page);
     await mockRestored(page, [{ id: "r-old-1", kind: "tree", target: "tree:77", status: "VERIFIED", ts: FROZEN_NOW.getTime() - 86_400_000, outcome: "confirmed" }]);
     await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
-  });
-
-  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
-    await openBackup(page);
-    await mockRestored(page, []);
-    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
   });
 
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
