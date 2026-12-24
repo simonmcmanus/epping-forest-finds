@@ -49,15 +49,18 @@ function mapIconEntries(iconPaths) {
     !/^town-[a-z-]+-badge$/.test(slug) && !TOWN_LANDMARK_PICTURE.test(slug) && !/^walk-badge-[a-z0-9-]+$/.test(slug));
 }
 
-/** Decode an 8-bit RGBA PNG, or a palette PNG (pngquant output), to RGBA pixels. */
+/**
+ * Decode a PNG to RGBA bytes: 8-bit RGB or RGBA, or a palette PNG (1, 2, 4 or 8 bits, with tRNS), which is
+ * what scripts/optimise_images.py ships.
+ */
 function pngPixels(buffer) {
   let offset = 8;
   let width = 0;
   let height = 0;
-  let depth = 8;
-  let colourType = 6;
+  let depth = 0;
+  let colourType = 0;
   let palette = null;
-  let paletteAlpha = Buffer.alloc(0);
+  let alphas = null;
   const chunks = [];
   while (offset < buffer.length) {
     const length = buffer.readUInt32BE(offset);
@@ -66,13 +69,15 @@ function pngPixels(buffer) {
     if (type === "IHDR") {
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
-      [depth, colourType] = [data[8], data[9]];
-      if (!(colourType === 3 || (colourType === 6 && depth === 8))) throw new Error("expected an 8-bit RGBA or a palette PNG");
+      depth = data[8];
+      colourType = data[9];
+      const supported = colourType === 3 ? [1, 2, 4, 8].includes(depth) : depth === 8 && (colourType === 2 || colourType === 6);
+      if (!supported) throw new Error("expected an 8-bit RGB, RGBA or palette PNG");
       if (data[12]) throw new Error("interlaced PNGs are not supported");
     } else if (type === "PLTE") {
       palette = data;
     } else if (type === "tRNS") {
-      paletteAlpha = data;
+      alphas = data;
     } else if (type === "IDAT") {
       chunks.push(data);
     } else if (type === "IEND") break;
@@ -80,16 +85,17 @@ function pngPixels(buffer) {
   }
 
   const raw = zlib.inflateSync(Buffer.concat(chunks));
-  const bpp = colourType === 3 ? 1 : 4;
-  const stride = colourType === 3 ? Math.ceil(width * depth / 8) : width * 4;
-  const out = Buffer.alloc(height * stride);
+  const channels = colourType === 6 ? 4 : colourType === 2 ? 3 : 1;
+  const bpp = colourType === 3 ? 1 : channels; // the filters' "pixel to the left", in bytes
+  const stride = Math.ceil((width * channels * depth) / 8);
+  const lines = Buffer.alloc(height * stride);
   let pos = 0;
   for (let y = 0; y < height; y++) {
     const filter = raw[pos++];
     const line = raw.subarray(pos, pos + stride);
     pos += stride;
-    const prev = y > 0 ? out.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride);
-    const cur = out.subarray(y * stride, (y + 1) * stride);
+    const prev = y > 0 ? lines.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride);
+    const cur = lines.subarray(y * stride, (y + 1) * stride);
     for (let i = 0; i < stride; i++) {
       const a = i >= bpp ? cur[i - bpp] : 0;
       const b = prev[i];
@@ -108,19 +114,24 @@ function pngPixels(buffer) {
       cur[i] = v;
     }
   }
-  if (colourType !== 3) return { width, height, data: out };
+  if (colourType === 6) return { width, height, data: lines };
 
-  const rgba = Buffer.alloc(width * height * 4);
+  const out = Buffer.alloc(width * height * 4);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const bit = x * depth;
-      const index = (out[y * stride + (bit >> 3)] >> (8 - depth - (bit % 8))) & ((1 << depth) - 1);
-      const at = (y * width + x) * 4;
-      palette.copy(rgba, at, index * 3, index * 3 + 3);
-      rgba[at + 3] = index < paletteAlpha.length ? paletteAlpha[index] : 255;
+      const o = (y * width + x) * 4;
+      if (colourType === 2) {
+        lines.copy(out, o, y * stride + x * 3, y * stride + x * 3 + 3);
+        out[o + 3] = 255;
+      } else {
+        const bit = x * depth;
+        const index = (lines[y * stride + (bit >> 3)] >> (8 - depth - (bit % 8))) & ((1 << depth) - 1);
+        palette.copy(out, o, index * 3, index * 3 + 3);
+        out[o + 3] = alphas && index < alphas.length ? alphas[index] : 255;
+      }
     }
   }
-  return { width, height, data: rgba };
+  return { width, height, data: out };
 }
 
 /**

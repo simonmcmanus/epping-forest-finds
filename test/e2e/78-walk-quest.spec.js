@@ -881,6 +881,19 @@ test.describe("walks as quests", () => {
     await expect(page).toHaveScreenshot("walk-screen-finished.png");
   });
 
+  test("snapshot: finished walk, Start again question", async ({ page }) => {
+    await page.clock.setFixedTime(FIXED_NOW);
+    await openForestWalk(page, { progress: { [FOREST]: { reached: [0, 1, 2], startedAt: 1, completedAt: 2 } } });
+    await page.getByRole("button", { name: "Start again" }).click();
+    await expect(page.getByRole("alertdialog", { name: "Start this walk again?" })).toBeVisible();
+    await settleMapIconsAndDraw(page);
+    const confirm = page.getByRole("button", { name: "Yes, start again" });
+    await confirm.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await waitForUiToSettle(page);
+    await expect(page).toHaveScreenshot("walk-start-again-question.png");
+  });
+
   test("snapshot: at a stop, compact panel", async ({ page }) => {
     await page.clock.setFixedTime(FIXED_NOW);
     await openForestWalk(page, { progress: { [FOREST]: { reached: [0], startedAt: 1, completedAt: null } } });

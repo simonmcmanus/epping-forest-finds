@@ -29,6 +29,7 @@
       APP_VERSION: "sample", OFFLINE_SAVED_TOAST_KEY: "ff-offline-saved-toast-v1", REPORT_DRAFT_KEY: "ff-report-draft-v1", MOTION_CHOICE_KEY: "ff-motion-choice-v1",
       formatWalkingRadius: (m) => `${m} min`, hasRealLocation: () => false, compassPermissionCanBeRequested: () => false,
       map3dPreferenceOn: () => true, offlineSaveStatusHtml: () => "", appUpdateStatusHtml: () => "",
+      mapDataMissingFor: () => false, mapDataNoticeHtml: () => "",
       analyticsChoice: () => "", trackerExistingUserId: () => "",
       prefersReducedMotion: reducedMotion,
       findTreeByHashKey: (key) => window.state.trees.find((tree) => `r${tree.recordNumber}` === key), treeDisplayName: (tree) => tree.species, requestDraw: () => {}, treesOrPlacesLoading: () => false, pathsOrRoadsLoading: () => false,
@@ -39,7 +40,7 @@
 
   function seed({ points = 0, verified = points, confirmed = 0 } = {}) {
     localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, at: Date.now(), v: 2 }));
-    localStorage.setItem(communityScoped("ff-community-score-v1"), JSON.stringify({ points, verified, confirmed, generatedAt: Date.now() }));
+    localStorage.setItem(communityScoped("ff-community-score-v1"), JSON.stringify({ points, verified, confirmed, keptRank: 0, generatedAt: Date.now() }));
   }
 
   /** A real panel (the sheet) holding `html`, as the app's screens are built. */

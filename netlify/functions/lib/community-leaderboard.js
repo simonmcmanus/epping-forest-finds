@@ -5,21 +5,22 @@
 // their beta code; without one they get a short Community ID, a hash that cannot be turned back into the
 // device id or account key.
 const crypto = require("crypto");
-const { RANKS } = require("./community-points");
+const { RANKS, keptRankOf } = require("./community-points");
 const { loadBetaNotes } = require("./beta-access");
 
 const LEADERBOARD_KEY = "admin-leaderboard";
 const LEADERBOARD_LIMIT = 50;
-const FIELDS = ["points", "reports", "verified", "confirmed", "validated"];
+const FIELDS = ["points", "reports", "verified", "confirmed", "validated", "legacy"];
 
 function shortCommunityId(key) {
   return crypto.createHash("sha256").update(`community-id:${key}`).digest("hex").slice(0, 8);
 }
 
-function rankName(points) {
-  let name = RANKS[0].name;
-  for (const rank of RANKS) if (points >= rank.min) name = rank.name;
-  return name;
+// The rank by points, or the higher one kept from before the targets were raised (`legacy` coins).
+function rankName(points, legacy = 0) {
+  let index = keptRankOf(legacy);
+  RANKS.forEach((rank, i) => { if (points >= rank.min && i > index) index = i; });
+  return RANKS[index].name;
 }
 
 // scores: { [deviceId]: score } from computeCommunityState; owners: { [deviceId]: account key }.
@@ -44,7 +45,7 @@ async function buildLeaderboard(store, scores, owners, { generatedAt = Date.now(
     rank: i + 1,
     name: notes.get(key) || `Community ID ${shortCommunityId(key)}`,
     points: total.points,
-    rankName: rankName(total.points),
+    rankName: rankName(total.points, total.legacy),
     reports: total.reports,
     verified: total.verified,
     confirmed: total.confirmed,

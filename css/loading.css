@@ -145,6 +145,11 @@
   display: none;
 }
 
+/* The half-loaded app's way out (js/theme.js) sits over the loading screen. */
+#bootFailed {
+  z-index: 120;
+}
+
 /* The notice is part of the Nearby layer, not of the Map setup dialog: while that dialog is open it
    steps aside so it never shows through or crowds the blurred backdrop. */
 body:has(.onboarding-overlay:not([hidden])) .consent-banner {

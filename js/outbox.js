@@ -15,6 +15,9 @@ const OUTBOX_BACKOFF_MS = [5000, 30000, 120000, 600000];
 const OUTBOX_MAX_ATTEMPTS = 10;
 const OUTBOX_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 const OUTBOX_REQUEST_TIMEOUT_MS = 15000;
+// A report carrying a photo is far bigger, so it has longer to upload, and it is sent in a queue of its own:
+// however slowly it crawls, the reports without a photo still go.
+const OUTBOX_PHOTO_TIMEOUT_MS = 60000;
 
 const outboxMemory = []; // fallback when IndexedDB is unavailable (private window etc.)
 // Items held only in outboxMemory are mirrored to localStorage (small payloads only: a photo does not fit)
@@ -24,11 +27,13 @@ const OUTBOX_FALLBACK_KEY = "ff-outbox-fallback-v1";
 const OUTBOX_FALLBACK_MAX_CHARS = 400 * 1024;
 let outboxDurable = true;
 let outboxDbPromise = null;
-let outboxFlushing = false;
-let outboxFlushAgain = false; // something was added (or a flush asked for) while one was already running
+// Each queue's own state. flushAgain: something was added (or a flush asked for) while it was already running.
+const outboxLanes = {
+  plain: { flushing: false, flushAgain: false, failures: 0 },
+  photo: { flushing: false, flushAgain: false, failures: 0 },
+};
 let outboxRetryTimer = null;
 let outboxRetryAt = 0;
-let outboxFailures = 0;
 let outboxRevisionCounter = 0;
 
 function outboxFallbackSave() {
@@ -182,8 +187,8 @@ function outboxRetryAfterMs(response) {
   return seconds > 0 ? seconds * 1000 : 0;
 }
 
-function outboxScheduleRetry(delayOverride) {
-  const delay = delayOverride || OUTBOX_BACKOFF_MS[Math.min(outboxFailures, OUTBOX_BACKOFF_MS.length) - 1] || OUTBOX_BACKOFF_MS[0];
+function outboxScheduleRetry(failures, delayOverride) {
+  const delay = delayOverride || OUTBOX_BACKOFF_MS[Math.min(failures, OUTBOX_BACKOFF_MS.length) - 1] || OUTBOX_BACKOFF_MS[0];
   const at = Date.now() + delay;
   // A timer already waiting for a sooner moment stands; a later one (a long Retry-After) is replaced.
   if (outboxRetryTimer) {
@@ -194,13 +199,23 @@ function outboxScheduleRetry(delayOverride) {
   outboxRetryTimer = setTimeout(() => { outboxRetryTimer = null; outboxFlush(); }, delay);
 }
 
+function outboxLaneOf(item) {
+  return item.payload && item.payload.photo ? "photo" : "plain";
+}
+
 async function outboxFlush() {
   if (!navigator.onLine) return;
-  if (outboxFlushing) { outboxFlushAgain = true; return; } // run again once this pass is done, so a late add is never stranded
-  outboxFlushing = true;
+  await Promise.all(Object.keys(outboxLanes).map(outboxFlushLane));
+}
+
+async function outboxFlushLane(name) {
+  const lane = outboxLanes[name];
+  if (lane.flushing) { lane.flushAgain = true; return; } // run again once this pass is done, so a late add is never stranded
+  lane.flushing = true;
   let nextDue = 0; // earliest moment a Retry-After wait ends, so a timer can wake the queue then
   try {
     for (const item of await outboxList()) {
+      if (outboxLaneOf(item) !== name) continue;
       if (item.nextAttemptAt && item.nextAttemptAt > Date.now()) { nextDue = nextDue ? Math.min(nextDue, item.nextAttemptAt) : item.nextAttemptAt; continue; }
       let response;
       let body = {};
@@ -209,7 +224,8 @@ async function outboxFlush() {
       let expire;
       const expired = new Promise((resolve) => { expire = resolve; });
       // One timeout covers the request and its body, and the races abandon a call that ignores the abort.
-      const timeoutId = setTimeout(() => { if (controller) controller.abort(); expire(TIMED_OUT); }, OUTBOX_REQUEST_TIMEOUT_MS);
+      let timedOut = false;
+      const timeoutId = setTimeout(() => { timedOut = true; if (controller) controller.abort(); expire(TIMED_OUT); }, name === "photo" ? OUTBOX_PHOTO_TIMEOUT_MS : OUTBOX_REQUEST_TIMEOUT_MS);
       try {
         response = await Promise.race([
           fetch(item.url, {
@@ -224,8 +240,10 @@ async function outboxFlush() {
         // A body that stalls is given up as empty: the server already answered, so the status stands.
         body = await Promise.race([response.json().catch(() => ({})), expired.then(() => ({}))]);
       } catch {
-        outboxFailures += 1;
-        outboxScheduleRetry();
+        lane.failures += 1;
+        outboxScheduleRetry(lane.failures);
+        // A photo too slow to get through must not hold the next photo back; with no connection at all, stop.
+        if (name === "photo" && timedOut) continue;
         break;
       } finally {
         clearTimeout(timeoutId);
@@ -236,7 +254,7 @@ async function outboxFlush() {
       if (!response.ok && (response.status >= 500 || response.status === 408 || response.status === 429)) {
         const retryAfterMs = response.status === 429 ? outboxRetryAfterMs(response) : 0;
         const refused = await outboxRecordRefusal(item, retryAfterMs, saved);
-        if (refused.state === "replaced") { outboxFlushAgain = true; continue; } // a newer add: send that one next
+        if (refused.state === "replaced") { lane.flushAgain = true; continue; } // a newer add: send that one next
         if (refused.state === "gone") continue; // already dealt with elsewhere (another tab): nothing to keep
         const giveUp = refused.state === "done" && (refused.updated.attempts >= OUTBOX_MAX_ATTEMPTS || Date.now() - refused.updated.firstAttemptAt >= OUTBOX_MAX_AGE_MS);
         if (!giveUp && retryAfterMs && refused.state === "done") {
@@ -244,28 +262,28 @@ async function outboxFlush() {
           continue;
         }
         if (!giveUp) {
-          outboxFailures += 1;
-          outboxScheduleRetry();
+          lane.failures += 1;
+          outboxScheduleRetry(lane.failures);
           break;
         }
       }
       // A replaced entry stays queued and is sent next; this answer belongs to the old payload, so it is not reported.
       const removed = await outboxRemove(item);
-      if (removed === "replaced") { outboxFlushAgain = true; continue; }
+      if (removed === "replaced") { lane.flushAgain = true; continue; }
       if (removed === "failed") { // still stored: retry with backoff (the server de-duplicates the resend)
-        outboxFailures += 1;
-        outboxScheduleRetry();
+        lane.failures += 1;
+        outboxScheduleRetry(lane.failures);
         break;
       }
-      outboxFailures = 0;
+      lane.failures = 0;
       window.dispatchEvent(new CustomEvent("outbox:sent", { detail: { item, ok: response.ok, response: body, ...(saved && !response.ok ? { saved } : {}) } }));
     }
   } finally {
-    outboxFlushing = false;
-    if (nextDue) outboxScheduleRetry(Math.max(nextDue - Date.now(), 1000));
+    lane.flushing = false;
+    if (nextDue) outboxScheduleRetry(lane.failures, Math.max(nextDue - Date.now(), 1000));
     await outboxNotify();
   }
-  if (outboxFlushAgain) { outboxFlushAgain = false; await outboxFlush(); }
+  if (lane.flushAgain) { lane.flushAgain = false; if (navigator.onLine) await outboxFlushLane(name); }
 }
 
 if (typeof window !== "undefined" && window.addEventListener) {

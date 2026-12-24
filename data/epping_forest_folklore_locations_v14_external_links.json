@@ -2087,24 +2087,30 @@
       },
       "location_precision": "town_level",
       "location_description": "Epping town / wider Epping constituency area.",
-      "story": "Winston Churchill represented Epping as MP from 1934 until the end of the Second World War, making Epping one of the strongest political-history associations near the Forest.",
+      "story": "Winston Churchill represented Epping as MP from 1924 to 1945, making Epping one of the strongest political-history associations near the Forest.",
       "notable_people": [
         {
           "name": "Winston Churchill",
-          "connection": "MP for Epping from 1934 until the end of the Second World War",
+          "connection": "MP for Epping from 1924 to 1945",
           "privacy_level": "historic public role"
         }
       ],
       "notes": "Town-level marker, not a private residence.",
       "confidence": "high",
       "sources": [
-        "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171"
+        "https://en.wikipedia.org/wiki/Epping_(UK_Parliament_constituency)",
+        "https://en.wikipedia.org/wiki/Woodford_(UK_Parliament_constituency)"
       ],
       "external_links": [
         {
-          "title": "Visit Epping Forest",
-          "url": "https://www.visiteppingforest.org/information/product-catch-all/famous-people-p1417171",
-          "type": "official_or_heritage_source"
+          "title": "Epping (UK Parliament constituency) - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Epping_(UK_Parliament_constituency)",
+          "type": "reference_source"
+        },
+        {
+          "title": "Woodford (UK Parliament constituency) - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Woodford_(UK_Parliament_constituency)",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -2590,17 +2596,23 @@
       },
       "location_precision": "public_site_approximate",
       "location_description": "Waltham Abbey Church and Abbey Gardens.",
-      "story": "Waltham Abbey has strong royal connections, especially the tradition that King Harold founded the monastery and is reputedly buried in the abbey grounds.",
+      "story": "Tovi (Tofig) built a church at Waltham. Harold Godwinson, later King Harold, rebuilt it and founded a college of secular canons there; the new church was dedicated about 1060. He is reputedly buried in the abbey grounds.",
       "notes": "Public abbey/church site. The burial tradition should be presented as reputed rather than proven.",
       "confidence": "high for association, medium for burial tradition",
       "sources": [
-        "https://www.visiteppingforest.org/town-and-villages/towns"
+        "https://www.visiteppingforest.org/town-and-villages/towns",
+        "https://prod.british-history.ac.uk/node/32947"
       ],
       "external_links": [
         {
           "title": "Visit Epping Forest: town and villages",
           "url": "https://www.visiteppingforest.org/town-and-villages/towns",
           "type": "official_or_heritage_source"
+        },
+        {
+          "title": "British History Online: Victoria County History of Essex, vol. 2",
+          "url": "https://prod.british-history.ac.uk/node/32947",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -5529,7 +5541,7 @@
       "location_precision": "postcode_centroid",
       "address": "47/49 Baldwins Hill, Loughton IG10 1SF",
       "location_description": "47/49 Baldwins Hill, Loughton IG10 1SF",
-      "story": "Peace campaigners and philanthropists Muriel Lester (1884-1968) and her sister Doris (1886-1965) lived and worked here.",
+      "story": "Peace campaigners and philanthropists Muriel Lester (1883-1968) and her sister Doris (1886-1965) lived and worked here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Muriel Lester and Doris Lester",
@@ -5539,13 +5551,19 @@
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://en.wikipedia.org/wiki/Muriel_Lester"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Muriel Lester - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Muriel_Lester",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true
@@ -5616,11 +5634,11 @@
       "location_precision": "gps_precise",
       "address": "Goldings Manor Cottage, 3 Stanmore Way, Loughton IG10 2SA",
       "location_description": "Goldings Manor Cottage, 3 Stanmore Way, Loughton IG10 2SA (former site of Goldings Manor Farm)",
-      "story": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-?) spent time at this site in what became known as the Loughton Idyll.",
+      "story": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-1947) spent time at this site in what became known as the Loughton Idyll.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Rudyard Kipling, Alice Kipling and Stanley Baldwin",
-        "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin spent the Loughton Idyll here.",
+        "inscription_or_summary": "Rudyard Kipling (1865-1936), his sister Alice and Stanley Baldwin (1867-1947) spent the 'Loughton Idyll' of 1877 here.",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
@@ -5746,23 +5764,35 @@
       "location_precision": "geocoded_address",
       "address": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
       "location_description": "Walnut Cottage, 18 Stony Path, Loughton IG10 1SJ",
-      "story": "Millican Dalton (1867-?), known as the Professor of Adventure, lived here.",
+      "story": "Millican Dalton (1867-1947), known as the Professor of Adventure, lived here.",
       "plaque": {
         "scheme_or_authority": "Loughton Town Council blue plaques",
         "subject": "Millican Dalton",
-        "inscription_or_summary": "Millican Dalton (1867-?) lived here.",
+        "inscription_or_summary": "Millican Dalton (1867-1947) Environmentalist and 'Professor of Adventure' lived here.",
         "public_location": true
       },
       "notes": "Public plaque/address included. Coordinates are approximate from street/town level and should be geocoded before exact navigation.",
       "confidence": "high for plaque/address, approximate for coordinate",
       "sources": [
-        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf"
+        "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
+        "https://en.wikipedia.org/wiki/Millican_Dalton",
+        "https://openplaques.org/people/25510"
       ],
       "external_links": [
         {
           "title": "Loughton Town Council: blue plaque list Feb 2026",
           "url": "https://www.loughton-tc.gov.uk/_UserFiles/Files/_Other/Website%20list%20-%20Feb%2026.pdf",
           "type": "blue_plaque_or_council_source"
+        },
+        {
+          "title": "Millican Dalton - Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/Millican_Dalton",
+          "type": "reference_source"
+        },
+        {
+          "title": "Millican Dalton - OpenPlaques",
+          "url": "https://openplaques.org/people/25510",
+          "type": "reference_source"
         }
       ],
       "has_more_detail_links": true

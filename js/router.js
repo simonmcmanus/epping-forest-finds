@@ -29,6 +29,17 @@ function rememberLastPlace(key) {
   }
 }
 
+// The place files are back after a failed download: the kept place opens again, at its own address, if the reader is
+// still on the Nearby it fell back to. Anywhere else they stay put, and the next move to Nearby forgets it as usual.
+function reopenKeptPlace() {
+  if (!keepLastPlaceKey) return;
+  keepLastPlaceKey = false;
+  if (readerLeftLaunchScreen || state.selected || state.filterScreenOpen || state.searchScreenOpen || currentScreenRoute()) return;
+  if (!restoreLastPlaceUrl()) return;
+  applyRouteFromUrl();
+  if (state.selected?.type === "landmark") replaceHashInPlace(currentScreenRoute());
+}
+
 // Keeps the stored place in step with a route the reader has just moved to (the URL write that every
 // user navigation makes, and popstate/link arrivals). A place is remembered; Nearby (with or without a
 // browse anchor) forgets it; any other screen or selection leaves what was stored alone.
