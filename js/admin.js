@@ -3661,7 +3661,7 @@ function refreshErrorsView() {
 
 // ---- Feedback page: open feedback and place reports (GitHub issues) ----
 
-const FEEDBACK_KIND_TEXT = { "place-check": "Place check", "feature-request": "Feature request", "location-issue": "Location issue", "missing-data": "Missing map data", other: "Report" };
+const FEEDBACK_KIND_TEXT = { "place-check": "Place check", "feature-request": "Feature request", "location-issue": "Location issue", "missing-data": "Missing map data", feedback: "Feedback", other: "Report" };
 
 function feedbackHtml(data) {
   const items = Array.isArray(data.items) ? data.items : [];

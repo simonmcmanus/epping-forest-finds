@@ -583,7 +583,7 @@
     const items = [
       ["Primary (gold)", ".button", `<button class="button" type="button">Enable location</button>`],
       ["Ghost", ".button-ghost", `<button class="button button-ghost" type="button">Not now</button>`],
-      ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Maybe later</button>`],
+      ["Skip / text", ".onboarding-skip-btn", `<button class="onboarding-skip-btn" type="button">Not now</button>`],
       ["Small (ghost)", ".button.button-ghost.button-small", `<button class="button button-ghost button-small" type="button">Retry</button>`],
       ["Small (gold)", ".button.button-small", `<button class="button button-small" type="button">Restart now</button>`],
       ["Settings action", ".settings-btn", `<button class="button button-ghost button-small settings-btn" type="button">Map setup</button>`],

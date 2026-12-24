@@ -16499,6 +16499,22 @@ test("a later GPS fix is eased toward rather than jumping the position", () => {
   assert.ok(remaining <= app.LOCATION_GLIDE_EPSILON, `the ease should converge on the fix, ${remaining} short`);
 });
 
+test("a sharper fix at the same spot replaces the old accuracy, without a redraw or a camera move", () => {
+  resetData(app);
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 300, 1000);
+  app.state.userLocation = app.ingestLocationFix(51.665, 0.045, 8, 2000);
+  const before = { ...app.state.userLocation.point };
+
+  const moved = app.advanceLocationGlide(2016);
+
+  assert.equal(app.state.userLocation.accuracy, 8, "the missing form must not keep saying the fix is only good to 300m");
+  assert.equal(moved, false, "nothing moved, so there is nothing to redraw");
+  assert.deepEqual({ ...app.state.userLocation.point }, before);
+  assert.equal(app.state.locationGlide, null);
+});
+
 test("a position that stops updating still converges on the last fix, rather than resting short of it", () => {
   // The failure this guards, caught in CI: a per-fix low-pass only recomputed its target
   // when a fix arrived, so one fix followed by silence left the position permanently
@@ -30699,8 +30715,105 @@ test("a photo is not left stored when the report was definitely refused or never
   });
 });
 
+// A lost GitHub reply leaves no record of who filed: the outbox's retry has to make it, or an erasure never finds the issue.
+async function withLostReply({ deviceId = ERASED_A1, openIssue = null, commentStatus = 0, photo = false }, run) {
+  const filed = { issues: new Map(), comments: [] };
+  let lose = commentStatus === 0;
+  const respond = () => jsonResponse(201, {});
+  await withReportFiler(respond, async ({ handler, store, photos }) => {
+    global.fetch = async (url, options = {}) => {
+      const address = String(url);
+      if (address.includes("/search/issues")) {
+        const query = decodeURIComponent(address);
+        if (query.includes("place-key:")) return jsonResponse(200, { items: openIssue ? [openIssue] : [] });
+        const id = /"request-id:([^"]+)"/.exec(query)[1];
+        const found = [...filed.issues.values()].filter((i) => i.body.includes(id));
+        if (openIssue && filed.comments.some((c) => c.body.includes(id))) found.push(openIssue);
+        return jsonResponse(200, { items: found });
+      }
+      if (address.includes("/comments?")) return jsonResponse(200, filed.comments);
+      if (address.endsWith("/labels")) return jsonResponse(201, {});
+      const body = JSON.parse(options.body).body;
+      if (address.endsWith("/comments")) {
+        filed.comments.push({ id: filed.comments.length + 1, body });
+        if (commentStatus) return jsonResponse(commentStatus, {});
+      } else {
+        filed.issues.set(41, { number: 41, html_url: "https://github.com/x/y/issues/41", body });
+      }
+      if (lose) { lose = false; throw new Error("socket hang up"); }
+      return jsonResponse(201, filed.issues.get(41) || {});
+    };
+    const erase = () => {
+      const issues = { 41: { body: filed.issues.get(41)?.body || "" } };
+      if (openIssue) issues[openIssue.number] = { body: openIssue.body, comments: filed.comments.map((c) => ({ ...c })) };
+      const github = fakeGithub(issues);
+      return eraseA1(store, github, { photos: removeFrom(photos) }).then((summary) => ({ summary, github }));
+    };
+    const extra = { deviceId, ...(photo ? { photo: tinyPhoto, pageUrl: "https://forest.example/app" } : {}) };
+    await run({ handler, store, photos, filed, erase, extra });
+  });
+}
+const someoneElsesPlace = () => ({ number: 7, html_url: "https://github.com/x/y/issues/7", body: filedBy(OTHER_B1) });
+
+test("a report whose GitHub reply was lost is found by a later erasure once the app has sent it again", async () => {
+  await withLostReply({ photo: true }, async ({ handler, store, erase, extra }) => {
+    assert.equal((await handler(feedbackEvent(extra))).statusCode, 502);
+    const retry = await handler(feedbackEvent(extra));
+    assert.equal(JSON.parse(retry.body).duplicate, true);
+    const { summary } = await erase();
+    assert.deepEqual(summary.issues.redacted, [41]);
+    assert.deepEqual(summary.issues.photosToCheck, [], "the photo sent with it is known to be theirs");
+  });
+});
+
+test("a second report of a place whose reply was lost has its comment erased", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace() }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 502);
+    assert.equal(JSON.parse((await handler(placeCheckEvent(extra))).body).duplicate, true);
+    const { summary, github } = await erase();
+    assert.deepEqual(summary.issues.redacted, [7]);
+    assert.equal(github.issues[7].comments[0].body, communityDelete.REDACTED_BODY);
+    assert.match(github.issues[7].body, /What I saw/, "the other person's report is left alone");
+  });
+});
+
+test("sending someone else's request id records nothing against the sender", async () => {
+  for (const openIssue of [null, someoneElsesPlace()]) {
+    await withLostReply({ openIssue }, async ({ handler, store, extra }) => {
+      const event = openIssue ? placeCheckEvent : feedbackEvent;
+      await handler(event(extra));
+      const attacker = await handler(event({ ...extra, deviceId: OTHER_B1 }));
+      assert.equal(JSON.parse(attacker.body).duplicate, true);
+      assert.deepEqual(keysWith(store, "issues/"), []);
+      assert.deepEqual(keysWith(store, "mine/"), []);
+      assert.deepEqual(keysWith(store, "refs/"), []);
+    });
+  }
+});
+
+test("a retry of a report that is already recorded adds no second entry to the log", async () => {
+  await withLostReply({}, async ({ handler, store, extra }) => {
+    await handler(feedbackEvent(extra));
+    await handler(feedbackEvent(extra));
+    const { setClaimStore } = require(require.resolve("../netlify/functions/report-missing-data"));
+    setClaimStore(escalationStoreForReports());
+    const now = Date.now;
+    Date.now = () => now() + 60000;
+    try { await handler(feedbackEvent(extra)); } finally { Date.now = now; }
+    assert.equal((await store.get(`mine/${ERASED_A1}`)).length, 1);
+  });
+});
+
+test("a comment GitHub accepted but answered with a server error is erased along with the new issue", async () => {
+  await withLostReply({ openIssue: someoneElsesPlace(), commentStatus: 502, photo: true }, async ({ handler, erase, extra }) => {
+    assert.equal((await handler(placeCheckEvent(extra))).statusCode, 200);
+    const { summary } = await erase();
+    assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
-
