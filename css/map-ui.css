@@ -687,7 +687,11 @@ a.nearest-item {
 /* A narrow map: tighter, and "40m behind" or "40m to left", with the rest of the words for a screen reader only. */
 .ahead-hint.is-short {
   gap: var(--space-1);
-  padding: 0 var(--space-2) 0 var(--space-1);
+  padding-inline: var(--space-1);
+}
+
+.ahead-hint.is-short .ahead-hint-arrow {
+  font-size: 0.8125rem;
 }
 
 .ahead-hint.is-short .ahead-hint-spare {

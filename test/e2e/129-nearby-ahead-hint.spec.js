@@ -250,7 +250,9 @@ test("on a 320px map the short words cannot be read as distance left to go", asy
   await open(page);
   await onePlace(page, { name: "The Extraordinarily Long Named Tavern", categoryLabel: "Pub" }, 90);
   await expect(pill(page)).toHaveClass(/is-short/);
+  await expect(pill(page)).not.toHaveClass(/is-wide/);
   expect(await visibleWords(page)).toMatch(/^Pub [\d.]+k?m to right$/);
+  await expect(pill(page)).toContainText(/to your right/);
 });
 
 test("something close behind is mentioned although everything ahead is closer", async ({ page }) => {
@@ -298,7 +300,9 @@ for (const [width, height] of [[393, 727], [320, 568]]) {
     expect(box.y + box.height).toBeLessThanOrEqual(map.bottom);
     const overDot = map.dot.x + 21 > box.x && map.dot.x - 21 < box.x + box.width && map.dot.y + 21 > box.y && map.dot.y - 21 < box.y + box.height;
     expect(overDot, "the dot and its halo are clear").toBe(false);
+    if (process.env.HINT_SHOTS) await page.screenshot({ path: `${process.env.HINT_SHOTS}/large-${width}.png` });
     await expect(nudge(page)).toBeVisible();
+    if (process.env.HINT_SHOTS) { await nudge(page).scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.HINT_SHOTS}/large-nudge-${width}.png` }); }
     const lines = await nudge(page).evaluate((row) => {
       const note = row.querySelector(".source-note");
       const range = document.createRange();

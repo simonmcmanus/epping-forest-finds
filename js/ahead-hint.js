@@ -179,10 +179,11 @@ function placeAheadHint(button) {
   const rect = bestVisibleCanvasRect();
   const beside = Math.min(ASIDE_MAX_WIDTH_PX, Math.floor(rect.width / dpr / 2 - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX));
   const across = Math.floor(rect.width / dpr - 2 * ASIDE_EDGE_PX);
-  const room = `${beside} ${across}`;
+  const above = Math.floor(rect.height * aheadAnchorFraction(rect) / dpr - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX);
+  const room = `${beside} ${across} ${above}`;
   if (!_aside.width || room !== _aside.room) {
     _aside.room = room;
-    measureAheadHint(button, beside, across);
+    measureAheadHint(button, beside, across, above);
   }
   chooseAsideSpot(button, rect, dpr);
   if (_aside.moving) return;
@@ -195,8 +196,9 @@ function placeAheadHint(button) {
 }
 
 // Fits the words beside the dot: as they are, then shortened, then the kind of place for a name still cut. Words that are cut even
-// so (large text) get the width of the map in a top corner instead, in full and on as many lines as they need.
-function measureAheadHint(button, beside, across) {
+// so (large text) get the width of the map in a top corner instead, on as many lines as they need, shortened
+// only when that would reach the dot.
+function measureAheadHint(button, beside, across, above) {
   const { name, where } = _aside.parts;
   const cut = (node) => node.scrollWidth > node.clientWidth;
   button.classList.remove("is-short", "is-wide");
@@ -210,6 +212,11 @@ function measureAheadHint(button, beside, across) {
     button.classList.add("is-wide");
     button.style.maxWidth = `${across}px`;
     name.textContent = _aside.title;
+    // Still clear of the dot below it on a short map.
+    if (button.offsetHeight > above) {
+      button.classList.add("is-short");
+      name.textContent = _aside.kind;
+    }
   }
   _aside.width = button.offsetWidth;
   _aside.height = button.offsetHeight;
