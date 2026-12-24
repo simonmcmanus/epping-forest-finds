@@ -5362,7 +5362,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--space-2); width: 100%; container-type: inline-size; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
-.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
+.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip, .walk-complete .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { min-width: 0; white-space: nowrap; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
@@ -5520,6 +5520,11 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: var(--space-2); align-items: stretch; }
+/* The app's "On your lock screen" row: a settings row whose control is a button (js/walk-lockscreen.js). */
+.walk-lock-row { margin-top: var(--space-3); cursor: default; }
+.walk-lock-row > .button { flex: none; width: auto; min-width: 0; padding: 0 var(--space-4); }
+/* The sheet's heading keeps clear of the card's close button. */
+.walk-lock-card .onboarding-step-title { padding: 0 var(--tap-target); }
 /* The walk's buttons are the shared .button (primary) and .button-ghost; here only their size and place in the walk. */
 .walk-btn { min-height: 48px; padding: 0 var(--space-4); white-space: normal; }
 .walk-btn-primary { flex: 1; }
@@ -5573,8 +5578,14 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
 .walk-complete-tile strong { color: var(--gold-ink); font-size: 1.2rem; line-height: 1.2; }
 .walk-complete-tile span { color: var(--muted); font-size: 0.85rem; }
-.walk-complete .walk-actions, .walk-complete .walk-complete-next { width: 100%; }
+.walk-complete .walk-actions, .walk-complete .walk-complete-next, .walk-complete .walk-record-row { width: 100%; }
 .walk-next-icon { width: 40px; height: 40px; flex: none; }
+/* Recording for Apple Health (js/walk-recording.js): the chip and Finish on one row, and the result tile across the card. */
+.walk-record-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.walk-record-row > .walk-chip { min-width: 0; gap: var(--space-2); }
+.walk-record-row > .button { flex: none; min-height: var(--tap-target); }
+.walk-record-actions > .walk-btn { flex: 1; }
+.walk-complete-tiles.walk-record-result { grid-template-columns: 1fr; }
 /* Walk progress is one compact row (label, the coins line, the app-only note), wrapping only when the phone is too narrow. */
 .walk-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); margin: 8px 0 4px; padding: 8px var(--space-3); border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--tile-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-score h3 { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }

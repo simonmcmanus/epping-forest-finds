@@ -48,8 +48,10 @@ function loadCommunity({ fix, at }) {
   for (const file of ["js/shared.js", "js/normalize.js", "js/points-currency.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext("globalThis.__api = { communityTreeCheckHtml };", context);
-  return { api: context.__api, outbox };
+  const widgetSends = [];
+  context.widgetStateChanged = () => widgetSends.push(Object.keys(context.communityReadLocal()));
+  vm.runInContext("globalThis.__api = { communityTreeCheckHtml, communityWriteLocal };", context);
+  return { api: context.__api, outbox, widgetSends };
 }
 
 
@@ -108,4 +110,10 @@ test("within 10 m and not yet verified, the checkpoint tells the walker to press
   const shown = text(api.communityTreeCheckHtml(LISTED));
   assert.match(shown, /Within 10m\. Press Verify for the coins\./);
   assert.ok(!/Walk within 10m to verify/.test(shown));
+});
+
+test("the iPhone widget is told as soon as a tree goes into the reports log", () => {
+  const { api, widgetSends } = loadCommunity({ fix: { accuracy: 6 } });
+  api.communityWriteLocal({ "tree:4242": { status: "VERIFIED" } });
+  assert.deepEqual(widgetSends.at(-1), ["tree:4242"]);
 });

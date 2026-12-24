@@ -18,10 +18,125 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		A1F0E0042F00000100C0FFEE /* ForestHeadingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */; };
 		A1F0E0082F00000100C0FFEE /* ForestAuthSessionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */; };
-		A1F0E00A2F00000100C0FFEE /* ForestAlertsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0092F00000100C0FFEE /* ForestAlertsPlugin.swift */; };
+		A1F0E1022F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */; };
+		A1F0E2022F00000100C0FFEE /* ForestAlertsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E2012F00000100C0FFEE /* ForestAlertsPlugin.swift */; };
 		A1F0E0062F00000100C0FFEE /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0052F00000100C0FFEE /* MainViewController.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		A1F0E00A2F00000100C0FFEE /* ForestOpenLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0092F00000100C0FFEE /* ForestOpenLink.swift */; };
+		A1F0E00C2F00000100C0FFEE /* ForestIntentsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E00B2F00000100C0FFEE /* ForestIntentsPlugin.swift */; };
+		A1F0E00E2F00000100C0FFEE /* ForestAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E00D2F00000100C0FFEE /* ForestAppIntents.swift */; };
+		FA7C0A7C2F00000100000002 /* ForestWatchPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000001 /* ForestWatchPlugin.swift */; };
+		FA7C0A7C2F00000100000040 /* ForestWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000020 /* ForestWatchApp.swift */; };
+		FA7C0A7C2F00000100000041 /* WalkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000021 /* WalkView.swift */; };
+		FA7C0A7C2F00000100000042 /* WalkModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000022 /* WalkModel.swift */; };
+		FA7C0A7C2F00000100000043 /* WalkLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000023 /* WalkLogic.swift */; };
+		FA7C0A7C2F00000100000044 /* WorkoutKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */; };
+		FA7C0A7C2F00000100000061 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000060 /* Assets.xcassets */; };
+		FA7C0A7C2F00000100000063 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */; };
+		FA7C0A7C2F00000100000010 /* ForestWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = FA7C0A7C2F00000100000004 /* ForestWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1F0E3022F00000100C0FFEE /* ForestWalkLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */; };
+		A1F0E3042F00000100C0FFEE /* ForestWalkRecorderPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */; };
+		EFF00000000000000000001A /* AroundYouWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000002 /* AroundYouWidget.swift */; };
+		EFF00000000000000000001B /* AroundYouIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000003 /* AroundYouIntent.swift */; };
+		EFF00000000000000000001C /* AroundYouProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000004 /* AroundYouProvider.swift */; };
+		EFF00000000000000000001D /* AroundYouView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000005 /* AroundYouView.swift */; };
+		EFF00000000000000000001E /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000006 /* Components.swift */; };
+		EFF00000000000000000001F /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000007 /* Theme.swift */; };
+		EFF000000000000000000020 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000008 /* SharedStore.swift */; };
+		EFF000000000000000000021 /* WidgetLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000009 /* WidgetLocation.swift */; };
+		EFF000000000000000000022 /* AroundYou.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000A /* AroundYou.swift */; };
+		EFF000000000000000000023 /* AroundYouModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000B /* AroundYouModel.swift */; };
+		EFF000000000000000000024 /* Builder.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000C /* Builder.swift */; };
+		EFF000000000000000000025 /* Format.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000D /* Format.swift */; };
+		EFF000000000000000000026 /* Geo.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000E /* Geo.swift */; };
+		EFF000000000000000000027 /* Tiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF00000000000000000000F /* Tiles.swift */; };
+		EFF000000000000000000028 /* WidgetInputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000010 /* WidgetInputs.swift */; };
+		EFF000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000012 /* PrivacyInfo.xcprivacy */; };
+		EFF00000000000000000002A /* RobotoSlab-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000014 /* RobotoSlab-Bold.ttf */; };
+		EFF00000000000000000002B /* Generated in Resources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000015 /* Generated */; };
+		EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000016 /* ForestWidgetPlugin.swift */; };
+		E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetBundle.swift */; };
+		E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000009 /* EFFWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C11F000002010000C11F0000 /* ClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001010000C11F0000 /* ClipApp.swift */; };
+		C11F000002020000C11F0000 /* ClipRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001020000C11F0000 /* ClipRootView.swift */; };
+		C11F000002030000C11F0000 /* ClipModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001030000C11F0000 /* ClipModel.swift */; };
+		C11F000002040000C11F0000 /* Invocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001040000C11F0000 /* Invocation.swift */; };
+		C11F000002050000C11F0000 /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001050000C11F0000 /* SignIn.swift */; };
+		C11F000002060000C11F0000 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001060000C11F0000 /* SessionStore.swift */; };
+		C11F000002070000C11F0000 /* BetaAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001070000C11F0000 /* BetaAPI.swift */; };
+		C11F000002080000C11F0000 /* WalkWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001080000C11F0000 /* WalkWebView.swift */; };
+		C11F000002090000C11F0000 /* beta-gate.js in Resources */ = {isa = PBXBuildFile; fileRef = C11F000001090000C11F0000 /* beta-gate.js */; };
+		C11F000002100000C11F0000 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C11F000001100000C11F0000 /* Assets.xcassets */; };
+		C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1F0E0012F00000100C0FFEE /* PrivacyInfo.xcprivacy */; };
+		C11F000000020000C11F0000 /* Clip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = C11F000000010000C11F0000 /* Clip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
+		B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */; };
+		B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */; };
+		B2C000000000000000000007 /* ForestWalkController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000006 /* ForestWalkController.swift */; };
+		B2C000000000000000000009 /* ForestNearbyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000008 /* ForestNearbyController.swift */; };
+		B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000A /* ForestWalkLiveActivity.swift */; };
+		B2C00000000000000000000D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000C /* Assets.xcassets */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		FA7C0A7C2F00000100000012 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = FA7C0A7C2F00000100000003;
+			remoteInfo = ForestWatch;
+		};
+		E5FA00000000000000000026 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E5FA00000000000000000021;
+			remoteInfo = EFFWidgets;
+		};
+		C11F000000100000C11F0000 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C11F000000040000C11F0000;
+			remoteInfo = Clip;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		FA7C0A7C2F00000100000009 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				FA7C0A7C2F00000100000010 /* ForestWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5FA00000000000000000025 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000030000C11F0000 /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				C11F000000020000C11F0000 /* Clip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -36,10 +151,72 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestHeadingPlugin.swift; sourceTree = "<group>"; };
 		A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestAuthSessionPlugin.swift; sourceTree = "<group>"; };
-		A1F0E0092F00000100C0FFEE /* ForestAlertsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestAlertsPlugin.swift; sourceTree = "<group>"; };
+		A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestShortcutsPlugin.swift; sourceTree = "<group>"; };
+		A1F0E2012F00000100C0FFEE /* ForestAlertsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestAlertsPlugin.swift; sourceTree = "<group>"; };
 		A1F0E0052F00000100C0FFEE /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		A1F0E0092F00000100C0FFEE /* ForestOpenLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestOpenLink.swift; sourceTree = "<group>"; };
+		A1F0E00B2F00000100C0FFEE /* ForestIntentsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestIntentsPlugin.swift; sourceTree = "<group>"; };
+		A1F0E00D2F00000100C0FFEE /* ForestAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestAppIntents.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000001 /* ForestWatchPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWatchPlugin.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000020 /* ForestWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWatchApp.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000021 /* WalkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkView.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000022 /* WalkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkModel.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000023 /* WalkLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkLogic.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutKeeper.swift; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000060 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000064 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000065 /* ForestWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ForestWatch.entitlements; sourceTree = "<group>"; };
+		FA7C0A7C2F00000100000004 /* ForestWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ForestWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLocation.swift; sourceTree = "<group>"; };
+		A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkRecorderPlugin.swift; sourceTree = "<group>"; };
+		A1F0E3052F00000100C0FFEE /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		EFF000000000000000000002 /* AroundYouWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYouWidget.swift; sourceTree = "<group>"; };
+		EFF000000000000000000003 /* AroundYouIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYouIntent.swift; sourceTree = "<group>"; };
+		EFF000000000000000000004 /* AroundYouProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYouProvider.swift; sourceTree = "<group>"; };
+		EFF000000000000000000005 /* AroundYouView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYouView.swift; sourceTree = "<group>"; };
+		EFF000000000000000000006 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		EFF000000000000000000007 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		EFF000000000000000000008 /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+		EFF000000000000000000009 /* WidgetLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetLocation.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000A /* AroundYou.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYou.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000B /* AroundYouModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AroundYouModel.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000C /* Builder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Builder.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000D /* Format.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Format.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000E /* Geo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Geo.swift; sourceTree = "<group>"; };
+		EFF00000000000000000000F /* Tiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tiles.swift; sourceTree = "<group>"; };
+		EFF000000000000000000010 /* WidgetInputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetInputs.swift; sourceTree = "<group>"; };
+		EFF000000000000000000012 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		EFF000000000000000000013 /* EFFWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EFFWidgets.entitlements; sourceTree = "<group>"; };
+		EFF000000000000000000014 /* RobotoSlab-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = RobotoSlab-Bold.ttf; path = Fonts/RobotoSlab-Bold.ttf; sourceTree = "<group>"; };
+		EFF000000000000000000015 /* Generated */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Generated; sourceTree = "<group>"; };
+		EFF000000000000000000016 /* ForestWidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWidgetPlugin.swift; sourceTree = "<group>"; };
+		EFF000000000000000000017 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		E5FA00000000000000000005 /* EFFWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFFWidgetBundle.swift; sourceTree = "<group>"; };
+		E5FA00000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		E5FA00000000000000000009 /* EFFWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EFFWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11F000001010000C11F0000 /* ClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipApp.swift; sourceTree = "<group>"; };
+		C11F000001020000C11F0000 /* ClipRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipRootView.swift; sourceTree = "<group>"; };
+		C11F000001030000C11F0000 /* ClipModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipModel.swift; sourceTree = "<group>"; };
+		C11F000001040000C11F0000 /* Invocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Invocation.swift; sourceTree = "<group>"; };
+		C11F000001050000C11F0000 /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
+		C11F000001060000C11F0000 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		C11F000001070000C11F0000 /* BetaAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetaAPI.swift; sourceTree = "<group>"; };
+		C11F000001080000C11F0000 /* WalkWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkWebView.swift; sourceTree = "<group>"; };
+		C11F000001090000C11F0000 /* beta-gate.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = beta-gate.js; sourceTree = "<group>"; };
+		C11F000001100000C11F0000 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C11F000001110000C11F0000 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C11F000001120000C11F0000 /* Clip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Clip.entitlements; sourceTree = "<group>"; };
+		C11F000000010000C11F0000 /* Clip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Clip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11F000000140000C11F0000 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityAttributes.swift; sourceTree = "<group>"; };
+		B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityPlugin.swift; sourceTree = "<group>"; };
+		B2C000000000000000000006 /* ForestWalkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkController.swift; sourceTree = "<group>"; };
+		B2C000000000000000000008 /* ForestNearbyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestNearbyController.swift; sourceTree = "<group>"; };
+		B2C00000000000000000000A /* ForestWalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLiveActivity.swift; sourceTree = "<group>"; };
+		B2C00000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,6 +228,27 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA7C0A7C2F00000100000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5FA00000000000000000023 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000060000C11F0000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -59,7 +257,10 @@
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
+				FA7C0A7C2F00000100000005 /* ForestWatch */,
 				504EC3051FED79650016851F /* Products */,
+				E5FA0000000000000000002B /* EFFWidgets */,
+				C11F000000080000C11F0000 /* Clip */,
 			);
 			sourceTree = "<group>";
 		};
@@ -67,6 +268,9 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				FA7C0A7C2F00000100000004 /* ForestWatch.app */,
+				E5FA00000000000000000009 /* EFFWidgets.appex */,
+				C11F000000010000C11F0000 /* Clip.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,7 +282,15 @@
 				A1F0E0052F00000100C0FFEE /* MainViewController.swift */,
 				A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */,
 				A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */,
-				A1F0E0092F00000100C0FFEE /* ForestAlertsPlugin.swift */,
+				A1F0E0092F00000100C0FFEE /* ForestOpenLink.swift */,
+				A1F0E00B2F00000100C0FFEE /* ForestIntentsPlugin.swift */,
+				A1F0E00D2F00000100C0FFEE /* ForestAppIntents.swift */,
+				A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */,
+				FA7C0A7C2F00000100000001 /* ForestWatchPlugin.swift */,
+				A1F0E2012F00000100C0FFEE /* ForestAlertsPlugin.swift */,
+				A1F0E3012F00000100C0FFEE /* ForestWalkLocation.swift */,
+				A1F0E3032F00000100C0FFEE /* ForestWalkRecorderPlugin.swift */,
+				A1F0E3052F00000100C0FFEE /* App.entitlements */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -88,8 +300,88 @@
 				A1F0E0012F00000100C0FFEE /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				EFF000000000000000000016 /* ForestWidgetPlugin.swift */,
+				EFF000000000000000000017 /* App.entitlements */,
+				C11F000000140000C11F0000 /* App.entitlements */,
+				B2C000000000000000000001 /* ForestWalkActivityAttributes.swift */,
+				B2C000000000000000000004 /* ForestWalkActivityPlugin.swift */,
+				B2C000000000000000000006 /* ForestWalkController.swift */,
+				B2C000000000000000000008 /* ForestNearbyController.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		FA7C0A7C2F00000100000005 /* ForestWatch */ = {
+			isa = PBXGroup;
+			children = (
+				FA7C0A7C2F00000100000020 /* ForestWatchApp.swift */,
+				FA7C0A7C2F00000100000021 /* WalkView.swift */,
+				FA7C0A7C2F00000100000022 /* WalkModel.swift */,
+				FA7C0A7C2F00000100000023 /* WalkLogic.swift */,
+				FA7C0A7C2F00000100000024 /* WorkoutKeeper.swift */,
+				FA7C0A7C2F00000100000060 /* Assets.xcassets */,
+				FA7C0A7C2F00000100000064 /* Info.plist */,
+				FA7C0A7C2F00000100000065 /* ForestWatch.entitlements */,
+				FA7C0A7C2F00000100000062 /* PrivacyInfo.xcprivacy */,
+			);
+			path = ForestWatch;
+			sourceTree = "<group>";
+		};
+		EFF00000000000000000002F /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				EFF00000000000000000000A /* AroundYou.swift */,
+				EFF00000000000000000000B /* AroundYouModel.swift */,
+				EFF00000000000000000000C /* Builder.swift */,
+				EFF00000000000000000000D /* Format.swift */,
+				EFF00000000000000000000E /* Geo.swift */,
+				EFF00000000000000000000F /* Tiles.swift */,
+				EFF000000000000000000010 /* WidgetInputs.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		E5FA0000000000000000002B /* EFFWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				E5FA00000000000000000005 /* EFFWidgetBundle.swift */,
+				EFF000000000000000000002 /* AroundYouWidget.swift */,
+				EFF000000000000000000003 /* AroundYouIntent.swift */,
+				EFF000000000000000000004 /* AroundYouProvider.swift */,
+				EFF000000000000000000005 /* AroundYouView.swift */,
+				EFF000000000000000000006 /* Components.swift */,
+				EFF000000000000000000007 /* Theme.swift */,
+				EFF000000000000000000008 /* SharedStore.swift */,
+				EFF000000000000000000009 /* WidgetLocation.swift */,
+				EFF00000000000000000002F /* Core */,
+				EFF000000000000000000012 /* PrivacyInfo.xcprivacy */,
+				EFF000000000000000000013 /* EFFWidgets.entitlements */,
+				EFF000000000000000000014 /* RobotoSlab-Bold.ttf */,
+				EFF000000000000000000015 /* Generated */,
+				E5FA00000000000000000008 /* Info.plist */,
+				B2C00000000000000000000A /* ForestWalkLiveActivity.swift */,
+				B2C00000000000000000000C /* Assets.xcassets */,
+			);
+			path = EFFWidgets;
+			sourceTree = "<group>";
+		};
+		C11F000000080000C11F0000 /* Clip */ = {
+			isa = PBXGroup;
+			children = (
+				C11F000001010000C11F0000 /* ClipApp.swift */,
+				C11F000001020000C11F0000 /* ClipRootView.swift */,
+				C11F000001030000C11F0000 /* ClipModel.swift */,
+				C11F000001040000C11F0000 /* Invocation.swift */,
+				C11F000001050000C11F0000 /* SignIn.swift */,
+				C11F000001060000C11F0000 /* SessionStore.swift */,
+				C11F000001070000C11F0000 /* BetaAPI.swift */,
+				C11F000001080000C11F0000 /* WalkWebView.swift */,
+				C11F000001090000C11F0000 /* beta-gate.js */,
+				C11F000001100000C11F0000 /* Assets.xcassets */,
+				C11F000001110000C11F0000 /* Info.plist */,
+				C11F000001120000C11F0000 /* Clip.entitlements */,
+			);
+			path = Clip;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -102,10 +394,16 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				FA7C0A7C2F00000100000009 /* Embed Watch Content */,
+				E5FA00000000000000000025 /* Embed Foundation Extensions */,
+				C11F000000030000C11F0000 /* Embed App Clips */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				FA7C0A7C2F00000100000011 /* PBXTargetDependency */,
+				E5FA00000000000000000027 /* PBXTargetDependency */,
+				C11F000000090000C11F0000 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -114,6 +412,57 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		FA7C0A7C2F00000100000003 /* ForestWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FA7C0A7C2F00000100000013 /* Build configuration list for PBXNativeTarget "ForestWatch" */;
+			buildPhases = (
+				FA7C0A7C2F00000100000006 /* Sources */,
+				FA7C0A7C2F00000100000007 /* Frameworks */,
+				FA7C0A7C2F00000100000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ForestWatch;
+			productName = ForestWatch;
+			productReference = FA7C0A7C2F00000100000004 /* ForestWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E5FA00000000000000000021 /* EFFWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E5FA00000000000000000028 /* Build configuration list for PBXNativeTarget "EFFWidgets" */;
+			buildPhases = (
+				E5FA00000000000000000022 /* Sources */,
+				E5FA00000000000000000023 /* Frameworks */,
+				E5FA00000000000000000024 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EFFWidgets;
+			productName = EFFWidgets;
+			productReference = E5FA00000000000000000009 /* EFFWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C11F000000040000C11F0000 /* Clip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C11F000000110000C11F0000 /* Build configuration list for PBXNativeTarget "Clip" */;
+			buildPhases = (
+				C11F000000050000C11F0000 /* Sources */,
+				C11F000000060000C11F0000 /* Frameworks */,
+				C11F000000070000C11F0000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Clip;
+			productName = Clip;
+			productReference = C11F000000010000C11F0000 /* Clip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
 		};
 /* End PBXNativeTarget section */
 
@@ -124,9 +473,21 @@
 				LastSwiftUpdateCheck = 0920;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
+					C11F000000040000C11F0000 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+					E5FA00000000000000000021 = {
+						CreatedOnToolsVersion = 14.1;
+						ProvisioningStyle = Automatic;
+					};
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					FA7C0A7C2F00000100000003 = {
+						CreatedOnToolsVersion = 15.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -148,6 +509,9 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				FA7C0A7C2F00000100000003 /* ForestWatch */,
+				E5FA00000000000000000021 /* EFFWidgets */,
+				C11F000000040000C11F0000 /* Clip */,
 			);
 		};
 /* End PBXProject section */
@@ -167,6 +531,36 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FA7C0A7C2F00000100000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA7C0A7C2F00000100000061 /* Assets.xcassets in Resources */,
+				FA7C0A7C2F00000100000063 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5FA00000000000000000024 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EFF000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */,
+				EFF00000000000000000002A /* RobotoSlab-Bold.ttf in Resources */,
+				EFF00000000000000000002B /* Generated in Resources */,
+				B2C00000000000000000000D /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000070000C11F0000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11F000002090000C11F0000 /* beta-gate.js in Resources */,
+				C11F000002100000C11F0000 /* Assets.xcassets in Resources */,
+				C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -179,11 +573,93 @@
 				A1F0E0062F00000100C0FFEE /* MainViewController.swift in Sources */,
 				A1F0E0042F00000100C0FFEE /* ForestHeadingPlugin.swift in Sources */,
 				A1F0E0082F00000100C0FFEE /* ForestAuthSessionPlugin.swift in Sources */,
-				A1F0E00A2F00000100C0FFEE /* ForestAlertsPlugin.swift in Sources */,
+				A1F0E00E2F00000100C0FFEE /* ForestAppIntents.swift in Sources */,
+				A1F0E00C2F00000100C0FFEE /* ForestIntentsPlugin.swift in Sources */,
+				A1F0E00A2F00000100C0FFEE /* ForestOpenLink.swift in Sources */,
+				A1F0E2022F00000100C0FFEE /* ForestAlertsPlugin.swift in Sources */,
+				A1F0E3022F00000100C0FFEE /* ForestWalkLocation.swift in Sources */,
+				A1F0E3042F00000100C0FFEE /* ForestWalkRecorderPlugin.swift in Sources */,
+				A1F0E1022F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */,
+				FA7C0A7C2F00000100000002 /* ForestWatchPlugin.swift in Sources */,
+				EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */,
+				B2C000000000000000000002 /* ForestWalkActivityAttributes.swift in Sources */,
+				B2C000000000000000000005 /* ForestWalkActivityPlugin.swift in Sources */,
+				B2C000000000000000000007 /* ForestWalkController.swift in Sources */,
+				B2C000000000000000000009 /* ForestNearbyController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FA7C0A7C2F00000100000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA7C0A7C2F00000100000040 /* ForestWatchApp.swift in Sources */,
+				FA7C0A7C2F00000100000041 /* WalkView.swift in Sources */,
+				FA7C0A7C2F00000100000042 /* WalkModel.swift in Sources */,
+				FA7C0A7C2F00000100000043 /* WalkLogic.swift in Sources */,
+				FA7C0A7C2F00000100000044 /* WorkoutKeeper.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5FA00000000000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */,
+				EFF00000000000000000001A /* AroundYouWidget.swift in Sources */,
+				EFF00000000000000000001B /* AroundYouIntent.swift in Sources */,
+				EFF00000000000000000001C /* AroundYouProvider.swift in Sources */,
+				EFF00000000000000000001D /* AroundYouView.swift in Sources */,
+				EFF00000000000000000001E /* Components.swift in Sources */,
+				EFF00000000000000000001F /* Theme.swift in Sources */,
+				EFF000000000000000000020 /* SharedStore.swift in Sources */,
+				EFF000000000000000000021 /* WidgetLocation.swift in Sources */,
+				EFF000000000000000000022 /* AroundYou.swift in Sources */,
+				EFF000000000000000000023 /* AroundYouModel.swift in Sources */,
+				EFF000000000000000000024 /* Builder.swift in Sources */,
+				EFF000000000000000000025 /* Format.swift in Sources */,
+				EFF000000000000000000026 /* Geo.swift in Sources */,
+				EFF000000000000000000027 /* Tiles.swift in Sources */,
+				EFF000000000000000000028 /* WidgetInputs.swift in Sources */,
+				B2C000000000000000000003 /* ForestWalkActivityAttributes.swift in Sources */,
+				B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000050000C11F0000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11F000002010000C11F0000 /* ClipApp.swift in Sources */,
+				C11F000002020000C11F0000 /* ClipRootView.swift in Sources */,
+				C11F000002030000C11F0000 /* ClipModel.swift in Sources */,
+				C11F000002040000C11F0000 /* Invocation.swift in Sources */,
+				C11F000002050000C11F0000 /* SignIn.swift in Sources */,
+				C11F000002060000C11F0000 /* SessionStore.swift in Sources */,
+				C11F000002070000C11F0000 /* BetaAPI.swift in Sources */,
+				C11F000002080000C11F0000 /* WalkWebView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FA7C0A7C2F00000100000011 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = FA7C0A7C2F00000100000003 /* ForestWatch */;
+			targetProxy = FA7C0A7C2F00000100000012 /* PBXContainerItemProxy */;
+		};
+		E5FA00000000000000000027 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E5FA00000000000000000021 /* EFFWidgets */;
+			targetProxy = E5FA00000000000000000026 /* PBXContainerItemProxy */;
+		};
+		C11F000000090000C11F0000 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C11F000000040000C11F0000 /* Clip */;
+			targetProxy = C11F000000100000C11F0000 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -319,6 +795,7 @@
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -341,6 +818,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_FILE = App/Info.plist;
@@ -352,6 +830,149 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		FA7C0A7C2F00000100000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ForestWatch/ForestWatch.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = ForestWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchsimulator watchos";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		FA7C0A7C2F00000100000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ForestWatch/ForestWatch.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = ForestWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchsimulator watchos";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		E5FA00000000000000000029 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = EFFWidgets/EFFWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = EFFWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E5FA0000000000000000002A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = EFFWidgets/EFFWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = EFFWidgets/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C11F000000120000C11F0000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Clip/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C11F000000130000C11F0000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Clip/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -375,6 +996,33 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FA7C0A7C2F00000100000013 /* Build configuration list for PBXNativeTarget "ForestWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA7C0A7C2F00000100000014 /* Debug */,
+				FA7C0A7C2F00000100000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E5FA00000000000000000028 /* Build configuration list for PBXNativeTarget "EFFWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5FA00000000000000000029 /* Debug */,
+				E5FA0000000000000000002A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C11F000000110000C11F0000 /* Build configuration list for PBXNativeTarget "Clip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C11F000000120000C11F0000 /* Debug */,
+				C11F000000130000C11F0000 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

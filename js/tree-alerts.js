@@ -113,7 +113,7 @@ function treeCheckDescriptionHtml() {
 }
 
 const TREE_ALERTS_PROBLEM_TEXT = {
-  notifications: "Notifications are off for Forest Finds. Turn them on in iPhone Settings.",
+  notifications: "Notifications are off for Epping Forest Finds. Turn them on in iPhone Settings.",
   location: "Alerts need Precise Location. Turn it on in iPhone Settings.",
 };
 

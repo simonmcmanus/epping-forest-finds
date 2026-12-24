@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, session = new Map(), routes = {}, location = "capacitor://localhost/nearby#tree=r1", document } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -41,6 +41,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     addEventListener(type, fn) { listeners.set(type, [...(listeners.get(type) || []), fn]); },
     removeEventListener(type, fn) { listeners.set(type, (listeners.get(type) || []).filter((f) => f !== fn)); },
     location: new URL(location),
+    sessionStorage: { getItem: (key) => (session.has(key) ? session.get(key) : null), setItem: (key, value) => session.set(key, String(value)) },
     open: (url, target) => opened.push({ url, target }),
   };
   if (capacitor) window.Capacitor = capacitor;
@@ -48,6 +49,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   if (bundle) window.__FOREST_FINDS_BUNDLE__ = bundle;
   const context = {
     window,
+    ...(document ? { document } : {}),
     setTimeout: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
     clearTimeout: (timer) => { if (timer) timer.live = false; },
     AbortSignal,
@@ -68,7 +70,10 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
     URL,
     Promise,
   };
+  // js/native.js marks the page on Android.
+  if (capacitor && capacitor.getPlatform && capacitor.getPlatform() === "android") context.document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
   context.globalThis = context;
+  if (document) context.document = document;
   vm.createContext(context);
   vm.runInContext(NATIVE_SOURCE, context);
   const fire = (type) => (listeners.get(type) || []).slice().forEach((fn) => fn({ type }));
@@ -242,7 +247,43 @@ test("on the web there is no native heading, and keep-awake and haptics do nothi
   assert.equal(Native.heading, null);
   Native.keepAwake.set(true);
   assert.equal(Native.keepAwake.active, false);
-  Native.haptics.arrive();
+  for (const tick of ["rail", "select", "arrive", "reward", "tap", "celebrate"]) Native.haptics[tick]();
+});
+
+test("in the shell each tick has its own strength: light for taps, medium for coins, success for arriving", async () => {
+  const felt = [];
+  const Haptics = {
+    impact: async ({ style }) => felt.push(`impact ${style}`),
+    notification: async ({ type }) => felt.push(`notification ${type}`),
+  };
+  const { Native } = loadNative({ capacitor: withPlugins({ Haptics }) });
+  for (const tick of ["rail", "select", "arrive", "reward", "tap"]) Native.haptics[tick]();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(felt, ["impact LIGHT", "impact LIGHT", "notification SUCCESS", "impact MEDIUM", "impact LIGHT"]);
+});
+
+test("in the shell a celebration is a run of strong pulses over a few hundred milliseconds, ending in success", async () => {
+  const felt = [];
+  const Haptics = {
+    impact: async ({ style }) => felt.push(`impact ${style}`),
+    notification: async ({ type }) => felt.push(`notification ${type}`),
+  };
+  const { Native, context, runTimers } = loadNative({ capacitor: withPlugins({ Haptics }) });
+  const delays = [];
+  const later = context.setTimeout;
+  context.setTimeout = (fn, ms) => { delays.push(ms); return later(fn, ms); };
+  Native.haptics.celebrate();
+  runTimers();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(felt, ["impact HEAVY", "impact HEAVY", "impact HEAVY", "impact HEAVY", "notification SUCCESS"]);
+  assert.equal(new Set(delays).size, 5, "each at its own moment, not one tick");
+  assert.ok(Math.max(...delays) >= 300 && Math.max(...delays) < 700, "it lasts, without dragging on");
+});
+
+test("a shell built without the haptics plugin stays quiet rather than failing", async () => {
+  const { Native } = loadNative({ capacitor: withPlugins({}) });
+  for (const tick of ["rail", "select", "arrive", "reward", "tap", "celebrate"]) assert.doesNotThrow(() => Native.haptics[tick]());
+  await new Promise((resolve) => setImmediate(resolve));
 });
 
 test("the screen is asked to stay awake once when navigation starts and released once when it ends", async () => {
@@ -277,6 +318,58 @@ test("the app reports the store version and build it was installed as", async ()
   const { Native } = loadNative({ capacitor: withPlugins({ App }) });
   assert.deepEqual({ ...(await Native.appInfo()) }, { version: "1.0.0", build: "42" });
   assert.equal(await loadNative().Native.appInfo(), null);
+});
+
+// --- Recording a walk for Apple Health (iOS shell only) ---
+
+function fakeRecorder(overrides = {}) {
+  const walk = { state: "recording", walkId: "w1", title: "A walk", distanceMetres: 120, durationSeconds: 90 };
+  return {
+    available: async () => ({ available: true }),
+    start: async (options) => ({ started: true, options }),
+    status: async () => walk,
+    finish: async () => ({ ...walk, state: "finished" }),
+    save: async () => ({ saved: true, route: true }),
+    discard: async () => ({ ...walk, state: "idle" }),
+    ...overrides,
+  };
+}
+
+const recorderCapacitor = (platform, recorder) =>
+  fakeCapacitor({ platform, plugins: recorder ? { ForestWalkRecorder: recorder } : {} });
+
+test("walk recording is offered only in the iOS app that carries the recorder: not on the web, Android or an older build", () => {
+  assert.equal(loadNative().Native.walkRecorder, null);
+  const document = { documentElement: { classList: { add() {} } }, addEventListener() {} };
+  assert.equal(loadNative({ capacitor: recorderCapacitor("android", fakeRecorder()), document }).Native.walkRecorder, null);
+  assert.equal(loadNative({ capacitor: recorderCapacitor("ios") }).Native.walkRecorder, null);
+});
+
+test("in the iOS app a walk can be started, followed, finished, saved and thrown away", async () => {
+  const { walkRecorder } = loadNative({ capacitor: recorderCapacitor("ios", fakeRecorder()) }).Native;
+  assert.equal((await walkRecorder.available()).available, true);
+  const started = await walkRecorder.start({ walkId: "w1", title: "A walk" });
+  assert.equal(started.started, true);
+  assert.deepEqual({ ...started.options }, { walkId: "w1", title: "A walk" });
+  assert.equal((await walkRecorder.status()).distanceMetres, 120);
+  assert.equal((await walkRecorder.finish()).state, "finished");
+  assert.equal((await walkRecorder.save()).saved, true);
+  assert.equal((await walkRecorder.discard()).state, "idle");
+});
+
+test("a recorder that fails answers with a plain failure instead of an error", async () => {
+  const fail = async () => { throw new Error("bridge"); };
+  const throwing = () => { throw new Error("bridge"); };
+  for (const broken of [fail, throwing]) {
+    const recorder = fakeRecorder({ available: broken, start: broken, status: broken, finish: broken, save: broken, discard: broken });
+    const { walkRecorder } = loadNative({ capacitor: recorderCapacitor("ios", recorder) }).Native;
+    assert.deepEqual({ ...await walkRecorder.available() }, { available: false });
+    assert.deepEqual({ ...await walkRecorder.start({ walkId: "w1", title: "A walk" }) }, { started: false });
+    assert.deepEqual({ ...await walkRecorder.status() }, { state: "idle" });
+    assert.deepEqual({ ...await walkRecorder.finish() }, { state: "idle" });
+    assert.deepEqual({ ...await walkRecorder.save() }, { saved: false, reason: "failed" });
+    assert.deepEqual({ ...await walkRecorder.discard() }, { state: "idle" });
+  }
 });
 
 // A fake app-storage that records what was written.
@@ -684,14 +777,16 @@ test("every native launch screen is the oak icon tile centred on the app's green
   }
 });
 
-test("the installed app is named Forest Finds under the home-screen icon on iOS and Android", () => {
+test("the iPhone app, widgets, Watch app and App Clip are named Epping Forest Finds; Android stays Forest Finds", () => {
   const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
-  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Forest Finds");
+  assert.equal(JSON.parse(read("native/capacitor.config.json")).appName, "Epping Forest Finds");
+  for (const target of ["App", "EFFWidgets", "ForestWatch", "Clip"]) {
+    assert.match(read(`native/ios/App/${target}/Info.plist`), /<key>CFBundleDisplayName<\/key>\s*<string>Epping Forest Finds<\/string>/, target);
+  }
   const strings = read("native/android/app/src/main/res/values/strings.xml");
   for (const key of ["app_name", "title_activity_main"]) {
     assert.match(strings, new RegExp(`<string name="${key}">Forest Finds</string>`));
   }
-  assert.match(read("native/ios/App/App/Info.plist"), /<key>CFBundleDisplayName<\/key>\s*<string>Forest Finds<\/string>/);
 });
 
 // --- Native sign-in (spec/spec-native.md "Native sign-in (client)") ---
@@ -1149,6 +1244,424 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
   assert.equal(cancelled.Native.auth.status, "signedOut");
 });
 
+// --- Opening a screen from outside (Siri, Shortcuts, Spotlight) ------------------------------
+
+// An iPhone shell with an App plugin: `listeners` are every appUrlOpen listener added, `launch` the URL it was started with.
+function openLinkShell({ launch = null, platform = "ios", session = new Map(), extra = {} } = {}) {
+  const listeners = [];
+  const App = {
+    addListener: async (event, callback) => { if (event === "appUrlOpen") listeners.push(callback); return { remove() {} }; },
+    getLaunchUrl: async () => (launch ? { url: launch } : null),
+  };
+  const capacitor = fakeCapacitor({ platform, plugins: { App, ...extra } });
+  const loaded = loadNative({ capacitor, session });
+  const paths = [];
+  return { ...loaded, listeners, paths, subscribe: () => loaded.Native.openLinks.subscribe((path) => paths.push(path)), emit: (url) => listeners.forEach((fn) => fn({ url })) };
+}
+
+
+const LINK = "eppingforestfinds://open/walks/golden-hill-trail?start=1";
+
+test("a link from Siri while the app runs hands the website path to the app, through one listener", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(LINK);
+  shell.emit("eppingforestfinds://open/nearby#place=id%3A7");
+  assert.equal(shell.listeners.length, 1);
+  assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1", "/nearby#place=id%3A7"]);
+});
+
+test("a link that launched the app is delivered once, whichever way it arrives first, after the app is ready", async () => {
+  for (const eventFirst of [true, false]) {
+    const shell = openLinkShell({ launch: LINK });
+    if (eventFirst) shell.emit(LINK);
+    await settle();
+    if (!eventFirst) shell.emit(LINK);
+    shell.subscribe();
+    await settle();
+    assert.deepEqual(shell.paths, ["/walks/golden-hill-trail?start=1"], eventFirst ? "event first" : "launch URL first");
+    shell.emit(LINK);
+    assert.equal(shell.paths.length, 2, "asking again later is a new request");
+  }
+});
+
+test("a reload of the page does not replay the link that launched the app", async () => {
+  const session = new Map();
+  const first = openLinkShell({ launch: LINK, session });
+  first.subscribe();
+  await settle();
+  const reloaded = openLinkShell({ launch: LINK, session });
+  reloaded.subscribe();
+  await settle();
+  assert.deepEqual(first.paths, ["/walks/golden-hill-trail?start=1"]);
+  assert.deepEqual(reloaded.paths, []);
+});
+
+test("only the app's own open links are passed on", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  for (const url of ["https://open/nearby", "eppingforestfinds://auth?code=a&state=b", "eppingforestfinds://user@open/nearby", "eppingforestfinds://open:9/nearby", "not a url"]) shell.emit(url);
+  assert.deepEqual(shell.paths, []);
+});
+
+test("sign-in links still reach sign-in, from the same single listener", async () => {
+  const opened = [];
+  const shell = openLinkShell({
+    launch: null,
+    extra: {
+      Browser: { open: async ({ url }) => { opened.push(url); }, close: async () => {}, addListener: async () => ({}) },
+      SecureStorage: { internalGetItem: async () => ({ data: null }), internalSetItem: async () => {}, internalRemoveItem: async () => ({}) },
+    },
+  });
+  await shell.Native.auth.start();
+  const state = new URL(opened[0]).searchParams.get("nstate");
+  shell.emit(`eppingforestfinds://auth?error=denied&state=${state}`);
+  assert.equal(shell.listeners.length, 1);
+  assert.equal(shell.Native.auth.status, "failed");
+});
+
+test("the web and Android have no open links or Siri", () => {
+  for (const loaded of [loadNative(), openLinkShell({ platform: "android", extra: { ForestIntents: {} } })]) {
+    assert.equal(loaded.Native.openLinks, null);
+    assert.equal(loaded.Native.siri, null);
+  }
+});
+
+// js/router.js openPathTarget in the iOS shell, whose origin is capacitor://localhost: URL.origin is "null" there.
+function openPathTargetAt(origin) {
+  const context = { URL, URLSearchParams, window: { location: { origin, href: `${origin}/nearby` } } };
+  vm.createContext(context);
+  for (const file of ["router-rules.js", "router.js"]) vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  return (raw) => context.openPathTarget(raw);
+}
+
+test("in the iPhone app a link opens the screen it names, not Nearby", () => {
+  const target = openPathTargetAt("capacitor://localhost");
+  assert.equal(target("/walks/golden-hill-trail?start=1").url, "/walks/golden-hill-trail");
+  assert.equal(target("/walks/golden-hill-trail?start=1").start, true);
+  assert.equal(target("/nearby/search").url, "/nearby/search");
+  assert.equal(target("//evil.example/walks").url, "/nearby");
+});
+
+test("a link drops a report pre-fill and keeps the rest of the hash", () => {
+  const target = openPathTargetAt("https://www.eppingforestfinds.uk");
+  assert.equal(target("/feedback#report=hello").url, "/feedback");
+  assert.equal(target("/nearby##report=hello").url, "/nearby");
+  assert.equal(target("/feedback#&#report=hello").url, "/feedback");
+  assert.equal(target("/nearby#&##place=a").url, "/nearby#place=a");
+  assert.equal(target("/nearby#%72eport=hello&place=a%2Fb").url, "/nearby#place=a%2Fb");
+  assert.equal(target("/walks/golden-hill-trail#stop-2").url, "/walks/golden-hill-trail#stop-2");
+});
+
+// --- Home Screen quick actions (spec/spec-native.md "Home Screen quick actions") ----------------
+
+const SHORTCUT_WALKS_KEY = "ff-native-shortcut-walks-v1";
+
+function shortcutShell({ platform = "ios", storage = {}, failFirst = false } = {}) {
+  const sets = [];
+  let failures = failFirst ? 1 : 0;
+  const ForestShortcuts = {
+    set: async ({ items }) => {
+      sets.push(JSON.parse(JSON.stringify(items)));
+      if (failures) { failures -= 1; throw new Error("no"); }
+    },
+  };
+  const loaded = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ForestShortcuts } }), storage });
+  return { ...loaded, sets };
+}
+const titles = (items) => items.map((item) => item.title);
+
+test("the app icon offers Nearby, Walks and Search, in that order, each opening its own screen", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  await settle();
+  assert.deepEqual(sets[0].map(({ title, path }) => [title, path]), [["Nearby", "/nearby"], ["Walks", "/walks"], ["Search", "/nearby/search"]]);
+});
+
+test("Walks is on the app icon only while the walks beta is on for the person", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: false });
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  assert.deepEqual(sets.map(titles), [["Nearby", "Search"], ["Nearby", "Walks", "Search"], ["Nearby", "Search"]]);
+});
+
+test("an unchanged answer is not sent to iOS again", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: true });
+  Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.equal(sets.length, 1);
+});
+
+test("before the beta answer is known, a Walks quick action from an earlier launch stays", async () => {
+  const first = shortcutShell();
+  first.Native.homeShortcuts.set({ walks: true });
+  await settle();
+  const next = shortcutShell({ storage: Object.fromEntries(first.store) });
+  next.Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.deepEqual(next.sets.map(titles), [["Nearby", "Walks", "Search"]]);
+});
+
+test("a first launch with no beta answer yet offers Nearby and Search only", async () => {
+  const { Native, sets, store } = shortcutShell();
+  Native.homeShortcuts.set({ walks: null });
+  await settle();
+  assert.deepEqual(sets.map(titles), [["Nearby", "Search"]]);
+  assert.equal(store.has(SHORTCUT_WALKS_KEY), false);
+});
+
+test("quick actions iOS refused are sent again the next time", async () => {
+  const { Native, sets } = shortcutShell({ failFirst: true });
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  Native.homeShortcuts.set({ walks: false });
+  await settle();
+  assert.equal(sets.length, 2);
+});
+
+test("on the web, on Android and in a build without the plugin there are no quick actions to set", async () => {
+  const android = shortcutShell({ platform: "android" });
+  for (const { Native } of [loadNative(), android, loadNative({ capacitor: fakeCapacitor() })]) {
+    Native.homeShortcuts.set({ walks: true });
+  }
+  await settle();
+  assert.equal(android.sets.length, 0);
+});
+
+test("every quick action icon the app names is a vector template image in the iOS asset catalog (cross-file invariant)", async () => {
+  const { Native, sets } = shortcutShell();
+  Native.homeShortcuts.set({ walks: true });
+  await settle();
+  assert.equal(new Set(sets[0].map((item) => item.icon)).size, 3, "each quick action has its own icon");
+  for (const { icon } of sets[0]) {
+    const dir = path.join(ROOT, "native", "ios", "App", "App", "Assets.xcassets", `${icon}.imageset`);
+    const contents = JSON.parse(fs.readFileSync(path.join(dir, "Contents.json"), "utf8"));
+    assert.equal(contents.properties["template-rendering-intent"], "template", icon);
+    assert.equal(contents.properties["preserves-vector-representation"], true, icon);
+    const svg = fs.readFileSync(path.join(dir, contents.images[0].filename), "utf8");
+    assert.match(svg, /<svg [^>]*width="35" height="35" viewBox="0 0 24 24"/, icon);
+  }
+});
+
+// --- Universal links: the website's own https address opens the same screens ------------------
+
+const WEB = "https://www.eppingforestfinds.uk";
+
+test("a trail sign's link opens its walk, marked as arriving from the sign, keeping other query keys and the hash", () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(`${WEB}/sign/golden-hill-trail`);
+  shell.emit("eppingforestfinds://open/sign/golden-hill-trail");
+  shell.emit(`${WEB}/sign/golden-hill-trail/?show=pubs&from=elsewhere#stop-2`);
+  assert.deepEqual(shell.paths, [
+    "/walks/golden-hill-trail?from=sign",
+    "/walks/golden-hill-trail?from=sign",
+    "/walks/golden-hill-trail?show=pubs&from=sign#stop-2",
+  ]);
+});
+
+test("a shared website link tapped while the app runs hands its path, query and hash to the app", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(`${WEB}/nearby?show=pubs#tree=r17338`);
+  shell.emit(`${WEB}/find/events-cafe/`);
+  shell.emit(`${WEB}/walks/golden-hill-trail#stop-2`);
+  assert.deepEqual(shell.paths, ["/nearby?show=pubs#tree=r17338", "/find/events-cafe/", "/walks/golden-hill-trail#stop-2"]);
+});
+
+test("a shared website link that launched the app is delivered once, whichever way it arrives first", async () => {
+  const url = `${WEB}/nearby#place=id%3A7`;
+  for (const eventFirst of [true, false]) {
+    const shell = openLinkShell({ launch: url });
+    if (eventFirst) shell.emit(url);
+    await settle();
+    if (!eventFirst) shell.emit(url);
+    shell.subscribe();
+    await settle();
+    assert.deepEqual(shell.paths, ["/nearby#place=id%3A7"], eventFirst ? "event first" : "launch URL first");
+  }
+});
+
+test("links to other hosts, schemes, ports or with a username are not opened", async () => {
+  for (const launch of ["https://eppingforestfinds.uk/nearby#tree=r1", "https://www.eppingforestfinds.uk.evil.example/nearby", "https://evil.example/nearby", "http://www.eppingforestfinds.uk/nearby", "https://www.eppingforestfinds.uk:8443/nearby", "https://user@www.eppingforestfinds.uk/nearby", "https://:pw@www.eppingforestfinds.uk/nearby"]) {
+    const shell = openLinkShell({ launch });
+    shell.subscribe();
+    shell.emit(launch);
+    await settle();
+    assert.deepEqual(shell.paths, [], launch);
+  }
+});
+
+// --- Apple Watch (spec/spec-native.md "Apple Watch") -----------------------------------------
+
+function fakeForestWatch({ held = [] } = {}) {
+  const sent = [];
+  const acked = [];
+  let listener = null;
+  return {
+    sent,
+    acked,
+    // Check-ins the plugin still holds natively, until acknowledged.
+    pending: async () => ({ checkIns: held }),
+    ack: async (entry) => { acked.push({ ...entry }); },
+    checkIn: (event) => listener && listener(event),
+    send: async ({ snapshot }) => { sent.push(JSON.parse(snapshot)); },
+    addListener: (event, fn) => { if (event === "checkIn") listener = fn; return { remove() {} }; },
+  };
+}
+
+const WATCH_WALK = {
+  id: "royal", title: "Royal forest", town: "chingford", stops: [
+    { name: "The Lodge", lat: 51.6340, lon: 0.0160 },
+    { name: "Connaught Water", lat: 51.6420, lon: 0.0230 },
+  ], start: { name: "Chingford station", lat: 51.633, lon: 0.0099 },
+  route: [[0.0160, 51.6340], [0.0230, 51.6420]], routeGaps: [], km: 1,
+};
+
+// The walk screen's own check-in and publishing code over the real walk and progress stores, with the walk screen closed.
+function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
+  const ForestWatch = fakeForestWatch({ held });
+  const capacitor = fakeCapacitor();
+  capacitor.Plugins.ForestWatch = ForestWatch;
+  const app = loadNative({ capacitor, storage });
+  const { context } = app;
+  Object.assign(context, {
+    state: { selected: null },
+    document: { querySelector: () => null, getElementById: () => null },
+    fetchMapData: () => new Promise(() => {}),
+    WALK_CHECKPOINTS_URL: "data/walk-checkpoints.json",
+    requestDraw() {},
+  });
+  for (const file of ["walks.js", "walk-progress.js", "walk-checkpoints.js", "walk-screen.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
+  }
+  if (walks) context.setLoadedWalks({ walks });
+  const progress = () => context.progressFor("royal", 2);
+  if (context.wireWatchCheckIns) context.wireWatchCheckIns();
+  return { ...app, ForestWatch, progress };
+}
+
+test("a check-in from the Watch marks the stop reached on the phone with the walk screen closed, and tells the Watch", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  assert.deepEqual([...progress().reached], [0]);
+  assert.equal(progress().status, "in-progress");
+  const snapshot = ForestWatch.sent.at(-1);
+  assert.deepEqual(
+    { v: snapshot.v, walkId: snapshot.walkId, title: snapshot.title, coins: snapshot.coins, completedAt: snapshot.completedAt },
+    { v: 1, walkId: "royal", title: "Royal forest", coins: { earned: 0, total: 0 }, completedAt: null },
+  );
+  assert.deepEqual(snapshot.items, [
+    { kind: "stop", stopIndex: 0, name: "The Lodge", lat: 51.634, lon: 0.016, reached: true },
+    { kind: "stop", stopIndex: 1, name: "Connaught Water", lat: 51.642, lon: 0.023, reached: false },
+  ]);
+  assert.ok(snapshot.updatedAt > 0);
+});
+
+test("the last check-in from the Watch finishes the walk, and a second one for a reached stop changes nothing", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1 });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  const done = progress();
+  assert.equal(done.status, "complete");
+  assert.ok(done.completedAt);
+  assert.equal(ForestWatch.sent.at(-1).completedAt, done.completedAt);
+  const sent = ForestWatch.sent.length;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0 });
+  assert.equal(progress().completedAt, done.completedAt);
+  assert.equal(ForestWatch.sent.length, sent);
+});
+
+test("a Watch check-in that arrives before the walks have loaded is kept, across a relaunch, and applied once they have", () => {
+  const first = loadWatchApp({ walks: null });
+  first.ForestWatch.checkIn({ walkId: "royal", stopIndex: 1 });
+  assert.equal(first.progress().count, 0);
+  const next = loadWatchApp({ walks: null, storage: Object.fromEntries(first.store) });
+  next.context.setLoadedWalks({ walks: [WATCH_WALK] });
+  next.context.applyWatchCheckIns();
+  assert.deepEqual([...next.progress().reached], [1]);
+  // Once applied it is gone: "Start again" is not undone by a replay.
+  next.context.resetWalk("royal");
+  next.context.applyWatchCheckIns();
+  assert.equal(next.progress().count, 0);
+});
+
+test("a malformed Watch check-in, or a stop the walk does not have, is ignored", () => {
+  const { ForestWatch, progress } = loadWatchApp();
+  for (const event of [null, {}, { walkId: "royal" }, { walkId: "royal", stopIndex: -1 }, { walkId: "royal", stopIndex: 7 }, { walkId: "royal", stopIndex: null }]) ForestWatch.checkIn(event);
+  assert.equal(progress().count, 0);
+});
+
+test("the Watch is sent each change once, and nothing outside the iPhone app", () => {
+  const { Native } = loadWatchApp();
+  assert.ok(Native.watch);
+  const ForestWatch = fakeForestWatch();
+  const link = loadNative({ capacitor: withPlugins({ ForestWatch }) }).Native.watch;
+  const snapshot = { v: 1, walkId: "royal", items: [], updatedAt: 1 };
+  link.send(snapshot);
+  link.send({ ...snapshot, updatedAt: 2 });
+  link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 3 });
+  // Opening the walk again sends it even if unchanged, and says when it was opened.
+  link.opened();
+  link.send({ ...snapshot, items: [{ kind: "stop" }], updatedAt: 4 });
+  assert.deepEqual(ForestWatch.sent.map((s) => s.updatedAt), [1, 3, 4]);
+  // Progress keeps the time of the last opening, so a walk ended on the Watch stays ended.
+  assert.deepEqual(ForestWatch.sent.map((s) => s.openedAt > 0), [false, false, true]);
+  link.send({ ...snapshot, updatedAt: 5 });
+  assert.equal(ForestWatch.sent[3].openedAt, ForestWatch.sent[2].openedAt);
+  assert.equal(link.walkId, "royal");
+  assert.equal(loadNative().Native.watch, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.watch, null, "Android has no Watch bridge");
+});
+
+test("\"Start again\" on the phone is not undone by a check-in the Watch made before it", () => {
+  const { context, ForestWatch, progress } = loadWatchApp();
+  const before = Date.now() - 60000;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: before });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  context.state.selected = null;
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: before });
+  assert.equal(progress().count, 0);
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 1, checkedAt: Date.now() + 1000 });
+  assert.deepEqual([...progress().reached], [1]);
+});
+
+test("\"Start again\" drops a Watch check-in still waiting for its walk", () => {
+  const { context, ForestWatch, store } = loadWatchApp({ walks: null });
+  ForestWatch.checkIn({ walkId: "royal", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  ForestWatch.checkIn({ walkId: "other", stopIndex: 0, checkedAt: Date.now() - 1000 });
+  context.state.selected = { type: "walk", walkId: "royal" };
+  context.setWalkView = () => {};
+  context.walkRestart();
+  assert.deepEqual(JSON.parse(store.get("ff-watch-checkins-v1")).map((entry) => entry.walkId), ["other"]);
+});
+
+test("a check-in the iPhone shell still holds is applied at the next launch and then acknowledged", async () => {
+  const entry = { walkId: "royal", stopIndex: 1, checkedAt: 1000 };
+  const { ForestWatch, progress } = loadWatchApp({ held: [entry] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([...progress().reached], [1]);
+  assert.deepEqual(ForestWatch.acked, [entry]);
+});
+
+test("the snapshot lists a walk's tree checkpoints among its stops", () => {
+  const { walkSnapshotOf } = require("../js/walks.js");
+  const checkpoint = { walk: "royal", order: 1, lat: 51.638, lon: 0.02, feature: { type: "veteran-tree", name: "English Oak" } };
+  const snapshot = walkSnapshotOf(WATCH_WALK, { reached: [], completedAt: null }, {
+    journey: [{ kind: "stop", stopIndex: 0 }, { kind: "checkpoint", cp: checkpoint }, { kind: "stop", stopIndex: 1 }],
+    reachedIds: ["royal#1"], coins: { earned: 1, total: 2 }, now: 5,
+  });
+  assert.deepEqual(snapshot.items[1], { kind: "checkpoint", name: "English Oak", lat: 51.638, lon: 0.02, reached: true });
+  assert.deepEqual(snapshot.coins, { earned: 1, total: 2 });
+  assert.equal(snapshot.updatedAt, 5);
+});
+
 test("locked-phone tree alerts exist only in the iPhone app that has the plugin", async () => {
   const started = [];
   const ForestAlerts = { start: async (session) => { started.push(session); return { started: true }; }, status: async () => { throw new Error("no answer"); } };
@@ -1161,4 +1674,141 @@ test("locked-phone tree alerts exist only in the iPhone app that has the plugin"
   assert.equal(loadNative({ capacitor: android }).Native.treeAlerts, null);
   assert.equal(loadNative({ capacitor: withPlugins({}) }).Native.treeAlerts, null);
   assert.equal(loadNative().Native.treeAlerts, null);
+});
+
+// --- iPhone widget (spec/spec-native.md "iPhone widgets") ---
+
+function widgetPlugin({ fail = false } = {}) {
+  const sent = [];
+  return {
+    sent,
+    setState: async ({ json }) => {
+      sent.push(JSON.parse(json));
+      if (fail) throw new Error("no app group");
+    },
+  };
+}
+
+test("only the iPhone app with the widget plugin gets a widget bridge", async () => {
+  assert.equal(loadNative().Native.widget, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.widget, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android", plugins: { ForestWidget: widgetPlugin() } }), document: { addEventListener() {} } }).Native.widget, null);
+  const plugin = widgetPlugin({ fail: true });
+  const { Native } = loadNative({ capacitor: fakeCapacitor({ plugins: { ForestWidget: plugin } }) });
+  assert.equal(await Native.widget.setState({ schema: 1 }), false, "a failing widget never throws into the app");
+  assert.deepEqual(plugin.sent, [{ schema: 1 }]);
+});
+
+// The real stores and js/widget-state.js in one page, with the bridge from js/native.js.
+function loadWidgetApp({ plugin = widgetPlugin(), storage = {}, member = true, platform = "ios", plugins = {} } = {}) {
+  const page = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ...plugins, ForestWidget: plugin } }), storage, document: { addEventListener() {} } });
+  const { context } = page;
+  const timers = [];
+  const handlers = {};
+  const gate = { member };
+  context.setTimeout = (fn) => timers.push(fn);
+  context.document = { readyState: "complete", visibilityState: "visible", addEventListener: (type, fn) => { handlers[type] = fn; } };
+  context.communityEnabled = () => gate.member;
+  context.state = { overviewFilters: [], overviewExpandedGroups: [] };
+  vm.runInContext("const FILTER_STATE_KEY = 'forest-finds-filter-state-v1';", context);
+  for (const file of ["categories.js", "walks.js", "walk-progress.js", "visit-log.js", "filter-state.js", "widget-state.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
+  }
+  const settle = async () => {
+    while (timers.length) timers.shift()();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const run = async (code) => { vm.runInContext(code, context); await settle(); };
+  const background = async () => { context.document.visibilityState = "hidden"; handlers.visibilitychange(); await settle(); };
+  return { ...page, plugin, gate, run, settle, background };
+}
+
+test("the widget is told the saved filters, visits and walk under way, and only when something changes", async () => {
+  const app = loadWidgetApp();
+  await app.settle();
+  assert.equal(app.plugin.sent.length, 1);
+  const [first] = app.plugin.sent;
+  assert.equal(first.schema, 1);
+  assert.ok(first.updatedAt > 0);
+  assert.ok(first.filters.includes("pubs"));
+  assert.deepEqual({ visits: first.visits, walk: first.activeWalk, member: first.walksMember }, { visits: {}, walk: null, member: true });
+  await app.background();
+  assert.equal(app.plugin.sent.length, 1, "nothing changed, nothing sent");
+
+  await app.run("state.overviewFilters = ['pubs', 'trees']; saveFilterState();");
+  assert.deepEqual(app.plugin.sent.at(-1).filters, ["pubs", "trees"]);
+  await app.run("createVisitTracker().onFix({ latitude: 51.6, longitude: 0.05, accuracy: 5 }, [{ id: 'hall', latitude: 51.6, longitude: 0.05 }], { key: () => 'id:hall', now: 1000 });");
+  assert.deepEqual(app.plugin.sent.at(-1).visits, { "id:hall": { count: 1, lastAt: 1000 } });
+  await app.run("markStopReached('older', 0, 3, null, 10); markStopReached('newer', 1, 3, null, 20);");
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "newer", reached: [1], startedAt: 20 });
+  await app.run("markWalkComplete('newer', 3);");
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "older", reached: [0], startedAt: 10 });
+  await app.run("resetWalk('older');");
+  assert.equal(app.plugin.sent.at(-1).activeWalk, null);
+});
+
+test("the widget is told which trees this reader has already checked, so it offers no coins for them", async () => {
+  const app = loadWidgetApp();
+  app.context.communityReadLocal = () => ({ "tree:12": { status: "VERIFIED" }, "tree:3": { status: "GONE" }, "place:id:x": { status: "OPEN_CONFIRMED" }, "moved-confirm:tree:9": {} });
+  await app.settle();
+  assert.deepEqual(app.plugin.sent.at(-1).verifiedTrees, ["tree:r12", "tree:r3"]);
+  app.gate.member = false;
+  await app.run("widgetStateChanged();");
+  assert.deepEqual(app.plugin.sent.at(-1).verifiedTrees, []);
+});
+
+test("clearing or turning off visit history empties it in the widget too", async () => {
+  const storage = { "ff-visit-log-v1": JSON.stringify({ "tree:r1": { count: 2, firstAt: 1, lastAt: 5 } }) };
+  for (const change of ["clearVisitLog();", "setVisitLogEnabled(false);"]) {
+    const app = loadWidgetApp({ storage });
+    await app.settle();
+    assert.deepEqual(app.plugin.sent.at(-1).visits, { "tree:r1": { count: 2, lastAt: 5 } });
+    await app.run(change);
+    assert.deepEqual(app.plugin.sent.at(-1).visits, {}, change);
+  }
+});
+
+test("someone without the beta sends no walk, and leaving the beta is picked up", async () => {
+  const storage = { "ff-walk-progress-v1": JSON.stringify({ w: { reached: [0], startedAt: 1, completedAt: null } }) };
+  const app = loadWidgetApp({ storage });
+  await app.settle();
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "w", reached: [0], startedAt: 1 });
+  app.gate.member = false;
+  await app.run("widgetStateChanged();");
+  assert.equal(app.plugin.sent.at(-1).walksMember, false);
+  assert.equal(app.plugin.sent.at(-1).activeWalk, null);
+});
+
+test("a state the widget did not accept is sent again at the next chance, and other platforms send nothing", async () => {
+  const app = loadWidgetApp({ plugin: widgetPlugin({ fail: true }) });
+  await app.settle();
+  await app.background();
+  assert.equal(app.plugin.sent.length, 2);
+  const android = loadWidgetApp({ platform: "android" });
+  await android.run("saveFilterState();");
+  assert.equal(android.plugin.sent.length, 0);
+});
+
+test("signing out in the app tells the widget at once that this reader is no longer a member, offline too", async () => {
+  const forest = widgetPlugin();
+  const auth = authPlugins({ stored: SIGNED_IN });
+  const app = loadWidgetApp({ plugin: forest, plugins: auth.plugins });
+  app.context.communityReadLocal = () => ({ "tree:12": { status: "VERIFIED" } });
+  app.context.markStopReached("walk", 0, 3, null, 10);
+  await settle();
+  await app.settle();
+  assert.deepEqual([forest.sent.at(-1).walksMember, forest.sent.at(-1).verifiedTrees.length], [true, 1]);
+  await app.Native.auth.signOut();
+  await app.settle();
+  const last = forest.sent.at(-1);
+  assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
+});
+
+test("a trail walk is not sent to the Watch, which would check in its start and finish it unwalked", () => {
+  const trail = { ...WATCH_WALK, id: "trail", routeKind: "official", stops: [WATCH_WALK.stops[0]] };
+  const { context, ForestWatch } = loadWatchApp({ walks: [WATCH_WALK, trail] });
+  context.publishWalkSnapshot(trail);
+  assert.equal(ForestWatch.sent.length, 0);
+  context.publishWalkSnapshot(WATCH_WALK);
+  assert.deepEqual(ForestWatch.sent.map((s) => s.walkId), ["royal"]);
 });

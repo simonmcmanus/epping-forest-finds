@@ -1,0 +1,40 @@
+// The one description of a walk in progress that other surfaces read (the iPhone lock screen, spec/spec-native.md "Walk on
+// the lock screen"): the walk's stops and tree checkpoints in journey order, which are reached, and its coins. It carries walk
+// data only, never the reader's position. A classic script, `require`d by the unit tests. Loaded after walk-screen.js.
+
+/**
+ * { v, walkId, title, coins: { earned, total }, items, completedAt, updatedAt }. `journey` is walkJourneyItems' list (null for
+ * stops alone). A checkpoint item also says whether its tree pays a coin and has been verified.
+ */
+function buildWalkSnapshot(walk, { journey = null, progress, reachedIds = [], earnedIds = [], coins = { earned: 0, total: 0 }, now = Date.now() } = {}) {
+  const list = journey && journey.length ? journey : walk.stops.map((stop, stopIndex) => ({ kind: "stop", stopIndex }));
+  const items = list.map((item) => {
+    if (item.kind === "stop") {
+      const stop = walk.stops[item.stopIndex];
+      return { kind: "stop", name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(item.stopIndex), stopIndex: item.stopIndex };
+    }
+    const cp = item.cp;
+    const id = `${walk.id}#${cp.order}`;
+    return {
+      kind: "checkpoint", name: checkpointTitleText(cp), lat: cp.lat, lon: cp.lon, reached: reachedIds.includes(id), order: cp.order,
+      coin: checkpointEarnsCoin(cp), verified: earnedIds.includes(id),
+    };
+  });
+  return { v: 1, walkId: walk.id, title: walk.title, coins: { earned: coins.earned, total: coins.total }, items, completedAt: progress.completedAt || null, updatedAt: now };
+}
+
+/** The snapshot of a loaded walk from what this device knows now. */
+function walkSnapshotFor(walk, now = Date.now()) {
+  return buildWalkSnapshot(walk, {
+    journey: walkJourneyFor(walk),
+    progress: walkProgressOf(walk),
+    reachedIds: readWalkCheckpoints()[walk.id] || [],
+    earnedIds: walkCheckpointEarnedIds(walk),
+    coins: { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk) },
+    now,
+  });
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { buildWalkSnapshot };
+}

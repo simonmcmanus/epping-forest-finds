@@ -138,7 +138,8 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `netlify/edge-functions/alpha-gate.js` — closed alpha gate on `/app` (see `spec/spec-alpha-access.md`)
 - `netlify/edge-functions/native-cors.js` — CORS on `/api/*` for the native app's two WebView origins only (see `spec/spec-native.md`)
 - `js/native.js` — native capability layer, loaded first: the only client file that knows about Capacitor (see `spec/spec-native.md`)
-- `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects
+- `js/widget-state.js` — tells the iPhone widget the saved filters, visits and walk under way (does nothing elsewhere); the stores call `widgetStateChanged()` when they write. Loaded before `app.js` (see `spec/spec-native.md` "iPhone widgets")
+- `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects; the iPhone widget extension is `ios/App/EFFWidgets` and its data is built by `scripts/build-widget-data.js`
 - `netlify/functions/subscribe.js` — mailing-list sign-up endpoint for the homepage
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
@@ -147,6 +148,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
+- `js/native-index.js` — the walk list and Spotlight entries the iPhone app hands to Siri (spec/spec-native.md "Siri, Shortcuts and Spotlight"); no-op outside the iPhone app. Loaded before `app.js`
 - `js/location-smoothing.js` — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the heading-up camera that follows it while it glides. Loaded before `app.js`
 - `js/tilt.js` — tilt camera state and geometry, and the 3D ground projection. Loaded before `app.js`
 - `js/event-alert.js` — nearby-event proximity check and banner. Loaded before `app.js`
@@ -157,6 +159,10 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/walk-progress.js` — the device-only walk progress store (`ff-walk-progress-v1`): `markStopReached`, `markWalkComplete`, `progressFor`, `resetWalk`; pure over an injectable storage. Loaded after `walks.js`
 - `js/town-sheet.js` — the town sheet's context and header markup (`townSheetContext`, the `townSheet*Html` helpers) and the town picker, the towns map (`openTownPicker`, `dismissTownPicker`, `closeTownPicker`, `chooseTown`); its document and history listeners are registered by `app.js` (`wireTownPickerEvents`). Loaded before `app.js`
 - `js/walk-screen.js` — the walk screen (`walkScreen`, `walkScreenHtml`, `renderWalkScreen`, `openWalk`): stop and checkpoint actions, checkpoint loading, walk map framing and its click handling. Loaded before `app.js`
+- `js/walk-recording.js` — recording a walk for Apple Health on the walk screen (the record button, the Recording row, the "Walk recorded" card and their actions), empty without `Native.walkRecorder`. Loaded before `walk-screen.js`; `app.js` calls `wireWalkRecording()`
+- `js/walk-snapshot.js` — the description of a walk in progress for its lock-screen card (`walkSnapshotFor`; `buildWalkSnapshot` is pure): stops and tree checkpoints in journey order, which are reached or verified, and coins; never the reader's position. Loaded after `walk-screen.js`, before `walk-lockscreen.js`
+- `js/walk-lockscreen.js` — walk on the iPhone lock screen: the consent sheet (`openLockScreenSheet`, shared with nearby trees), the walk screen row, starting and stopping, and merging the native check-ins. Does nothing without `Native.walkActivity`. Loaded after `walk-snapshot.js`, before `app.js`
+- `js/nearby-lockscreen.js` — nearby trees on the iPhone lock screen when not on a walk: when to ask, the Nearby row, the tree list handed to the native side, and start/stop/resume. Loaded after `walk-lockscreen.js`, before `app.js`
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
 - `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`

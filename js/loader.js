@@ -59,7 +59,7 @@ function scheduleOverviewRefreshAfterData() {
     // applying that would nudge the anchor the reader tapped.
     const route = routeValueFromLocation();
     const anchorShown = new URLSearchParams(route).has(NEARBY_ANCHOR_PARAM) && urlMatchesCurrentScreen(route);
-    if (launchRouteStillToApply() && !anchorShown) applySelectionFromHash(false);
+    if ((launchRouteStillToApply() || townTreeLinkHeld()) && !anchorShown) applySelectionFromHash(false);
     else selectOverview();
   }, wait);
 }
@@ -560,6 +560,7 @@ async function loadMapData() {
   };
   fetchTowns(4000).then((doc) => {
     applyTowns(doc);
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     if (!doc) {
       retryTowns(60000);
       window.addEventListener("online", () => retryTowns(60000));
@@ -579,13 +580,20 @@ async function loadMapData() {
   // Walks arriving (or the beta answer) change only walks surfaces: Nearby and its rows are patched in place, never rebuilt
   // (a rebuild flickers the row under a finger), unless a walks surface or a walk link is waiting on them.
   const notifyWalksChange = () => {
+    // A check-in made on the Watch may be waiting for its walk.
+    if (typeof applyWatchCheckIns === "function") applyWatchCheckIns();
     if (state.walksPage || state.townTab === "walks" || state.overviewFilters.includes(WALKS_FILTER_KEY) || launchRouteStillToApply() ||
       (typeof walkScreen === "function" && walkScreen())) notifyInteractiveDataChange();
     else { refreshOpenSearchResults(); requestDraw(); }
   };
   const applyWalks = (doc) => {
+    const linkWaiting = walkLinkPending() && state.dataLoaded && !state.selected && !state.searchScreenOpen && launchRouteStillToApply();
     setLoadedWalks(doc);
+    // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
+    // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.
+    if (linkWaiting) applySelectionFromHash(false);
     notifyWalksChange();
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
@@ -682,6 +690,7 @@ async function loadMapData() {
     // Bounds, the overview or open detail, and the redraw follow in the one pass every dataset that lands in this
     // frame shares (flushInteractiveDataChange).
     scheduleInteractiveDataChange({ treesLanded: true });
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   };
   const treesAppliedPromise = Promise.all([treePromise, namedTreesPromise]).then(([treeData, namedTrees]) => applyTrees(treeData, namedTrees));
 
@@ -879,6 +888,7 @@ async function loadMapData() {
   });
   // The Places step finishes with the place sources alone, not with trees, paths or roads.
   placesPromise.then(() => {
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     setLoadStep("places", "done", state.landmarks.length);
     notifyInteractiveDataChange();
   });
@@ -1019,6 +1029,7 @@ async function loadMapData() {
       state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
+      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
       // Buildings follow the environment file rather than waiting for a draw, in idle time.
       idleThen(3000).then(loadBuildingsIfNeeded);
       return data;
