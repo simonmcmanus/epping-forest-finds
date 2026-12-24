@@ -3,7 +3,7 @@
 
   python3 scripts/make-town-badge.py <slug>
 
-Reads data/icons/src/badge-scenes/<slug>.svg (viewBox 0 0 512 768; draw to the edges, the frame
+Reads scripts/badge-scenes/<slug>.svg (viewBox 0 0 512 768; draw to the edges, the frame
 crops it) and writes data/icons/src/town-<slug>-badge.png. The frame's pixels and outline come from
 the Chingford master, so every badge is the same shape. Then run
 `node scripts/generate-map-icons.js <slug>-badge`, `python3 scripts/optimise_images.py` and
@@ -35,7 +35,7 @@ const { chromium } = require("playwright");
 
 
 def main(slug):
-    scene_path = SRC / "badge-scenes" / f"{slug}.svg"
+    scene_path = ROOT / "scripts/badge-scenes" / f"{slug}.svg"
     png = subprocess.run(["node", "-e", RENDER, str(scene_path)], check=True, capture_output=True, cwd=ROOT).stdout
     scene = Image.open(io.BytesIO(png)).convert("RGBA")
     frame = Image.open(FRAME_MASTER).convert("RGBA")

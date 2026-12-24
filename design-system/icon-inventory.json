@@ -2203,7 +2203,7 @@
         "1536x1536",
         "svg"
       ],
-      "count": 200,
+      "count": 198,
       "gallery": false,
       "preview": "data/icons/src/town-theydon-bois.png",
       "usedIn": []
@@ -2718,7 +2718,7 @@
       "file": "data/icons/town-leyton-badge-192.png",
       "slugs": [],
       "width": 192,
-      "height": 316,
+      "height": 288,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2733,7 +2733,7 @@
       "file": "data/icons/town-leyton-badge-384.png",
       "slugs": [],
       "width": 384,
-      "height": 632,
+      "height": 576,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2748,7 +2748,7 @@
       "file": "data/icons/town-leyton-badge-96.png",
       "slugs": [],
       "width": 96,
-      "height": 158,
+      "height": 144,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2765,7 +2765,7 @@
         "town-leyton-badge"
       ],
       "width": 160,
-      "height": 264,
+      "height": 240,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
