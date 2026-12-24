@@ -18,9 +18,42 @@ function recordFixAndDetectFastTravel(latitude, longitude, now, speed, point) {
   return metresPerSecond >= LOCATION_FAST_TRAVEL_MPS;
 }
 
+// Some phones, sitting still, report two fixed positions tens of metres apart in turn, once a second.
+// When a fix comes straight back to the place just jumped from, the other place is an echo: a single fix
+// near it is ignored until it holds (LOCATION_ECHO_CONFIRM_MS with nothing near the current place between),
+// for as long as echo fixes keep arriving. Returns true for a fix to ignore.
+function isEchoFix(latitude, longitude, now, speed, current) {
+  const memory = state.locationEcho;
+  if (!current || !state.userLocation || (Number.isFinite(speed) && speed >= LOCATION_FAST_TRAVEL_MPS)) {
+    state.locationEcho = null;
+    return false;
+  }
+  const metresTo = (fix) => distanceMetres(fix.latitude, fix.longitude, latitude, longitude);
+  let echo = memory && memory.echo && now - memory.echo.at <= LOCATION_ECHO_WINDOW_MS ? memory.echo : null;
+  if (echo && metresTo(echo) <= LOCATION_ECHO_NEAR_METRES && metresTo(current) > LOCATION_ECHO_NEAR_METRES) {
+    echo.at = now;
+    if (echo.since == null) echo.since = now;
+    if (now - echo.since < LOCATION_ECHO_CONFIRM_MS) return true;
+    echo = null; // it held: a real move
+  } else if (echo) {
+    echo.since = null;
+  }
+  let jump = memory ? memory.jump : null;
+  const returned = jump && now - jump.at <= LOCATION_ECHO_WINDOW_MS
+    && metresTo(jump.from) <= LOCATION_ECHO_NEAR_METRES && metresTo(current) > LOCATION_ECHO_NEAR_METRES;
+  if (returned) echo = { latitude: current.latitude, longitude: current.longitude, at: now, since: null };
+  if (distanceMetres(current.latitude, current.longitude, latitude, longitude) >= LOCATION_ECHO_JUMP_METRES) {
+    jump = { from: { latitude: current.latitude, longitude: current.longitude }, at: now };
+  }
+  state.locationEcho = { jump, echo };
+  return false;
+}
+
 // Turns one raw fix into the position the app should use. The smoothing itself is done by
 // advanceLocationGlide() every frame; this only records where to head for.
 function ingestLocationFix(latitude, longitude, accuracy, now = performance.now(), speed = null) {
+  // An ignored fix leaves everything as it was, state.rawUserLocation included (applyLocationFix reads that).
+  if (isEchoFix(latitude, longitude, now, speed, state.rawUserLocation)) return state.userLocation;
   const rawPoint = projectLonLat(longitude, latitude);
   // receivedAt is wall-clock time, so analytics can tell how old the fix it would repeat is (js/tracker.js).
   const raw = { latitude, longitude, accuracy, point: rawPoint, receivedAt: Date.now() };

@@ -16741,6 +16741,7 @@ function resetLocationSmoothing(app) {
   app.state.locationGlide = null;
   app.state.locationSmoothedAt = null;
   app.state.locationFixHistory = [];
+  app.state.locationEcho = null;
 }
 
 test("the first GPS fix is used as delivered, with no smoothing to ease in from", () => {
@@ -17086,6 +17087,45 @@ test("a walker's wander under trees is still smoothed however long it goes on", 
     app.state.userLocation = app.ingestLocationFix(51.665 + offset, 0.045 - offset, 25, 1000 + i * 1000, null);
     if (i > 0) assert.ok(app.state.locationGlide, `fix ${i} is wander and should still be eased`);
   });
+});
+
+// Two places about 33m apart (A and B), one GPS fix a second unless a time is given.
+const ECHO_A = 51.665;
+const ECHO_B = 51.665 + 33 / 111320;
+
+function feedFixes(latitudes, { speed = null, at = (i) => 1000 + i * 1000 } = {}) {
+  resetData(app);
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  return latitudes.map((latitude, i) => {
+    app.state.userLocation = app.ingestLocationFix(latitude, 0.045, 5, at(i), speed);
+    return app.state.rawUserLocation.latitude;
+  });
+}
+
+test("a position that flips between two places once a second settles on one and stays", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  const used = feedFixes([A, B, A, B, A, B, A, B, A, B, A, B]);
+  assert.deepEqual(used.slice(2), Array(10).fill(A), "from the first return on, the other place is ignored");
+  assert.equal(app.state.userLocation.latitude, A, "and the You dot stays put");
+  assert.ok(app.state.locationFixHistory.every((fix) => fix.latitude === A), "ignored fixes feed neither speed nor track");
+});
+
+test("a single real move lands at once", () => {
+  assert.deepEqual(feedFixes([ECHO_A, ECHO_A, ECHO_B]), [ECHO_A, ECHO_A, ECHO_B]);
+  assert.equal(app.state.userLocation.latitude, ECHO_B);
+});
+
+test("a real move to the other place after a flip is accepted once it holds", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  assert.deepEqual(feedFixes([A, B, A, B, B, B, B]), [A, B, A, A, A, B, B]);
+  assert.equal(app.state.userLocation.latitude, B);
+});
+
+test("a fix is never ignored at travelling speed, or after a quiet spell", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  assert.deepEqual(feedFixes([A, B, A, B], { speed: 6 }), [A, B, A, B]);
+  assert.deepEqual(feedFixes([A, B, A, B], { at: (i) => [1000, 2000, 3000, 9000][i] }), [A, B, A, B]);
 });
 
 test("a large jump in position lands at once rather than crawling there", () => {

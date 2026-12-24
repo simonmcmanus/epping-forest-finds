@@ -495,6 +495,7 @@ const state = {
   lastLocationUpdateAt: null,
   rawUserLocation: null, // the unfiltered GPS fix; state.userLocation is the smoothed one (see ingestLocationFix)
   locationFixHistory: [], // recent raw fixes, for telling travel from wander (recordFixAndDetectFastTravel)
+  locationEcho: null, // the last jump and the echo position being ignored, if any (isEchoFix)
   locationGlide: null, // in-flight glide of the smoothed position toward the latest fix
   locationGlideFrame: null, // rAF handle for the loop that advances it (see ensureLocationGlideLoop)
   locationSmoothedAt: null, // timestamp the location low-pass last ran
@@ -1436,6 +1437,13 @@ const LOCATION_DRIFT_MAX_MS = 2000;
 // Walking-pace snapping is tuned for wander, and a train covers 15-30m between one fix and the
 // next. A travelling gap this long means fixes were lost, so the position lands on the new fix.
 const LOCATION_FAST_SNAP_METRES = 150;
+// A phone sitting still can flip between two fixed positions (see isEchoFix, js/location-smoothing.js).
+// A jump of at least this far that is undone within the window marks the far position as an echo;
+// "near" a position is within LOCATION_ECHO_NEAR_METRES, and an echo that holds this long is a real move.
+const LOCATION_ECHO_JUMP_METRES = 15;
+const LOCATION_ECHO_NEAR_METRES = 10;
+const LOCATION_ECHO_WINDOW_MS = 5000;
+const LOCATION_ECHO_CONFIRM_MS = 1500;
 // How close counts as arrived, in projected units -- comfortably sub-metre, so the ease
 // lands on the fix rather than crawling at it forever.
 const LOCATION_GLIDE_EPSILON = 1e-7;
@@ -1448,7 +1456,12 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   const { latitude, longitude, accuracy, speed } = position.coords;
   const enteringTilt = !hasRealLocation();
   const previousPoint = state.userLocation && state.userLocation.point;
+  const lastAccepted = state.rawUserLocation;
   state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed);
+  // An echo fix (ignored) drives nothing: the reader is still where the last accepted fix put them.
+  if (lastAccepted && state.rawUserLocation === lastAccepted) {
+    return { latitude: lastAccepted.latitude, longitude: lastAccepted.longitude, previousPoint, ignored: true };
+  }
   tickOpenWalkCheckpoints(latitude, longitude);
   if (enteringTilt) {
     // Orientation can settle while location permission/the first fix is pending. The
@@ -7680,12 +7693,13 @@ function ensureLocationWatch() {
     (position) => {
       state.lastLocationUpdateAt = performance.now();
       const { latitude, longitude } = position.coords;
-      const { previousPoint } = applyLocationFix(position, {
+      const { previousPoint, ignored } = applyLocationFix(position, {
         // Once a destination is selected, a live GPS update only changes the route origin.
         // Clearing the destination here makes the route disappear immediately after the
         // one-shot location request hands over to watchPosition.
         preserveSelection: Boolean(state.selected?.item),
       });
+      if (ignored) return;
       if (Native.heading) Native.heading.setLocation(latitude, longitude);
       if (!watchFirstFixMotionSetupDone) {
         // A late first fix (one-shot request timed out) reaches us only here, so boot's motion setup
