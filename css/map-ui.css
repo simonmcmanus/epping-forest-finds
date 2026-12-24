@@ -319,15 +319,19 @@ a.nearest-item {
 }
 
 /* The same row at the head of the list, when the filters hide something a lot closer than anything listed (js/ahead-hint.js
-   filterNudgeRowHtml): the sentence and its button side by side, so it takes little of the sheet. */
+   filterNudgeRowHtml): the sentence and its button side by side, so it takes little of the sheet; the button wraps below when the sentence would be squeezed. */
 .nearest-hidden-near {
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-2);
   padding: 0 0 0 var(--space-1);
   text-align: start;
 }
 
+/* With less than this beside the button (a narrow phone, large text), the button goes below. */
 .nearest-hidden-near .source-note {
+  flex: 1 1 18ch;
   color: var(--ink);
 }
 
@@ -609,7 +613,7 @@ a.nearest-item {
   align-items: center;
   gap: var(--space-2);
   box-sizing: border-box;
-  height: var(--tap-target);
+  min-height: var(--tap-target);
   padding: 0 var(--space-3) 0 var(--space-2);
   border: 1px solid var(--edge-hairline);
   border-radius: var(--tile-radius);
@@ -637,8 +641,8 @@ a.nearest-item {
   flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 1.5em;
+  height: 1.5em;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--tree);
@@ -673,7 +677,14 @@ a.nearest-item {
   font-weight: 600;
 }
 
-/* A narrow map: tighter, and "40m behind", with the rest of the words for a screen reader only. */
+/* Text too large to fit beside the dot: across the top of the map, on as many lines as it takes. */
+.ahead-hint.is-wide {
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A narrow map: tighter, and "40m behind" or "40m to left", with the rest of the words for a screen reader only. */
 .ahead-hint.is-short {
   gap: var(--space-1);
   padding: 0 var(--space-2) 0 var(--space-1);

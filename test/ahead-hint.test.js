@@ -18,12 +18,24 @@ test("a compass wavering at the edge of a direction does not flip the words", ()
   assert.equal(asideDirection(120, word), "right");
 });
 
+test("nearly straight ahead reads as ahead, and does not flip at the edge", () => {
+  assert.deepEqual([0, 25, -25, 45, -45].map((angle) => asideDirection(angle, null)), ["ahead", "ahead", "ahead", "right", "left"]);
+  assert.equal(asideDirection(36, "ahead"), "ahead");
+  assert.equal(asideDirection(24, "right"), "right");
+  assert.equal(asideDirection(10, "right"), "ahead");
+});
+
 test("the find named stays until another is clearly nearer or it comes into view", () => {
   const beech = { item: "beech", metres: 40, offAxis: 170 };
   assert.equal(keepAsideFind(beech, { item: "oak", metres: 37, offAxis: 100 }), beech);
   assert.equal(keepAsideFind(beech, { item: "oak", metres: 25, offAxis: 100 }).item, "oak");
   assert.equal(keepAsideFind({ ...beech, offAxis: 30 }, { item: "oak", metres: 60, offAxis: 100 }).item, "oak");
   assert.equal(keepAsideFind(beech, null), null);
+  // In front, crowded off the map by five others: it is held like any other.
+  const front = { item: "beech", metres: 20, offAxis: 20 };
+  assert.equal(keepAsideFind(null, front), front);
+  assert.equal(keepAsideFind(front, { item: "oak", metres: 19, offAxis: 170 }), front);
+  assert.equal(keepAsideFind(front, { item: "oak", metres: 12, offAxis: 170 }).item, "oak");
 });
 
 test("something aside is said when it is nearer than the farthest find ahead, or nothing is ahead", () => {
@@ -32,6 +44,14 @@ test("something aside is said when it is nearer than the farthest find ahead, or
   assert.equal(asideWorthSaying(85, [20, 80], true), true, "a pill already up does not blink at the edge");
   assert.equal(asideWorthSaying(900, [], false), true);
   assert.equal(asideWorthSaying(undefined, [], false), false);
+});
+
+test("something within 40 m is said even when everything ahead is closer, and does not blink at that line", () => {
+  assert.equal(asideWorthSaying(20, [4, 12], false), true);
+  assert.equal(asideWorthSaying(39, [4, 12], false), true);
+  assert.equal(asideWorthSaying(42, [4, 12], false), false);
+  assert.equal(asideWorthSaying(42, [4, 12], true), true);
+  assert.equal(asideWorthSaying(46, [4, 12], true), false);
 });
 
 test("the filters are only mentioned when what they hide is much closer", () => {
