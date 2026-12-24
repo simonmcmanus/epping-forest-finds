@@ -95,7 +95,7 @@ jobs:
         working-directory: native/ios/App
         run: >-
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug
-          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build
           MARKETING_VERSION=$(node -p "require('../../package.json').version")
           CURRENT_PROJECT_VERSION=${{ github.run_number }}

@@ -12,6 +12,26 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+        // A Spotlight result tapped with the app closed.
+        connectionOptions.userActivities.forEach { ForestOpenLink.continueSpotlight($0) }
+
+        // Cold launch from a Home Screen quick action.
+        if let shortcutItem = connectionOptions.shortcutItem {
+            openShortcut(shortcutItem)
+        }
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(openShortcut(shortcutItem))
+    }
+
+    /// A quick action's type is the app path it opens (ForestShortcutsPlugin). It reaches the page as a
+    /// deep link: Capacitor's App plugin keeps the appUrlOpen event until the page listens.
+    @discardableResult
+    private func openShortcut(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
+        guard shortcutItem.type.hasPrefix("/") else { return false }
+        ForestOpenLink.open(shortcutItem.type)
+        return true
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -19,6 +39,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        if ForestOpenLink.continueSpotlight(userActivity) { return }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 }

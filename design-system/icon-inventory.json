@@ -1208,9 +1208,7 @@
       "width": 512,
       "height": 512,
       "usedIn": [
-        "app.html",
-        "manifest.webmanifest",
-        "scripts/generate-find-pages.js"
+        "manifest.webmanifest"
       ]
     },
     {
@@ -2373,7 +2371,7 @@
       "file": "data/icons/town-chingford-badge-192.png",
       "slugs": [],
       "width": 192,
-      "height": 287,
+      "height": 304,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2388,7 +2386,7 @@
       "file": "data/icons/town-chingford-badge-384.png",
       "slugs": [],
       "width": 384,
-      "height": 573,
+      "height": 608,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2403,7 +2401,7 @@
       "file": "data/icons/town-chingford-badge-96.png",
       "slugs": [],
       "width": 96,
-      "height": 144,
+      "height": 152,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2420,7 +2418,7 @@
         "town-chingford-badge"
       ],
       "width": 160,
-      "height": 239,
+      "height": 254,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",

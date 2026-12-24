@@ -1053,6 +1053,7 @@ function drawFrame() {
 
   if (filterPinTransitionActive()) requestDraw();
   if (aheadPinScaleEasing()) requestDraw();
+  if (aheadConeEasing()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
   // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
   // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
@@ -6102,7 +6103,7 @@ const _filterPinAnimations = new Map();
 function filterPinAnimationFor(item, now = performance.now()) {
   const animation = _filterPinAnimations.get(item);
   if (!animation) return null;
-  const progress = clamp((now - animation.startedAt) / FILTER_PIN_ANIMATION_MS, 0, 1);
+  const progress = clamp((now - animation.startedAt) / (animation.durationMs || FILTER_PIN_ANIMATION_MS), 0, 1);
   if (progress >= 1) return null;
   const alphaProgress = easeOutCubic(progress);
   const enterPopProgress = animation.direction === "enter"
@@ -6139,7 +6140,7 @@ function filterPinClusterScale(cluster, now = performance.now()) {
 function filterPinTransitionActive(now = performance.now()) {
   let active = false;
   for (const [item, animation] of _filterPinAnimations) {
-    if (now - animation.startedAt >= FILTER_PIN_ANIMATION_MS) {
+    if (now - animation.startedAt >= (animation.durationMs || FILTER_PIN_ANIMATION_MS)) {
       _filterPinAnimations.delete(item);
     } else {
       active = true;
@@ -6195,10 +6196,11 @@ function beginOverviewFilterPinTransition(previousLookup) {
 }
 
 // The ahead view has chosen again: the finds that come and go use the same marker-level fades, picking up a fade already
-// running rather than restarting it.
+// running rather than restarting it. A find coming on does so quickly (--motion-fast): the reader has just turned to it.
 function beginAheadPinTransition(previousLookup, nextLookup) {
   if (prefersReducedMotion() || markerGroupingPaused()) return;
   const now = performance.now();
+  const enterMs = motionToken("--motion-fast", 120);
   for (const type of MARKER_TYPES) {
     const before = previousLookup[type] || new Set();
     const after = nextLookup[type] || new Set();
@@ -6207,6 +6209,7 @@ function beginAheadPinTransition(previousLookup, nextLookup) {
       _filterPinAnimations.set(item, {
         startedAt: now, fromScale: 1, toScale: direction === "enter" ? 1 : FILTER_PIN_EXIT_SCALE,
         fromAlpha: running ? running.alpha : direction === "enter" ? 0 : 1, toAlpha: direction === "enter" ? 1 : 0, direction, type,
+        durationMs: direction === "enter" ? enterMs : undefined,
       });
     };
     for (const item of after) if (!before.has(item)) fade(item, "enter");
@@ -7618,6 +7621,30 @@ function userRadarOuterRadius(point, toScreen, dpr) {
   return Math.max(0.5, metric, enlarged);
 }
 
+// At the ahead view's close zoom 80 m of cone would wash most of the map, so there it reaches at most half the visible map's
+// width. The cap eases on and off with the view (AHEAD_VIEW_EASE_MS), and stays through a look around.
+const _aheadCone = { from: 0, to: 0, startedAt: 0, duration: 0 };
+function aheadConeWeight(now = performance.now()) {
+  const cone = _aheadCone;
+  const at = () => !cone.duration || now - cone.startedAt >= cone.duration ? cone.to
+    : cone.from + (cone.to - cone.from) * easeOutCubic(Math.max(0, now - cone.startedAt) / cone.duration);
+  const to = state.aheadView ? 1 : 0;
+  if (to !== cone.to) {
+    Object.assign(cone, { from: at(), to, startedAt: now, duration: prefersReducedMotion() ? 0 : AHEAD_VIEW_EASE_MS });
+  }
+  return at();
+}
+
+function aheadConeEasing(now = performance.now()) {
+  return _aheadCone.duration > 0 && now - _aheadCone.startedAt < _aheadCone.duration;
+}
+
+function aheadCappedRadius(radius) {
+  const weight = aheadConeWeight();
+  if (!weight) return radius;
+  return radius - Math.max(0, radius - bestVisibleCanvasRect().width / 2) * weight;
+}
+
 // Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
 // redraw as the live user marker. Always points in the direction the user is facing (forward
 // in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
@@ -7639,7 +7666,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
-  const outerRadius = userRadarOuterRadius(point, toScreen, dpr);
+  const outerRadius = aheadCappedRadius(userRadarOuterRadius(point, toScreen, dpr));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
@@ -7716,7 +7743,7 @@ function drawUserRadarOverlayTilted(ctx) {
     ? worldToScreenForOverlay(state.userLocation.point)
     : worldToScreenFlat(state.userLocation.point);
 
-  const outerRadius = Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay));
+  const outerRadius = aheadCappedRadius(Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay)));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 

@@ -1197,8 +1197,9 @@ async function boot() {
         // map can appear together. Retargeting an existing tween is blocked by the navigation-fit
         // guard, which otherwise leaves the camera at the High Beach framing even though the GPS
         // fix and the location dot have moved. The fallback view is already painted, so it is safe
-        // to hand the camera to the real-location fly-to now.
-        stopViewportAnimation();
+        // to hand the camera to the real-location fly-to now. A walk holds its own frame and has no
+        // fly-to, so its move to the route is left to finish.
+        if (!cameraHeldOffReader()) stopViewportAnimation();
         // The Community screen has no map target for the selection fit, so it takes the overview fit,
         // which frames the user's own marks when they are away from the forest.
         if (state.selected && !communityScreenOpen() && !ringAloneScreenOpen()) {
@@ -1287,6 +1288,9 @@ async function boot() {
     // routerBooting), which must not bury the entry the user arrived on.
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
+    // Links from outside (Siri, Shortcuts, Spotlight) wait until here: the screen they ask for replaces the launch one.
+    if (Native.openLinks) Native.openLinks.subscribe(handleOpenPath);
+    scheduleNativeIndex();
     prepareNavScreensWhenIdle();
   }
 }
@@ -1468,6 +1472,8 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   }
   tickOpenWalkCheckpoints(latitude, longitude);
   if (enteringTilt) {
+    // The walks Siri offers are nearest first once there is a fix.
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     // Orientation can settle while location permission/the first fix is pending. The
     // visible map was flat then: ease from that view, retaining the latest sensor target.
     state.tiltBetaSmoothed = 0;
@@ -3754,6 +3760,13 @@ function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
+  // The app icon's Walks quick action follows the same beta; until there is an answer the last one stands.
+  Native.homeShortcuts.set({ walks: communityFeaturesKnown() ? walksEnabled() : null });
+  // Tree alerts are part of the same beta.
+  if (typeof treeAlertsRefresh === "function") {
+    treeAlertsRefresh();
+    treeAlertsRenderSettings();
+  }
   // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
   const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
@@ -3780,6 +3793,9 @@ function applyFeatureGates() {
   if (icon) icon.innerHTML = on ? NAV_COMMUNITY_ICON : NAV_FEEDBACK_ICON;
   const text = tab.querySelector(".nav-label");
   if (text) text.textContent = label;
+  // The walks Siri and Spotlight offer come and go with the beta too.
+  if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
+  if (typeof syncSettingsSiriPhrases === "function") syncSettingsSiriPhrases();
   // The points total and the signed-in face belong to Community: shown with it, gone without it.
   if (typeof pointsHudSync === "function") pointsHudSync();
   // The Community screen is open for someone who no longer has it (the list changed): show Feedback instead.
@@ -5402,6 +5418,10 @@ function placeWalkRowsHtml(place) {
 
 // Listeners for the walk and town modules, registered here so they keep their place in the boot order.
 wireWalkCheckpointRetry();
+wireWatchCheckIns();
+wireWalkRecording();
+wireWalkLockScreen();
+wireNearbyLockScreen();
 
 // The map the reader has moved away from its home framing where there is no free pan to carry the Recentre button:
 // Community far from the forest and a selected place with no fix (state.homeMovedFor holds that screen's selection, so
@@ -5503,6 +5523,8 @@ function tiltFlatScreenActive() {
 }
 
 wireWalkConfettiPoint();
+wireKeepScreenOn();
+wireTapHaptics();
 
 wireTownPickerEvents();
 
@@ -5857,6 +5879,7 @@ function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
+// The key a Nearby row carries for its entry (focusOverviewItem, js/inspector.js).
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
 // walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
 // no walking metadata) paths below.
@@ -6513,7 +6536,8 @@ function overviewPlacesListHtml() {
   const tabsHtml = townTabsHtml();
   // About is the town's own text: no rail, no list.
   if (townPageTab() === "about") { lastOverviewRailHtml = ""; return `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${townAboutHtml()}`; }
-  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}`;
+  const lockRowHtml = typeof nearbyLockRowHtml === "function" ? nearbyLockRowHtml() : "";
+  const navigationBase = `${placeDataNoteHtml()}${townNoticeHtml()}${tabsHtml}${lastOverviewRailHtml}${lockRowHtml}`;
   const navigationHtml = `${navigationBase}${overviewSummaryHtml()}`;
   // The Walks chip on its own lists walks and nothing else: no places, no location prompt (the caller adds the walks).
   // On a walks page (a town's Walks tab, /walks) the category chips only draw on the map: the panel stays walks alone.
@@ -7075,6 +7099,7 @@ function setupVisibilityRecovery() {
     }
     syncNearbySunsetLine();
     handleForegroundResume();
+    if (typeof treeAlertsResume === "function") treeAlertsResume();
   });
 
   // Two guards learned the hard way, both caught by the e2e suite. event.persisted:
@@ -7112,7 +7137,7 @@ function setupVisibilityRecovery() {
 function pauseBackgroundedTracking() {
   // Nothing native is held while the app is in the background: no sensor, no awake screen.
   if (Native.heading) Native.heading.stop();
-  Native.keepAwake.set(false);
+  releaseScreenAwake();
   // Snapshot where we were right before going away, so recoverStalledCompass can tell a
   // phone that was actually carried somewhere from one that was simply put down -- see
   // hasMovedSinceBackgrounding().
@@ -7429,6 +7454,16 @@ function dismissCompassCalibrationPrompt() {
   hideCompassCalibrationPrompt();
 }
 
+// The compass loop's own repaint of the overlay. In 3D a heading change asks for a full draw, which paints the overlay
+// itself, so painting it here too would do it twice a frame. A flat map is spun by CSS at once, so its overlay keeps step
+// now; so does one whose pending draw is stranded and will never run.
+function drawOverlayForCompass() {
+  if (typeof drawOverlay !== "function") return;
+  if (tiltRotateXDeg() > 0 && state.animationFrame != null
+    && !animationFrameWedged(state.animationFrame, state.animationFrameRequestedAt, performance.now())) return;
+  drawOverlay();
+}
+
 function startCompassSmoothing() {
   if (state.compassAnimationFrame != null) return;
   let paintedHeading = null;
@@ -7516,7 +7551,7 @@ function startCompassSmoothing() {
     if (viewportChanged || tiltNeedsFullRedraw) requestDraw();
     // During the heading-up entry ease prepareCanvasForDraw forces a full draw each frame that ends in
     // drawOverlay, so painting it here too would double the per-frame overlay work.
-    else if (moved && state.headingUpEntryAnim == null && typeof drawOverlay === "function") drawOverlay();
+    else if (moved && state.headingUpEntryAnim == null) drawOverlayForCompass();
 
     const remaining = hasHeading
       ? Math.abs(shortestCompassDelta(state.compassHeading, state.compassHeadingTarget))
@@ -7558,7 +7593,7 @@ function startCompassSmoothing() {
       if (headingUpActive()) {
         updateHeadingUpCanvasRotationTransform();
         if (finalViewportChanged || tiltRenderStale() || (state.headingUpEntryFitPending && selectedNavigationHeadingUpActive())) requestDraw();
-        else if (typeof drawOverlay === "function") drawOverlay();
+        else drawOverlayForCompass();
       } else {
         requestDraw();
       }
@@ -7672,11 +7707,6 @@ function discardCompassHeadingFromWorseSource() {
 // within about 10 metres of. Fed only by fixes the watch already delivers: a real fix with a good enough accuracy. It reads no
 // permission, sends nothing, and touches no points, coins, badges, walks or community state. Events are not places to revisit.
 const visitTracker = createVisitTracker();
-// Veteran trees share the store under a "tree:" namespace so a tree key can never be mistaken for a place key.
-function treeVisitKey(tree) {
-  const key = treeHashKey(tree);
-  return key ? `tree:${key}` : "";
-}
 // The visit-log key of what is open: a place or a veteran tree; "" for anything else.
 function visitKeyForSelected(selected) {
   if (!selected || !selected.item) return "";
@@ -7685,15 +7715,21 @@ function visitKeyForSelected(selected) {
   return "";
 }
 function recordVisitsForFix(coords) {
-  if (!hasRealLocation() || !coords) return;
+  if (!hasRealLocation() || !coords || nativeAppHidden()) return;
   const recorded = [];
   if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
   if (recorded.length) refreshVisitLogLine();
 }
 
+// In the app, tree alerts keep the page running behind a locked screen. Nothing may watch, record or send where
+// the phone is then (terms.html: no location while the app is not open); resuming the app starts it all again.
+function nativeAppHidden() {
+  return Native.isNative && typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
 function ensureLocationWatch() {
-  if (!Native.geolocation || state.locationWatchId != null) return;
+  if (!Native.geolocation || state.locationWatchId != null || nativeAppHidden()) return;
   startLocationTracking();
   state.locationWatchId = Native.geolocation.watchPosition(
     (position) => {
@@ -7722,6 +7758,7 @@ function ensureLocationWatch() {
       checkEventProximityAlert(latitude, longitude);
       recordVisitsForFix(position.coords);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
+      if (typeof treeAlertsOnFix === "function") treeAlertsOnFix();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
@@ -11013,13 +11050,6 @@ function ensureOverviewTargetsVisible(options = {}) {
   }
 }
 
-function placeHashKey(place) {
-  if (place.id !== null && place.id !== undefined && place.id !== "") {
-    return `id:${String(place.id)}`;
-  }
-  return `ll:${Number(place.latitude).toFixed(6)},${Number(place.longitude).toFixed(6)}`;
-}
-
 // Links shared before treeHashKey moved to recordNumber carry the old, unprefixed id/tag-based
 // key. Those are still accepted -- but only once no record-number key has matched, and never for
 // a key that is ambiguous under the old scheme ("0" matched 6,504 trees), which would otherwise
@@ -11073,13 +11103,10 @@ function setLocationRequestPending(pending) {
   updateCompassOverlay();
 }
 
-// The native app's walking aid, re-evaluated on every fix and selection change (updateCompassOverlay):
-// the screen stays awake only while walking to a find in the foreground. A no-op on the web.
+// The walking aids, re-evaluated on every fix and selection change (updateCompassOverlay): the screen stays awake
+// (syncScreenAwake, js/settings.js) and arriving at the find is noticed.
 function syncNativeWalkingAids() {
-  const target = selectedCompassTarget();
-  const navigating = Boolean(target) && canGuideToPlaces()
-    && (typeof document === "undefined" || document.visibilityState !== "hidden");
-  Native.keepAwake.set(navigating);
+  syncScreenAwake();
   syncArrival();
 }
 

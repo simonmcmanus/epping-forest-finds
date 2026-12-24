@@ -230,6 +230,95 @@ test.describe("where the finds one way are much farther off than the other", () 
   });
 });
 
+/** Turns the aimed phone steadily, 3 degrees every 50 ms (60 degrees a second). */
+const keepTurning = (page) => page.evaluate(() => {
+  window.__turnTimer = setInterval(() => { window.__aim.heading = (window.__aim.heading + 3) % 360; }, 50);
+});
+
+test("while the phone turns in 3D the pins are painted once a frame, not twice", async ({ page }) => {
+  await openAhead(page);
+  await keepTurning(page);
+  const paints = await page.evaluate(() => new Promise((done) => {
+    const byFrame = new Map();
+    const paint = window.paintOverlay;
+    // One timeline reading per rendered frame, whichever animation callback paints.
+    window.paintOverlay = () => {
+      const frame = document.timeline.currentTime;
+      byFrame.set(frame, (byFrame.get(frame) || 0) + 1);
+      paint();
+    };
+    let frames = 0;
+    const count = () => {
+      if (++frames < 60) return requestAnimationFrame(count);
+      window.paintOverlay = paint;
+      done({ painted: byFrame.size, twice: [...byFrame.values()].filter((count) => count > 1).length, tilted: tiltActive() });
+    };
+    requestAnimationFrame(count);
+  }));
+  expect(paints.tilted, "the map is in 3D").toBe(true);
+  expect(paints.painted, "the pins still follow the turn").toBeGreaterThan(30);
+  // A location fix or a turn that has nearly eased out may add a paint to an odd frame.
+  expect(paints.twice, "frames that painted the pins twice").toBeLessThanOrEqual(paints.painted / 10);
+});
+
+test("a find that comes onto the map as the phone turns is fully there within a fifth of a second", async ({ page }) => {
+  await openAhead(page);
+  await useFrameClock(page);
+  await page.evaluate(() => {
+    const paint = window.drawItemPin;
+    const swap = window.beginAheadPinTransition;
+    window.__entered = new Map(); // item -> when the view chose it, and every paint of it since
+    window.beginAheadPinTransition = (previous, next) => {
+      for (const type of MARKER_TYPES) {
+        for (const item of next[type] || []) {
+          if (!(previous[type] || new Set()).has(item)) window.__entered.set(item, { at: performance.now(), seen: [] });
+        }
+      }
+      swap(previous, next);
+    };
+    window.drawItemPin = (ctx, type, item, ...rest) => {
+      window.__entered.get(item)?.seen.push({ at: performance.now(), alpha: ctx.globalAlpha });
+      return paint(ctx, type, item, ...rest);
+    };
+  });
+  await aim(page, 180);
+  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 180)) < 0.5);
+  await page.evaluate(() => { window.__still = 0; });
+  await settled(page);
+  const fades = await page.evaluate(() => [...window.__entered.values()]
+    // Those on the canvas as they are chosen: one still off it has faded in unseen.
+    .filter(({ at, seen }) => seen.length && seen[0].at - at <= 64)
+    .map(({ at, seen }) => seen.find((paint) => paint.alpha >= seen[seen.length - 1].alpha - 0.01).at - at));
+  expect(fades.length, "turning brings new finds onto the map").toBeGreaterThan(0);
+  expect(Math.max(...fades), "milliseconds from being chosen to full strength").toBeLessThanOrEqual(200);
+});
+
+test("the heading cone stays within half the map's width in the ahead view, and is its usual size held flat", async ({ page }) => {
+  await openAhead(page);
+  // The cone is the overlay's gradient that starts a twentieth of the way out.
+  const cone = () => page.evaluate(() => {
+    const make = CanvasRenderingContext2D.prototype.createRadialGradient;
+    let radius = null;
+    CanvasRenderingContext2D.prototype.createRadialGradient = function (...args) {
+      if (this.canvas === els.overlayCanvas && Math.abs(args[2] - args[5] * 0.05) < 1e-6) radius = args[5];
+      return make.apply(this, args);
+    };
+    drawOverlay();
+    CanvasRenderingContext2D.prototype.createRadialGradient = make;
+    const at = worldToScreenForOverlay(state.userLocation.point);
+    return { radius, half: bestVisibleCanvasRect().width / 2, metres80: radarRadiusForMetres(at, 80, worldToScreenForOverlay) };
+  });
+  const ahead = await cone();
+  expect(ahead.metres80, "80 m is wider than half the map at this zoom").toBeGreaterThan(ahead.half * 1.2);
+  expect(ahead.radius).toBeLessThanOrEqual(ahead.half * 1.02);
+  expect(ahead.radius).toBeGreaterThan(ahead.half * 0.9);
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => !state.aheadView && !state.aheadTransition && !aheadConeEasing());
+  await settled(page);
+  const flat = await cone();
+  expect(flat.radius).toBeCloseTo(flat.metres80, 3);
+});
+
 test("walking on: the finds follow and the zoom stays eased", async ({ page, context }) => {
   await openAhead(page, 0, 30);
   await record(page);

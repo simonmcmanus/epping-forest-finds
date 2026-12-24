@@ -384,3 +384,19 @@ test("a successful upload ends the wait, so the next failure waits the shortest 
   await tracker.api.trackerFlushQueue();
   assert.equal(tracker.sent.length, 4);
 });
+
+test("in the app, no position is sent while it is hidden or the phone is locked (a followed walk keeps it running)", async () => {
+  const fix = { latitude: 51.66, longitude: 0.05, receivedAt: 0 };
+  const appState = { rawUserLocation: fix, compassHeading: null };
+  const { api, queued, timers, context, clock } = loadTracker({ state: appState });
+  context.Native = { isNative: true };
+  fix.receivedAt = clock.now;
+  context.document.visibilityState = "hidden";
+  api.startLocationTracking();
+  await settle();
+  for (const timer of timers) timer.fn();
+  assert.deepEqual(queued().filter((e) => e.type === "location"), []);
+  context.document.visibilityState = "visible";
+  for (const timer of timers) timer.fn();
+  assert.equal(queued().filter((e) => e.type === "location").length, 1);
+});
