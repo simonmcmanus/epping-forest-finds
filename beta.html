@@ -130,6 +130,9 @@ h1 {
 .about a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .actions:not(:empty) + .about { margin-top: 12px; }
 .eyebrow[hidden] { display: none; }
+/* Once joined, only the way back in stays from the invite's notes. */
+.about.is-joined p:not(#getBack) { display: none; }
+.about.is-joined p { margin-bottom: 0; }
 .btn {
   display: inline-flex;
   align-items: center;
@@ -190,6 +193,7 @@ h1 {
     <div class="about" id="about" hidden>
       <p id="inApp" hidden></p>
       <p>Sign in to check trees and earn coins.</p>
+      <p id="getBack">To get back in on another phone or browser, open this link again and sign in with the same account.</p>
       <p><a href="/terms.html">Privacy details</a></p>
     </div>
     <noscript><p>This page needs JavaScript to sign you in. Please turn it on, or contact the person who sent you the link.</p></noscript>
@@ -210,7 +214,14 @@ h1 {
     // "You're invited" belongs to the invite, sign-in and joining states, not to a refusal or a failure.
     eyebrowEl.hidden = !!isError;
   }
-  function clearActions() { actionsEl.textContent = ""; actionsEl.className = "actions"; aboutEl.hidden = true; }
+  function clearActions() { actionsEl.textContent = ""; actionsEl.className = "actions"; aboutEl.hidden = true; aboutEl.className = "about"; }
+  // A request that never answers is given up on, so it ends in the error state with Retry.
+  function giveUpSignal() {
+    if (typeof AbortController !== "function") return undefined;
+    var ctrl = new AbortController();
+    setTimeout(function () { ctrl.abort(); }, 15000);
+    return ctrl.signal;
+  }
   function addRetry(onClick) {
     var b = document.createElement("button");
     b.type = "button";
@@ -264,10 +275,13 @@ h1 {
     if (/Android/.test(ua)) return "android";
     return "";
   }
-  // A browser built into another app, where Google refuses sign-in ("disallowed_useragent"). Kept short:
-  // Facebook and Messenger (FBAN, FBAV, FB_IAB), Instagram, and any Android WebView ("; wv)").
+  // A browser built into another app, where Google refuses sign-in ("disallowed_useragent"): the apps that name
+  // themselves, any Android WebView ("; wv)"), and on iOS any web view, which unlike a real browser leaves
+  // "Safari/" out of its user agent (so does the home screen app, which says it is standalone).
   function inAppBrowser() {
-    return /FBAN|FBAV|FB_IAB|Instagram|; wv\)/.test(navigator.userAgent || "");
+    var ua = navigator.userAgent || "";
+    if (/FBAN|FBAV|FB_IAB|Instagram|Snapchat|LinkedInApp|\bLine\/|TikTok|musical_ly|Twitter|; wv\)/.test(ua)) return true;
+    return phonePlatform() === "ios" && ua.indexOf("Safari/") === -1 && navigator.standalone !== true;
   }
   // The store link for this platform from /app-links.json, or "" when it is missing, empty, not https or cannot be fetched in time.
   function loadAppLink(platform) {
@@ -309,6 +323,8 @@ h1 {
     hint.textContent = platform === "ios" ? " on TestFlight" : " on Google Play";
     get.appendChild(hint);
     actionsEl.appendChild(get);
+    aboutEl.className = "about is-joined";
+    aboutEl.hidden = false;
     // No focus move: the live region announces the message once.
   }
   function redeem() {
@@ -321,7 +337,8 @@ h1 {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: code })
+      body: JSON.stringify({ code: code }),
+      signal: giveUpSignal()
     }).then(function (res) {
       if (res.ok) {
         document.body.classList.add("joined");
@@ -350,6 +367,7 @@ h1 {
         }
         if (res.status === 410) { say((text || "That beta link has been withdrawn.") + NEXT_NEW, true); return; }
         if ((res.status === 400 || res.status === 404) && text) { say(text + NEXT_NEW, true); return; }
+        if (res.status === 429) text = "Too many tries. Try again in an hour.";
         say(text || "Could not join the beta. Try again.", true);
         addRetry(retry(redeem));
       });
@@ -361,7 +379,7 @@ h1 {
   function start() {
     clearActions();
     say("Checking your sign-in…", false);
-    fetch("/api/auth/me", { credentials: "same-origin" })
+    fetch("/api/auth/me", { credentials: "same-origin", signal: giveUpSignal() })
       .then(function (res) { if (!res.ok) throw new Error("me"); return res.json(); })
       .then(function (me) {
         if (me && me.signedIn) redeem(); else showSignIn();
@@ -372,7 +390,7 @@ h1 {
       });
   }
 
-  if (!/^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/.test(code)) {
+  if (!/^(?:[abcdefghjkmnpqrstuvwxyz2-9]{5}){1,2}$/.test(code)) {
     say("That beta link isn’t valid." + NEXT_NEW, true);
     return;
   }

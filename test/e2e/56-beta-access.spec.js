@@ -540,3 +540,137 @@ test.describe("Beta page: opened inside another app", () => {
     });
   }
 });
+
+const GET_BACK = "To get back in on another phone or browser, open this link again and sign in with the same account.";
+
+test.describe("Beta page: links, limits and slow connections", () => {
+  test("a ten-character link offers sign-in, and redeems that code", async ({ page }) => {
+    await mockMe(page, true);
+    await mockNearby(page);
+    const calls = trackRedeem(page, 200, { ok: true });
+    await page.goto("/beta/ABCDEFGHJK");
+    await page.waitForURL("**/nearby");
+    expect(calls).toEqual([{ code: "abcdefghjk" }]);
+  });
+
+  test("a link of any other length says it isn't valid", async ({ page }) => {
+    for (const code of ["abcdefg", "abcdefghjkm"]) {
+      await page.goto(`/beta/${code}`);
+      await expect(page.getByRole("status")).toContainText("That beta link isn’t valid.");
+    }
+  });
+
+  test("after too many tries the page says to wait an hour and offers Retry", async ({ page }) => {
+    await mockMe(page, true);
+    await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 429, contentType: "text/plain", body: "slow down" }));
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("status")).toHaveText("Too many tries. Try again in an hour.");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByText("You’re invited")).toBeHidden();
+  });
+
+  test("a sign-in check that never answers ends in a message with Retry", async ({ page }) => {
+    await page.clock.install();
+    let asked = 0;
+    await page.route("**/api/auth/me", (route) => {
+      asked++;
+      if (asked === 1) return;
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ signedIn: false }) });
+    });
+    await page.goto("/beta/a234e");
+    await expect.poll(() => asked).toBe(1);
+    await expect(page.getByRole("status")).toHaveText("Checking your sign-in…");
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("status")).toContainText("Could not check your sign-in.");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+  });
+
+  test("joining that never answers offers Retry, and if the join had gone through, Retry lands on Nearby", async ({ page }) => {
+    await page.clock.install();
+    await mockMe(page, true);
+    await mockNearby(page);
+    let asked = 0;
+    await page.route("**/api/beta/redeem", (route) => {
+      asked++;
+      if (asked === 1) return;
+      return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "That beta link has already been used.", member: true }) });
+    });
+    await page.goto("/beta/a234e");
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("status")).toHaveText("Could not join the beta. Try again.");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await page.waitForURL("**/nearby");
+  });
+
+  test("the invite says how to get back in on another phone or browser", async ({ page }) => {
+    await mockMe(page, false);
+    await page.goto("/beta/a234e");
+    await expect(page.getByText(GET_BACK, { exact: true })).toBeVisible();
+  });
+
+  test.describe("on a phone, once joined", () => {
+    test.use({ userAgent: UA.iphone });
+
+    test("the choice screen says how to get back in, without the invite's other lines", async ({ page }) => {
+      await join(page, { ios: TESTFLIGHT });
+      await expect(page.getByRole("status")).toHaveText("You’re in the beta");
+      await expect(page.getByText(GET_BACK, { exact: true })).toBeVisible();
+      await expect(page.getByText("Sign in to check trees and earn coins.", { exact: true })).toBeHidden();
+      await expect(page.getByRole("link", { name: "Privacy details" })).toBeHidden();
+    });
+  });
+});
+
+const IOS_WEBVIEW = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+const MORE_IN_APP = {
+  "an unnamed app": IOS_WEBVIEW,
+  Snapchat: `${IOS_WEBVIEW} Snapchat/12.90.0.40 Safari/604.1`,
+  LinkedIn: `${IOS_WEBVIEW} Safari/604.1 [LinkedInApp]`,
+  Line: `${IOS_WEBVIEW} Safari Line/14.5.0`,
+  TikTok: `${IOS_WEBVIEW} musical_ly_35.0.0 Safari/604.1`,
+  Twitter: `${IOS_WEBVIEW} Safari/604.1 Twitter for iPhone/10.40`,
+};
+const OWN_BROWSER = {
+  "Chrome on iPhone": `${IOS_WEBVIEW.replace("Mobile/15E148", "CriOS/126.0.6478.54 Mobile/15E148")} Safari/604.1`,
+  "Firefox on iPhone": `${IOS_WEBVIEW} FxiOS/127.0 Mobile/15E148 Safari/605.1.15`,
+};
+const OPEN_ELSEWHERE = "Signing in with Google? Open this page in Safari first.";
+
+async function showInvite(page) {
+  await mockMe(page, false);
+  await page.goto("/beta/a234e");
+  await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+}
+
+test.describe("Beta page: which iPhone browser it is", () => {
+  for (const [where, userAgent] of Object.entries(MORE_IN_APP)) {
+    test.describe(`inside ${where}`, () => {
+      test.use({ userAgent });
+      test("the invite says to open it in Safari", async ({ page }) => {
+        await showInvite(page);
+        await expect(page.getByText(OPEN_ELSEWHERE, { exact: true })).toBeVisible();
+      });
+    });
+  }
+
+  for (const [where, userAgent] of Object.entries(OWN_BROWSER)) {
+    test.describe(`in ${where}`, () => {
+      test.use({ userAgent });
+      test("the invite has no open-elsewhere line", async ({ page }) => {
+        await showInvite(page);
+        await expect(page.getByText("Signing in with Google?")).toBeHidden();
+      });
+    });
+  }
+
+  test.describe("in the home screen app", () => {
+    test.use({ userAgent: IOS_WEBVIEW });
+    test("the invite has no open-elsewhere line", async ({ page }) => {
+      await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
+      await showInvite(page);
+      await expect(page.getByText("Signing in with Google?")).toBeHidden();
+    });
+  });
+});

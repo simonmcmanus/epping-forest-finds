@@ -121,6 +121,22 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-server-error.png");
   });
 
+  test("snapshot: beta page, too many tries", async ({ page }) => {
+    await mockMe(page, true);
+    await mockRedeem(page, 429, { error: "Too many tries. Try again in an hour." });
+    await page.goto("/beta/a234e");
+    await expect(page.locator("#message")).toHaveText("Too many tries. Try again in an hour.");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await capture(page, "beta-too-many-tries.png");
+  });
+
+  test("snapshot: beta page, sign-in check failed", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.abort());
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await capture(page, "beta-check-failed.png");
+  });
+
   test("snapshot: beta page, storage error", async ({ page }) => {
     await mockMe(page, true);
     await mockRedeem(page, 503, { error: "Storage unavailable. Try again." });

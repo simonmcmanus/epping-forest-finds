@@ -6,6 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const report = require("../netlify/functions/community-report.js");
+const { takeTry } = require("../netlify/functions/lib/beta-access.js");
 
 function memoryStore() {
   const data = new Map();
@@ -100,7 +101,7 @@ test("a report that fails to store does not use up the daily allowance", withEnv
     return true;
   };
   report.setStore(store);
-  await assert.rejects(post(verify("fail-report-001", dev(1))), /store down/);
+  assert.strictEqual((await post(verify("fail-report-001", dev(1)))).statusCode, 503);
   assert.strictEqual((await post(verify("fail-report-002", dev(1)))).statusCode, 200, "the failed report did not count");
   assert.strictEqual((await post(verify("fail-report-003", dev(1)))).statusCode, 429);
 }));
@@ -241,4 +242,17 @@ test("a report that is saved but cannot yet be listed answers 503 with words tha
   assert.strictEqual(retry.statusCode, 503);
   assert.strictEqual(JSON.parse(retry.body).error, "Your report is saved, but it isn't in your list yet.");
   assert.ok(Number(retry.headers["Retry-After"]) >= 1, "the 503 still tells the outbox when to retry");
+}));
+
+test("deleting an account's community data removes the record of its beta code tries", withEnv({ COMMUNITY_REF_SECRET: "test-secret-one" }, async () => {
+  const store = memoryStore();
+  store.data.set(`devicelink/${dev(1)}`, { account: "acct-one" });
+  store.data.set(`accountdevices/acct-one/${dev(1)}`, { at: 1 });
+  await takeTry(store, { account: "acct-one", ip: "" });
+  await takeTry(store, { account: "acct-two", ip: "" });
+  const tries = () => [...store.data.keys()].filter((k) => k.startsWith("accounts/beta-try-"));
+  const other = tries().filter((k) => k.includes(dailyKeyHash("acct-two")));
+  assert.strictEqual(tries().length, 2);
+  await deleteCommunityData(store, { deviceId: dev(1), includeAccount: true });
+  assert.deepStrictEqual(tries(), other);
 }));

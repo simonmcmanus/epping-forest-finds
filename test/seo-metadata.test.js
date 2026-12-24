@@ -54,8 +54,7 @@ test("the sitemap check reads /contribute too", () => {
 test("a shared link is headed by the same title as the search result", () => {
   for (const { loc, title, html } of site().pages) {
     const shared = metaOf(html, "og:title");
-    if (loc === "/" || /^\/(find|plaques|nearby|places)\//.test(loc)) assert.ok(shared, `${loc} has an og:title`);
-    if (shared) assert.equal(shared, title, loc);
+    assert.equal(shared, title, loc);
   }
   const nearby = fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8");
   assert.equal(metaOf(nearby, "og:title"), titleOf(nearby));
@@ -128,4 +127,44 @@ test("without JavaScript the app shell says it needs it and links to the places 
   assert.match(notice, /href="\/places\/"/);
   for (const { loc, html } of site().pages) assert.doesNotMatch(html, /needs JavaScript/, loc);
   assert.doesNotMatch(fs.readFileSync(path.join(site().dir, "nearby-index.html"), "utf8"), /needs JavaScript/);
+});
+
+const SOCIAL_CARD = `${ORIGIN}/assets/home/epping-longhorns-social.jpg`;
+const SOCIAL_ALT = "GPS-collared English Longhorn cattle grazing in Epping Forest.";
+
+test("a shared link to any public page previews the wide longhorn photograph, not the square app icon", () => {
+  const dir = site().dir;
+  const pages = [...site().pages,
+    ...["app.html", "nearby-index.html", path.join("reports", "index.html")].map((file) => ({ loc: file, html: fs.readFileSync(path.join(dir, file), "utf8") }))];
+  for (const { loc, html } of pages) {
+    assert.equal(metaOf(html, "og:image"), SOCIAL_CARD, loc);
+    assert.equal((html.match(/<meta property="og:image"/g) || []).length, 1, loc);
+    assert.equal(metaOf(html, "og:image:width"), "1200", loc);
+    assert.equal(metaOf(html, "og:image:height"), "630", loc);
+    assert.equal(metaOf(html, "og:image:alt"), SOCIAL_ALT, loc);
+    assert.equal(metaOf(html, "twitter:card"), "summary_large_image", loc);
+    assert.equal(metaOf(html, "twitter:image"), SOCIAL_CARD, loc);
+    assert.equal(metaOf(html, "twitter:image:alt"), SOCIAL_ALT, loc);
+  }
+});
+
+test("a Ledger edition is headed by the publication's name and the date", () => {
+  const editions = site().pages.filter(({ loc }) => loc.startsWith("/reports/epping-forest-ledger-"));
+  for (const { loc, html } of editions) {
+    const headings = html.match(/<h1[^>]*>[\s\S]*?<\/h1>/g) || [];
+    assert.equal(headings.length, 1, loc);
+    assert.match(headings[0].replace(/<[^>]+>/g, "").trim(), /^Epping Forest Ledger, [A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+ \d{4}$/, loc);
+  }
+});
+
+test("the homepage's search data sends people to a page that is open to everyone", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const data = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)[1]);
+  assert.equal(data["@graph"].find((node) => node["@type"] === "SoftwareApplication").url, `${ORIGIN}/`);
+});
+
+test("the private tool pages ask search engines not to index them", () => {
+  for (const file of ["admin.html", "nuke.html", "dev/palette-lab.html"]) {
+    assert.equal(metaOf(fs.readFileSync(path.join(ROOT, file), "utf8"), "robots"), "noindex", file);
+  }
 });

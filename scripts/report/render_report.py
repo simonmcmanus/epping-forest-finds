@@ -46,7 +46,9 @@ def _business_links():
 
 SITE_BASE = "https://www.eppingforestfinds.uk"
 DEFAULT_APP_LINK = SITE_BASE + "/app"
-SOCIAL_IMAGE_URL = SITE_BASE + "/data/icons/icon-512.png"
+LOGO_URL = SITE_BASE + "/data/icons/icon-512.png"
+SOCIAL_IMAGE_URL = SITE_BASE + "/assets/home/epping-longhorns-social.jpg"
+SOCIAL_IMAGE_ALT = "GPS-collared English Longhorn cattle grazing in Epping Forest."
 
 # The cattle on the report's map are drawn with the app's own cow icon, shrunk
 # to pin size and written into the page itself rather than linked. A report is
@@ -742,7 +744,7 @@ def render_head(*, title, description, canonical_url, date, date_display, covera
             "@type": "Organization",
             "name": "Epping Forest Finds",
             "url": SITE_BASE + "/",
-            "logo": {"@type": "ImageObject", "url": SOCIAL_IMAGE_URL},
+            "logo": {"@type": "ImageObject", "url": LOGO_URL},
         },
         "about": [{"@type": "Place", "name": name} for name in ["Epping Forest"] + list(coverage_area)],
         "isPartOf": {
@@ -779,11 +781,15 @@ def render_head(*, title, description, canonical_url, date, date_display, covera
 <meta property="og:description" content="{escape(description)}">
 <meta property="og:url" content="{escape(canonical_url)}">
 <meta property="og:image" content="{SOCIAL_IMAGE_URL}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{SOCIAL_IMAGE_ALT}">
 <meta property="article:published_time" content="{escape(date)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{escape(title)}">
 <meta name="twitter:description" content="{escape(description)}">
 <meta name="twitter:image" content="{SOCIAL_IMAGE_URL}">
+<meta name="twitter:image:alt" content="{SOCIAL_IMAGE_ALT}">
 <script type="application/ld+json">
 {json.dumps(structured, ensure_ascii=False, indent=2)}
 </script>'''
@@ -859,8 +865,7 @@ def render_report(report_data, repo_root):
 {render_brand_header()}
 <header class="masthead">
   <div class="inner">
-    <p class="ledger-name">Epping Forest Ledger</p>
-    <h1 class="title">{escape(date_display)}</h1>
+    <h1 class="title"><span class="ledger-name">Epping Forest Ledger</span><span class="visually-hidden">, </span>{escape(date_display)}</h1>
   </div>
   {render_hero_photo()}
   {banner_html}

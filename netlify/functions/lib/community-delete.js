@@ -79,7 +79,13 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
   }
 
   // The account's daily report counters (keyed by an HMAC of the account id) go with the account's data.
-  if (includeAccount && account) for (const key of await listAll(store, `accounts/${dailyKeyHash(account)}-`)) { await store.delete(key); summary.counters += 1; }
+  // Its beta code tries are under the same HMAC, behind a `beta-try-` prefix (lib/beta-access.js, takeTry).
+  if (includeAccount && account) {
+    const hash = dailyKeyHash(account);
+    for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`]) {
+      for (const key of await listAll(store, prefix)) { await store.delete(key); summary.counters += 1; }
+    }
+  }
 
   // 5. Reporter references (they credit rewards to a device) and reward records.
   const refKeys = await listAll(store, "refs/");
