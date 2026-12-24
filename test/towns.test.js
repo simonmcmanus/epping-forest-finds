@@ -165,12 +165,12 @@ test("when borders overlap, the first town in file order wins", () => {
   assert.equal(townForPoint(both, 0.2, 51.65), null, "in neither");
 });
 
-test("data/towns.json holds the nine v1 towns in precedence order", () => {
+test("data/towns.json holds the ten v1 towns in precedence order", () => {
   const towns = loadTowns(ROOT);
   assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
   assert.deepEqual(V1_TOWN_SLUGS, [
     "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-    "woodford", "wanstead", "leytonstone", "high-beach",
+    "woodford", "wanstead", "leytonstone", "forest-gate", "high-beach",
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
@@ -178,7 +178,7 @@ test("data/towns.json holds the nine v1 towns in precedence order", () => {
   assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
   assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "forest-gate", "high-beach"];
   for (const town of towns) {
     // The ONS ward unions, High Beach included, are areas, not parishes.
     assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
@@ -228,11 +228,11 @@ test("only a real polygon claims OpenStreetMap, and approximate shapes claim no 
   }
 });
 
-test("Chingford, Woodford, Wanstead, Leytonstone and High Beach have real ONS ward borders and no longer read as approximate", () => {
+test("Chingford, Woodford, Wanstead, Leytonstone, Forest Gate and High Beach have real ONS ward borders and no longer read as approximate", () => {
   const towns = loadTowns(ROOT);
   const { townAboutMarkup, townCategoryCountLine } = require("../js/towns.js");
   const escape = (value) => String(value);
-  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+  for (const slug of ["chingford", "woodford", "wanstead", "leytonstone", "forest-gate", "high-beach"]) {
     const town = towns.find((t) => t.slug === slug);
     assert.equal(town.borderQuality, "ons_ward_union", `${slug} border quality`);
     assert.equal(town.parish, false, `${slug} is a ward union, not a parish`);
@@ -263,6 +263,17 @@ test("Leytonstone covers the whole of Leytonstone: the Leytonstone, Cann Hall, G
   assert.equal(leytonstone.border.length - 1, 51, "one outline of the four wards, shared edges dissolved");
   assert.deepEqual(leytonstone.bounds, [-0.011188, 51.549923, 0.021523, 51.575302]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
+});
+
+test("standing at Forest Gate or Manor Park station is in Forest Gate & Manor Park, and Wanstead Flats stays in Wanstead", () => {
+  const towns = loadTowns(ROOT);
+  const stations = loadPlaces(RULES, ROOT).filter((place) => place.category === "station");
+  for (const name of ["Forest Gate", "Manor Park"]) {
+    const station = stations.find((place) => place.name === name);
+    assert.equal(townForPoint(towns, station.longitude, station.latitude)?.slug, "forest-gate", `${name} station`);
+  }
+  // The Flats' 1871 rallies place (folklore-48): north of the Newham wards.
+  assert.equal(townForPoint(towns, 0.0332, 51.5586).slug, "wanstead", "Wanstead Flats");
 });
 
 test("the Willow Trail start (Connaught Water) resolves to High Beach through the town lookup", () => {
@@ -346,9 +357,11 @@ test("every v1 town has a landmark icon and a text-free signpost, a signpost reg
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
   for (const town of towns) {
-    assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
+    // These towns have a signpost but no landmark picture.
+    const noLandmark = ["forest-gate"].includes(town.slug);
+    assert.equal(town.icon, noLandmark ? null : `town-${town.slug}`, `${town.slug} landmark icon`);
     assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
-    for (const name of [town.icon, town.signpost]) {
+    for (const name of [town.icon, town.signpost].filter(Boolean)) {
       assert.ok(paths[name], `${name} is in the icon registry`);
       const png = fs.readFileSync(path.join(ROOT, paths[name]));
       assert.equal(png.toString("ascii", 1, 4), "PNG");
@@ -616,7 +629,7 @@ test("royalSourcesMarkup is one Sources section of safe new-tab links; the fact 
 test("each town's About picture is shown at its own proportions, so it never stretches or shifts", () => {
   const { townAboutMarkup } = require("../js/towns.js");
   const towns = loadTowns(ROOT);
-  for (const town of towns) {
+  for (const town of towns.filter((t) => t.icon)) {
     const file = fs.readFileSync(path.join(ROOT, RULES.ICON_PATHS[town.icon]));
     const ratio = file.readUInt32BE(16) / file.readUInt32BE(20);
     const iconHtml = (name, cls) => `<img class="${cls}" src="${name}.png" alt="" loading="eager" decoding="sync">`;

@@ -52,7 +52,7 @@ test("a town badge's declared size is the width its art is drawn at on each surf
 
 test("each town badge file is as many pixels wide as its srcset says, so rows are not blurry", () => {
   const slugs = Object.keys(iconRegistry).filter((slug) => /^town-[a-z-]+-badge$/.test(slug));
-  assert.equal(slugs.length, 9);
+  assert.equal(slugs.length, 10);
   const wrong = [];
   for (const slug of slugs) {
     const candidates = renderIcon(slug, "app-icon").match(/srcset="([^"]+)"/)[1].split(",").map((c) => c.trim().split(" "));
