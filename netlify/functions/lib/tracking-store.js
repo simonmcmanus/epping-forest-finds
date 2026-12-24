@@ -482,9 +482,22 @@ async function copyHistory(source, target, { now = Date.now(), deadline = Infini
   const summary = { copied: 0, complete: Boolean(marker.complete) };
   if (marker.complete) return summary;
 
-  // The old one-blob-per-POST layout has to be in daily files first (compact() migrates it a page a run).
+  // The old one-blob-per-POST layout has to be in daily files first (compact() migrates it a page a run). A file
+  // that cannot be read would never leave that layout, so it is logged, recorded in the marker and passed over.
+  const skipped = new Set(marker.skipped || []);
   for (const type of TYPES) {
-    if ((await source.firstPageKeys(legacyPrefix(type))).length) return summary;
+    for (const key of await source.firstPageKeys(legacyPrefix(type))) {
+      if (skipped.has(key)) continue;
+      try {
+        await source.getJSON(key);
+        return summary;
+      } catch (error) {
+        console.warn("track-copy-legacy-skipped", key, error && error.message);
+        skipped.add(key);
+        marker.skipped = [...skipped];
+        await target.setJSON(COPY_MARKER_KEY, marker);
+      }
+    }
   }
 
   const oldest = retentionDays ? dayOf(now - retentionDays * DAY_MS) : "";

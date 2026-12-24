@@ -52,19 +52,25 @@ const PLACE_CHECK_LABELS = {
 // place-key search term; quotes and spaces stay out, so the term can't break out of its quotes.
 const PLACE_KEY_PATTERN = /^[A-Za-z0-9:_./,-]{1,120}$/;
 
+// Every value a caller can put in a one-line field of the public issue: no line breaks (they could forge the
+// lines the server writes) and a bounded length.
+function oneLine(value, max) {
+  return String(value || "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+}
+
 function parsePlaceCheck(raw) {
   if (!raw || typeof raw !== "object") return null;
   const status = String(raw.status || "");
   const key = String(raw.key || "");
   if (!PLACE_CHECK_LABELS[status] || !PLACE_KEY_PATTERN.test(key)) return null;
   // A missing place has no id yet, so its name is what a reviewer has to go on.
-  if (status === "NEW_PLACE" && !String(raw.name || "").trim()) return null;
+  if (status === "NEW_PLACE" && !oneLine(raw.name, 120)) return null;
   return {
     status,
     key,
     label: PLACE_CHECK_LABELS[status],
-    name: String(raw.name || "").trim().slice(0, 120),
-    category: String(raw.category || "").trim().slice(0, 60),
+    name: oneLine(raw.name, 120),
+    category: oneLine(raw.category, 60),
   };
 }
 
@@ -78,13 +84,20 @@ function placeLabelName(key) {
 // The public issue carries only an opaque reference; the server keeps the reference -> device id
 // mapping, so nobody can read a device id off GitHub.
 
-async function recordReporter(event, deviceId, ref, entry) {
+async function recordReporter(event, deviceId, ref, entry, photoId) {
   try {
     const store = openStore(event);
     await store.put(`refs/${ref}`, { deviceId });
     // One record per public issue, outside the capped `mine/` log, so a data-deletion request can always find
     // every issue filed from this device however many reports it has made.
-    if (Number.isInteger(entry.issue)) await store.put(`issues/${deviceId}/${entry.issue}`, { ts: Date.now() });
+    // It also keeps the ids of the photos sent to that issue: a deletion removes these and no others. A new report
+    // clears `done`, so an earlier, unfinished deletion looks at the issue again.
+    if (Number.isInteger(entry.issue)) {
+      const key = `issues/${deviceId}/${entry.issue}`;
+      const { done, photos = [], ...rest } = (await (store.getStrict ? store.getStrict(key) : store.get(key))) || {};
+      const all = photoId ? [...photos, photoId] : photos;
+      await store.put(key, { ...rest, ts: Date.now(), ...(all.length ? { photos: all } : {}) });
+    }
     const mineKey = `mine/${deviceId}`;
     const mine = (await store.get(mineKey)) || [];
     mine.push({ ...entry, ts: Date.now() });
@@ -157,7 +170,7 @@ exports.handler = async (event) => {
   }
   if (!payload || typeof payload !== "object") return response(400, { error: "Invalid JSON payload" });
 
-  const reportType = String(payload.reportType || "missing-data").trim();
+  const reportType = oneLine(payload.reportType, 60) || "missing-data";
   const details = String(payload.details || "").trim();
   // General feedback never carries a position into a public issue. Cached apps and queued outbox items
   // still send one (and a page URL that can hold one), so both are dropped here as well as in the app.
@@ -165,13 +178,13 @@ exports.handler = async (event) => {
   const location = !isFeedback && payload.location && typeof payload.location === "object" ? payload.location : null;
   const locationContextRaw = payload.locationContext && typeof payload.locationContext === "object" ? payload.locationContext : null;
   const locationContext = locationContextRaw ? {
-    type: String(locationContextRaw.type || "").trim().slice(0, 60),
-    name: String(locationContextRaw.name || "").trim().slice(0, 120),
+    type: oneLine(locationContextRaw.type, 60),
+    name: oneLine(locationContextRaw.name, 120),
   } : null;
-  const appVersion = String(payload.appVersion || "unknown").trim();
-  const rawPageUrl = String(payload.pageUrl || "").trim();
+  const appVersion = oneLine(payload.appVersion, 60);
+  const rawPageUrl = oneLine(payload.pageUrl, 500);
   const pageUrl = isFeedback ? rawPageUrl.split(/[?#]/)[0] : rawPageUrl;
-  const userAgent = String(payload.userAgent || "").trim();
+  const userAgent = oneLine(payload.userAgent, 400);
   const rawDeviceId = String(payload.deviceId || "").trim();
   const deviceId = isDeviceId(rawDeviceId) ? rawDeviceId : "";
   const rawRequestId = String(payload.requestId || "").trim().slice(0, 100);
@@ -265,7 +278,7 @@ exports.handler = async (event) => {
     issueBodyLines.push(`- Request ID: request-id:${requestId}`);
   }
   const ref = deviceId ? reporterRef(deviceId, process.env.COMMUNITY_REF_SECRET || githubToken) : "";
-  if (ref) issueBodyLines.push(`- Reporter ref: reporter-ref:${ref}`);
+  issueBodyLines.push(`- Reporter ref: reporter-ref:${ref || "none"}`);
 
   const issuePayload = {
     title,
@@ -283,6 +296,10 @@ exports.handler = async (event) => {
   let claimKey = null;
   let claimStore = null;
   const releaseClaim = async () => { if (claimKey) await claimStore.delete(claimKey).catch(() => {}); };
+  // The stored photo, until an issue or comment carries it: a report that is not filed leaves none behind.
+  let storedPhoto = null;
+  let photoStore = null;
+  const dropPhoto = async () => { if (storedPhoto) await photoStore.delete(`photos/${storedPhoto}`).catch(() => {}); storedPhoto = null; };
   const finishClaim = async (issue) => {
     if (claimKey) await claimStore.put(claimKey, { status: "filed", at: Date.now(), issueNumber: issue.number, issueUrl: issue.html_url }).catch(() => {});
   };
@@ -324,6 +341,27 @@ exports.handler = async (event) => {
       }
     }
 
+    // Stored before the place search, so that a comment and a new issue can both carry it.
+    let photoSection = "";
+    if (photo) {
+      photoStore = photoStoreFor(event);
+      if (!photoStore) {
+        await releaseClaim();
+        return response(503, { error: "Photo storage is unavailable. Please try again without the photo." });
+      }
+      const photoId = `${randomUUID()}.${photo.extension}`;
+      try {
+        await photoStore.set(`photos/${photoId}`, photo.bytes, { metadata: { contentType: photo.contentType } });
+      } catch {
+        await releaseClaim();
+        return response(503, { error: "Could not save the photo. Please try again." });
+      }
+      storedPhoto = photoId;
+      const photoUrl = reportPhotoUrl(photoId, pageUrl);
+      if (!photoUrl) { await dropPhoto(); await releaseClaim(); return response(503, { error: "Could not link the photo. Please try again." }); }
+      photoSection = `\n\n## Photo\n![Photo attached to report](${photoUrl})`;
+    }
+
     // One open issue per place: a further report about the same place is added to it.
     if (isPlaceCheck) {
       const placeQuery = `repo:${githubRepo} is:issue is:open label:place-check in:body "place-key:${placeCheck.key}"`;
@@ -341,14 +379,14 @@ exports.handler = async (event) => {
             commentLines.push("", `- Reported location: ${Number(location.latitude)}, ${Number(location.longitude)}`);
           }
           if (requestId) commentLines.push(`- Request ID: request-id:${requestId}`);
-          if (ref) commentLines.push(`- Reporter ref: reporter-ref:${ref}`);
+          commentLines.push(`- Reporter ref: reporter-ref:${ref || "none"}`);
           const commentResponse = await fetch(`https://api.github.com/repos/${githubRepo}/issues/${openIssue.number}/comments`, {
             method: "POST",
             headers: { ...apiHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({ body: commentLines.join("\n") }),
+            body: JSON.stringify({ body: commentLines.join("\n") + photoSection }),
           });
           if (commentResponse.ok) {
-            if (ref) await recordReporter(event, deviceId, ref, { id: requestId, kind: "place", status: placeCheck.status, target: placeCheck.key, issue: openIssue.number });
+            if (ref) await recordReporter(event, deviceId, ref, { id: requestId, kind: "place", status: placeCheck.status, target: placeCheck.key, issue: openIssue.number }, storedPhoto);
             await finishClaim(openIssue);
             return response(200, { ok: true, merged: true, issueNumber: openIssue.number, issueUrl: openIssue.html_url });
           }
@@ -356,23 +394,7 @@ exports.handler = async (event) => {
       }
     }
 
-    if (photo) {
-      const photoStore = photoStoreFor(event);
-      if (!photoStore) {
-        await releaseClaim();
-        return response(503, { error: "Photo storage is unavailable. Please try again without the photo." });
-      }
-      const photoId = `${randomUUID()}.${photo.extension}`;
-      try {
-        await photoStore.set(`photos/${photoId}`, photo.bytes, { metadata: { contentType: photo.contentType } });
-      } catch {
-        await releaseClaim();
-        return response(503, { error: "Could not save the photo. Please try again." });
-      }
-      const photoUrl = reportPhotoUrl(photoId, pageUrl);
-      if (!photoUrl) { await releaseClaim(); return response(503, { error: "Could not link the photo. Please try again." }); }
-      issuePayload.body += `\n\n## Photo\n![Photo attached to report](${photoUrl})`;
-    }
+    issuePayload.body += photoSection;
 
     // GitHub drops a label it does not know when an issue is created, so the per-place and feedback labels
     // have to exist first. An existing label answers 422, which is fine; any other failure must not stop the report.
@@ -396,6 +418,7 @@ exports.handler = async (event) => {
     const issueData = await issueResponse.json().catch(() => ({}));
 
     if (!issueResponse.ok) {
+      await dropPhoto();
       await releaseClaim();
       // GitHub's own status and message are for the log. The visitor's report is not filed, so this is a 502
       // (an upstream failure, which the client outbox retries) rather than GitHub's status passed through.
@@ -406,7 +429,7 @@ exports.handler = async (event) => {
     if (ref) {
       await recordReporter(event, deviceId, ref, isPlaceCheck
         ? { id: requestId, kind: "place", status: placeCheck.status, target: placeCheck.key, issue: issueData.number }
-        : { id: requestId, kind: "feedback", status: "FEEDBACK", issue: issueData.number });
+        : { id: requestId, kind: "feedback", status: "FEEDBACK", issue: issueData.number }, storedPhoto);
     }
     await finishClaim(issueData);
     return response(200, {
@@ -416,6 +439,7 @@ exports.handler = async (event) => {
     });
   } catch (error) {
     console.error(`report-missing-data: request to GitHub failed: ${error && error.message}`);
+    await dropPhoto();
     await releaseClaim();
     return response(502, { error: REPORT_UNAVAILABLE });
   }

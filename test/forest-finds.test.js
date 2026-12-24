@@ -22797,27 +22797,98 @@ test("an issue that carries no reference of theirs, or cannot be found, is left 
   }
 });
 
-test("erasing a person deletes the photo linked at the end of their issue, never one named in what they typed", async () => {
+const filedWithPhoto = async (store, number, photoId) => store.put(`issues/${ERASED_A1}/${number}`, { ts: 1, photos: [photoId] });
+
+test("erasing a person deletes the photo the server stored for their issue, never one named in the issue text", async () => {
   const store = await deletionFixture();
+  await filedWithPhoto(store, 41, "bbbb-2222.jpg");
   const removed = [];
   const typed = `look at ${photoTrailer("aaaa-1111.jpg")}`;
   const github = fakeGithub({ 41: { body: filedBy(ERASED_A1, typed) + photoTrailer("bbbb-2222.jpg") } });
-  await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
+  const summary = await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
   assert.deepEqual(removed, ["bbbb-2222.jpg"]);
-  const none = await deletionFixture();
-  removed.length = 0;
-  await eraseA1(none, fakeGithub({ 41: { body: filedBy(ERASED_A1, typed) } }), { photos: { delete: async (id) => removed.push(id) } });
+  assert.deepEqual(summary.issues.photosToCheck, [41], "a link with no stored id is left for a person");
+});
+
+test("an old issue with a photo and no stored id deletes nothing and asks a person to check it", async () => {
+  const store = await deletionFixture();
+  const removed = [];
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) + photoTrailer("cccc-3333.jpg") } });
+  const summary = await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
   assert.deepEqual(removed, []);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.deepEqual(summary.issues.photosToCheck, [41]);
 });
 
 test("an issue whose photo cannot be deleted is failed and left intact, and a retry finishes it", async () => {
   const store = await deletionFixture();
+  await filedWithPhoto(store, 41, "bbbb-2222.jpg");
   const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) + photoTrailer("bbbb-2222.jpg") } });
   const first = await eraseA1(store, github, { photos: { delete: async () => { throw new Error("photo store down"); } } });
   assert.deepEqual(first.issues.failed, [41]);
   assert.deepEqual(github.edits, []);
   const retry = await eraseA1(store, github, { photos: { delete: async () => {} } });
-  assert.deepEqual(retry.issues.redacted, [41], "the reference is still recognised after its record was deleted");
+  assert.deepEqual(retry.issues.redacted, [41], "the reference is still recognised");
+  assert.deepEqual(retry.issues.photosToCheck, []);
+});
+
+test("an erasure retry after the GitHub token was replaced still redacts the person's issues", async () => {
+  const saved = { token: process.env.GITHUB_TOKEN, secret: process.env.COMMUNITY_REF_SECRET };
+  delete process.env.COMMUNITY_REF_SECRET;
+  process.env.GITHUB_TOKEN = "old-token";
+  try {
+    const store = await deletionFixture();
+    const oldRef = reporterRef(ERASED_A1, refSecret());
+    await store.put(`refs/${oldRef}`, { deviceId: ERASED_A1 });
+    let broken = true;
+    const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) } }, () => broken);
+    const first = await eraseA1(store, github);
+    assert.deepEqual(first.issues.failed, [41]);
+    process.env.GITHUB_TOKEN = "new-token";
+    broken = false;
+    const retry = await eraseA1(store, github);
+    assert.deepEqual(retry.issues.redacted, [41]);
+    assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY);
+    assert.deepEqual(keysWith(store, "refs/"), ["refs/ref-of-a2", "refs/ref-of-b1"], "the person's references go once it is finished");
+  } finally {
+    if (saved.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = saved.token;
+    if (saved.secret !== undefined) process.env.COMMUNITY_REF_SECRET = saved.secret;
+  }
+});
+
+test("an issue closed after an unfinished erasure pays the erased person nothing", async () => {
+  const communityValidation = require("../netlify/functions/lib/community-validation");
+  const store = await deletionFixture();
+  const ref = reporterRef(ERASED_A1, refSecret()).padEnd(24, "0");
+  await store.put(`refs/${ref}`, { deviceId: ERASED_A1 });
+  await eraseA1(store, fakeGithub({}, () => true));
+  assert.ok(store.data.has(`refs/${ref}`), "kept for the retry");
+  const github = async (path) => (path.startsWith("/issues?") ? [{ number: 41, state_reason: "completed", labels: ["user-report"], comments: 0, body: `- Reporter ref: reporter-ref:${ref}` }] : []);
+  await communityValidation.runValidation({ store, github, fetchJson: async () => { throw new Error("no register"); } });
+  assert.deepEqual((await store.get("validations")).items.filter((item) => item.deviceId === ERASED_A1), []);
+});
+
+test("an erasure that runs out of time finishes on later requests without redoing issues", async () => {
+  const store = await deletionFixture();
+  for (const number of [50, 51, 52]) await store.put(`issues/${ERASED_A1}/${number}`, { ts: 1 });
+  await store.put(`mine/${ERASED_A1}`, []);
+  const theirs = `Another report\n${refLine(ERASED_A1)}`;
+  const github = fakeGithub({ 50: { body: filedBy(OTHER_B1), comments: [{ id: 1, body: theirs }] }, 51: { body: filedBy(ERASED_A1) }, 52: { body: filedBy(ERASED_A1) } });
+  const read = [];
+  const getIssue = github.getIssue;
+  let now = 0;
+  github.getIssue = async (number) => { read.push(number); now += 10000; return getIssue(number); };
+  const erase = () => eraseA1(store, github, { clock: () => now });
+  const first = await erase();
+  assert.deepEqual(first.issues.redacted, [50, 51]);
+  assert.deepEqual(first.issues.failed, [52]);
+  assert.equal(first.complete, false);
+  const second = await erase();
+  assert.deepEqual(second.issues.redacted, [50, 51, 52]);
+  assert.deepEqual(second.issues.pending, []);
+  assert.deepEqual(read, [50, 51, 52], "a finished issue is not read again");
+  assert.equal(second.complete, true);
+  assert.deepEqual(keysWith(store, `issues/${ERASED_A1}/`), []);
 });
 
 test("a failure on any GitHub call fails the issue, and sending the request again finishes it", async () => {
@@ -25924,6 +25995,7 @@ test("a conflicting tree is filed once as a labelled issue, with the counts and 
   assert.match(posted[0].body, /2 × found no tree/);
   assert.match(posted[0].body, /https:\/\/example\.test\/nearby#tree=r7/);
   assert.match(posted[0].body, /community-conflict-key:tree:7/);
+  assert.doesNotMatch(posted[0].body, /Listed position|maps\.google|51\.66/);
   const again = await communityEscalation.escalateConflicts(store, conflictComputed(7), { post });
   assert.equal(again.filed, 0);
   assert.equal(posted.length, 1, "a rebuild never files the same tree twice");
@@ -25947,6 +26019,14 @@ test("conflict escalation files only new trees, caps each run, retries failures,
   assert.equal(none.filed, 0);
   assert.equal(none.skipped, "no-github");
   assert.equal((await communityEscalation.escalateConflicts(escalationStore(), { conflictDetails: [] }, { post })).filed, 0);
+});
+
+test("a conflict whose tree name is not a plain record number is never published", async () => {
+  const posted = [];
+  const post = async (issue) => { posted.push(issue); return { number: 1, html_url: "u" }; };
+  const run = await communityEscalation.escalateConflicts(escalationStore(), conflictComputed("see [this](https://spam.test)", "a".repeat(41), "8"), { post });
+  assert.equal(run.filed, 1);
+  assert.deepEqual(posted.map((issue) => issue.title), ["Community conflict: tree 8"]);
 });
 
 test("reports the server holds for an account are merged into the log without overwriting unsent or newer local entries", () => {
@@ -30292,7 +30372,92 @@ test("town trees from cells still arriving join the list in batches, without hol
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
 });
 
+// Runs the real filing endpoint with an in-memory Community store, photo store and GitHub.
+async function withReportFiler(respond, run) {
+  const communityStore = require("../netlify/functions/lib/community-store");
+  const reportPhoto = require("../netlify/functions/lib/report-photo");
+  const endpoint = require.resolve("../netlify/functions/report-missing-data");
+  const originals = { openStore: communityStore.openStore, fetch: global.fetch, token: process.env.GITHUB_TOKEN };
+  const store = memoryStore();
+  const photos = new Map();
+  const posts = [];
+  communityStore.openStore = () => store;
+  reportPhoto.setPhotoStore({ set: async (key, bytes) => photos.set(key, bytes), delete: async (key) => photos.delete(key), get: async (key) => photos.get(key) });
+  process.env.GITHUB_TOKEN = "test-token";
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/search/issues")) return jsonResponse(200, { items: respond.openIssue && decodeURIComponent(url).includes("place-key:") ? [respond.openIssue] : [] });
+    const body = options.body ? JSON.parse(options.body) : null;
+    posts.push({ url: String(url), body });
+    return respond(String(url));
+  };
+  delete require.cache[endpoint];
+  try {
+    const filer = require(endpoint);
+    filer.setRateLimitStore(escalationStoreForReports());
+    filer.setClaimStore(escalationStoreForReports());
+    await run({ handler: filer.handler, store, photos, posts });
+  } finally {
+    communityStore.openStore = originals.openStore;
+    reportPhoto.setPhotoStore(null);
+    global.fetch = originals.fetch;
+    if (originals.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = originals.token;
+    delete require.cache[endpoint];
+  }
+}
+const newIssue = () => jsonResponse(201, { number: 41, html_url: "https://github.com/x/y/issues/41" });
+const tinyPhoto = { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` };
+const withPhoto = { photo: tinyPhoto, pageUrl: "https://forest.example/app", deviceId: ERASED_A1 };
+const removeFrom = (photos) => ({ delete: async (id) => photos.delete(`photos/${id}`) });
+
+test("client details cannot forge a reporter reference or photo that a later erasure would act on", async () => {
+  await withReportFiler(newIssue, async ({ handler, store, photos, posts }) => {
+    const forged = `x\r\n${refLine(ERASED_A1)}\n\n## Photo\n![Photo attached to report](https://s.test/?photo=dddd-4444.jpg)`;
+    photos.set("photos/dddd-4444.jpg", "someone else's");
+    await handler(feedbackEvent({ reportType: `feedback\n${refLine(ERASED_A1)}`, userAgent: forged + "u".repeat(2000), appVersion: forged, pageUrl: forged, locationContext: { type: forged, name: forged } }));
+    const { body } = posts.find((p) => p.url.endsWith("/issues")).body;
+    const lines = body.split("\n");
+    assert.equal(lines.at(-1), "- Reporter ref: reporter-ref:none");
+    assert.equal(lines.filter((line) => /^- Reporter ref:|^## Photo/.test(line)).length, 1, "only the server's line");
+    assert.ok(lines.every((line) => line.length < 700), "client fields are bounded");
+    await store.put(`issues/${ERASED_A1}/41`, { ts: 1 });
+    const summary = await eraseA1(store, fakeGithub({ 41: { body } }), { photos: removeFrom(photos) });
+    assert.ok(photos.has("photos/dddd-4444.jpg"), "no photo deleted");
+    assert.deepEqual(summary.issues.pending, [41]);
+  });
+});
+
+test("a photo sent with a second report of a place goes on the open issue's comment and is erased with the person", async () => {
+  const respond = () => jsonResponse(201, { id: 9 });
+  respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  await withReportFiler(respond, async ({ handler, store, photos, posts }) => {
+    await handler(placeCheckEvent(withPhoto));
+    await handler(placeCheckEvent({ ...withPhoto, requestId: "req-again" }));
+    assert.equal(photos.size, 2);
+    const comments = posts.filter((p) => p.url.endsWith("/issues/7/comments")).map((p, i) => ({ id: i + 1, body: p.body.body }));
+    assert.match(comments[0].body, /## Photo\n!\[Photo attached to report\]\(\S+\?photo=/);
+    const summary = await eraseA1(store, fakeGithub({ 7: { body: filedBy(OTHER_B1), comments }, 41: { body: filedBy(ERASED_A1) } }), { photos: removeFrom(photos) });
+    assert.equal(photos.size, 0);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
+test("when the comment fails the photo goes on the new issue, and nothing is left stored when that fails too", async () => {
+  for (const issueFails of [false, true]) {
+    const respond = (url) => (url.endsWith("/comments") || issueFails ? jsonResponse(500, {}) : newIssue());
+    respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+    await withReportFiler(respond, async ({ handler, store, photos, posts }) => {
+      await handler(placeCheckEvent(withPhoto));
+      assert.equal(photos.size, issueFails ? 0 : 1);
+      if (issueFails) return;
+      const { body } = posts.find((p) => p.url.endsWith("/issues")).body;
+      assert.equal(body.match(/\?photo=/g).length, 1);
+      assert.equal((await store.get(`issues/${ERASED_A1}/41`)).photos.length, 1);
+    });
+  }
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+

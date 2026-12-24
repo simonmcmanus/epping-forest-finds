@@ -178,16 +178,24 @@ test("on the live site a data deletion request redacts the person's public issue
 }));
 
 for (const name of ["community-rebuild", "community-rebuild-scheduled"]) {
-  test(`on the live site ${name} files an issue for a tree with conflicting reports`, isolated(async () => {
-    setDeployStamp({ production: true });
-    const computedLib = require("../netlify/functions/lib/community-computed");
-    const computed = { reportCount: 2, overlay: {}, conflictDetails: [{ target: "tree:5", counts: {} }] };
-    const store = memoryCommunityStore();
-    await withCommunityEndpoint(name, { store, env: { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t" }, stubs: [[computedLib, "rebuildComputed", async () => computed]] }, async (handler, calls) => {
-      await handler({ httpMethod: "POST", headers: { authorization: "Bearer stamp-admin" } });
-      assert.ok(calls.some((call) => call.method === "POST" && call.url.endsWith("/issues")));
-    });
-  }));
+  for (const [title, stamp, flag, files] of [
+    ["files no conflict issue unless switched on", true, "", false],
+    ["files an issue for a tree with conflicting reports once switched on", true, "1", true],
+    ["never files a conflict issue off the live site", false, "1", false],
+  ]) {
+    test(`${name} ${title}`, isolated(async () => {
+      setDeployStamp({ production: stamp });
+      const computedLib = require("../netlify/functions/lib/community-computed");
+      const computed = { reportCount: 2, overlay: {}, conflictDetails: [{ target: "tree:5", counts: {} }] };
+      const store = memoryCommunityStore();
+      const env = { ADMIN_PASSWORD: "stamp-admin", GITHUB_TOKEN: "t", COMMUNITY_CONFLICT_ISSUES: flag };
+      await withCommunityEndpoint(name, { store, env, stubs: [[computedLib, "rebuildComputed", async () => computed]] }, async (handler, calls) => {
+        const result = await handler({ httpMethod: "POST", headers: { authorization: "Bearer stamp-admin" } });
+        assert.equal(calls.some((call) => call.method === "POST" && call.url.endsWith("/issues")), files);
+        assert.equal(JSON.parse(result.body).escalated.skipped, files ? undefined : "off");
+      });
+    }));
+  }
 }
 
 test("on the live site an old community snapshot is served rather than rebuilt inside a request", isolated(async () => {

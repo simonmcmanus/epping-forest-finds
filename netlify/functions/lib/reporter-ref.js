@@ -12,9 +12,10 @@ function refSecret(env = process.env) {
   return env.COMMUNITY_REF_SECRET || String(token).trim().replace(/^['"]|['"]$/g, "");
 }
 
-// The server writes its reference line after anything the person typed, so only the last one counts.
+// The server writes its reference line after anything the person typed, so only the last one counts. A report sent
+// without a device carries "reporter-ref:none", so a line someone typed above it is never the last.
 function lastReporterRef(text) {
-  const lines = [...String(text || "").matchAll(/^- Reporter ref: reporter-ref:([a-f0-9]+)\s*$/gm)];
+  const lines = [...String(text || "").matchAll(/^- Reporter ref: reporter-ref:(none|[a-f0-9]+)\s*$/gm)];
   return lines.length ? lines[lines.length - 1][1] : "";
 }
 

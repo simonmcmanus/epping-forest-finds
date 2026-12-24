@@ -575,6 +575,29 @@ test("a day of the old history that cannot be read is copied on a later run, not
   });
 });
 
+test("an old-layout file that can never be read is logged and skipped, not left blocking the history copy", async () => {
+  await onLiveSite(async ({ old, run }) => {
+    await tracking.storeBatch(old, [location("fine", Date.now() - 3 * DAY)]);
+    await tracking.compact(old);
+    old.blobs.set("location/1_bad.json", "{not json");
+    const warnings = [];
+    const warn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(" "));
+    try {
+      await run();
+      await run();
+      await run();
+    } finally {
+      console.warn = warn;
+    }
+    assert.deepStrictEqual(uids(await adminRead(30)), ["fine"]);
+    assert.ok(warnings.some((line) => line.includes("location/1_bad.json")), "the key is logged");
+    const marker = await track.openAdapter().getJSON(tracking.COPY_MARKER_KEY);
+    assert.deepStrictEqual(marker.skipped, ["location/1_bad.json"]);
+    assert.ok(old.blobs.has("location/1_bad.json"), "nothing is taken from the old store");
+  });
+});
+
 test("a copy that runs out of time carries on where it stopped", async () => {
   const source = memoryStore();
   const target = memoryStore();

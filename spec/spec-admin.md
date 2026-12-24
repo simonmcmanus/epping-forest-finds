@@ -438,7 +438,7 @@ Users cannot switch environments: the store used is determined entirely by the d
 **History filed in `tracking-dev`.** Before the live site used the build stamp, its events were stored in `tracking-dev`, which previews may also have written to; that earlier mix cannot be separated. On the production deploy only, the compaction job copies that history into `tracking` once (`copyHistory`, `lib/tracking-store.js`):
 - The first run records a cutoff and copies nothing. Events stamped at or after the cutoff are preview traffic and are never copied.
 - Later runs copy one day and type at a time, newest first, within the job's time budget. Each day is written as one raw batch (`raw/<type>/<day>/copy-tracking-dev.json`), which the ordinary merge and de-duplication folds into the daily file.
-- Progress is kept in `migration/tracking-dev.json` in `tracking`. A day is marked done only once every part of it was read and written; the copy stops when all days are done. Copying waits while `tracking-dev` still has the old flat layout to migrate, and skips days past retention.
+- Progress is kept in `migration/tracking-dev.json` in `tracking`. A day is marked done only once every part of it was read and written; the copy stops when all days are done. Copying waits while `tracking-dev` still has the old flat layout to migrate, and skips days past retention. An old-layout file that cannot be read does not hold the copy back: its key is logged (`track-copy-legacy-skipped`) and listed under `skipped` in the progress record, and the file is left where it is.
 - Nothing is deleted from `tracking-dev` because of the copy. The job still compacts it and applies retention to it.
 
 ### Local NDJSON files
