@@ -1417,34 +1417,61 @@ function refreshStageLayout() {
   if (activeNavTab) navHighlightPosition(activeNavTab);
   resizeCanvas();
   if (state.bounds) {
-    if (walkScreen() && !(state.selected && state.selected.navTarget)) {
-      // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it outright,
-      // unless the reader has moved the map: it stays where they put it.
-      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: false });
-    } else if (typeof headingUpActive === "function" && headingUpActive()) {
-      // A resize changes the room the fit solves against, so it refits outright: the compass
-      // follow's hold band would keep the old scale, and the fit is never animated.
-      // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
-      alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: false });
-    } else if (state.userLocation && selectedCompassTarget()) {
-      ensureUserAndSelectionVisible({ animate: true, durationMs: 360 });
-    } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
-      // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
-      // which left the ring off centre in the resized map. A panned map stays where it was left. On a touch screen
-      // only a new width (rotation, split view) refits them, so the on-screen keyboard never moves the map.
-      const keyboardOrToolbar = !widthChanged && window.matchMedia?.("(pointer: coarse)").matches;
-      const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
-      if (refitRing && selectionCameraTransitionActive()) {
-        // A tween in flight was aimed at the old room: refit once it lands rather than snapping part-way.
-        deferAnimatedNearbyRefit({ animate: true, force: true, durationMs: 300, assumeInspectorOpen: true, queuedRingRefit: true });
-      } else {
-        ensureOverviewTargetsVisible({ animate: false, force: refitRing });
-      }
-    } else {
-      fitToBounds(false);
-    }
+    // A resize or rotation part-way through a camera move does not cut it, and one under the reader's finger waits for
+    // it to lift: the map is fitted to its new room afterwards.
+    if (state.viewportAnimationTo != null || state.dragging || state.activePointers.size) refitStageOnceLanded(widthChanged);
+    else refitStageCamera(widthChanged);
   }
   requestDraw();
+}
+
+let stageRefitFrame = null;
+let stageRefitWidthChanged = false;
+
+function refitStageOnceLanded(widthChanged) {
+  stageRefitWidthChanged = stageRefitWidthChanged || widthChanged;
+  if (stageRefitFrame != null) return;
+  const retry = () => {
+    if (selectionCameraTransitionActive() || state.dragging || state.activePointers.size) {
+      stageRefitFrame = requestAnimationFrame(retry);
+      return;
+    }
+    stageRefitFrame = null;
+    const rotated = stageRefitWidthChanged;
+    stageRefitWidthChanged = false;
+    refitStageCamera(rotated);
+    requestDraw();
+  };
+  stageRefitFrame = requestAnimationFrame(retry);
+}
+
+// The camera's answer to a stage of a new size: one eased move, made at once with reduced motion. A still map is eased
+// too, because its screen may be about to move (a town still loading), and fitting it outright would be that move cut
+// short. A panned map is never eased: an animated fit is the camera going back, which would end the pan.
+function refitStageCamera(widthChanged) {
+  const eased = !prefersReducedMotion() && !state.freePan;
+  if (walkScreen() && !(state.selected && state.selected.navTarget)) {
+    // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
+    // unless the reader has moved the map: it stays where they put it.
+    if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased });
+  } else if (typeof headingUpActive === "function" && headingUpActive()) {
+    // A resize changes the room the fit solves against, so it refits outright: the compass
+    // follow's hold band would keep the old scale.
+    // A secondary screen holds the camera, so there it keeps the plain (guarded) call.
+    alignHeadingUpNavigationViewport(secondaryScreenActive() || state.freePan ? {} : { force: true, animate: eased });
+  } else if (state.userLocation && selectedCompassTarget()) {
+    ensureUserAndSelectionVisible({ animate: eased, durationMs: 360 });
+  } else if (state.userLocation && (isOverviewScreenActive() || secondaryScreenActive())) {
+    // Settings and Feedback refit to the ring too: without force a secondary screen holds the camera,
+    // which left the ring off centre in the resized map. A panned map stays where it was left. On a touch screen
+    // only a new width (rotation, split view) refits them, so the on-screen keyboard never moves the map.
+    const keyboardOrToolbar = !widthChanged && window.matchMedia?.("(pointer: coarse)").matches;
+    const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
+    // An animated fit moves a secondary screen's held camera, so it is asked for only where a forced one is.
+    ensureOverviewTargetsVisible({ animate: eased && (refitRing || !secondaryScreenActive()), force: refitRing });
+  } else {
+    fitToBounds(false, eased ? { animate: true } : {});
+  }
 }
 
 function setupInspectorHandlers() {
@@ -2730,6 +2757,7 @@ function reconcileMarkerPausesNow() {
   if (_markerPauseSources.has("originSlide") && (!nearbyOriginSlideHoldsPause() || selectionOwns)) endMarkerPause("originSlide");
   // A pan pause whose drag and settle timer are both gone (or whose free pan has ended) would leave the pins hidden.
   if (_markerPauseSources.has("pan") && (!panPauseHeld() || selectionOwns)) endMarkerPause("pan");
+  if (_markerPauseSources.has("ahead") && (!aheadPinSwapHolds() || selectionOwns)) endMarkerPause("ahead");
 }
 
 function beginZoomGesture(source) {
@@ -3505,6 +3533,7 @@ function mapGesturePolicyNow() {
     walk: Boolean(walkScreen()) && !navigated,
     selected: Boolean(state.selected) && !secondaryScreenActive() && !state.searchScreenOpen,
     survey: radiusOffSurvey(),
+    ahead: Boolean(state.aheadView || aheadViewWanted()),
   });
 }
 
@@ -3853,6 +3882,9 @@ function beginFreePan() {
     state.freePanPivot = cam ? { x: cam.originX, y: cam.originY } : null;
     state.freePanPivotRelease = null;
     _tiltProjectionCache = undefined;
+    // The cull behind the reader starts its fade from in force, even when nothing was drawn back there to ask about it.
+    if (tiltActive()) tiltBehindCullStrength();
+    holdAheadTransitionForPan();
     state.freePan = true;
     state.freePanScreen = freePanScreenKey();
     state.freePanHeading = headingUpActive()
@@ -4093,7 +4125,9 @@ function recentreMap() {
   // A drag still in progress owns the camera: the button is ignored until it lets go.
   if (!state.freePan || state.dragging || state.activePointers.size) return;
   endFreePan({ fade: true });
-  if (navigationAnchorActive()) returnAnchoredMapAfterDrag({ recentre: true });
+  if (navigationAnchorActive()) {
+    if (!easeBackToAheadView()) returnAnchoredMapAfterDrag({ recentre: true });
+  }
   // A selected place whose heading was lost mid-pan has no anchored framing: the plain selection fit is the way back.
   else ensureUserAndSelectionVisible({
     animate: !prefersReducedMotion(),
@@ -4207,6 +4241,7 @@ function renderRecentreMapIcon() {
 function setupMapCanvasHandlers() {
   renderRecentreMapIcon();
   if (els.recentreMapButton) els.recentreMapButton.addEventListener("click", recentreMap);
+  setupAheadHint();
   if (els.walkBackButton) {
     els.walkBackButton.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
     els.walkBackButton.addEventListener("click", walkBackToRoute);
@@ -4436,7 +4471,7 @@ function setupMapCanvasHandlers() {
     state.walkLongPressed = false;
     const besidePanel = wasClick && !afterLongPress && isTouchTapBesidePanel(event);
     if (tapDebug) tapDebug.record(event, { wasClick, besidePanel });
-    if (wasClick && !afterLongPress && !besidePanel) handleMapClick(event);
+    if (wasClick && !afterLongPress && !besidePanel) withAheadTap(canvasPoint(event), () => handleMapClick(event));
   });
 
   els.canvas.addEventListener("pointercancel", (event) => {
@@ -4701,15 +4736,23 @@ function setupInspectorDragResize() {
 
   function recenterMap(options = {}) {
     stopViewportAnimation();
-    const animate = Boolean(options.animate);
+    const animate = Boolean(options.animate) && !prefersReducedMotion();
     const durationMs = options.durationMs || (animate ? 220 : 0);
-    if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
+    if (walkScreen() && !(state.selected && state.selected.navTarget)) {
+      // A walk's frame is the whole route in the room the sheet leaves, unless the reader has moved the map.
+      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate });
+    } else if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
       fitToPoints([state.selected.item.point], false, {
         animate,
         durationMs,
         focusVisibleArea: true,
         assumeInspectorOpen: true,
       });
+    } else if (state.userLocation && state.selected && selectedCompassTarget() && selectedNavigationHeadingUpActive()) {
+      // With a compass the map is turned to the phone: the move is to that framing, in one go, not to a north-up centring
+      // the compass follow would then correct.
+      // Longer than the north-up recentre: this one can change the zoom a lot with the sheet's height.
+      alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true, assumeInspectorOpen: true });
     } else if (state.userLocation && state.selected && selectedCompassTarget()) {
       centerViewportOnPointsKeepScale(
         [state.userLocation.point, selectedCompassTarget().point],
@@ -4718,6 +4761,8 @@ function setupInspectorDragResize() {
     } else if (state.userLocation && isOverviewScreenActive()) {
       ensureOverviewTargetsVisible({ animate, durationMs });
     }
+    // A fit made at once (reduced motion) writes the camera without a tween to draw it.
+    requestDraw();
   }
 
   // The map is re-fitted once, on release, rather than on every pointer move: re-fitting the

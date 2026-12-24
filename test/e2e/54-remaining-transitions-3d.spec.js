@@ -4,7 +4,7 @@
 // selection from plain Nearby does in one move, and a filter-only change inside an expanded group refits
 // to the new filter in one move.
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames } = require("./helpers");
+const { browseBesideReader, setup, waitForUiToSettle, waitForFrames } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.6538, longitude: 0.0400, accuracy: 10 };
 
@@ -122,7 +122,8 @@ test("selecting a place while browsing a spot in 3D is one move that ends where 
 test("a filter-only change inside an expanded group refits to the new filter in one move and leaves the group framing", async ({ page }) => {
   await setup(page, "/nearby");
   await hold3d(page);
-  await waitForUiToSettle(page);
+  // A browsed spot still shows the ring and its clusters with a live compass; plain Nearby shows only the finds ahead.
+  await browseBesideReader(page);
   const expanded = await page.evaluate(() => {
     const markers = buildMapMarkers(activeIconLookup(), worldToScreen);
     const marker = markers.filter((m) => m.items.length > 1).sort((x, y) => x.items.length - y.items.length)[0];

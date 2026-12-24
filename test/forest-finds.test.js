@@ -740,6 +740,7 @@ globalThis.__forestFindsTest = {
   headingUpFitMarginPx,
   headingUpFitTiltCamera,
   resolveHeadingUpTargetScale,
+  advanceHeadingUpScaleEase,
   resolveHeadingUpAnchorFraction,
   TILT_FIT_MIN_PERSPECTIVE_SCALE,
   HEADING_UP_SCALE_BUFFER_RATIO,
@@ -941,6 +942,9 @@ globalThis.__forestFindsTest = {
   MAP_PNG_ICON_SIZE,
   MAP_ICON_SCALE_UNSELECTED,
   buildMapMarkers,
+  aheadMarkerAt,
+  aheadPinScale,
+  easeAheadPinScale,
   markerFootprints,
   footprintCutEdges,
   resetFootprintLayer,
@@ -1290,7 +1294,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/nearby-ahead.js", "js/ahead-hint.js", "js/settings.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -1679,6 +1683,82 @@ test("two lone pins merge only once their painted pins overlap by more than the 
   assert.equal(at(w - t - 1), 1, "pins overlapping by more than the threshold become one cluster");
   assert.equal(at(w - 20), 1, "pins visibly overlapping are one cluster");
   assert.equal(at(0), 1, "pins on one spot are one cluster");
+});
+
+// Back to the ring's pin size outright, so the test clock's times do not outlive the test.
+const restoreRingPinSize = () => {
+  const real = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  app.easeAheadPinScale({ ...markerLookup([markerItem("tree", "a", 0, 0)]), ahead: true });
+  app.easeAheadPinScale(markerLookup([markerItem("tree", "a", 0, 0)]));
+  app.swapGlobalFunction("prefersReducedMotion", real);
+  assert.equal(app.aheadPinScale(), 1);
+};
+
+test("the ahead view draws finds a few metres apart as pins of their own, and each can be tapped where it shows", () => {
+  const dpr = app.pixelRatio();
+  const lookupOf = (points) => ({ ...markerLookup(points.map(([x, y], i) => markerItem("tree", `p${i}`, x * dpr, y * dpr))), ahead: true });
+  const owned = (markers) => {
+    const areas = new Map(markers.map((marker) => [marker, 0]));
+    for (let x = -60; x <= 160; x += 2) for (let y = -80; y <= 140; y += 2) {
+      const hit = app.aheadMarkerAt({ x: x * dpr, y: y * dpr }, markers, false);
+      if (hit) areas.set(hit, areas.get(hit) + 4);
+    }
+    return areas;
+  };
+  withAppClock(({ at }) => {
+    at(1000);
+    app.easeAheadPinScale(lookupOf([[0, 0]]));
+    at(5000);
+    try {
+      assert.ok(app.aheadPinScale() < 0.8, "the pins are smaller there");
+      app.resetMarkerGroupMemory();
+      const close = app.buildMapMarkers(lookupOf([[0, 0], [20, 6], [6, 22], [-14, 14], [90, 0]]), markerScreen);
+      assert.equal(close.map((marker) => marker.items.length).join(), "1,1,1,1,1");
+      let seed = 7;
+      const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      for (let round = 0; round < 60; round += 1) {
+        app.resetMarkerGroupMemory();
+        const points = Array.from({ length: 5 }, () => [next() * 60, next() * 60]);
+        const markers = app.buildMapMarkers(lookupOf(points), markerScreen);
+        assert.equal(markers.reduce((sum, marker) => sum + marker.items.length, 0), 5, "no find is dropped");
+        for (const [marker, area] of owned(markers)) {
+          assert.ok(area >= 60, `round ${round}: the pin at ${marker.worldPt.x / dpr},${marker.worldPt.y / dpr} has ${area} square px to tap among ${JSON.stringify(points)}`);
+        }
+      }
+      // Where two faces cover each other the one lower on the screen is in front, and answers.
+      app.resetMarkerGroupMemory();
+      const [back, front] = app.buildMapMarkers(lookupOf([[0, 0], [8, 18]]), markerScreen);
+      assert.equal(app.aheadMarkerAt({ x: 0, y: -10 * dpr }, [back, front], false), front);
+      assert.equal(app.aheadMarkerAt({ x: 0, y: -30 * dpr }, [back, front], false), back);
+      assert.equal(app.aheadMarkerAt({ x: 90 * dpr, y: 0 }, [back, front], false), null, "open ground");
+    } finally {
+      restoreRingPinSize();
+    }
+  });
+});
+
+test("the pin size of the ahead view eases in and out rather than jumping", () => {
+  const ahead = { ...markerLookup([markerItem("tree", "a", 0, 0)]), ahead: true };
+  const ring = markerLookup([markerItem("tree", "a", 0, 0)]);
+  withAppClock(({ at }) => {
+    const walk = (lookup, from) => {
+      const sizes = [];
+      for (let ms = 0; ms <= 600; ms += 16) { at(from + ms); app.easeAheadPinScale(lookup); sizes.push(app.aheadPinScale()); }
+      return sizes;
+    };
+    const inward = walk(ahead, 1000);
+    assert.equal(inward[0], 1, "starts at the size on the map");
+    const outward = walk(ring, 2000);
+    assert.equal(outward[0], inward.at(-1));
+    assert.equal(outward.at(-1), 1);
+    for (const sizes of [inward, outward]) {
+      for (let i = 1; i < sizes.length; i += 1) assert.ok(Math.abs(sizes[i] - sizes[i - 1]) < 0.05, "no step");
+    }
+    assert.equal(app.aheadPinScale(), 1);
+    app.easeAheadPinScale({ ...markerLookup([]), ahead: true });
+    assert.equal(app.aheadPinScale(), 1, "with no pins to draw the size stands");
+    restoreRingPinSize();
+  });
 });
 
 test("a cluster's face grows over a third pin that its own members did not touch, and absorbs it", () => {
@@ -5171,6 +5251,35 @@ test("a live-compass zoom that follows a lift keeps easing to the fit after the 
   assert.equal(app.resolveHeadingUpTargetScale(target * 1.05 / buffer, target, false, now + 16), target, "held at rest");
 });
 
+test("with reduced motion, walking a route never steps the follow zoom in one frame, compass live or quiet", () => {
+  const real = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  try {
+    const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+    for (const live of [true, false]) {
+      resetData(app);
+      app.state.headingUpScaleFitBeta = null;
+      app.state.headingUpScaleEasing = false;
+      app.state.headingUpScaleEaseAt = null;
+      app.state.tiltBetaVelocity = 0;
+      const target = 869; // just past the 13% hold
+      let scale = 1000;
+      let now = 20000;
+      let largestStep = 0;
+      for (let frame = 0; frame < 300; frame += 1) {
+        now += 16;
+        app.state.compassLastEventAt = live ? now : null;
+        const next = app.resolveHeadingUpTargetScale(target / buffer, scale, false, now, { follow: true });
+        largestStep = Math.max(largestStep, Math.abs(next - scale));
+        scale = next;
+      }
+      assert.ok(largestStep < 30, `compass ${live ? "live" : "quiet"}: no frame jumps (largest step ${largestStep})`);
+      assert.ok(Math.abs(scale - target) <= scale * 0.02 + 1e-6, `it still reaches the fit (${scale})`);
+    }
+  } finally {
+    app.swapGlobalFunction("prefersReducedMotion", real);
+  }
+});
+
 test("the loop's rest snap redraws even when it takes the pitch from just above the tilt threshold to just below it", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -8499,7 +8608,7 @@ test("a half-turn heading entry takes longer than a small one", () => {
   assert.ok(half >= 900 && half <= 1300, "cinematic, not instant and not sluggish");
 });
 
-test("heading-up nearby zoom changes wait for compass settle before applying", () => {
+test("a heading-up nearby zoom change eases in rather than applying in one step", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
@@ -8515,10 +8624,11 @@ test("heading-up nearby zoom changes wait for compass settle before applying", (
   assert.equal(app.state.viewport.ty, seeded.ty);
 
   app.state.compassLastEventAt = Date.now() - 1000;
-  const changedAfterCompassSettles = app.alignHeadingUpNavigationViewport();
+  app.alignHeadingUpNavigationViewport();
 
-  assert.equal(changedAfterCompassSettles, true, "heading-up zoom should apply once compass updates settle");
-  assert.ok(app.state.viewport.scale > 10, "settled compass should allow the delayed zoom fit");
+  assert.equal(app.state.viewport.scale, 10, "a compass going quiet part-way does not finish the zoom in one step");
+  runHeadingUpEaseFrames(app, 3);
+  assert.ok(app.state.viewport.scale > 10, "the zoom then eases in");
 });
 
 test("heading-up nearby zoom updates immediately when force flag is set (returning from filter screen)", () => {
@@ -8536,7 +8646,7 @@ test("heading-up nearby zoom updates immediately when force flag is set (returni
   assert.ok(app.state.viewport.scale > 10, "scale should update immediately when force=true even with active compass");
 });
 
-test("heading-up selected zoom changes wait for compass settle before applying", () => {
+test("heading-up selected zoom drift inside the hold band waits for the compass to settle", () => {
   resetData(app);
   useMapBounds(app);
   app.state.userLocation = makePoint(app, 0, 0);
@@ -16140,24 +16250,31 @@ test("a non-urgent heading-up zoom-in eases toward the fit while the compass kee
   );
 });
 
-test("an urgent heading-up correction still applies in a single frame while the compass is firing", () => {
+test("an urgent heading-up correction is eased back into frame quickly while the compass is firing, never in one jump", () => {
   selectTreeAheadForTilt(app);
   app.state.tiltBetaSmoothed = 55;
   app.state.tiltBetaTarget = 55;
   const tilted = fitSelectedHeadingUpViewport(app);
 
   // Lower the phone: the fit the tilted view was using is now far too zoomed in, so the
-  // destination has left the screen. That is the one case the ease must not soften.
+  // destination has left the screen.
   app.state.tiltBetaSmoothed = 20;
   app.state.tiltBetaTarget = 20;
   app.resizeCanvas();
   const wanted = app.maxHeadingUpNavigationScale(app.navigationFocusPoint(), app.bestVisibleCanvasRect());
   assert.ok(wanted < tilted.scale, "lowering the phone should require a zoom-out for this fixture");
+  const start = app.state.viewport.scale;
+  const fit = wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO);
 
+  app.state.headingUpScaleEaseAt = null;
+  app.state.compassLastEventAt = Date.now();
+  app.alignHeadingUpNavigationViewport();
   runHeadingUpEaseFrames(app, 1);
+  assert.ok(start - app.state.viewport.scale < (start - fit) * 0.1, "the first moving frame is a small step");
+  runHeadingUpEaseFrames(app, 30); // half a second
   assert.ok(
-    Math.abs(app.state.viewport.scale - wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO)) < wanted * 0.01,
-    `an off-screen target should be corrected in one frame, got ${app.state.viewport.scale.toFixed(0)} want ~${(wanted * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO)).toFixed(0)}`
+    Math.abs(app.state.viewport.scale - fit) < fit * 0.03,
+    `an off-screen target should be back in frame in half a second, got ${app.state.viewport.scale.toFixed(0)} want ~${fit.toFixed(0)}`
   );
 });
 
@@ -16308,17 +16425,52 @@ test("a modest heading-up zoom-out eases instead of snapping, so walking does no
   );
 });
 
-test("a heading-up target that has genuinely left the view is still corrected in one frame", () => {
+test("a heading-up target that has genuinely left the view is corrected quickly and without a jump", () => {
   const maxScale = 1000;
   const fit = maxScale * (1 - app.HEADING_UP_SCALE_BUFFER_RATIO);
   const from = maxScale * (app.HEADING_UP_SCALE_SNAP_RATIO + 0.25);
 
-  const { scale: afterOne, easing } = easeScaleFrames(app, { maxScale, from, frames: 1 });
-  assert.ok(
-    Math.abs(afterOne - fit) < 1e-6,
-    `an overshoot past HEADING_UP_SCALE_SNAP_RATIO should snap, got ${afterOne.toFixed(0)} want ${fit.toFixed(0)}`
-  );
-  assert.equal(easing, false, "a snap should not leave the ease latched");
+  const { scale: afterTwo } = easeScaleFrames(app, { maxScale, from, frames: 2 });
+  assert.ok(from - afterTwo < (from - fit) * 0.1, `the zoom eases in from rest, went ${from} -> ${afterTwo}`);
+  const { scale: afterHalfSecond } = easeScaleFrames(app, { maxScale, from, frames: 31 });
+  assert.ok(Math.abs(afterHalfSecond - fit) < fit * 0.03, `back in frame within half a second, got ${afterHalfSecond}`);
+});
+
+test("the heading-up zoom follow takes the same path at 30 and 120 frames a second, easing in and out", () => {
+  const at = (ms, frameMs) => easeScaleFrames(app, { maxScale: 1000 / (1 - app.HEADING_UP_SCALE_BUFFER_RATIO), from: 800, frames: Math.round(ms / frameMs) + 1, frameMs }).scale;
+  // Part-way through the glide, where a per-frame rate would have the two well apart.
+  for (const ms of [100, 200, 400]) {
+    const slow = at(ms, 100 / 3);
+    const fast = at(ms, 25 / 3);
+    assert.ok(slow > 800 && slow < 995, `still gliding after ${ms} ms, at ${slow}`);
+    assert.ok(Math.abs(slow - fast) < 2, `same place after ${ms} ms: ${slow} and ${fast}`);
+  }
+  const steps = [];
+  for (let ms = 25 / 3; ms <= 600; ms += 25 / 3) steps.push(at(ms, 25 / 3) - at(ms - 25 / 3, 25 / 3));
+  assert.ok(steps[0] < Math.max(...steps) * 0.4, "the first step is a small one");
+});
+
+test("after leaving a selected place mid-ease, redrawing Nearby does not keep re-fitting the map", () => {
+  // A fresh app: the follow stands back while a refit is queued, which an earlier test can leave behind.
+  const app = loadAppForTests();
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.trees.push({ id: "ahead-tree", commonName: "Ahead tree", ...makePoint(app, 0.001, 0) });
+  app.state.compassHeading = 0;
+  app.state.compassLastEventAt = 0;
+  // A browsed spot: the plain ring view, without the ahead view's own ease.
+  app.state.nearbyAnchor = makePoint(app, 0, 0);
+  app.state.viewport = { scale: 10, tx: 500, ty: 440 };
+  assert.equal(app.alignHeadingUpNavigationViewport({ force: true }), true, "sanity: the ring view is fitted");
+  app.state.headingUpScaleEasing = false;
+  app.state.headingUpAnchorEasing = true;
+  app.state.viewport.tx += 40;
+  const before = { ...app.state.viewport };
+
+  app.advanceHeadingUpScaleEase();
+  const after = { ...app.state.viewport };
+
+  assert.deepEqual(after, before, "a redraw leaves the camera alone");
 });
 
 test("heading-up scale drift inside the hold band moves the camera not at all", () => {
@@ -16708,6 +16860,7 @@ function resetLocationSmoothing(app) {
   app.state.locationGlide = null;
   app.state.locationSmoothedAt = null;
   app.state.locationFixHistory = [];
+  app.state.locationEcho = null;
 }
 
 test("the first GPS fix is used as delivered, with no smoothing to ease in from", () => {
@@ -17069,6 +17222,76 @@ test("a walker's wander under trees is still smoothed however long it goes on", 
     app.state.userLocation = app.ingestLocationFix(51.665 + offset, 0.045 - offset, 25, 1000 + i * 1000, null);
     if (i > 0) assert.ok(app.state.locationGlide, `fix ${i} is wander and should still be eased`);
   });
+});
+
+// Two places about 33m apart (A and B), one GPS fix a second unless a time is given.
+const ECHO_A = 51.665;
+const ECHO_B = 51.665 + 33 / 111320;
+
+function feedFixes(latitudes, { speed = null, at = (i) => 1000 + i * 1000 } = {}) {
+  resetData(app);
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  return latitudes.map((latitude, i) => {
+    app.state.userLocation = app.ingestLocationFix(latitude, 0.045, 5, at(i), speed);
+    return app.state.rawUserLocation.latitude;
+  });
+}
+
+test("a position that flips between two places once a second settles on one and stays", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  const used = feedFixes([A, B, A, B, A, B, A, B, A, B, A, B]);
+  assert.deepEqual(used.slice(2), Array(10).fill(A), "from the first return on, the other place is ignored");
+  assert.equal(app.state.userLocation.latitude, A, "and the You dot stays put");
+  assert.ok(app.state.locationFixHistory.every((fix) => fix.latitude === A), "ignored fixes feed neither speed nor track");
+});
+
+test("a single real move lands at once", () => {
+  assert.deepEqual(feedFixes([ECHO_A, ECHO_A, ECHO_B]), [ECHO_A, ECHO_A, ECHO_B]);
+  assert.equal(app.state.userLocation.latitude, ECHO_B);
+});
+
+test("a real move to the other place after a flip is accepted once it holds", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  assert.deepEqual(feedFixes([A, B, A, B, B, B, B]), [A, B, A, A, A, B, B]);
+  assert.equal(app.state.userLocation.latitude, B);
+});
+
+test("a fix is never ignored at travelling speed, or after a quiet spell", () => {
+  const [A, B] = [ECHO_A, ECHO_B];
+  assert.deepEqual(feedFixes([A, B, A, B], { speed: 6 }), [A, B, A, B]);
+  assert.deepEqual(feedFixes([A, B, A, B], { at: (i) => [1000, 2000, 3000, 9000][i] }), [A, B, A, B]);
+});
+
+test("a fix is never ignored because of the High Beach stand-in, and nor is the stand-in", () => {
+  const fixAt = (latitude) => app.applyLocationFix({ coords: { latitude, longitude: 0.045, accuracy: 5 } });
+  const start = () => {
+    resetData(app);
+    resetLocationSmoothing(app);
+    app.state.userLocation = null;
+  };
+
+  // Stand-in, real position, stand-in, then the same real position again: not an echo.
+  start();
+  app.applyDefaultLocation();
+  fixAt(ECHO_A);
+  app.applyDefaultLocation();
+  fixAt(ECHO_A);
+  assert.equal(app.state.userLocation.latitude, ECHO_A);
+  assert.ok(!app.state.userLocation.isDefault, "the real fix replaces the stand-in");
+
+  // The stand-in applies even where it looks like the echo being ignored.
+  start();
+  app.applyDefaultLocation();
+  const { latitude, longitude } = app.state.userLocation;
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  for (const lat of [latitude + 33 / 111320, latitude, latitude + 33 / 111320]) {
+    app.state.userLocation = app.ingestLocationFix(lat, longitude, 5);
+  }
+  app.applyDefaultLocation();
+  assert.equal(app.state.userLocation.isDefault, true);
+  assert.equal(app.state.rawUserLocation.latitude, latitude);
 });
 
 test("a large jump in position lands at once rather than crawling there", () => {

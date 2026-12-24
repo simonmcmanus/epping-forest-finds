@@ -743,7 +743,8 @@ function nearbyMissingAnnounceHere(wrapper) {
   if (announce && line) announce.textContent = line.textContent;
 }
 
-function cancelNearbyMissingForm(wrapper) {
+// returnFocus is false when the screen underneath is being replaced, so nothing on the new one is focused and scrolled to.
+function cancelNearbyMissingForm(wrapper, { returnFocus = true } = {}) {
   if (!wrapper) return;
   const overlay = wrapper.closest(".nearby-missing-overlay");
   if (overlay && overlay.classList.contains("is-closing")) return;
@@ -753,6 +754,7 @@ function cancelNearbyMissingForm(wrapper) {
   const finish = () => {
     if (overlay && !overlay.isConnected) return;
     if (overlay) overlay.remove();
+    if (!returnFocus) return;
     // The Search control can disappear while the panel is open (query cleared), so find it again rather than keep a reference.
     // A list rebuild after this keeps the focus itself (holdNearbyListFocus, js/inspector.js).
     const toggle = document.querySelector({

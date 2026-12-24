@@ -60,9 +60,13 @@ const mobileTestMatch = [
   "**/109-row-icons-top.spec.js",
   "**/116-town-badge-name-gap.spec.js",
   "**/127-settings-ring-centred.spec.js",
+  "**/128-nearby-ahead-view.spec.js",
+  "**/129-nearby-ahead-hint.spec.js",
+  "**/131-town-turn-north-up.spec.js",
   "**/128-town-badge-file-size.spec.js",
   "**/131-open-from-link.spec.js",
   "**/129-phone-beta-fixes.spec.js",
+  "**/132-map-never-snaps.spec.js",
   "**/13-*.spec.js",
   "**/29-cookie-consent.spec.js",
   "**/39-permission-asks.spec.js",
@@ -161,6 +165,7 @@ const mobileTestMatch = [
   "**/120-place-era.spec.js",
   "**/121-tree-alerts.spec.js",
   "**/129-walk-sign-arrival.spec.js",
+  "**/133-walk-sheet-resize.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It

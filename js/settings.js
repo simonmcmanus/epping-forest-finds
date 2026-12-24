@@ -756,7 +756,7 @@ function bindSettingsHandlers() {
     // camera fit all agree with what's actually shown.
     const floorMinutes = Number(range.min);
     if (state.walkingDistanceMinutes < floorMinutes) {
-      applyWalkingRadiusChange(floorMinutes, { animate: false });
+      applyWalkingRadiusChange(floorMinutes, { animate: !prefersReducedMotion() });
     }
 
     const valueLabel = document.getElementById("settingsWalkMinsValue");

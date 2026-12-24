@@ -1052,6 +1052,8 @@ function drawFrame() {
   drawOverlay();
 
   if (filterPinTransitionActive()) requestDraw();
+  if (aheadPinScaleEasing()) requestDraw();
+  if (aheadConeEasing()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
   // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
   // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
@@ -1074,6 +1076,9 @@ function drawFrame() {
 }
 
 function drawOverlay() {
+  // The ahead view is about to be entered or left, which only a full draw does (syncAheadView): what is painted stays up for
+  // that one frame rather than the pins of a view the map is not in.
+  if (aheadViewOutOfStep()) { requestDraw(); return; }
   // The compass loop repaints the overlay on its own, outside draw(): that is a painted frame too (tilt.js).
   const ownsTiltFrame = typeof beginTiltFrame === "function" && beginTiltFrame();
   try {
@@ -3165,6 +3170,12 @@ function walkingRingRadiusFadeInProgress(now = performance.now()) {
   return easedRingFadeInProgress(_ringAllFade, now);
 }
 
+// The ahead view (js/nearby-ahead.js) frames the finds in front of the reader, not the radius, so no ring is drawn there.
+const _ringAheadFade = { from: 1, to: 1, startedAt: 0, duration: 0 };
+function walkingRingAheadOpacity(now = performance.now()) {
+  return easedRingOpacity(_ringAheadFade, state.aheadView ? 0 : 1, now);
+}
+
 // The town's edge gets the same wash the Nearby radius puts round the walkable circle: everything outside the town's
 // border is dimmed, the inside stays clear, so the reader's focus stays on the town. It is drawn with the town border
 // (drawTownBorder) and uses the walking wash's own colour, so light and dark follow the map palette. It fades in when a
@@ -3215,8 +3226,8 @@ function drawWalkingRadius(ctx) {
   // The Community screen has no walking-radius ring. The fade state is left alone, so the ring
   // is back, at the opacity it had, on the next screen.
   if (walkingRingHiddenOnScreen()) return;
-  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity();
-  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress()) requestDraw();
+  const opacity = walkingRingOpacity() * walkingRingRadiusOpacity() * walkingRingAheadOpacity();
+  if (walkingRingFadeInProgress() || walkingRingRadiusFadeInProgress() || easedRingFadeInProgress(_ringAheadFade, performance.now())) requestDraw();
   if (!(opacity > 0.004)) return;
   const geometry = walkingRadiusScreenGeometry();
   if (!geometry) return;
@@ -3812,6 +3823,7 @@ function markerMemoryKey() {
   if (state.selectionTransition && state.selectionTransition.mapHeld) return "held";
   if (state.searchScreenOpen && state.searchHighlightResults.length) return "search";
   if (state.clusterExpanded) return "expanded";
+  if (aheadViewActive()) return "ahead";
   return "main";
 }
 
@@ -3942,7 +3954,10 @@ function buildRotatedOrTiltedMarkers(lookup, toScreen, memoryKey, tilted) {
 function buildActiveMapMarkers(toScreen, tilted = false) {
   if (markerGroupingPaused()) return [];
   const lookup = activeIconLookup();
+  if (_aheadTap && _aheadTap.lookup === lookup) return _aheadTap.markers;
   const memoryKey = markerMemoryKey();
+  // The pins are sized for the set being drawn, so a set held on the map during a change keeps its size.
+  easeAheadPinScale(lookup);
   const view = state.viewport;
   const translatable = toScreen === worldToScreen && !tilted && !tiltActive() && !flatProjectionFrame().rotating;
   if (!translatable) {
@@ -4039,6 +4054,44 @@ function heldPinsSnapshot() {
   if (!mapPinsHeld()) return null;
   const painted = _frozenPaintView && !_frozenPaintView.stale && _frozenPaintView.source === _lastMarkerBuild;
   return cloneMarkersForReuse(painted ? _frozenPaintView.markers : _lastMarkerBuild);
+}
+
+// The ahead view is taking over from the ring's pins and clusters, or handing back to them: the set on screen fades out,
+// then the other fades in.
+const AHEAD_PIN_SWAP_MS = 160;
+let _aheadPinSwapAt = null;
+function aheadPinSwapHolds() {
+  return _aheadPinSwapAt != null && performance.now() < _aheadPinSwapAt;
+}
+
+function beginAheadPinSwap() {
+  if (!mapPinsHeld()) return;
+  _aheadPinSwapAt = performance.now() + AHEAD_PIN_SWAP_MS;
+  beginMarkerPause("ahead");
+  fadeMapPinsTo(0, AHEAD_PIN_SWAP_MS);
+  setTimeout(requestDraw, AHEAD_PIN_SWAP_MS + 1);
+}
+
+// The size of the pins: AHEAD_PIN_SCALE of the usual while the ahead view's finds are drawn, eased between the two.
+const _aheadPinScale = { from: 1, to: 1, startedAt: 0, duration: 0 };
+function aheadPinScale(now = performance.now()) {
+  const { from, to, startedAt, duration } = _aheadPinScale;
+  if (!duration || now - startedAt >= duration) return to;
+  return from + (to - from) * easeOutCubic(Math.max(0, now - startedAt) / duration);
+}
+
+function aheadPinScaleEasing(now = performance.now()) {
+  return _aheadPinScale.duration > 0 && now - _aheadPinScale.startedAt < _aheadPinScale.duration;
+}
+
+function easeAheadPinScale(lookup) {
+  const to = lookup.ahead ? AHEAD_PIN_SCALE : 1;
+  // With no pins to size (a selected place) the last size stands: it is the one the outgoing pins leave at.
+  if (_aheadPinScale.to === to || !MARKER_LOOKUP_TYPES.some((type) => lookup[type] && lookup[type].size)) return;
+  Object.assign(_aheadPinScale, {
+    from: aheadPinScale(), to, startedAt: performance.now(), duration: prefersReducedMotion() ? 0 : AHEAD_PIN_SCALE_MS,
+  });
+  requestDraw();
 }
 
 function revealMapPinsAfterZoom() {
@@ -4160,8 +4213,12 @@ function markerCollisionTop(dpr, scale) {
 // The individual pin's drawn scale and hit target are shared with inspector.js. A 44 CSS-px
 // diameter is the minimum touch target even when the artwork shrinks to its zoom floor.
 function mapMarkerPinScale(item, tilted = false) {
-  const tiltScale = tilted && typeof tiltPinScale === "function" ? tiltPinScale(item.point) : 1;
-  return mapEmojiScale() * tiltScale;
+  return markerLoneScale(item, tilted) * aheadPinScale();
+}
+
+// The drawn scale of a cluster's face.
+function clusterFaceScale(worldPt, tilted = false) {
+  return (tilted ? Math.max(0.65, tiltPinScale(worldPt)) : 1) * aheadPinScale();
 }
 
 function mapMarkerPinHitRadius(dpr, scale) {
@@ -4169,8 +4226,11 @@ function mapMarkerPinHitRadius(dpr, scale) {
   return Math.max(iconSize * 0.32 * 1.3, 22 * dpr);
 }
 
+// The scale grouping measures a lone pin at. Not aheadPinScale's: that is a passing size, and the ahead view's finds are
+// grouped by where they stand (buildAheadMarkers).
 function markerLoneScale(item, tilted = false) {
-  return mapMarkerPinScale(item, tilted);
+  const tiltScale = tilted && typeof tiltPinScale === "function" ? tiltPinScale(item.point) : 1;
+  return mapEmojiScale() * tiltScale;
 }
 
 // What a marker paints, in units of its drawn scale `unit` (dpr times the zoom or tilt scale): the pin
@@ -4743,7 +4803,72 @@ function mergeOverlappingGroups(nodes, groups, threshold, dpr, margin, cellWidth
 // the group, or "_mega" when the group mixes categories. A group that claimed nothing is an
 // ordinary single-item pin.
 function buildMapMarkers(lookup, toScreen, memoryKey = "main", tilted = false) {
+  if (lookup && lookup.ahead) return buildAheadMarkers(lookup, toScreen, memoryKey);
   return groupMapMarkers(lookup, toScreen, memoryKey, tilted);
+}
+
+// The ahead view's few finds, each its own pin even where faces partly cover each other (aheadPinGroups).
+function buildAheadMarkers(lookup, toScreen, memoryKey) {
+  const dpr = pixelRatio();
+  const tips = [];
+  for (const type of MARKER_TYPES) {
+    for (const item of lookup[type] || []) {
+      if (!item.point) continue;
+      const screenPt = toScreen(item.point);
+      if (Number.isFinite(screenPt.x) && Number.isFinite(screenPt.y)) tips.push({ item, type, screenPt, x: screenPt.x / dpr, y: screenPt.y / dpr });
+    }
+  }
+  const memory = _markerMemory.get(memoryKey);
+  const seeds = new Map();
+  const markers = aheadPinGroups(tips, memory && memory.seeds).map((group) => {
+    const members = group.map((index) => tips[index]);
+    const items = members.map((member) => member.item);
+    const itemsByType = {};
+    for (const { type, item } of members) (itemsByType[type] || (itemsByType[type] = [])).push(item);
+    const kinds = new Set(members.map((member) => clusterKindOf(member.type, member.item)));
+    const types = Object.keys(itemsByType);
+    seeds.set(items[0], items);
+    return {
+      items, itemsByType, itemType: types.length > 1 ? "_mega" : types[0], kind: kinds.size > 1 ? "_mixed" : [...kinds][0],
+      screenPt: members[0].screenPt, worldPt: items[0].point, cellWidth: 0,
+    };
+  });
+  _markerMemory.set(memoryKey, { seeds });
+  return markers;
+}
+
+// The ahead view's marker a tap belongs to: the topmost one painted there, otherwise the nearest pin within a touch target
+// (the same reach as findHit, js/inspector.js). Null for open ground, or when the map is not showing that view.
+function aheadMarkerAt(screen, markers, tilted) {
+  const dpr = pixelRatio();
+  const inside = (rect) => screen.x >= rect.left && screen.x <= rect.right && screen.y >= rect.top && screen.y <= rect.bottom;
+  let top = null, near = null, nearest = Infinity;
+  for (const marker of markers) {
+    const { x, y } = marker.screenPt;
+    const count = marker.items.length;
+    const scale = count > 1 ? clusterFaceScale(marker.worldPt, tilted) : mapMarkerPinScale(marker.items[0], tilted);
+    if (markerPaintedRects(x, y, count, dpr, scale).some(inside)) {
+      if (!top || y >= top.screenPt.y) top = marker;
+      continue;
+    }
+    const dx = Math.abs(screen.x - x), dy = Math.abs(screen.y - (y - MARKER_PIN_K * 1.3 * dpr * scale));
+    if (count > 1 || Math.max(dx, dy) >= mapMarkerPinHitRadius(dpr, scale)) continue;
+    const distance = Math.hypot(dx, dy);
+    if (distance < nearest) { nearest = distance; near = marker; }
+  }
+  return top || near;
+}
+
+// Runs a tap's handler with only that marker to hit, so a pin that is partly covered never answers for the one in front.
+let _aheadTap = null;
+function withAheadTap(screen, handle) {
+  const lookup = !markerGroupingPaused() && aheadViewActive() ? activeIconLookup() : null;
+  if (lookup && lookup.ahead) {
+    const tilted = tiltActive();
+    const hit = aheadMarkerAt(screen, buildActiveMapMarkers(tilted ? worldToScreenForOverlayTilted : worldToScreenForOverlay, true), true);
+    if (hit) _aheadTap = { lookup, markers: [hit] };
+  }
+  try { return handle(); } finally { _aheadTap = null; }
 }
 
 // Merge rounds after the first pin pass. A round only repeats when a face grew over another marker;
@@ -5733,7 +5858,7 @@ function markerFootprints(markers, toFlat, project = p => p, only = null, tilted
   const dpr = pixelRatio();
   const padding = FOOTPRINT_PADDING_CSS_PX * dpr;
   // Heading-up without a real tilt projects nothing, so its heads still sit over their points.
-  const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, mapMarkerPinScale(item, tilted));
+  const headOf = tilted && tiltActive() ? null : item => pinHeadExtent(dpr, markerLoneScale(item, tilted));
   const result = [];
   // Which cluster stands in each world cell (a cell has one owner).
   // (Per marker set: the markers of one build never change.)
@@ -5984,7 +6109,7 @@ const _filterPinAnimations = new Map();
 function filterPinAnimationFor(item, now = performance.now()) {
   const animation = _filterPinAnimations.get(item);
   if (!animation) return null;
-  const progress = clamp((now - animation.startedAt) / FILTER_PIN_ANIMATION_MS, 0, 1);
+  const progress = clamp((now - animation.startedAt) / (animation.durationMs || FILTER_PIN_ANIMATION_MS), 0, 1);
   if (progress >= 1) return null;
   const alphaProgress = easeOutCubic(progress);
   const enterPopProgress = animation.direction === "enter"
@@ -6021,7 +6146,7 @@ function filterPinClusterScale(cluster, now = performance.now()) {
 function filterPinTransitionActive(now = performance.now()) {
   let active = false;
   for (const [item, animation] of _filterPinAnimations) {
-    if (now - animation.startedAt >= FILTER_PIN_ANIMATION_MS) {
+    if (now - animation.startedAt >= (animation.durationMs || FILTER_PIN_ANIMATION_MS)) {
       _filterPinAnimations.delete(item);
     } else {
       active = true;
@@ -6076,6 +6201,29 @@ function beginOverviewFilterPinTransition(previousLookup) {
   if (_filterPinAnimations.size && typeof requestDraw === "function") requestDraw();
 }
 
+// The ahead view has chosen again: the finds that come and go use the same marker-level fades, picking up a fade already
+// running rather than restarting it. A find coming on does so quickly (--motion-fast): the reader has just turned to it.
+function beginAheadPinTransition(previousLookup, nextLookup) {
+  if (prefersReducedMotion() || markerGroupingPaused()) return;
+  const now = performance.now();
+  const enterMs = motionToken("--motion-fast", 120);
+  for (const type of MARKER_TYPES) {
+    const before = previousLookup[type] || new Set();
+    const after = nextLookup[type] || new Set();
+    const fade = (item, direction) => {
+      const running = filterPinAnimationFor(item, now);
+      _filterPinAnimations.set(item, {
+        startedAt: now, fromScale: 1, toScale: direction === "enter" ? 1 : FILTER_PIN_EXIT_SCALE,
+        fromAlpha: running ? running.alpha : direction === "enter" ? 0 : 1, toAlpha: direction === "enter" ? 1 : 0, direction, type,
+        durationMs: direction === "enter" ? enterMs : undefined,
+      });
+    };
+    for (const item of after) if (!before.has(item)) fade(item, "enter");
+    for (const item of before) if (!after.has(item)) fade(item, "exit");
+  }
+  requestDraw();
+}
+
 // Removed pins are no longer part of the active lookup, so draw them briefly on the overlay
 // while they shrink. This keeps the normal clustered renderer authoritative for visible pins,
 // and means the outgoing marker never has to be resurrected in the hit-test lookup.
@@ -6083,7 +6231,7 @@ function drawFilterTransitionPins(ctx, toScreen) {
   _drawnTransitionSpecs = [];
   if (!filterPinTransitionActive() || hasRealSelection() || pinsHiddenBySelection(true)) return;
   const dpr = pixelRatio();
-  const iconSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+  const iconSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * aheadPinScale() * MAP_ICON_SCALE_UNSELECTED;
   const reveal = framePinFade();
   if (reveal < PIN_ALPHA_VISIBLE_MIN) return;
   for (const [item, animation] of _filterPinAnimations) {
@@ -6891,7 +7039,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
   if (gestureOpacity < PIN_ALPHA_VISIBLE_MIN) return;
   if (!options.allowSelectionExit && mapPinFadeInProgress()) settleClusterJoinAnimations();
   const dpr = pixelRatio();
-  const loneSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * MAP_ICON_SCALE_UNSELECTED;
+  const loneSize = MAP_PNG_ICON_SIZE * dpr * mapEmojiScale() * aheadPinScale() * MAP_ICON_SCALE_UNSELECTED;
   const reveal = gestureOpacity;
   const visible = markers.filter(m => isNearCanvas(m.screenPt, m.items.length > 1 ? 84 * dpr : loneSize * 2));
   visible.sort((a, b) => a.screenPt.y - b.screenPt.y);
@@ -6914,7 +7062,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     if (items.length > 1) {
       const fade = reveal * transitionOpacity * groupMemberOpacity(marker);
       ctx.globalAlpha = fade * (clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1);
-      const groupScale = Math.max(0.65, tiltScale) * joinScale * filterPinClusterScale(marker);
+      const groupScale = clusterFaceScale(worldPt, tilted) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
       const kinds = clusterKindsByCategory(marker);
       const overflow = clusterOverflowEntries(marker, kinds);
@@ -6940,7 +7088,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
         _drawnMarkerSpecs.push({
           worldPt: shrinking.item.point,
           count: 1,
-          scale: mapEmojiScale() * shrinkingTiltScale * shrinking.scale,
+          scale: mapEmojiScale() * aheadPinScale() * shrinkingTiltScale * shrinking.scale,
         });
         drawItemPin(ctx, type, shrinking.item, p.x, p.y, loneSize * shrinkingTiltScale * shrinking.scale);
       }
@@ -7280,6 +7428,9 @@ function activeIconLookup() {
 }
 
 function buildNearbyIconLookup() {
+  // The ahead view shows its chosen finds and nothing else.
+  const ahead = aheadViewActive() ? aheadChoice() : null;
+  if (ahead) return ahead.lookup;
   const full = buildFullNearbyIconLookup();
   const group = state.clusterExpanded;
   if (!group) return full;
@@ -7451,6 +7602,30 @@ function userRadarOuterRadius(point, toScreen, dpr) {
   return Math.max(0.5, metric, enlarged);
 }
 
+// At the ahead view's close zoom 80 m of cone would wash most of the map, so there it reaches at most half the visible map's
+// width. The cap eases on and off with the view (AHEAD_VIEW_EASE_MS), and stays through a look around.
+const _aheadCone = { from: 0, to: 0, startedAt: 0, duration: 0 };
+function aheadConeWeight(now = performance.now()) {
+  const cone = _aheadCone;
+  const at = () => !cone.duration || now - cone.startedAt >= cone.duration ? cone.to
+    : cone.from + (cone.to - cone.from) * easeOutCubic(Math.max(0, now - cone.startedAt) / cone.duration);
+  const to = state.aheadView ? 1 : 0;
+  if (to !== cone.to) {
+    Object.assign(cone, { from: at(), to, startedAt: now, duration: prefersReducedMotion() ? 0 : AHEAD_VIEW_EASE_MS });
+  }
+  return at();
+}
+
+function aheadConeEasing(now = performance.now()) {
+  return _aheadCone.duration > 0 && now - _aheadCone.startedAt < _aheadCone.duration;
+}
+
+function aheadCappedRadius(radius) {
+  const weight = aheadConeWeight();
+  if (!weight) return radius;
+  return radius - Math.max(0, radius - bestVisibleCanvasRect().width / 2) * weight;
+}
+
 // Draws the flat radar cone on the overlay canvas so it gets the same per-frame compass
 // redraw as the live user marker. Always points in the direction the user is facing (forward
 // in heading-up mode, or the compass heading in flat mode) — the dotted route line, not the
@@ -7472,7 +7647,7 @@ function drawUserRadarOverlay(ctx, toScreen = worldToScreenForOverlay) {
   if (typeof tiltActive === "function" && tiltActive()) return;
   const dpr = pixelRatio();
   const point = toScreen(state.userLocation.point);
-  const outerRadius = userRadarOuterRadius(point, toScreen, dpr);
+  const outerRadius = aheadCappedRadius(userRadarOuterRadius(point, toScreen, dpr));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 
@@ -7549,7 +7724,7 @@ function drawUserRadarOverlayTilted(ctx) {
     ? worldToScreenForOverlay(state.userLocation.point)
     : worldToScreenFlat(state.userLocation.point);
 
-  const outerRadius = Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay));
+  const outerRadius = aheadCappedRadius(Math.max(0.5, radarRadiusForMetres(U, USER_RADAR_RADIUS_METRES, worldToScreenForOverlay)));
   const innerRadius = Math.max(0.2, outerRadius * 0.25);
   const spread = toRadians(USER_RADAR_SPREAD_DEG);
 

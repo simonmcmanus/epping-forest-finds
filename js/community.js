@@ -1350,7 +1350,7 @@ async function communityHandleMovedVerifyNow(button, event) {
 function communitySeeMovedSpot(button) {
   const moved = communityMovedReports().find((m) => m.target === button.dataset.target);
   if (!moved || typeof fitToPoints !== "function") return;
-  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60, animate: !prefersReducedMotion() });
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {

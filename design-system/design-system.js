@@ -374,6 +374,18 @@
     });
   }
 
+  /** The pill over the Nearby map for something within 20 m that is out of view (css/map-ui.css .ahead-hint). */
+  function aheadHint() {
+    const pill = (name, where, angle, short = "") => `<button type="button" class="ahead-hint is-shown${short}"><span class="ahead-hint-arrow" style="transform: rotate(${angle}deg)" aria-hidden="true">\u2191</span><span class="ahead-hint-text"><span class="ahead-hint-name">${name}</span> <span class="ahead-hint-where">${where}</span></span></button>`;
+    const spare = (words) => `<span class="ahead-hint-spare">${words}</span>`;
+    demo("ahead-hint", {
+      title: "Behind you, to one side, and shortened on a narrow map",
+      html: `<div class="ds-ahead-hint-stage">${pill("Common Beech", "15m behind you", 170)}${pill("Pub", "18m to your left", -100)}${pill("English Oak", `12m behind${spare(" you")}`, 200, " is-short")}${pill("Church", `17m to ${spare("your ")}right`, 95, " is-short")}</div>`,
+      classes: [".ahead-hint", ".ahead-hint.is-short", ".ahead-hint.is-wide"], source: "js/ahead-hint.js, css/map-ui.css",
+      note: "In a bottom corner beside the blue dot. The arrow turns with the phone. A long name gives way to the kind of place. Text too large to fit there goes across the top of the map (is-wide).",
+    });
+  }
+
   function walkTiles(walks) {
     if (!walks || !walks.length) { placeholder("walk-tile", "Walk tile", [".walk-card", ".walk-card-map", ".walk-progress-ring", ".walk-card-chips"], "js/walks.js walkCardMarkup()", "data/walks.json could not be loaded, so the sample walks are not drawn."); return; }
     const chosen = walks.slice(0, 3);
@@ -1111,6 +1123,7 @@
     townLabels(towns);
     treeKinds();
     radiusGestureLabel();
+    aheadHint();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();
