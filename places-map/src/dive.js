@@ -1,0 +1,274 @@
+/* The way from the forest into the app's own map, and back.
+   The land springs up under the tap, then drops. As it lands the app's map bursts out from that spot, laid flat on the
+   ground, while the camera rises to look straight down with north at the top, exactly over what the app's own camera
+   shows. From then on this canvas is clear glass over the app's map. All of it follows one number, p, both ways. */
+import * as T from 'three';
+import { KX, clamp, lerp, smooth, xy } from './util.js';
+
+/* the hop lasts until HOP and the town has landed by DROP; the whole move takes IN seconds, or OUT on the way back */
+const HOP = 0.27;
+const DROP = 0.43;
+const IN = 1;
+const OUT = 0.8;
+/* the longest the hop waits for the app to paint its map at the new place */
+const PATIENCE = 0.7;
+/* no more than one copy of the app's map in this many ms */
+const COPY_EVERY = 100;
+
+/* the app's world is longitude across and mercator degrees down */
+const latitude = (y) => (Math.atan(Math.exp((-y * Math.PI) / 180)) * 360) / Math.PI - 90;
+
+export function dives({ scene, R, cam, view, size, host, calm, homeward, landed, left }) {
+  const { mapCanvas } = host;
+  /* where the app's camera is, as ours: looking straight down, k pixels to a map unit */
+  function above(v, yaw = 0) {
+    const { w, h } = size();
+    const k = v.scale / (KX * 1000);
+    const c = xy((w / 2 - v.tx) / v.scale, latitude((h / 2 - v.ty) / v.scale));
+    return { k, yaw, pitch: Math.PI / 2, dist: h / (2 * k * Math.tan((cam.fov * Math.PI) / 360)), x: c[0], z: c[1], free: 0 };
+  }
+
+  /* ---------- the app's map as a sheet on the ground ---------- */
+  const map = new T.CanvasTexture(mapCanvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = T.LinearFilter;
+  const u = {
+    map: { value: map },
+    op: { value: 0 },
+    reach: { value: 1e6 },
+    from: { value: new T.Vector2() },
+    edge: { value: 0 },
+    tone: { value: new T.Color() },
+  };
+  const sheet = new T.Mesh(
+    new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+    new T.ShaderMaterial({
+      uniforms: u,
+      depthTest: false,
+      depthWrite: false,
+      blending: T.CustomBlending,
+      blendSrcAlpha: T.ZeroFactor,
+      blendDstAlpha: T.OneFactor,
+      /* three times the size of the picture, so its softened edge runs on into open country */
+      vertexShader: `varying vec2 u,g;
+        void main(){u=(uv-.5)*3.+.5;vec4 q=modelMatrix*vec4(position,1.);g=q.xz;gl_Position=projectionMatrix*viewMatrix*q;}`,
+      fragmentShader: `uniform sampler2D map;uniform float op,reach,edge;uniform vec2 from;uniform vec3 tone;varying vec2 u,g;
+        void main(){
+          vec4 c=texture2D(map,clamp(u,.0005,.9995));
+          vec2 e=smoothstep(vec2(0.),vec2(.07),u)*smoothstep(vec2(0.),vec2(.07),1.-u);
+          float a=op*(1.-smoothstep(reach*.88,reach,distance(g,from)));
+          if(a<.003)discard;
+          gl_FragColor=vec4(mix(tone,c.rgb,mix(1.,e.x*e.y,edge)),a);
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  sheet.renderOrder = 1;
+  sheet.frustumCulled = false;
+  sheet.visible = false;
+  scene.add(sheet);
+
+  /* `drawn` is where the app's camera was when it painted what mapCanvas holds now, `held` what our copy of it shows */
+  let drawn = null;
+  let held = null;
+  let fresh = false;
+  let copied = 0;
+  const tiny = document.createElement('canvas');
+  tiny.width = tiny.height = 8;
+  /* the colour the picture's edge runs on into: the average round its rim */
+  function rim() {
+    const g = tiny.getContext('2d', { willReadFrequently: true });
+    g.drawImage(mapCanvas, 0, 0, 8, 8);
+    const d = g.getImageData(0, 0, 8, 8).data;
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (let i = 0; i < 64; i++) {
+      if (i % 8 && i % 8 !== 7 && i > 7 && i < 56) continue;
+      n++;
+      for (let k = 0; k < 3; k++) sum[k] += d[i * 4 + k];
+    }
+    u.tone.value.setRGB(...sum.map((v) => v / n / 255), T.SRGBColorSpace);
+  }
+  let shape = '';
+  function copy() {
+    if (!mapCanvas.width || !mapCanvas.height) return;
+    const now = `${mapCanvas.width}x${mapCanvas.height}`;
+    if (now !== shape) {
+      map.dispose();
+      shape = now;
+    }
+    map.needsUpdate = true;
+    R.initTexture(map);
+    held = drawn || { ...host.viewport() };
+    copied = performance.now();
+    fresh = false;
+  }
+  function lay(at, { op, reach, edge, from }) {
+    const { w, h } = size();
+    const c = above(at);
+    sheet.visible = op > 0;
+    sheet.position.set(c.x, 0, c.z);
+    sheet.scale.set((w / c.k) * 3, 1, (h / c.k) * 3);
+    u.op.value = op;
+    u.reach.value = reach;
+    u.edge.value = edge;
+    if (from) u.from.value.set(...from);
+  }
+
+  /* ---------- the move ---------- */
+  let going = null;
+  function go({ slug, mark, away, from }) {
+    going = { slug, mark, away, p: 0, dir: 1, age: 0, start: { ...view }, from, ready: false, asked: performance.now() };
+    fresh = false;
+    drawn = null;
+  }
+  /* straight onto a town page, with no move */
+  function stand(slug) {
+    going = { slug, mark: null, p: 1, dir: 1, age: 0, start: { ...view }, from: [0, 0], ready: true };
+    sheet.visible = false;
+  }
+  function home() {
+    if (!going || going.dir < 0) return;
+    const half = going.p < 1;
+    if (!half) {
+      copy();
+      rim();
+    }
+    going.dir = -1;
+    going.back = held && above(held);
+    if (!half) going.start = homeward();
+    if (calm()) going.p = 0;
+  }
+  function stop() {
+    going = null;
+    sheet.visible = false;
+  }
+
+  function step(dt) {
+    if (!going) return;
+    const o = going;
+    o.age += dt;
+    if (!o.ready && o.dir > 0 && (fresh || performance.now() - o.asked > PATIENCE * 1000)) {
+      copy();
+      rim();
+      o.ready = true;
+    }
+    const landing = o.p < 1;
+    if (calm()) o.p = o.dir > 0 && o.ready ? 1 : 0;
+    else {
+      o.p = clamp(o.p + (o.dir * dt) / (o.dir > 0 ? IN : OUT), 0, 1);
+      if (o.dir > 0 && !o.ready) o.p = Math.min(o.p, HOP - 0.02);
+    }
+    if (o.dir < 0 && o.p <= 0) {
+      Object.assign(view, o.start);
+      stop();
+      left();
+      return;
+    }
+    const goal = o.dir > 0 ? above(host.viewport()) : o.back;
+    if (o.dir > 0 && o.p >= 1) {
+      Object.assign(view, goal);
+      sheet.visible = false;
+      if (landing) landed(o);
+      return;
+    }
+    if (fresh && o.dir > 0 && performance.now() - copied > COPY_EVERY) copy();
+    const { p, start } = o;
+    const yaw = Math.round(start.yaw / (2 * Math.PI)) * 2 * Math.PI;
+    const e = smooth(0.08, 0.96, p);
+    const t = smooth(0.16, 0.9, p);
+    view.dist = start.dist * Math.pow(goal.dist / start.dist, e);
+    view.x = lerp(start.x, goal.x, e);
+    view.z = lerp(start.z, goal.z, e);
+    view.free = 1 - e;
+    view.yaw = lerp(start.yaw, yaw, t);
+    view.pitch = lerp(start.pitch, goal.pitch, t);
+    if (!held) return;
+    const { w, h } = size();
+    const far = (Math.max(w, h) / goal.k) * 1.9;
+    lay(held, {
+      op: smooth(DROP - 0.08, DROP, p),
+      reach: far * Math.pow(smooth(DROP - 0.08, 0.92, p), 1.6),
+      edge: 1 - smooth(0.86, 1, p),
+      from: o.from,
+    });
+  }
+
+  return {
+    go,
+    stand,
+    home,
+    stop,
+    /* the place that was opened from a town page */
+    focus(mark) {
+      if (going) going.mark = mark;
+    },
+    step,
+    above,
+    copy() {
+      copy();
+      rim();
+      return held;
+    },
+    lay,
+    /* the app has painted: the copy on the ground is out of date */
+    painted() {
+      drawn = { ...host.viewport() };
+      fresh = true;
+    },
+    hide() {
+      sheet.visible = false;
+    },
+    dispose() {
+      map.dispose();
+    },
+    get on() {
+      return !!going;
+    },
+    get slug() {
+      return going?.slug || null;
+    },
+    get mark() {
+      return going?.mark || null;
+    },
+    /* landed on the app's map, with nothing of ours in the way */
+    get clear() {
+      return !!going && going.dir > 0 && going.p >= 1;
+    },
+    get back() {
+      return !!going && going.dir < 0;
+    },
+    get p() {
+      return going ? going.p : 0;
+    },
+    get age() {
+      return going ? going.age : 0;
+    },
+    /* the hop at the start */
+    get up() {
+      return !!going && going.dir > 0 && !calm() && going.p < HOP;
+    },
+    /* how much of the town's height is left as it falls */
+    get fall() {
+      const v = clamp((this.p - HOP) / (DROP - HOP), 0, 1);
+      return 1 - v * v;
+    },
+    /* how far things have moved to where they stand on the app's map */
+    get settled() {
+      return smooth(HOP, 0.88, this.p);
+    },
+    /* how far everything that is only in the forest view has gone */
+    get gone() {
+      return smooth(HOP, 0.55, this.p);
+    },
+    /* the names and leaves fade as the hop ends */
+    get names() {
+      return this.up ? 1 - smooth(0.19, 0.27, this.p) : going ? 0 : 1;
+    },
+    /* the app's pixels to a map unit, now or where this move is going */
+    get k() {
+      return (going && going.dir < 0 && going.back ? going.back : above(host.viewport())).k;
+    },
+  };
+}
