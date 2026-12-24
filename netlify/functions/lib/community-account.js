@@ -110,7 +110,10 @@ async function adoptMarkers(store, fromKey, into) {
   return adopted;
 }
 
-async function mergeAccounts(store, fromKey, intoKey) {
+// `subs` are the two logins' provider ids, the only place they are kept: deleting the account needs them to remove
+// the logins at Auth0, and removes this record with it.
+async function mergeAccounts(store, fromKey, intoKey, { subs } = {}) {
+  const record = () => ({ at: Date.now(), ...(subs ? { subs } : {}) });
   const from = await canonicalAccount(store, fromKey);
   const into = await canonicalAccount(store, intoKey);
   if (from === into) {
@@ -118,12 +121,12 @@ async function mergeAccounts(store, fromKey, intoKey) {
     // moved and a device may still be listed under the old key.
     await moveBetaGrant(store, fromKey, into);
     if (fromKey !== into) {
-      await store.put(`${MERGED_PREFIX}${into}/${fromKey}`, { at: Date.now() });
+      await store.put(`${MERGED_PREFIX}${into}/${fromKey}`, record());
       for (const device of await adoptMarkers(store, fromKey, into)) await store.delete(`${markerPrefix(fromKey)}${device}`);
     }
     return { ok: true, same: true, moved: 0 };
   }
-  await store.put(`${MERGED_PREFIX}${into}/${from}`, { at: Date.now() });
+  await store.put(`${MERGED_PREFIX}${into}/${from}`, record());
   // A device whose owner record already points at `into` (a merge that stopped between its two writes) is
   // completed too: its marker under `into` was never written.
   const devices = await adoptMarkers(store, from, into);
