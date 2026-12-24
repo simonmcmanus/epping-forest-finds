@@ -516,7 +516,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   else if (heldFocus) {
     const target = els.inspectorBody.querySelector(heldFocus);
     if (target) {
-      if (!target.matches("button, a[href], summary, [tabindex]")) target.setAttribute("tabindex", "-1");
+      if (!target.matches("button, a[href], input, summary, [tabindex]")) target.setAttribute("tabindex", "-1");
       target.focus({ preventScroll: true });
     }
   }

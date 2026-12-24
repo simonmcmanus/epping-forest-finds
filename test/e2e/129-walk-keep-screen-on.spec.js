@@ -125,6 +125,14 @@ test.describe("keep the screen on during a walk (website)", () => {
     await expect.poll(() => live(page)).toBe(0);
   });
 
+  test("the focused switch stays in the tab order when the walk page redraws in place", async ({ page }) => {
+    await openWalk(page);
+    await toggle(page).focus();
+    await page.evaluate(() => renderWalkScreen({ inPlace: true }));
+    await expect(toggle(page)).toBeFocused();
+    await expect(toggle(page)).not.toHaveAttribute("tabindex", "-1");
+  });
+
   test("picking something else from the walk lets the screen go", async ({ page }) => {
     await openWalk(page);
     await toggle(page).click();
@@ -289,4 +297,21 @@ test.describe("keep screen on: snapshots", () => {
       await expect(page).toHaveScreenshot(`walk-keep-screen-on-${on ? "on" : "off"}.png`);
     });
   }
+
+  test("snapshot: walk page, screen cannot be kept on (no switch)", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-01T12:00:00Z"));
+    await prepare(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: undefined });
+      localStorage.setItem("ff-motion-v1", "declined");
+    });
+    await openWalk(page);
+    const start = page.getByRole("button", { name: "Start the walk" });
+    await start.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(start).toBeInViewport();
+    await expect(toggle(page)).toHaveCount(0);
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-keep-screen-on-unsupported.png");
+  });
 });
