@@ -1128,6 +1128,7 @@ globalThis.__forestFindsTest = {
   treeHistoryLine,
   treeHistory,
   treeHistoryStartYear,
+  treeTimelineHtml,
   appHaptic,
   communityNudgeDismiss,
   setInspectorSelectionChrome,
@@ -25034,6 +25035,27 @@ test("history line: the five-year margin is inclusive and an event inside it is 
   assert.equal(app.treeHistoryLine(1210), "Probably took root in King John's reign, and was already growing when Magna Carta was sealed in 1215.", "exactly five years before");
   assert.equal(app.treeHistoryLine(1211), "Probably took root in King John's reign, and was already growing when Henry VIII's hunting lodge at Chingford was built in 1543.", "four years is too close, so the next event is used");
   assert.equal(app.treeHistoryLine(1800), "Probably took root in George III's reign, and was already growing when the Battle of Trafalgar was fought in 1805.");
+});
+
+test("tree timeline: an old veteran tree lists the dated landmarks it is estimated to have lived through", () => {
+  // A 9 m oak girth with no survey date: 360 years at today's girth.
+  const html = app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 10, status: "Alive" });
+  const start = new Date().getFullYear() - 400;
+  const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.ok(text.includes("Probably older than the Great Fire of London"));
+  assert.ok(text.includes(`c.${start} Probably took root`));
+  assert.ok(text.includes("1666 The Great Fire of London"));
+  assert.ok(text.includes("1882 Queen Victoria opens the Forest to the public"));
+  assert.ok(text.includes("Today About 400 years old"));
+  assert.ok(!text.includes("Armada"), "nothing before the tree took root");
+});
+
+test("tree timeline: nothing is shown without an age estimate, a landmark to show, or for a dead tree", () => {
+  assert.equal(app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 0 }), "");
+  assert.equal(app.treeTimelineHtml({ commonName: "English Oak", girthMetres: null }), "");
+  assert.equal(app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 1 }), "", "a tree younger than every landmark");
+  assert.equal(app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 9, status: "Dead" }), "");
+  assert.equal(app.treeTimelineHtml({ commonName: "English Oak", girthMetres: 9, status: "dead" }), "");
 });
 
 test("history card: the picture beside the line follows who reigned when the tree took root", () => {

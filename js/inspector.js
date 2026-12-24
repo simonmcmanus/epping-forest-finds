@@ -494,16 +494,17 @@ function findClusterHit(screen) {
 // --- Detail views ---
 
 // A few dated events in the Forest's story, for the one quiet line beside a tree's estimated age. Generic app
-// copy, not a place fact. Listed oldest first.
+// copy, not a place fact. Listed oldest first. `text` completes the history sentence; `name` and `mark` are the timeline's
+// heading ("Probably older than <name>") and row.
 const TREE_HISTORY_EVENTS = [
-  { year: 1215, text: "Magna Carta was sealed in 1215" },
-  { year: 1543, text: "Henry VIII's hunting lodge at Chingford was built in 1543" },
-  { year: 1588, text: "the Spanish Armada sailed in 1588" },
-  { year: 1666, text: "London burned in the Great Fire of 1666" },
-  { year: 1805, text: "the Battle of Trafalgar was fought in 1805" },
-  { year: 1837, text: "Queen Victoria came to the throne in 1837" },
-  { year: 1878, text: "the Epping Forest Act saved the Forest for the public in 1878" },
-  { year: 1882, text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
+  { year: 1215, name: "Magna Carta", mark: "Magna Carta is sealed", text: "Magna Carta was sealed in 1215" },
+  { year: 1543, name: "Henry VIII’s hunting lodge", mark: "Henry VIII’s hunting lodge is built at Chingford", text: "Henry VIII's hunting lodge at Chingford was built in 1543" },
+  { year: 1588, name: "the Spanish Armada", mark: "The Spanish Armada sails", text: "the Spanish Armada sailed in 1588" },
+  { year: 1666, name: "the Great Fire of London", mark: "The Great Fire of London", text: "London burned in the Great Fire of 1666" },
+  { year: 1805, name: "the Battle of Trafalgar", mark: "The Battle of Trafalgar", text: "the Battle of Trafalgar was fought in 1805" },
+  { year: 1837, name: "Queen Victoria’s reign", mark: "Queen Victoria comes to the throne", text: "Queen Victoria came to the throne in 1837" },
+  { year: 1878, name: "the Epping Forest Act", mark: "The Epping Forest Act saves the Forest", text: "the Epping Forest Act saved the Forest for the public in 1878" },
+  { year: 1882, name: "the Forest’s public opening", mark: "Queen Victoria opens the Forest to the public", text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the illustration for that reign's history card.
@@ -619,6 +620,77 @@ function treeRecordRowsHtml(rows) {
   return present.length ? `<div class="tree-comments">${detailsHtml(present)}</div>` : "";
 }
 
+// The dated landmarks a veteran tree has probably lived through: the same events and five-year margin as the history line, resting on
+// the same age estimate. Nothing without an estimate or a landmark, and nothing for a dead tree (it did not live to "today").
+function treeTimelineHtml(tree) {
+  if (/dead|fallen|felled|stump/i.test(String((tree && tree.status) || ""))) return "";
+  const start = treeHistoryStartYear(estimateTreeAgeFromGirth(tree));
+  if (start == null) return "";
+  const events = TREE_HISTORY_EVENTS.filter((event) => event.year >= start + TREE_HISTORY_MARGIN_YEARS);
+  if (!events.length) return "";
+  const rows = [
+    [`c.${start}`, "Probably took root"],
+    ...events.map((event) => [String(event.year), event.mark]),
+    ["Today", `About ${new Date().getFullYear() - start} years old`],
+  ];
+  return `<section class="tree-timeline"><h3 class="tree-timeline-title">Probably older than ${escapeHtml(events[0].name)}</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows.map(([year, mark]) => `<li class="tree-timeline-mark"><span class="tree-timeline-year">${escapeHtml(year)}</span> <span>${escapeHtml(mark)}</span></li>`).join("")}</ol></div></section>`;
+}
+
+// --- The veteran tree page's opening (spec/spec-data-rendering.md "Tree Details") ---
+
+// Rings behind the header picture. They stay once drawn, so the resting page (and reduced motion) is the finished state.
+const TREE_RINGS_HTML = `<svg class="tree-rings" viewBox="0 0 100 100" aria-hidden="true" focusable="false">${[20, 30, 40, 49].map((radius) => `<circle class="tree-ring" cx="50" cy="50" r="${radius}" pathLength="100"/>`).join("")}</svg>`;
+
+let treeOpeningAnimations = [];
+
+// Leaving the page (any other chrome) finishes its opening at once.
+function stopTreeOpening() {
+  treeOpeningAnimations.forEach((animation) => animation.cancel());
+  treeOpeningAnimations = [];
+  state.compassNeedleKey = null;
+}
+
+function treeOpeningMotionAllowed() {
+  return typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches
+    && typeof Element === "function" && typeof Element.prototype.animate === "function";
+}
+
+// A duration from the shared motion scale (css/base.css), in milliseconds.
+function motionTokenMs(name) {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return (parseFloat(value) || 0) * (value.endsWith("ms") ? 1 : 1000);
+}
+
+// Every part fills backwards only, so a finished opening leaves nothing behind it and nothing loops. Only opacity, the
+// individual transform properties and the rings' dash move, so taps land throughout.
+function treeOpeningAnimate(element, keyframes, duration, delay = 0, easing = "cubic-bezier(0.2, 0.7, 0.2, 1)") {
+  if (element) treeOpeningAnimations.push(element.animate(keyframes, { duration, delay, easing, fill: "backwards" }));
+}
+
+function playTreeOpening() {
+  if (!treeOpeningMotionAllowed()) return;
+  const step = motionTokenMs("--motion-fast");
+  const rise = motionTokenMs("--motion-slow");
+  const draw = motionTokenMs("--motion-screen") * 2;
+  const icon = els.inspectorTitleEmoji;
+  treeOpeningAnimate(icon, [{ scale: "0.2 0.1", rotate: "-14deg", opacity: 0 }, { scale: "1.08", rotate: "4deg", opacity: 1, offset: 0.7 }, { scale: "1", rotate: "0deg", opacity: 1 }], draw);
+  icon.querySelectorAll(".tree-ring").forEach((ring, i) => treeOpeningAnimate(ring, [{ strokeDasharray: "100 100", strokeDashoffset: 100, scale: "0.5", opacity: 0 }, { strokeDasharray: "100 100", strokeDashoffset: 0, scale: "1", opacity: 1 }], draw, i * step));
+  const article = els.inspectorBody.querySelector("article.tree-detail");
+  if (!article) return;
+  Array.from(article.querySelectorAll(":scope > .tree-facts > *, :scope > :not(.tree-facts)"))
+    .filter((card) => card.offsetHeight > 0)
+    .forEach((card, i) => treeOpeningAnimate(card, [{ opacity: 0, translate: "0 var(--space-4)" }, { opacity: 1, translate: "0 0" }], rise, rise + Math.min(i, 6) * step));
+  treeOpeningAnimate(article.querySelector(".tree-timeline-line"), [{ scale: "1 0" }, { scale: "1 1" }], draw, rise + step);
+  article.querySelectorAll(".tree-timeline-mark").forEach((row, i) => treeOpeningAnimate(row, [{ opacity: 0, translate: "calc(-1 * var(--space-2)) 0" }, { opacity: 1, translate: "0 0" }], rise, rise + (i + 1) * step));
+}
+
+// The direction arrow swings like a compass needle and settles. It offsets `rotate`, on top of the `transform` the compass keeps
+// writing from the live heading, so the two never fight and the swing ends on the true bearing.
+function swingCompassNeedle(arrow) {
+  if (!treeOpeningMotionAllowed()) return;
+  treeOpeningAnimate(arrow, ["-150deg", "40deg", "-18deg", "7deg", "0deg"].map((rotate) => ({ rotate })), motionTokenMs("--motion-attention"), 0, "ease-in-out");
+}
+
 // Who maintains the veteran register's trees.
 const VETERAN_TREE_MAINTAINER = "City of London Corporation";
 
@@ -653,7 +725,6 @@ function treeDetailParts(tree) {
   ].filter(([, value]) => value != null && value !== "");
   return {
     summaryHtml: `<dl class="tree-summary">${tagHtml}${statusHtml}</dl>`,
-    storyHtml: `${measurementStoryHtml}${maintainerHtml}${commentsHtml}`,
     maintainerHtml,
     commentsHtml,
     measurementStoryHtml,
@@ -673,7 +744,13 @@ function treeCheckpointDetailsHtml(tree) {
 }
 
 function showTreeDetails(tree, distance, label) {
+  // A new opening, not the same tree drawn again.
+  const key = treeHashKey(tree);
+  const opening = !els.inspectorBody.querySelector(`article.tree-detail[data-tree="${key}"]`);
   setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
+  if (typeof els.inspectorTitleEmoji.insertAdjacentHTML === "function") els.inspectorTitleEmoji.insertAdjacentHTML("beforeend", TREE_RINGS_HTML);
+  // Taken up by updateCompassOverlay once the arrow has a bearing.
+  if (opening) state.compassNeedleKey = key;
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
   const form = treeFormLabel(tree.treeForm);
@@ -693,8 +770,9 @@ function showTreeDetails(tree, distance, label) {
   const treeVisitEntry = visitLogEnabled() ? readVisitLog()[treeVisitKey(tree)] : null;
   const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
-  const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.measurementStoryHtml}${treeTimelineHtml(tree)}${parts.maintainerHtml}${parts.commentsHtml}</section>`;
+  transitionInspectorBody(`<article class="tree-detail" data-tree="${escapeHtml(key)}">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  if (opening) playTreeOpening();
 }
 
 function placeDetailTitle(place) {
@@ -2955,6 +3033,7 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   walkChromeId = null;
+  stopTreeOpening();
   // The Nearby list taking the panel again (selectOverview, the one caller with preserveHeaderAction) is not leaving it.
   if (!preserveHeaderAction) _overviewScreenLeft = true;
   // Cancel any in-flight transition and capture a fresh snapshot before DOM changes

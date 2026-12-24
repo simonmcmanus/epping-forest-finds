@@ -352,6 +352,23 @@
     });
   }
 
+  function treeOpening() {
+    const rings = `<svg class="tree-rings" viewBox="0 0 100 100" aria-hidden="true" focusable="false">${[20, 30, 40, 49].map((r) => `<circle class="tree-ring" cx="50" cy="50" r="${r}" pathLength="100"/>`).join("")}</svg>`;
+    demo("tree-opening", {
+      title: "Growth rings",
+      html: frame("", { header: header({ emojiHtml: icon("tree", "app-icon title-icon") + rings, title: "Example oak", sub: "Veteran tree" }), cls: "" }),
+      classes: [".tree-rings", ".tree-ring"], source: "js/inspector.js showTreeDetails(), playTreeOpening()",
+    });
+    const rows = [["c.1600", "Probably took root"], ["1666", "The Great Fire of London"], ["Today", "About 400 years old"]]
+      .map(([year, mark]) => `<li class="tree-timeline-mark"><span class="tree-timeline-year">${year}</span> <span>${mark}</span></li>`).join("");
+    demo("tree-opening", {
+      title: "Timeline",
+      html: frame(`<div class="tree-detail"><section class="tree-timeline"><h3 class="tree-timeline-title">Probably older than the Great Fire of London</h3><div class="tree-timeline-track"><span class="tree-timeline-line" aria-hidden="true"></span><ol class="tree-timeline-list">${rows}</ol></div></section></div>`),
+      classes: [".tree-timeline", ".tree-timeline-title", ".tree-timeline-line", ".tree-timeline-mark", ".tree-timeline-year"], source: "js/inspector.js treeTimelineHtml()",
+      note: "Sample years. Shown only when the tree's age estimate reaches a dated landmark.",
+    });
+  }
+
   function townLabels(towns) {
     const list = (towns && towns.length ? towns : [{ slug: "loughton", name: "Loughton" }]).slice(0, 2);
     const label = (t, named) => `<span class="ds-town-label${named ? "" : " is-badge-only"}"><img class="ds-town-label-badge" src="data/icons/town-${esc(t.slug)}-badge-96.png" alt="">${named ? `<span class="ds-town-label-name">${esc(t.name)}</span>` : ""}</span>`;
@@ -1120,6 +1137,7 @@
     states();
     freeText(towns);
     monarch(towns);
+    treeOpening();
     sources(towns);
     neighbours(towns);
     onboarding();

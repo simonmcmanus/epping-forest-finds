@@ -466,6 +466,8 @@ const state = {
   // cannot make the viewport chase every tiny heading sample.
   compassViewportAlignmentAt: null,
   compassArrowAngle: null,
+  // The veteran tree whose just-opened page still owes the arrow its needle swing (js/inspector.js swingCompassNeedle).
+  compassNeedleKey: null,
   compassLastEventAt: null,
   orientationLastEventAt: null,
   orientationReadingAt: 0, // when the sensor last gave a real pitch (a null-valued event does not count); motionDataArrives waits on it
@@ -10888,7 +10890,9 @@ function updateCompassOverlay({ snap = false } = {}) {
   if (arrow) {
     // The first bearing after the search: spin two full turns and slow into the direction, rather
     // than snapping straight to it.
-    const settlingIn = arrow.hidden || arrow.classList.contains("title-compass-arrow--searching");
+    // A tree page just opened swings the needle instead, from the true bearing.
+    const needle = !!state.compassNeedleKey && state.selected.type === "tree" && treeHashKey(target) === state.compassNeedleKey;
+    const settlingIn = !needle && (arrow.hidden || arrow.classList.contains("title-compass-arrow--searching"));
     arrow.classList.remove("title-compass-arrow--searching");
     arrow.hidden = false;
     arrow.classList.toggle("title-compass-arrow--tilted", tilted);
@@ -10906,9 +10910,15 @@ function updateCompassOverlay({ snap = false } = {}) {
     }
     // The tilt projection is already smoothed in the compass loop. A second, long CSS
     // interpolation makes the DOM arrow chase each new 3D angle and reads as stutter.
-    if (tilted) arrow.style.transition = "none";
+    if (tilted || needle) arrow.style.transition = "none";
     else if (!settlingIn) arrow.style.transition = "";
     arrow.style.transform = directionArrowTransform(state.compassArrowAngle);
+    if (needle) {
+      state.compassNeedleKey = null;
+      void arrow.offsetWidth; // the bearing lands before transitions come back
+      if (!tilted) arrow.style.transition = "";
+      swingCompassNeedle(arrow);
+    }
     arrow.setAttribute("aria-label", `Direction to ${title}, ${detailTypeLabel(distanceFromUser(target))}`);
   }
 }
