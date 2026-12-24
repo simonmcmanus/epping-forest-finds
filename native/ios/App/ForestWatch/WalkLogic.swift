@@ -12,6 +12,8 @@ struct WalkSnapshot: Codable, Equatable {
         var lat: Double
         var lon: Double
         var reached: Bool
+        /// A stop's arrival story (walkStopArrivalStory, js/arrival-story.js); absent when there is nothing to tell.
+        var story: String?
     }
 
     /// Coins from the walk's verified trees: earned, of the total they can pay.
@@ -192,6 +194,9 @@ struct WalkState: Codable, Equatable {
         } else if reachedElsewhere, let position = nextStop {
             // Reached on the iPhone: the stop after it must not follow on the spot.
             held = (held ?? []).union([stops[position].stopIndex!])
+        } else if reachedElsewhere && isFinished {
+            // Finished on the iPhone: an earlier stop's story does not belong on "Walk finished".
+            justCheckedIn = nil
         }
         return restarted
     }
@@ -230,6 +235,105 @@ enum Reach {
 
     static func inRange(metres: Double, wasInRange: Bool) -> Bool {
         metres <= (wasInRange ? leaveMetres : rangeMetres)
+    }
+}
+
+/// Warmer and colder taps on the way to the next stop: slow ticks within farMetres, quicker within nearMetres, one
+/// "colder" when walking away, and nothing while standing still.
+struct ApproachTaps {
+    enum Tap: Equatable { case closer, colder }
+
+    static let farMetres = 100.0
+    static let nearMetres = 35.0
+    static let farInterval: TimeInterval = 5
+    static let nearInterval: TimeInterval = 2
+    /// This much further than the closest so far is walking away.
+    static let awayMetres = 10.0
+    /// Closing in again by this much after that brings the taps back.
+    static let backMetres = 3.0
+    /// Not moving for this long is standing still.
+    static let stillAfter: TimeInterval = 10
+    static let movingSpeed = 0.5
+    /// Without a speed, how far a fix must be from the last mark to count as movement.
+    static let movedMetres = 5.0
+    /// No taps this long after the arrival or check-in haptic.
+    static let quietAfterAlert: TimeInterval = 3
+    /// The least gap between a tap and a following alert, so the alert is not swallowed.
+    static let gapBeforeAlert: TimeInterval = 0.5
+
+    private var target: String?
+    private var closest: Double?
+    /// The furthest reached since "colder"; nil when not walking away.
+    private var farthest: Double?
+    private var lastTap: Date?
+    private var quietUntil = Date.distantPast
+    private var mark: Fix?
+    private var movedAt: Date?
+
+    /// For a new walk or an ended one. A quiet spell after an alert still runs out.
+    mutating func reset() {
+        let quiet = quietUntil
+        self = ApproachTaps()
+        quietUntil = quiet
+    }
+
+    /// An arrival or check-in haptic is about to play; returns how long to hold it so it clears the last tap.
+    mutating func alert(at now: Date) -> TimeInterval {
+        let wait = lastTap.map { max(0, ApproachTaps.gapBeforeAlert - now.timeIntervalSince($0)) } ?? 0
+        quietUntil = now.addingTimeInterval(wait + ApproachTaps.quietAfterAlert)
+        return wait
+    }
+
+    /// The tap to play now, if any. `target` names the stop being walked to, `metres` is the distance to it and `speed`
+    /// is the fix's speed in metres a second, nil when unknown. Call about once a second.
+    mutating func tap(target next: String, metres: Double, fix: Fix, speed: Double?, now: Date) -> Tap? {
+        if next != target {
+            target = next
+            closest = nil
+            farthest = nil
+            lastTap = nil
+        }
+        guard Reach.supportsAutoCheckIn(fix, now: now) else { return nil }
+
+        if let speed = speed {
+            if speed >= ApproachTaps.movingSpeed { movedAt = fix.time }
+            mark = fix
+        } else if let last = mark {
+            if Geo.distanceMetres(last.latitude, last.longitude, fix.latitude, fix.longitude) >= ApproachTaps.movedMetres {
+                movedAt = fix.time
+                mark = fix
+            }
+        } else {
+            mark = fix
+        }
+        guard let moved = movedAt, now.timeIntervalSince(moved) < ApproachTaps.stillAfter else { return nil }
+
+        guard metres <= ApproachTaps.farMetres else {
+            closest = nil
+            farthest = nil
+            return nil
+        }
+        if let away = farthest {
+            let furthest = max(away, metres)
+            farthest = furthest
+            guard furthest - metres >= ApproachTaps.backMetres else { return nil }
+            farthest = nil
+            closest = metres
+        }
+        let best = min(closest ?? metres, metres)
+        closest = best
+        // Within autoMetres the check-in takes over.
+        guard metres > Reach.autoMetres, now >= quietUntil else { return nil }
+        if metres - best >= ApproachTaps.awayMetres {
+            farthest = metres
+            lastTap = now
+            return .colder
+        }
+        let interval = metres > ApproachTaps.nearMetres ? ApproachTaps.farInterval : ApproachTaps.nearInterval
+        // A little slack, so a once-a-second timer firing early does not stretch the gap by a whole second.
+        if let last = lastTap, now.timeIntervalSince(last) < interval - 0.25 { return nil }
+        lastTap = now
+        return .closer
     }
 }
 
