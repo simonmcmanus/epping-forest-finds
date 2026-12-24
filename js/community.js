@@ -3873,6 +3873,13 @@ function communityNoteFeedback(payload) {
   communityWriteLocal(local);
 }
 
+function communityForgetFeedback(payload) {
+  const local = communityReadLocal();
+  if (!local[`feedback:${payload.requestId}`]) return;
+  delete local[`feedback:${payload.requestId}`];
+  communityWriteLocal(local);
+}
+
 // --- Highlights on the map: everything the user has marked, drawn while the Community screen is open ---
 // (grouped by the map's one marker pass, js/renderer.js). Green: verified or confirmed. Amber: reported as wrong, closed,
 // moved or changed. Blue: a tree the user added.

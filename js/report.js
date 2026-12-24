@@ -26,7 +26,6 @@ function openReportModal() {
   });
   bindReportFormHandlers();
   setReportStatus("");
-  updateReportLocationLabel();
   springInspectorBack();
   updateCompassOverlay();
   syncHashFromSelection();
@@ -49,7 +48,7 @@ function reportFormHtml() {
         <textarea id="reportDetails" class="report-textarea" placeholder="What went wrong, or what would you like to see?" required>${escapeHtml(detailsValue)}</textarea>
       </label>
       ${reportPhotoFieldHtml("reportPhoto")}
-      ${communityPublicNoticeHtml()}
+      ${communityPublicNoticeHtml({ position: false })}
       <p id="reportStatus" class="report-status" aria-live="polite"></p>
       <p id="reportOutboxNote" class="report-note" aria-live="polite" hidden></p>
       <p id="reportOfflineNote" class="report-note report-offline-note"${online ? " hidden" : ""}>You're offline. Your report will be saved and sent automatically when you're back online.</p>
@@ -75,8 +74,6 @@ function reportPhotoFieldHtml(inputId, hint = "Take a photo of the tree tag, or 
 }
 
 function bindReportFormHandlers() {
-  populateReportLocation();
-
   const cancelButton = document.getElementById("reportCancel");
   if (cancelButton) {
     cancelButton.addEventListener("click", () => {
@@ -209,48 +206,6 @@ function applyReportStatusContent(statusEl, message, tone, issueUrl) {
   }
 }
 
-function currentReportLocation() {
-  const sourceLocation = state.reportDraftLocation || state.userLocation;
-  if (!sourceLocation) return null;
-  return {
-    latitude: Number(sourceLocation.latitude.toFixed(6)),
-    longitude: Number(sourceLocation.longitude.toFixed(6)),
-  };
-}
-
-function updateReportLocationLabel() {
-  const locationLabel = document.getElementById("reportLocationLabel");
-  if (!locationLabel) return;
-  const loc = currentReportLocation();
-  if (!loc) {
-    locationLabel.hidden = true;
-    return;
-  }
-  locationLabel.hidden = false;
-  locationLabel.textContent = `📍 ${loc.latitude}, ${loc.longitude}`;
-}
-
-async function populateReportLocation() {
-  // hasRealLocation(), not state.userLocation's bare truthiness: a report drafted while only
-  // DEFAULT_LOCATION's High Beach stand-in is active should still try for the real fix the
-  // report is actually about, rather than silently settling for an anchor the reader was never
-  // actually standing at.
-  if (hasRealLocation()) return;
-  if (!Native.geolocation) return;
-  // Only when it answers silently: opening the feedback form must never be what puts a location
-  // prompt on screen. A report without a position is still a report.
-  if (await Native.locationPermissionState() !== "granted") return;
-  await new Promise((resolve) => {
-    Native.geolocation.getCurrentPosition((position) => {
-      state.reportDraftLocation = {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      };
-      resolve();
-    }, resolve, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
-  });
-}
-
 function generateRequestId() {
   return (window.crypto && window.crypto.randomUUID)
     ? window.crypto.randomUUID()
@@ -306,6 +261,8 @@ async function sendOrQueueReport(payload) {
   }
   const queue = async () => {
     await outboxAdd({ id: payload.requestId, url, payload });
+    // A send that failed while online has no "online" or visibility event coming to flush it. Not awaited.
+    if (navigator.onLine) outboxFlush().catch(() => {});
     return { queued: true };
   };
   if (!navigator.onLine) return queue();
@@ -326,7 +283,11 @@ async function sendOrQueueReport(payload) {
   const result = await Promise.race([send, timeout]);
   clearTimeout(timeoutId);
   const serverDown = result && result !== TIMED_OUT && (result.response.status >= 500 || result.response.status === 408);
-  if (result && result !== TIMED_OUT && !serverDown) return result;
+  if (result && result !== TIMED_OUT && !serverDown) {
+    // Refused outright: it was not sent, so it does not stay in Your Finds.
+    if (!result.response.ok && typeof communityForgetFeedback === "function") communityForgetFeedback(payload);
+    return result;
+  }
   // Failed or timed out: keep a copy in the outbox (same requestId, so the server files it once) and
   // let the outbox send it again when the connection allows.
   return queue();
@@ -370,10 +331,10 @@ async function submitReportForm() {
   const payload = {
     reportType: "feedback",
     details,
-    location: currentReportLocation(),
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
-    pageUrl: window.location.href,
+    // No position, ever: the issue is public, and a query or hash can carry one (#near=lat,lng).
+    pageUrl: String(window.location.href).split(/[?#]/)[0],
     // Stable per-report ID: stays the same across retries of this same
     // report so the server can recognise and skip a resubmission.
     requestId: getOrCreateReportRequestId(reportContentSignature(details, photo)),

@@ -184,6 +184,20 @@ test.describe("Feedback / Report screen", () => {
     await expect(page.locator("#reportStatus")).not.toContainText("Failed to reach GitHub API");
     await expect(page.locator("#reportOutboxNote")).toContainText("1 report waiting to send");
   });
+
+  test("a report that fails while online is sent again without waiting for the connection to change", async ({ page }) => {
+    let sends = 0;
+    await page.route("**/.netlify/functions/report-missing-data", (route) => {
+      sends += 1;
+      return route.fulfill({ status: sends === 1 ? 502 : 200, contentType: "application/json", body: "{}" });
+    });
+
+    await page.fill("#reportDetails", "Sent on the second go");
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("sent automatically");
+    await expect.poll(() => sends).toBe(2);
+    await expect(page.locator("#reportOutboxNote")).toBeHidden();
+  });
 });
 
 test.describe("Public issue notice", () => {
@@ -798,5 +812,27 @@ test.describe("Feedback leads to the one missing form", () => {
     await expect.poll(() => posted && posted.reportType).toBe("place-check");
     expect(posted.placeCheck).toMatchObject({ status: "NEW_PLACE", name: "The Test Cafe" });
     expect(posted.photo).toMatchObject({ contentType: "image/png" });
+  });
+});
+
+test.describe("Feedback keeps where you are to itself", () => {
+  test.use({ geolocation: { latitude: 51.66, longitude: 0.04 }, permissions: ["geolocation"] });
+
+  test("sends no position, even with location on, and its public notice does not mention one", async ({ page }) => {
+    const posted = [];
+    await page.route("**/.netlify/functions/report-missing-data", async (route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    });
+    await setup(page, "/feedback?radius=10");
+    await expect(page.locator("#reportDetails")).toBeVisible();
+    await expect(page.locator("#reportForm .community-public-notice")).toContainText("public GitHub page");
+    await expect(page.locator("#reportForm .community-public-notice")).not.toContainText("map position");
+
+    await page.fill("#reportDetails", "A gate is broken");
+    await page.click("#reportSubmit");
+    await expect(page.locator("#reportStatus")).toContainText("submitted successfully");
+    expect(posted[0]).not.toHaveProperty("location");
+    expect(posted[0].pageUrl).not.toMatch(/[?#]|51\.66/);
   });
 });
