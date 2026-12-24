@@ -156,3 +156,22 @@ test("the pin-off reward hides only offsets reported up to that reward", () => {
   assert.equal(compute([off("report-0001", "a", 1000)], ACCOUNTS, REGISTER, reward).overlay["tree:42"].off, undefined);
   assert.equal(compute([off("report-0001", "a", 1000), off("report-0002", "b", 3000)], ACCOUNTS, REGISTER, reward).overlay["tree:42"].off.n, 1);
 });
+
+// A walker at the listed position reports the tree back there: the card drew it at the moved spot, so that is the
+// report's target, and their own fix (near the register's position) is the claim.
+const back = (id, letter, hours = 30, target = 40) => ({
+  id, deviceId: device(letter), kind: "tree", target: "tree:42", status: "MOVED", targetLat: north(target), targetLon: LISTED.lon,
+  lat: north(2), lon: LISTED.lon, newLat: north(2), newLon: LISTED.lon, accuracy: 8, ts: 1000 + hours * HOUR,
+});
+
+test("two walkers reporting a moved tree back at its listed position withdraw the move", () => {
+  const one = compute([...three(), back("report-0004", "d")]).overlay["tree:42"];
+  assert.equal(one.moved, true, "one voice is not enough");
+  const entry = compute([...three(), back("report-0004", "d"), back("report-0005", "e", 31)]).overlay["tree:42"];
+  assert.equal(entry.moved, undefined);
+});
+
+test("a claim the register has since adopted is still stale", () => {
+  const register = new Map([["tree:42", { lat: north(40), lon: LISTED.lon }]]);
+  assert.equal(compute(three(), ACCOUNTS, register).overlay["tree:42"], undefined);
+});
