@@ -155,3 +155,17 @@ test("the Around you widget is offered, with the app and the widget signed into 
   assert.deepEqual(groups[1], groups[0]);
 });
 
+// Apple can refuse to start a Live Activity whose images are larger than the space it is shown in.
+test("the lock screen tree card draws small images, so iOS will start it", () => {
+  for (const [name, pixels] of [["Tree", 132], ["Walker", 48], ["Coin", 64]]) {
+    const dir = path.join(IOS, "EFFWidgets", "Assets.xcassets", `${name}.imageset`);
+    const [image] = JSON.parse(fs.readFileSync(path.join(dir, "Contents.json"), "utf8")).images;
+    assert.equal(image.scale, "3x", name);
+    const png = fs.readFileSync(path.join(dir, image.filename));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [pixels, pixels], name);
+  }
+  const swift = read("EFFWidgets", "ForestWalkLiveActivity.swift");
+  const card = swift.slice(swift.indexOf("struct NearbyCard"), swift.indexOf("struct ForestWalkLiveActivity"));
+  assert.doesNotMatch(card, /Picture\(path:|Walker\(\)|CoinChip\(coins: coins\)/, "no full-size picture from the data folder");
+});
+

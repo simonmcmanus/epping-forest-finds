@@ -7,13 +7,20 @@ func link(_ url: String) -> URL {
     URL(string: url) ?? URL(string: AroundYou.url("/nearby"))!
 }
 
-/// A picture from the bundled data folder, by the model's relative path. Decorative.
+/// A picture from the bundled data folder, by the model's relative path, or from the asset catalog by name. Decorative.
 struct Picture: View {
-    let path: String
+    var path = ""
+    /// The lock screen card draws from the catalog: iOS can refuse to start a Live Activity with oversized images.
+    var asset: String? = nil
     var grey = false
 
+    private var uiImage: UIImage? {
+        if let asset = asset { return UIImage(named: asset) }
+        return UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path)
+    }
+
     var body: some View {
-        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path) {
+        if let image = uiImage {
             fullColour(Image(uiImage: image).resizable())
                 .aspectRatio(contentMode: .fit)
                 .grayscale(grey ? 1 : 0)
@@ -36,9 +43,15 @@ struct Picture: View {
 struct Walker: View {
     @Environment(\.colorScheme) var scheme
     @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 16
+    var asset: String? = nil
+
+    private var uiImage: UIImage? {
+        if let asset = asset { return UIImage(named: asset) }
+        return UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent("icons/walking-large.png").path)
+    }
 
     var body: some View {
-        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent("icons/walking-large.png").path) {
+        if let image = uiImage {
             Image(uiImage: image)
                 .renderingMode(scheme == .dark ? .template : .original)
                 .resizable()
@@ -70,10 +83,11 @@ struct CoinChip: View {
     @Environment(\.widgetRenderingMode) var mode
     @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 14
     let coins: Int
+    var asset: String? = nil
 
     var body: some View {
         HStack(spacing: Space.s1) {
-            Picture(path: "icons/coin.png").frame(width: size, height: size)
+            Picture(path: "icons/coin.png", asset: asset).frame(width: size, height: size)
             Text("+\(coins)").font(Fonts.strong).foregroundStyle(Theme.rewardInk)
         }
         .padding(.horizontal, Space.s2)

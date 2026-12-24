@@ -116,7 +116,7 @@ private struct NearbyCard: View {
     private var hero: some View {
         HStack(spacing: Space.s2) {
             // Grey while there is no tree to show.
-            Picture(path: "icons/tree.png", grey: words.distance == nil).frame(width: 36, height: 44)
+            Picture(asset: "Tree", grey: words.distance == nil).frame(width: 36, height: 44)
             VStack(alignment: .leading, spacing: 0) {
                 Text(closest.flatMap { $0.here ? nil : name($0) } ?? words.headline)
                     .font(Fonts.heading(18)).foregroundStyle(Theme.ink)
@@ -133,7 +133,7 @@ private struct NearbyCard: View {
                 }
             }
             Spacer(minLength: 0)
-            if let coins = closest?.coins { CoinChip(coins: coins) }
+            if let coins = closest?.coins { CoinChip(coins: coins, asset: "Coin") }
         }
         .accessibilityElement(children: .combine)
     }
@@ -143,7 +143,7 @@ private struct NearbyCard: View {
             Text(name(tree)).fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
             Spacer(minLength: 0)
             walk(Format.walkingTime(Double(tree.metres))).foregroundStyle(Theme.muted)
-            if let coins = tree.coins { CoinChip(coins: coins) }
+            if let coins = tree.coins { CoinChip(coins: coins, asset: "Coin") }
         }
         .font(Fonts.detail)
         .accessibilityElement(children: .combine)
@@ -157,7 +157,7 @@ private struct NearbyCard: View {
     private func walk(_ text: String) -> some View {
         HStack(spacing: Space.s1) {
             Text(text).lineLimit(1).accessibilityLabel("\(text) walk")
-            Walker()
+            Walker(asset: "Walker")
         }
         .fixedSize()
     }

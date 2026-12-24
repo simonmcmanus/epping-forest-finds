@@ -21771,8 +21771,8 @@ test("each tree on the lock screen carries the coins a verify of it pays", () =>
   app.communityWriteLocal({ "tree:3": { status: "NOT_HERE" } });
   const inputs = { here, treesOn: true, withinMetres: 500, verified: new Set() };
   const coins = (list) => Array.from(list.trees, (tree) => tree.coins);
-  // Nobody has checked the first (verify and first check), one person the second (verify and confirmation), and a
-  // repeat report on the third, already reported here, earns nothing.
+  // Nobody has checked the first (verify and first check), one person the second (verify and confirmation), and for
+  // the third, already reported here, the card offers no coins, matching the Nearby list.
   assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: true })), [2, 2, undefined]);
   assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: false })), [undefined, undefined, undefined]);
   setCommunityOverlay(6, { "tree:1": { s: "questioned", st: "NOT_HERE", n: 1 } });
