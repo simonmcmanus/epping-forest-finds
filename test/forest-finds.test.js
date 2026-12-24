@@ -23180,6 +23180,7 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const accountHost = makeNode();
   const accountParts = { '[data-account="line"]': makeNode(), '[data-account="note"]': makeNode(), '[data-account="recover"]': makeNode() };
   accountHost.querySelector = (sel) => accountParts[sel] || null;
+  accountParts['[data-account="recover"]'].querySelector = () => null; // the recovery code line is not part of this fixture
   Object.assign(fx, { root, nav, layer, tab, content, button, announcer, communityAnnouncer, body: parts[".nav-points-body"], textNode: parts[".nav-points-text"], num: parts[".nav-points-num"], ring: parts[".nav-points-ring"], burst: parts[".nav-points-burst"], coinSlot: parts[".nav-points-coin-slot"] });
 
   const realGetById = doc.getElementById;
