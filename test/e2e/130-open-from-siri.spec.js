@@ -409,6 +409,8 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     // "Show pubs" and "Show pub" both work, and so for every "&" title.
     expect(spoken("Pubs & bars")).toEqual(["pub", "pubs"]);
     expect(spoken("Ponds & streams")).toEqual(["pond", "ponds"]);
+    // The natural word first: "Show car park" rather than "Show parking".
+    expect(spoken("Car parks")).toEqual(["car park"]);
     const others = categories.filter((entry) => !species.includes(entry));
     for (const entry of others) expect(entry.synonyms.length, entry.title).toBeLessThanOrEqual(entry.title.includes("&") ? 2 : 1);
     const walks = await page.evaluate(() => window.__native.walks);
