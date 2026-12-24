@@ -380,7 +380,10 @@ test("the robin moves aside for a button in its usual place, or hides when there
     await expect.poll(async () => (await robin(page).boundingBox())?.x).toBeLessThan(usual.x - usual.width);
     expect((await robin(page).boundingBox()).y).toBeCloseTo(usual.y, 0);
     await expect.poll(() => page.evaluate(underRobin)).toEqual([]);
-    await page.evaluate(() => Object.assign(document.getElementById("inTheWay").style, { left: "0px", width: "100vw" }));
+    await page.locator("#inTheWay").evaluate((button) => {
+      button.style.left = "0";
+      button.style.width = "100vw";
+    });
   }
   // In the side panel's corner the title is next along, so there is nowhere else to go.
   await expect(page.locator(".christmas-robin")).toBeHidden();
