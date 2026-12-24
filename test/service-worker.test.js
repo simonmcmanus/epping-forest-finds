@@ -1397,7 +1397,7 @@ test("every town badge is saved ahead of use at all three sizes", () => {
   const sw = loadServiceWorker();
   const urls = new Set(sw.constant("RESPONSIVE_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
-  assert.equal(ids.length, 9, "all town badges should be registered");
+  assert.equal(ids.length, 11, "all town badges should be registered");
   for (const id of ids) {
     for (const size of [96, 192, 384]) {
       assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);

@@ -1462,7 +1462,7 @@ test.describe("the town About tab's content", () => {
   });
 
   // One test per town: each boots the app, and nine boots in one test ran past its time on a busy machine.
-  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "waltham-abbey", "high-beach"]) {
     test(`a town's tagline sits on one line under its name, whole and unclipped, on a 360px phone: ${slug}`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 740 });
       await open(page, `/places/${slug}/`);

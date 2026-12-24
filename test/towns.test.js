@@ -165,12 +165,12 @@ test("when borders overlap, the first town in file order wins", () => {
   assert.equal(townForPoint(both, 0.2, 51.65), null, "in neither");
 });
 
-test("data/towns.json holds the nine v1 towns in precedence order", () => {
+test("data/towns.json holds the v1 towns in precedence order", () => {
   const towns = loadTowns(ROOT);
   assert.deepEqual(towns.map((t) => t.slug), V1_TOWN_SLUGS);
   assert.deepEqual(V1_TOWN_SLUGS, [
     "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-    "woodford", "wanstead", "leytonstone", "high-beach",
+    "woodford", "wanstead", "leytonstone", "walthamstow", "waltham-abbey", "high-beach",
   ]);
   const highBeach = towns.find((t) => t.slug === "high-beach");
   assert.equal(highBeach.parish, false);
@@ -178,7 +178,7 @@ test("data/towns.json holds the nine v1 towns in precedence order", () => {
   assert.deepEqual(highBeach.border[0], highBeach.border[highBeach.border.length - 1], "a closed ring");
   assert.ok(highBeach.border.length > 100, "a real ward outline, not a hand-built circle");
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "the centre point is in High Beach");
-  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
+  const wardUnions = ["chingford", "woodford", "wanstead", "leytonstone", "walthamstow", "waltham-abbey", "high-beach"];
   for (const town of towns) {
     // The ONS ward unions, High Beach included, are areas, not parishes.
     assert.equal(town.parish, !wardUnions.includes(town.slug), `${town.slug} parish flag`);
@@ -263,6 +263,14 @@ test("Leytonstone covers the whole of Leytonstone: the Leytonstone, Cann Hall, G
   assert.equal(leytonstone.border.length - 1, 51, "one outline of the four wards, shared edges dissolved");
   assert.deepEqual(leytonstone.bounds, [-0.011188, 51.549923, 0.021523, 51.575302]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
+});
+
+test("Waltham Abbey's church and town centre are in Waltham Abbey, and High Beach stays High Beach", () => {
+  const towns = loadTowns(ROOT);
+  assert.equal(townForPoint(towns, -0.0034, 51.6875).slug, "waltham-abbey", "the abbey church and market");
+  assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "High Beach ward is not part of the town");
+  const town = towns.find((t) => t.slug === "waltham-abbey");
+  assert.equal(town.story.links[0].id, "manual/waltham-abbey-church", "the story links to the abbey church");
 });
 
 test("the Willow Trail start (Connaught Water) resolves to High Beach through the town lookup", () => {
@@ -382,7 +390,7 @@ test("the walk and activity icons are registered 256x256 transparent PNGs", () =
     assert.equal(pngPixels(png).data[3], 0, `${name} has a transparent background`);
   }
   // "leyton" alone would also match the live town-leytonstone, so name each future icon exactly.
-  for (const later of ["leyton", "abridge", "waltham-abbey"]) {
+  for (const later of ["leyton", "abridge"]) {
     for (const name of [later, `town-${later}`, `town-${later}-sign`]) {
       assert.ok(!(name in paths), `${name} stays out of the live icon registry until the town launches`);
     }
