@@ -103,101 +103,98 @@ test.describe("with motion", () => {
     await expect.poll(() => look(last)).toEqual(COMPLETE);
   });
 
-  test("a card already seen never replays after a redraw or a tab change", async ({ page }) => {
+  test("a card already seen stays complete through a redraw, a tab change, minimising and opening a walk", async ({ page }) => {
     await openWalks(page, "/places/loughton/walks/");
-    const first = page.locator(cards).first();
-    await expect.poll(() => look(first)).toEqual(COMPLETE);
-    // A redraw from scratch, as a refresh does.
-    await page.evaluate(() => { document.querySelector("#inspectorBody").replaceChildren(); selectOverview(); });
-    await expect(first).toBeVisible();
-    expect(await look(first)).toEqual(COMPLETE);
-    const tabs = page.locator("#inspectorBody .town-tabs");
-    await tabs.getByRole("link", { name: "Nearby" }).click();
-    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
-    await tabs.getByRole("link", { name: "Walks" }).click();
-    await expect(first).toBeVisible();
-    expect(await look(first)).toEqual(COMPLETE);
+    await test.step("a card already seen never replays after a redraw or a tab change", async () => {
+      const first = page.locator(cards).first();
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      // A redraw from scratch, as a refresh does.
+      await page.evaluate(() => { document.querySelector("#inspectorBody").replaceChildren(); selectOverview(); });
+      await expect(first).toBeVisible();
+      expect(await look(first)).toEqual(COMPLETE);
+      const tabs = page.locator("#inspectorBody .town-tabs");
+      await tabs.getByRole("link", { name: "Nearby" }).click();
+      await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
+      await tabs.getByRole("link", { name: "Walks" }).click();
+      await expect(first).toBeVisible();
+      expect(await look(first)).toEqual(COMPLETE);
+    });
+    await test.step("a card already seen does not rise in again after minimising and expanding", async () => {
+      const first = page.locator(cards).first();
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      await showAfresh(page);
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      await waitForUiToSettle(page);
+      // Read in the same step as the expand: a replayed rise is over in under a second.
+      await page.evaluate(`window.__readRise = ${readRise}`);
+      expect(await page.evaluate(() => {
+        setInspectorMinimized(true);
+        // The hidden state is applied before it is undone, as it is between two taps.
+        void document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li").getClientRects().length;
+        setInspectorMinimized(false);
+        return window.__readRise(document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li"));
+      })).toEqual(RISEN);
+    });
+    await test.step("opening a walk leaves the cards sliding out complete, not rising in again", async () => {
+      const first = page.locator(cards).first();
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      await showAfresh(page);
+      await expect.poll(() => look(first)).toEqual(COMPLETE);
+      await waitForUiToSettle(page);
+      await page.evaluate(`window.__readRise = ${readRise}`);
+      // The outgoing screen is a copy that lasts only as long as the slide, so it is read inside the page.
+      const outgoing = await page.evaluate(() => new Promise((resolve) => {
+        new MutationObserver((records, observer) => {
+          const card = document.querySelector(".inspector-screen-ghost .walk-list > li");
+          if (!card) return;
+          observer.disconnect();
+          resolve(window.__readRise(card));
+        }).observe(document.querySelector(".inspector-scroll"), { childList: true, subtree: true });
+        document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li [data-walk-id]").click();
+      }));
+      expect(outgoing).toEqual(RISEN);
+    });
   });
 
-  test("a tab switch part-way through the entrance leaves the card complete, sliding out and on return", async ({ page }) => {
+  test("a tab switch or minimising part-way through the entrance leaves the card complete", async ({ page }) => {
     await openWalks(page, "/places/loughton/walks/");
-    await expect.poll(() => look(page.locator(cards).first())).toEqual(COMPLETE);
-    // A fresh, slowed entrance, so the tab is certainly pressed while it is still playing.
-    await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
-    await showAfresh(page);
-    await expect.poll(() => look(page.locator(cards).first()).then((l) => l.animations.length)).toBeGreaterThan(0);
-    // Pressed and read inside the page: the slide is over before a slow runner could look from outside.
-    await page.evaluate(`window.__readCard = ${readCard}; window.__readRise = ${readRise}`);
-    const seen = await page.evaluate(() => new Promise((resolve) => {
-      const body = document.querySelector("#inspectorBody");
-      const card = body.querySelector(".walk-list:not([aria-hidden]) > li");
-      const enteringAtClick = card.classList.contains("is-entering") && window.__readCard(card).animations.length > 0;
-      new MutationObserver((records, observer) => {
-        const outgoing = body.querySelector("[data-tab-slide-layer] .walk-list > li");
-        if (!outgoing) return;
-        observer.disconnect();
-        resolve({ enteringAtClick, outgoing: window.__readCard(outgoing), outgoingRise: window.__readRise(outgoing) });
-      }).observe(body, { childList: true, subtree: true });
-      body.querySelector('.town-tabs [data-town-tab="nearby"]').click();
-    }));
-    expect(seen).toEqual({ enteringAtClick: true, outgoing: COMPLETE, outgoingRise: RISEN });
-    const tabs = page.locator("#inspectorBody .town-tabs");
-    await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
-    await tabs.getByRole("link", { name: "Walks" }).click();
-    const back = page.locator("#inspectorBody > .nearby-walks .walk-list > li").first();
-    expect(await rise(back)).toEqual(RISEN);
-    expect(await look(back)).toEqual(COMPLETE);
-  });
-
-  test("minimising the panel part-way through the entrance does not play it again", async ({ page }) => {
-    await openWalks(page, "/places/loughton/walks/");
-    await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
-    await showAfresh(page);
-    const first = page.locator(cards).first();
-    await expect.poll(() => look(first).then((l) => l.animations.length)).toBeGreaterThan(0);
-    await page.evaluate(() => setInspectorMinimized(true));
-    await page.evaluate(() => setInspectorMinimized(false));
-    expect(await rise(first)).toEqual(RISEN);
-    expect(await look(first)).toEqual(COMPLETE);
-  });
-
-  test("a card already seen does not rise in again after minimising and expanding", async ({ page }) => {
-    await openWalks(page, "/places/loughton/walks/");
-    const first = page.locator(cards).first();
-    await expect.poll(() => look(first)).toEqual(COMPLETE);
-    await showAfresh(page);
-    await expect.poll(() => look(first)).toEqual(COMPLETE);
-    await waitForUiToSettle(page);
-    // Read in the same step as the expand: a replayed rise is over in under a second.
-    await page.evaluate(`window.__readRise = ${readRise}`);
-    expect(await page.evaluate(() => {
-      setInspectorMinimized(true);
-      // The hidden state is applied before it is undone, as it is between two taps.
-      void document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li").getClientRects().length;
-      setInspectorMinimized(false);
-      return window.__readRise(document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li"));
-    })).toEqual(RISEN);
-  });
-
-  test("opening a walk leaves the cards sliding out complete, not rising in again", async ({ page }) => {
-    await openWalks(page, "/places/loughton/walks/");
-    const first = page.locator(cards).first();
-    await expect.poll(() => look(first)).toEqual(COMPLETE);
-    await showAfresh(page);
-    await expect.poll(() => look(first)).toEqual(COMPLETE);
-    await waitForUiToSettle(page);
-    await page.evaluate(`window.__readRise = ${readRise}`);
-    // The outgoing screen is a copy that lasts only as long as the slide, so it is read inside the page.
-    const outgoing = await page.evaluate(() => new Promise((resolve) => {
-      new MutationObserver((records, observer) => {
-        const card = document.querySelector(".inspector-screen-ghost .walk-list > li");
-        if (!card) return;
-        observer.disconnect();
-        resolve(window.__readRise(card));
-      }).observe(document.querySelector(".inspector-scroll"), { childList: true, subtree: true });
-      document.querySelector("#inspectorBody .walk-list:not([aria-hidden]) > li [data-walk-id]").click();
-    }));
-    expect(outgoing).toEqual(RISEN);
+    await test.step("a tab switch part-way through the entrance leaves the card complete, sliding out and on return", async () => {
+      await expect.poll(() => look(page.locator(cards).first())).toEqual(COMPLETE);
+      // A fresh, slowed entrance, so the tab is certainly pressed while it is still playing.
+      await page.addStyleTag({ content: ":root { --motion-slow: 2000ms !important; }" });
+      await showAfresh(page);
+      await expect.poll(() => look(page.locator(cards).first()).then((l) => l.animations.length)).toBeGreaterThan(0);
+      // Pressed and read inside the page: the slide is over before a slow runner could look from outside.
+      await page.evaluate(`window.__readCard = ${readCard}; window.__readRise = ${readRise}`);
+      const seen = await page.evaluate(() => new Promise((resolve) => {
+        const body = document.querySelector("#inspectorBody");
+        const card = body.querySelector(".walk-list:not([aria-hidden]) > li");
+        const enteringAtClick = card.classList.contains("is-entering") && window.__readCard(card).animations.length > 0;
+        new MutationObserver((records, observer) => {
+          const outgoing = body.querySelector("[data-tab-slide-layer] .walk-list > li");
+          if (!outgoing) return;
+          observer.disconnect();
+          resolve({ enteringAtClick, outgoing: window.__readCard(outgoing), outgoingRise: window.__readRise(outgoing) });
+        }).observe(body, { childList: true, subtree: true });
+        body.querySelector('.town-tabs [data-town-tab="nearby"]').click();
+      }));
+      expect(seen).toEqual({ enteringAtClick: true, outgoing: COMPLETE, outgoingRise: RISEN });
+      const tabs = page.locator("#inspectorBody .town-tabs");
+      await expect(page.locator("#inspectorBody .nearby-walks")).toHaveCount(0);
+      await tabs.getByRole("link", { name: "Walks" }).click();
+      const back = page.locator("#inspectorBody > .nearby-walks .walk-list > li").first();
+      expect(await rise(back)).toEqual(RISEN);
+      expect(await look(back)).toEqual(COMPLETE);
+    });
+    await test.step("minimising the panel part-way through the entrance does not play it again", async () => {
+      await showAfresh(page);
+      const first = page.locator(cards).first();
+      await expect.poll(() => look(first).then((l) => l.animations.length)).toBeGreaterThan(0);
+      await page.evaluate(() => setInspectorMinimized(true));
+      await page.evaluate(() => setInspectorMinimized(false));
+      expect(await rise(first)).toEqual(RISEN);
+      expect(await look(first)).toEqual(COMPLETE);
+    });
   });
 
   test("a waiting card whose map is scrolled off the top still shows the walk's name", async ({ page }) => {
