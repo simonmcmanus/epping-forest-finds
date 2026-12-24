@@ -527,7 +527,8 @@ function focusAfterWalk(walkId) {
 // The camera: the whole route above the sheet, or the stop being looked at.
 // The walk's frame: the whole route and every stop, fitted into the map the sheet and the top chrome leave (focusVisibleArea),
 // whichever stop panel is open. The map is flat and north-up while a walk is on screen (tiltFlatScreenActive).
-function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
+// deliberate:false (a resize of the window or sheet) keeps it a plain ease, without the journey's pull-back arc.
+function frameWalk(walk, stopIndex, { animate = true, fit = true, deliberate = true } = {}) {
   if (!walk) return;
   // Framing the walk is the reader's way back (or a new screen of the walk): the map is the walk's again.
   const screen = walkScreen();
@@ -536,7 +537,7 @@ function frameWalk(walk, stopIndex, { animate = true, fit = true } = {}) {
   // fit:false when the stop's own route framing follows at once: one move to one final target, not a whole-walk zoom that is cut short.
   if (!fit) return;
   const points = walkRoutePoints(walk).concat(walk.stops.map((stop) => [stop.lon, stop.lat])).map(([lon, lat]) => projectLonLat(lon, lat));
-  fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate: true });
+  fitToPoints(points, false, { animate, focusVisibleArea: true, assumeInspectorOpen: true, deliberate });
 }
 
 // Whether the reader has moved the map on the open walk (dragged or zoomed it) since it was last framed on the route. While they have,

@@ -1,5 +1,5 @@
-// Locked-phone tree alerts, iPhone app only (spec/spec-native.md "Tree alerts"). This file decides when a
-// session runs and which trees it watches; native/ios/App/App/ForestAlertsPlugin.swift follows the phone in
+// Locked-phone tree and plaque alerts, iPhone app only (spec/spec-native.md "Tree alerts"). This file decides
+// when a session runs and which trees and plaques it watches; native/ios/App/App/ForestAlertsPlugin.swift follows the phone in
 // the background and posts the alerts. Everything here is inert unless Native.treeAlerts exists.
 // Loaded after settings.js, before app.js.
 
@@ -27,11 +27,14 @@ let treeAlertsDirty = true; // targets or deadline need sending again
 let treeAlertsSentFrom = null; // where the last targets were measured from
 let treeAlertsSentFilters = "";
 let treeAlertsChain = Promise.resolve();
-let treeAlertsPendingTree = "";
+let treeAlertsPendingTarget = ""; // a tapped tree or plaque still waiting for its data
+
+// A place's key ("id:…", "ll:…") carries a colon; a tree's never does.
+const TREE_ALERTS_PLACE_KEY = /^(id|ll):/;
 
 // The trees a session watches: a usable tag, not already reported by this device, within reach, nearest first,
 // and no more than a couple from any one patch of ground. The grid is fixed to the map, not to the walker.
-function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targetOf, keyOf, limit = TREE_ALERTS_MAX_TARGETS }) {
+function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targetOf, keyOf, storyOf = () => "", limit = TREE_ALERTS_MAX_TARGETS }) {
   const found = [];
   for (const tree of trees) {
     const tag = tagOf(tree);
@@ -39,7 +42,7 @@ function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targe
     const id = keyOf(tree);
     if (!tag || /^no\s*tag/i.test(tag) || !id || !target || reported[target]) continue;
     const metres = distance(origin.latitude, origin.longitude, tree.latitude, tree.longitude);
-    if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres });
+    if (metres <= TREE_ALERTS_START_METRES) found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres, tree });
   }
   found.sort((a, b) => a.metres - b.metres);
   const latCell = TREE_ALERTS_CELL_METRES / 111320;
@@ -52,9 +55,31 @@ function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targe
     const count = taken.get(cell) || 0;
     if (count >= TREE_ALERTS_PER_CELL) continue;
     taken.set(cell, count + 1);
-    targets.push(item);
+    const { tree, ...target } = item;
+    targets.push({ ...target, story: storyOf(tree) });
   }
   return targets;
+}
+
+// The plaques a session watches: within reach and with something to tell, nearest first. Unlike trees they
+// are few, so none is thinned out.
+function treeAlertPlaqueTargets(plaques, { origin, distance, keyOf, titleOf, storyOf, limit = TREE_ALERTS_MAX_TARGETS }) {
+  const found = [];
+  for (const place of plaques) {
+    const metres = distance(origin.latitude, origin.longitude, place.latitude, place.longitude);
+    if (!(metres <= TREE_ALERTS_START_METRES)) continue;
+    const story = storyOf(place);
+    if (story) found.push({ id: keyOf(place), kind: "plaque", title: titleOf(place), story, lat: place.latitude, lon: place.longitude, metres });
+  }
+  return found.sort((a, b) => a.metres - b.metres).slice(0, limit);
+}
+
+// One session's targets, nearest first. Plaques take their places in the cap first, so thousands of trees
+// cannot crowd them out. `trees` is empty when the filters show none.
+function treeAlertSessionTargets(trees, plaques, treeOptions, plaqueOptions) {
+  const plaqueTargets = treeAlertPlaqueTargets(plaques, plaqueOptions);
+  const treeTargets = treeAlertTargets(trees, { ...treeOptions, limit: TREE_ALERTS_MAX_TARGETS - plaqueTargets.length });
+  return [...plaqueTargets, ...treeTargets].sort((a, b) => a.metres - b.metres);
 }
 
 // What stops alerts working, from the plugin's status: "notifications", "location" or "". A permission not
@@ -74,6 +99,18 @@ function treeAlertsNeedsAsk(status) {
 // The filters the session follows: a temporary view (/walks, a category page) is not the person's choice.
 function treeAlertsFilters() {
   return state.overviewFiltersEphemeral ? loadStoredOverviewFilters() : pointFilterKeysForNearestFallback();
+}
+
+// The plaques those filters show on the map.
+function treeAlertsPlaques(filters) {
+  return state.landmarks.filter((place) => isPlaqueCategory(place) && filters.some((key) => matchesPlaceFilter(place, key)));
+}
+
+function treeAlertsTreeStory(tree) {
+  const named = (tree.namedTreeMatches || [])
+    .map((match) => state.namedTreeStoriesByName.get(normalizeStoryName(match.historicalNamedTreeEnrichmentName || match.name || "")))
+    .find((story) => story?.historicalSignificance?.length);
+  return treeArrivalStory(tree, named);
 }
 
 function treeAlertsSupported() {
@@ -105,11 +142,18 @@ function treeAlertsWalkHtml() {
   return appIconHtml("walking-large", "app-icon walk-icon inline-icon");
 }
 
+// Plaques are only promised while the filters show them. The chip itself answers before any place has loaded.
+function treeAlertsPlaqueSentence() {
+  const filters = treeAlertsFilters();
+  const shown = filters.includes("plaques") || filters.includes("blue_plaques") || treeAlertsPlaques(filters).length > 0;
+  return shown ? " It also tells you about plaques you pass." : "";
+}
+
 function treeCheckDescriptionHtml() {
   if (!treeAlertsSupported()) return "A gentle nudge to check trees you’re standing next to.";
   const live = treeAlertsWanted() && !treeAlertsProblem(treeAlertsStatus) && !treeAlertsNeedsAsk(treeAlertsStatus);
   return `A nudge to verify trees near you, and earn a coin ${treeAlertsCoinHtml()}.${live
-    ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it.` : ""}`;
+    ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it.${treeAlertsPlaqueSentence()}` : ""}`;
 }
 
 const TREE_ALERTS_PROBLEM_TEXT = {
@@ -154,7 +198,7 @@ function treeAlertsShowAsk() {
   showLocationInviteBanner("", {
     ask: "tree-alerts",
     title: "Tree check reminders",
-    messageHtml: `For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away. Verify the tree to earn a coin ${treeAlertsCoinHtml()}. This uses more battery. It stays on your iPhone.`,
+    messageHtml: `For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away. Verify the tree to earn a coin ${treeAlertsCoinHtml()}.${treeAlertsPlaqueSentence()} This uses more battery. It stays on your iPhone.`,
     acceptLabel: "Turn on alerts",
     recordsChoice: false,
     onAccept: async () => {
@@ -238,7 +282,9 @@ async function treeAlertsSyncNow() {
     return;
   }
   const filters = treeAlertsFilters();
-  if (!filters.includes("trees")) {
+  const wantsTrees = filters.includes("trees");
+  const plaques = treeAlertsPlaques(filters);
+  if (!wantsTrees && !plaques.length) {
     // Ends the session whatever the fix is like, and one left from before the app was last closed.
     await treeAlertsStop();
     treeAlertsDirty = false;
@@ -250,14 +296,21 @@ async function treeAlertsSyncNow() {
   const fix = treeAlertsFix();
   if (fix) treeAlertsNoteGoodFix(fix);
   const origin = fix || (treeAlertsRunning ? treeAlertsSentFrom : null);
-  if (!origin || !state.trees.length) return; // still dirty: the next fix tries again
-  const targets = treeAlertTargets(state.trees, {
+  if (!origin || (wantsTrees && !state.trees.length)) return; // still dirty: the next fix tries again
+  const targets = treeAlertSessionTargets(wantsTrees ? state.trees : [], plaques, {
     origin,
     reported: communityReadLocal(),
     distance: distanceMetres,
     tagOf: treeTagLabel,
     targetOf: communityTreeTarget,
     keyOf: treeHashKey,
+    storyOf: treeAlertsTreeStory,
+  }, {
+    origin,
+    distance: distanceMetres,
+    keyOf: placeHashKey,
+    titleOf: placeDetailTitle,
+    storyOf: plaqueArrivalStory,
   });
   treeAlertsDirty = !fix; // the next good fix renews the session
   treeAlertsSentFrom = { latitude: origin.latitude, longitude: origin.longitude };
@@ -269,7 +322,7 @@ async function treeAlertsSyncNow() {
     return;
   }
   treeAlertsRunning = await Native.treeAlerts.start({
-    targets: targets.map(({ id, tag, lat, lon }) => ({ id, tag, lat, lon })),
+    targets: targets.map(({ metres, ...target }) => target),
     sessionSeconds: TREE_ALERTS_SESSION_SECONDS,
     keepDeadline: !fix,
     goodFixSecondsAgo: Math.max(0, (Date.now() - treeAlertsGoodAt) / 1000),
@@ -313,20 +366,27 @@ function treeAlertsOnFix() {
   if (treeAlertsDirty || moved || refiltered) treeAlertsSync();
 }
 
-// --- A tapped alert opens its tree, where the Verify button is ---
+// --- A tapped alert opens its tree (where the Verify button is) or its plaque ---
 
-function treeAlertsOpenPending() {
-  if (!treeAlertsPendingTree || !state.trees.length) return;
-  const id = treeAlertsPendingTree;
-  if (findTreeByHashKey(id) && treeAlertsClearOverlays()) return;
-  treeAlertsPendingTree = "";
-  if (!findTreeByHashKey(id)) return;
-  applyRoute(routeParam("tree", id), false);
+// `placesLoaded` is set once a whole set of places is in: a plaque still unknown then is not coming.
+function treeAlertsOpenPending({ placesLoaded = false } = {}) {
+  const id = treeAlertsPendingTarget;
+  if (!id) return;
+  const isPlace = TREE_ALERTS_PLACE_KEY.test(id);
+  if (!isPlace && !state.trees.length) return;
+  const found = isPlace ? findPlaceByHashKey(id) : findTreeByHashKey(id);
+  if (isPlace && !found && !placesLoaded) return;
+  if (found && treeAlertsClearOverlays()) return;
+  treeAlertsPendingTarget = "";
+  if (!found) return;
+  // An alert that launched the app lands on bare Nearby first: the first-load entrance must not play over the page.
+  if (typeof entranceFinish === "function") entranceFinish();
+  applyRoute(routeParam(isPlace ? "place" : "tree", id), false);
   syncHashFromSelection();
 }
 
-// Closes what would sit on top of the tree's page, each the way its own Close does. True while the badge
-// look is still closing: it steps its history entry back, so the tree opens once that has landed.
+// Closes what would sit on top of the opened page, each the way its own Close does. True while the badge
+// look is still closing: it steps its history entry back, so the page opens once that has landed.
 function treeAlertsClearOverlays() {
   cancelNearbyMissingForm(document.querySelector(".nearby-missing-overlay > .nearby-missing"), { returnFocus: false });
   closeWalkShare();
@@ -337,13 +397,18 @@ function treeAlertsClearOverlays() {
   return Boolean(document.querySelector(".badge-look-overlay"));
 }
 
-function treeAlertsOpenTree(id) {
-  treeAlertsPendingTree = String(id || "");
+function treeAlertsOpenTarget(id) {
+  treeAlertsPendingTarget = String(id || "");
   treeAlertsOpenPending();
 }
 
 function treeAlertsTreesLoaded() {
   treeAlertsOpenPending();
+  treeAlertsRefresh();
+}
+
+function treeAlertsPlacesLoaded() {
+  treeAlertsOpenPending({ placesLoaded: true });
   treeAlertsRefresh();
 }
 
@@ -355,7 +420,7 @@ function treeAlertsResume() {
 
 function treeAlertsBoot() {
   if (typeof Native === "undefined" || !Native.treeAlerts) return;
-  Native.treeAlerts.onOpenTree(treeAlertsOpenTree);
+  Native.treeAlerts.onOpenTree(treeAlertsOpenTarget);
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-tree-alerts]");
     if (!button) return;
@@ -366,5 +431,5 @@ function treeAlertsBoot() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { treeAlertTargets, treeAlertsProblem };
+  module.exports = { treeAlertTargets, treeAlertPlaqueTargets, treeAlertSessionTargets, treeAlertsProblem };
 }

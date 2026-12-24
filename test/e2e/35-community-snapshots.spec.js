@@ -1093,12 +1093,10 @@ test.describe("Nearby place row snapshots", () => {
       const observer = new MutationObserver(() => {
         const row = document.querySelector(`.nearest-item[data-overview-type='landmark'].${state}`);
         if (!row) return;
-        // Stay armed until something was really held: a row that carries the class before its animations exist,
-        // or one that is rendered again, must not be left to play out (the class is cleared when the wash ends).
-        const running = row.getAnimations({ subtree: true });
-        if (!running.length) return;
-        running.forEach((a) => { a.pause(); a.currentTime = time; });
-        observer.disconnect();
+        // A row that carries the class before its animations exist, or one that is rendered again, must not be left to
+        // play out (the class is cleared when the wash ends).
+        // It stays armed afterwards too: a live refresh of the list moves the row, which starts its animations afresh.
+        row.getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = time; });
       });
       observer.observe(document.body, { attributes: true, attributeFilter: ["class"], subtree: true, childList: true });
     }, { state, time });
@@ -1129,16 +1127,30 @@ test.describe("Nearby place row snapshots", () => {
     await expect(row).toHaveScreenshot("nearby-place-row-just-reported.png", { animations: "allow" });
   });
 
-  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place and, when
-  // one lands during the slide back, cut that slide short. The row must still be rewarded: on a slow runner the
-  // refresh lands inside the slide often enough to lose the reward for good.
-  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+  // Live refreshes of the Nearby list (data arriving, a location fix, the hold ending) rebuild it in place. One that
+  // lands during the slide back cuts that slide short, and one that lands during the reward moves the row, which
+  // restarts its animations. Either way the row must still play its reward through. The reward lasts about two
+  // seconds, so the page records that it played to its end rather than the test looking for it in time.
+  async function reportPlaceAndRecordReward(page, arrange) {
     await openPlacePage(page);
     await page.click(".community-check-place .community-or");
     await page.click("[data-action='community-place-choose'][data-status='CLOSED']");
     await page.fill(".community-note-input", "Shutters down since September");
-    await holdRewardWhenAdded(page, "is-just-reported", 360);
-    await page.evaluate(() => {
+    await page.evaluate((row) => {
+      window.__reward = { played: false, cancelled: false };
+      const note = (key) => (event) => {
+        if (event.animationName === "nearest-wash" && event.target.matches(row)) window.__reward[key] = true;
+      };
+      document.addEventListener("animationend", note("played"), true);
+      document.addEventListener("animationcancel", note("cancelled"), true);
+    }, PLACE_ROW);
+    await page.evaluate(arrange, PLACE_ROW);
+    await page.click("[data-action='community-send-place']");
+    await page.waitForFunction(() => window.__reward.played);
+  }
+
+  test("the Nearby row still plays its reward when the list refreshes while the screen slides back", async ({ page }) => {
+    await reportPlaceAndRecordReward(page, () => {
       const watch = new MutationObserver(() => {
         if (!document.querySelector(".inspector-screen-ghost")) return;
         watch.disconnect();
@@ -1146,8 +1158,23 @@ test.describe("Nearby place row snapshots", () => {
       });
       watch.observe(document.body, { childList: true, subtree: true });
     });
-    await page.click("[data-action='community-send-place']");
-    await expect(page.locator(`${PLACE_ROW}.is-just-reported`)).toHaveCount(1);
+  });
+
+  test("the Nearby row still plays its reward when a location fix refreshes the list mid-reward", async ({ page }) => {
+    await reportPlaceAndRecordReward(page, (row) => {
+      const refresh = (event) => {
+        if (event.animationName !== "nearest-wash" || !event.target.matches(row)) return;
+        document.removeEventListener("animationstart", refresh);
+        // A few steps on: the distances change, so the list is rebuilt around the same rows.
+        const latitude = state.userLocation.latitude + 0.0002;
+        const { longitude } = state.userLocation;
+        state.userLocation = { ...state.userLocation, latitude, point: projectLonLat(longitude, latitude) };
+        selectOverview();
+      };
+      document.addEventListener("animationstart", refresh);
+    });
+    // The refresh really did move the row while it was playing; without that this test proves nothing.
+    expect(await page.evaluate(() => window.__reward.cancelled)).toBe(true);
   });
 });
 

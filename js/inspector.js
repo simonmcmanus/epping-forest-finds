@@ -854,13 +854,21 @@ function refreshVisitLogLine() {
     if (arrival) requestAnimationFrame(() => { if (announce.isConnected) announce.textContent = visitWelcomeText(count); });
   }
   if (!arrival) return;
+  // On the fix that also arrives, the stamp waits for the map pin's celebration (js/arrival.js). syncArrival is safe to repeat.
+  if (typeof syncArrival === "function") syncArrival();
+  const delay = typeof arrivalStampDelayMs === "function" ? arrivalStampDelayMs(state.selected.item) : 0;
+  const wrap = delay && field.querySelector(".visit-stamp-wrap");
+  if (wrap) {
+    wrap.style.setProperty("--visit-delay", `${delay}ms`);
+    wrap.classList.add("is-following");
+  }
   // The haptic lands with the stamp (58% through the slam animation). Nothing visibly lands under reduced motion, so no haptic then.
   const ring = field.querySelector(".visit-stamp-ring");
   const style = ring && getComputedStyle(ring);
   if (!style || style.animationName === "none") return;
   const duration = parseFloat(style.animationDuration) * (/ms$/.test(style.animationDuration) ? 1 : 1000);
   if (!(duration > 0)) return;
-  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, duration * 0.58);
+  setTimeout(() => { if (field.isConnected && typeof appHaptic === "function") appHaptic("select"); }, delay + duration * 0.58);
 }
 
 function ledgerMentionHtml(place) {
@@ -1504,6 +1512,8 @@ function selectOverview(animate = false) {
     return;
   }
   els.inspector.classList.add("nearby-overview");
+  // Before the early returns below, which keep a server-rendered list: the Christmas robin sits on this list too.
+  markForestNearby();
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
@@ -2565,6 +2575,13 @@ function animateNearestItemReorder(previousPositions) {
       }, 180);
     }
   });
+}
+
+// The forest's own Nearby list, not a town page, the towns view or the Walks page (css/map-ui.css, the Christmas robin).
+function markForestNearby() {
+  const scope = townCategoryScope();
+  const town = state.townChoosing || state.townSlug || _serverRenderedTownPage || onTownsPage() || (scope && !scope.def.synthetic);
+  els.inspector.classList.toggle("is-forest-nearby", !town && !walksPageShowing());
 }
 
 function isOverviewScreenActive() {

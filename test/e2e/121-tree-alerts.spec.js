@@ -9,7 +9,7 @@ const HERE = { latitude: 51.665, longitude: 0.045 };
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Authorization" };
 const WEB_TEXT = "A gentle nudge to check trees you’re standing next to.";
 const APP_TEXT = "A nudge to verify trees near you, and earn a coin .";
-const LOCKED_TEXT = "Alerts your locked phone when one is a 5 min walk away, and again beside it.";
+const LOCKED_TEXT = "Alerts your locked phone when one is a 5 min walk away, and again beside it. It also tells you about plaques you pass.";
 const GRANTED = { notifications: "granted", location: "granted", precise: true };
 
 async function setup(page, { platform = "ios", native = true, permissions = null, optedIn = false, launchTap = "", analytics = "0", slowFix = false } = {}) {
@@ -78,7 +78,9 @@ const offerButton = (page) => page.getByRole("button", { name: "Also alert me wh
 const card = (page) => page.locator("#locationInviteBanner");
 const starts = (page) => expect.poll(async () => (await alerts(page)).starts.length);
 const stops = (page) => expect.poll(async () => (await alerts(page)).stops);
-const lastTargets = (page) => page.evaluate(() => window.__alerts.starts.at(-1).targets.map((t) => t.id));
+const lastTargets = (page) => page.evaluate(() => window.__alerts.starts.at(-1).targets.filter((t) => t.kind !== "plaque").map((t) => t.id));
+const lastSent = (page) => page.evaluate(() => window.__alerts.starts.at(-1)?.targets || []);
+const lastPlaques = async (page) => (await lastSent(page)).filter((t) => t.kind === "plaque");
 
 test.describe("tree alerts for a locked iPhone", () => {
   test("one switch offers locked-phone alerts, asking in the app's words before iOS asks", async ({ page }) => {
@@ -91,7 +93,7 @@ test.describe("tree alerts for a locked iPhone", () => {
     await offerButton(page).click();
     await expect(card(page)).toBeVisible();
     await expect(card(page)).toContainText("Tree check reminders");
-    await expect(card(page)).toContainText("For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a 5 min walk away. Verify the tree to earn a coin . This uses more battery. It stays on your iPhone.");
+    await expect(card(page)).toContainText("For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a 5 min walk away. Verify the tree to earn a coin . It also tells you about plaques you pass. This uses more battery. It stays on your iPhone.");
     expect((await alerts(page)).requests).toBe(0);
 
     await card(page).getByRole("button", { name: "Not now" }).click();
@@ -111,7 +113,20 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(Math.round(session.walkMetresPerMinute * session.walkMinutes)).toBe(417);
     expect(session.targets.length).toBeGreaterThan(0);
     expect(session.targets.length).toBeLessThanOrEqual(3000);
-    expect(session.targets.every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
+    expect(session.targets.filter((t) => t.kind !== "plaque").every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
+  });
+
+  test("plaques are only mentioned while the filters show them", async ({ page }) => {
+    await setup(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => setOverviewFilters(["trees"]));
+    await gotoAndWaitForMap(page, "/settings");
+    await offerButton(page).click();
+    await expect(card(page)).toContainText("Verify the tree to earn a coin");
+    await expect(card(page)).not.toContainText("plaques");
+    await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+    await expect(description(page)).toContainText("and again beside it.");
+    await expect(description(page)).not.toContainText("plaques");
   });
 
   test("turning the switch off stops the alerts and forgets the opt-in", async ({ page }) => {
@@ -178,6 +193,52 @@ test.describe("tree alerts for a locked iPhone", () => {
     await starts(page).toBeGreaterThan(sent);
   });
 
+  test("each watched tree carries the story its beside alert tells", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await starts(page).toBeGreaterThan(0);
+    const trees = (await lastSent(page)).filter((t) => t.kind !== "plaque");
+    const told = trees.filter((t) => /^An? [a-z ]+, \d+(\.\d)? m round\./.test(t.story));
+    expect(told.length).toBeGreaterThan(trees.length / 2);
+    expect(trees.every((t) => t.story.length <= 141)).toBe(true);
+  });
+
+  test("plaques the filters show are watched too, named without the Blue Plaque prefix, with their story", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => setOverviewFilters(["trees", "plaques"]));
+    await expect.poll(async () => (await lastPlaques(page)).length).toBeGreaterThan(0);
+    const plaques = await lastPlaques(page);
+    expect(plaques.every((p) => p.title && !/^blue plaque:/i.test(p.title) && p.story && !p.tag)).toBe(true);
+    const sent = await lastSent(page);
+    expect(sent.length).toBeLessThanOrEqual(3000);
+    expect(sent.some((t) => t.tag)).toBe(true);
+
+    // With Trees off the session carries on for the plaques; with neither shown it ends.
+    await page.evaluate(() => setOverviewFilters(["plaques"]));
+    await expect.poll(async () => (await lastSent(page)).every((t) => t.kind === "plaque")).toBe(true);
+    expect((await lastPlaques(page)).length).toBeGreaterThan(0);
+    const before = (await alerts(page)).stops;
+    await page.evaluate(() => setOverviewFilters(["cows"]));
+    await stops(page).toBeGreaterThan(before);
+  });
+
+  test("tapping a plaque alert opens that plaque", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await expect.poll(async () => (await lastPlaques(page)).length).toBeGreaterThan(0);
+    const [plaque] = await lastPlaques(page);
+
+    await page.evaluate((id) => window.__tapAlert(id), plaque.id);
+    await expect.poll(() => page.evaluate(() => state.selected?.type === "landmark" && placeHashKey(state.selected.item))).toBe(plaque.id);
+    await expect(page.locator("#inspectorTitle")).toHaveText(plaque.title);
+
+    // The same tap launching the app.
+    await setup(page, { permissions: GRANTED, optedIn: true, launchTap: plaque.id });
+    await gotoAndWaitForMap(page);
+    await expect.poll(() => page.evaluate(() => state.selected?.type === "landmark" && placeHashKey(state.selected.item))).toBe(plaque.id);
+  });
+
   test("tapping an alert opens that tree, where it can be verified", async ({ page }) => {
     await setup(page, { permissions: GRANTED, optedIn: true });
     await gotoAndWaitForMap(page, "/settings");
@@ -224,6 +285,23 @@ test.describe("tree alerts for a locked iPhone", () => {
       expect(await page.evaluate(() => treeHashKey(state.selected.item))).toBe(id);
       await page.locator(".community-check").getByRole("button", { name: /verify/i }).first().click({ trial: true });
     });
+
+    test(`tapping a plaque alert closes an open ${name} so the plaque can be seen`, async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page, path);
+      await expect.poll(async () => (await lastPlaques(page)).length).toBeGreaterThan(0);
+      const [plaque] = await lastPlaques(page);
+      await open(page);
+      await expect(page.locator(overlay)).toBeVisible();
+
+      await page.evaluate((id) => window.__tapAlert(id), plaque.id);
+      const selected = () => page.evaluate(() => state.selected?.type === "landmark" && placeHashKey(state.selected.item));
+      await expect.poll(selected).toBe(plaque.id);
+      await expect(page.locator(overlay)).toHaveCount(0);
+      await waitForUiToSettle(page);
+      expect(await selected()).toBe(plaque.id);
+      await expect(page.locator("#inspectorTitle")).toHaveText(plaque.title);
+    });
   }
 
   test("a tap that launches the app opens the tree once the map has loaded", async ({ page }) => {
@@ -235,6 +313,37 @@ test.describe("tree alerts for a locked iPhone", () => {
     await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
     await gotoAndWaitForMap(page);
     await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+  });
+
+  test.describe("with motion allowed", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    for (const [kind, type, keyOf, watched] of [
+      ["tree", "tree", "treeHashKey", lastTargets],
+      ["plaque", "landmark", "placeHashKey", async (page) => (await lastPlaques(page)).map((plaque) => plaque.id)],
+    ]) test(`a tap that launches the app shows the ${kind} without the first-load entrance over it`, async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page);
+      await starts(page).toBeGreaterThan(0);
+      await expect.poll(async () => (await watched(page)).length).toBeGreaterThan(0);
+      const id = (await watched(page))[0];
+
+      await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
+      // Long enough that the entrance could not have ended by itself.
+      await page.addInitScript(() => {
+        new MutationObserver((_, observer) => {
+          if (!document.head) return;
+          const style = document.createElement("style");
+          style.textContent = ":root{--motion-entrance:60000ms !important;--motion-screen:20000ms !important}";
+          document.head.prepend(style);
+          observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+        sessionStorage.removeItem("ff-entrance-seen-v1");
+      });
+      await page.goto("/nearby");
+      await expect.poll(() => page.evaluate(({ type, keyOf }) => state.selected?.type === type && window[keyOf](state.selected.item), { type, keyOf })).toBe(id);
+      expect(await page.evaluate(() => document.documentElement.dataset.entrance)).toBe("done");
+    });
   });
 
   test("in the background no position is watched, recorded or sent", async ({ page }) => {

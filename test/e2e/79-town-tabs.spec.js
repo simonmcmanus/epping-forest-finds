@@ -1021,14 +1021,16 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .town-about")).toBeVisible();
   });
 
-  test("the town page animates in once: the sign and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
+  test("the town page animates in once: the crest swing and tab strip on first load, the walk cards on the first Walks tab, never on a later tab change", async ({ page }) => {
     const animationOf = (selector) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).animationName);
     await page.emulateMedia({ reducedMotion: "no-preference" }); // the suite runs with reduced motion on; this test is about the motion
     await page.addInitScript(() => { window.__played = []; document.addEventListener("animationend", (event) => window.__played.push(event.animationName), true); });
     await open(page, "/places/loughton/");
-    await expect.poll(() => page.evaluate(() => window.__played.filter((name) => /^town-(sign|tabs)-in$/.test(name)).sort())).toEqual(["town-sign-in", "town-tabs-in"]);
+    // The first visit of a session swings the crest, in place of the sign's fade-in.
+    const headerEntrances = () => page.evaluate(() => window.__played.filter((name) => /^town-(sign-in|tabs-in|crest-swing)$/.test(name)).sort());
+    await expect.poll(headerEntrances).toEqual(["town-crest-swing", "town-tabs-in"]);
     await waitForUiToSettle(page);
-    expect(await animationOf(".town-sheet-icon")).toBe("none");
+    expect(await page.locator(".town-sheet-icon").first().evaluate((el) => el.getAnimations().filter((a) => a.playState !== "finished").length)).toBe(0);
     // The strip is not redrawn until something changes (a tab, a fix), so it keeps its played class until then; the checks after each tab change below are the ones that matter.
 
     await tabs(page).getByRole("link", { name: "Walks" }).click();
@@ -1040,6 +1042,8 @@ test.describe("town page tabs", () => {
     const played = () => page.evaluate((names) => names.filter((name) => window.__played.includes(name)), entrance);
     await expect.poll(played).toEqual(entrance);
     await waitForUiToSettle(page);
+    expect(await headerEntrances(), "the first tab change replays neither").toEqual(["town-crest-swing", "town-tabs-in"]);
+    expect(await animationOf(".town-sheet-icon")).toBe("none");
     await page.evaluate(() => { window.__played = []; });
 
     await tabs(page).getByRole("link", { name: "Nearby" }).click();
@@ -1048,6 +1052,8 @@ test.describe("town page tabs", () => {
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     await waitForUiToSettle(page);
     expect(await played(), "a later visit to the tab plays none of it").toEqual([]);
+    expect(await headerEntrances(), "nor does the crest swing again").toEqual([]);
+    expect(await animationOf(".town-sheet-icon")).toBe("none");
     expect(await animationOf(".walk-card-icon")).toBe("none");
     expect(await animationOf(".town-tabs")).toBe("none");
   });

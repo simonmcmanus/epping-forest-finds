@@ -1539,7 +1539,7 @@ function loadWatchApp({ storage = {}, walks = [WATCH_WALK], held = [] } = {}) {
     WALK_CHECKPOINTS_URL: "data/walk-checkpoints.json",
     requestDraw() {},
   });
-  for (const file of ["walks.js", "walk-progress.js", "walk-checkpoints.js", "walk-screen.js"]) {
+  for (const file of ["arrival-story.js", "walks.js", "walk-progress.js", "walk-checkpoints.js", "walk-screen.js"]) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context);
   }
   if (walks) context.setLoadedWalks({ walks });
@@ -1663,6 +1663,19 @@ test("the snapshot lists a walk's tree checkpoints among its stops", () => {
   assert.deepEqual(snapshot.items[1], { kind: "checkpoint", name: "English Oak", lat: 51.638, lon: 0.02, reached: true });
   assert.deepEqual(snapshot.coins, { earned: 1, total: 2 });
   assert.equal(snapshot.updatedAt, 5);
+});
+
+test("the Watch is given each stop's arrival story, and no story where there is nothing to tell", () => {
+  const { walkSnapshotOf } = require("../js/walks.js");
+  const stops = [
+    { ...WATCH_WALK.stops[0], fact: "Built in 1883.", confidence: "high" },
+    { ...WATCH_WALK.stops[1], fact: "Boudica fought here.", confidence: "low" },
+    { name: "High Beach", lat: 51.66, lon: 0.04 },
+  ];
+  const snapshot = walkSnapshotOf({ ...WATCH_WALK, stops }, { reached: [], completedAt: null });
+  assert.equal(snapshot.v, 1);
+  assert.deepEqual(snapshot.items.map((item) => item.story), ["Built in 1883.", undefined, undefined]);
+  assert.deepEqual(snapshot.items.map((item) => "story" in item), [true, false, false]);
 });
 
 test("locked-phone tree alerts exist only in the iPhone app that has the plugin", async () => {

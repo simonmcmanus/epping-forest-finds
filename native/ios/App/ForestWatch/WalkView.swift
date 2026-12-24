@@ -94,17 +94,44 @@ struct WalkView: View {
                     primaryButton("Continue") { model.dismissHealthNotice() }
                 }
             }
-        case let .finished(title, stops):
-            message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
+        case let .finished(title, stops, story):
+            let summary = message(title: "Walk finished", text: stops == 1 ? title : "\(title)\nAll \(stops) stops reached") {
                 tick
             }
-        case let .checkedIn(number, total, next):
+            if let story = story {
+                ScrollView {
+                    VStack(spacing: 2) {
+                        summary
+                        storyText(story)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            } else {
+                summary
+            }
+        case let .checkedIn(number, total, next, story):
             VStack(spacing: 2) {
-                tick
-                subtitle("Stop \(number) of \(total) reached")
-                subtitle("Next")
-                name(next)
-                Spacer(minLength: 2)
+                if let story = story {
+                    // The story scrolls; "Next stop" stays put below it.
+                    ScrollView {
+                        VStack(spacing: 2) {
+                            tick
+                            subtitle("Stop \(number) of \(total) reached")
+                            storyText(story)
+                            subtitle("Next")
+                            name(next)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    // A new stop starts at the top.
+                    .id(number)
+                } else {
+                    tick
+                    subtitle("Stop \(number) of \(total) reached")
+                    subtitle("Next")
+                    name(next)
+                    Spacer(minLength: 2)
+                }
                 primaryButton("Next stop") { model.showNextStop() }
             }
         case let .weakSignal(stop):
@@ -297,6 +324,14 @@ struct WalkView: View {
             .multilineTextAlignment(.center)
             .lineLimit(2)
             .minimumScaleFactor(0.7)
+    }
+
+    private func storyText(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
     }
 
     private func subtitle(_ text: String) -> some View {
