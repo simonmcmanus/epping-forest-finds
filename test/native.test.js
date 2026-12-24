@@ -1804,6 +1804,20 @@ test("signing out in the app tells the widget at once that this reader is no lon
   assert.deepEqual([last.walksMember, last.activeWalk, last.verifiedTrees], [false, null, []]);
 });
 
+test("verifying a coin tree away from the walk screen sends the Watch the walk's new coin count", () => {
+  const app = loadWatchApp();
+  const local = {};
+  app.context.communityReadLocal = () => local;
+  const tree = { walk: "royal", order: 1, lat: 51.638, lon: 0.019, feature: { type: "veteran-tree", recordNumber: "12", species: "Oak" } };
+  vm.runInContext(`walkCheckpointsData = ${JSON.stringify({ checkpoints: [tree] })}`, app.context);
+  app.context.publishWalkSnapshot(WATCH_WALK);
+  local["tree:12"] = { status: "VERIFIED" };
+  app.context.walkCheckpointVerified("tree:99");
+  assert.equal(app.ForestWatch.sent.length, 1);
+  app.context.walkCheckpointVerified("tree:12");
+  assert.deepEqual(app.ForestWatch.sent.map((s) => s.coins), [{ earned: 0, total: 1 }, { earned: 1, total: 1 }]);
+});
+
 test("a trail walk is not sent to the Watch, which would check in its start and finish it unwalked", () => {
   const trail = { ...WATCH_WALK, id: "trail", routeKind: "official", stops: [WATCH_WALK.stops[0]] };
   const { context, ForestWatch } = loadWatchApp({ walks: [WATCH_WALK, trail] });

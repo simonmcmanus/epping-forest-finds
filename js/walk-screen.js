@@ -224,9 +224,17 @@ function walkCheckpointEarnedIds(walk) {
   return checkpointEarnedIds(checkpointsFor(walk.id, walkCheckpointsData), communityReadLocal());
 }
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
-function walkCheckpointVerified() {
-  if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
-  else if (typeof walkLockSync === "function") walkLockSync();
+function walkCheckpointVerified(key) {
+  if (walkScreen() && walkCheckpointsData) return renderWalkScreen({ inPlace: true });
+  if (typeof walkLockSync === "function") walkLockSync();
+  publishWatchedCoin(key);
+}
+// A tree verified away from the walk screen: if it pays a coin on the walk the Watch follows, the Watch hears of it now.
+function publishWatchedCoin(key) {
+  if (!walkCheckpointsData || typeof Native === "undefined" || !Native.watch) return;
+  const walk = loadedWalkById(Native.watch.walkId);
+  const pays = (cp) => checkpointEarnsCoin(cp) && `tree:${cp.feature.recordNumber}` === key;
+  if (walk && checkpointsFor(walk.id, walkCheckpointsData).some(pays)) publishWalkSnapshot(walk);
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {

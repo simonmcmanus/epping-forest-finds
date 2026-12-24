@@ -101,6 +101,7 @@ test("every file the iOS project lists exists (generated ones aside)", () => {
 test("each target compiles its own folder's Swift files, and the extension no one else's but the app's shared ones", () => {
   const compiled = (name) => phaseFiles(name, "PBXSourcesBuildPhase").sort();
   assert.deepEqual(compiled("App"), swiftUnder("App").sort());
+  assert.deepEqual(compiled("ForestWatch"), swiftUnder("ForestWatch").sort());
   // A type both sides need (a Live Activity's attributes) lives in App/ and is compiled into both.
   const shared = compiled("EFFWidgets").filter((file) => file.startsWith("App/"));
   assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);

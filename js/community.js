@@ -854,7 +854,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
   communityRefreshStatusSlots();
   // A verified checkpoint tree turns its walk coin from available to earned on the open walk screen.
-  if (kind === "tree" && status === "VERIFIED" && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified();
+  if (kind === "tree" && status === "VERIFIED" && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified(key);
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.

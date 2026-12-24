@@ -3,7 +3,7 @@ import Foundation
 // The Watch app's rules (spec/spec-native.md "Apple Watch"): the snapshot from the iPhone, geometry, arrival, the next stop
 // and merging. No UI, sensors or storage here. Times are milliseconds since 1970 unless a name says otherwise.
 
-/// The walk as the iPhone sends it (walkSnapshotOf, js/walks.js). Fields the Watch does not use (coins) are not decoded.
+/// The walk as the iPhone sends it (walkSnapshotOf, js/walks.js). Fields the Watch does not use are not decoded.
 struct WalkSnapshot: Codable, Equatable {
     struct Item: Codable, Equatable {
         var kind: String
@@ -14,6 +14,12 @@ struct WalkSnapshot: Codable, Equatable {
         var reached: Bool
     }
 
+    /// Coins from the walk's verified trees: earned, of the total they can pay.
+    struct Coins: Codable, Equatable {
+        var earned: Int
+        var total: Int
+    }
+
     var v: Int
     var walkId: String
     var title: String
@@ -22,6 +28,7 @@ struct WalkSnapshot: Codable, Equatable {
     var updatedAt: Double
     /// When the walk screen was last opened on the iPhone, or the walk started again; 0 or absent when not since it launched.
     var openedAt: Double?
+    var coins: Coins?
 
     /// The walk's stops in walking order; tree checkpoints are not shown on the Watch.
     var stops: [Item] {
@@ -61,6 +68,8 @@ struct WalkState: Codable, Equatable {
     /// Set by "End walk": the snapshot's openedAt at that moment. The walk is not followed until the iPhone sends a newer
     /// one, or another walk; progress alone leaves it ended.
     var endedOpenedAt: Double?
+    /// Set by takeCoins (CoinMoment.swift).
+    var coinsHeld: CoinsHeld?
 
     var isEnded: Bool { endedOpenedAt != nil }
 
