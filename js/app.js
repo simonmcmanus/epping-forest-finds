@@ -787,6 +787,8 @@ async function revealMapCenteredOnUser() {
       centerOverviewOnUserLocation({ scale: targetScale * 0.82, focusVisibleArea: true });
     }
   }
+  // Before the map's first framed paint: the entrance spreads it out from the reader (js/entrance.js).
+  if (typeof entranceMapCue === "function") entranceMapCue([els.canvas, els.overlayCanvas], walkingRadiusScreenGeometry()?.center, state.canvasLogicalWidth, state.canvasLogicalHeight);
   draw();
 
   // Brief pause so the user sees the completed step list.
@@ -876,6 +878,8 @@ async function boot() {
   showRefreshNotice();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
+  // Reopening the last place is a link to that place: no entrance.
+  if (restoredLastPlace && typeof entranceFinish === "function") entranceFinish();
   initRouter();
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is

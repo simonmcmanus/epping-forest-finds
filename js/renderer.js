@@ -1039,6 +1039,7 @@ function drawFrame() {
   drawOverlay();
 
   if (filterPinTransitionActive()) requestDraw();
+  if (typeof entranceMapRunning === "function" && entranceMapRunning()) requestDraw();
   if (mapPinFadeInProgress()) requestDraw();
   // A frame sampled the fade at its start: if the fade then finished (or was retargeted) the pins in this
   // frame were painted at a partial alpha, so paint once more rather than leave them half faded.
@@ -3182,8 +3183,10 @@ function drawWalkingRadius(ctx) {
 
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha = alpha * Math.min(1, opacity);
-  drawWalkingRadiusDimming(ctx, center, radiusPx, tilted, nearbyUserCone(center, radiusPx, tilted));
-  drawWalkingRadiusRimHighlight(ctx, center, radiusPx, tilted, dpr);
+  // The ring grows out from its centre during the first-load entrance.
+  const ringPx = radiusPx * (typeof entranceRingScale === "function" ? entranceRingScale() : 1);
+  drawWalkingRadiusDimming(ctx, center, ringPx, tilted, nearbyUserCone(center, ringPx, tilted));
+  drawWalkingRadiusRimHighlight(ctx, center, ringPx, tilted, dpr);
   ctx.globalAlpha = alpha;
 }
 
@@ -6814,12 +6817,16 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
       ? options.markerOpacity(markerIndex, visible.length, marker)
       : 1;
     if (transitionOpacity <= 0) continue;
-    const { screenPt, items, worldPt } = marker;
+    const { items, worldPt } = marker;
+    // The first-load entrance drops the pins in, nearest the reader first (js/entrance.js).
+    const arriving = typeof entrancePinState === "function" ? entrancePinState(marker.screenPt) : null;
+    const screenPt = arriving ? { x: marker.screenPt.x, y: marker.screenPt.y - arriving.lift * dpr } : marker.screenPt;
+    const arrivalAlpha = arriving ? arriving.alpha : 1;
     const tiltScale = tilted ? tiltPinScale(worldPt) : 1;
     const joinState = clusterJoinAnimationState(marker);
     const joinScale = joinState ? joinState.badgeScale : 1;
     if (items.length > 1) {
-      const fade = reveal * transitionOpacity * groupMemberOpacity(marker);
+      const fade = reveal * arrivalAlpha * transitionOpacity * groupMemberOpacity(marker);
       ctx.globalAlpha = fade * (clusterOutsideRing(marker, outside) ? OUT_OF_RING_CLUSTER_ALPHA : 1);
       const groupScale = Math.max(0.65, tiltScale) * joinScale * filterPinClusterScale(marker);
       _drawnMarkerSpecs.push({ worldPt, count: items.length, scale: groupScale });
@@ -6830,7 +6837,7 @@ function drawMapMarkers(ctx, markers, toScreen, tilted = false, options = {}) {
     } else {
       const type = marker.itemType;
       const animation = filterPinAnimationFor(items[0]);
-      ctx.globalAlpha = reveal * transitionOpacity * lonePinOpacity(type, items[0]) * (animation ? animation.alpha : 1);
+      ctx.globalAlpha = reveal * arrivalAlpha * transitionOpacity * lonePinOpacity(type, items[0]) * (animation ? animation.alpha : 1);
       const pinSize = loneSize * tiltScale * joinScale * (animation ? animation.scale : 1);
       _drawnMarkerSpecs.push({ worldPt, count: 1, scale: pinSize / (MAP_PNG_ICON_SIZE * MAP_ICON_SCALE_UNSELECTED * dpr) });
       drawItemPin(ctx, type, items[0], screenPt.x, screenPt.y, pinSize);
@@ -7709,6 +7716,14 @@ function drawUser(ctx, toScreen, isTilted, phase = "all") {
     traceUserGroundCircle(ctx, flatPoint, radius * 2.8, isTilted);
     ctx.fillStyle = halo;
     ctx.fill();
+
+    // The dot's first-load ripples.
+    for (const progress of typeof entranceRipples === "function" ? entranceRipples() : []) {
+      traceUserGroundCircle(ctx, flatPoint, radius * (1.55 + 5 * progress), isTilted);
+      ctx.strokeStyle = `rgba(${MP.userBlueRgb}, ${0.55 * (1 - progress)})`;
+      ctx.lineWidth = 2 * dpr;
+      ctx.stroke();
+    }
 
     traceUserGroundCircle(ctx, flatPoint, radius * 1.55, isTilted);
     ctx.fillStyle = `rgba(${MP.userBlueRgb}, 0.14)`;

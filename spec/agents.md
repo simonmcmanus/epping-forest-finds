@@ -141,6 +141,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `native/` — Capacitor shell for the App Store / Google Play: its own `package.json`, `scripts/sync-www.js` (allowlisted bundle of the client), committed `ios/` and `android/` projects
 - `netlify/functions/subscribe.js` — mailing-list sign-up endpoint for the homepage
 - `js/app.js` — application state, boot sequence and wiring (compass, camera, canvas, boot-time handlers). Loaded last, after every other `js/*.js`
+- `js/entrance.js` — the first-load entrance on Nearby (spec-data-rendering.md, "First-load entrance"): a blocking `<head>` script; `js/app.js` cues the map part and `js/renderer.js` reads the pin, ring and ripple progress
 - `js/shared.js` — helpers both the app and the admin page use (`escapeHtml`, `clamp`, the GeoJSON coordinate walkers). Loaded first
 - `js/ui.js` — shared UI builders: the element helper (`uiEl`), the banner card (`uiBannerCard`), the modal card and its keyboard behaviour (`uiModalCard`, `uiModalBehaviour`), the Nearby loading skeleton (`uiNearbySkeletonHtml`, `uiNearbySkelListHtml`), the empty screen (`uiEmptyStateHtml`) and confetti (`confettiPieceEl`, `confettiColours`, `walkConfettiBurst`). Loaded after `shared.js`
 - `js/permission-asks.js` — the consent and permission prompts (location, analytics, motion, the first-visit card). Loaded before `app.js`

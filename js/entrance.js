@@ -1,0 +1,198 @@
+// Epping Forest Finds — the first-load entrance on the Nearby screen (spec/spec-data-rendering.md, "First-load entrance").
+//
+// A blocking script in app.html's <head>, after the stylesheets, so it is watching before the first element of the page
+// exists. Each piece of the screen is animated from the moment it first appears, before it is first painted, so nothing is
+// ever shown, hidden and shown again. It only moves and fades: nothing covers the page, input works throughout and the
+// first tap, scroll or key press finishes it. The map's part is started by js/app.js (entranceMapCue) once the map is
+// drawable; js/renderer.js reads the pins, ring and ripple from here. Nothing is left running or styled afterwards.
+(function (root) {
+  "use strict";
+
+  const SEEN_KEY = "ff-entrance-seen-v1";
+  // Every address that opens the bare Nearby screen ("/" and /index.html are the native bundle's entry page).
+  const NEARBY_PATHS = ["/", "/nearby", "/nearby/", "/app.html", "/index.html"];
+  const CAMPAIGN_PARAM = /^(utm_\w+|fbclid|gclid)$/;
+  // Past this from the start, nothing new begins: a screen that took this long to arrive just appears.
+  const GIVE_UP_MS = 12000;
+  const PIN_LIFT_PX = 16;
+  const ROWS_DEALT = 6;
+
+  // "full" on the first open of a visit, "short" on later ones, null for no entrance at all.
+  function entranceMode({ pathname, hash, search, reducedMotion, seen }) {
+    if (reducedMotion || !NEARBY_PATHS.includes(pathname) || (hash && hash !== "#")) return null;
+    for (const key of new URLSearchParams(search || "").keys()) if (!CAMPAIGN_PARAM.test(key)) return null;
+    return seen ? "short" : "full";
+  }
+
+  const clamp01 = (value) => Math.min(1, Math.max(0, value || 0));
+  const easeOut = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+
+  // How a map pin looks `elapsed` ms after the map's cue. `ratio` is how far from the reader it is (0 near, 1 the edge
+  // of the view): nearer pins start first. `lift` is how much of the drop is still to fall.
+  const PIN_TIMING = { full: { from: 350, spread: 650, drop: 280 }, short: { from: 0, spread: 220, drop: 280 } };
+  function entrancePin(ratio, elapsed, mode) {
+    const { from, spread, drop } = PIN_TIMING[mode] || PIN_TIMING.full;
+    const eased = easeOut((elapsed - from - clamp01(ratio) * spread) / drop);
+    return { alpha: eased, lift: 1 - eased };
+  }
+
+  if (typeof module !== "undefined" && module.exports) module.exports = { entranceMode, entrancePin };
+  if (typeof document === "undefined" || !root.document || typeof MutationObserver !== "function") return;
+
+  const html = document.documentElement;
+  let seen = false;
+  let reducedMotion = true;
+  try {
+    reducedMotion = root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    seen = sessionStorage.getItem(SEEN_KEY) === "1";
+  } catch (error) { /* storage blocked: every open is a first one */ }
+  const mode = entranceMode({ pathname: location.pathname, hash: location.hash, search: location.search, reducedMotion, seen });
+  if (!mode || typeof Element.prototype.animate !== "function") return;
+  try { sessionStorage.setItem(SEEN_KEY, "1"); } catch (error) { /* as above */ }
+
+  const styles = getComputedStyle(html);
+  const token = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+  const ms = (name, fallback) => {
+    const raw = token(name, "");
+    const value = parseFloat(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return /ms$/.test(raw) ? value : value * 1000;
+  };
+  const slow = ms("--motion-slow", 280);
+  const screen = ms("--motion-screen", 380);
+  const stagger = ms("--motion-stagger", 60);
+  const spread = ms("--motion-entrance", 700);
+  const easing = token("--ease-out", "cubic-bezier(0.2, 0.7, 0.2, 1)");
+  const travel = token("--ease-in-out", "cubic-bezier(0.45, 0, 0.2, 1)");
+
+  const rise = (distance) => [{ translate: `0 ${distance}`, opacity: 0 }, { translate: "0 0", opacity: 1 }];
+  // `at` is the earliest moment (ms from the start) a piece may begin; one that appears later begins at once.
+  // The panel is already on screen in the page as served, so it only moves, never fades.
+  const PIECES = [
+    { selector: "#inspector", at: 0, duration: screen, frames: [{ translate: "0 var(--space-5)" }, { translate: "0 0" }] },
+    ...(mode !== "full" ? [] : [
+      // The sign swings on its top edge and settles.
+      {
+        selector: "#inspectorTitleEmoji:not([hidden]):not(:empty)", at: stagger * 2, duration: screen * 2,
+        frames: [
+          { rotate: "-16deg", opacity: 0 }, { rotate: "9deg", opacity: 1, offset: 0.4 }, { rotate: "-4deg", offset: 0.7 }, { rotate: "0deg", opacity: 1 },
+        ].map((frame) => ({ ...frame, transformOrigin: "50% 0" })),
+      },
+      { selector: "#inspectorTitle", at: stagger * 4, duration: slow, frames: rise("var(--space-2)") },
+      { selector: "#inspectorType:not(:empty)", at: stagger * 5, duration: slow, frames: rise("var(--space-2)") },
+      { selector: "#inspectorBody .town-tab.is-on", at: stagger * 7, duration: slow, pseudo: "::before", frames: [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }] },
+      { selector: "#inspectorBody .nearest-list:not(.nearby-skel-list) > li", at: stagger * 6, duration: slow, max: ROWS_DEALT, step: stagger, frames: rise("var(--space-3)") },
+    ]),
+  ];
+
+  const startedAt = performance.now();
+  const animations = new Set();
+  let map = null; // { at, x, y, reach, end } once the map's cue has run
+  let done = false;
+  let timer = null;
+
+  // One animation on one element. A negative delay joins it part-way (a list rebuilt mid-deal carries on, it does not restart).
+  function play(element, frames, { delay, duration, ease = easing, pseudo }) {
+    const options = { id: "entrance", delay, duration, easing: ease, fill: "backwards" };
+    if (pseudo) options.pseudoElement = pseudo;
+    try {
+      const animation = element.animate(frames, options);
+      animations.add(animation);
+    } catch (error) { /* a property or pseudo-element this browser cannot animate: it just appears */ }
+  }
+
+  const animated = new WeakSet();
+  function scan() {
+    const now = performance.now();
+    for (const piece of PIECES) {
+      const found = document.querySelectorAll(piece.selector);
+      for (let i = 0; i < found.length && i < (piece.max || 1); i += 1) {
+        const element = found[i];
+        if (animated.has(element)) continue;
+        animated.add(element);
+        // Fixed by the first appearance, so a rebuilt element never starts over.
+        if (piece.start === undefined) piece.start = Math.max(now, startedAt + piece.at);
+        const delay = piece.start + i * (piece.step || 0) - now;
+        if (delay + piece.duration <= 0) continue;
+        play(element, piece.frames, { delay, duration: piece.duration, pseudo: piece.pseudo });
+      }
+    }
+    settleLater();
+  }
+
+  // Ends the entrance once everything it is waiting for has run; until the map and the list have arrived, at the give-up time.
+  function settleLater() {
+    if (done) return;
+    const now = performance.now();
+    const listCame = mode !== "full" || PIECES[PIECES.length - 1].start !== undefined;
+    let end = startedAt + GIVE_UP_MS;
+    if (map && listCame) {
+      end = map.end;
+      for (const piece of PIECES) {
+        if (piece.start !== undefined) end = Math.max(end, piece.start + piece.duration + (piece.step || 0) * (piece.max || 0));
+      }
+    }
+    clearTimeout(timer);
+    timer = setTimeout(finish, Math.max(0, end - now) + 50);
+  }
+
+  const INPUTS = ["pointerdown", "touchstart", "wheel", "keydown"];
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    observer.disconnect();
+    INPUTS.forEach((type) => root.removeEventListener(type, finish, true));
+    animations.forEach((animation) => animation.cancel());
+    animations.clear();
+    html.dataset.entrance = "done";
+    // One more frame so the map shows its resting pins and ring.
+    if (map && typeof root.requestDraw === "function") root.requestDraw();
+  }
+
+  html.dataset.entrance = mode;
+  const observer = new MutationObserver(scan);
+  observer.observe(html, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  INPUTS.forEach((type) => root.addEventListener(type, finish, { capture: true, passive: true }));
+  settleLater();
+
+  // --- The map's part ---------------------------------------------------------------------------------------------
+  const elapsed = () => (done || !map ? null : performance.now() - map.at);
+
+  // Called by js/app.js just before the map's first real frame. `centre` (the reader, or the middle of the walking ring),
+  // `width` and `height` are canvas pixels.
+  root.entranceMapCue = (canvases, centre, width, height) => {
+    if (done || map || !width || !height) return;
+    const x = centre ? centre.x : width / 2;
+    const y = centre ? centre.y : height / 2;
+    map = { at: performance.now(), x, y, reach: Math.hypot(width, height) / 2 };
+    map.end = map.at + (mode === "full" ? PIN_TIMING.full.from + PIN_TIMING.full.spread + PIN_TIMING.full.drop : 500);
+    if (mode === "full") {
+      // The map spreads out from the reader: one clip on the canvases, no extra drawing.
+      const at = `${((x / width) * 100).toFixed(2)}% ${((y / height) * 100).toFixed(2)}%`;
+      for (const canvas of canvases) {
+        if (canvas) play(canvas, [{ clipPath: `circle(0% at ${at})` }, { clipPath: `circle(150% at ${at})` }], { delay: 0, duration: spread, ease: travel });
+      }
+    }
+    settleLater();
+  };
+  root.entranceMapRunning = () => { const t = elapsed(); return t !== null && t < map.end - map.at; };
+  root.entrancePinState = (point) => {
+    const t = elapsed();
+    if (t === null) return null;
+    const state = entrancePin(Math.hypot(point.x - map.x, point.y - map.y) / map.reach, t, mode);
+    return { alpha: state.alpha, lift: state.lift * PIN_LIFT_PX };
+  };
+  // The walking ring's size as a share of its own radius.
+  root.entranceRingScale = () => {
+    const t = elapsed();
+    return t === null || mode !== "full" ? 1 : 0.15 + 0.85 * easeOut((t - stagger * 2) / spread);
+  };
+  // The reader's dot sends out two ripples: how far each has got (0 to 1); none once they are gone.
+  root.entranceRipples = () => {
+    const t = elapsed();
+    if (t === null || mode !== "full") return [];
+    return [0, 1].map((i) => (t - screen - i * stagger * 4) / (slow * 2)).filter((p) => p > 0 && p < 1);
+  };
+  root.entranceFinish = finish;
+})(typeof window !== "undefined" ? window : globalThis);

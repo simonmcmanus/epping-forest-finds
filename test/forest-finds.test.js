@@ -30173,6 +30173,31 @@ test("town trees from cells still arriving join the list in batches, without hol
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
 });
 
+// --- The first-load entrance (js/entrance.js) ---
+test("the entrance is full on the first open of a visit, short afterwards, and skipped for reduced motion and links", () => {
+  const { entranceMode } = require("../js/entrance.js");
+  const open = (over = {}) => entranceMode({ pathname: "/nearby", hash: "", search: "", reducedMotion: false, seen: false, ...over });
+  assert.equal(open(), "full");
+  assert.equal(open({ seen: true }), "short");
+  assert.equal(open({ search: "?utm_source=home" }), "full", "a campaign tag is not a link to anything");
+  assert.equal(open({ reducedMotion: true }), null);
+  assert.equal(open({ hash: "#tree=r17338" }), null);
+  assert.equal(open({ search: "?q=oak" }), null);
+  assert.equal(open({ search: "?radius=30" }), null);
+  assert.equal(open({ pathname: "/walks" }), null);
+  assert.equal(open({ pathname: "/nearby/search" }), null);
+});
+
+test("map pins drop in nearest the reader first and all end at rest", () => {
+  const { entrancePin } = require("../js/entrance.js");
+  const near = entrancePin(0.1, 600, "full");
+  const far = entrancePin(0.9, 600, "full");
+  assert.ok(near.alpha > far.alpha, "the nearer pin is further on");
+  assert.ok(near.lift < far.lift, "and nearer its resting place");
+  for (const ratio of [0, 0.5, 1, 7]) assert.deepEqual(entrancePin(ratio, 1500, "full"), { alpha: 1, lift: 0 });
+  assert.deepEqual(entrancePin(1, 500, "short"), { alpha: 1, lift: 0 }, "the later-open version is over in half a second");
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;

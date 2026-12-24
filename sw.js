@@ -53,6 +53,7 @@ const APP_SHELL = [
   "./css/tracking.css",
   "./assets/fonts/RobotoSlab-latin-var.woff2",
   "./js/theme.js",
+  "./js/entrance.js",
   "./js/native.js",
   "./js/shared.js",
   "./js/ui.js",
