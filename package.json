@@ -28,6 +28,7 @@
     "test:e2e:update": "npx playwright test --update-snapshots",
     "test:e2e:ui": "npx playwright test --ui",
     "test:py": "python3 -m unittest discover -s scripts -p 'test_*.py'",
+    "build:places-map": "node scripts/build-places-map.js",
     "gen:icons": "node scripts/generate-map-icons.js",
     "fit:icons": "node scripts/refit-map-icons.js",
     "audit:plaques": "node scripts/audit-plaques.js",
@@ -38,6 +39,8 @@
     "simple-icons": "^16.20.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.61.1"
+    "@playwright/test": "^1.61.1",
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
   }
 }

@@ -1,0 +1,20 @@
+/* Sizes and colours. One map unit is a thousandth of a degree of latitude, about 111 m. */
+export const RED = '#dc241f',
+  ORANGE = '#ee7c10',
+  BLUE = '#0019a8',
+  RAIL_BLUE = '#1c3f94';
+/* how thick the land is, how high the track lies, and the turn the forest rests at */
+export const DEPTH = 5,
+  BED = 0.12,
+  YAW = -0.3;
+/* one carriage: length, width, height, the gap to the next, how far its track is from the middle of the line, scale */
+export const CAR = { L: 4.5, W: 1.55, H: 1.75, gap: 0.26, lane: 0.6, K: 0.74 };
+CAR.S = (CAR.L + CAR.gap) * CAR.K;
+/* how far a line runs on past the land before its cloud */
+export const SPUR = 6;
+/* the ground painting's edges: west, north, east, south */
+export const PAD = [-46, -76, 62, 102],
+  GW = PAD[2] - PAD[0],
+  GH = PAD[3] - PAD[1];
+/* the size of a tree atlas cell holds one tree of each kind, in this order */
+export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'plane'];

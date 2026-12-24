@@ -1,0 +1,278 @@
+/* The railway: ballast, sleepers and rails on the land, and a brick viaduct where a line crosses open ground. */
+import * as T from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+const PER = 4.8,
+  ARCH = 3.4;
+const cnv = (w, h) => {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+};
+/* a strip along the line: u runs across, v along it by distance, so sleepers keep their spacing */
+function strip(p, w, y, from, per) {
+  const v = [],
+    uv = [],
+    ix = [];
+  let d = from;
+  p.forEach((q, i) => {
+    const a = p[Math.max(0, i - 1)],
+      b = p[Math.min(p.length - 1, i + 1)],
+      l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1,
+      nx = ((-(b[1] - a[1]) / l) * w) / 2,
+      ny = (((b[0] - a[0]) / l) * w) / 2;
+    if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
+    v.push(q[0] + nx, y, q[1] + ny, q[0] - nx, y, q[1] - ny);
+    uv.push(0, d / per, 1, d / per);
+    if (i) {
+      const k = i * 2;
+      ix.push(k - 2, k, k - 1, k - 1, k, k + 1);
+    }
+  });
+  return geo(v, uv, ix);
+}
+function wall(p, top, bottom, from) {
+  const v = [],
+    uv = [],
+    ix = [];
+  let d = from;
+  p.forEach((q, i) => {
+    if (i) d += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]);
+    v.push(q[0], top, q[1], q[0], bottom, q[1]);
+    uv.push(d / ARCH, 1, d / ARCH, 0);
+    if (i) {
+      const k = i * 2;
+      ix.push(k - 2, k - 1, k, k - 1, k + 1, k);
+    }
+  });
+  return geo(v, uv, ix);
+}
+function geo(v, uv, ix) {
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(ix);
+  g.computeVertexNormals();
+  return g;
+}
+/* WIDE units of ground across, PER along: worn grass, stone ballast, eighteen sleepers a track, four steel rails */
+const WIDE = 3.4;
+function track(rnd, lane) {
+  const W = 544,
+    H = 768,
+    c = cnv(W, H),
+    g = c.getContext('2d'),
+    X = (u) => (u / WIDE + 0.5) * W;
+  const edge = (y, s) => 1.32 + 0.13 * Math.sin((y / H) * Math.PI * 4 + s) + 0.09 * Math.sin((y / H) * Math.PI * 10 + s * 3);
+  for (let i = 0; i < 9500; i++) {
+    const y = rnd(i, 1) * H,
+      side = rnd(i, 2) > 0.5 ? 1 : -1,
+      k = Math.pow(rnd(i, 3), 0.72),
+      e = edge(y, side),
+      u = side * k * (e + 0.22 * rnd(i, 4) * k),
+      out = Math.abs(u) / e,
+      s = 3.2 + rnd(i, 5) * 5;
+    const pal = out > 0.86 ? ['#8c8a63', '#99946b', '#7f8259', '#a59b78'] : ['#a89d8b', '#94897a', '#b9af9c', '#857b6e', '#a08f79'];
+    g.globalAlpha = out > 0.95 ? 0.55 : 0.95;
+    g.fillStyle = pal[Math.floor(rnd(i, 6) * pal.length)];
+    for (const o of [-H, 0, H]) {
+      if (y + o < -9 || y + o > H + 9) continue;
+      g.beginPath();
+      g.ellipse(X(u), y + o, s, s * 0.8, rnd(i, 7) * 3, 0, 7);
+      g.fill();
+    }
+  }
+  g.globalAlpha = 1;
+  for (const l of [-lane, lane]) {
+    const q = g.createLinearGradient(X(l - 0.55), 0, X(l + 0.55), 0);
+    q.addColorStop(0, 'rgba(52,42,32,0)');
+    q.addColorStop(0.5, 'rgba(52,42,32,.32)');
+    q.addColorStop(1, 'rgba(52,42,32,0)');
+    g.fillStyle = q;
+    g.fillRect(X(l - 0.55), 0, X(l + 0.55) - X(l - 0.55), H);
+    const n = 16;
+    for (let i = 0; i < n; i++) {
+      const y = ((i + 0.5) * H) / n,
+        j = (rnd(i, l * 50) - 0.5) * 3,
+        w = X(l + 0.43) - X(l - 0.43);
+      g.fillStyle = 'rgba(30,22,16,.45)';
+      g.fillRect(X(l - 0.43) + 3 + j, y - 7, w, 19);
+      g.fillStyle = ['#6d5644', '#5e4a3a', '#7a6350', '#665141'][Math.floor(rnd(i, l * 9) * 4)];
+      g.fillRect(X(l - 0.43) + j, y - 9, w, 17);
+      g.fillStyle = 'rgba(255,236,205,.18)';
+      g.fillRect(X(l - 0.43) + j, y - 9, w, 4);
+    }
+    for (const r of [-0.25, 0.25]) {
+      const x = X(l + r);
+      g.fillStyle = 'rgba(24,18,14,.6)';
+      g.fillRect(x - 3, 0, 13, H);
+      g.fillStyle = '#6b4a36';
+      g.fillRect(x - 5, 0, 10, H);
+      g.fillStyle = '#dfe4e8';
+      g.fillRect(x - 3.5, 0, 6, H);
+      g.fillStyle = '#fff';
+      g.fillRect(x - 3, 0, 2, H);
+    }
+  }
+  return c;
+}
+/* one arch of a brick viaduct, open underneath */
+function arch(rnd) {
+  const S = 340,
+    H = 512,
+    c = cnv(S, H),
+    g = c.getContext('2d');
+  g.fillStyle = '#8d5a40';
+  g.fillRect(0, 0, S, H);
+  for (let r = 0; r < 46; r++)
+    for (let k = -1; k < 13; k++) {
+      const x = k * 28 + (r % 2) * 14,
+        y = r * 11.2;
+      g.fillStyle = ['#a86a4a', '#b57553', '#9a5f43', '#a1664b', '#bd8360'][Math.floor(rnd(k + r * 13, r) * 5)];
+      g.fillRect(x + 1, y + 1, 26, 9.4);
+    }
+  g.fillStyle = '#d9c8a8';
+  g.fillRect(0, 0, S, 22);
+  g.fillStyle = 'rgba(60,35,20,.4)';
+  g.fillRect(0, 22, S, 6);
+  g.fillStyle = '#c9b594';
+  g.fillRect(0, 74, S, 13);
+  g.fillStyle = 'rgba(60,35,20,.35)';
+  g.fillRect(0, 87, S, 5);
+  const hole = (m) => {
+    g.beginPath();
+    g.moveTo(44 - m, H);
+    g.lineTo(44 - m, 232);
+    g.arc(S / 2, 232, S / 2 - 44 + m, Math.PI, 0);
+    g.lineTo(S - 44 + m, H);
+    g.closePath();
+  };
+  hole(16);
+  g.fillStyle = '#d2bd99';
+  g.fill();
+  hole(12);
+  g.strokeStyle = 'rgba(90,55,35,.4)';
+  g.lineWidth = 2;
+  for (let i = 0; i <= 16; i++) {
+    const a = Math.PI + (i / 16) * Math.PI,
+      R = S / 2 - 44;
+    g.beginPath();
+    g.moveTo(S / 2 + Math.cos(a) * R, 232 + Math.sin(a) * R);
+    g.lineTo(S / 2 + Math.cos(a) * (R + 16), 232 + Math.sin(a) * (R + 16));
+    g.stroke();
+  }
+  g.globalCompositeOperation = 'destination-out';
+  hole(0);
+  g.fill();
+  return c;
+}
+export function railway({ W, groups, links, shift, depth, aniso, rnd, lane }) {
+  const tex = (c) => {
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = aniso;
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    return t;
+  };
+  const L = (o) => new T.MeshLambertMaterial({ side: T.DoubleSide, ...o }),
+    M = {
+      track: L({
+        map: tex(track(rnd, lane)),
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      }),
+      arch: L({ map: tex(arch(rnd)), alphaTest: 0.5 }),
+      brick: L({ color: '#8a583f' }),
+      deck: L({ color: '#a89d8b' }),
+      cope: L({ color: '#dccdae' }),
+      plat: L({ vertexColors: true }),
+    };
+  const done = new Set();
+  const pieces = [];
+  const put = (par, g, m, cast, ro) => {
+    const q = new T.Mesh(g, m);
+    q.receiveShadow = true;
+    q.castShadow = !!cast;
+    if (ro) q.renderOrder = ro;
+    par.add(q);
+    pieces.push(q);
+    return q;
+  };
+  for (const r of W.routes)
+    for (const s of r.runs) {
+      if (s.p.length < 2 || (!r.trains && s.t && s.b - s.a < 3.5)) continue;
+      const key = [s.p[0], s.p[s.p.length - 1]]
+        .flat()
+        .map((v) => v.toFixed(0))
+        .join();
+      if (done.has(key)) continue;
+      done.add(key);
+      const par = s.t ? groups[s.t.i] : links;
+      put(par, strip(s.p, WIDE, 0.09, s.a, PER), M.track, false, 1);
+      if (!s.t && s.b - s.a > 1.2) {
+        const w = 1.5;
+        put(par, strip(s.p, w * 2, 0.0, s.a, PER), M.deck, true);
+        for (const sd of [-w, w]) {
+          const p = shift(s.p, sd);
+          put(par, wall(p, 0.42, -depth, s.a), M.arch, true);
+          put(par, strip(p, 0.26, 0.43, s.a, PER), M.cope);
+        }
+        for (let d = Math.ceil(s.a / ARCH) * ARCH; d < s.b - (s.b > r.len - 1 ? 3.2 : 0); d += ARCH) {
+          const a = W.where(r, d),
+            b = W.where(r, d + 0.2);
+          const g = new T.BoxGeometry(w * 2 - 0.06, depth - 0.2, 0.72);
+          const m = put(par, g, M.brick, true);
+          m.position.set(a[0], -depth / 2 - 0.2, a[1]);
+          m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        }
+      }
+    }
+  /* short platforms either side of each station, following the bend of the line */
+  const seen = [];
+  for (const r of W.routes)
+    for (const at of r.stops) {
+      const c = W.where(r, at),
+        t = W.townOf(c);
+      if (!t || seen.some((q) => Math.hypot(q[0] - c[0], q[1] - c[1]) < 2.5)) continue;
+      seen.push(c);
+      for (const sd of [-1, 1]) {
+        const bits = [];
+        for (let k = -4; k <= 4; k++) {
+          const a = W.where(r, at + k * 0.62 - 0.31),
+            b = W.where(r, at + k * 0.62 + 0.31),
+            l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (l < 0.2) continue;
+          const nx = (-(b[1] - a[1]) / l) * sd,
+            ny = ((b[0] - a[0]) / l) * sd,
+            yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+          if (W.townOf([a[0] + nx * 2.7, a[1] + ny * 2.7]) !== t) continue;
+          for (const [w, h, o, col] of [
+            [0.62, 0.3, 1.72, '#b9b3a6'],
+            [0.09, 0.32, 1.44, '#fbf6e6'],
+          ]) {
+            const g = new T.BoxGeometry(w, h, 0.68).toNonIndexed(),
+              C = new T.Color(col),
+              n = g.attributes.position.count,
+              a3 = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) a3.set([C.r, C.g, C.b], i * 3);
+            g.setAttribute('color', new T.BufferAttribute(a3, 3));
+            g.rotateY(yaw);
+            g.translate((a[0] + b[0]) / 2 + nx * o, h / 2, (a[1] + b[1]) / 2 + ny * o);
+            bits.push(g);
+          }
+        }
+        if (bits.length) put(groups[t.i], mergeGeometries(bits), M.plat, true);
+      }
+    }
+  return {
+    fade(v) {
+      M.track.opacity = v;
+    },
+    show(on) {
+      for (const q of pieces) q.visible = on;
+    },
+  };
+}

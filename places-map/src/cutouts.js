@@ -1,0 +1,71 @@
+/* Cut-out paintings that always face us, sharing the scene's depth so they sit in front of and behind each other. */
+import * as T from 'three';
+export function cutouts(tex, items, o = {}) {
+  const geo = new T.InstancedBufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3));
+  geo.setAttribute('uv', new T.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const n = items.length,
+    at = new Float32Array(n * 4),
+    cell = new Float32Array(n * 4),
+    more = new Float32Array(n * 3);
+  items.forEach((t, i) => {
+    at.set([t.x, t.z0 || 0, t.y, t.h], i * 4);
+    cell.set(t.cell || [0, 0, 1, 1], i * 4);
+    more.set([t.w, t.tone ?? 1, t.flip ? -1 : 1], i * 3);
+  });
+  geo.setAttribute('at', new T.InstancedBufferAttribute(at, 4));
+  geo.setAttribute('cell', new T.InstancedBufferAttribute(cell, 4));
+  geo.setAttribute('stay', new T.InstancedBufferAttribute(new Float32Array(n).fill(1), 1));
+  geo.setAttribute('more', new T.InstancedBufferAttribute(more, 3));
+  geo.instanceCount = n;
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      map: { value: tex },
+      time: { value: 0 },
+      sway: { value: o.sway || 0 },
+      dim: { value: 0 },
+      grow: { value: 1 },
+      away: { value: 0 },
+      keep: { value: 1 },
+      seed: { value: 99 },
+      kick: { value: 99 },
+      amp: { value: 0 },
+      from: { value: new T.Vector2() },
+      rip: { value: new T.Vector3(0.022, 4.2, 15) },
+      lean: { value: 0.55 },
+      pop: { value: 1 },
+      give: { value: 0 },
+      op: { value: 1 },
+      night: o.night || { value: 0 },
+    },
+    transparent: !!o.cloud,
+    depthWrite: !o.cloud,
+    depthTest: !o.cloud || !!o.solid,
+    side: T.DoubleSide,
+    alphaToCoverage: !o.cloud,
+    /* a soft edge must never thin the picture's own alpha: the app's map is right behind this canvas */
+    ...(o.cloud
+      ? {}
+      : {
+          blending: T.CustomBlending,
+          blendSrc: T.OneFactor,
+          blendDst: T.ZeroFactor,
+          blendSrcAlpha: T.OneFactor,
+          blendDstAlpha: T.OneFactor,
+        }),
+    vertexShader: `attribute vec4 at,cell;attribute vec3 more;attribute float stay;uniform float away,keep;varying vec2 vUv;varying float tone,hh;uniform float time,sway,grow,lean,pop,give,seed,kick,amp;uniform vec2 from;uniform vec3 rip;
+      void main(){vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+      u=normalize(mix(vec3(0.,1.,0.),u,lean));float q=clamp((seed-fract(sin(at.x*12.9+at.z*78.2)*43758.5)*.6)/.55,0.,1.)-1.,gr=grow*(1.+2.7*q*q*q+1.7*q*q)*mix(1.,stay*keep,away);float kw=kick-distance(at.xz,from)*rip.x,kb=kw>0.?amp*exp(-kw*rip.y)*sin(kw*rip.z):0.;float s=sway*uv.y*uv.y*sin(time*1.3+at.x*.35+at.z*.2);
+      vec3 a=at.xyz+vec3(0.,away*.6,0.);a.xz=mix(a.xz,cameraPosition.xz,away*a.y/cameraPosition.y);
+      vec3 p=a+r*(position.x*more.x+s)*gr*pop*(1.-give-kb*.45)+u*position.y*at.w*gr*pop*(1.+give+kb);vUv=cell.xy+vec2(more.z<0.?1.-uv.x:uv.x,uv.y)*cell.zw;tone=more.y;hh=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform sampler2D map;uniform float dim,op,night;varying vec2 vUv;varying float tone,hh;
+      void main(){vec4 c=texture2D(map,vUv);${o.cloud ? 'c.a*=op;if(c.a<.004)discard;' : 'float a=c.a;a=clamp((a-.42)/max(fwidth(a),.0001)+.5,0.,1.);if(a<.02)discard;c.a=a;'}
+      vec3 k=c.rgb*tone;k*=mix(.72,1.06,smoothstep(0.,.45,hh))*${o.cloud ? '0.+1.' : '1.'};k=mix(k,k*vec3(.62,.72,.74),dim);k=${o.cloud ? 'c.rgb*mix(vec3(1.),vec3(.1,.125,.17),night)' : 'k*mix(vec3(1.),vec3(.17,.24,.38),night)'};gl_FragColor=vec4(k,c.a);
+#include <colorspace_fragment>
+      }`,
+  });
+  const m = new T.Mesh(geo, mat);
+  m.frustumCulled = false;
+  return m;
+}
