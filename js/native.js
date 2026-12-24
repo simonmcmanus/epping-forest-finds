@@ -807,6 +807,8 @@
       setSpotlight: (items) => call("setSpotlight", { items }),
       // The tagged trees, replacing what it had: { treePath, searchPath, icon, species: [name], rows: [[tag, species index, key?]] }.
       setTrees: (trees) => call("setTrees", trees),
+      // Takes the walks, the Walks category and "Nearest walk" out, leaving the rest.
+      removeWalks: () => call("removeWalks"),
       openShortcuts: () => call("openShortcuts").catch(() => {}),
     };
   }

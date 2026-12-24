@@ -56,6 +56,7 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setCategories", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setSpotlight", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setTrees", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "removeWalks", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openShortcuts", returnType: CAPPluginReturnPromise),
     ]
 
@@ -168,7 +169,7 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
             let items: [CSSearchableItem] = rows[start..<end].compactMap { value in
                 guard let row = value as? JSArray, row.count >= 2, let tag = row[0] as? String else { return nil }
                 let key = row.count > 2 ? row[2] as? String : nil
-                guard let encoded = (key ?? tag).addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+                guard let encoded = (key ?? tag).addingPercentEncoding(withAllowedCharacters: .forestURLSafe) else { return nil }
                 let attributes = CSSearchableItemAttributeSet(contentType: UTType.content)
                 attributes.title = "Tree tag \(tag)"
                 attributes.displayName = "Tree tag \(tag)"
@@ -199,6 +200,30 @@ public class ForestIntentsPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject(error.localizedDescription)
             } else {
                 indexBatch(from: 0)
+            }
+        }
+    }
+
+    /// Takes the walks, the Walks category and "Nearest walk" out of Siri and Spotlight at once, without the rest of the
+    /// index, which waits for the map data.
+    @objc func removeWalks(_ call: CAPPluginCall) {
+        ForestWalkStore.save([])
+        ForestCategoryStore.save(ForestCategoryStore.categories.filter { !$0.id.hasPrefix("/walks") })
+        if #available(iOS 16.0, *) {
+            ForestShortcuts.updateAppShortcutParameters()
+        }
+        let index = CSSearchableIndex.default()
+        index.deleteSearchableItems(withDomainIdentifiers: ["walks"]) { error in
+            if let error = error {
+                call.reject(error.localizedDescription)
+                return
+            }
+            index.deleteSearchableItems(withIdentifiers: ["/walks", "/walks?nearest=1"]) { error in
+                if let error = error {
+                    call.reject(error.localizedDescription)
+                } else {
+                    call.resolve()
+                }
             }
         }
     }

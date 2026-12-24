@@ -9,7 +9,11 @@ const NATIVE_INDEX_WALKS_KEY = "ff-native-walks-v1";
 const NATIVE_INDEX_SPOTLIGHT_KEY = "ff-native-spotlight-v1";
 const NATIVE_INDEX_CATEGORIES_KEY = "ff-native-categories-v1";
 const NATIVE_INDEX_TREES_KEY = "ff-native-trees-v1";
+// Set while the categories and Spotlight the shell holds may list walks.
+const NATIVE_INDEX_WALKS_LISTED_KEY = "ff-native-walks-listed-v1";
 const NATIVE_INDEX_DELAY_MS = 2000;
+// Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift).
+const NATIVE_SPOKEN_SYNONYMS = 2;
 
 // The words someone might search for each category (and for any place listed under it), singular and plural.
 const NATIVE_CATEGORY_WORDS = {
@@ -57,6 +61,11 @@ function nativeCategoryWords(key) {
   const meta = FILTER_GROUPS_BY_KEY.get(key) || FILTER_SUBFILTERS_BY_KEY.get(key);
   const words = [...(NATIVE_CATEGORY_WORDS[key] || []), ...(meta ? [meta.label, ...meta.nouns] : [])];
   return [...new Set(words.map((word) => word.toLowerCase()))];
+}
+
+// The words Siri also takes for an entry: the first few beside its title.
+function nativeSpokenWords(title, words) {
+  return words.filter((word) => word.toLowerCase() !== title.toLowerCase()).slice(0, NATIVE_SPOKEN_SYNONYMS);
 }
 
 function nativeCategoryPath(key) {
@@ -137,6 +146,7 @@ function nativeCategoryEntries() {
     subtitle: "Category",
     icon: iconPath(icon) || "",
     keywords: nativeCategoryWords(key),
+    spoken: nativeSpokenWords(label, nativeCategoryWords(key)),
   });
   for (const group of FILTER_GROUPS) {
     const present = group.subfilters.filter((subfilter) => has(subfilter.key));
@@ -146,7 +156,7 @@ function nativeCategoryEntries() {
   }
   // Walks are a list, not a filter, and a beta feature: listed only for someone who has them.
   if (walksEnabled() && (loadedWalks() || []).length) {
-    entries.push({ path: WALKS_PAGE_PATH, kind: "category", title: "Walks", one: "walk", subtitle: "Category", icon: iconPath("walks-waymarked") || "", keywords: NATIVE_CATEGORY_WORDS.walks });
+    entries.push({ path: WALKS_PAGE_PATH, kind: "category", title: "Walks", one: "walk", subtitle: "Category", icon: iconPath("walks-waymarked") || "", keywords: NATIVE_CATEGORY_WORDS.walks, spoken: nativeSpokenWords("Walks", NATIVE_CATEGORY_WORDS.walks) });
   }
   for (const guide of TREE_GUIDES) {
     if (!treeGuideSpeciesTrees(guide.key).length) continue;
@@ -159,6 +169,7 @@ function nativeCategoryEntries() {
       subtitle: "Tree species",
       icon: iconPath("tree") || "",
       keywords: nativeSpeciesWords(guide),
+      spoken: [`${name.toLowerCase()} tree`, name.toLowerCase()],
     });
   }
   return entries;
@@ -214,7 +225,7 @@ function nativeSpotlightItems(walks, categories) {
   const items = walks
     .map((walk) => ({ path: walkPagePathFor(walk.id), kind: "walk", title: walk.title, subtitle: walk.subtitle, icon: walk.icon, keywords: NATIVE_CATEGORY_WORDS.walks }))
     .sort((a, b) => (a.path < b.path ? -1 : 1))
-    .concat(categories.map(({ one, ...item }) => item), nativeNearestItems(categories));
+    .concat(categories.map(({ one, spoken, ...item }) => item), nativeNearestItems(categories));
   const places = new Map();
   for (const place of state.landmarks) {
     const name = String(place.name || "").trim();
@@ -270,16 +281,34 @@ async function sendNativeIndex(key, value, send) {
   }
 }
 
+async function removeNativeWalks() {
+  try {
+    if (!localStorage.getItem(NATIVE_INDEX_WALKS_LISTED_KEY)) return;
+    // What the shell holds is no longer what was last sent, so the next full send goes even if it matches.
+    localStorage.removeItem(NATIVE_INDEX_CATEGORIES_KEY);
+    localStorage.removeItem(NATIVE_INDEX_SPOTLIGHT_KEY);
+    await Native.siri.removeWalks();
+    localStorage.removeItem(NATIVE_INDEX_WALKS_LISTED_KEY);
+  } catch {
+    // Not taken: the next change asks again.
+  }
+}
+
 async function syncNativeIndex() {
   // Until the beta answer, the walks, the places and the trees are in, what the shell already has stands.
   if (!Native.siri || !communityFeaturesKnown()) return;
   if (walksEnabled() && !loadedWalks()) return;
   const walks = nativeWalkEntries();
   await sendNativeIndex(NATIVE_INDEX_WALKS_KEY, walks, Native.siri.setWalks);
+  // Walks taken away leave at once: the rest of the index waits for the map data.
+  if (!walksEnabled()) await removeNativeWalks();
   if (!state.dataLoaded || placeDataIncomplete || !(loadedTowns() || townsRegistry.failed)) return;
   if (loadStepStatus.get("trees") !== "done" || !state.trees.length) return;
   const categories = nativeCategoryEntries();
-  await sendNativeIndex(NATIVE_INDEX_CATEGORIES_KEY, categories.map(({ path, title, keywords }) => ({ id: path, title, synonyms: keywords })), Native.siri.setCategories);
+  if (walks.length) {
+    try { localStorage.setItem(NATIVE_INDEX_WALKS_LISTED_KEY, "1"); } catch {}
+  }
+  await sendNativeIndex(NATIVE_INDEX_CATEGORIES_KEY, categories.map(({ path, title, spoken }) => ({ id: path, title, synonyms: spoken })), Native.siri.setCategories);
   // The ponds come with the last of the map's layers.
   if (loadStepStatus.get("environment") === "done") {
     await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, nativeSpotlightItems(walks, categories), Native.siri.setSpotlight);

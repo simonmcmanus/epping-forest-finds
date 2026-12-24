@@ -897,7 +897,7 @@ function nearestOfTargetStep(target) {
       return Boolean(walk);
     }
     const waiting = !state.dataLoaded || overviewRefreshPending() || (searching
-      ? treesOrPlacesLoading() || (!species && (pathsOrRoadsLoading() || loadStepStatus.get("environment") === "loading"))
+      ? treesOrPlacesLoading() || treesLoading() || (!species && (pathsOrRoadsLoading() || loadStepStatus.get("environment") === "loading"))
       : loadStepStatus.get("places") === "loading"
         || (keys.includes("trees") && treesLoading())
         || (keys.includes("ponds_streams") && loadStepStatus.get("environment") === "loading")

@@ -2,6 +2,12 @@ import Capacitor
 import CoreSpotlight
 import UIKit
 
+extension CharacterSet {
+    /// What goes into a link unencoded. ASCII only: .alphanumerics also lets "é" through, and URL(string:) on iOS 16
+    /// returns nil for it.
+    static let forestURLSafe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")
+}
+
 /// The one way native code asks the web app for a screen (spec/spec-native.md "Opening a screen from outside"):
 /// eppingforestfinds://open/<website path with query and hash>, handed to Capacitor as any opened URL is, so js/native.js
 /// receives it through appUrlOpen (app running) or App.getLaunchUrl() (cold start).
@@ -15,7 +21,7 @@ enum ForestOpenLink {
     /// The app's own search for `query`.
     static func search(_ query: String) {
         let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, let encoded = words.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
+        guard !words.isEmpty, let encoded = words.addingPercentEncoding(withAllowedCharacters: .forestURLSafe) else {
             return open("/nearby/search")
         }
         open("/nearby/search?q=" + encoded)
