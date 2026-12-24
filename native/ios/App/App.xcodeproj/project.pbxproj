@@ -80,6 +80,11 @@
 		B2C000000000000000000009 /* ForestNearbyController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C000000000000000000008 /* ForestNearbyController.swift */; };
 		B2C00000000000000000000B /* ForestWalkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000A /* ForestWalkLiveActivity.swift */; };
 		B2C00000000000000000000D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B2C00000000000000000000C /* Assets.xcassets */; };
+		D0C000000000000000000011 /* NotificationViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000001 /* NotificationViewController.swift */; };
+		D0C000000000000000000012 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000007 /* Theme.swift */; };
+		D0C000000000000000000013 /* coin-front-128.png in Resources */ = {isa = PBXBuildFile; fileRef = D0C00000000000000000000E /* coin-front-128.png */; };
+		D0C000000000000000000014 /* RobotoSlab-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000014 /* RobotoSlab-Bold.ttf */; };
+		D0C000000000000000000015 /* EFFNotification.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D0C000000000000000000003 /* EFFNotification.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -104,6 +109,13 @@
 			remoteGlobalIDString = C11F000000040000C11F0000;
 			remoteInfo = Clip;
 		};
+		D0C000000000000000000009 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D0C000000000000000000005;
+			remoteInfo = EFFNotification;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -125,6 +137,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */,
+				D0C000000000000000000015 /* EFFNotification.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -224,6 +237,10 @@
 		B2C000000000000000000008 /* ForestNearbyController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestNearbyController.swift; sourceTree = "<group>"; };
 		B2C00000000000000000000A /* ForestWalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLiveActivity.swift; sourceTree = "<group>"; };
 		B2C00000000000000000000C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D0C000000000000000000001 /* NotificationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationViewController.swift; sourceTree = "<group>"; };
+		D0C000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D0C000000000000000000003 /* EFFNotification.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EFFNotification.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0C00000000000000000000E /* coin-front-128.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "coin-front-128.png"; path = "../../../data/icons/coin/coin-front-128.png"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -256,6 +273,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0C000000000000000000007 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -267,6 +291,7 @@
 				FA7C0A7C2F00000100000005 /* ForestWatch */,
 				504EC3051FED79650016851F /* Products */,
 				E5FA0000000000000000002B /* EFFWidgets */,
+				D0C000000000000000000004 /* EFFNotification */,
 				C11F000000080000C11F0000 /* Clip */,
 			);
 			sourceTree = "<group>";
@@ -278,6 +303,7 @@
 				FA7C0A7C2F00000100000004 /* ForestWatch.app */,
 				E5FA00000000000000000009 /* EFFWidgets.appex */,
 				C11F000000010000C11F0000 /* Clip.app */,
+				D0C000000000000000000003 /* EFFNotification.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -394,6 +420,16 @@
 			path = Clip;
 			sourceTree = "<group>";
 		};
+		D0C000000000000000000004 /* EFFNotification */ = {
+			isa = PBXGroup;
+			children = (
+				D0C000000000000000000001 /* NotificationViewController.swift */,
+				D0C000000000000000000002 /* Info.plist */,
+				D0C00000000000000000000E /* coin-front-128.png */,
+			);
+			path = EFFNotification;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -413,6 +449,7 @@
 			dependencies = (
 				FA7C0A7C2F00000100000011 /* PBXTargetDependency */,
 				E5FA00000000000000000027 /* PBXTargetDependency */,
+				D0C00000000000000000000A /* PBXTargetDependency */,
 				C11F000000090000C11F0000 /* PBXTargetDependency */,
 			);
 			name = App;
@@ -474,6 +511,23 @@
 			productReference = C11F000000010000C11F0000 /* Clip.app */;
 			productType = "com.apple.product-type.application.on-demand-install-capable";
 		};
+		D0C000000000000000000005 /* EFFNotification */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0C00000000000000000000B /* Build configuration list for PBXNativeTarget "EFFNotification" */;
+			buildPhases = (
+				D0C000000000000000000006 /* Sources */,
+				D0C000000000000000000007 /* Frameworks */,
+				D0C000000000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EFFNotification;
+			productName = EFFNotification;
+			productReference = D0C000000000000000000003 /* EFFNotification.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -484,6 +538,10 @@
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
 					C11F000000040000C11F0000 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+					D0C000000000000000000005 = {
 						CreatedOnToolsVersion = 16.0;
 						ProvisioningStyle = Automatic;
 					};
@@ -522,6 +580,7 @@
 				FA7C0A7C2F00000100000003 /* ForestWatch */,
 				E5FA00000000000000000021 /* EFFWidgets */,
 				C11F000000040000C11F0000 /* Clip */,
+				D0C000000000000000000005 /* EFFNotification */,
 			);
 		};
 /* End PBXProject section */
@@ -568,6 +627,15 @@
 				C11F000002090000C11F0000 /* beta-gate.js in Resources */,
 				C11F000002100000C11F0000 /* Assets.xcassets in Resources */,
 				C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D0C000000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0C000000000000000000013 /* coin-front-128.png in Resources */,
+				D0C000000000000000000014 /* RobotoSlab-Bold.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -655,6 +723,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0C000000000000000000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D0C000000000000000000011 /* NotificationViewController.swift in Sources */,
+				D0C000000000000000000012 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -672,6 +749,11 @@
 			isa = PBXTargetDependency;
 			target = C11F000000040000C11F0000 /* Clip */;
 			targetProxy = C11F000000100000C11F0000 /* PBXContainerItemProxy */;
+		};
+		D0C00000000000000000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D0C000000000000000000005 /* EFFNotification */;
+			targetProxy = D0C000000000000000000009 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -993,6 +1075,49 @@
 			};
 			name = Release;
 		};
+		D0C00000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = EFFNotification/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.notification;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		D0C00000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = EFFNotification/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.notification;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1037,6 +1162,15 @@
 			buildConfigurations = (
 				C11F000000120000C11F0000 /* Debug */,
 				C11F000000130000C11F0000 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D0C00000000000000000000B /* Build configuration list for PBXNativeTarget "EFFNotification" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D0C00000000000000000000C /* Debug */,
+				D0C00000000000000000000D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

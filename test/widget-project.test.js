@@ -131,8 +131,8 @@ test("the app embeds the widget extension and builds it first", () => {
   const extension = target("EFFWidgets");
   assert.equal(extension.productType, "com.apple.product-type.app-extension");
   const embed = app.buildPhases.map(get).find((phase) => phase.isa === "PBXCopyFilesBuildPhase" && phase.dstSubfolderSpec === "13");
-  assert.deepEqual(embed.files.map((id) => get(id).fileRef), [extension.productReference]);
-  assert.deepEqual(app.dependencies.map((id) => get(get(id).target).name).sort(), ["Clip", "EFFWidgets", "ForestWatch"]);
+  assert.deepEqual(embed.files.map((id) => get(id).fileRef), [extension.productReference, target("EFFNotification").productReference]);
+  assert.deepEqual(app.dependencies.map((id) => get(get(id).target).name).sort(), ["Clip", "EFFNotification", "EFFWidgets", "ForestWatch"]);
 });
 
 test("the widget's identifiers and versions follow the app's", () => {
@@ -171,5 +171,45 @@ test("the lock screen tree card draws small images, so iOS will start it", () =>
     assert.equal(image.scale, "3x", name);
     const png = fs.readFileSync(path.join(dir, image.filename));
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [pixels, pixels], name);
+  }
+});
+
+// The expanded tree alert (spec/spec-native.md "Tree alerts") is its own extension. iOS only shows it for the category
+// its Info.plist names, so that has to be the one the plugin puts on the beside alert.
+test("pressing and holding the beside alert opens the app's own view, and the walk alert keeps the system's", () => {
+  const extension = target("EFFNotification");
+  assert.ok(extension, "the notification content extension target exists");
+  assert.equal(extension.productType, "com.apple.product-type.app-extension");
+
+  const info = read("EFFNotification", "Info.plist");
+  const plugin = read("App", "ForestAlertsPlugin.swift");
+  const [, beside] = /besideCategory = "([^"]+)"/.exec(plugin);
+  assert.match(info, new RegExp(`<key>UNNotificationExtensionCategory</key>\\s*<string>${beside.replace(/\./g, "\\.")}</string>`));
+  assert.equal([...plugin.matchAll(/content\.categoryIdentifier =/g)].length, 1, "only one stage has a category");
+  assert.match(info, /<string>com\.apple\.usernotifications\.content-extension<\/string>/);
+  for (const key of ["UNNotificationExtensionDefaultContentHidden", "UNNotificationExtensionUserInteractionEnabled"]) {
+    assert.match(info, new RegExp(`<key>${key}</key>\\s*<true/>`));
+  }
+});
+
+test("the expanded tree alert is built with the widget's colours, font and the app's coin, and versioned like the app", () => {
+  assert.deepEqual(phaseFiles("EFFNotification", "PBXSourcesBuildPhase").sort(),
+    [...swiftUnder("EFFNotification"), "EFFWidgets/Theme.swift"].sort());
+  assert.deepEqual(phaseFiles("EFFNotification", "PBXResourcesBuildPhase").sort(),
+    ["../../../data/icons/coin/coin-front-128.png", "EFFWidgets/Fonts/RobotoSlab-Bold.ttf"]);
+  const info = read("EFFNotification", "Info.plist");
+  assert.match(info, /<string>RobotoSlab-Bold\.ttf<\/string>/);
+  assert.match(info, /<string>\$\(MARKETING_VERSION\)<\/string>/);
+  assert.match(info, /<string>\$\(CURRENT_PROJECT_VERSION\)<\/string>/);
+
+  const [appSettings] = settings("App");
+  for (const extension of settings("EFFNotification")) {
+    assert.equal(extension.PRODUCT_BUNDLE_IDENTIFIER, `${appSettings.PRODUCT_BUNDLE_IDENTIFIER}.notification`);
+    assert.equal(extension.IPHONEOS_DEPLOYMENT_TARGET, settings("EFFWidgets")[0].IPHONEOS_DEPLOYMENT_TARGET);
+    assert.equal(extension.MARKETING_VERSION, appSettings.MARKETING_VERSION);
+    assert.equal(extension.CURRENT_PROJECT_VERSION, appSettings.CURRENT_PROJECT_VERSION);
+    assert.equal(extension.CODE_SIGN_STYLE, "Automatic");
+    assert.equal(extension.CODE_SIGN_ENTITLEMENTS, undefined);
+    assert.equal(extension.SKIP_INSTALL, "YES");
   }
 });
