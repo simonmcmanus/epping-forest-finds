@@ -75,39 +75,115 @@ private struct Words {
     }
 }
 
+/// The lock screen's first line: the card's title, when it stops and the coins.
+private struct CardHeader: View {
+    let state: ForestWalkActivityAttributes.ContentState
+
+    var body: some View {
+        HStack {
+            Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+            Spacer()
+            if let trailing = state.trailing {
+                Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+            }
+            Coins(text: state.coins).foregroundColor(Palette.ink)
+        }
+    }
+}
+
+/// The nearby-trees lock screen card. The system cuts a card off at 160 pt, so lines do not wrap (bar the waiting
+/// sentence) and text stops growing early, soonest when there are rows of further trees.
+private struct NearbyCard: View {
+    let state: ForestWalkActivityAttributes.ContentState
+    let words: Words
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CardHeader(state: state)
+            Text(words.headline).font(Fonts.heading(20)).foregroundStyle(Theme.ink)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.top, Space.s1)
+            // Only the waiting states come without a detail line.
+            if words.detail.isEmpty {
+                detail("Trees show once your phone knows where you are")
+            } else if words.detail == words.distance {
+                Text(words.detail).font(.subheadline.weight(.bold)).foregroundStyle(Theme.forestInk).lineLimit(1)
+            } else {
+                detail(words.detail)
+            }
+            if !words.others.isEmpty {
+                VStack(spacing: Space.s1) {
+                    ForEach(Array(words.others.enumerated()), id: \.offset) { _, line in
+                        Hairline()
+                        row(line)
+                    }
+                }
+                .padding(.top, Space.s1)
+            }
+            if let title = words.linkTitle, let url = state.linkURL {
+                Link(destination: url) {
+                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Space.s2)
+                        .background(RoundedRectangle(cornerRadius: Space.s3).fill(Theme.rewardTint))
+                        .overlay(RoundedRectangle(cornerRadius: Space.s3).strokeBorder(Theme.amberLine, lineWidth: 1.5))
+                }
+                .padding(.top, Space.s2)
+            }
+        }
+        .padding(.horizontal, Space.s4)
+        .padding(.vertical, Space.s3)
+        .dynamicTypeSize(...(words.others.isEmpty ? DynamicTypeSize.xLarge : .large))
+    }
+
+    private func detail(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// A further tree arrives as "name · tag N · distance": the distance goes to the right-hand edge.
+    private func row(_ line: String) -> some View {
+        let cut = line.range(of: " · ", options: .backwards)
+        return HStack(spacing: Space.s2) {
+            Text(cut.map { String(line[..<$0.lowerBound]) } ?? line).foregroundStyle(Theme.ink).lineLimit(1)
+            Spacer(minLength: 0)
+            Text(cut.map { String(line[$0.upperBound...]) } ?? "").foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct ForestWalkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ForestWalkActivityAttributes.self) { context in
             let state = context.state
             let words = Words(context)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-                    Spacer()
-                    if let trailing = state.trailing {
-                        Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+            Group {
+                if state.others != nil {
+                    NearbyCard(state: state, words: words)
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        CardHeader(state: state)
+                        Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
+                        if !words.detail.isEmpty {
+                            Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                        }
+                        if let caption = state.caption {
+                            Text(caption).font(.footnote).foregroundColor(Palette.green).lineLimit(1)
+                        }
+                        if let title = words.linkTitle, let url = state.linkURL {
+                            Link(title, destination: url).font(.subheadline.weight(.semibold)).foregroundColor(Palette.green)
+                        }
+                        if !state.bars.isEmpty {
+                            Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
+                                .padding(.top, 4)
+                        }
                     }
-                    Coins(text: state.coins).foregroundColor(Palette.ink)
-                }
-                Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
-                if !words.detail.isEmpty {
-                    Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-                }
-                ForEach(Array(words.others.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.footnote).foregroundColor(Palette.muted).lineLimit(1)
-                }
-                if let caption = state.caption {
-                    Text(caption).font(.footnote).foregroundColor(Palette.green).lineLimit(1)
-                }
-                if let title = words.linkTitle, let url = state.linkURL {
-                    Link(title, destination: url).font(.subheadline.weight(.semibold)).foregroundColor(Palette.green)
-                }
-                if !state.bars.isEmpty {
-                    Segments(bars: state.bars, current: state.current, done: Palette.green, ahead: Palette.line, here: Palette.muted)
-                        .padding(.top, 4)
+                    .padding(16)
                 }
             }
-            .padding(16)
             .activityBackgroundTint(Palette.surface)
             .activitySystemActionForegroundColor(Palette.ink)
             .widgetURL(state.url)
