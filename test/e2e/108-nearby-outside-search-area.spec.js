@@ -33,9 +33,9 @@ async function cowsPastTheWidestRadius(page) {
 const TREE_CELL = "chunk-lat5164_lon4.json";
 const townTree = (id, longitude) => ({ id, kind: "ordinary", lat: 51.6405, lon: longitude, towns: ["chingford"], species: { latin: "Acer campestre", common: "Field Maple" }, attributes: {} });
 
-// Trees only, a one-minute ring, and one veteran tree ten minutes' walk north. The reader stands in a town-tree cell with
+// Trees only, a one-minute ring, and one veteran tree `north` degrees away (ten minutes' walk unless told otherwise). The reader stands in a town-tree cell with
 // no tree in it; the next cell west, too far for the ring to have asked for it, holds two. `cell` answers a request for either file.
-async function treesOutsideTheRing(page, cell) {
+async function treesOutsideTheRing(page, cell, north = 0.006) {
   await page.route(/\/data\/town-trees\//, (route) => {
     const file = route.request().url().split("/data/town-trees/")[1];
     if (file !== "index.json") return cell(route, file);
@@ -45,12 +45,12 @@ async function treesOutsideTheRing(page, cell) {
     ] } });
   });
   await setup(page);
-  await page.evaluate(() => {
+  await page.evaluate((north) => {
     const { latitude, longitude } = state.userLocation;
-    state.trees = [{ ...state.trees[0], latitude: latitude + 0.006, longitude, point: projectLonLat(longitude, latitude + 0.006) }];
+    state.trees = [{ ...state.trees[0], latitude: latitude + north, longitude, point: projectLonLat(longitude, latitude + north) }];
     setOverviewFilters(["trees"]);
     applyWalkingRadiusChange(1);
-  });
+  }, north);
   await waitForUiToSettle(page);
 }
 
@@ -79,13 +79,20 @@ test.describe("Nearby: outside your search area, with town trees not loaded", ()
     await expect(page.locator(STATE)).toContainText("No trees found nearby.");
   });
 
-  test("a wider radius whose trees have not loaded is offered without a count of them", async ({ page }) => {
+  test("a wider radius whose trees have not loaded is offered without a count, or a claim that the tree named is the closest", async ({ page }) => {
     await treesOutsideTheRing(page, farCell);
     const block = page.locator(STATE);
-    await expect(block.locator("p")).toHaveText(/^No trees found nearby\. The closest is \d+\s?m away, outside your search area\.$/);
+    await expect(block.locator("p")).toHaveText(/^No trees found nearby\. One is \d+\s?m away, outside your search area\.$/);
     await block.getByRole("button", { name: /^Search \d+ min$/ }).click();
     await expect(page.locator(STATE)).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-item", { hasText: "Field Maple" })).toHaveCount(2);
+  });
+
+  test("a tree past the widest radius is not called the closest while nearer trees have not loaded", async ({ page }) => {
+    await treesOutsideTheRing(page, farCell, 0.1);
+    const block = page.locator(STATE);
+    await expect(block).toHaveText(/^No trees found nearby\. One is 11(\.\d)?\s?km away, outside your search area\.$/);
+    await expect(block.getByRole("button")).toHaveCount(0);
   });
 
   test("snapshot: nearby list with the closest tree outside the search area while trees load", async ({ page }) => {
@@ -102,7 +109,7 @@ test.describe("Nearby: outside your search area, with town trees not loaded", ()
 
   test("snapshot: nearby list offering a wider radius whose trees have not loaded", async ({ page }) => {
     await treesOutsideTheRing(page, farCell);
-    await expect(page.locator(STATE)).toContainText("The closest is");
+    await expect(page.locator(STATE)).toContainText("One is");
     await expect(page.locator(STATE).getByRole("button")).toBeVisible();
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-outside-search-area-trees-unknown.png");

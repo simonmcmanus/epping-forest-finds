@@ -6422,7 +6422,8 @@ function townTreesUnknownWithinRadius(minutes) {
 // are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
 // offers that radius. When even the widest radius reaches none there is nothing to count or offer: it says how far the
 // closest is, with no button. A radius holding trees not on the map yet is offered with that distance and no count, and
-// while the walking radius itself is waiting for its trees nothing is said: the note under the list says so.
+// the match is then "One", not "The closest", since a nearer tree may be among those missing.
+// While the walking radius itself is waiting for its trees nothing is said: the note under the list says so.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
   if (!nearest || nearbyTownTreesStatus()) return "";
@@ -6432,9 +6433,10 @@ function outsideSearchAreaHtml(entries) {
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const count = reach > state.walkingDistanceMinutes ? matchesWithinWiderRadius(reach) : 0;
   const [one, many] = meta ? meta.nouns : ["match", "matches"];
-  const where = count > 0 && !townTreesUnknownWithinRadius(reach)
+  const unknown = townTreesUnknownWithinRadius(Math.max(reach, metresToWalkingMinutes(nearest.metres)));
+  const where = count > 0 && !unknown
     ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} outside your search area.`
-    : `The closest is ${formatDistance(nearest.metres)} away, outside your search area.`;
+    : `${unknown ? "One" : "The closest"} is ${formatDistance(nearest.metres)} away, outside your search area.`;
   const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
