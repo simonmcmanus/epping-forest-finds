@@ -3,8 +3,11 @@ name: CI
 on:
   # Draft pushes run no CI: the lead validates the same checks locally before
   # pushing, and CI runs once the PR is marked ready (ready_for_review).
+  # `closed` runs no jobs (see the scope job): it only joins the PR's concurrency group, which
+  # cancels the run still going for a PR that has merged or closed. Those runs used to carry on
+  # to the end and filled the account's concurrent-job limit.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
   push:
     branches: [main]
     # Bot commits that follow every merge (the cache-version bump and the snapshot-baseline
@@ -37,31 +40,41 @@ jobs:
     # reviews/ changes are docs-only (spec/ stays in: tests read it). Scope reports code=false and the heavy jobs keep their check
     # names but skip their test steps. Required checks need a success (a skipped job counts as
     # missing in scripts/ready-gate.js), so the jobs still run, just without the test steps.
+    #
+    # Every other job needs this one, so skipping it (a draft, or a closed PR) skips the run.
     name: CI scope
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.action != 'closed')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
     steps:
+      # Only file names are compared, so no history and no file contents are fetched up front. A
+      # full-history checkout took up to two and a half minutes, with every other job waiting.
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          # Two commits: a PR checks out its merge commit, whose first parent is the base.
+          fetch-depth: 2
+          filter: blob:none
+          sparse-checkout: .github
       - name: Decide whether the change touches code
         id: scope
         env:
           EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           code=true
-          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && [ "$BASE" != 0000000000000000000000000000000000000000 ]; then
-            # Three dots: changes on this branch only, not what landed on main since it branched.
-            if files=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && [ -n "$files" ]; then
-              if [ -z "$(printf '%s\n' "$files" | grep -Ev '^(docs|plans|reviews)/|^[^/]+\.md$' || true)" ]; then
-                code=false
-              fi
+          base=
+          if [ "$EVENT" = pull_request ]; then
+            base=HEAD^1
+          elif [ "$EVENT" = push ] && git fetch --quiet --depth=1 --filter=blob:none origin "$BEFORE"; then
+            base=$BEFORE
+          fi
+          # An unknown base or an empty list runs everything.
+          if [ -n "$base" ] && files=$(git diff --no-renames --name-only "$base" HEAD) && [ -n "$files" ]; then
+            if [ -z "$(printf '%s\n' "$files" | grep -Ev '^(docs|plans|reviews)/|^[^/]+\.md$' || true)" ]; then
+              code=false
             fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -70,7 +83,6 @@ jobs:
   unit:
     name: Unit tests
     needs: scope
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -92,17 +104,14 @@ jobs:
         if: needs.scope.outputs.code == 'true'
 
   e2e:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # One Playwright project per runner, rather than both on one. A GitHub-hosted runner has
-    # 2 vCPUs; running the whole suite on a single one meant 4 workers sharing them, which
-    # starved the app's boot-and-draw cycle and failed whole spec files in `beforeEach`. Two
-    # runners at 2 workers each (see playwright.config.js) gives every worker a full core for
-    # the same total parallelism. Each project is split into five shards, balanced by recorded
-    # test duration (see the run step), so the ten resulting jobs run concurrently. Setup is
-    # about a minute of each job and the tests are the rest, so the shard count barely changes
-    # total runner time but decides how long a run takes: three shards ran 20-29 minutes each.
-    # Standard runners are free for this public repository; the constraint is the account's
-    # 20 concurrent jobs, which depends on total runner time rather than the job count.
+    # One Playwright project per runner, rather than both on one, at 2 workers each (see
+    # playwright.config.js). Each project is split into shards of about equal recorded duration
+    # (see the run step). The phone project holds most of the tests, so it gets most of the
+    # shards; the counts are chosen so that every E2E and visual job takes about as long.
+    # Setup is about a minute and a half of each job, so more shards barely change total runner
+    # time but decide how long a run takes. Standard runners are free for this public
+    # repository; the constraint is the account's 20 concurrent jobs. A run peaks at 19 (unit,
+    # 14 E2E, 4 visual), so adding a shard here means taking one from somewhere else.
     # fail-fast is off so one shard's failure still lets the others report.
     #
     # This job excludes every "snapshot: ..." test (see the `visual-snapshots` job below) --
@@ -116,7 +125,7 @@ jobs:
     # apt-installed fonts/libs from scratch on every job, ~25-30s of setup and a network
     # dependency on cdn.playwright.dev/the apt mirrors that added nothing but risk. Bump this
     # tag only in lockstep with the @playwright/test version in package.json.
-    name: E2E tests (${{ matrix.project }}, shard ${{ matrix.shard }})
+    name: E2E tests (${{ matrix.run }})
     needs: scope
     runs-on: ubuntu-latest
     container:
@@ -124,8 +133,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [desktop, mobile]
-        shard: [1, 2, 3, 4, 5]
+        # "<project>, shard <n> of <total>". The run step reads all three from this string, and
+        # test/ci-shards.test.js checks that each project's list is complete.
+        run:
+          - desktop, shard 1 of 3
+          - desktop, shard 2 of 3
+          - desktop, shard 3 of 3
+          - mobile, shard 1 of 11
+          - mobile, shard 2 of 11
+          - mobile, shard 3 of 11
+          - mobile, shard 4 of 11
+          - mobile, shard 5 of 11
+          - mobile, shard 6 of 11
+          - mobile, shard 7 of 11
+          - mobile, shard 8 of 11
+          - mobile, shard 9 of 11
+          - mobile, shard 10 of 11
+          - mobile, shard 11 of 11
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -142,59 +166,67 @@ jobs:
         if: needs.scope.outputs.code == 'true'
         # Which tests each project runs is decided in playwright.config.js: desktop does not repeat
         # the functional tests mobile already runs.
+        shell: bash
+        env:
+          RUN: ${{ matrix.run }}
         run: |
           # Split by recorded duration, not test count: Playwright's --shard gives every shard the
           # same number of tests in file order, which left the slow spec files together in one
           # 22-minute shard. scripts/e2e-shard-plan.js puts each test location on the shard with
           # the least recorded time (scripts/e2e-shard-durations.json); every shard computes the
           # same plan from the same list, so together they run each test exactly once.
-          npx playwright test --list --reporter=json --project=${{ matrix.project }} \
+          read -r project _ shard _ total <<< "${RUN/,/}"
+          npx playwright test --list --reporter=json --project="$project" \
             --grep-invert "snapshot:" > "$RUNNER_TEMP/e2e-list.json"
-          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" ${{ matrix.project }} ${{ matrix.shard }} 5)
+          tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/e2e-list.json" "$project" "$shard" "$total")
           if [ -z "$tests" ]; then
             echo "No tests are planned for this shard."
             exit 0
           fi
-          npx playwright test --project=${{ matrix.project }} --grep-invert "snapshot:" $tests
+          npx playwright test --project="$project" --grep-invert "snapshot:" $tests
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
         with:
           # Per project+shard, or the jobs collide on one artifact name.
-          name: playwright-report-${{ matrix.project }}-shard${{ matrix.shard }}
+          name: playwright-report (${{ matrix.run }})
+          overwrite: true
           path: playwright-report/
           retention-days: 14
 
   visual-snapshots:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    # Not on main pushes: update-snapshots.yml runs the same tests on every one of them, to
+    # refresh the baselines, and fails on the same setup, boot, assertion and timeout failures.
+    if: github.event_name != 'push'
     # The "snapshot: ..." tests only (see the `e2e` job above for everything else), as their
     # own check so a pixel-diff shows up as "Visual snapshots (desktop + mobile)" rather than muddying
     # "E2E tests" -- the two have very different reliability characteristics and a failure in
     # one says nothing about the other. Every app screen and public page has desktop and mobile
     # baselines; the no-JavaScript snapshots are desktop only.
     #
-    # --retries=1, unlike the e2e job's retries:0: canvas screenshot diffs here have repeatedly
-    # proven non-deterministic on an otherwise-unchanged commit (see spec/agents.md), where the
-    # e2e job's functional assertions have not. A retry absorbs that known noise instead of
-    # requiring a human to notice and re-run CI by hand; a persistent pixel difference produces comparison images
-    # and a warning. Setup, boot, assertion and timeout failures remain blocking.
+    # No retries. A pixel difference is a warning for review whether or not it repeats, and any
+    # other failure blocks on its first attempt (scripts/classify-visual-results.js), so a retry
+    # changed no verdict. It did run every changed screen twice: on 23 December 2026 one PR
+    # retried 813 comparisons and got the same answer for each, for about half of an hour-long job.
+    # Setup, boot, assertion and timeout failures remain blocking.
     # A pixel diff is published for review, not committed into the PR branch. The trusted
     # workflow_run publisher consumes the uploaded renders and updates the PR description. The
     # main-branch snapshot workflow regenerates canonical baselines after the source change merges
     # and commits them directly to main through the same protected-branch App path as cache bumps,
     # so binary baseline files cannot conflict across feature branches.
     #
-    # One job per project, run side by side: mobile and desktop one after the other in a single
-    # job took about 27 minutes, the longest job in a run. The `visual-snapshots-result` job
-    # below joins them back into the one "Visual snapshots (desktop + mobile)" check and the one
-    # `playwright-visual-candidates` artifact that the ready gate and the publisher read.
-    name: Visual snapshots (${{ matrix.project }})
+    # Two shards per project, split by recorded duration like the `e2e` job above. The
+    # `visual-snapshots-result` job below joins them back into the one "Visual snapshots
+    # (desktop + mobile)" check and the one `playwright-visual-candidates` artifact that the
+    # ready gate and the publisher read. Files and folders are named "<project>-<shard>" until then.
+    name: Visual snapshots (${{ matrix.project }}, shard ${{ matrix.shard }} of 2)
     needs: scope
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         project: [mobile, desktop]
+        shard: [1, 2]
     container:
       image: mcr.microsoft.com/playwright:v1.61.1-noble
     permissions:
@@ -206,7 +238,7 @@ jobs:
           fetch-depth: 2
       - name: Trust the checked-out workspace for Git
         if: needs.scope.outputs.code == 'true'
-        # The reporter reads tracked baselines on every event, including main pushes.
+        # The reporter reads tracked baselines on every event this job runs for.
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Show which changed files can move pixels
         if: github.event_name == 'pull_request'
@@ -233,47 +265,54 @@ jobs:
       - name: Build pages before visual tests
         if: needs.scope.outputs.code == 'true'
         run: npm run build
-      - name: Run visual snapshot tests (${{ matrix.project }})
+      - name: Run visual snapshot tests (${{ matrix.project }}, shard ${{ matrix.shard }})
         if: needs.scope.outputs.code == 'true'
         id: visual
         env:
-          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}.json
+          PLAYWRIGHT_JSON_OUTPUT_FILE: visual-results-${{ matrix.project }}-${{ matrix.shard }}.json
           VISUAL_PROJECT: ${{ matrix.project }}
-          VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}
+          VISUAL_EVIDENCE_DIR: visual-evidence-${{ matrix.project }}-${{ matrix.shard }}
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-${{ matrix.project }}-${{ matrix.shard }}
+          VISUAL_SHARD: ${{ matrix.shard }}
         run: |
           bash -o pipefail -c '
+            set -e
+            env -u PLAYWRIGHT_JSON_OUTPUT_FILE npx playwright test --list --reporter=json \
+              --project="$VISUAL_PROJECT" --grep "snapshot:" > "$RUNNER_TEMP/visual-list.json"
+            tests=$(node scripts/e2e-shard-plan.js "$RUNNER_TEMP/visual-list.json" "$VISUAL_PROJECT" "$VISUAL_SHARD" 2)
+            # No filters would mean every test, not none.
+            [ -n "$tests" ]
             set +e
             npx playwright test --project="$VISUAL_PROJECT" --grep "snapshot:" \
               --reporter=list,html,json,./.github/scripts/visual-reporter.cjs \
-              --update-snapshots=missing --retries=1
+              --update-snapshots=missing --retries=0 $tests
             status=$?
             set -e
-            [ ! -d test-results ] || mv test-results "test-results-$VISUAL_PROJECT"
-            node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT.json" "$status"
+            node scripts/classify-visual-results.js "visual-results-$VISUAL_PROJECT-$VISUAL_SHARD.json" "$status"
           '
         continue-on-error: true
       - name: Upload visual snapshot candidates
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-visual-candidates-${{ matrix.project }}
+          name: playwright-visual-candidates-${{ matrix.project }}-${{ matrix.shard }}
+          # Only what the publisher reads: the evidence folder already holds every differing and
+          # every new screenshot, and the report below carries the failure images and traces.
+          # Sending those again, with every unchanged baseline, made this a 4 GB upload.
           # A re-run of failed jobs uploads again into the same run.
           overwrite: true
           path: |
-            test-results-${{ matrix.project }}/
-            test/e2e/__screenshots__/
-            playwright-report-${{ matrix.project }}/
-            visual-results-${{ matrix.project }}.json
-            visual-evidence-${{ matrix.project }}/
+            visual-results-${{ matrix.project }}-${{ matrix.shard }}.json
+            visual-evidence-${{ matrix.project }}-${{ matrix.shard }}/
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report-visual-${{ matrix.project }}
-          path: playwright-report-${{ matrix.project }}/
+          name: playwright-report-visual-${{ matrix.project }}-${{ matrix.shard }}
+          overwrite: true
+          path: playwright-report-${{ matrix.project }}-${{ matrix.shard }}/
           retention-days: 14
       - name: Fail on incomplete or non-screenshot visual test failures
         if: always() && steps.visual.outcome == 'failure'
@@ -282,26 +321,32 @@ jobs:
           exit 1
 
   visual-snapshots-result:
-    # Joins the per-project visual jobs into the check and artifact everything downstream reads:
+    # Joins the visual shards into the check and artifact everything downstream reads:
     # scripts/ready-gate.js requires "Visual snapshots (desktop + mobile)", and
-    # publish-visual-snapshots.yml downloads `playwright-visual-candidates`. The two projects'
-    # files never collide (their folders and new baselines are named per project; the committed
-    # baselines are identical in both), so merging the artifacts gives the layout the single job
-    # used to upload. Skipped with the visual jobs on a draft; red if either of them is not green.
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
-    needs: visual-snapshots
+    # publish-visual-snapshots.yml downloads `playwright-visual-candidates` with one
+    # `visual-evidence-<project>` folder each. The shards' other files never collide (they
+    # are named per shard). Skipped with the visual jobs; red if any is not green.
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.scope.result != 'skipped' }}
+    needs: [scope, visual-snapshots]
     name: Visual snapshots (desktop + mobile)
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - name: Download both projects' visual snapshot candidates
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: .github
+      - name: Download every shard's visual snapshot candidates
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
           pattern: playwright-visual-candidates-*
           merge-multiple: true
           path: visual-candidates
+      - name: Join the shards' evidence into one folder per project
+        if: needs.scope.outputs.code == 'true'
+        run: node .github/scripts/merge-visual-evidence.cjs visual-candidates 2
       - name: Upload the combined visual snapshot candidates
         uses: actions/upload-artifact@v4
         with:
@@ -310,10 +355,10 @@ jobs:
           overwrite: true
           if-no-files-found: ignore
           retention-days: 14
-      - name: Fail unless both projects' visual jobs passed
+      - name: Fail unless every visual job passed
         if: needs.visual-snapshots.result != 'success'
         env:
           RESULT: ${{ needs.visual-snapshots.result }}
         run: |
-          echo "::error title=Visual snapshots incomplete::A per-project visual job did not pass (result: $RESULT). Open the Visual snapshots (mobile) and (desktop) jobs."
+          echo "::error title=Visual snapshots incomplete::A visual snapshot shard did not pass (result: $RESULT). Open the Visual snapshots jobs."
           exit 1

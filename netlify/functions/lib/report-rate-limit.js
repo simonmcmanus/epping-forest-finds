@@ -10,6 +10,7 @@
 // leave the GitHub token open to abuse. Usage tracking, which holds no such token, opts out with `failOpen`.
 const { createHash, createHmac } = require("crypto");
 const { mapLimit } = require("./map-limit");
+const { putIfNew } = require("./community-store");
 
 const DEFAULT_LIMITS = { perIp: 20, perDevice: 10, global: 300 };
 const HOUR_MS = 60 * 60 * 1000;
@@ -67,6 +68,29 @@ const hashed = (value) => createHash("sha256").update(String(value)).digest("hex
 const dailySecret = () => process.env.COMMUNITY_REF_SECRET || process.env.AUTH_SECRET || "forest-finds";
 const dailyKeyHash = (value, secret = dailySecret()) => createHmac("sha256", secret).update(String(value)).digest("hex").slice(0, 24);
 
+// Takes one of `limit` slots for this value in this clock hour and resolves its key, or null when none is left. Each
+// slot is its own create-only key: the create is atomic and a new key is readable at once, so the cap holds for
+// requests sent together. The key ends in the day, so pruneDailyCaps removes it. `prefix` is "ips" or "accounts",
+// `name` keeps one user's slots apart from another's, and `skip` holds keys already known to be taken.
+const slotPrefix = (prefix, name, value, now) => `${prefix}/${name}-${dailyKeyHash(value)}-${new Date(now).toISOString().slice(11, 13)}-`;
+async function claimSlot(store, { prefix, name, value, limit, now = Date.now(), skip }) {
+  const start = slotPrefix(prefix, name, value, now);
+  const day = new Date(now).toISOString().slice(0, 10);
+  for (let n = 0; n < limit; n += 1) {
+    const key = `${start}${n}-${day}`;
+    if (skip && skip.has(n)) continue;
+    if (await putIfNew(store, key, { at: now })) return key;
+  }
+  return null;
+}
+
+// The slot numbers already listed as taken, so a full hour is refused after one listing. Only a shortcut: a listing
+// that is behind just means more creates are tried.
+async function takenSlots(store, { prefix, name, value, now = Date.now() }) {
+  const keys = await store.list(slotPrefix(prefix, name, value, now));
+  return new Set(keys.map((key) => Number((/-(\d+)-\d{4}-\d{2}-\d{2}$/.exec(key) || [])[1])));
+}
+
 // Deletes ips/ and accounts/ daily counters whose trailing -YYYY-MM-DD day is older than yesterday (UTC).
 // Best effort: at most PRUNE_MAX_PER_RUN deletions per run (the next hourly run takes the rest; keys older than
 // yesterday are only ever deleted), PRUNE_CONCURRENCY at a time, and a failed delete is skipped, never thrown.
@@ -111,4 +135,4 @@ async function checkRateLimit(store, { ip = "", deviceId = "", account = "", now
   }
 }
 
-module.exports = { dailyKeyHash, pruneDailyCaps, configuredCommunityDailyLimits, COMMUNITY_DAILY_LIMITS, checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };
+module.exports = { claimSlot, takenSlots, dailyKeyHash, pruneDailyCaps, configuredCommunityDailyLimits, COMMUNITY_DAILY_LIMITS, checkRateLimit, configuredLimits, configuredCommunityLimits, clientIp, DEFAULT_LIMITS, COMMUNITY_LIMITS };

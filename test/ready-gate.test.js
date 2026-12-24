@@ -5,20 +5,18 @@ const {evaluateReadyGate, requiredChecksFromCi} = require('../scripts/ready-gate
 
 const ACTIONS = {slug: 'github-actions'};
 const ok = name => ({name, app: ACTIONS, status: 'completed', conclusion: 'success'});
-const green = () => [
-  ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'),
-  ...['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => ok(`E2E tests (${p}, shard ${s})`))),
-];
+const E2E_NAMES = [['desktop', 3], ['mobile', 11]].flatMap(([p, n]) => Array.from({length: n}, (_, i) => `E2E tests (${p}, shard ${i + 1} of ${n})`));
+const green = () => [ok('Unit tests'), ok('Visual snapshots (desktop + mobile)'), ...E2E_NAMES.map(ok)];
 
 test('all required checks green passes the gate', () => {
   assert.deepEqual(evaluateReadyGate(green()), {ok: true, blockers: []});
 });
 
 test('a failing E2E shard blocks and is named', () => {
-  const runs = green().map(r => r.name === 'E2E tests (mobile, shard 1)' ? {...r, conclusion: 'failure'} : r);
+  const runs = green().map(r => r.name === 'E2E tests (mobile, shard 1 of 11)' ? {...r, conclusion: 'failure'} : r);
   const res = evaluateReadyGate(runs);
   assert.equal(res.ok, false);
-  assert.ok(res.blockers.some(b => b.includes('E2E tests (mobile, shard 1)')));
+  assert.ok(res.blockers.some(b => b.includes('E2E tests (mobile, shard 1 of 11)')));
 });
 
 test('a missing required check blocks', () => {
@@ -63,7 +61,6 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 
-const E2E_NAMES = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
 // Two "pages" of `gh api --paginate --jq '.check_runs[] | @json'` output, one object per line.
 const jsonLines = skip => {
   const page1 = ['Unit tests', 'Visual snapshots (desktop + mobile)'];
@@ -86,16 +83,16 @@ test('CLI reads paginated JSON-lines check runs and passes when all are green', 
 });
 
 test('CLI names the missing E2E shard from JSON-lines input', () => {
-  const res = runCli(jsonLines('E2E tests (mobile, shard 3)'));
+  const res = runCli(jsonLines('E2E tests (mobile, shard 3 of 11)'));
   assert.equal(res.status, 0, res.stderr);
   const out = JSON.parse(res.stdout);
   assert.equal(out.ok, false);
-  assert.ok(out.blockers.some(b => b.includes('E2E tests (mobile, shard 3)')));
+  assert.ok(out.blockers.some(b => b.includes('E2E tests (mobile, shard 3 of 11)')));
 });
 
 test('a single missing shard blocks even when other shards are green', () => {
-  const res = evaluateReadyGate(green().filter(r => r.name !== 'E2E tests (desktop, shard 3)'));
-  assert.deepEqual(res.blockers, ['E2E tests (desktop, shard 3) is missing']);
+  const res = evaluateReadyGate(green().filter(r => r.name !== 'E2E tests (desktop, shard 3 of 3)'));
+  assert.deepEqual(res.blockers, ['E2E tests (desktop, shard 3 of 3) is missing']);
 });
 
 test('skipped and neutral required checks are open', () => {
@@ -117,14 +114,13 @@ test('a skipped run newer than a real failure of the same name still blocks', ()
 
 const CI_YML = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
 
-test('required checks follow the ci.yml e2e matrix: two projects by five shards, no shard 6', () => {
+test('required checks follow the ci.yml e2e matrix: three desktop and eleven mobile shards', () => {
   const names = requiredChecksFromCi(CI_YML);
-  assert.equal(names.filter(n => n.startsWith('E2E tests (')).length, 10);
-  assert.ok(names.includes('E2E tests (mobile, shard 5)'));
-  assert.ok(!names.some(n => /shard (0|[6-9])\)/.test(n)));
-  // The per-project visual jobs feed the one combined check; only that one is required.
+  assert.equal(names.filter(n => n.startsWith('E2E tests (')).length, 14);
+  assert.ok(names.includes('E2E tests (mobile, shard 11 of 11)'));
+  // The visual shards feed the one combined check; only that one is required.
   assert.ok(names.includes('Visual snapshots (desktop + mobile)'));
-  assert.ok(!names.includes('Visual snapshots (mobile)') && !names.includes('Visual snapshots (desktop)'));
+  assert.ok(names.filter(n => n.startsWith('Visual snapshots')).length === 1);
   assert.deepEqual(evaluateReadyGate(green()), {ok: true, blockers: []});
 });
 

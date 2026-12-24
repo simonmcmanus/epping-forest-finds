@@ -132,7 +132,8 @@ function parseEdition(rawHtml) {
   const ai = [];
   while ((m = aiRe.exec(aiNote))) ai.push(m[1]);
   return {
-    heading: plain(first(/<h1 class="title">([\s\S]*?)<\/h1>/, html)),
+    // The email prints the publication's name above the heading itself, so only the date is taken.
+    heading: plain(first(/<h1 class="title">([\s\S]*?)<\/h1>/, html).replace(/<span class="(?:ledger-name|visually-hidden)">[^<]*<\/span>/g, "")),
     banner: first(/<p class="banner">([\s\S]*?)<\/p>/, html),
     stats, sections, mapSection: mapSection ? { title: plain(first(/<h2 class="section-title">([\s\S]*?)<\/h2>/, mapSection)), sub: first(/<p class="section-sub">([\s\S]*?)<\/p>/, mapSection) } : null,
     aboutNote: first(/<div class="about-note">([\s\S]*?)<\/div>/, html),
