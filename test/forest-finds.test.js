@@ -25055,7 +25055,7 @@ test("history line: names who reigned when the tree took root, then the nearest 
 });
 
 test("history line: the monarch is not named twice when the event is theirs", () => {
-  assert.equal(app.treeHistoryLine(1877), "Probably took root in Queen Victoria's reign, and was already growing when she declared the Forest open to the public in 1882.");
+  assert.equal(app.treeHistoryLine(1877), "Probably took root in Queen Victoria's reign, and was already growing when she dedicated the Forest to the public in 1882.");
   assert.equal(app.treeHistoryLine(1840), "Probably took root in Queen Victoria's reign, and was already growing when the Epping Forest Act saved the Forest for the public in 1878.");
   assert.equal(app.treeHistoryLine(1801), "Probably took root in George III's reign, and was already growing when Queen Victoria came to the throne in 1837.");
 });

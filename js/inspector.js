@@ -504,7 +504,7 @@ const TREE_HISTORY_EVENTS = [
   { year: 1805, name: "the Battle of Trafalgar", mark: "The Battle of Trafalgar", text: "the Battle of Trafalgar was fought in 1805" },
   { year: 1837, name: "Queen Victoria’s reign", mark: "Queen Victoria comes to the throne", text: "Queen Victoria came to the throne in 1837" },
   { year: 1878, name: "the Epping Forest Act", mark: "The Epping Forest Act saves the Forest", text: "the Epping Forest Act saved the Forest for the public in 1878" },
-  { year: 1882, name: "the Forest’s royal dedication", mark: "Queen Victoria dedicates the Forest to the public", text: "Queen Victoria declared the Forest open to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she declared the Forest open to the public in 1882" },
+  { year: 1882, name: "the Forest’s royal dedication", mark: "Queen Victoria dedicates the Forest to the public", text: "Queen Victoria dedicated the Forest to the public in 1882", monarch: "Queen Victoria", sameMonarchText: "she dedicated the Forest to the public in 1882" },
 ];
 // Who reigned from each year (inclusive), oldest first. Generic app copy. `phrase` completes "Probably took root ...".
 // `icon` is the registry name of the illustration for that reign's history card.

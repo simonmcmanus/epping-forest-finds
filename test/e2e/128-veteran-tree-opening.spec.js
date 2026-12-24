@@ -125,6 +125,27 @@ test.describe("with motion", () => {
       expect(await page.locator("#compassArrow").evaluate((el) => el.getAnimations().length)).toBe(0);
     });
 
+    test("a cold tree link keeps the tree on screen while the map is revealed, and opens it once", async ({ page }) => {
+      // Every frame painted from the first sight of the tree page.
+      await page.addInitScript(() => {
+        const screens = [];
+        window.__screens = screens;
+        const sample = () => {
+          const screen = document.querySelector("#inspectorBody article.tree-detail") ? "tree" : document.querySelector("#inspectorBody .nearest-list") ? "list" : "other";
+          if ((screens.length || screen === "tree" || window.__opening.length) && screens.at(-1) !== screen) screens.push(screen);
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      });
+      await setup(page, `/nearby#tree=${OLD_OAK}`);
+      await page.waitForSelector(".map-stage.map-revealed");
+      await expect(page.locator("#inspectorBody .tree-detail")).toBeVisible();
+      await settle(page);
+      const screens = await page.evaluate(() => window.__screens);
+      expect(screens, "no flash of the Nearby list once the tree has opened").toEqual(["tree"]);
+      expect((await recorded(page)).filter((a) => a.name === "inspectorTitleEmoji").length, "one opening").toBe(1);
+    });
+
     test("the arrow follows a change of heading in the middle of its swing", async ({ page }) => {
       await setup(page, `/nearby#tree=${OLD_OAK}`);
       await expect.poll(async () => (await recorded(page)).filter((a) => a.name === "compassArrow").length).toBe(1);

@@ -1305,7 +1305,7 @@ The public-realm and protected trees of the four beta towns (data and loading: s
   `.nearest-item` link with its distance and the place's category icon (a blue plaque shows the Plaques roundel, via `placeLabelFilterKey`). A `/find/<slug>/` landing keeps its server-rendered
   panel on screen until its own place is selected: `selectOverview()` does not paint the Nearby
   list over it while the place is still loading (`findLandingAwaitingPlace`, js/router.js), and the
-  loader applies the place's selection as soon as its landmark arrives. Its Filters toggle stays hidden through that wait. Neither section names a data source for its
+  loader applies the place's selection as soon as its landmark arrives. A `#place=` or `#tree=` link already on screen when boot reveals the map stays there: the reveal does not paint the Nearby list over it (`launchScreenOpen`, js/app.js), so a tree's opening plays once. Its Filters toggle stays hidden through that wait. Neither section names a data source for its
   distances (computed entirely from this site's own data, not fetched from anywhere). The
   nearest-tree and nearest-cow links both carry this place's own position via `/nearby/trees/`'s
   and `/nearby/cows/`'s own `near=<lat>,<lon>` anchor route, and every in-app link rendered into

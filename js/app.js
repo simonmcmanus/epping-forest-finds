@@ -759,14 +759,19 @@ let compassRequestInFlight = false;
 
 boot();
 
+// The screen the launch URL names is already up (the data opened it), so boot must not draw over it.
+function launchScreenOpen() {
+  return Boolean(state.selected?.item) && sameRouteValue(currentScreenRoute(), routeValueFromLocation());
+}
+
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
 // animates to the final framing -- shared by boot's real-fix success path and, via
 // applyDefaultLocation(), its no-real-fix one (revealNoRealLocation below), so both get the same
 // polished reveal rather than one of them settling for a plain zoom pulse.
 async function revealMapCenteredOnUser() {
   // A /find/ landing's place is selected by applySelectionFromHash below, so the Nearby list is not
-  // painted over the server-rendered panel first.
-  if (!findLandingSlug() && !communityScreenOpen()) selectOverview();
+  // painted over the server-rendered panel first. Nor over a deep link's place or tree already on screen.
+  if (!findLandingSlug() && !communityScreenOpen() && !launchScreenOpen()) selectOverview();
   draw();
 
   // Snap the camera onto the walking-radius circle before the reveal animation -- the same
@@ -1142,9 +1147,9 @@ async function boot() {
         const landingStillPending = findLandingSelectionPending;
         // A screen the launch URL named and the data has already opened stays open: a reader who had
         // left it would have cleared state.selected, and the URL (unwritten while booting) still names it.
-        const launchScreenOpen = Boolean(state.selected?.item) && sameRouteValue(currentScreenRoute(), routeValueFromLocation());
+        const launchStillOpen = launchScreenOpen();
         // ...and so does a place, tree or cow the reader picked since: their choice, not the fix's, decides.
-        const preserve = launchScreenOpen || (readerLeftLaunchScreen && Boolean(state.selected?.item));
+        const preserve = launchStillOpen || (readerLeftLaunchScreen && Boolean(state.selected?.item));
         const { latitude, longitude } = applyLocationFix(locResult.position, { preserveSelection: preserve });
         if (readerLeftLaunchScreen) {
           // The reader moved off the launch screen while the fix was on its way: that choice stands.
