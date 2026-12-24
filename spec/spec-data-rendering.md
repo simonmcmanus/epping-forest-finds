@@ -575,7 +575,7 @@ invisible control.
 
 ### Panel body spacing
 
-Every panel and tab body (`.inspector-body`) keeps `--panel-pad-top` (20px) between the header or tab strip and its first content (the gap under `.town-tabs` is `--panel-pad-top` too), and `--panel-pad-bottom` (32px) between its last content and the sheet's bottom edge. The padding is set once on the shared container; a screen does not add its own top or bottom gap, so the About tab no longer runs to the edge.
+Every panel and tab body (`.inspector-body`) keeps `--panel-pad-top` (20px) between the header or tab strip and its first content (the gap under `.town-tabs` is `--panel-pad-top` too; the strip meets the header flush, but with a notice above it, such as a failed download, it sits below the notice and never over it), and `--panel-pad-bottom` (32px) between its last content and the sheet's bottom edge. The padding is set once on the shared container; a screen does not add its own top or bottom gap, so the About tab no longer runs to the edge.
 
 ### Panel header
 
