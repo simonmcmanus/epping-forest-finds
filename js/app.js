@@ -876,6 +876,7 @@ async function boot() {
     && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  syncChristmasRobin(els.inspector);
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
   showRefreshNotice();
@@ -7027,6 +7028,7 @@ function setupVisibilityRecovery() {
       return;
     }
     syncNearbySunsetLine();
+    syncChristmasRobin(els.inspector);
     handleForegroundResume();
   });
 

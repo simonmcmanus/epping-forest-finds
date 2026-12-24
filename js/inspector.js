@@ -1504,6 +1504,8 @@ function selectOverview(animate = false) {
     return;
   }
   els.inspector.classList.add("nearby-overview");
+  // Before the early returns below, which keep a server-rendered list: the Christmas robin sits on this list too.
+  markForestNearby();
   if (typeof updateDocumentTitle === "function") updateDocumentTitle();
   if (findLandingAwaitingPlace()) return;
   // Bare /nearby's static list stays as drawn while the hold is on; the one rebuild happens on release.
@@ -2551,6 +2553,13 @@ function animateNearestItemReorder(previousPositions) {
       }, 180);
     }
   });
+}
+
+// The forest's own Nearby list, not a town page, the towns view or the Walks page (css/map-ui.css, the Christmas robin).
+function markForestNearby() {
+  const scope = townCategoryScope();
+  const town = state.townChoosing || state.townSlug || _serverRenderedTownPage || onTownsPage() || (scope && !scope.def.synthetic);
+  els.inspector.classList.toggle("is-forest-nearby", !town && !walksPageShowing());
 }
 
 function isOverviewScreenActive() {

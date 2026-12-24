@@ -217,6 +217,19 @@
     demo("radii-shadows", { title: "Shadows", html: `<div class="ds-shadow-grid">${shadows}</div>`, classes: ["--tile-shadow", "--c-lift", "--shadow", "--inspector-shadow", "--button-shadow", "--press-shadow"], source: "css/base.css, css/inspector.css" });
   }
 
+  function christmasRobinDemo() {
+    const figure = demo("christmas-robin", {
+      title: "Perched robin (tap to hop and turn round)", html: "",
+      classes: [".christmas-robin", ".christmas-snow", "--motion-robin-flight", "--motion-robin-peck", "--motion-snow-fall", "--snow-flake"],
+      source: "js/christmas-robin.js; css/map-ui.css",
+      note: "In the app it flies in once a session to the Nearby panel while snow falls for about four seconds. With reduced motion it is already perched and there is no snow.",
+    });
+    if (!figure) return;
+    const robin = christmasRobinElement();
+    robin.addEventListener("click", () => christmasRobinTap(robin));
+    figure.querySelector(".ds-stage").appendChild(robin);
+  }
+
   function motion() {
     const root = getComputedStyle(document.documentElement);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -224,7 +237,10 @@
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
-      ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"]];
+      ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"],
+      ["--motion-robin-flight", "the Christmas robin flying in to the Nearby panel", "--ease-out"],
+      ["--motion-robin-peck", "one of the robin's two pecks on landing", "--ease-in-out"],
+      ["--motion-snow-fall", "one snowflake falling over the map at Christmas", "linear"]];
     const timing = (ease) => (ease.startsWith("--") ? `var(${ease})` : ease);
     const rows = tokens.map(([name, use, ease]) => `<div class="ds-motion-row"><div><code>${name}</code> ${esc(root.getPropertyValue(name).trim())} · <code>${ease}</code> · ${esc(use)}</div>` +
       `<button class="ds-play" type="button" data-play="${name}" data-ease="${ease}">Play</button><div class="ds-track" data-track="${name}"><span class="ds-ball" style="transition:transform var(${name}) ${timing(ease)}"></span></div></div>`).join("");
@@ -1103,6 +1119,7 @@
     townLabels(towns);
     treeKinds();
     radiusGestureLabel();
+    christmasRobinDemo();
     walkTiles(walks);
     walkRow(walks);
     coinsToEarn();

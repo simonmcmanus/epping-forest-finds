@@ -104,6 +104,7 @@ const APP_SHELL = [
   "./js/badge-moment.js",
   "./js/arrival.js",
   "./js/sunset.js",
+  "./js/christmas-robin.js",
   "./js/adventure.js",
   "./js/app.js",
 ].map(withRelease);

@@ -795,3 +795,86 @@ a.nearest-item {
   width: 1.4rem;
   height: 1.4rem;
 }
+
+/* The Christmas robin (js/christmas-robin.js): a 44px button perched on the Nearby panel, outside it because the panel
+   clips. --robin-top and --robin-right are the panel's top and right edges. Beside the side panel the nav bar sits just
+   above, so there the robin sits in the panel's top corner; on the bottom sheet it stands on the top edge. */
+.christmas-robin {
+  display: grid;
+  place-items: end center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--stat-chip-radius);
+  background: none;
+  cursor: pointer;
+}
+.christmas-robin span { display: block; }
+.christmas-robin svg { display: block; overflow: visible; pointer-events: none; }
+.christmas-robin-face { transition: transform var(--motion-base) var(--ease-in-out); }
+.christmas-robin.is-turned .christmas-robin-face { transform: scaleX(-1); }
+.christmas-robin-body { transform-origin: 23px 33px; }
+.christmas-robin-wing { transform-origin: 26px 23px; }
+.map-stage > .christmas-robin {
+  position: absolute;
+  top: calc(var(--robin-top, 0px) + var(--space-1));
+  left: calc(var(--robin-right, 0px) - var(--tap-target) - var(--space-3));
+  z-index: 2;
+  visibility: hidden;
+}
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin:not(.is-crowded) { visibility: visible; }
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 500px),
+(max-width: 760px) {
+  .map-stage > .christmas-robin {
+    top: calc(var(--robin-top, 0px) - var(--tap-target));
+    z-index: 1;
+  }
+}
+/* Arrival: fly in, then peck twice. Only while on screen, so it waits for the Nearby list. */
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-flight { animation: christmas-robin-fly var(--motion-robin-flight) var(--ease-out) both; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-wing { animation: christmas-robin-flap calc(var(--motion-robin-flight) / 8) var(--ease-in-out) 8 alternate; }
+.map-stage > .inspector.nearby-overview.is-forest-nearby:not(.minimized) ~ .christmas-robin.is-arriving:not(.is-crowded) .christmas-robin-body { animation: christmas-robin-peck var(--motion-robin-peck) var(--ease-in-out) var(--motion-robin-flight) 2; }
+/* The arrival waits while a blocking card (Map setup, the beta welcome, any dialog) is up, so it is not used up unseen. */
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving { visibility: hidden !important; }
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving span,
+body:has(.onboarding-overlay:not([hidden]), [role="dialog"][aria-modal="true"]:not([hidden]), dialog[open]) .map-stage > .christmas-robin.is-arriving g { animation: none !important; }
+.christmas-robin.is-hopping .christmas-robin-hop { animation: christmas-robin-hop var(--motion-screen) var(--ease-in-out); }
+@keyframes christmas-robin-fly {
+  0% { opacity: 0; transform: translate(40px, -160px); }
+  20% { opacity: 1; }
+  60% { transform: translate(20px, -56px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes christmas-robin-flap { to { transform: rotate(-55deg); } }
+@keyframes christmas-robin-peck { 45%, 55% { transform: rotate(28deg); } }
+@keyframes christmas-robin-hop { 50% { transform: translateY(calc(-1 * var(--space-4))); } }
+
+/* Snow over the map, once. Under the panel and nav, and never in the way of the map. */
+.christmas-snow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.christmas-snow i {
+  position: absolute;
+  top: calc(-1 * var(--space-3));
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--snow-flake);
+  box-shadow: 0 0 2px var(--snow-flake-edge);
+  opacity: 0;
+  animation: christmas-snow-fall var(--motion-snow-fall) linear calc(var(--motion-snow-fall) * var(--flake-delay)) both;
+}
+@keyframes christmas-snow-fall {
+  0% { opacity: 0; transform: translate(0, 0) scale(var(--flake-scale)); }
+  10%, 75% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(calc(var(--flake-drift) * var(--space-4)), 70vh) scale(var(--flake-scale)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .christmas-robin * { animation: none !important; transition: none !important; }
+  .christmas-snow { display: none; }
+}

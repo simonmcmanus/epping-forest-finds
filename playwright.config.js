@@ -59,6 +59,7 @@ const mobileTestMatch = [
   "**/109-row-icons-top.spec.js",
   "**/116-town-badge-name-gap.spec.js",
   "**/127-settings-ring-centred.spec.js",
+  "**/128-christmas-robin.spec.js",
   "**/128-town-badge-file-size.spec.js",
   "**/129-phone-beta-fixes.spec.js",
   "**/13-*.spec.js",
