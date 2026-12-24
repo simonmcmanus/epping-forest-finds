@@ -198,15 +198,15 @@ const WALK_STOP_BADGE_URLS = [
 ];
 
 // Town and walk badges are shown at 28–88 CSS pixels and come in three generated sizes. The town badges are saved
-// ahead of use at every size this device renders (~1 MB for all nine at 384 px). The walk badges (beta, ~18 MB) and
+// ahead of use at every size this device renders (~1 MB at 384 px). The walk badges (beta, ~18 MB) and
 // the 384 px achievement badges made a first visit much heavier: each is saved the first time it is shown (the
 // runtime handler below), and offline a copy never seen is answered by a saved size or a plain walk picture.
 const WALK_BADGE_SIZES = [96, 192, 384];
 // What install fetches for a device that has not said which sizes it renders: nobody gets 384 px unasked.
 const INSTALL_DEFAULT_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
-  "buckhurst-hill", "chingford", "epping", "high-beach", "leytonstone",
-  "loughton", "theydon-bois", "waltham-abbey", "walthamstow", "wanstead", "woodford",
+  "buckhurst-hill", "chingford", "epping", "forest-gate", "high-beach", "leytonstone",
+  "leyton", "loughton", "theydon-bois", "waltham-abbey", "walthamstow", "wanstead", "woodford",
 ];
 // Smallest size first: the install fetch and the data sync work through this list in order.
 const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
@@ -501,6 +501,10 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-epping-sign-no-post.png",
   "./data/icons/town-epping-badge.png",
   "./data/icons/town-epping.png",
+  "./data/icons/town-forest-gate-sign.png",
+  "./data/icons/town-forest-gate-sign-no-post.png",
+  "./data/icons/town-forest-gate-badge.png",
+  "./data/icons/town-forest-gate.png",
   "./data/icons/town-high-beach-sign.png",
   "./data/icons/town-high-beach-sign-no-post.png",
   "./data/icons/town-high-beach-badge.png",
@@ -517,6 +521,10 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-leytonstone-sign-no-post.png",
   "./data/icons/town-leytonstone-badge.png",
   "./data/icons/town-leytonstone.png",
+  "./data/icons/town-leyton-sign.png",
+  "./data/icons/town-leyton-sign-no-post.png",
+  "./data/icons/town-leyton-badge.png",
+  "./data/icons/town-leyton.png",
   "./data/icons/epping-forest-sign.png",
   "./data/icons/ui-search.png",
   "./data/icons/ui-community.png",

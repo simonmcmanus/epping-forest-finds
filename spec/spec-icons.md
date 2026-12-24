@@ -295,6 +295,18 @@ A cream film reel behind a green-and-cream clapperboard, with a London Undergrou
 town-leytonstone-sign
 A text-free pub-style signpost showing the film reel, clapperboard and Underground roundel, on a green arched board with a gold fleur-de-lis, on a gold post
 
+town-leyton
+A red-brick Victorian railway viaduct of three round arches with a steam train on top, beside a mottled London plane tree on a grass base
+
+town-leyton-sign
+A text-free pub-style signpost showing a steam train on a two-arch brick viaduct over a marsh stream, under a London plane bough, on a cream board on a dark-green column
+
+town-forest-gate
+A brown skylark with a raised crest on a grassy tussock dotted with daisies
+
+town-forest-gate-sign
+A text-free pub-style signpost for Forest Gate & Manor Park
+
 town-waltham-abbey
 The Abbey Church from the south, with its square west tower and Norman nave and grass tufts at its foot
 
@@ -410,7 +422,7 @@ Walk badges in `data/icons/walk-badges/` keep their existing master PNG as the c
 
 ### Town icons
 
-Each of the first towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingford, Woodford, Wanstead, Leytonstone, Walthamstow, Waltham Abbey, High Beach) has four registry icons: a landmark, `town-<slug>`, a text-free pub-style signpost, `town-<slug>-sign`, and the painted town badge, `town-<slug>-badge`, where `<slug>` is the town's slug in `data/towns.json` (so `town-high-beach`, `town-high-beach-sign` and `town-high-beach-badge`). The signpost repeats the landmark's subject on a hanging board and carries no lettering, so the town name always comes from page text and a screen reader never depends on the image. The badge is its own painted, framed artwork of the town, taller than it is wide. A town names them by registry name in its `icon` and `signpost` fields; `loadTowns()` rejects a name with no file behind it, and `test/towns.test.js` requires every town to have both. `town-<slug>-sign-no-post` is the same sign without the post, for surfaces that need the sign shape. `townButtonIconName(signpost)` (`js/categories.js`) derives the badge first, then the no-post sign, so `data/towns.json` is unchanged. The sign with its post heads the towns map labels; the town sheet header and desktop map corner artwork use the badge. The badge is also used by the places list, the walks-by-town rows, walk-card town chips, the walks empty state, the Located in and Neighbouring places rows and the search town results. The signs are 256x256 RGBA PNGs, fitted to the 0.48 content radius like every other map icon; the badges are page artwork, never drawn in a map pin, so the pin fit check skips them. Each is listed in `sw.js`'s opportunistic data-cache icon list.
+Each of the live towns (Loughton, Epping, Buckhurst Hill, Theydon Bois, Chingford, Woodford, Wanstead, Leytonstone, Leyton, Forest Gate & Manor Park, Waltham Abbey, High Beach) has four registry icons: a landmark, `town-<slug>`, a text-free pub-style signpost, `town-<slug>-sign`, and the painted town badge, `town-<slug>-badge`, where `<slug>` is the town's slug in `data/towns.json` (so `town-high-beach`, `town-high-beach-sign` and `town-high-beach-badge`). The signpost repeats the landmark's subject on a hanging board and carries no lettering, so the town name always comes from page text and a screen reader never depends on the image. The badge is its own painted, framed artwork of the town, taller than it is wide. A town names them by registry name in its `icon` and `signpost` fields; `loadTowns()` rejects a name with no file behind it, and `test/towns.test.js` requires all thirteen towns to have both. `town-<slug>-sign-no-post` is the same sign without the post, for surfaces that need the sign shape. `townButtonIconName(signpost)` (`js/categories.js`) derives the badge first, then the no-post sign, so `data/towns.json` is unchanged. The sign with its post heads the towns map labels; the town sheet header and desktop map corner artwork use the badge. The badge is also used by the places list, the walks-by-town rows, walk-card town chips, the walks empty state, the Located in and Neighbouring places rows and the search town results. The signs are 256x256 RGBA PNGs, fitted to the 0.48 content radius like every other map icon; the badges are page artwork, never drawn in a map pin, so the pin fit check skips them. Each is listed in `sw.js`'s opportunistic data-cache icon list.
 
 Town badges keep a canonical 160px-wide PNG, `town-<slug>-badge.png`, as the fallback and also ship `-96`, `-192` and `-384` files that are that many pixels wide, matching their `srcset` width descriptors. All four are trimmed tight to the visible artwork (pixels under about 12% opacity do not count), so every badge has the same width and its height follows its own shape, and all are compressed with `pngquant`. `appIconHtml()` surfaces emit `srcset`/`sizes`, and a town badge's `sizes` is the width its art is drawn at (not the box around it), so each screen loads the smallest file that stays sharp: `60px` for rows and panel headers (an 84px contain box, art about 48 to 60px), `48px` for the walk stop shields and `18px` for the search result link. At 2x and 3x that is 192px for rows and headers and 96px for the search link; only screens denser than about 3.2x take 384px in a row or header. The 160px canonical file is only the `src` fallback for a browser without `srcset`. The places map canvas picks 96px or 192px from its label tier and screen density. All three sizes are listed in `RESPONSIVE_BADGE_URLS` (`sw.js`), and the service worker saves the ones this device renders for offline use.
 
@@ -422,7 +434,7 @@ The masters are kept in `data/icons/src/`: `town-<slug>.png`, `town-<slug>-sign.
 
 Panel header controls use `headerUiIconHtml()` for Search, Settings and Community: restrained monochrome inline SVG glyphs in the same current-colour line language as Back and the dark forest sign. They are deliberately not illustrated PNGs, so they do not introduce a separate cartoon or bevelled visual language. The glyphs use the shared `title-icon-sm` treatment and are centred in the same 84px icon box; town, forest and walk signs retain their illustrated PNG artwork at `--panel-icon`. A signed-in Community avatar is identity artwork rather than a hero image: `.title-avatar` is a 40px round image centred in the 84px slot, with the monochrome Community glyph as its fallback.
 
-A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` draws the generator's generic fallback icon.
+A town in `data/towns.json` names its landmark `icon` and its `signpost` by registry name, or `null`; a `null` `icon` leaves the About tab without a picture, and elsewhere a `null` draws the generator's generic fallback icon.
 
 ## Image size budgets
 

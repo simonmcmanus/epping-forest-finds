@@ -84,7 +84,7 @@ test("town counts and chunk counts match the trees in the chunks", () => {
   const counts = {};
   for (const slug of Object.keys(index.towns)) counts[slug] = { ordinary: 0, protected: 0 };
   for (const tree of records) for (const slug of townsOf(tree)) counts[slug][tree.kind] += 1;
-  assert.deepEqual(Object.keys(index.towns).sort(), ["chingford", "leytonstone", "wanstead", "woodford"]);
+  assert.deepEqual(Object.keys(index.towns).sort(), ["chingford", "leyton", "leytonstone", "walthamstow", "wanstead", "woodford"]);
   assert.deepEqual(index.towns, counts);
   for (const { entry, chunk } of chunks) {
     assert.equal(chunk.count, chunk.trees.length, entry.file);
