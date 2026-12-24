@@ -1212,20 +1212,191 @@ test.describe("Settings Your account", () => {
     expect(await page.evaluate(() => Object.values(localStorage).some((value) => value.includes("tree:1")))).toBe(false);
   });
 
+  // What the browser holds for one device id: a report in the log and one waiting to be sent.
+  const holdReport = (page, id, deviceId) => page.evaluate(async ({ id, deviceId }) => {
+    localStorage.setItem(`ff-community-local-v1${deviceId === communityPrimaryDeviceId() ? "" : `:${deviceId}`}`, JSON.stringify({ [`tree:${id}`]: { id, status: "VERIFIED", ts: Date.now() } }));
+    await outboxAdd({ id, url: "/api/community/report", payload: { id, deviceId } });
+  }, { id, deviceId });
+
+  const stillHeld = (page, text) => page.evaluate((text) => Object.values(localStorage).some((value) => value.includes(text)), text);
+
+  test("a queued report refused because its device was deleted is dropped, not retried, and the device starts fresh", async ({ page }) => {
+    await openSignedIn(page);
+    const sent = [];
+    await page.route("**/api/community/report", (route) => {
+      sent.push(route.request().postDataJSON().id);
+      return route.fulfill({ status: 410, contentType: "application/json", body: JSON.stringify({ deviceDeleted: true }) });
+    });
+    const deviceId = await page.evaluate(() => communityDeviceId());
+    await holdReport(page, "stale-1", deviceId);
+    await holdReport(page, "stale-2", deviceId);
+    await page.evaluate(() => outboxFlush());
+    await expect.poll(() => page.evaluate(async () => (await outboxList()).length)).toBe(0);
+    await expect.poll(() => page.evaluate(() => communityDeviceId())).not.toBe(deviceId);
+    expect(sent).toEqual(["stale-1"]);
+    expect(await stillHeld(page, "stale-")).toBe(false);
+  });
+
+  test("while one tab is deleting the account, another tab sends nothing that is queued", async ({ page, context }) => {
+    const { release } = await openSignedIn(page, { hold: true });
+    const other = await context.newPage();
+    const sent = [];
+    await openSignedIn(other);
+    await other.route("**/api/community/report", (route) => { sent.push(route.request().postDataJSON().id); return route.abort(); });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.getByRole("button", { name: "Deleting…" })).toBeVisible();
+    await other.evaluate(async () => {
+      await outboxAdd({ id: "from-other-tab", url: "/api/community/report", payload: { id: "from-other-tab", deviceId: communityDeviceId() } });
+      await outboxFlush();
+    });
+    expect(sent).toEqual([]);
+    release();
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    await expect.poll(() => other.evaluate(async () => (await outboxList()).length)).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  test("merged sign-ins used on one browser are both forgotten", async ({ page }) => {
+    await openSignedIn(page, { answers: [{ deleted: true, accounts: ["acct-aaaa", "acct-merged"], devices: [] }] });
+    await page.route("**/api/community/report", (route) => route.abort());
+    // The browser's first id was linked by the sign-in since merged away; this sign-in has its own.
+    const ids = await page.evaluate(() => {
+      const primary = communityPrimaryDeviceId();
+      const own = communityRandomId();
+      localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-aaaa": own, "acct-merged": primary, "acct-someone-else": "someone_elses_device_id" }));
+      localStorage.setItem("ff-community-linked-v1", `${own}|acct-aaaa`);
+      return { primary, own };
+    });
+    await holdReport(page, "merged-away-report", ids.primary);
+    await holdReport(page, "own-report", ids.own);
+    await holdReport(page, "neighbour-report", "someone_elses_device_id");
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    expect(await stillHeld(page, "merged-away-report")).toBe(false);
+    expect(await stillHeld(page, "own-report")).toBe(false);
+    expect(await stillHeld(page, "neighbour-report")).toBe(true);
+    expect(await page.evaluate(async () => (await outboxList()).map((item) => item.id))).toEqual(["neighbour-report"]);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("ff-community-account-devices-v1")))).toEqual({ "acct-someone-else": "someone_elses_device_id" });
+  });
+
+  test("when this device cannot be linked to the account, nothing is deleted or forgotten", async ({ page }) => {
+    const { posted } = await openSignedIn(page);
+    await page.route("**/api/auth/link", (route) => route.fulfill({ status: 503, contentType: "application/json", body: "{}" }));
+    await page.evaluate(() => localStorage.removeItem("ff-community-linked-v1"));
+    const deviceId = await page.evaluate(() => communityDeviceId());
+    await page.route("**/api/community/report", (route) => route.abort());
+    await holdReport(page, "unlinked-report", deviceId);
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(FAILED_TEXT);
+    expect(posted).toEqual([]);
+    expect(await stillHeld(page, "unlinked-report")).toBe(true);
+  });
+
+  test("a deletion whose answer is lost is still reported as deleted once the account check says so", async ({ page }) => {
+    await openSignedIn(page);
+    let gone = false;
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json(gone ? { signedIn: false, accountDeleted: true, accounts: ["acct-aaaa"], devices: [] } : { signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    await page.route("**/api/auth/delete-account", (route) => { gone = true; return route.abort(); });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    await expect(page.locator("#settingsAccount")).not.toContainText("Your sign-in ended");
+  });
+
+  test("when nobody can say whether the account was deleted, the queue stays held until the account check answers", async ({ page }) => {
+    await openSignedIn(page);
+    let down = false;
+    const sent = [];
+    await page.route("**/api/auth/me", (route) => (down ? route.abort() : route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" }))));
+    await page.route("**/api/auth/delete-account", (route) => { down = true; return route.abort(); });
+    await page.route("**/api/community/report", (route) => {
+      sent.push(route.request().postDataJSON().id);
+      return route.fulfill(json({ ok: true, ts: Date.now() }));
+    });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(FAILED_TEXT);
+    await page.evaluate(async () => {
+      await outboxAdd({ id: "waiting", url: "/api/community/report", payload: { id: "waiting", deviceId: communityDeviceId() } });
+      await outboxFlush();
+    });
+    // A reload keeps the hold.
+    await page.reload();
+    await page.waitForFunction(() => typeof outboxFlush === "function" && typeof communityDeviceId === "function");
+    await page.evaluate(() => outboxFlush());
+    expect(sent).toEqual([]);
+    down = false;
+    await page.evaluate(() => outboxFlush());
+    await expect.poll(() => sent).toEqual(["waiting"]);
+  });
+
   async function snapshotDelete(page, name) {
     await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
     await snapshotAccess(page, name);
   }
 
+  const deleteButton = (page) => page.locator("#settingsAccount").getByRole("button", { name: "Delete account" });
+  const deleteDialog = (page) => page.getByRole("alertdialog", { name: "Delete your account?" });
+
   test("snapshot: settings delete account button", async ({ page }) => {
     await openSignedIn(page);
+    await expect(deleteButton(page)).toBeEnabled();
+    await expect(deleteDialog(page)).toBeHidden();
     await snapshotDelete(page, "settings-delete-account-button.png");
   });
 
   test("snapshot: settings delete account confirm", async ({ page }) => {
     await openSignedIn(page);
     await askToDelete(page);
+    await expect(deleteDialog(page)).toContainText(CONFIRM_TEXT);
+    await expect(page.getByRole("button", { name: "Yes, delete it" })).toBeEnabled();
     await snapshotDelete(page, "settings-delete-account-confirm.png");
+  });
+
+  test("snapshot: settings delete account deleting", async ({ page }) => {
+    await openSignedIn(page, { hold: true });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Keep it" })).toBeDisabled();
+    await snapshotDelete(page, "settings-delete-account-deleting.png");
+  });
+
+  test("snapshot: settings delete account sign-in ended", async ({ page }) => {
+    await openSignedIn(page);
+    let ended = false;
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json(ended ? { signedIn: false } : { signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    await page.route("**/api/auth/delete-account", (route) => {
+      ended = true;
+      return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+    });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText("Your sign-in ended. Sign in again to delete your account.");
+    await snapshotDelete(page, "settings-delete-account-signin-ended.png");
+  });
+
+  test("snapshot: settings delete account offline", async ({ page, context }) => {
+    await openSignedIn(page);
+    await context.setOffline(true);
+    await expect(deleteButton(page)).toBeDisabled();
+    await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_DELETE);
+    await snapshotDelete(page, "settings-delete-account-offline.png");
+  });
+
+  test("snapshot: settings delete account offline with the question open", async ({ page, context }) => {
+    await openSignedIn(page);
+    await askToDelete(page);
+    await context.setOffline(true);
+    await expect(page.getByRole("button", { name: "Yes, delete it" })).toBeDisabled();
+    await expect(deleteDialog(page)).toBeVisible();
+    await expect(page.locator("#settingsAccount")).toContainText(OFFLINE_DELETE);
+    await snapshotDelete(page, "settings-delete-account-offline-confirm.png");
   });
 
   test("snapshot: settings delete account done", async ({ page }) => {

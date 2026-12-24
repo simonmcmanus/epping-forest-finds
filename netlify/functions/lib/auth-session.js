@@ -67,11 +67,12 @@ const usedCodeKey = (jti) => `native-code-used/${jti}`;
 // device. The key is the account key of the login (community-account.js, accountKey).
 const deletedAccountKey = (sub) => `account-deleted/${crypto.createHash("sha256").update(String(sub)).digest("hex").slice(0, 32)}`;
 
-// Was the account deleted after this session was made? A session's start is its expiry less its lifetime.
+// The marker when the account was deleted after this session was made, else null. A session's start is its expiry less
+// its lifetime.
 async function sessionDeleted(store, session) {
   const key = deletedAccountKey(session.sub);
   const marker = await (store.getLatest ? store.getLatest(key) : store.getStrict ? store.getStrict(key) : store.get(key));
-  return Boolean(marker) && session.exp - SESSION_MS <= marker.at;
+  return marker && session.exp - SESSION_MS <= marker.at ? marker : null;
 }
 
 function sessionFrom(event, now = Date.now()) {
@@ -97,13 +98,15 @@ async function sessionFromStore(event, store, now = Date.now(), { strict = false
   const native = session.kind === NATIVE_KIND;
   try {
     const s = typeof store === "function" ? store() : store;
+    // Asked first, so the app that deleted the account and lost the answer (its token now revoked) is still told.
+    const deleted = await sessionDeleted(s, session);
+    if (deleted) {
+      if (onDeleted) onDeleted(deleted);
+      return null;
+    }
     if (native) {
       const revoked = await (s.getStrict ? s.getStrict(revokedKey(session.jti)) : s.get(revokedKey(session.jti)));
       if (revoked) return null;
-    }
-    if (await sessionDeleted(s, session)) {
-      if (onDeleted) onDeleted(session);
-      return null;
     }
     return session;
   } catch (error) {

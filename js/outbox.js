@@ -2,7 +2,8 @@
 // them too big for localStorage) and re-sent when the connection returns. Each item carries a
 // client-generated id the server already uses to de-duplicate, so a retry can never double-post.
 // Fires "outbox:change" ({pending, ids}) and "outbox:sent" ({item, ok, response, saved?}) on window. `saved`
-// ({ts}) is set on a refused item the server has said it already holds.
+// ({ts}) is set on a refused item the server has said it already holds. An item refused because its device's account
+// was deleted is dropped with everything else queued for that device, and fires only "outbox:device-deleted" ({deviceId}).
 const OUTBOX_DB = "ff-outbox";
 const OUTBOX_STORE = "items";
 const OUTBOX_MAX_ITEMS = 50;
@@ -200,17 +201,67 @@ function outboxScheduleRetry(failures, delayOverride) {
 }
 
 // Account deletion holds the queue, so nothing is sent while the server is removing it and what was queued for it
-// can be dropped before it is ever sent. Waits for a send already under way (each request has its own timeout).
-let outboxHeld = false;
+// can be dropped before it is ever sent. The hold is shared with every tab through localStorage, as the time the
+// request should have ended by. When nobody can say whether the account was deleted it stays, over reloads too, until
+// the account check answers (outboxConfirmHold).
+const OUTBOX_HOLD_KEY = "ff-outbox-hold-v1";
+const OUTBOX_HOLD_MS = 3 * 60 * 1000;
+let outboxHeld = false; // this tab's own hold, which stands where storage is blocked
+let outboxUnconfirmed = false;
 
+// The time the stored hold's request should have ended by (0: it has, outcome unknown), or null when there is none.
+function outboxStoredHold() {
+  try {
+    const value = localStorage.getItem(OUTBOX_HOLD_KEY);
+    return value === null ? null : Number(value) || 0;
+  } catch { return null; }
+}
+
+function outboxStoreHold(value) {
+  try {
+    if (value === null) localStorage.removeItem(OUTBOX_HOLD_KEY);
+    else localStorage.setItem(OUTBOX_HOLD_KEY, String(value));
+  } catch {}
+}
+
+const outboxIsHeld = () => outboxHeld || outboxStoredHold() !== null;
+
+// Waits for a send of this tab's already under way (each request has its own timeout).
 async function outboxHold() {
   outboxHeld = true;
+  outboxUnconfirmed = false;
+  outboxStoreHold(Date.now() + OUTBOX_HOLD_MS);
   while (Object.values(outboxLanes).some((lane) => lane.flushing)) await new Promise((resolve) => setTimeout(resolve, 100));
 }
 
-function outboxRelease({ flush = true } = {}) {
+function outboxRelease() {
   outboxHeld = false;
-  if (flush) outboxFlush();
+  outboxUnconfirmed = false;
+  outboxStoreHold(null);
+  outboxFlush();
+}
+
+// The deletion's outcome is not known: the hold stays until the account check answers.
+function outboxAwaitConfirm() {
+  outboxUnconfirmed = true;
+  outboxStoreHold(0);
+}
+
+// The hold is waiting for the account check: its request has ended without an answer, or its tab has gone.
+function outboxHoldUnconfirmed() {
+  const stored = outboxStoredHold();
+  return outboxUnconfirmed || (stored !== null && stored <= Date.now());
+}
+
+// The account check has answered. A hold whose request may still be running is left alone.
+function outboxConfirmHold() {
+  if (outboxHoldUnconfirmed()) outboxRelease();
+}
+
+// A device's account was deleted: nothing queued for it is ever sent.
+async function outboxDeviceDeleted(deviceId) {
+  await outboxPurge((item) => Boolean(item.payload) && item.payload.deviceId === deviceId);
+  window.dispatchEvent(new CustomEvent("outbox:device-deleted", { detail: { deviceId } }));
 }
 
 // Drops every queued item `drop` says to, unsent.
@@ -226,7 +277,11 @@ function outboxLaneOf(item) {
 }
 
 async function outboxFlush() {
-  if (!navigator.onLine || outboxHeld) return;
+  if (!navigator.onLine) return;
+  if (outboxIsHeld()) {
+    if (outboxHoldUnconfirmed()) window.dispatchEvent(new CustomEvent("outbox:confirm-hold"));
+    return;
+  }
   await Promise.all(Object.keys(outboxLanes).map(outboxFlushLane));
 }
 
@@ -237,7 +292,7 @@ async function outboxFlushLane(name) {
   let nextDue = 0; // earliest moment a Retry-After wait ends, so a timer can wake the queue then
   try {
     for (const item of await outboxList()) {
-      if (outboxHeld) break;
+      if (outboxIsHeld()) break;
       if (outboxLaneOf(item) !== name) continue;
       if (item.nextAttemptAt && item.nextAttemptAt > Date.now()) { nextDue = nextDue ? Math.min(nextDue, item.nextAttemptAt) : item.nextAttemptAt; continue; }
       let response;
@@ -270,6 +325,11 @@ async function outboxFlushLane(name) {
         break;
       } finally {
         clearTimeout(timeoutId);
+      }
+      if (response.status === 410 && body.deviceDeleted && item.payload) {
+        await outboxDeviceDeleted(item.payload.deviceId);
+        lane.flushAgain = true; // what was listed for this pass may be gone
+        break;
       }
       // 5xx / 408 / 429 are worth retrying until the ceiling; any other 4xx will never succeed, so drop it.
       // A given-up item is dropped the same way a 4xx is: removed, and reported with ok:false.
@@ -312,6 +372,8 @@ async function outboxFlushLane(name) {
 if (typeof window !== "undefined" && window.addEventListener) {
   outboxFallbackRestore();
   window.addEventListener("online", outboxFlush);
+  // Another tab has let the queue go.
+  window.addEventListener("storage", (event) => { if (event.key === OUTBOX_HOLD_KEY && event.newValue === null) outboxFlush(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") outboxFlush(); });
   outboxFlush();
 }

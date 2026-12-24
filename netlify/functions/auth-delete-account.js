@@ -1,11 +1,13 @@
 // POST /api/auth/delete-account {confirm: "delete"} — the signed-in person deletes their own account and everything
 // held for it, at once (spec-community.md, "Data deletion"). Cookie session on the web, bearer token in the native app.
 // The body names no account or device: what goes is what the session's account is proven to own (lib/community-delete.js).
+// The answer names what went (account keys and device-id hashes), so the app forgets those and no one else's.
 // Answers {deleted: true} only when nothing is left to do, and only then ends the sign-in. Otherwise {deleted: false}
 // and the person stays signed in: the same request again carries on where this one stopped.
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
-const { accountOf } = require("./lib/community-account");
+const { accountKey, accountOf } = require("./lib/community-account");
+const { deviceHash } = require("./lib/deleted-devices");
 const { deleteAccountData } = require("./lib/community-delete");
 const { deletePhoto } = require("./lib/report-photo");
 const { makeFetchJson, makeGithubIssueEditor } = require("./lib/community-fetch");
@@ -52,14 +54,16 @@ exports.handler = async (event) => {
   let input;
   try { input = JSON.parse(event.body || "{}"); } catch { return reply(400, { error: "Invalid JSON" }); }
   if (!input || input.confirm !== "delete") return reply(400, { error: 'Send "confirm": "delete" to confirm: this cannot be undone.' });
-  const done = () => reply(200, { deleted: true }, native ? undefined : [auth.clearSessionCookie(auth.isSecureRequest(event))]);
+  const done = ({ accounts = [], devices = [] }) => reply(200, { deleted: true, accounts, devices }, native ? undefined : [auth.clearSessionCookie(auth.isSecureRequest(event))]);
   try {
     const store = getStore(event);
     // A repeat after the answer was lost: already done, and nothing made since then is touched.
-    if (await auth.sessionDeleted(store, session)) return done();
+    const already = await auth.sessionDeleted(store, session);
+    if (already) return done(already);
     if (native && (await store.getStrict(auth.revokedKey(session.jti)))) return reply(401, { error: "Sign in first." });
     const redact = isProductionDeploy();
     const at = Date.now();
+    let gone = {};
     const summary = await deleteAccountData(store, await accountOf(store, session, { strict: true }), {
       photos: { delete: (photoId) => deletePhoto(event, photoId) },
       github: issueEditor(),
@@ -67,16 +71,20 @@ exports.handler = async (event) => {
       issueBudgetMs: ISSUE_BUDGET_MS,
       fetchJson: makeFetchJson(event),
       // Ends every sign-in of each login, this one included. An account key is the hash the marker is named by.
-      beforeAliasesRemoved: async (logins) => {
-        for (const login of logins) await store.put(`account-deleted/${login}`, { at, exp: at + auth.SESSION_MS });
+      // This request's own login is marked last: once it is, sending the request again answers "done".
+      afterRemoved: async (logins, devices) => {
+        gone = { accounts: logins, devices: devices.map(deviceHash) };
+        const own = accountKey(session.sub);
+        for (const login of [...logins.filter((l) => l !== own), own]) await store.put(`account-deleted/${login}`, { at, exp: at + auth.SESSION_MS, ...gone });
       },
     });
-    if (!summary.complete) return reply(200, { deleted: false });
-    // Issues nothing could tie to this person are left for someone to look at. Numbers only: no id is logged.
+    // Issues nothing could tie to this person are left for someone to look at, and an unfinished attempt may be the
+    // last one, so it says so too. Numbers only: no id is logged.
     const { pending, photosToCheck } = summary.issues;
     if (redact && (pending.length || photosToCheck.length)) console.warn("[account-delete] check by hand", JSON.stringify({ pending, photosToCheck }));
+    if (!summary.complete) return reply(200, { deleted: false });
     if (native) await store.put(auth.revokedKey(session.jti), { exp: session.exp });
-    return done();
+    return done(gone);
   } catch (error) {
     console.warn("[account-delete] not finished:", error && error.name);
     return reply(503, { deleted: false, error: "We couldn't delete everything. Try again." });

@@ -4,6 +4,7 @@ const { openStore, putIfNew, updateKey, MINE_LOG_MAX, readLatest } = require("./
 const { validateReport } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
+const { deviceDeleted, deletedDeviceBody, DELETED_DEVICE_STATUS } = require("./lib/deleted-devices");
 
 // Large enough for one tag photo (base64 of REPORT_PHOTO_MAX_BYTES plus its JSON wrapper); a report
 // without a photo is a few hundred bytes.
@@ -107,6 +108,11 @@ exports.handler = async (event) => {
 
   const store = storeOverride || openStore(event);
   const key = `reports/${report.id}`;
+  const unsaved = () => respond(503, { error: "Could not save the report. Please try again." });
+  const refuseDeleted = () => respond(DELETED_DEVICE_STATUS, deletedDeviceBody());
+  try {
+    if (await deviceDeleted(store, report.deviceId)) return refuseDeleted();
+  } catch { return unsaved(); }
   const existing = await store.get(key);
   if (existing) {
     return (await logForDevice(store, existing, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: existing.ts });
@@ -170,6 +176,14 @@ exports.handler = async (event) => {
     if (report.photoId && found && found.photoId !== report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
     const stored = found || report;
     return (await logForDevice(store, stored, report.deviceId)) || respond(200, { ok: true, duplicate: true, ts: stored.ts });
+  }
+  // A deletion that began while this request ran may have listed the reports before this one was there.
+  let goneMeanwhile;
+  try { goneMeanwhile = await deviceDeleted(store, report.deviceId); } catch { goneMeanwhile = false; }
+  if (goneMeanwhile) {
+    if (report.photoId) await deletePhoto(event, report.photoId).catch(() => {});
+    await store.delete(key);
+    return refuseDeleted();
   }
   // The report is saved from here on. A daily count that cannot be updated is logged and the answer stays 200.
   // A missing log entry can only be restored by the same id arriving again (the duplicate paths above), and a

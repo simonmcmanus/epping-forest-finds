@@ -5,6 +5,7 @@ const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
 const { reporterRef } = require("./lib/reporter-ref");
+const { deviceDeleted, deletedDeviceBody, DELETED_DEVICE_STATUS } = require("./lib/deleted-devices");
 
 function reportPhotoUrl(photoId, pageUrl) {
   // `URL` is the production site even during a deploy preview, while Blobs are scoped to
@@ -87,6 +88,8 @@ function placeLabelName(key) {
 async function recordReporter(event, deviceId, ref, entry, photoId) {
   try {
     const store = openStore(event);
+    // Deleted while this report was being filed: nothing that names the device is written back.
+    if (await deviceDeleted(store, deviceId)) return;
     await store.put(`refs/${ref}`, { deviceId });
     // One record per public issue, outside the capped `mine/` log, so a data-deletion request can always find
     // every issue filed from this device however many reports it has made.
@@ -225,6 +228,17 @@ exports.handler = async (event) => {
   if (!githubToken) {
     console.error("report-missing-data: GitHub issue integration is not configured at runtime. Set GITHUB_TOKEN (or GH_TOKEN / GITHUB_FINE_GRAINED_TOKEN / GITHUB_PAT) in Netlify Site settings → Environment variables for the active deploy context, then redeploy.");
     return response(503, { error: REPORT_UNAVAILABLE });
+  }
+
+  // Queued on a device whose account has since been deleted: refused before anything is stored or published.
+  if (deviceId) {
+    try {
+      if (await deviceDeleted(rateLimitStoreOverride || openStore(event), deviceId)) return response(DELETED_DEVICE_STATUS, deletedDeviceBody());
+    } catch {
+      const unavailable = response(503, { error: REPORT_UNAVAILABLE });
+      unavailable.headers["Retry-After"] = "30";
+      return unavailable;
+    }
   }
 
   // Past this point a report costs a GitHub call and may create an issue: cap how many one network,

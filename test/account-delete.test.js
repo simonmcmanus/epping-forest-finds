@@ -14,6 +14,14 @@ const endpoint = require("../netlify/functions/auth-delete-account.js");
 const me = require("../netlify/functions/auth-me.js");
 const link = require("../netlify/functions/auth-link.js");
 const { pruneNativeRecords } = require("../netlify/functions/auth-native-prune-scheduled.js");
+const communityReport = require("../netlify/functions/community-report.js");
+const missingData = require("../netlify/functions/report-missing-data.js");
+const crypto = require("node:crypto");
+
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const deviceHash = (id) => crypto.createHash("sha256").update(`ff-device:${id}`).digest("hex").slice(0, 32);
+const post = (body) => ({ httpMethod: "POST", headers: { ...HOST }, body: JSON.stringify(body) });
+const upload = (id, deviceId) => post({ ...report(id, deviceId) });
 
 const KEY = "k".repeat(40);
 const ENV = { AUTH0_DOMAIN: "tenant.example.auth0.test", AUTH0_CLIENT_ID: "id", AUTH0_CLIENT_SECRET: "secret", AUTH_SECRET: KEY, COMMUNITY_REF_SECRET: "ref-secret" };
@@ -178,7 +186,7 @@ test("another device's session stops working once the account is deleted, and is
     const otherCookie = { ...HOST, cookie: cookieFor("auth0|me", Date.now() + auth.SESSION_MS - 60000) };
     await endpoint.handler(request());
     const who = await me.handler({ headers: otherCookie });
-    assert.deepStrictEqual(parsed(who), { signedIn: false, accountDeleted: true });
+    assert.deepStrictEqual([parsed(who).signedIn, parsed(who).accountDeleted], [false, true]);
     assert.match(who.multiValueHeaders["Set-Cookie"][0], /Max-Age=0/);
     const relink = await link.handler({ httpMethod: "POST", headers: otherCookie, body: JSON.stringify({ deviceId: LAPTOP }) });
     assert.strictEqual(relink.statusCode, 401);
@@ -249,5 +257,188 @@ test("the deleted-account marker is pruned once every old session has expired", 
     assert.ok(store.has(marker));
     await pruneNativeRecords(store, Date.now() + auth.SESSION_MS + 1000);
     assert.ok(!store.has(marker));
+  });
+});
+
+test("a queued upload from a deleted device is refused and stores nothing", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    communityReport.setStore(store);
+    try {
+      await endpoint.handler(request());
+      const before = JSON.stringify([...store.data]);
+      for (const device of [MINE, LAPTOP]) {
+        const refused = await communityReport.handler(upload("queued-after-delete", device));
+        assert.strictEqual(refused.statusCode, 410);
+        assert.strictEqual(parsed(refused).deviceDeleted, true);
+      }
+      assert.strictEqual(JSON.stringify([...store.data]), before);
+      // A device nobody deleted still reports, and only hashes of the deleted ids are kept.
+      assert.strictEqual((await communityReport.handler(upload("still-fine", THEIRS))).statusCode, 200);
+      assert.ok(store.has(`deleted-device/${deviceHash(MINE)}`));
+    } finally {
+      communityReport.setStore(null);
+    }
+  });
+});
+
+test("a report that lands while its device is being deleted is taken back out", async () => {
+  await withStore(async (store) => {
+    communityReport.setStore(store);
+    const create = store.putIfNew;
+    store.putIfNew = async (key, value) => {
+      await store.put(`deleted-device/${deviceHash(MINE)}`, { at: Date.now() });
+      return create(key, value);
+    };
+    try {
+      const refused = await communityReport.handler(upload("racing-report", MINE));
+      assert.strictEqual(refused.statusCode, 410);
+      assert.ok(!store.has("reports/racing-report") && !store.has(`mine/${MINE}`));
+    } finally {
+      communityReport.setStore(null);
+    }
+  });
+});
+
+test("queued feedback from a deleted device files no public issue", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    await endpoint.handler(request());
+    const saved = { token: process.env.GITHUB_TOKEN, fetch: global.fetch };
+    process.env.GITHUB_TOKEN = "token";
+    const called = [];
+    global.fetch = async (url) => { called.push(String(url)); return { ok: true, status: 201, json: async () => ({ number: 1, items: [] }) }; };
+    missingData.setRateLimitStore(store);
+    missingData.setClaimStore(store);
+    try {
+      const refused = await missingData.handler(post({ reportType: "feedback", details: "Hello", deviceId: MINE, requestId: "queued-feedback" }));
+      assert.strictEqual(refused.statusCode, 410);
+      assert.strictEqual(parsed(refused).deviceDeleted, true);
+      assert.deepStrictEqual(called, []);
+    } finally {
+      missingData.setRateLimitStore(null);
+      missingData.setClaimStore(null);
+      global.fetch = saved.fetch;
+      if (saved.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = saved.token;
+    }
+  });
+});
+
+test("a deleted Community ID cannot be linked to an account again", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    await endpoint.handler(request());
+    const refused = await link.handler({ httpMethod: "POST", headers: { ...HOST, cookie: cookieFor("auth0|new") }, body: JSON.stringify({ deviceId: MINE }) });
+    assert.strictEqual(refused.statusCode, 410);
+    assert.strictEqual(parsed(refused).deviceDeleted, true);
+    assert.ok(!store.has(`devicelink/${MINE}`));
+  });
+});
+
+test("the refusal of a deleted device lasts a year, long enough for anything still queued", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    await endpoint.handler(request());
+    await pruneNativeRecords(store, Date.now() + YEAR_MS - 60000);
+    assert.ok(store.has(`deleted-device/${deviceHash(MINE)}`));
+    await pruneNativeRecords(store, Date.now() + YEAR_MS + 60000);
+    assert.ok(!store.has(`deleted-device/${deviceHash(MINE)}`));
+  });
+});
+
+test("the deletion, and every other device told of it, names the sign-ins and devices that went", async () => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    const second = accountKey("auth0|second");
+    await mergeAccounts(store, second, mine);
+    const done = parsed(await endpoint.handler(request()));
+    assert.deepStrictEqual([...done.accounts].sort(), [mine, second].sort());
+    assert.deepStrictEqual([...done.devices].sort(), [deviceHash(MINE), deviceHash(LAPTOP)].sort());
+    const other = parsed(await me.handler({ headers: { ...HOST, cookie: cookieFor("auth0|second", Date.now() + auth.SESSION_MS - 60000) } }));
+    assert.strictEqual(other.accountDeleted, true);
+    assert.deepStrictEqual([...other.accounts].sort(), [mine, second].sort());
+    assert.deepStrictEqual([...other.devices].sort(), [...done.devices].sort());
+    const repeat = await endpoint.handler(request({ headers: { cookie: cookieFor("auth0|me", Date.now() + auth.SESSION_MS - 60000) } }));
+    assert.deepStrictEqual(parsed(repeat).accounts.sort(), [mine, second].sort(), "a repeat names them too");
+  });
+});
+
+test("another native device is told the account was deleted even though its token is revoked", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    const headers = { authorization: bearerFor("auth0|me"), origin: "capacitor://localhost" };
+    await endpoint.handler(request({ headers }));
+    assert.strictEqual(parsed(await me.handler({ headers: { ...HOST, ...headers } })).accountDeleted, true);
+  });
+});
+
+test("a failure while the merged sign-ins are being removed is never reported as done on retry", async () => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    const second = accountKey("auth0|second");
+    await mergeAccounts(store, second, mine);
+    store.broken.add(`accountalias/${second}`);
+    const asSecond = () => endpoint.handler(request({ sub: "auth0|second" }));
+    assert.strictEqual((await asSecond()).statusCode, 503);
+    assert.ok(!store.has(`account-deleted/${second}`));
+    assert.strictEqual((await asSecond()).statusCode, 503, "still not done while it still cannot be removed");
+    store.broken.clear();
+    assert.strictEqual(parsed(await asSecond()).deleted, true);
+    assert.deepStrictEqual(await store.list("accountalias/"), []);
+  });
+});
+
+test("the requesting sign-in is the last to be marked as deleted", async () => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    const second = accountKey("auth0|second");
+    await mergeAccounts(store, second, mine);
+    const written = [];
+    const put = store.put;
+    store.put = async (key, value) => { if (key.startsWith("account-deleted/")) written.push(key); return put(key, value); };
+    await endpoint.handler(request());
+    assert.deepStrictEqual(written, [`account-deleted/${second}`, `account-deleted/${mine}`]);
+  });
+});
+
+test("a retry after a half-released invite takes the account off it", async () => {
+  await withStore(async (store) => {
+    const { code } = await seed(store);
+    const put = store.put;
+    let failed = false;
+    store.put = async (key, value) => {
+      if (!failed && key === `beta-code/${code}` && !value.claimedBy) { failed = true; throw new Error("store down"); }
+      return put(key, value);
+    };
+    assert.strictEqual((await endpoint.handler(request())).statusCode, 503);
+    assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+    assert.strictEqual((await store.get(`beta-code/${code}`)).claimedBy, undefined);
+    assert.strictEqual((await beta.redeem(store, { sub: "auth0|me" }, code)).status, 409);
+  });
+});
+
+test("issue numbers to check by hand are logged even when the deletion has not finished", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await store.put(`issues/${MINE}/7`, {});
+    await store.put(`issues/${MINE}/8`, {});
+    const warn = t.mock.method(console, "warn", () => {});
+    const { setDeployStamp } = require("../netlify/functions/lib/deploy-context.js");
+    const saved = { token: process.env.GITHUB_TOKEN, fetch: global.fetch };
+    process.env.GITHUB_TOKEN = "token";
+    setDeployStamp({ production: true });
+    // #7 has gone (left for a person); #8 cannot be read just now.
+    global.fetch = async (url) => (/issues\/7/.test(String(url))
+      ? { ok: false, status: 404, headers: { get: () => null }, json: async () => ({}) }
+      : { ok: false, status: 500, headers: { get: () => null }, json: async () => ({}) });
+    try {
+      assert.strictEqual(parsed(await endpoint.handler(request())).deleted, false);
+      const logged = warn.mock.calls.map((c) => c.arguments.join(" ")).join("\n");
+      assert.match(logged, /check by hand.*"pending":\[7\]/);
+    } finally {
+      setDeployStamp(null);
+      global.fetch = saved.fetch;
+      if (saved.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = saved.token;
+    }
   });
 });

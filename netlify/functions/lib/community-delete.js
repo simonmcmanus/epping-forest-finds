@@ -26,6 +26,7 @@ const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
 const { updateKey } = require("./community-store");
 const { reporterRef, refSecret, lastReporterRef } = require("./reporter-ref");
 const { eraseBetaNames } = require("./beta-access");
+const { writeDeviceTombstones } = require("./deleted-devices");
 
 const READ_CONCURRENCY = 25;
 
@@ -101,8 +102,8 @@ async function deleteAccountData(store, account, options = {}) {
 // `photos` (optional) removes a stored photo: { delete(photoId) }. A report's photo that cannot be removed throws,
 // and an issue's marks that issue failed; either way the record naming it stays and the request is sent again.
 // `self` (deleteAccountData only) replaces `deviceId`: the account and its proven devices. It also ends the account's
-// beta membership, and `beforeAliasesRemoved(logins)` runs once everything else is gone, while a retry can still find it.
-async function deleteCommunityData(store, { deviceId, includeAccount = false, self = null, github = null, redactIssues = false, photos = null, fetchJson = null, clock = Date.now, issueBudgetMs = ISSUE_BUDGET_MS, beforeAliasesRemoved = null } = {}) {
+// beta membership, and `afterRemoved(logins, devices)` runs once everything else is gone.
+async function deleteCommunityData(store, { deviceId, includeAccount = false, self = null, github = null, redactIssues = false, photos = null, fetchJson = null, clock = Date.now, issueBudgetMs = ISSUE_BUDGET_MS, afterRemoved = null } = {}) {
   if (!self && !isDeviceId(deviceId)) throw new Error("a device id is required");
   if (self) includeAccount = true;
   const started = clock();
@@ -117,6 +118,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
     for (const key of await listAll(store, prefix)) devices.add(key.slice(prefix.length));
   }
   summary.devices = devices.size;
+  // Before anything is listed, so an upload arriving from now on is refused (lib/deleted-devices.js).
+  await writeDeviceTombstones(store, devices);
 
   // 2. The issues to deal with, read from the per-device indexes before they are deleted.
   // number -> the record each device holds for it.
@@ -306,6 +309,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
     if (linked) await store.delete(`accountdevices/${linked}/${device}`);
     summary.links += 1;
   }
+  let leftLogins = null;
   if (includeAccount && account) {
     for (const key of await listAll(store, `accountdevices/${account}/`)) if (!keepRecord(key.slice(`accountdevices/${account}/`.length))) await store.delete(key);
     const { merged, aliasKeys, aliases } = await mergedAccounts(store, account);
@@ -317,7 +321,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
         await store.delete(`beta-user/${login}`);
         for (const key of await listAll(store, `accountdevices/${login}/`)) await store.delete(key);
       }
-      if (beforeAliasesRemoved) await beforeAliasesRemoved([...merged]);
+      leftLogins = [...merged];
     }
     if (!holdOwn) {
       for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
@@ -330,6 +334,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
     await store.delete(`devicelink/${device}`);
     summary.links += 1;
   }
+  // Last, so that a request that fails on the way here is never answered "done" when it is sent again.
+  if (leftLogins && afterRemoved) await afterRemoved(leftLogins, [...devices]);
   return summary;
 }
 

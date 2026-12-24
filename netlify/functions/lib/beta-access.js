@@ -247,7 +247,9 @@ async function eraseBetaNames(store, accounts, { release = false } = {}) {
     const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
     if (!record || (record.erasedAt && !record.greeting && !release)) continue;
     const claim = await claimOf(store, code, record);
-    if (!accounts.has(claim.account)) continue;
+    // A release that stopped part-way has re-pointed the claim to nobody and left the account on the code.
+    const halfReleased = release && claim.account === DELETED_HOLDER && accounts.has(record.claimedBy);
+    if (!accounts.has(claim.account) && !halfReleased) continue;
     const { greeting, ...rest } = record;
     const next = { ...rest, note: ERASED_NOTE, erasedAt: Date.now() };
     // Each step leaves the record findable by a retry: the claim is re-pointed before the claimant is dropped.

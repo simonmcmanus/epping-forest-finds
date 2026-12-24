@@ -9,6 +9,9 @@ A signed-in person can delete their own account in Settings → Your account →
 
 On the live site it needs `GITHUB_TOKEN`: without it, anyone who has filed a place change or feedback is told the deletion could not finish.
 
+## Deleted devices
+Both routes leave `deleted-device/<hash of the device id>` for 12 months. Anything sent from a deleted device id is refused (`410`) and the app discards it, then carries on under a new id. So someone deleted by request whose app is still installed starts afresh without doing anything.
+
 ## 1. Check who is asking
 Email requests come to the address on the privacy page with "Privacy request" in the subject. Ask for the **recovery code** shown on their Community screen (Back up or restore your progress). Possession of the code is the proof, the same trust the app itself uses. If they are signed in and have several devices, one code is enough: use `includeAccount` below.
 
