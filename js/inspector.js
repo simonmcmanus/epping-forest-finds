@@ -887,7 +887,7 @@ const COW_WARM_LINE = "The Forest's longhorns are grazing here.";
 function showCowDetails(cow, distance) {
   setInspectorSelectionChrome({ emoji: appIconHtml("cow", "app-icon title-icon"), showBack: true });
   els.inspectorTools.hidden = true;
-  els.inspectorTitle.textContent = `Cow ${displayValue(cow.serialNo)}`;
+  els.inspectorTitle.textContent = cowName(cow);
   els.inspectorType.textContent = "Grazing cow";
   const rows = [
     ["Serial", cow.serialNo],
@@ -897,10 +897,10 @@ function showCowDetails(cow, distance) {
     ["Source", "Nofence open data"],
   ];
   const distancePill = distance != null ? `<span data-live-field="distance">${walkInfoRouteHtml(distance)}</span>` : "";
-  const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, `Cow ${cow.serialNo}`);
+  const mapsLink = openInMapsHtml(cow.latitude, cow.longitude, cowName(cow));
   const topRow = `<div class="detail-top-row">${distancePill}${mapsLink}</div>`;
   const warmLineHtml = `<p class="details-description cow-warm-line">${escapeHtml(COW_WARM_LINE)}</p>`;
-  const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: `Cow ${cow.serialNo}`, subfilterKey: "cows" });
+  const nearbySectionHtml = nearbySectionsHtml({ latitude: cow.latitude, longitude: cow.longitude, name: cowName(cow), subfilterKey: "cows" });
   // Same panel as a place: the values sit in the white details block without field names, and the
   // nearby lists sit in the live slot, so the gaps between panels follow .place-detail's rhythm.
   transitionInspectorBody(`<article class="place-detail place-detail--cow">${topRow}${warmLineHtml}${detailsHtml(rows, { labels: false })}<div data-live-nearby>${nearbySectionHtml}</div></article>`, routeScreenDirection());

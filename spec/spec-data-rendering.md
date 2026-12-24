@@ -1332,7 +1332,9 @@ The public-realm and protected trees of the four beta towns (data and loading: s
 #### Cow Details
 
 - Opens with one warm line above the facts, "The Forest's longhorns are grazing here." (`COW_WARM_LINE`, `js/inspector.js`; `.cow-warm-line`, a `.details-description` paragraph under the distance and map-link row). It is the same for every cow: the Nofence data names no breed (its `type` is just "cattle"), so the line makes no per-animal claim.
-- Serial number, type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
+- A cow's name, in its title, its Nearby and Search rows, the browser title and the map link, is "Cow", or "Cow <serial>" when its collar has a serial number (`cowName`, `js/app.js`). A title never says a field is "Not recorded".
+- Serial number (left out when there is none), type, direction (values without field names, in the same white details block and panel rhythm as a place, `.place-detail`)
+- Identity (`cowKey`): the serial number, else the position to five decimals (`#cow=cow%3A%40lat%2Clon`). A position refresh keeps the open cow, and such a link finds its cow, by the nearest cow within 150 m (`COW_SAME_ANIMAL_METRES`)
 - Last update timestamp
 - Source attribution
 - Inspector title icon: `cow.png`

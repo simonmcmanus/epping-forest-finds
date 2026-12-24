@@ -554,6 +554,8 @@ globalThis.__forestFindsTest = {
   searchResultKey,
   openSearchScreen,
   openSearchResult,
+  normalizeCowApiData,
+  applyCowData,
   setSearchQuery,
   SEARCH_RESULT_LIMIT,
   SEARCH_MIN_QUERY_LENGTH,
@@ -31215,6 +31217,66 @@ test("a comment GitHub accepted but answered with a server error is erased along
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
   });
+});
+
+// The live Nofence feed gives each collar a position and a type, and no serial number.
+const LIVE_COWS_FEED = {
+  collars: [
+    { type: "cattle", position: { type: "Point", coordinates: [0.07701, 51.6393] } },
+    { type: "cattle", position: { type: "Point", coordinates: [0.07500, 51.6405] } },
+  ],
+  pastures: [],
+};
+
+function loadLiveCows(payload = LIVE_COWS_FEED) {
+  const { cows, pastures } = app.normalizeCowApiData(payload);
+  app.applyCowData(cows, pastures, Date.now(), { persist: false });
+}
+
+function stopCowTicker() {
+  if (app.state.cowDetailTimerId != null) clearInterval(app.state.cowDetailTimerId);
+  app.state.cowDetailTimerId = null;
+}
+
+test("a live cow with no serial number is called 'Cow' in search and on its own screen, and the one picked is the one opened", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const results = app.searchMapFeatures("cow").filter((result) => result.type === "cow");
+  assert.equal(results.length, 2);
+  for (const result of results) assert.equal(app.searchResultName("cow", result.item), "Cow");
+  assert.notEqual(results[0].key, results[1].key, "the two cows are told apart");
+  for (const result of results) {
+    app.openSearchResult("cow", result.key);
+    stopCowTicker();
+    assert.equal(app.state.selected.item.longitude, result.item.longitude, "the picked cow is the one opened");
+    assert.equal(app.els.inspectorTitle.textContent, "Cow");
+    assert.doesNotMatch(app.els.inspectorBody.innerHTML, /Not recorded|undefined/);
+  }
+  app.state.selected = null;
+  app.state.cows = [];
+});
+
+test("the open cow stays the same animal when the live positions refresh", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const second = app.state.cows[1];
+  app.openSearchResult("cow", app.searchResultKey("cow", second));
+  stopCowTicker();
+  // It has wandered a few metres, and the feed lists the herd in another order.
+  loadLiveCows({ collars: [
+    LIVE_COWS_FEED.collars[0],
+    { type: "cattle", position: { type: "Point", coordinates: [0.07505, 51.64052] } },
+  ] });
+  stopCowTicker();
+  assert.equal(app.state.selected.item.longitude, 0.07505);
+  app.state.selected = null;
+  app.state.cows = [];
 });
 
 runRegisteredTests().catch((error) => {

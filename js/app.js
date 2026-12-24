@@ -4539,7 +4539,7 @@ function updateDocumentTitle() {
         : selected.type === "tree"
         ? treeDisplayName(item)
         : selected.type === "cow"
-          ? `Cow ${displayValue(item.serialNo)}`
+          ? cowName(item)
           : selected.type === "railway"
             ? (item.properties?.name || item.properties?.ref || "Unnamed railway line")
             : selected.type === "environment"
@@ -10876,16 +10876,43 @@ function findPlaceByHashKey(key) {
   return null;
 }
 
+// The live feed gives many collars no serial number, so a cow is named "Cow" and told apart by where it stands.
+// How far a cow is taken to have wandered between two position refreshes and still be the same animal.
+const COW_SAME_ANIMAL_METRES = 150;
+
+function cowHasSerial(cow) {
+  return cow.serialNo !== undefined && cow.serialNo !== null && cow.serialNo !== "";
+}
+
+function cowName(cow) {
+  return cowHasSerial(cow) ? `Cow ${cow.serialNo}` : "Cow";
+}
+
 function cowKey(cow) {
-  return `cow:${String(cow.serialNo)}`;
+  return cowHasSerial(cow)
+    ? `cow:${String(cow.serialNo)}`
+    : `cow:@${Number(cow.latitude).toFixed(5)},${Number(cow.longitude).toFixed(5)}`;
+}
+
+// The cow standing where one was last seen, or null when none is that close.
+function cowNearPosition(cows, latitude, longitude) {
+  let best = null;
+  let bestMetres = COW_SAME_ANIMAL_METRES;
+  for (const cow of cows) {
+    const metres = distanceMetres(latitude, longitude, cow.latitude, cow.longitude);
+    if (metres <= bestMetres) { best = cow; bestMetres = metres; }
+  }
+  return best;
 }
 
 function findCowByKey(key) {
   const probe = String(key).trim().toLowerCase().replace(/^cow:/, "");
   for (const cow of state.cows) {
-    if (String(cow.serialNo).toLowerCase() === probe) return cow;
+    if (cowKey(cow).toLowerCase() === `cow:${probe}`) return cow;
   }
-  return null;
+  if (!probe.startsWith("@")) return null;
+  const [latitude, longitude] = probe.slice(1).split(",").map(Number);
+  return cowNearPosition(state.cows, latitude, longitude);
 }
 
 // True from the moment a location request starts until it answers, so the direction arrow can spin
@@ -11158,10 +11185,13 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
   const cowsWereMissing = !state.cows || state.cows.length === 0;
   state.cows = cows;
   state.cowPastures = pastures;
-  // The open cow is a stale object once the list is replaced: follow it by its serial number, so a cow that has
-  // moved out of reach is seen as such (and one still in reach shows its new position).
+  // The open cow is a stale object once the list is replaced: follow it by its serial number (by where it stood,
+  // without one), so a cow that has moved out of reach is seen as such (and one still in reach shows its new position).
   if (state.selected && state.selected.type === "cow" && state.selected.item) {
-    const current = cows.find((cow) => cow.serialNo === state.selected.item.serialNo);
+    const open = state.selected.item;
+    const current = cowHasSerial(open)
+      ? cows.find((cow) => cow.serialNo === open.serialNo)
+      : cowNearPosition(cows, open.latitude, open.longitude);
     if (current) state.selected.item = current;
   }
   pruneBeyondMapReach({ trees: false, landmarks: false });
