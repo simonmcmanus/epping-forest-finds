@@ -2975,6 +2975,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
   setWalkStopClass(false);
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
+  // Leaving a walk lets the screen sleep again.
+  if (typeof syncScreenAwake === "function") syncScreenAwake();
   // The town breadcrumb above the heading belongs to Nearby alone.
   if (!preserveHeaderAction) syncTownCrumb("");
 

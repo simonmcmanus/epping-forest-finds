@@ -6949,7 +6949,7 @@ function setupVisibilityRecovery() {
 function pauseBackgroundedTracking() {
   // Nothing native is held while the app is in the background: no sensor, no awake screen.
   if (Native.heading) Native.heading.stop();
-  Native.keepAwake.set(false);
+  releaseScreenAwake();
   // Snapshot where we were right before going away, so recoverStalledCompass can tell a
   // phone that was actually carried somewhere from one that was simply put down -- see
   // hasMovedSinceBackgrounding().
@@ -10784,12 +10784,13 @@ function setLocationRequestPending(pending) {
 }
 
 // The native app's walking aid, re-evaluated on every fix and selection change (updateCompassOverlay):
-// the screen stays awake only while walking to a find in the foreground. A no-op on the web.
+// the screen stays awake while walking to a find in the foreground. syncScreenAwake (js/walk-screen.js) adds the walk
+// page's "Keep screen on" switch to that want; on the web the walking aid itself holds nothing.
 function syncNativeWalkingAids() {
   const target = selectedCompassTarget();
   const navigating = Boolean(target) && canGuideToPlaces()
     && (typeof document === "undefined" || document.visibilityState !== "hidden");
-  Native.keepAwake.set(navigating);
+  syncScreenAwake({ navigating });
   syncArrival();
 }
 
