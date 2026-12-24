@@ -5703,6 +5703,13 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .inspector.is-walk-stop .walk-stop-info { padding-block: var(--space-1); }
 }
 
+/* A 380px phone keeps the 48px badge at a stop too: these outrank the taller-sheet rules above. */
+@media (max-width: 380px) {
+  .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.7rem; }
+  .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.25rem; }
+}
+
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }

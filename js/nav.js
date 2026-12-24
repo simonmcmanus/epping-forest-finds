@@ -1450,6 +1450,8 @@ function refitStageOnceLanded(widthChanged) {
 // short. A panned map is never eased: an animated fit is the camera going back, which would end the pan.
 function refitStageCamera(widthChanged) {
   const eased = !prefersReducedMotion() && !state.freePan;
+  // A window resize frames the towns map again, so it is no longer where the reader put it.
+  if (state.townChoosing) state.townsCameraMoved = false;
   if (walkScreen() && !(state.selected && state.selected.navTarget)) {
     // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
     // unless the reader has moved the map: it stays where they put it.
@@ -1480,7 +1482,8 @@ function refitStageCamera(widthChanged) {
 
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
 // category, the search matches, the walking ring) is framed again in the map now visible, as one move. A map the reader
-// has moved by hand keeps its zoom, and what was in its middle stays in the middle of the visible map (`fromRect`).
+// has moved by hand stays exactly where it is. A screen that frames nothing of its own keeps its zoom, and what was in the
+// middle of the visible map (`fromRect`) stays in the middle.
 function reframeForSheet(fromRect, { animate, durationMs }) {
   const move = { animate, durationMs };
   const explored = walkMapExplored();
@@ -1489,7 +1492,12 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
     return;
   }
   const scope = townFrameScope();
-  if (state.freePan || manualCameraOverrideActive() || (!state.selected && scope && scope.town && state.townCameraMovedFor === scope.town.slug)) {
+  const moved = state.freePan || manualCameraOverrideActive()
+    || (!state.selected && scope && scope.town && state.townCameraMovedFor === scope.town.slug)
+    || (radiusOffSurvey() && surveyCameraMovedByReader())
+    || (state.homeMovedFor && state.homeMovedFor === state.selected)
+    || (state.townChoosing && state.townsCameraMoved);
+  if (moved) {
     // A map the reader has moved stays where they put it. A moved town map holds only while the town is what is shown.
     return;
   } else if (state.searchScreenOpen && state.searchHighlightResults.length) {
@@ -4795,7 +4803,7 @@ function setupInspectorDragResize() {
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
 
-  // The visible map as it was when this resize began: a map the reader has moved by hand keeps its middle.
+  // The visible map as it was when this resize began: a screen that frames nothing keeps what was in its middle.
   let framedRect = null;
   const rememberFramedRect = () => {
     forgetPanVisibleRect();

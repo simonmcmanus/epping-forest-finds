@@ -304,6 +304,8 @@ const state = {
   surveyCameraMovedFor: null,
   // The slug of the town whose frame the reader has panned or zoomed by hand: a refit leaves it alone until another town or screen.
   townCameraMovedFor: null,
+  // The reader has moved the /places/ towns map by hand; cleared when it is left or framed again deliberately.
+  townsCameraMoved: false,
   // The selection (Community, or a place with no fix) whose map the reader has moved off its home framing; see markMapMovedAway.
   homeMovedFor: null,
   userInMapArea: false,
@@ -3321,6 +3323,8 @@ function panExtentFitScale() {
 function refitFillScreenIfBelowFloor() {
   if (!state.dataLoaded || !(state.townChoosing || walksPageSurvey())) return;
   if (state.dragging || state.freePanPinch || state.zoomChase) return;
+  // A map the reader has moved by hand stays where they left it.
+  if (state.townChoosing ? state.townsCameraMoved : surveyCameraMovedByReader()) return;
   // A camera move in flight is on its way somewhere else; it is not cut short, and its end is judged on the next change.
   if (state.viewportAnimationFrame != null || state.viewportAnimationTo) return;
   const floor = panExtentFitScale();
@@ -5848,6 +5852,7 @@ function markSurveyCameraMoved() {
   if (radiusOffSurvey()) state.surveyCameraMovedFor = state.overviewFilters.join(",");
   const town = townFrameScope();
   if (town && town.town) state.townCameraMovedFor = town.town.slug;
+  if (state.townChoosing) state.townsCameraMoved = true;
 }
 
 function surveyCameraMovedByReader() {
@@ -10984,6 +10989,7 @@ function ensureOverviewTargetsVisible(options = {}) {
   if (!state.dataLoaded) return;
   if (state.townChoosing) {
     // The forest-wide towns map frames every town; it needs no location and no heading-up anchor.
+    if (options.deliberate) state.townsCameraMoved = false;
     fitToPoints(allTownsFitPoints(), false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,

@@ -262,6 +262,41 @@ test.describe("phone", () => {
     expect(Math.hypot(after.tx - before.tx, after.ty - before.ty)).toBeLessThan(4);
   });
 
+  for (const { name, path, walks } of [
+    { name: "the all-walks map", path: "/walks", walks: true },
+    { name: "a category landing", path: "/nearby/trees" },
+    { name: "the towns chooser", path: "/places/" },
+    { name: "a place", path: "/find/lidl/" },
+  ]) {
+    test(`without location, ${name} moved by hand stays where it was put when the panel is resized`, async ({ page }) => {
+      await declineLocation(page);
+      await page.addInitScript(() => {
+        localStorage.setItem("ff-track-v1", "0");
+        localStorage.setItem("ff-motion-v1", "declined");
+      });
+      await skipOnboarding(page);
+      await mockCowApi(page);
+      if (walks) await enableWalks(page);
+      await gotoAndWaitForMap(page, path);
+      await page.waitForFunction(() => Boolean(walksPageSurvey() || categoryLandingSurvey() || state.townChoosing || selectedCompassTarget()));
+      await settle(page);
+      await page.mouse.move(195, 160);
+      await page.mouse.down();
+      await page.mouse.move(235, 190, { steps: 4 });
+      await page.mouse.up();
+      await settle(page);
+      const camera = () => page.evaluate(() => ({ ...state.viewport }));
+      const before = await camera();
+      for (const fraction of [0.3, 0.9]) {
+        await dragSheetTo(page, fraction);
+        await settle(page);
+        const after = await camera();
+        expect(after.scale).toBeCloseTo(before.scale, 6);
+        expect(Math.hypot(after.tx - before.tx, after.ty - before.ty)).toBeLessThan(4);
+      }
+    });
+  }
+
   test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();
