@@ -281,6 +281,8 @@ test("a find that comes onto the map as the phone turns is fully there within a 
     };
   });
   await aim(page, 180);
+  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 180)) < 0.5);
+  await page.evaluate(() => { window.__still = 0; });
   await settled(page);
   const fades = await page.evaluate(() => [...window.__entered.values()]
     // Those on the canvas as they are chosen: one still off it has faded in unseen.
@@ -310,7 +312,7 @@ test("the heading cone stays within half the map's width in the ahead view, and 
   expect(ahead.radius).toBeLessThanOrEqual(ahead.half * 1.02);
   expect(ahead.radius).toBeGreaterThan(ahead.half * 0.9);
   await aim(page, 90, 0);
-  await page.waitForFunction(() => !state.aheadView && !state.aheadTransition);
+  await page.waitForFunction(() => !state.aheadView && !state.aheadTransition && !aheadConeEasing());
   await settled(page);
   const flat = await cone();
   expect(flat.radius).toBeCloseTo(flat.metres80, 3);
