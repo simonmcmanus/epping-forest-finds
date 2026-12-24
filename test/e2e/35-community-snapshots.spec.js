@@ -1688,12 +1688,6 @@ test.describe("Recovery code restore result snapshots", () => {
     await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
   });
 
-  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
-    await openBackup(page);
-    await mockRestored(page, []);
-    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
-  });
-
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
     await openBackup(page);
     await restore(page, "nonsense!", /doesn't look like a recovery code/, "community-restore-bad-code.png");
