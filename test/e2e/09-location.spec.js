@@ -709,7 +709,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
     });
 
     test("snapshot: far from the forest notice", async ({ page }) => {
-      await expect(notice(page)).toBeVisible();
+      await expect(notice(page)).toContainText("the forest town nearest you");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("distance-warning.png", { fullPage: false });

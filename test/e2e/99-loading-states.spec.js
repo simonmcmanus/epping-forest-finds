@@ -334,6 +334,17 @@ test.describe("when trees or places fail to download", () => {
     await expect(page).toHaveScreenshot("nearby-download-failed.png", { fullPage: false });
   });
 
+  test("snapshot: nearby list with some veteran trees that could not be downloaded", async ({ page, isMobile }) => {
+    // Tall enough on a phone for the notice and the rows it still lists to share the sheet.
+    if (isMobile) await page.setViewportSize({ width: 393, height: 1100 });
+    await oneChunkFails(page);
+    await expect(page.locator("#loadingOverlay")).toBeHidden();
+    await settle(page);
+    await expect(retry(page)).toBeInViewport();
+    await expect(page.locator("#inspectorBody .nearest-item").first()).toBeInViewport();
+    await expect(page).toHaveScreenshot("nearby-some-trees-failed.png", { fullPage: false });
+  });
+
   test("snapshot: nearby list while retrying a failed download", async ({ page }) => {
     await placesFail(page);
     await page.unroute(TREES);

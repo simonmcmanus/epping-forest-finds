@@ -1140,3 +1140,64 @@ test.describe("from far away", () => {
     await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });
   });
 });
+
+test("snapshot: station departures with a long line name and a Due row", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.route("**/.netlify/functions/transport-departures*", (route) => route.fulfill({ json: { departures: [
+    { line: "Hammersmith & City", direction: "Hammersmith via King's Cross St Pancras", minutesAway: 4 },
+    { line: "Central", direction: "Ealing Broadway via Newbury Park", due: true },
+  ] } }));
+  await setup(page, "/nearby");
+  // Opened by its address, as a shared link would.
+  const key = await page.evaluate(() => placeHashKey(state.landmarks.find((place) => place.name === "South Woodford" && isTrainCategory(place))));
+  await page.goto(`/nearby#place=${encodeURIComponent(key)}`);
+  await expect(page.locator(".departure-line")).toHaveText(["Hammersmith & City", "Central"]);
+  await expect(page.locator(".departure-time.due")).toHaveText("Due");
+  await settle(page);
+  await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.locator(".departure-time.due")).toBeInViewport();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("station-departures.png", { fullPage: false });
+});
+
+test("snapshot: map focused from the keyboard, showing its focus ring", async ({ page }) => {
+  await setup(page, "/nearby");
+  await settle(page);
+  await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies to a scripted focus
+  await page.locator("#mapCanvas").focus();
+  expect(await page.locator("#mapCanvas").evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await settle(page);
+  await expect(page).toHaveScreenshot("map-keyboard-focus.png", { fullPage: false });
+});
+
+test.describe("offline, with the service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  // Walk badges are not saved ahead of use: one never shown online is answered with the plain walking picture.
+  test("snapshot: walks list offline, badges never seen shown as the walking picture", async ({ page, context }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The one-off "Saved for offline" note fades on a timer: mark it as already seen.
+    await page.addInitScript(() => localStorage.setItem("ff-offline-saved-toast-v1", "1"));
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/icons/walks-walking.png")))).toBe(true);
+    // The walks and their towns are read while online, without drawing any card.
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await context.setOffline(true);
+    await page.evaluate(() => chooseTown("loughton"));
+    await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
+    const badge = page.locator('#inspectorBody .walk-card img[src*="walk-badges/"]').first();
+    await expect(badge).toBeVisible();
+    await expect.poll(() => badge.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // What the badge's address answers with is the walking picture, byte for byte.
+    expect(await badge.evaluate(async (img) => {
+      const bytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer()).join();
+      return (await bytes(img.currentSrc)) === (await bytes("/data/icons/walks-walking.png"));
+    })).toBe(true);
+    await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await settle(page);
+    await expect(page).toHaveScreenshot("walks-offline-plain-badges.png", { fullPage: false });
+  });
+});
