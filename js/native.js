@@ -293,6 +293,12 @@
       select() { run(() => Haptics.impact({ style: "LIGHT" })); },
       // Arriving at the find you were walking to.
       arrive() { run(() => Haptics.notification({ type: "SUCCESS" })); },
+      // Tapping a filter chip.
+      rail() { run(() => Haptics.impact({ style: "LIGHT" })); },
+      // Coins or a badge landing: firmer than a tap.
+      reward() { run(() => Haptics.impact({ style: "MEDIUM" })); },
+      // Walking ticked off a walk checkpoint.
+      checkpoint() { run(() => Haptics.notification({ type: "SUCCESS" })); },
     };
   }
 

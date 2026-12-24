@@ -253,6 +253,7 @@ function tickOpenWalkCheckpoints(latitude, longitude) {
   if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
   if (fresh.length) {
+    if (typeof appHaptic === "function") appHaptic("checkpoint");
     showWalkRewardState({ walkId: walk.id, checkpointIds: fresh });
     renderWalkScreen({ inPlace: true });
   }

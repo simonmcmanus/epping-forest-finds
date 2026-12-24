@@ -39,7 +39,8 @@ async function runAsNativeApp(page, { permission = "granted" } = {}) {
           allowSleep: async () => { window.__nativeCalls.keepAwake.push("sleep"); },
         },
         Haptics: {
-          impact: async () => { window.__nativeCalls.haptics.push("select"); },
+          impact: async ({ style }) => { window.__nativeCalls.haptics.push(`impact:${style}`); },
+          // Arriving and ticking a walk checkpoint are both a success notification.
           notification: async () => { window.__nativeCalls.haptics.push("arrive"); },
         },
         Share: { share: async (what) => { window.__nativeCalls.shared.push(what); } },
@@ -243,6 +244,47 @@ test.describe("the native app shell", () => {
 
     await page.locator("#nearbyToggle").click();
     await expect.poll(async () => (await calls(page)).keepAwake.at(-1)).toBe("sleep");
+  });
+
+  test("tapping a filter chip and collecting a coin are felt as native impacts", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => localStorage.setItem("ff-track-v1", "0"));
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.locator("#inspectorBody .rail-ico[data-rail-key]").first().click();
+    expect((await calls(page)).haptics).toEqual([]);
+    await page.locator("#inspectorBody .rail-chip[data-rail-sub]").first().click();
+    await expect.poll(async () => (await calls(page)).haptics).toEqual(["impact:LIGHT"]);
+
+    await page.evaluate(() => appHaptic("reward"));
+    await expect.poll(async () => (await calls(page)).haptics).toEqual(["impact:LIGHT", "impact:MEDIUM"]);
+  });
+
+  test("walking up to walk checkpoints is felt once per tick, however many checkpoints it covers", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-track-v1", "0");
+      localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
+    });
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+    await gotoAndWaitForMap(page, "/walks/golden-hill-trail");
+    await page.locator("[data-walk-checkpoint]").first().waitFor();
+    // Two checkpoints in one spot, then the walker arrives there twice.
+    const arrive = () => page.evaluate(() => {
+      const [first, second] = checkpointsFor("golden-hill-trail", walkCheckpointsData);
+      second.lat = first.lat;
+      second.lon = first.lon;
+      window.__emitFix(first.lat, first.lon);
+    });
+    await arrive();
+    await expect.poll(async () => (await calls(page)).haptics).toEqual(["arrive"]);
+    expect(await page.evaluate(() => readWalkCheckpoints()["golden-hill-trail"].length)).toBeGreaterThanOrEqual(2);
+    await arrive();
+    await waitForFrames(page, 5);
+    expect((await calls(page)).haptics).toEqual(["arrive"]);
   });
 
   test("sharing a find from the app shares its website address through the native share sheet", async ({ page }) => {
