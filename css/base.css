@@ -144,6 +144,8 @@
   --tile-press-bg-quiet: #e8efea;
   /* Text and glyphs on a solid fill (--tree-fill, --selected...): white in both themes. */
   --on-fill: #fff;
+  /* A soft dim behind a brief, full-screen celebration (js/points-hud.js); dark in both themes. */
+  --scrim: rgba(23, 34, 30, 0.34);
   /* Forest-tinted card roles (they follow --forest-rgb, so dark retunes them for free). */
   --tint-disc: rgba(var(--forest-rgb), 0.1);
   --tint-hairline: rgba(var(--forest-rgb), 0.18);

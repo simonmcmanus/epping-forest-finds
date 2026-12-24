@@ -142,8 +142,8 @@
     { title: "Rank-up card", when: "The total reaches a new rank, after any new badge card.", query: { demo: "rank", index: 2 }, source: "js/badge-moment.js" },
     { title: "Plaque collection card", when: "The last plaque of a set is verified.", query: { demo: "badge", id: "loughton-plaque-hunter" }, source: "js/collections.js, js/badge-moment.js" },
     { title: "Patch cleared card", when: "A verify completes every tree around the walker. No confetti.", query: { demo: "patch" }, source: "js/collections.js" },
-    { title: "Coin chip flying to the nav pill", when: "A report raises the total: chip and coins fly, the pill bumps, counts up and bursts.", query: { demo: "coins" }, source: "js/points-hud.js pointsHudCelebrate()" },
-    { title: "Big adventure reward", when: "A reward of ten or more: more confetti, a coin flip and sparks.", query: { demo: "adventure" }, source: "js/points-hud.js" },
+    { title: "Coin chip flying to the nav pill", when: "A report raises the total: leaf pop. A large level coin springs from the button with leaves, a ring and a +N chip, flies into the pill, which squashes and counts up.", query: { demo: "coins" }, source: "js/points-hud.js pointsHudCelebrate()" },
+    { title: "Big adventure reward", when: "A reward of ten or more: treasure. A soft dim veil, a large coin drops and bounces with rays, rings and leaves, then small coins stream into the pill as it counts up, with a coin flip and sparks.", query: { demo: "adventure" }, source: "js/points-hud.js" },
     { title: "Row reward on Nearby", when: "After Verify returns to Nearby, the tree's row washes and a thanks line shows.", query: { demo: "row-reward" }, source: "js/community.js communityPlayRowReward()" },
     { title: "Walk stop reached", when: "\"I'm here\" is tapped in range: the plaque is stamped and confetti bursts from the tap.", query: { demo: "walk-stop" }, source: "js/ui.js walkConfettiBurst(), js/walks.js walkStopBadgeMarkup()" },
     { title: "Walk complete", when: "The last stop is reached: the finish card and confetti.", query: { demo: "walk-complete" }, source: "js/walks.js walkCompleteMarkup(), js/ui.js walkConfettiBurst()" },
@@ -153,7 +153,7 @@
 
   function celebrationsHtml() {
     return `<ul class="ds-celebrations">${CELEBRATIONS.map((c) => `<li class="ds-celebration"><span class="ds-award-text"><strong>${esc(c.title)}</strong><span>${esc(c.when)}</span><code>${esc(c.source)}</code></span>${playButton(c.title, c.query)}</li>`).join("")}</ul>` +
-      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The pill and card confetti are <code>confettiPieceEl()</code>, the walk burst is <code>walkConfettiBurst()</code> (both <code>js/ui.js</code>), sharing the tones <code>--c-reward</code>, <code>--forest</code> and <code>--verified-green</code>. The pale piece is <code>--c-reward-tint</code> on the pill and cards, and <code>--on-fill</code> in the walk burst. The arrival demo draws a sample pin on a small canvas, not the live map.</p>`;
+      `<p class="ds-cap">Each demo runs the app's own code in a throwaway sandbox: nothing is saved, sent or added to your coins. Reduced motion is respected as in the app. The badge card confetti is <code>confettiPieceEl()</code>, the walk burst is <code>walkConfettiBurst()</code> (both <code>js/ui.js</code>), sharing the tones <code>--c-reward</code>, <code>--forest</code> and <code>--verified-green</code>. The pale piece is <code>--c-reward-tint</code> on the pill and cards, and <code>--on-fill</code> in the walk burst. The arrival demo draws a sample pin on a small canvas, not the live map.</p>`;
   }
 
   async function data() {

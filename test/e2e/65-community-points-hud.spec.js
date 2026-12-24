@@ -161,12 +161,13 @@ async function watchPoints(page) {
       firstShownAt: null, // when (performance.now) the pill was first visible
       meStartedAt: null, // when (performance.now) the page first asked who is signed in
       sawChip: false,
-      sawPiece: false,
-      maxCoins: 0, // most coin glyphs seen in the flight layer at once
+      sawPiece: false, // any leaf of the leaf pop or treasure
+      maxCoins: 0, // most coins seen in the flight layer at once
+      coinOrigins: [], // where each big coin first appeared (its centre, in viewport pixels), and which layer held it
       sawPulse: false, // the score digits were animating (pulsing) at some frame
       sawCelebrating: false,
       sawReward: false,
-      chipOrigins: [], // where each "+N" chip first appeared (its centre, in viewport pixels), and which layer held it
+      chipOrigins: [], // the text of each "+N" chip as it first appeared, and which layer held it
       announced: { points: [], community: [] },
       announceLog: [], // { region, text, t } for every different message, with when it was written
       frames: [],
@@ -202,28 +203,32 @@ async function watchPoints(page) {
         if (rec.pairs[rec.pairs.length - 1] !== pair) rec.pairs.push(pair);
         if (root.dataset.celebrating) rec.sawCelebrating = true;
         if (root.classList.contains("is-reward")) rec.sawReward = true;
-        if (root.querySelector(".nav-points-piece")) rec.sawPiece = true;
-      }
+              }
       rec.maxCoins = Math.max(rec.maxCoins, document.querySelectorAll("#pointsHudLayer .points-hud-coin").length);
+      if (document.querySelector(".points-hud-leaf")) rec.sawPiece = true;
       for (const chip of document.querySelectorAll(".points-hud-chip")) {
         rec.sawChip = true;
         if (seenChips.has(chip)) continue;
         seenChips.add(chip);
-        const box = chip.getBoundingClientRect();
+        rec.chipOrigins.push({ text: chip.textContent, layer: chip.parentElement ? chip.parentElement.id : "" });
+      }
+      for (const coin of document.querySelectorAll(".points-hud-hero")) {
+        if (seenChips.has(coin)) continue;
+        seenChips.add(coin);
+        const box = coin.getBoundingClientRect();
         // Where the pressed button is at this very moment (the check card re-flows as the check is saved, so its
-        // position before the press is not where the chip is put).
+        // position before the press is not where the coin is put).
         const pressed = window.__pressedButton && window.__pressedButton.isConnected ? window.__pressedButton.getBoundingClientRect() : null;
-        rec.chipOrigins.push({
-          text: chip.textContent,
+        rec.coinOrigins.push({
           x: box.left + box.width / 2,
           y: box.top + box.height / 2,
-          layer: chip.parentElement ? chip.parentElement.id : "",
+          layer: coin.parentElement ? coin.parentElement.id : "",
           pressed: pressed ? { x: pressed.left + pressed.width / 2, y: pressed.top + pressed.height / 2 } : null,
         });
-        // A test can ask for the chip to be held at the start of its flight, to look at it at chosen moments.
-        if (window.__holdChip && !window.__heldChip) {
-          const animation = chip.getAnimations()[0];
-          if (animation) { animation.pause(); window.__heldChip = { chip, animation }; rec.held = true; }
+        // A test can ask for the coin to be held at the start of its flight, to look at it at chosen moments.
+        if (window.__holdCoin && !window.__heldCoin) {
+          const animation = coin.getAnimations()[0];
+          if (animation) { animation.pause(); window.__heldCoin = { coin, animation }; rec.held = true; }
         }
       }
       for (const [key, id] of [["points", "pointsHudAnnounce"], ["community", "communityAnnounce"]]) {
@@ -254,8 +259,8 @@ async function watchPoints(page) {
           celebrating: Boolean(root && root.dataset.celebrating),
           navCelebrating: Boolean(nav && nav.classList.contains("is-celebrating")),
           reward: Boolean(root && root.classList.contains("is-reward")),
-          pieces: root ? root.querySelectorAll(".nav-points-piece").length : 0,
-          tones: root ? [...new Set([...root.querySelectorAll(".nav-points-piece")].map((p) => p.dataset.tone))] : [],
+          pieces: document.querySelectorAll(".points-hud-leaf").length,
+          tones: [...new Set([...document.querySelectorAll(".points-hud-leaf")].map((p) => p.dataset.tone))],
           chips: [...document.querySelectorAll(".points-hud-chip")].map((chip) => ({ text: chip.textContent, ...centre(chip) })),
           pill: body ? centre(body) : null,
           focusInHud: Boolean(document.activeElement && document.activeElement.closest && document.activeElement.closest("#navPoints, #pointsHudLayer, #pointsHudAnnounce")),
@@ -272,6 +277,7 @@ async function watchPoints(page) {
     window.__pointsRecReset = () => {
       rec.frames = [];
       rec.chipOrigins = [];
+      rec.coinOrigins = [];
       rec.announced = { points: [], community: [] };
       rec.announceLog = [];
       rec.sawChip = false;
@@ -291,7 +297,7 @@ async function watchPoints(page) {
 const readRecord = (page) => page.evaluate(() => window.__pointsRec);
 const resetRecord = (page) => page.evaluate(() => window.__pointsRecReset());
 
-// The celebration ran and is over: the chip landed, the confetti is gone, nothing is left celebrating.
+// The celebration ran and is over: the coin landed, the leaves are gone, nothing is left celebrating.
 async function celebrationFinished(page) {
   await page.waitForFunction(() => window.__pointsRec.finished);
   return readRecord(page);
@@ -322,8 +328,7 @@ async function expectPoints(page, digits, spoken) {
 async function expectCelebrationOver(page) {
   await expect(page.locator("#navPoints")).not.toHaveAttribute("data-celebrating", /.*/);
   await expect(page.locator("nav.inspector-actions")).not.toHaveClass(/is-celebrating/);
-  await expect(page.locator(".points-hud-chip")).toHaveCount(0);
-  await expect(page.locator("#navPoints .nav-points-piece")).toHaveCount(0);
+  await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
 }
 
 // The nav before the pill and the face are (or are not) there: the tabs' boxes and the highlight behind the current one.
@@ -975,103 +980,54 @@ test.describe("Identity and the nav", () => {
 // ============================================================================================================
 
 test.describe("Earning points", () => {
-  // The chip, the bump and the confetti are the animated path; reduced motion has its own journey below.
+  // The coin, the bump and the leaves are the animated path; reduced motion has its own journey below.
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("the confetti bursts out above the points badge, so pieces over the pill are seen and not hidden under it", async ({ page }) => {
-    await watchPoints(page);
-    await openApp(page, { path: TREE_PATH, points: 6 });
-    await expectPoints(page, "6", "6 coins");
-    const verify = await readyToVerify(page);
-    await verify.click();
-    await page.waitForFunction(() => document.querySelectorAll("#navPoints .nav-points-piece").length > 0);
-    // The burst is held at its first instant, when every piece is still over the pill, and looked at as a person would.
-    const seen = await page.evaluate(() => {
-      const pieces = [...document.querySelectorAll("#navPoints .nav-points-piece")];
-      const style = document.createElement("style");
-      // The badge takes no taps; for this look only, let its parts be hit so that the topmost thing at a point can be asked.
-      style.textContent = "#navPoints, #navPoints * { pointer-events: auto !important; }";
-      document.head.appendChild(style);
-      for (const piece of pieces) {
-        for (const animation of piece.getAnimations()) {
-          animation.pause();
-          const timing = animation.effect.getTiming();
-          animation.currentTime = (Number(timing.delay) || 0);
-        }
-      }
-      const pill = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
-      let overPill = 0;
-      let visible = 0;
-      for (const piece of pieces) {
-        const box = piece.getBoundingClientRect();
-        const x = box.left + box.width / 2;
-        const y = box.top + box.height / 2;
-        if (x < pill.left + 1 || x > pill.right - 1 || y < pill.top + 1 || y > pill.bottom - 1) continue;
-        overPill += 1;
-        const hit = document.elementFromPoint(x, y);
-        if (hit && hit.classList.contains("nav-points-piece")) visible += 1;
-      }
-      return { total: pieces.length, overPill, visible };
-    });
-    expect(seen.total).toBeGreaterThan(0);
-    expect(seen.overPill, "some pieces are over the pill early in the burst").toBeGreaterThan(0);
-    expect(seen.visible).toBe(seen.overPill);
-  });
-
-  test("verifying a tree within range flies a +1 chip from the Verify button to the points total, which then counts up behind confetti", async ({ page }) => {
+  test("verifying a tree within range springs a large coin from the Verify button with +1 under it, which lands in the total and counts it up", async ({ page }) => {
     await watchPoints(page);
     const server = await openApp(page, { path: TREE_PATH, points: 6 });
     await expectPoints(page, "6", "6 coins");
     const verify = await readyToVerify(page);
-    // The chip is held at the start of its flight and looked at at chosen moments of it, so what is asserted does
+    // The coin is held at the start of its flight and looked at at chosen moments of it, so what is asserted does
     // not depend on how fast this machine draws frames; then it is let land.
-    await page.evaluate(() => { window.__holdChip = true; });
+    await page.evaluate(() => { window.__holdCoin = true; });
     await verify.click();
     await page.waitForFunction(() => window.__pointsRec.held);
     const flight = await page.evaluate((times) => {
-      const { chip, animation } = window.__heldChip;
+      const { coin, animation } = window.__heldCoin;
       const centre = (el) => { const box = el.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; };
       const pill = centre(document.querySelector("#navPoints .nav-points-body"));
-      const at = times.map((t) => { animation.currentTime = t; return { t, ...centre(chip), text: chip.textContent, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
+      const at = times.map((t) => { animation.currentTime = t; return { t, ...centre(coin), size: coin.offsetWidth, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
       return { pill, at };
-    }, [0, 160, 460, 760]);
-    await page.evaluate(() => window.__heldChip.animation.finish());
+    }, [0, 900, 1699]);
+    await page.evaluate(() => window.__heldCoin.animation.finish());
     const rec = await celebrationFinished(page);
 
-    // The chip popped up on the button that was pressed (where that button is as the chip is placed), in its own
-    // overlay, held still while it pops, then flew over to the points total and arrived on it.
-    expect(rec.chipOrigins).toHaveLength(1);
-    expect(rec.chipOrigins[0].text).toBe("+1");
-    expect(rec.chipOrigins[0].layer).toBe("pointsHudLayer");
-    expect(rec.chipOrigins[0].pressed, "the pressed button is still on the page when the chip is placed").not.toBeNull();
-    expect(distance(rec.chipOrigins[0], rec.chipOrigins[0].pressed)).toBeLessThan(3);
-    const [start, popped, halfway, arrived] = flight.at;
-    expect(distance(start, rec.chipOrigins[0])).toBeLessThan(3);
-    expect(distance(popped, start)).toBeLessThan(3);
-    const total = distance(start, flight.pill);
-    expect(total).toBeGreaterThan(60);
-    expect(distance(halfway, flight.pill)).toBeGreaterThan(total * 0.3);
-    expect(distance(halfway, flight.pill)).toBeLessThan(total * 0.8);
+    // It sprang from the button that was pressed, rose well above it, then flew into the points total.
+    expect(rec.coinOrigins).toHaveLength(1);
+    expect(rec.coinOrigins[0].layer).toBe("pointsHudLayer");
+    expect(rec.coinOrigins[0].pressed, "the pressed button is still on the page when the coin is placed").not.toBeNull();
+    expect(distance(rec.coinOrigins[0], rec.coinOrigins[0].pressed)).toBeLessThan(3);
+    const [start, hovering, arrived] = flight.at;
+    expect(distance(start, rec.coinOrigins[0])).toBeLessThan(3);
+    expect(hovering.size).toBe(92);
+    expect(hovering.y).toBeLessThan(start.y - 60);
     expect(distance(arrived, flight.pill)).toBeLessThan(4);
-    expect(flight.at.every((point) => point.text === "+1" && point.number === "6")).toBe(true);
-    const flying = rec.frames.filter((f) => f.chips.length);
+    expect(rec.chipOrigins).toEqual([{ text: "+1", layer: "pointsHudLayer" }]);
+    expect(flight.at.every((point) => point.number === "6")).toBe(true);
 
-    // The number waits for the chip: while it is in the air the total still says 6, and it ends on 7 (the verify coin; the first-check coin waits for the server).
-    expect(flying.every((f) => f.number === "6" && f.total === "6")).toBe(true);
+    // The number waits for the coin: while it is in the air the total still says 6, and it ends on 7 (the verify coin; the first-check coin waits for the server).
+    expect(rec.frames.filter((f) => f.coins).every((f) => f.number === "6" && f.total === "6")).toBe(true);
     expectCountsUp(rec.numbers, 6, 7);
-    // Coins (4 to 6) rode along with the chip in the same overlay and are all gone now; the score digits pulsed on impact.
-    expect(rec.maxCoins).toBeGreaterThanOrEqual(4);
-    expect(rec.maxCoins).toBeLessThanOrEqual(6);
+    expect(rec.maxCoins).toBe(1);
     expect(rec.sawPulse).toBe(true);
-    await expect(page.locator("#pointsHudLayer .points-hud-coin")).toHaveCount(0);
     expect(rec.sawCelebrating).toBe(true);
     // The nav card is marked as celebrating exactly while the pill is.
     expect(rec.frames.every((f) => f.navCelebrating === f.celebrating)).toBe(true);
-    // The confetti is a burst of pieces on the pill, within its cap, in the palette, and then it is all gone.
-    expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
-    expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
+    // A fan of leaves in the palette, within its cap, and then it is all gone.
+    expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(11);
     const tones = new Set(rec.frames.flatMap((f) => f.tones));
-    expect([...tones].every((tone) => ["gold", "green", "cream", "leaf"].includes(tone))).toBe(true);
+    expect([...tones].every((tone) => ["gold", "green", "leaf"].includes(tone))).toBe(true);
     await expectCelebrationOver(page);
     await expectPoints(page, "7", "7 coins");
 
@@ -1090,6 +1046,31 @@ test.describe("Earning points", () => {
     expect(earned.t).toBeGreaterThan(thanks.t + 2000);
   });
 
+  test("a big reward drops a large coin over a soft veil, says +10 coins, and streams into the total without blocking a tap", async ({ page }) => {
+    await watchPoints(page);
+    await openApp(page, { path: TREE_PATH, points: 3 });
+    await expectPoints(page, "3", "3 coins");
+    const verify = await readyToVerify(page);
+    await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(13));
+    await freezeWhenSeen(page, ".points-hud-veil", 1500);
+    await verify.evaluate((button) => pointsHudCelebrate({ points: 10, sourceEl: button }));
+    await expect(page.locator(".points-hud-veil")).toBeVisible();
+    await expect(page.locator(".points-hud-chip")).toHaveText("+10 coins");
+    const seen = await page.evaluate(() => {
+      const coin = document.querySelector(".points-hud-hero");
+      const box = coin.getBoundingClientRect();
+      const middle = document.elementFromPoint(innerWidth / 2, box.top + box.height / 2);
+      return { size: coin.offsetWidth, fromCentre: Math.abs(box.left + box.width / 2 - innerWidth / 2), blocked: Boolean(middle && middle.closest("#pointsHudLayer")), number: document.querySelector("#navPoints .nav-points-num").textContent };
+    });
+    expect(seen).toMatchObject({ size: 168, blocked: false, number: "3" });
+    expect(seen.fromCentre).toBeLessThan(3);
+    await page.evaluate(() => { for (const animation of document.getAnimations()) animation.play(); });
+    const rec = await celebrationFinished(page);
+    expectCountsUp(rec.numbers, 3, 13);
+    await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
+    await expectPoints(page, "13", "13 coins");
+  });
+
   test("the pill's coin follows its level: a score over a threshold swaps the coin", async ({ page }) => {
     await openApp(page, { points: 24 });
     await expectPoints(page, "24", "24 coins");
@@ -1102,19 +1083,19 @@ test.describe("Earning points", () => {
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "sapling");
   });
 
-  test("crossing a level swaps the pill's coin as the chip lands, not while it is still in the air", async ({ page }) => {
+  test("crossing a level swaps the pill's coin as the coin lands, not while it is still in the air", async ({ page }) => {
     await watchPoints(page);
     await openApp(page, { path: TREE_PATH, points: 249 });
     await expectPoints(page, "249", "249 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "warden");
     const verify = await readyToVerify(page);
-    await page.evaluate(() => { window.__holdChip = true; });
+    await page.evaluate(() => { window.__holdCoin = true; });
     await verify.click();
     await page.waitForFunction(() => window.__pointsRec.held);
-    // The total is already 250 underneath, and a refresh while the chip flies must not move the coin.
+    // The total is already 250 underneath, and a refresh while the coin flies must not move the coin.
     const midFlight = await page.evaluate(() => { pointsHudSync(); return { coin: document.querySelector("#navPoints img.nav-points-coin").dataset.coin, number: document.querySelector("#navPoints .nav-points-num").textContent }; });
     expect(midFlight).toEqual({ coin: "warden", number: "249" });
-    await page.evaluate(() => window.__heldChip.animation.finish());
+    await page.evaluate(() => window.__heldCoin.animation.finish());
     await celebrationFinished(page);
     await expectPoints(page, "250", "250 coins");
     await expect(page.locator(PILL_COIN)).toHaveAttribute("data-coin", "verderer");
@@ -1133,32 +1114,28 @@ test.describe("Earning points", () => {
     expect((await announcementsMade(page, 1)).announced.points).toEqual(["+1 coin. You have 1 coin."]);
   });
 
-  test("the ring and the confetti never take a tap: whatever is under a piece is reached", async ({ page }) => {
+  test("the coin, leaves and ring never take a tap: whatever is under them is reached", async ({ page }) => {
     await openApp(page, { path: TREE_PATH, points: 6 });
     const verify = await readyToVerify(page);
     await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(7));
-    await freezeWhenSeen(page, ".nav-points-piece", 400);
+    await freezeWhenSeen(page, ".points-hud-chip", 800);
     await verify.evaluate((button) => pointsHudCelebrate({ points: 1, sourceEl: button }));
-    await expect(page.locator("#navPoints .nav-points-piece")).toHaveCount(40);
+    await expect(page.locator(".points-hud-leaf")).toHaveCount(11);
     const hits = await page.evaluate(() => {
       const out = { checked: 0, taken: 0 };
-      for (const piece of document.querySelectorAll("#navPoints .nav-points-piece")) {
-        const box = piece.getBoundingClientRect();
+      for (const node of document.querySelectorAll("#pointsHudLayer > *")) {
+        const box = node.getBoundingClientRect();
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
         if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
         out.checked += 1;
         const hit = document.elementFromPoint(x, y);
-        if (hit && hit.closest(".nav-points-piece, .nav-points-burst, .nav-points-ring")) out.taken += 1;
+        if (hit && hit.closest("#pointsHudLayer")) out.taken += 1;
       }
-      const ring = document.querySelector("#navPoints .nav-points-ring").getBoundingClientRect();
-      const over = document.elementFromPoint(ring.left + ring.width / 2, ring.top + ring.height / 2);
-      out.ringTakes = Boolean(over && over.closest(".nav-points-ring, .nav-points-burst"));
       return out;
     });
-    expect(hits.checked).toBeGreaterThan(0);
+    expect(hits.checked).toBeGreaterThan(5);
     expect(hits.taken).toBe(0);
-    expect(hits.ringTakes).toBe(false);
   });
 
   test.describe("the adventure", () => {
@@ -1191,8 +1168,8 @@ test.describe("Earning points", () => {
       const rec = await celebrationFinished(page);
 
       expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
-      expect(rec.frames.filter((f) => f.chips.length).every((f) => f.number === "3")).toBe(true);
-      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
+      expect(rec.frames.filter((f) => f.coins).every((f) => f.number === "3")).toBe(true);
+      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(11);
       // The mock server never confirms the report, so the figure stays at the provisional verify coin.
       expect(rec.frames.every((f) => f.pieces <= 80)).toBe(true);
       // The digits only ever climb, and end on the real total.
@@ -1232,13 +1209,13 @@ test.describe("Earning points", () => {
     ["a tab is pressed", () => document.getElementById("searchToggle").click()],
     ["the browser goes back", () => history.back()],
   ]) {
-    test(`when ${what} while the chip is still in the air, the total still ends right and nothing is left behind or taken over`, async ({ page }) => {
+    test(`when ${what} while the coin is still in the air, the total still ends right and nothing is left behind or taken over`, async ({ page }) => {
       await watchPoints(page);
       await openApp(page, { path: TREE_PATH, points: 6 });
       await readyToVerify(page);
       await page.evaluate(async (leaveSrc) => {
         document.querySelector("[data-action='community-report'][data-status='VERIFIED']").click();
-        // A few frames on the check has returned to Nearby; the chip is still in the air (it flies for 0.76 s).
+        // A few frames on the check has returned to Nearby; the coin is still in the air (it flies for 1.7 s).
         await new Promise((resolve) => { let n = 0; const tick = () => (++n >= 4 ? resolve(undefined) : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
         (0, eval)(`(${leaveSrc})`)();
       }, leave.toString());
@@ -1247,7 +1224,7 @@ test.describe("Earning points", () => {
       expectCountsUp(rec.numbers, 6, 7);
       // The celebration never took focus, and never scrolled the screen it was celebrating over.
       expect(rec.frames.some((f) => f.focusInHud)).toBe(false);
-      const landed = rec.frames.slice(rec.frames.findLastIndex((f) => f.chips.length) + 1);
+      const landed = rec.frames.slice(rec.frames.findLastIndex((f) => f.coins) + 1);
       expect(new Set(landed.map((f) => f.scroll)).size).toBeLessThanOrEqual(1);
       await expectCelebrationOver(page);
       await expectPoints(page, "7", "7 coins");
@@ -1323,9 +1300,9 @@ test.describe("Earning points", () => {
       await expect(submit).toBeEnabled();
       await submit.click();
       const rec = await celebrationFinished(page);
-      expect(rec.chipOrigins.map((c) => c.text)).toEqual(["+1"]);
-      expect(rec.chipOrigins[0].layer).toBe("pointsHudLayer");
-      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(40);
+      expect(rec.chipOrigins).toEqual([{ text: "+1", layer: "pointsHudLayer" }]);
+      expect(rec.coinOrigins).toHaveLength(1);
+      expect(Math.max(...rec.frames.map((f) => f.pieces))).toBe(11);
       expect(rec.numbers).toEqual(["6", "7"]);
       await expectCelebrationOver(page);
       await expectPoints(page, "7", "7 coins");
@@ -1807,12 +1784,12 @@ test.describe("Nav snapshots", () => {
 
     test("snapshot: nav, points chip in flight", async ({ page }) => {
       const verify = await readyToEarn(page);
-      await freezeWhenSeen(page, ".points-hud-chip", 460);
+      await freezeWhenSeen(page, ".points-hud-chip", 1000);
       await verify.evaluate((button) => pointsHudCelebrate({ points: 1, sourceEl: button }));
       const chip = page.locator(".points-hud-chip");
       await expect(chip).toHaveText("+1");
       await expectPoints(page, "6", "6 coins");
-      // The chip is paused half way, between the button and the pill.
+      // The coin is paused hovering above the button, with its leaves and chip.
       const clip = await page.evaluate(() => {
         const a = document.querySelector(".points-hud-chip").getBoundingClientRect();
         const b = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
@@ -1826,12 +1803,12 @@ test.describe("Nav snapshots", () => {
     });
 
     test("snapshot: nav, points confetti burst", async ({ page }) => {
+      // The leaf pop as the coin lands in the pill: the ring behind the total and the pill's coin.
       const verify = await readyToEarn(page);
-      await freezeWhenSeen(page, ".nav-points-piece", 400);
+      await freezeWhenSeen(page, ".nav-points-coin-glint", 200);
       await verify.evaluate((button) => pointsHudCelebrate({ points: 1, sourceEl: button }));
-      // The chip lands, the burst starts and is held 400 ms in; the digits finish counting up in their own time.
-      await expect(page.locator("#navPoints .nav-points-piece")).toHaveCount(40);
-      await expect(page.locator(".points-hud-chip")).toHaveCount(0);
+      await expect(page.locator(".nav-points-coin-glint")).toHaveCount(1);
+      await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
       await expectPoints(page, "7", "7 coins");
       await expect(page).toHaveScreenshot("points-hud-confetti-burst.png", { clip: await burstClip(page), animations: "allow" });
     });
