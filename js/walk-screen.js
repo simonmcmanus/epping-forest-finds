@@ -524,6 +524,56 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
+// --- Arriving from a trail sign (/walks/<id>?from=sign) ----------------------------------------------------------------
+// The welcome card shows once, on the walk itself, and goes for good when the reader closes it, leaves the walk or opens a
+// stop. It waits (hidden) while another card holds the screen.
+let signArrived = false;
+let signWelcome = null; // { walkId, card, observer }
+
+// True for a visit that came from a sign, with walks on: the 3D view is not offered to someone reading a sign (permission-asks.js).
+function signArrivalActive() {
+  return signArrived || (walksEnabled() && signArrivalWalkId(window.location.pathname, window.location.search) !== null);
+}
+
+function showSignWelcome(walk) {
+  if (!walksEnabled() || signArrivalWalkId(window.location.pathname, window.location.search) !== walk.id) return;
+  signArrived = true;
+  // The address drops from=sign, so a reload or a shared copy of it is the plain walk.
+  const params = new URLSearchParams(window.location.search);
+  params.delete("from");
+  const query = params.toString();
+  writeHistoryEntry("replaceState", history.state, `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  dismissMotionPrompt();
+  endSignWelcome();
+  const card = signWelcomeBannerEl(walk.start.name);
+  card.querySelector("button").addEventListener("click", endSignWelcome);
+  document.body.appendChild(card);
+  const observer = new MutationObserver(syncSignWelcome);
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"] });
+  signWelcome = { walkId: walk.id, card, observer };
+  requestAnimationFrame(syncSignWelcome);
+}
+
+function syncSignWelcome() {
+  if (!signWelcome) return;
+  const screen = walkScreen();
+  const onWalk = screen && screen.walkId === signWelcome.walkId && !Number.isInteger(screen.stopIndex) && !screen.complete
+    && !state.searchScreenOpen && walksEnabled();
+  if (!onWalk) { endSignWelcome(); return; }
+  const taken = [els.consentBanner, els.locationInviteBanner].some((banner) => banner && !banner.hidden)
+    || Boolean(document.querySelector("#updateBanner.is-visible, #offlineSavedBanner, .onboarding-overlay:not([hidden])"));
+  // Written only on a change: a class write is itself a mutation this observer would hear.
+  if (signWelcome.card.classList.contains("is-visible") === taken) signWelcome.card.classList.toggle("is-visible", !taken);
+}
+
+function endSignWelcome() {
+  if (!signWelcome) return;
+  const { card, observer } = signWelcome;
+  signWelcome = null;
+  observer.disconnect();
+  card.remove();
+}
+
 function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
@@ -541,6 +591,7 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
+  if (validStop === null && !complete) showSignWelcome(walk);
   syncHashFromSelection();
   // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
   if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();

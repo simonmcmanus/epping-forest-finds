@@ -340,6 +340,8 @@ async function answerMotionRequest(request) {
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
+  // Someone who scanned a trail sign is not offered the 3D view on that visit (js/walk-screen.js).
+  if (typeof signArrivalActive === "function" && signArrivalActive()) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
   if (compassRequestInFlight) return;
   // Someone who switched the Settings "3D view" off is not offered it again.
@@ -385,6 +387,15 @@ function showMotionPrompt() {
   }
   banner.classList.remove("fading-out");
   banner.hidden = false;
+}
+
+// Takes the 3D offer off screen without recording an answer, for a sign arrival that found it already up.
+function dismissMotionPrompt() {
+  const banner = els.consentBanner;
+  if (!banner || banner.hidden || els.consentBannerAccept?.textContent !== "Turn on 3D view" || els.consentBannerAccept.hidden) return;
+  tearDownConsentCard();
+  hideNoticeCard(banner);
+  banner.cancelPendingHide();
 }
 
 // The first ask for anyone onboarding did not reach -- a first visit, a landing-page arrival, or a
