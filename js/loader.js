@@ -516,6 +516,7 @@ async function loadMapData() {
   };
   fetchTowns(4000).then((doc) => {
     applyTowns(doc);
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     if (!doc) {
       retryTowns(60000);
       window.addEventListener("online", () => retryTowns(60000));
@@ -542,6 +543,7 @@ async function loadMapData() {
   const applyWalks = (doc) => {
     setLoadedWalks(doc);
     notifyWalksChange();
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
   // background (and again when the browser comes back online), applied the moment it lands, like the towns.
@@ -816,6 +818,7 @@ async function loadMapData() {
   });
   // The Places step finishes with the place sources alone, not with trees, paths or roads.
   placesPromise.then(() => {
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
     setLoadStep("places", "done", state.landmarks.length);
     notifyInteractiveDataChange();
   });
