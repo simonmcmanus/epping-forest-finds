@@ -297,6 +297,11 @@ test.describe("Location and GPS — happy path", () => {
           settleClusterJoinAnimations();
           draw();
         }
+        window.__zz = [];
+        const vp = state.viewport;
+        for (const k of ["scale", "ty"]) { let cur = vp[k];
+          Object.defineProperty(vp, k, { configurable: true, get: () => cur, set: (n) => { if (Math.abs(n - cur) > 0.5 && window.__zz.length < 6) window.__zz.push([k, Math.round(performance.now()), Math.round(n), Boolean(state.viewportAnimationTo), new Error().stack.split("\n").slice(2, 8).map((l) => l.trim().replace(/https?:\/\/[^/]+\//, "")).join(" < ")]); cur = n; } }); }
+        window.__zzAt = performance.now();
         const p = toScreen(treeAdventureTargetItem.point);
         const dpr = pixelRatio();
         return { x: Math.round(p.x), y: Math.round(p.y), halo: Math.round(15 * dpr) };
@@ -305,11 +310,13 @@ test.describe("Location and GPS — happy path", () => {
         const d = els.overlayCanvas.getContext("2d").getImageData(x, y, 1, 1).data;
         return JSON.stringify([d[0], d[1], d[2], d[3]]);
       }, { x: spot.x + dx, y: spot.y });
+      console.log("ZZ first", await sample());
       await expect.poll(async () => JSON.parse(await sample())[3]).toBeGreaterThan(200);
       const centre = await sample();
       const halo = await sample(spot.halo);
       expect(JSON.parse(halo)[3], "the halo is painted").toBeGreaterThan(0);
       await waitForFrames(page, 36);
+      console.log("ZZ", await sample(), await page.evaluate(() => JSON.stringify([Math.round(window.__zzAt), Math.round(state.viewport.scale), Boolean(treeAdventureTargetItem), !els.adventureBanner?.hidden, window.__zz])));
       expect(await sample(), "the highlight stays painted").toBe(centre);
       expect(await sample(spot.halo), "the highlight does not pulse").toBe(halo);
     });
