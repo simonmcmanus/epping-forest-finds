@@ -213,7 +213,11 @@ function advanceLocationGlide(now = performance.now()) {
   const arrived = Math.abs(dx) < LOCATION_GLIDE_EPSILON && Math.abs(dy) < LOCATION_GLIDE_EPSILON;
   if (arrived || gapMs == null || gapMs > HEADING_UP_SCALE_EASE_STALE_MS) {
     state.locationGlide = null;
-    if (arrived && from.x === to.x && from.y === to.y) return false;
+    if (arrived && from.x === to.x && from.y === to.y) {
+      // Nothing to move or redraw, but a fix at the same spot can still be a sharper (or vaguer) one.
+      state.userLocation = { ...state.userLocation, accuracy: glide.accuracy };
+      return false;
+    }
     state.userLocation = locationAtPoint(to, glide.accuracy);
     refitHeadingUpOnGlide({ landing: true });
     refreshOverviewOnGlideLanding();

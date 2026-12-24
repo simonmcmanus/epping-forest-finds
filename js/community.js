@@ -290,7 +290,7 @@ async function communityFetchFeatures() {
     if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
-    communityAddCheckToOpenTreeDetail();
+    communitySyncOpenDetailCheck();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
     // the location invitation now that the gate is known instead of relying on a timing-sensitive
@@ -1994,12 +1994,31 @@ function communityUpdateCorrections() {
   });
 }
 
+// No tree choice carries a note, so anything else (a wrong species, say) is described in the page's own
+// problem form, which is otherwise hidden while the check card is there (css/inspector.css).
+function communityDescribeLinkHtml() {
+  return `<button class="community-link community-describe" type="button" data-action="community-describe">Something else wrong? Describe it</button>`;
+}
+
+function communityDescribeProblem(button) {
+  const wrapper = button.closest(".tree-detail")?.querySelector(":scope > .report-issue");
+  if (!wrapper) return;
+  const toggle = wrapper.querySelector("[data-action='report-issue']");
+  if (toggle) {
+    wrapper.dataset.fromCheck = "1";
+    toggleLocationIssueForm(toggle);
+  } else {
+    wrapper.querySelector(".report-textarea")?.focus();
+  }
+  wrapper.scrollIntoView({ block: "nearest" });
+}
+
 function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false, tier = "") {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
   const adventureCheck = adventure || Boolean(local && local.adventure);
   if (local && !editing) {
-    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}`;
+    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}${communityDescribeLinkHtml()}`;
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
@@ -2011,7 +2030,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${note}
-      ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
+      ${communityMoreHtml(`${others.map((c) => communityChoiceHtml(c, chosen === c.status)).join("")}${communityDescribeLinkHtml()}`, Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, sentenceKind, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
@@ -2198,22 +2217,39 @@ function communityUsualSlotHtml(item, kind = "tree") {
   return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
-// A tree detail drawn before the feature gate answered has no check block (the slots render as nothing while community
-// is off). When the gate turns on under it, the block is added in place rather than waiting for the next visit.
-function communityAddCheckToOpenTreeDetail() {
+// A detail drawn before the feature gate answered has no check block (the slots render as nothing while community
+// is off). When the gate changes under it, the blocks are added or removed in place rather than waiting for the next
+// visit, so the page always offers exactly one of the check card and "Noticed a problem" (css/inspector.css).
+function communitySyncOpenDetailCheck() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
   const selected = typeof state !== "undefined" ? state.selected : null;
-  if (!selected || selected.type !== "tree" || !selected.item) return;
-  const article = communityLive("#inspectorBody .tree-detail");
-  if (!article || article.querySelector(".community-slot")) return;
-  const usual = communitySectionHtml(selected.item);
+  if (!selected || !selected.item || (selected.type !== "tree" && selected.type !== "landmark")) return;
+  const tree = selected.type === "tree";
+  const article = communityLive(`#inspectorBody .${tree ? "tree" : "place"}-detail`);
+  if (!article) return;
+  if (!communityEnabled()) {
+    article.querySelectorAll(".community-slot, .community-pointer-slot, .community-verified-slot, .community-verified-detail-slot, .community-place-status-chip-slot, .community-place-status-detail-slot, .community-place-status-slot")
+      .forEach((node) => node.remove());
+    return;
+  }
+  if (article.querySelector(".community-slot")) return;
+  const item = selected.item;
+  if (!tree && isEventCategory(item)) return;
+  const usual = tree ? communitySectionHtml(item) : communityPlaceSectionHtml(item);
   if (!usual) return;
-  const top = communityTopSlotHtml(selected.item);
+  const top = tree ? communityTopSlotHtml(item) : communityPlaceTopSlotHtml(item);
   const row = article.querySelector(".detail-top-row");
   if (top && row) row.insertAdjacentHTML("afterend", top);
+  let lower = usual;
+  if (!tree) {
+    const status = communityPlaceStatusSlotsHtml(item);
+    const actions = row && row.querySelector(".detail-top-actions");
+    if (actions) actions.insertAdjacentHTML("afterbegin", `${status.pointer}${status.chip}`);
+    lower = `${status.detail}${communityPlaceConfirmationHtml(item)}${usual}`;
+  }
   const nearby = article.querySelector("[data-live-nearby]");
-  if (nearby) nearby.insertAdjacentHTML("beforebegin", usual);
-  else article.insertAdjacentHTML("beforeend", usual);
+  if (nearby) nearby.insertAdjacentHTML("beforebegin", lower);
+  else article.insertAdjacentHTML("beforeend", lower);
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -3527,54 +3563,10 @@ if (typeof window !== "undefined" && window.addEventListener) {
 // (community/index.html, a static public page).
 const COMMUNITY_EXPLAINER_URL = "/contribute";
 
-// --- "Add a missing tree" on the Community screen ---
-// A new tree needs its tag number (what identifies it) and a close, accurate GPS fix (where it is),
-// so the form says so, shows the live accuracy, and only enables Submit once both are true.
+// --- Missing trees and places: the rules behind the one "Something missing" form (js/report.js) ---
+// A new tree needs its tag number (what identifies it) and a close, accurate GPS fix (where it is); a new
+// place filed by a walker standing at it needs the same fix.
 const COMMUNITY_MAX_ACCURACY_METRES = 30;
-let communityLocationTimer = null;
-
-// Where the Feedback screen shows the add-a-tree / add-a-place forms once their type is picked.
-function communityAddFormHostHtml() {
-  return `<section class="community-add-tree community-add-place"><div id="communityAddBody" hidden></div></section>`;
-}
-
-// The Feedback screen's type picker: the type decides which form is shown (the ordinary feedback form, or
-// the tree or place form with its own location check).
-function communitySetReportType(type) {
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = null;
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = null;
-  const select = document.getElementById("reportType");
-  if (select) select.value = type;
-  const form = document.getElementById("reportForm");
-  const body = document.getElementById("communityAddBody");
-  if (form) form.hidden = type !== "feedback";
-  if (body) {
-    body.hidden = type === "feedback";
-    if (type === "feedback") body.innerHTML = "";
-  }
-  if (type === "tree") communityStartAddTree();
-  else if (type === "place") communityStartAddPlace();
-}
-
-function communityAddTreeFormHtml() {
-  return `<form class="community-new-form" id="communityAddTreeForm" novalidate>
-      <div id="communityLocationStatus" class="community-location" aria-live="polite"></div>
-      <label class="community-field"><span class="community-field-label">Tag number</span>
-        <input id="communityTagInput" class="report-textarea community-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Printed on the tree's tag, e.g. 11383" required>
-      </label>
-      <label class="community-field"><span class="community-field-label">Anything else? <span class="community-optional">(optional)</span></span>
-        <input id="communityTreeNote" class="report-textarea community-input" type="text" autocomplete="off" maxlength="120" placeholder="Species, size, what's nearby…">
-      </label>
-      ${reportPhotoFieldHtml("communityTreePhoto", "A photo of the tag helps us check the number. It is kept for the review and not published.")}
-      <p id="communityAddTreeStatus" class="report-note community-status" aria-live="polite"></p>
-      <div class="community-note-actions">
-        <button class="community-link" type="button" data-action="community-add-cancel">Cancel</button>
-        <button id="communityAddTreeSubmit" class="button community-send" type="submit" disabled>Submit tree</button>
-      </div>
-    </form>`;
-}
 
 // The fix the new tree would be recorded at, and whether it is good enough.
 function communityCurrentFix() {
@@ -3588,43 +3580,7 @@ function communityCurrentFix() {
   return { ok: true, accuracy };
 }
 
-function communityUpdateAddTreeState() {
-  const status = document.getElementById("communityLocationStatus");
-  const submit = document.getElementById("communityAddTreeSubmit");
-  if (!status || !submit) { clearInterval(communityLocationTimer); communityLocationTimer = null; return; }
-  const fix = communityCurrentFix();
-  const messages = {
-    none: "Turn on location, then stand right next to the tree.",
-    unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
-  };
-  status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
-  status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
-    : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
-  const tag = (document.getElementById("communityTagInput") || {}).value || "";
-  submit.disabled = !(fix.ok && tag.trim());
-}
-
-function communityStartAddTree() {
-  const body = document.getElementById("communityAddBody");
-  if (!body) return;
-  body.innerHTML = communityAddTreeFormHtml();
-  communityUpdateAddTreeState();
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = setInterval(communityUpdateAddTreeState, 1500);
-  const input = document.getElementById("communityTagInput");
-  if (input) input.addEventListener("input", communityUpdateAddTreeState);
-  bindReportPhotoInput(document.getElementById("communityTreePhoto"));
-  const form = document.getElementById("communityAddTreeForm");
-  if (form) form.addEventListener("submit", (event) => { event.preventDefault(); communitySubmitNewTree(); });
-}
-
-function communityCancelAddTree() {
-  communitySetReportType("feedback");
-}
-
-// The tag rules for a new tree, shared by the add-a-tree form and the Nearby "Something missing" panel.
+// The tag rules for a new tree.
 const COMMUNITY_TAG_UNUSABLE_TEXT = "That isn't a usable tag number. Look for the number printed on the tag.";
 function communityTagUnusable(tag) {
   return normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag);
@@ -3636,133 +3592,18 @@ function communityTagKnownText(tag, known) {
   return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
 }
 
-// One submission at a time: a second tap while the first is still going would file a second tree.
-function communitySubmitNewTree() {
-  return communityOnce("new-tree", communitySubmitNewTreeNow);
-}
-
-async function communitySubmitNewTreeNow() {
-  const statusEl = document.getElementById("communityAddTreeStatus");
-  const say = (text) => { if (statusEl) statusEl.textContent = text; };
-  const tag = ((document.getElementById("communityTagInput") || {}).value || "").trim();
-  const note = ((document.getElementById("communityTreeNote") || {}).value || "").trim();
-  if (!tag) return say("Please enter the tree's tag number.");
-  let photo = null;
-  try {
-    photo = await prepareReportPhoto(document.getElementById("communityTreePhoto")?.files?.[0]);
-  } catch (error) {
-    return say(error.message || "Could not prepare that photo.");
-  }
-  if (communityTagUnusable(tag)) return say(COMMUNITY_TAG_UNUSABLE_TEXT);
-  const fix = communityCurrentFix();
-  const here = communityFixLatLon();
-  if (!fix.ok || !here) return say("We need a close, accurate location. Stand next to the tree and wait for a better GPS fix.");
-  const known = communityKnownTreeForTag(tag);
-  if (known) return say(communityTagKnownText(tag, known));
-  const lat = Number(here.latitude.toFixed(6));
-  const lon = Number(here.longitude.toFixed(6));
-  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo, sourceEl: document.getElementById("communityAddTreeSubmit") });
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = null;
-  const body = document.getElementById("communityAddBody");
-  if (body) {
-    body.innerHTML = `<div class="community-mine">
-        <span class="community-mine-icon">${communityIcon("check")}</span>
-        <p><strong>Tree ${escapeHtml(tag)} saved</strong><span>Thank you! It shows for everyone once a second person finds it too, which can take an hour or two.</span></p>
-      </div>`;
-  }
-  communityOpenContributions();
-}
-
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).
 // Keep the wording in step with "Where reports go" in terms.html (#community-reports).
 function communityPublicNoticeHtml({ position = true } = {}) {
   return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo,${position ? " a map position," : ""} the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
 }
 
-// --- Add a missing place: a form like "Add a missing tree", filed as a place-check issue for review ---
+// --- A missing place reported by a walker standing at it: filed as a place-check issue for review ---
 const COMMUNITY_NEW_PLACE_TYPES = ["Pub", "Café", "Restaurant", "Shop", "Toilets", "Car park", "Visitor attraction", "Other"];
 
-function communityAddPlaceFormHtml() {
-  return `<form class="community-new-form" id="communityAddPlaceForm" novalidate>
-      <div id="communityPlaceLocationStatus" class="community-location" aria-live="polite"></div>
-      <label class="community-field"><span class="community-field-label">Name</span>
-        <input id="communityPlaceName" class="report-textarea community-input" type="text" autocomplete="off" maxlength="120" placeholder="What is it called?" required>
-      </label>
-      <label class="community-field"><span class="community-field-label">Type of place</span>
-        <select id="communityPlaceType" class="report-textarea community-input">${COMMUNITY_NEW_PLACE_TYPES.map((t) => `<option>${escapeHtml(t)}</option>`).join("")}</select>
-      </label>
-      <label class="community-field"><span class="community-field-label">Anything else? <span class="community-optional">(optional)</span></span>
-        <input id="communityPlaceNote" class="report-textarea community-input" type="text" autocomplete="off" maxlength="200" placeholder="Opening hours, website, what's nearby…">
-      </label>
-      ${reportPhotoFieldHtml("communityPlacePhoto", "A photo of the entrance or sign helps us check the place. It is published with the review, like your note.")}
-      ${communityPublicNoticeHtml()}
-      <p id="communityAddPlaceStatus" class="report-note community-status" aria-live="polite"></p>
-      <div class="community-note-actions">
-        <button class="community-link" type="button" data-action="community-addplace-cancel">Cancel</button>
-        <button id="communityAddPlaceSubmit" class="button community-send" type="submit" disabled>Submit place</button>
-      </div>
-    </form>`;
-}
-
-let communityPlaceLocationTimer = null;
-
-function communityUpdateAddPlaceState() {
-  const status = document.getElementById("communityPlaceLocationStatus");
-  const submit = document.getElementById("communityAddPlaceSubmit");
-  if (!status || !submit) { clearInterval(communityPlaceLocationTimer); communityPlaceLocationTimer = null; return; }
-  const fix = communityCurrentFix();
-  const messages = {
-    none: "Turn on location, then stand at the place.",
-    unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
-  };
-  status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
-  status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
-    : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
-  const name = (document.getElementById("communityPlaceName") || {}).value || "";
-  submit.disabled = !(fix.ok && name.trim());
-}
-
-function communityStartAddPlace() {
-  const body = document.getElementById("communityAddBody");
-  if (!body) return;
-  body.innerHTML = communityAddPlaceFormHtml();
-  communityUpdateAddPlaceState();
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = setInterval(communityUpdateAddPlaceState, 1500);
-  const input = document.getElementById("communityPlaceName");
-  if (input) input.addEventListener("input", communityUpdateAddPlaceState);
-  bindReportPhotoInput(document.getElementById("communityPlacePhoto"));
-  const form = document.getElementById("communityAddPlaceForm");
-  if (form) form.addEventListener("submit", (event) => { event.preventDefault(); communitySubmitNewPlace(); });
-}
-
-function communityCancelAddPlace() {
-  communitySetReportType("feedback");
-}
-
-function communitySubmitNewPlace() {
-  return communityOnce("new-place", communitySubmitNewPlaceNow);
-}
-
-async function communitySubmitNewPlaceNow() {
-  const statusEl = document.getElementById("communityAddPlaceStatus");
-  const say = (text) => { if (statusEl) statusEl.textContent = text; };
-  const name = ((document.getElementById("communityPlaceName") || {}).value || "").trim();
-  const category = ((document.getElementById("communityPlaceType") || {}).value || "Other").trim();
-  const note = ((document.getElementById("communityPlaceNote") || {}).value || "").trim();
-  if (!name) return say("Please enter the place's name.");
-  let photo = null;
-  try {
-    photo = await prepareReportPhoto(document.getElementById("communityPlacePhoto")?.files?.[0]);
-  } catch (error) {
-    return say(error.message || "Could not prepare that photo.");
-  }
-  const fix = communityCurrentFix();
-  const here = communityFixLatLon();
-  if (!fix.ok || !here) return say("We need a close, accurate location. Stand at the place and wait for a better GPS fix.");
+// Files a new place at the walker's own fix (`here`): the place-check NEW_PLACE issue, the ledger report and
+// the walker's own record (Your Finds). Queued through the outbox, so it works offline.
+async function communityFileNewPlace({ name, category, note, photo, here }) {
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   const key = `new:${lat.toFixed(5)},${lon.toFixed(5)}`;
@@ -3785,17 +3626,7 @@ async function communitySubmitNewPlaceNow() {
     ...(photo ? { photo } : {}),
   } }).then(() => { if (navigator.onLine) outboxFlush(); }).catch(() => {});
   communityQueuePlaceLedgerReport({ id, status: "NEW_PLACE", lat, lon });
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = null;
-  const body = document.getElementById("communityAddBody");
-  if (body) {
-    body.innerHTML = `<div class="community-mine">
-        <span class="community-mine-icon">${communityIcon("check")}</span>
-        <p><strong>${escapeHtml(name)} sent for review</strong><span>Thank you! A person will check it before it goes on the map.</span></p>
-      </div>`;
-  }
   if (typeof requestDraw === "function") requestDraw();
-  communityOpenContributions();
 }
 
 // --- "Help check this place" on a place's detail screen (js/inspector.js showLandmarkDetails) ---
@@ -4233,16 +4064,9 @@ function showAddedTreeDetails(item) {
   transitionInspectorBody(`<article class="place-detail place-detail--added-tree">${topRow}${detailsHtml(rows)}${cta}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
-// "I found it too": the Feedback screen's add-a-tree form, with the tag filled in.
-function communityConfirmAddedTree(tag) {
-  openReportModal();
-  communitySetReportType("tree");
-  const input = document.getElementById("communityTagInput");
-  if (input) {
-    input.value = tag;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.scrollIntoView({ block: "center" });
-  }
+// "I found it too": the missing form on Tree, with the tag filled in.
+function communityConfirmAddedTree(tag, button) {
+  openNearbyMissingForm(button, { origin: "added-tree", kind: "tree", tag });
 }
 
 // World points the Community screen's camera should keep in view: marks within reach of the walking
