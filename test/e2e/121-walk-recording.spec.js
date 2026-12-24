@@ -83,11 +83,8 @@ async function open(page, { walkId = FOREST, app = true, progress = null, ...fak
   if (progress) {
     await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, [PROGRESS_KEY, progress]);
   }
-  // The walk is opened once the app has booted, as the person does: under the shell shim a /walks/<id> launch address can
-  // lose to the first location fix and show Nearby.
-  await gotoAndWaitForMap(page);
+  await gotoAndWaitForMap(page, `/walks/${walkId}`);
   if (app) await page.waitForFunction(() => hasRealLocation());
-  await openWalkScreen(page, walkId);
   await expect(panel(page).locator(".walk-detail, .walk-complete")).toBeVisible();
   await waitForUiToSettle(page);
 }

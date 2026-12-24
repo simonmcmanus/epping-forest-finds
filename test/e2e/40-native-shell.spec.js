@@ -107,6 +107,30 @@ test.describe("the native app shell", () => {
     await expect(page.locator("#compassCalibrationBanner")).toBeHidden();
   });
 
+  test("a walk opened by its address stays open when a location fix lands just as the walks arrive", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await runAsNativeApp(page);
+    // The beta answer comes from the test server, so walks are on.
+    await page.addInitScript(() => { window.__FOREST_FINDS_API_BASE__ = window.location.origin; });
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route("**/data/walks*.json", async (route) => { await held; await route.continue(); });
+    await page.goto("/walks/save-the-forest");
+    await page.waitForFunction(() => routerBooting === false && hasRealLocation());
+    release();
+    // The walker moves on the same frame the walks arrive.
+    await page.waitForFunction(() => {
+      if (!loadedWalks()) return false;
+      window.__emitFix(51.666, 0.046);
+      return true;
+    });
+
+    await expect(page.locator("#inspectorTitle")).toHaveText("Save the forest");
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/walks/save-the-forest");
+  });
+
   test("calls the website's API, not the app bundle, for live data", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

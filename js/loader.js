@@ -540,7 +540,11 @@ async function loadMapData() {
     else { refreshOpenSearchResults(); requestDraw(); }
   };
   const applyWalks = (doc) => {
+    const linkWaiting = walkLinkPending() && state.dataLoaded && !state.selected && launchRouteStillToApply();
     setLoadedWalks(doc);
+    // A waiting /walks/<id> opens now, not on the batched refresh: once the walk is loaded nothing holds its address,
+    // and a Nearby render in between (a location fix, the cattle) would write /nearby over it.
+    if (linkWaiting) applySelectionFromHash(false);
     notifyWalksChange();
   };
   // Settled without the file: the Walks list says so rather than waiting for ever, and one slower retry runs in the
