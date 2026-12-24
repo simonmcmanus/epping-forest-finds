@@ -127,6 +127,8 @@ if (require.main === module) {
   const out = outIndex > -1 ? path.resolve(process.argv[outIndex + 1]) : undefined;
   const result = sync(out ? { out } : {});
   console.log(`[sync-www] ${result.files} files, ${(result.bytes / 1024 / 1024).toFixed(1)} MB -> ${path.relative(process.cwd(), result.out) || "."}`);
+  const widget = require("./build-widget-data.js").build();
+  console.log(`[sync-www] widget data: ${widget.items} items, ${widget.walks} walks, ${(widget.bytes / 1024 / 1024).toFixed(1)} MB JSON`);
 }
 
 module.exports = { sync, selectFiles, compactJson, FORBIDDEN };

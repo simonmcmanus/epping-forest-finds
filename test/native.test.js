@@ -16,7 +16,7 @@ const PRODUCTION_ORIGIN = "https://www.eppingforestfinds.uk";
 
 // Runs js/native.js in a page-like context. `capacitor` stands in for what the shell injects;
 // `routes` answers fetch() by URL (anything else is a plain { ok: true }).
-function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1" } = {}) {
+function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bundle, storage = {}, routes = {}, location = "capacitor://localhost/nearby#tree=r1", document } = {}) {
   const requested = [];
   const inits = [];
   const timers = [];
@@ -48,6 +48,7 @@ function loadNative({ capacitor = null, permissionsState = "prompt", apiBase, bu
   if (bundle) window.__FOREST_FINDS_BUNDLE__ = bundle;
   const context = {
     window,
+    ...(document ? { document } : {}),
     setTimeout: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
     clearTimeout: (timer) => { if (timer) timer.live = false; },
     AbortSignal,
@@ -1147,4 +1148,107 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
   cancelled.runTimers();
   await settle();
   assert.equal(cancelled.Native.auth.status, "signedOut");
+});
+
+// --- iPhone widget (spec/spec-native.md "iPhone widgets") ---
+
+function widgetPlugin({ fail = false } = {}) {
+  const sent = [];
+  return {
+    sent,
+    setState: async ({ json }) => {
+      sent.push(JSON.parse(json));
+      if (fail) throw new Error("no app group");
+    },
+  };
+}
+
+test("only the iPhone app with the widget plugin gets a widget bridge", async () => {
+  assert.equal(loadNative().Native.widget, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor() }).Native.widget, null);
+  assert.equal(loadNative({ capacitor: fakeCapacitor({ platform: "android", plugins: { ForestWidget: widgetPlugin() } }), document: { addEventListener() {} } }).Native.widget, null);
+  const plugin = widgetPlugin({ fail: true });
+  const { Native } = loadNative({ capacitor: fakeCapacitor({ plugins: { ForestWidget: plugin } }) });
+  assert.equal(await Native.widget.setState({ schema: 1 }), false, "a failing widget never throws into the app");
+  assert.deepEqual(plugin.sent, [{ schema: 1 }]);
+});
+
+// The real stores and js/widget-state.js in one page, with the bridge from js/native.js.
+function loadWidgetApp({ plugin = widgetPlugin(), storage = {}, member = true, platform = "ios" } = {}) {
+  const page = loadNative({ capacitor: fakeCapacitor({ platform, plugins: { ForestWidget: plugin } }), storage, document: { addEventListener() {} } });
+  const { context } = page;
+  const timers = [];
+  const handlers = {};
+  const gate = { member };
+  context.setTimeout = (fn) => timers.push(fn);
+  context.document = { readyState: "complete", visibilityState: "visible", addEventListener: (type, fn) => { handlers[type] = fn; } };
+  context.communityEnabled = () => gate.member;
+  context.state = { overviewFilters: [], overviewExpandedGroups: [] };
+  vm.runInContext("const FILTER_STATE_KEY = 'forest-finds-filter-state-v1';", context);
+  for (const file of ["categories.js", "walks.js", "walk-progress.js", "visit-log.js", "filter-state.js", "widget-state.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, "js", file), "utf8"), context, { filename: file });
+  }
+  const settle = async () => {
+    while (timers.length) timers.shift()();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const run = async (code) => { vm.runInContext(code, context); await settle(); };
+  const background = async () => { context.document.visibilityState = "hidden"; handlers.visibilitychange(); await settle(); };
+  return { ...page, plugin, gate, run, settle, background };
+}
+
+test("the widget is told the saved filters, visits and walk under way, and only when something changes", async () => {
+  const app = loadWidgetApp();
+  await app.settle();
+  assert.equal(app.plugin.sent.length, 1);
+  const [first] = app.plugin.sent;
+  assert.equal(first.schema, 1);
+  assert.ok(first.updatedAt > 0);
+  assert.ok(first.filters.includes("pubs"));
+  assert.deepEqual({ visits: first.visits, walk: first.activeWalk, member: first.walksMember }, { visits: {}, walk: null, member: true });
+  await app.background();
+  assert.equal(app.plugin.sent.length, 1, "nothing changed, nothing sent");
+
+  await app.run("state.overviewFilters = ['pubs', 'trees']; saveFilterState();");
+  assert.deepEqual(app.plugin.sent.at(-1).filters, ["pubs", "trees"]);
+  await app.run("createVisitTracker().onFix({ latitude: 51.6, longitude: 0.05, accuracy: 5 }, [{ id: 'hall', latitude: 51.6, longitude: 0.05 }], { key: () => 'id:hall', now: 1000 });");
+  assert.deepEqual(app.plugin.sent.at(-1).visits, { "id:hall": { count: 1, lastAt: 1000 } });
+  await app.run("markStopReached('older', 0, 3, null, 10); markStopReached('newer', 1, 3, null, 20);");
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "newer", reached: [1] });
+  await app.run("markWalkComplete('newer', 3);");
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "older", reached: [0] });
+  await app.run("resetWalk('older');");
+  assert.equal(app.plugin.sent.at(-1).activeWalk, null);
+});
+
+test("clearing or turning off visit history empties it in the widget too", async () => {
+  const storage = { "ff-visit-log-v1": JSON.stringify({ "tree:r1": { count: 2, firstAt: 1, lastAt: 5 } }) };
+  for (const change of ["clearVisitLog();", "setVisitLogEnabled(false);"]) {
+    const app = loadWidgetApp({ storage });
+    await app.settle();
+    assert.deepEqual(app.plugin.sent.at(-1).visits, { "tree:r1": { count: 2, lastAt: 5 } });
+    await app.run(change);
+    assert.deepEqual(app.plugin.sent.at(-1).visits, {}, change);
+  }
+});
+
+test("someone without the beta sends no walk, and leaving the beta is picked up", async () => {
+  const storage = { "ff-walk-progress-v1": JSON.stringify({ w: { reached: [0], startedAt: 1, completedAt: null } }) };
+  const app = loadWidgetApp({ storage });
+  await app.settle();
+  assert.deepEqual(app.plugin.sent.at(-1).activeWalk, { id: "w", reached: [0] });
+  app.gate.member = false;
+  await app.run("widgetStateChanged();");
+  assert.equal(app.plugin.sent.at(-1).walksMember, false);
+  assert.equal(app.plugin.sent.at(-1).activeWalk, null);
+});
+
+test("a state the widget did not accept is sent again at the next chance, and other platforms send nothing", async () => {
+  const app = loadWidgetApp({ plugin: widgetPlugin({ fail: true }) });
+  await app.settle();
+  await app.background();
+  assert.equal(app.plugin.sent.length, 2);
+  const android = loadWidgetApp({ platform: "android" });
+  await android.run("saveFilterState();");
+  assert.equal(android.plugin.sent.length, 0);
 });

@@ -72,6 +72,7 @@ function saveFilterState() {
       version: FILTER_SET_VERSION,
     }));
   } catch {}
+  if (typeof widgetStateChanged === "function") widgetStateChanged();
 }
 
 // The reader's own real filters -- read once for the initial state object below, and again by

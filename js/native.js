@@ -296,6 +296,18 @@
     };
   }
 
+  // The home/lock screen widget (spec/spec-native.md "iPhone widgets"): the iPhone app's own ForestWidget plugin, else null.
+  function widgetBridge(ForestWidget) {
+    return {
+      // Resolves to whether the widget took it. Never throws: a widget problem is not the reader's.
+      setState(state) {
+        return Promise.resolve()
+          .then(() => ForestWidget.setState({ json: JSON.stringify(state) }))
+          .then(() => true, () => false);
+      },
+    };
+  }
+
   // The address to share or open on the website. Inside the shell the page's own location is
   // the bundle (capacitor://localhost/...), which means nothing to anyone else.
   function websiteUrl(path) {
@@ -744,6 +756,7 @@
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
+    widget: platform === "ios" && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
     share,
     canShare,
     websiteUrl,

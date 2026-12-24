@@ -51,6 +51,7 @@ native/
   resources/               # the oak-on-gold icon and splash PNG sources scripts/generate-app-icon.py writes
   scripts/
     sync-www.js            # builds www/ from the repository by allowlist
+    build-widget-data.js   # builds the iPhone widget's data file ("iPhone widgets")
 js/native.js               # the only client file that knows about Capacitor
 netlify/edge-functions/native-cors.js
 ```
@@ -87,6 +88,42 @@ Native.data                      // null on web; { activeVersion, lastChecked(),
 ```
 
 Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+
+## iPhone widgets
+
+The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. This section covers those two; the views are the widget extension's.
+
+### Widget data (built)
+
+`npm run sync:www` in `native/` also runs `scripts/build-widget-data.js`, which writes `ios/App/EFFWidgets/Generated/widget-data.json` and the pictures it names into `Generated/icons/` (all gitignored). The same input gives the same bytes. Names, filter keys, icons and keys come from the app's own code, run at build time.
+
+```
+{ "schema": 1,
+  "towns": [{ "slug", "name", "polygons": [[[lon,lat],...]], "badge" }],
+  "forest": { "polygons": [[[lon,lat],...]] },
+  "items": [{ "key", "kind": "tree"|"place", "name", "lat", "lon", "filter", "icon", "path",
+              "story"?, "tag"?, "station"? }],
+  "walks": [{ "id", "title", "town", "km", "minutes", "coins", "badge", "path", "stops": [{ "name", "lat", "lon" }] }] }
+```
+
+- `towns` are in `data/towns.json` order, which is precedence where borders overlap; borders are simplified to about 15 m. `forest` is `data/forest-outline.json`.
+- `items` are the places (as `data/boot-places.json` builds them), ponds and streams, and veteran trees within the map's reach. `key` is the visit-history key (`placeHashKey`; `tree:` plus `treeHashKey`), and for a pond or stream, which the history does not record, its `waterHashKey`. `filter` is the one chip the app names the thing under, so a place matching two filters is listed under one. Places with no filter (gates, benches, toilets) are left out. `path` is `/nearby#place=`, `#tree=` or `#water=`.
+- `story` is the plaque inscription or folklore summary, whole, and only when at most 220 characters. `tag` is a numeric tree tag. `station` marks Underground and National Rail. No line name is given: the data does not have one.
+- **Events and cows are not in the file:** both are live data.
+- `walks` are those the app states a length for (a trail with none is left out). `km` and `minutes` use the app's distance and 5 km/h walking pace, including trails whose screen quotes the source's own duration. `coins` counts the walk's paying checkpoints.
+
+### Widget state (shared by the app)
+
+`js/widget-state.js` calls `Native.widget.setState` (`js/native.js`: null except in the iPhone app with the `ForestWidget` plugin; the state crosses as a JSON string, and a failure is swallowed):
+
+```
+{ "schema": 1, "updatedAt": ms, "filters": [filter keys], "walksMember": bool,
+  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index] } | null }
+```
+
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes or the beta answer arrives, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta. Nothing leaves the device.
+
+Widget links are `eppingforestfinds://open/<path>`. The app's handler for them comes from a separate change (PR #1490); until that is merged, a tap does not open the item.
 
 ## Changes to the Existing Client
 

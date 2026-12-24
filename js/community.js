@@ -280,6 +280,7 @@ async function communityFetchFeatures() {
     if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     communityAddCheckToOpenTreeDetail();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
