@@ -1122,6 +1122,12 @@ globalThis.__forestFindsTest = {
   syncArrival,
   arrivalFixAccurateEnough,
   arrivalPulseActive,
+  arrivalPinLift,
+  arrivalPinLiftFor,
+  arrivalLeaves,
+  arrivalStampDelayMs,
+  ARRIVAL_PULSE_MS,
+  ARRIVAL_STAMP_DELAY_MS,
   arrivalAnnouncer,
   Native,
   COMMUNITY_PLACE_NEAR_METRES,
@@ -30200,6 +30206,36 @@ test("town trees from cells still arriving join the list in batches, without hol
     assert.equal(app.state.townTrees.length, 4);
     assert.equal(app.townTreesStatus({ town: { slug: "chingford" } }), "");
   } finally { app.swapGlobalFunction("fetchMapData", original); app.resetTownTreeLoad(); app.state.dataLoaded = booted; }
+});
+
+test("arrival celebration: the pin hops and lands again, and the leaves are gone when it ends", () => {
+  assert.ok(app.ARRIVAL_PULSE_MS <= 1200, "short");
+  assert.equal(app.arrivalPinLift(0), 0, "starts on the ground");
+  assert.ok(app.arrivalPinLift(0.25) > 8, "hops");
+  assert.equal(app.arrivalPinLift(1), 0, "ends on the ground");
+  assert.equal(app.arrivalLeaves(0).length, 0, "no leaves before the hop");
+  const burst = app.arrivalLeaves(0.5);
+  assert.ok(burst.length >= 5 && burst.length <= 10, "a short burst");
+  assert.ok(burst.some((leaf) => leaf.x < 0) && burst.some((leaf) => leaf.x > 0), "leaves come off both sides");
+  assert.ok(burst.every((leaf) => leaf.alpha > 0 && leaf.y < 0), "they rise off the pin");
+  assert.equal(app.arrivalLeaves(1).length, 0, "nothing lingers");
+});
+
+test("arrival celebration: the visit stamp waits for the pin only while the celebration is running", () => {
+  const rig = arrivalRig();
+  try {
+    const tree = { id: "a", ...makePoint(app, ARRIVAL_LAT, 0.0236671) };
+    rig.walker(northOf(40), 0.0236671, 5);
+    rig.select("tree", tree);
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+    rig.walker(northOf(6), 0.0236671, 5);
+    const delay = app.arrivalStampDelayMs(tree);
+    assert.ok(delay > 0 && delay <= app.ARRIVAL_STAMP_DELAY_MS, `got ${delay}`);
+    assert.equal(app.arrivalStampDelayMs({ id: "other" }), 0, "another place is not held back");
+    app.state.selected = null;
+    app.syncArrival();
+    assert.equal(app.arrivalStampDelayMs(tree), 0);
+  } finally { rig.restore(); }
 });
 
 runRegisteredTests().catch((error) => {

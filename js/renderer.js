@@ -7806,7 +7806,8 @@ function drawSelectedOverlay(ctx, toScreen) {
       // The tree being opened or headed to keeps its gold ring and glow while it is still worth checking.
       let highValue = typeof communitySelectedTreeHighValue === "function" && Boolean(communitySelectedTreeHighValue(selectedTree));
       if (!highValue && typeof communityTreeConfirmed === "function" && communityTreeConfirmed(selectedTree, true)) highValue = "confirmed";
-      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
+      const lift = typeof arrivalPinLiftFor === "function" ? arrivalPinLiftFor(selectedTree) * dpr : 0;
+      drawDestinationIcon(ctx, selectedTreeSrc, point.x, point.y - lift, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, highValue);
       if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedTree);
     }
     ctx.restore();
@@ -7830,32 +7831,34 @@ function drawSelectedOverlay(ctx, toScreen) {
     drawDestinationIcon(ctx, iconPath("ponds"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
   } else if (state.selected.type === "landmark") {
     const selectedPlace = state.selected.item;
+    // The pin itself hops on arrival (js/arrival.js); the ripple stays on the ground.
+    const pinY = point.y - (typeof arrivalPinLiftFor === "function" ? arrivalPinLiftFor(selectedPlace) * dpr : 0);
 
     const iconSlug = placeIconSlug(selectedPlace);
 
     if (iconSlug) {
       // Generic landmark with PNG icon
-      drawDestinationIcon(ctx, iconPath(iconSlug), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath(iconSlug), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isPubCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("beer"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("beer"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isCafeCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("cafe"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("cafe"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isShopCategory(selectedPlace)) {
-      drawDestinationIcon(ctx, iconPath("shop"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+      drawDestinationIcon(ctx, iconPath("shop"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     } else if (isTransportCategory(selectedPlace)) {
       const transportType = getTransportType(selectedPlace);
       if (transportType === "underground") {
-        drawUndergroundRoundel(ctx, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
+        drawUndergroundRoundel(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
       } else if (transportType === "national_rail") {
-        drawNationalRailLogo(ctx, point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
+        drawNationalRailLogo(ctx, point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale, motion);
       } else if (transportType === "parking") {
-        drawDestinationIcon(ctx, iconPath("landmark-parking"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+        drawDestinationIcon(ctx, iconPath("landmark-parking"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
       } else {
-        drawDestinationIcon(ctx, iconPath("bus"), point.x, point.y, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
+        drawDestinationIcon(ctx, iconPath("bus"), point.x, pinY, MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
       }
     } else {
       // No artwork for this one: the same pointer, with the glyph inside it.
-      drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, point.y,
+      drawEmojiMapPin(ctx, landmarkEmoji(selectedPlace), point.x, pinY,
         MAP_PNG_ICON_SIZE * dpr * mapScale * MAP_ICON_SCALE * selectedScale);
     }
     if (typeof drawArrivalPulse === "function") drawArrivalPulse(ctx, point, selectedPlace);
