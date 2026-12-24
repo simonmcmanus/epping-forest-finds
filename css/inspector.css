@@ -2309,7 +2309,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   line-height: 1.4;
 }
 
-/* Community verification (js/community.js): tree check block, contributions card, add-a-tree card.
+/* Community verification (js/community.js): tree check block, contributions card.
    Same vocabulary as the rest of the inspector: white cards, 1px hairlines, 10px radius, green
    accents, 2px line icons in currentColor. */
 .community-icon { width: 20px; height: 20px; flex-shrink: 0; display: block; }
@@ -2680,7 +2680,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
 @media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
-/* Feedback screen: add a missing tree */
+/* A tree added by a walker: the "I found it" card */
 .community-new-tree {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
   padding: 12px; border-radius: 12px; background: var(--tint-ok); border: 1px solid var(--tint-hairline);
@@ -2807,14 +2807,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
 .community-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.12); }
 
-/* Place check note step, add-a-tree form, Community screen sections */
+/* Place check note step, Community screen sections */
 .community-note { display: grid; gap: var(--space-2); }
 .community-note-title { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink); }
 .community-note-title .community-icon { color: var(--tree); }
 .community-note-input { min-height: 0; }
 .community-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 
-.community-add-tree, .community-feedback { padding-top: var(--space-1); margin-top: 0; }
 .community-actions { padding-bottom: 0; }
 .community-action-row { --lead-icon: 40px; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
 .community-action-row:hover { background: var(--action-hover-bg); }
@@ -2823,7 +2822,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-action-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); line-height: 1.3; }
 .community-action-text strong { font-size: 0.95rem; color: var(--ink); }
 .community-action-row > .community-icon:last-child { align-self: center; color: var(--muted); }
-.community-new-form { display: grid; gap: 12px; padding: var(--space-3); border-radius: var(--c-radius); background: #f6f9f5; border: 1px solid rgba(var(--forest-rgb), 0.22); }
 .community-location {
   display: flex; align-items: center; gap: 8px; padding: var(--space-2) 12px; border-radius: 10px;
   font-size: 0.86rem; font-weight: 700; line-height: 1.3;
@@ -2831,9 +2829,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-location .community-icon { width: 18px; height: 18px; }
 .community-location.is-good { background: var(--ok-bg); color: var(--ok-ink); }
 .community-location.is-wait { background: var(--gold-tint); color: var(--warn-ink); }
-.community-field { display: grid; gap: var(--space-2); font-size: 0.9rem; font-weight: 800; color: var(--ink); }
 .community-optional { font-weight: 400; color: var(--muted); }
-.community-input { min-height: 44px; resize: none; }
 .community-issue-link { grid-column: 2; justify-self: start; font-size: 0.78rem; font-weight: 700; color: var(--tree); }
 
 .report-issue {
@@ -2858,6 +2854,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .report-issue-toggle:hover {
   color: var(--ink);
 }
+
+/* One problem control per page: where the check card is, it is the way to report (with its own "Describe it" link);
+   a form already open is never taken away. */
+.tree-detail:has(.community-check) > .report-issue:not(:has(textarea)),
+.place-detail:has(.community-check) > .report-issue:not(:has(textarea)) { display: none; }
+.community-describe { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-align: left; }
+.walk-checkpoint-verify .community-describe { display: none; }
 
 .nearby-sunset { margin: 16px 0 0; text-align: center; }
 
@@ -3550,8 +3553,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Feedback screen: roomier spacing; one column with clear groups */
 .report-screen { display: grid; gap: var(--space-4); padding: 4px 2px 12px; }
-.report-type-field label { display: grid; gap: 8px; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
-.report-type-field select { min-height: 48px; padding: 0 12px; }
 .report-screen .report-form { gap: var(--space-4); padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); }
 .report-screen .report-form label { gap: 8px; font-size: 0.95rem; }
 .report-screen .report-intro { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
@@ -3559,11 +3560,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .report-screen .report-photo-field { padding: 12px; border-radius: 10px; border: 1px dashed rgba(36, 56, 47, 0.3); background: #f8faf7; gap: 8px; }
 .report-screen .report-form-actions { gap: var(--space-2); padding-top: 2px; }
 .report-screen .report-form-actions .button { min-height: 46px; padding: 0 20px; }
-.report-screen .community-new-form { gap: 16px; padding: 16px; }
-.report-screen .community-field { gap: 8px; }
-.report-screen .community-note-actions { gap: 12px; padding-top: 2px; }
 @media (max-width: 600px) { .report-screen .report-form-actions .button { flex: 1 1 0; } }
-.report-screen .report-type-field select.report-textarea { min-height: 48px; height: 48px; padding: 0 12px; resize: none; }
 
 /* "Update ready" prompt (showUpdateBanner in js/nav.js). Top card on phones, where the bottom is
    taken by the nav bar and the inspector sheet; bottom-centre on wider screens. */
@@ -3886,26 +3883,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   text-transform: uppercase;
 }
 
-.report-type-field {
-  margin-bottom: 2px;
-  padding: 12px var(--space-3);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  background: var(--surface-tint);
-}
-
-.report-type-field label {
-  display: grid;
-  gap: 8px;
-  color: var(--accent-ink);
-  font-size: 0.84rem;
-  font-weight: 800;
-}
-
-.report-type-field select {
-  min-height: 44px;
-}
-
 .community-hero {
   background: var(--surface-soft);
   box-shadow: 0 10px 24px rgba(27, 65, 43, 0.1);
@@ -3934,8 +3911,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: var(--inspector-shadow-small);
 }
 
-.settings-form > .settings-walking,
-.report-type-field {
+.settings-form > .settings-walking {
   background: var(--surface-soft);
   border-color: var(--border-soft);
 }
@@ -4855,8 +4831,14 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing-choice input:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .nearby-missing .report-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .nearby-missing .nearby-missing-tree { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border-left: 4px solid var(--forest); }
-.nearby-missing .nearby-missing-tree[hidden] { display: none; }
-.nearby-missing .nearby-missing-location { padding: var(--space-2) 12px; border-radius: 10px; background: rgba(var(--forest-rgb), 0.07); color: var(--ink); }
+.nearby-missing .nearby-missing-place { display: grid; gap: var(--space-4); }
+.nearby-missing .nearby-missing-tree[hidden], .nearby-missing .nearby-missing-place[hidden], .nearby-missing .nearby-missing-public[hidden], .nearby-missing .community-location[hidden] { display: none; }
+.nearby-missing-field { display: grid; gap: var(--space-1); }
+.nearby-missing .nearby-missing-error { color: var(--status-error); font-weight: 700; }
+.nearby-missing .report-input[aria-invalid="true"], .nearby-missing .report-textarea[aria-invalid="true"],
+.nearby-missing .report-input[aria-invalid="true"]:focus-visible, .nearby-missing .report-textarea[aria-invalid="true"]:focus-visible { border-color: var(--status-error); outline-color: var(--status-error); }
+.community-location.is-good .nearby-missing-fix-wait, .community-location.is-wait .nearby-missing-fix-good { display: none; }
+.nearby-missing .community-location .community-icon { flex: none; }
 .nearby-missing .report-form-actions { gap: var(--space-2); padding-top: 2px; }
 .nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
 @media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }
@@ -5011,7 +4993,6 @@ body.nearby-missing-open { overflow: hidden; }
    so it reads as the same surface as the box behind it. */
 :root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
-:root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
 :root[data-theme="dark"] .community-recover summary svg { color: var(--recover-ink); } /* beats the account card's muted icon */
 :root[data-theme="dark"] .community-nudge-setting, :root[data-theme="dark"] .community-recover-text { color: var(--muted); }

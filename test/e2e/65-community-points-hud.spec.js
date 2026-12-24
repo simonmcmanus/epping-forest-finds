@@ -1313,13 +1313,13 @@ test.describe("Earning points", () => {
   test.describe("adding a tree", () => {
     test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
 
-    test("adding a missing tree from the Community screen celebrates: a +1 chip from Submit tree, the count-up and the announcement", async ({ page }) => {
+    test("adding a missing tree from the Community screen celebrates: a +1 chip from Send report, the count-up and the announcement", async ({ page }) => {
       await watchPoints(page);
       const server = await openApp(page, { path: "/feedback", points: 6 });
-      await page.selectOption("#reportType", "tree");
-      await expect(page.locator("#communityLocationStatus")).toContainText("accurate to");
-      await page.fill("#communityTagInput", "T-9001");
-      const submit = page.locator("#communityAddTreeSubmit");
+      await page.getByRole("button", { name: "Something missing from the map?" }).click();
+      await expect(page.locator(".nearby-missing-location")).toContainText("accurate to");
+      await page.getByLabel("Tag number").fill("T-9001");
+      const submit = page.getByRole("button", { name: "Send report" });
       await expect(submit).toBeEnabled();
       await submit.click();
       const rec = await celebrationFinished(page);
