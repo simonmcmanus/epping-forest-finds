@@ -910,6 +910,9 @@ test.describe("Settings Your account", () => {
       const note = access.getByRole("status").filter({ hasText: noteText });
       await expect(note).toBeVisible();
       await expect(note).toBeInViewport({ ratio: 1 });
+      // The message stays beside the control pressed, not below the Delete account block.
+      const remove = access.getByRole("button", { name: "Delete account" });
+      if (signedIn) expect((await note.boundingBox()).y).toBeLessThan((await remove.boundingBox()).y);
       expect(new URL(page.url()).pathname).toBe("/settings");
       await expect(link).toBeVisible();
       expect(logins).toEqual([]);
@@ -1129,6 +1132,16 @@ test.describe("Settings Your account", () => {
     expect(left).toEqual({ queued: 0, stored: [], newId: true });
   });
 
+  // Safari before 16 (the iOS app runs from 15.0) has no AbortSignal.timeout.
+  test("Delete account works on a browser without AbortSignal.timeout", async ({ page }) => {
+    await page.addInitScript(() => { delete AbortSignal.timeout; });
+    const { posted } = await openSignedIn(page);
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    expect(posted).toHaveLength(1);
+  });
+
   test("while it is deleting, both buttons are disabled", async ({ page }) => {
     const { release } = await openSignedIn(page, { hold: true });
     await askToDelete(page);
@@ -1238,7 +1251,7 @@ test.describe("Settings Your account", () => {
   });
 
   test("while one tab is deleting the account, another tab sends nothing that is queued", async ({ page, context }) => {
-    const { release } = await openSignedIn(page, { hold: true });
+    const { posted, release } = await openSignedIn(page, { hold: true });
     const other = await context.newPage();
     const sent = [];
     await openSignedIn(other);
@@ -1246,6 +1259,8 @@ test.describe("Settings Your account", () => {
     await askToDelete(page);
     await confirmDelete(page);
     await expect(page.getByRole("button", { name: "Deleting…" })).toBeVisible();
+    // The button says so before the queue is held: the request itself only goes out once it is.
+    await expect.poll(() => posted.length).toBe(1);
     await other.evaluate(async () => {
       await outboxAdd({ id: "from-other-tab", url: "/api/community/report", payload: { id: "from-other-tab", deviceId: communityDeviceId() } });
       await outboxFlush();

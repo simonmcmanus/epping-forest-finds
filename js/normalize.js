@@ -100,6 +100,22 @@ function treeHashKey(tree) {
   return normalizeTreeNumber(tree.id ?? tree.tagNumber ?? "");
 }
 
+// --- Saved-thing identity ---
+// A place's key in links (#place=) and the visit history; a veteran tree's visit-history key. Here, not js/app.js, so the
+// iPhone widget's data build (native/scripts/build-widget-data.js) writes exactly the keys the app records.
+function placeHashKey(place) {
+  if (place.id !== null && place.id !== undefined && place.id !== "") {
+    return `id:${String(place.id)}`;
+  }
+  return `ll:${Number(place.latitude).toFixed(6)},${Number(place.longitude).toFixed(6)}`;
+}
+
+// Veteran trees share the store under a "tree:" namespace so a tree key can never be mistaken for a place key.
+function treeVisitKey(tree) {
+  const key = treeHashKey(tree);
+  return key ? `tree:${key}` : "";
+}
+
 // The 6,504 untagged records in the Veteran Tree Register carry tagNumber "0" rather than
 // null, so a plain `commonName || tagNumber || recordNumber` chain rendered them as a tree
 // called "0" wherever the species was also unrecorded. "0" is a placeholder, not a tag.

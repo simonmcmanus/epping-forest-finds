@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Forest Finds</string>
+        <string>Epping Forest Finds</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -22,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CoreSpotlightContinuation</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -76,9 +78,21 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Shows where you are on the forest map and points you toward trees and places nearby.</string>
+	<string>Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Epping Forest Finds does not read your Health data. It only saves walks you record.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Saves walks you record to Apple Health, with their distance, time and route. Epping Forest Finds does not read your Health data.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIViewControllerBasedStatusBarAppearance</key>

@@ -1626,6 +1626,7 @@ function selectOverview(animate = false) {
   const townAboutOpen = typeof townPageTab === "function" && townPageTab() === "about";
   const listHtml = forestView ? forestPanelHtml() : overviewNearestListHtml();
   nearbyCueSettle();
+  if (typeof nearbyLockAfterRender === "function") setTimeout(nearbyLockAfterRender, 0);
   // After the list (never above it): the line must not push the first results down a small screen.
   const sunsetHtml = nearbySunsetLineHtml();
   // While a location request is pending, one line above the list says so (and, after 8 s, offers a way out). The list itself stays.
@@ -2873,6 +2874,10 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   _lastPlaceDrawnKey = null;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
+  // A refresh in place replaces the lock-screen row (js/nearby-lockscreen.js), whoever asked for it (a later fix, a
+  // held-over redraw): a reader whose focus was on its button keeps it on the new one.
+  const onLockToggle = preserveScroll && Boolean(document.activeElement?.closest?.("[data-nearby-lock-toggle]"));
+  const keepLockFocus = () => { if (onLockToggle) els.inspectorBody.querySelector("[data-nearby-lock-toggle]")?.focus({ preventScroll: true }); };
   // GPS/heading refreshes update the current list in place: the live rail node is kept (patched, not
   // rebuilt) so an open card and the focus inside it survive. Only screen entry starts at the top.
   if (preserveScroll && patchOverviewBody(newHtml, null, { motion: false })) {
@@ -2883,6 +2888,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     _pendingSnapshotScreen = null;
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
+    keepLockFocus();
     return;
   }
   // Replacing the initial Nearby content invalidates its server-rendered stand-in.
@@ -2893,6 +2899,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   else _pendingSnapshotScreen = null;
   els.inspectorBody.innerHTML = newHtml;
   restoreStashedOverviewRows();
+  keepLockFocus();
   railAfterInsert();
   // A new screen in the body is not the held list: it is not "busy" (paintNearbyHold sets it again for its own).
   els.inspectorBody.removeAttribute("aria-busy");
@@ -3018,6 +3025,8 @@ function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captur
   // The compact panel at a walk stop is the walk screen's own (renderWalkScreen sets it again); any other screen is the full sheet.
   setWalkStopClass(false);
   if (!(state.selected && state.selected.type === "walk") && typeof clearWalkBanner === "function") clearWalkBanner();
+  // Leaving a walk lets the screen sleep again.
+  if (typeof syncScreenAwake === "function") syncScreenAwake();
   // The town breadcrumb above the heading belongs to Nearby alone.
   if (!preserveHeaderAction) syncTownCrumb("");
 

@@ -5,8 +5,9 @@
 // A walk opens as its own screen: state.selected = { type: "walk", item: null, walkId, stopIndex, complete }. It has no map item, so
 // the pins' selection code (which reads `selected.item`) never sees it; its address is /walks/<id> (like a
 // place with no page of its own). Three views of one screen: the walk (stops, the coins badge, Start / Continue), the compact panel
-// at a stop (`stopIndex` set) and the walk-complete card (`complete`). Reaching a stop is the reader's own tap ("I'm here"): the
-// device needs no location and nothing leaves it (progress is js/walk-progress.js, coins are worked out from it).
+// at a stop (`stopIndex` set) and the walk-complete card (`complete`). On this screen reaching a stop is the reader's own tap
+// ("I'm here"). The iPhone app's Watch app also checks a stop in by itself, using the Watch's GPS; that arrives here as a
+// check-in (see "The Apple Watch" below). Progress is js/walk-progress.js, and coins are worked out from it.
 
 function walkScreen() {
   const selected = state.selected;
@@ -115,10 +116,11 @@ function walkScreenHtml(walk, screen) {
   const summary = walkSummaryText(walk, distanceMetres, pace, walkJourneyCount(walk));
   const iconHtml = appIconHtml(walk.icon, "app-icon walk-panel-icon");
   const reward = walkRewardFor(walk);
-  if (screen.complete) {
+  const recorded = !Number.isInteger(screen.stopIndex) && walkHighlightedCheckpoint === null ? walkRecordingResult(walk, screen) : null;
+  if (screen.complete || recorded) {
     const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
     return walkCompleteMarkup({
-      walk, progress, summary, iconHtml, next,
+      walk, progress, summary, iconHtml, next, recorded, recordingHtml: walkRecordingRowHtml(),
       checkpointCoins: walkCheckpointCoinsNow(walk),
       nextProgress: next ? walkProgressOf(next) : null,
       nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
@@ -129,13 +131,13 @@ function walkScreenHtml(walk, screen) {
     const cp = checkpointsFor(walk.id, walkCheckpointsData || { checkpoints: [] }).find((item) => item.order === walkHighlightedCheckpoint);
     if (cp) {
       const reachedIds = readWalkCheckpoints()[walk.id] || [];
-      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, journey: walkJourneyFor(walk), progress, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk), treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp) });
+      return walkCheckpointPanelMarkup(walk, cp, reachedIds.includes(`${walk.id}#${cp.order}`), escapeHtml, walkCoinIconHtml(), { checkpoints: checkpointsFor(walk.id, walkCheckpointsData), reachedIds, journey: walkJourneyFor(walk), progress, placesHtml: walkPartOfHtml(walk, false), justReachedIds: reward ? reward.checkpointIds : [], earnedIds: walkCheckpointEarnedIds(walk), treeDetailsHtml: walkCheckpointTreeHtml(cp), verifyHtml: walkCheckpointVerifyHtml(cp), recordingHtml: walkRecordingRowHtml() });
     }
   }
   if (Number.isInteger(screen.stopIndex)) {
-    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [] }, escapeHtml);
+    return walkStopPanelMarkup({ walk, progress, stopIndex: screen.stopIndex, distanceMetres: walkStopDistance(walk, screen.stopIndex), fixTrusted: walkFixCurrentlyTrusted(), placesHtml: walkPartOfHtml(walk, false), justReached: Boolean(reward && reward.stopIndex === screen.stopIndex), journey: walkJourneyFor(walk), reachedCheckpointIds: readWalkCheckpoints()[walk.id] || [], recordingHtml: walkRecordingRowHtml() }, escapeHtml);
   }
-  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null }, escapeHtml);
+  return walkDetailMarkup({ walk, progress, summary, stats: walkStatTiles(walk, distanceMetres, pace, walkJourneyCount(walk)), startLine: walkStartLineText(walk), coinIconHtml: walkCoinIconHtml(), checkpointCoinTotal: walkCheckpointCoinTotalFor(walk), checkpointCoinsEarned: walkCheckpointCoinsNow(walk), shareIconHtml: SHARE_ICON_SVG, checkpointsHtml: walkCheckpointsScreenHtml(walk), journey: walkJourneyDetail(walk, reward), partOfHtml: walkPartOfHtml(walk), filterChipsHtml: filterRailHtml(), nearbyHtml: walkNearbyHtml(walk), otherWalksHtml: walkOtherWalksHtml(walk), justReachedStopIndex: reward ? reward.stopIndex : null, recordingHtml: walkRecordingOverviewHtml(walk, screen), lockRowHtml: typeof walkLockRowHtml === "function" ? walkLockRowHtml(walk) : "" }, escapeHtml);
 }
 
 // The Nearby cards (Nearest, Related) for the walk's start, under the stops, the same cards a place page ends with.
@@ -224,6 +226,7 @@ function walkCheckpointEarnedIds(walk) {
 // Called when a tree is verified (js/community.js): an open walk screen redraws so that checkpoint's coin shows as earned.
 function walkCheckpointVerified() {
   if (walkScreen() && walkCheckpointsData) renderWalkScreen({ inPlace: true });
+  else if (typeof walkLockSync === "function") walkLockSync();
 }
 // Coins from this walk's checkpoints the server has paid (or will pay) for verified trees, for the summary.
 function walkCheckpointCoinsNow(walk) {
@@ -253,6 +256,7 @@ function tickOpenWalkCheckpoints(latitude, longitude) {
   if (!walkCheckpointFixUsable(state.rawUserLocation)) return;
   const fresh = tickWalkCheckpoints(walk.id, { lat: latitude, lon: longitude }, walkCheckpointsData);
   if (fresh.length) {
+    if (typeof appHaptic === "function") appHaptic("checkpoint");
     showWalkRewardState({ walkId: walk.id, checkpointIds: fresh });
     renderWalkScreen({ inPlace: true });
   }
@@ -419,9 +423,15 @@ function renderWalkScreen({ inPlace = false } = {}) {
   };
   transitionInspectorBody(walkScreenHtml(walk, screen), routeScreenDirection(), technicalOpen ? reopenTechnical : null, { preserveScroll: inPlace });
   if (keptSegments) keepWalkSegments(keptSegments);
+  // A walk or one of its stages drawn afresh is a new moment to ask again after a refusal.
+  syncScreenAwake({ retry: !inPlace });
+  // Every change of progress redraws the walk screen, so this is where the Watch hears of it.
+  publishWalkSnapshot(walk);
   walkAnnouncedZone = null;
   refreshWalkReachZone();
   scheduleWalkTrustCheck();
+  settleWalkRecording(walk, screen);
+  if (typeof walkLockSync === "function") walkLockSync();
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
   else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
@@ -431,7 +441,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   else if (heldFocus) {
     const target = els.inspectorBody.querySelector(heldFocus);
     if (target) {
-      if (!target.matches("button, a[href], summary, [tabindex]")) target.setAttribute("tabindex", "-1");
+      if (!target.matches("button, a[href], input, summary, [tabindex]")) target.setAttribute("tabindex", "-1");
       target.focus({ preventScroll: true });
     }
   }
@@ -524,10 +534,74 @@ function markWalkMapExplored() {
   syncWalkBackButton();
 }
 
+// --- Arriving from a trail sign (/walks/<id>?from=sign) ----------------------------------------------------------------
+// The welcome card shows once, on the walk itself, and goes for good when the reader closes it, leaves the walk or opens a
+// stop. It waits (hidden) while another card holds the screen.
+let signArrived = false;
+// A card still waiting to show survives a reload (the "Update ready" restart): the address has already dropped from=sign.
+const SIGN_WELCOME_PENDING_KEY = "ff-sign-welcome-pending";
+let signWelcome = null; // { walkId, card, observer }
+
+// True for a visit that came from a sign, with walks on: the 3D view is not offered to someone reading a sign (permission-asks.js).
+function signArrivalActive() {
+  return signArrived || (walksEnabled() && signArrivalWalkId(window.location.pathname, window.location.search) !== null);
+}
+
+function showSignWelcome(walk) {
+  let pending = null;
+  try { pending = sessionStorage.getItem(SIGN_WELCOME_PENDING_KEY); } catch {}
+  if (!walksEnabled() || (pending !== walk.id && signArrivalWalkId(window.location.pathname, window.location.search) !== walk.id)) return;
+  signArrived = true;
+  // The address drops from=sign, so a reload or a shared copy of it is the plain walk.
+  const params = new URLSearchParams(window.location.search);
+  params.delete("from");
+  const query = params.toString();
+  writeHistoryEntry("replaceState", history.state, `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+  dismissMotionPrompt();
+  endSignWelcome();
+  try { sessionStorage.setItem(SIGN_WELCOME_PENDING_KEY, walk.id); } catch {}
+  const card = signWelcomeBannerEl(walk.start.name);
+  card.querySelector("button").addEventListener("click", endSignWelcome);
+  document.body.appendChild(card);
+  const observer = new MutationObserver(syncSignWelcome);
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"] });
+  signWelcome = { walkId: walk.id, card, observer };
+  requestAnimationFrame(syncSignWelcome);
+}
+
+function syncSignWelcome() {
+  if (!signWelcome) return;
+  const screen = walkScreen();
+  const onWalk = screen && screen.walkId === signWelcome.walkId && !Number.isInteger(screen.stopIndex) && !screen.complete
+    && !state.searchScreenOpen && walksEnabled();
+  if (!onWalk) { endSignWelcome(); return; }
+  const taken = [els.consentBanner, els.locationInviteBanner].some((banner) => banner && !banner.hidden)
+    // The update banner counts even while it is sliding away: the restart that follows would take the card with it.
+    || Boolean(document.querySelector("#updateBanner, #offlineSavedBanner, .onboarding-overlay:not([hidden])"));
+  // Written only on a change: a class write is itself a mutation this observer would hear.
+  if (signWelcome.card.classList.contains("is-visible") === taken) signWelcome.card.classList.toggle("is-visible", !taken);
+  if (!taken) forgetPendingSignWelcome();
+}
+
+function forgetPendingSignWelcome() {
+  try { sessionStorage.removeItem(SIGN_WELCOME_PENDING_KEY); } catch {}
+}
+
+function endSignWelcome() {
+  if (!signWelcome) return;
+  forgetPendingSignWelcome();
+  const { card, observer } = signWelcome;
+  signWelcome = null;
+  observer.disconnect();
+  card.remove();
+}
+
 function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = null } = {}) {
   const walk = loadedWalkById(walkId);
   if (!walk) return false;
   clearWalkRewardState();
+  // Opening a walk tells the Watch again even if nothing about it has changed.
+  if (typeof Native !== "undefined" && Native.watch) Native.watch.opened();
   // Each walk opens with every category off on its page.
   walkPageFilterKeys = [];
   walkHighlightedCheckpoint = null;
@@ -538,12 +612,15 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   // A tree checkpoint (#checkpoint-<order>) opens its panel; one the walk does not have is dropped once the checkpoints have loaded.
   const validCheckpoint = validStop === null && !complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
   walkHighlightedCheckpoint = validCheckpoint;
-  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
+  // The finish card is only for a finished walk: #complete on any other (an old history entry, a link) is the walk itself.
+  const showComplete = Boolean(complete) && walkProgressOf(walk).status === "complete";
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: showComplete, checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
+  if (validStop === null && !complete) showSignWelcome(walk);
   syncHashFromSelection();
   // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
-  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
+  if (routeApplyDepth > 0 && ((Number.isInteger(checkpoint) && validCheckpoint === null) || (complete && !showComplete))) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -562,13 +639,17 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   const wasFramed = Number.isInteger(screen.stopIndex) || screen.complete;
   // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
   screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
-  screen.complete = Boolean(complete);
+  screen.complete = Boolean(complete) && walkProgressOf(walk).status === "complete";
   // A tree checkpoint is one more view of the walk (#checkpoint-<order>); a stop or the finish card replaces it.
   screen.checkpoint = screen.stopIndex === null && !screen.complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
   walkHighlightedCheckpoint = screen.checkpoint;
   // "Navigate to <stop>" belongs to the view it was asked on: any move inside the walk lets it go, so the walk is the map's again
   // (framed, held through fixes, with "Back to the walk" once the map is moved).
   delete screen.navTarget;
+  // Nor do what was said about recording there, or a "Saved to Apple Health", follow the reader.
+  delete screen.recordMessage;
+  delete screen.recordSaved;
+  delete screen.finishFailed;
   // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
   if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();
@@ -615,35 +696,170 @@ function walkReachCurrentStop() {
     refreshWalkReachZone();
     return;
   }
-  const before = walkProgressOf(walk);
-  const wasComplete = before.status === "complete";
-  let progress = markStopReached(walk.id, screen.stopIndex, walk.stops.length);
-  if (!progress.saved) {
-    // The browser refused the write: the stop would not stay reached, so say so rather than celebrate it.
+  const result = walkRecordStop(walk, screen.stopIndex);
+  if (result.failed) {
+    // The browser refused the write: the stop (or the finish) would not stay, so say so rather than celebrate it.
     const live = document.getElementById("walkLive");
-    if (live) live.textContent = "Could not save your progress on this device, so this stop was not marked as reached.";
+    if (live) live.textContent = `Could not save your progress on this device, so this ${result.failed === "stop" ? "stop was not marked as reached" : "walk was not marked as complete"}.`;
     return;
   }
+  showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
+  setWalkView({ stopIndex: result.finished ? null : screen.stopIndex, complete: result.finished });
+  showWalkBanner(walk);
+}
+
+// The one check-in, from "I'm here", the Watch or the lock screen (js/walk-lockscreen.js): stores the stop, completes the walk on its last one, and records the walk
+// events. Returns { finished } (this stop completed the walk) or { failed: "stop" | "walk" } when the write was refused.
+function walkRecordStop(walk, stopIndex) {
+  const before = walkProgressOf(walk);
+  const wasComplete = before.status === "complete";
+  let progress = markStopReached(walk.id, stopIndex, walk.stops.length);
+  if (!progress.saved) return { failed: "stop" };
   // First-party walk events (js/tracker.js; spec "Walk events"): only for a stop newly reached on this attempt.
-  if (typeof trackWalkEvent === "function" && !before.reached.includes(screen.stopIndex)) {
-    if (!before.reached.length) trackWalkEvent("start", walk.id, screen.stopIndex, walk.stops.length);
-    trackWalkEvent("stage", walk.id, screen.stopIndex, walk.stops.length);
+  if (typeof trackWalkEvent === "function" && !before.reached.includes(stopIndex)) {
+    if (!before.reached.length) trackWalkEvent("start", walk.id, stopIndex, walk.stops.length);
+    trackWalkEvent("stage", walk.id, stopIndex, walk.stops.length);
   }
   if (progress.count >= walk.stops.length && !progress.completedAt) {
     progress = markWalkComplete(walk.id, walk.stops.length);
-    if (!progress.saved) {
-      // The finish could not be stored, so do not celebrate a completion that would vanish on reload.
-      const live = document.getElementById("walkLive");
-      if (live) live.textContent = "Could not save your progress on this device, so this walk was not marked as complete.";
-      return;
-    }
+    if (!progress.saved) return { failed: "walk" };
     if (typeof trackWalkEvent === "function") trackWalkEvent("complete", walk.id, walk.stops.length - 1, walk.stops.length);
   }
-  if (typeof appHaptic === "function") appHaptic("reward");
-  const finished = progress.status === "complete" && !wasComplete;
-  showWalkRewardState({ walkId: walk.id, stopIndex: screen.stopIndex });
-  setWalkView({ stopIndex: finished ? null : screen.stopIndex, complete: finished });
-  showWalkBanner(walk);
+  if (typeof appHaptic === "function") appHaptic("checkin");
+  return { finished: progress.status === "complete" && !wasComplete };
+}
+
+// --- The Apple Watch (spec/spec-native.md "Apple Watch"; Native.watch is null everywhere but the iPhone app) -----------------
+
+function walkLiveSnapshot(walk) {
+  const coins = { earned: walkCheckpointCoinsNow(walk), total: walkCheckpointCoinTotalFor(walk) };
+  return walkSnapshotOf(walk, walkProgressOf(walk), {
+    journey: walkJourneyFor(walk),
+    checkpoints: walkCheckpointsData ? checkpointsFor(walk.id, walkCheckpointsData) : [],
+    reachedIds: readWalkCheckpoints()[walk.id] || [],
+    coins,
+  });
+}
+
+function publishWalkSnapshot(walk) {
+  // A trail walk's one stop is its start, which the Watch would check in by itself and so finish the walk unwalked.
+  if (typeof Native !== "undefined" && Native.watch && !walk.routeKind) Native.watch.send(walkLiveSnapshot(walk));
+}
+
+// When each walk was last started again: a Watch check-in made before that is out of date.
+const WATCH_RESETS_KEY = "ff-watch-resets-v1";
+
+function readWatchResets() {
+  try {
+    const resets = JSON.parse(localStorage.getItem(WATCH_RESETS_KEY) || "{}");
+    return resets && typeof resets === "object" ? resets : {};
+  } catch {
+    return {};
+  }
+}
+
+function isBeforeReset(entry, resets) {
+  const resetAt = resets[entry.walkId];
+  return Number.isFinite(resetAt) && !(entry.checkedAt > resetAt);
+}
+
+// "Start again": the Watch is told it is a fresh start, and nothing it checked in before now counts.
+function resetWatchCheckIns(walkId) {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  try {
+    localStorage.setItem(WATCH_RESETS_KEY, JSON.stringify({ ...readWatchResets(), [walkId]: Date.now() }));
+  } catch {}
+  watchCheckInsWaiting = (watchCheckInsWaiting || readWatchCheckIns()).filter((entry) => entry.walkId !== walkId);
+  writeWatchCheckIns(watchCheckInsWaiting);
+  Native.watch.opened();
+}
+
+// Check-ins from the Watch wait here (and in storage, across a relaunch) until their walk has loaded.
+const WATCH_CHECK_INS_KEY = "ff-watch-checkins-v1";
+const WATCH_CHECK_INS_MAX = 50;
+
+function readWatchCheckIns() {
+  try {
+    const list = JSON.parse(localStorage.getItem(WATCH_CHECK_INS_KEY) || "[]");
+    return Array.isArray(list) ? list.filter(isWatchCheckIn) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeWatchCheckIns(list) {
+  try {
+    if (list.length) localStorage.setItem(WATCH_CHECK_INS_KEY, JSON.stringify(list));
+    else localStorage.removeItem(WATCH_CHECK_INS_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWatchCheckIn(entry) {
+  return Boolean(entry) && typeof entry.walkId === "string" && entry.walkId !== "" && Number.isInteger(entry.stopIndex) && entry.stopIndex >= 0;
+}
+
+let watchCheckInsWaiting = null;
+
+function receiveWatchCheckIn(event) {
+  if (!isWatchCheckIn(event)) return;
+  const entry = { walkId: event.walkId, stopIndex: event.stopIndex, checkedAt: event.checkedAt };
+  if (isBeforeReset(entry, readWatchResets())) {
+    Native.watch.ack(entry);
+    return;
+  }
+  if (!watchCheckInsWaiting) watchCheckInsWaiting = readWatchCheckIns();
+  watchCheckInsWaiting = watchCheckInsWaiting
+    .filter((other) => other.walkId !== entry.walkId || other.stopIndex !== entry.stopIndex)
+    .concat(entry).slice(-WATCH_CHECK_INS_MAX);
+  // Once stored here the shell can let it go; if storage refuses, the shell hands it over again at the next launch.
+  if (writeWatchCheckIns(watchCheckInsWaiting)) Native.watch.ack(entry);
+  applyWatchCheckIns();
+}
+
+// Also called when the walks arrive (js/loader.js): applies whatever is waiting for them.
+function applyWatchCheckIns() {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  if (!watchCheckInsWaiting) watchCheckInsWaiting = readWatchCheckIns();
+  if (!watchCheckInsWaiting.length) return;
+  watchCheckInsWaiting = watchCheckInsWaiting.filter(({ walkId, stopIndex }) => {
+    const walk = loadedWalkById(walkId);
+    if (!walk) return true;
+    return stopIndex < walk.stops.length && !applyWatchCheckIn(walk, stopIndex);
+  });
+  writeWatchCheckIns(watchCheckInsWaiting);
+}
+
+// True once dealt with (recorded, or already reached); false when storage refused it, to try again later.
+function applyWatchCheckIn(walk, stopIndex) {
+  const before = walkProgressOf(walk);
+  if (before.reached.includes(stopIndex) && (before.completedAt || before.count < walk.stops.length)) return true;
+  const result = walkRecordStop(walk, stopIndex);
+  if (result.failed) return false;
+  const screen = walkScreen();
+  if (screen && screen.walkId === walk.id) {
+    showWalkRewardState({ walkId: walk.id, stopIndex });
+    // On that stop (or finishing the walk) the screen answers as it does to "I'm here"; any other view stays where it is.
+    if (result.finished || screen.stopIndex === stopIndex) {
+      setWalkView({ stopIndex: result.finished ? null : stopIndex, complete: result.finished });
+      showWalkBanner(walk);
+    } else renderWalkScreen({ inPlace: true });
+  } else if (document.querySelector(".walk-card")) refreshAfterLateData();
+  else if (typeof communityScreenOpen === "function" && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
+  if (result.finished && typeof finishCompletedWalkRecording === "function") finishCompletedWalkRecording(walk);
+  requestDraw();
+  // The Watch hears back, unless the phone has since moved it on to another walk.
+  if (!Native.watch.walkId || Native.watch.walkId === walk.id) publishWalkSnapshot(walk);
+  return true;
+}
+
+// Registered by js/app.js. The bridge keeps a check-in made while the app was closed until this listens.
+function wireWatchCheckIns() {
+  if (typeof Native === "undefined" || !Native.watch) return;
+  Native.watch.onCheckIn(receiveWatchCheckIn);
+  applyWatchCheckIns();
 }
 
 function walkNextStop({ startDirections = false } = {}) {
@@ -687,6 +903,8 @@ function walkRestart() {
   if (!screen) return;
   resetWalk(screen.walkId);
   resetWalkCheckpoints(screen.walkId);
+  resetWatchCheckIns(screen.walkId);
+  if (typeof walkLockRestart === "function") walkLockRestart(screen.walkId);
   setWalkView({});
 }
 
@@ -768,6 +986,7 @@ function toggleWalkPageFilter(key) {
 // The clicks inside the walk screen (the inspector body's own listener in js/nav.js hands them here).
 function handleWalkScreenClick(event) {
   const target = event.target;
+  if (handleWalkRecordingClick(target)) return true;
   const open = (selector) => target.closest(selector);
   const stepArrow = open("[data-walk-step]");
   // The body is rebuilt on a step, so put focus back on the same kind of control (the arrow just pressed, the segment picked).
@@ -778,7 +997,8 @@ function handleWalkScreenClick(event) {
   if (open("[data-walk-checkpoint-back]")) { highlightWalkCheckpoint(null); return true; }
   const checkpoint = open("[data-walk-checkpoint]");
   if (checkpoint) { walkOpenCheckpoint(Number(checkpoint.dataset.walkCheckpoint)); return true; }
-  if (open("[data-walk-start]")) { walkNextStop({ startDirections: true }); return true; }
+  if (open("[data-walk-start]")) { walkLockStartWalk(() => walkNextStop({ startDirections: true })); return true; }
+  if (open("[data-walk-lock-toggle]")) { walkLockToggle(); return true; }
   if (open("[data-walk-next]")) { walkNextStop(); return true; }
   if (open("[data-walk-reach]")) { walkReachCurrentStop(); return true; }
   if (open("[data-walk-share-location]")) {

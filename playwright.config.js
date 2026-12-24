@@ -41,6 +41,7 @@ const launchOptions = chromiumExecutablePath
 // One entry per line so concurrent PRs adding a spec do not conflict (#959).
 const mobileTestMatch = [
   "**/0[12345]-*.spec.js",
+  "**/130-open-from-siri.spec.js",
   "**/93-design-system.spec.js",
   "**/94-places-close-by-tile.spec.js",
   "**/94-panel-body-spacing.spec.js",
@@ -60,6 +61,7 @@ const mobileTestMatch = [
   "**/116-town-badge-name-gap.spec.js",
   "**/127-settings-ring-centred.spec.js",
   "**/128-town-badge-file-size.spec.js",
+  "**/131-open-from-link.spec.js",
   "**/129-phone-beta-fixes.spec.js",
   "**/13-*.spec.js",
   "**/29-cookie-consent.spec.js",
@@ -142,6 +144,10 @@ const mobileTestMatch = [
   "**/113-place-no-route-chip-steady.spec.js",
   "**/114-walks-badges-pulse-in-turn.spec.js",
   "**/120-walk-draws-itself.spec.js",
+  "**/129-walk-keep-screen-on.spec.js",
+  "**/121-walk-recording.spec.js",
+  "**/121-walk-lock-screen.spec.js",
+  "**/122-nearby-lock-screen.spec.js",
   "**/81-section-tabs.spec.js",
   "**/83-panel-header.spec.js",
   "**/84-places-map-labels.spec.js",
@@ -153,6 +159,8 @@ const mobileTestMatch = [
   "**/103-install-button.spec.js",
   "**/119-pins-stay-visible.spec.js",
   "**/120-place-era.spec.js",
+  "**/121-tree-alerts.spec.js",
+  "**/129-walk-sign-arrival.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It

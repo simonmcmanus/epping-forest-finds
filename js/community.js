@@ -314,6 +314,7 @@ async function communityFetchFeatures() {
     if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     communitySyncOpenDetailCheck();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
@@ -422,6 +423,8 @@ function communityWriteLocal(map) {
   communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
+  if (typeof treeAlertsRefresh === "function") treeAlertsRefresh();
+  if (typeof widgetStateChanged === "function") widgetStateChanged();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.
@@ -1337,6 +1340,7 @@ async function communityHandleMovedVerifyNow(button, event) {
   // Not close enough yet: nothing is sent, and the guide beside the action already says why (it is the live region).
   if (verify.state !== "near") return;
   const keyboard = wrap.contains(document.activeElement) && Boolean(event) && event.detail === 0;
+  appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target: moved.target, status: "MOVED_CONFIRMED", targetLat: moved.tlat, targetLon: moved.tlon, accuracy: fix.accuracy, sourceEl: button });
   communityRefreshStatusSlots();
   if (communityTreeDetailIsOpen(moved.target)) communityReturnToNearbyWithReward(moved.target, true, keyboard);
@@ -3191,6 +3195,8 @@ async function communityHandleChoiceNow(button, event) {
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
+  // Felt at the tap itself, ahead of the save.
+  if (status === "VERIFIED") appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && communityIsVerifyStatus(status), sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
@@ -3676,6 +3682,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (!box) return;
     try { localStorage.setItem(COMMUNITY_NUDGE_OFF_KEY, box.checked ? "0" : "1"); } catch {}
     if (!box.checked) communityNudgeDismiss();
+    if (typeof treeAlertsSwitchChanged === "function") treeAlertsSwitchChanged(box.checked);
   });
 }
 
