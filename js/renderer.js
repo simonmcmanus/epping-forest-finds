@@ -2010,7 +2010,7 @@ const _townLabelSprites = new Map();
 function townLabelSprite(box, spot, tier, dpr, part = "") {
   const image = townLabelImage(box.town, tier, dpr);
   const hot = box.current || box.hover;
-  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width), part].join("|");
+  const key = [box.slug, tier.badge, spot.named ? spot.side : "badge", dpr, part, MP.townLabelChip, MP.townBorder, MP.townLabelInk, MP.townLabelShadow, MP.townBadgeGlow, hot ? 1 : 0, townLabelFontEpoch, image ? 1 : 0, Math.round(box.width)].join("|");
   let sprite = _townLabelSprites.get(key);
   if (sprite) return sprite;
   if (_townLabelSprites.size > 120) _townLabelSprites.clear();
