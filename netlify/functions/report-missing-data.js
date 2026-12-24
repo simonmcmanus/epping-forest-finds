@@ -1,6 +1,6 @@
 const DEFAULT_REPO = "simonmcmanus/epping-forest-finds";
 const { randomUUID } = require("crypto");
-const { openStore, readStrict, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
+const { openStore, readLatest, updateKey, MINE_LOG_MAX } = require("./lib/community-store");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { REPORT_PHOTO_MAX_BYTES, parsePhoto, photoStoreFor } = require("./lib/report-photo");
 const { isDeviceId } = require("./lib/device-id");
@@ -99,7 +99,7 @@ async function indexIssue(store, deviceId, ref, issue, photoId) {
   if (!Number.isInteger(issue)) return false;
   const key = `issues/${deviceId}/${issue}`;
   // A record that cannot be read counts as there, so that taking this report back never deletes an earlier one's.
-  const existed = await readStrict(store, key).then(Boolean, () => true);
+  const existed = await readLatest(store, key).then(Boolean, () => true);
   await updateKey(store, key, (current) => {
     const { done, photos = [], ...rest } = current || {};
     // The change can run again on its own saved result, which already holds this photo.
@@ -133,11 +133,11 @@ async function withdrawIfDeleted(event, store, { deviceId, ref, issue, photoId, 
     if (photoId) await photoStoreFor(event).delete(`photos/${photoId}`);
     await store.delete(`refs/${ref}`);
     const key = `issues/${deviceId}/${issue}`;
-    const record = Number.isInteger(issue) ? await store.get(key) : null;
+    const record = Number.isInteger(issue) ? await readLatest(store, key) : null;
     // A record from an earlier report stays for the deletion to finish with; only this report's photo comes off it.
     if (record && existed) await store.put(key, { ...record, photos: (record.photos || []).filter((id) => !photos.has(id)) });
     else if (record) await store.delete(key);
-    const mine = entry && (await store.get(`mine/${deviceId}`));
+    const mine = entry && (await readLatest(store, `mine/${deviceId}`));
     if (Array.isArray(mine)) {
       const rest = mine.filter((m) => !(m && m.id === entry.id && m.issue === entry.issue));
       if (rest.length) await store.put(`mine/${deviceId}`, rest);

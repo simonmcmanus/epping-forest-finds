@@ -31331,6 +31331,32 @@ for (const tombstoneOn of ["github", "records"]) {
   });
 }
 
+// Ordinary reads of a record just written can still answer "missing"; `getLatest` and atomic updates see it.
+function lagBehind(store) {
+  const get = store.get.bind(store);
+  const put = store.put.bind(store);
+  const lagging = (key) => key.startsWith("issues/") || key.startsWith("mine/");
+  store.getLatest = get;
+  store.update = async (key, fn) => { const next = await fn(await get(key)); await put(key, next); return next; };
+  store.get = store.getStrict = async (key) => (lagging(key) ? null : get(key));
+}
+
+test("a report taken back while ordinary reads still lag leaves nothing behind and keeps an earlier report's record", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "records" }, async ({ handler, store }) => {
+    lagBehind(store);
+    assert.equal((await handler(feedbackEvent(withPhoto))).statusCode, 410);
+    assert.deepEqual(namesDevice(store), []);
+  });
+  await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }) }, async ({ handler, store }) => {
+    await store.put(`issues/${ERASED_A1}/7`, { ts: 1, photos: ["earlier.jpg"] });
+    lagBehind(store);
+    assert.equal((await handler(placeCheckEvent(withPhoto))).statusCode, 410);
+    store.get = store.getLatest;
+    assert.deepEqual((await store.get(`issues/${ERASED_A1}/7`))?.photos, ["earlier.jpg"]);
+    assert.deepEqual(keysWith(store, `mine/${ERASED_A1}`), []);
+  });
+});
+
 test("a comment filed while its account is deleted is redacted, or left for a person where it cannot be edited", async () => {
   for (const production of [true, false]) {
     await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production }, async ({ handler, store, photos, posts }, warnings) => {
