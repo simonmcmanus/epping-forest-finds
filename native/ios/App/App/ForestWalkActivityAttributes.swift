@@ -5,6 +5,17 @@ import Foundation
 /// The app writes the words; the widget only lays them out, so another card can reuse the activity with its own.
 @available(iOS 16.1, *)
 struct ForestWalkActivityAttributes: ActivityAttributes {
+    /// One tree on the nearby-trees card.
+    struct NearbyTree: Codable, Hashable {
+        var name: String
+        var tag: String
+        var metres: Int
+        /// What a verify of it pays; nil shows no coin.
+        var coins: Int?
+        /// The person is within 10 m of it.
+        var here: Bool
+    }
+
     struct ContentState: Codable, Hashable {
         /// The walk's title.
         var title: String
@@ -30,8 +41,10 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var url: URL?
         /// Shown opposite the title: when the card stops.
         var trailing: String? = nil
-        /// Further lines under the main one; set (even empty) on the nearby-trees card.
+        /// Set (even empty) on the nearby-trees card, which is how that card is told from a walk's.
         var others: [String]? = nil
+        /// The nearby-trees card's trees, closest first; optional so a card from an older build still decodes.
+        var near: [NearbyTree]? = nil
         /// The Dynamic Island's symbol; a walker when nil.
         var symbol: String? = nil
     }

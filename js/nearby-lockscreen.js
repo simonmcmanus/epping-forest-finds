@@ -110,6 +110,21 @@ function nearbyLockVerified() {
   return new Set(Object.entries(communityReadLocal()).filter(([, entry]) => entry && entry.status === "VERIFIED" && !entry.failed).map(([target]) => target));
 }
 
+// The coins a verify of this tree pays now, by the check card's own rule (js/community.js); 0 for a tree this device has
+// already reported on, where a repeat earns nothing.
+function nearbyLockCoins(target, local, adventure) {
+  if (local[target] && !local[target].failed) return 0;
+  const payout = communityPayoutKind(target);
+  if (target !== adventure) return communityVerifyPoints(payout);
+  return COMMUNITY_POINTS.adventure + (payout === "first" ? COMMUNITY_POINTS.firstCheck : 0);
+}
+
+// The first-location adventure's tree, which pays the adventure reward.
+function nearbyLockAdventureTarget() {
+  const active = typeof treeAdventureActiveTarget === "function" ? treeAdventureActiveTarget() : null;
+  return (active && active.target) || "";
+}
+
 // What the list depends on. A position to three places (about 100 m) is enough to choose again.
 function nearbyLockInputs() {
   const here = hasRealLocation() ? state.userLocation : null;
@@ -123,25 +138,33 @@ function nearbyLockInputs() {
 }
 
 /**
- * { v, coins, withinMetres, trees: [{ key, name, tag, lat, lon }] | null }. null: not known yet (no position or no trees loaded),
+ * { v, coins, withinMetres, trees: [{ key, name, tag, lat, lon, coins? }] | null }. A tree's coins are what a verify of it
+ * pays, left out when that is nothing or this person cannot earn coins. trees null: not known yet (no position or no trees loaded),
  * so the native side keeps what it has. [] : nothing to show (trees are filtered off).
  */
 function nearbyLockList({ here, treesOn, coins, withinMetres, verified } = nearbyLockInputs()) {
   const list = { v: 1, coins, withinMetres, trees: null };
   if (!treesOn) return { ...list, trees: [] };
   if (!here || !state.trees.length) return list;
+  const local = coins ? communityReadLocal() : {};
+  const adventure = coins ? nearbyLockAdventureTarget() : "";
   list.trees = state.trees
     .filter((tree) => treeIsTagged(tree) && !verified.has(communityTreeTarget(tree)))
     .map((tree) => ({ tree, metres: distanceMetres(here.latitude, here.longitude, tree.latitude, tree.longitude) }))
     .filter(({ metres }) => metres <= NEARBY_LOCK_REACH_METRES)
     .sort((a, b) => a.metres - b.metres)
     .slice(0, NEARBY_LOCK_TREES)
-    .map(({ tree }) => ({ key: treeHashKey(tree), name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude }));
+    .map(({ tree }) => {
+      const pays = coins ? nearbyLockCoins(communityTreeTarget(tree), local, adventure) : 0;
+      return { key: treeHashKey(tree), name: tree.commonName || "Veteran tree", tag: treeTagLabel(tree), lat: tree.latitude, lon: tree.longitude, ...(pays ? { coins: pays } : {}) };
+    });
   return list;
 }
 
 function nearbyLockKeyOf({ here, treesOn, coins, withinMetres, verified }) {
-  return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), state.trees.length, treesOn, coins, withinMetres, [...verified].sort()]);
+  // What a tree pays moves with the shared overlay, this device's reports and the adventure.
+  const pays = coins && [communityOverlay.generatedAt, Object.entries(communityReadLocal()).filter(([, entry]) => entry && !entry.failed).map(([target]) => target).sort(), nearbyLockAdventureTarget()];
+  return JSON.stringify([here && here.latitude.toFixed(3), here && here.longitude.toFixed(3), state.trees.length, treesOn, coins, withinMetres, [...verified].sort(), pays]);
 }
 
 /** Hands the native side a new list when something it depends on changed. Cheap to call often. */

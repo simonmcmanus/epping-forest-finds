@@ -10,6 +10,8 @@ struct ForestNearbyList: Codable {
         var tag: String
         var lat: Double
         var lon: Double
+        /// What a verify of it pays; nil for nothing.
+        var coins: Int?
     }
 
     var v: Int
@@ -168,12 +170,18 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         link.path = "/" + first.tree.key
         content.url = link.url
         content.distance = ForestWalkController.distanceText(first.metres)
-        if first.metres <= Self.atTreeMetres {
+        let atTree = first.metres <= Self.atTreeMetres
+        // What the lock screen card draws; the strings below are the Dynamic Island's.
+        content.near = closest.prefix(atTree ? 1 : 3).map {
+            ForestWalkActivityAttributes.NearbyTree(name: $0.tree.name, tag: $0.tree.tag, metres: Int($0.metres.rounded()),
+                                                   coins: list.coins ? $0.tree.coins : nil, here: atTree)
+        }
+        if atTree {
             let name = first.tree.name == "Veteran tree" ? "veteran tree" : first.tree.name
             let article = "aeiouAEIOU".contains(name.first ?? "x") ? "an" : "a"
             content.headline = "You're at \(article) \(name)"
             content.detail = "Look for tag \(first.tree.tag)"
-            if list.coins {
+            if list.coins, (first.tree.coins ?? 0) > 0 {
                 content.linkTitle = "Verify this tree for coins"
                 content.linkURL = link.url
             }
@@ -181,7 +189,6 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         }
         content.headline = "\(first.tree.name) · tag \(first.tree.tag)"
         content.detail = ForestWalkController.distanceText(first.metres)
-        content.others = closest.dropFirst().map { "\($0.tree.name) · tag \($0.tree.tag) · \(ForestWalkController.distanceText($0.metres))" }
         return content
     }
 

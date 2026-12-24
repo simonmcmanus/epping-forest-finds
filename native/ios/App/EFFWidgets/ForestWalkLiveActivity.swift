@@ -60,7 +60,7 @@ private struct Words {
     let headline: String
     let detail: String
     let distance: String?
-    let others: [String]
+    let near: [ForestWalkActivityAttributes.NearbyTree]
     let linkTitle: String?
 
     init(_ context: ActivityViewContext<ForestWalkActivityAttributes>) {
@@ -70,24 +70,8 @@ private struct Words {
         headline = stale ? "Looking for your location" : state.headline
         detail = stale ? state.position : state.detail
         distance = stale ? nil : state.distance
-        others = stale ? [] : state.others ?? []
+        near = stale ? [] : state.near ?? []
         linkTitle = stale && state.others != nil ? nil : state.linkTitle
-    }
-}
-
-/// The lock screen's first line: the card's title, when it stops and the coins.
-private struct CardHeader: View {
-    let state: ForestWalkActivityAttributes.ContentState
-
-    var body: some View {
-        HStack {
-            Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-            Spacer()
-            if let trailing = state.trailing {
-                Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
-            }
-            Coins(text: state.coins).foregroundColor(Palette.ink)
-        }
     }
 }
 
@@ -97,61 +81,100 @@ private struct NearbyCard: View {
     let state: ForestWalkActivityAttributes.ContentState
     let words: Words
 
+    private var closest: ForestWalkActivityAttributes.NearbyTree? { words.near.first }
+    private var further: [ForestWalkActivityAttributes.NearbyTree] { Array(words.near.dropFirst()) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CardHeader(state: state)
-            Text(words.headline).font(Fonts.heading(20)).foregroundStyle(Theme.ink)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.top, Space.s1)
-            // Only the waiting states come without a detail line.
-            if words.detail.isEmpty {
-                detail("Trees show once your phone knows where you are")
-            } else if words.detail == words.distance {
-                Text(words.detail).font(.subheadline.weight(.bold)).foregroundStyle(Theme.forestInk).lineLimit(1)
-            } else {
-                detail(words.detail)
+            HStack {
+                Text(state.title).lineLimit(1)
+                Spacer()
+                if let trailing = state.trailing { Text(trailing).lineLimit(1) }
             }
-            if !words.others.isEmpty {
+            .font(.caption)
+            .foregroundStyle(Theme.muted)
+            hero.padding(.top, Space.s1)
+            if !further.isEmpty {
                 VStack(spacing: Space.s1) {
-                    ForEach(Array(words.others.enumerated()), id: \.offset) { _, line in
+                    ForEach(Array(further.enumerated()), id: \.offset) { _, tree in
                         Hairline()
-                        row(line)
+                        row(tree)
                     }
                 }
                 .padding(.top, Space.s1)
             }
             if let title = words.linkTitle, let url = state.linkURL {
-                Link(destination: url) {
-                    Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, Space.s2)
-                        .background(RoundedRectangle(cornerRadius: Space.s3).fill(Theme.rewardTint))
-                        .overlay(RoundedRectangle(cornerRadius: Space.s3).strokeBorder(Theme.amberLine, lineWidth: 1.5))
-                }
-                .padding(.top, Space.s2)
+                verify(title, url)
             }
         }
         .padding(.horizontal, Space.s4)
         .padding(.vertical, Space.s3)
-        .dynamicTypeSize(...(words.others.isEmpty ? DynamicTypeSize.xLarge : .large))
+        .dynamicTypeSize(...(further.isEmpty ? DynamicTypeSize.xLarge : .large))
     }
 
-    private func detail(_ text: String) -> some View {
-        Text(text).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// A further tree arrives as "name · tag N · distance": the distance goes to the right-hand edge.
-    private func row(_ line: String) -> some View {
-        let cut = line.range(of: " · ", options: .backwards)
-        return HStack(spacing: Space.s2) {
-            Text(cut.map { String(line[..<$0.lowerBound]) } ?? line).foregroundStyle(Theme.ink).lineLimit(1)
+    /// The closest tree, or why there is none.
+    private var hero: some View {
+        HStack(spacing: Space.s2) {
+            // Grey while there is no tree to show.
+            Picture(path: "icons/tree.png", grey: words.distance == nil).frame(width: 36, height: 44)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(closest.flatMap { $0.here ? nil : name($0) } ?? words.headline)
+                    .font(Fonts.heading(18)).foregroundStyle(Theme.ink)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                if let tree = closest, !tree.here {
+                    let metres = Double(tree.metres)
+                    walk("\(Format.distance(metres)) · \(Format.walkingTime(metres))")
+                        .font(Fonts.strong).foregroundStyle(Theme.forestInk)
+                } else {
+                    // Only the waiting states come without a detail line.
+                    Text(words.detail.isEmpty ? "Trees show once your phone knows where you are" : words.detail)
+                        .font(Fonts.detail).foregroundStyle(Theme.muted)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 0)
-            Text(cut.map { String(line[$0.upperBound...]) } ?? "").foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+            if let coins = closest?.coins { CoinChip(coins: coins) }
         }
-        .font(.subheadline)
         .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ tree: ForestWalkActivityAttributes.NearbyTree) -> some View {
+        HStack(spacing: Space.s2) {
+            Text(name(tree)).fontWeight(.semibold).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+            walk(Format.walkingTime(Double(tree.metres))).foregroundStyle(Theme.muted)
+            if let coins = tree.coins { CoinChip(coins: coins) }
+        }
+        .font(Fonts.detail)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func name(_ tree: ForestWalkActivityAttributes.NearbyTree) -> String {
+        "\(tree.name), tag \(tree.tag)"
+    }
+
+    /// A walking time followed by the app's walking figure.
+    private func walk(_ text: String) -> some View {
+        HStack(spacing: Space.s1) {
+            Text(text).lineLimit(1).accessibilityLabel("\(text) walk")
+            Walker()
+        }
+        .fixedSize()
+    }
+
+    private func verify(_ fallback: String, _ url: URL) -> some View {
+        let coins = closest?.coins
+        let title = coins.map { $0 == 1 ? "Verify the tree to earn a coin" : "Verify the tree to earn \($0) coins" } ?? fallback
+        return Link(destination: url) {
+            Text(title).font(.subheadline.weight(.bold)).foregroundStyle(Theme.rewardInk)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Space.s3)
+                .padding(.vertical, Space.s2)
+                .background(Capsule().fill(Theme.rewardTint))
+                .overlay(Capsule().strokeBorder(Theme.amberLine, lineWidth: 1.5))
+        }
+        .padding(.top, Space.s2)
     }
 }
 
@@ -165,7 +188,14 @@ struct ForestWalkLiveActivity: Widget {
                     NearbyCard(state: state, words: words)
                 } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        CardHeader(state: state)
+                        HStack {
+                            Text(state.title).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                            Spacer()
+                            if let trailing = state.trailing {
+                                Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
+                            }
+                            Coins(text: state.coins).foregroundColor(Palette.ink)
+                        }
                         Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
                         if !words.detail.isEmpty {
                             Text(words.detail).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
@@ -184,7 +214,7 @@ struct ForestWalkLiveActivity: Widget {
                     .padding(16)
                 }
             }
-            .activityBackgroundTint(Palette.surface)
+            .activityBackgroundTint(state.others != nil ? Theme.panel : Palette.surface)
             .activitySystemActionForegroundColor(Palette.ink)
             .widgetURL(state.url)
         } dynamicIsland: { context in
