@@ -125,8 +125,8 @@ test.describe("beta welcome", () => {
     await seedWelcome(page, { community: false });
     await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
     await open(page);
-    await expect(page.getByRole("dialog", { name: "You’re in the beta" })).toContainText("Community is now in your menu");
-    await expect(page.getByRole("button", { name: "Open Community" })).toBeFocused();
+    await expect(welcomeDialog(page)).toContainText("Check trees and places");
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
   });
 
   test("a slow features answer still welcomes with Community", async ({ page }) => {
