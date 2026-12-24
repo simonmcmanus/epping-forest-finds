@@ -126,6 +126,7 @@ const mobileTestMatch = [
   "**/78-walk-quest.spec.js",
   "**/101-walk-stop-chip-and-coin.spec.js",
   "**/100-walk-title-steady-between-stops.spec.js",
+  "**/100-places-nearest-first.spec.js",
   "**/79-town-tabs.spec.js",
   "**/96-town-count-tiles.spec.js",
   "**/80-walks-beta.spec.js",

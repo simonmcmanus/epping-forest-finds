@@ -1770,12 +1770,16 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
   // never after it.
-  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  // The thank-you line after a check (communityShowThanks) is not in the new markup and has its own timer: it stays with the
+  // list it sits above, and goes with it when the new markup has no list.
+  const thanks = tpl.content.querySelector(".nearest-list") ? body.querySelector("#communityThanks") : null;
+  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep && node !== thanks) node.remove(); });
   let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node === newRail) { beforeRail = false; return; }
     body.insertBefore(node, beforeRail ? oldRail : keep);
   });
+  if (thanks) body.querySelector(".nearest-list").before(thanks);
   // A card or fold move still running carries the new nodes along from where it has got to.
   const running = _railMotion.get(oldRail);
   if (running) running.rehome();

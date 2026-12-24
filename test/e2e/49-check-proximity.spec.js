@@ -1501,6 +1501,62 @@ test.describe("Check card snapshots: far place and the near pointer", () => {
     await expect(page).toHaveScreenshot("place-check-card-far-folded.png", { fullPage: false });
   });
 
+  // A far place card opened from its quiet row, with the public issue search mocked (the place page asks GitHub).
+  async function openFarPlaceCard(page) {
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await setup(page);
+    await openPlace(page);
+    const card = page.locator(CARD);
+    await expect(card).toHaveAttribute("data-tier", "far");
+    await card.locator(".community-quiet-toggle").click();
+    await expect(card.locator(".community-quiet-toggle")).toHaveAttribute("aria-expanded", "true");
+    return card;
+  }
+
+  async function openPlaceChoices(page) {
+    const card = await openFarPlaceCard(page);
+    await card.locator(".community-more").click();
+    await expect(card.locator("[data-action='community-place-choose']")).toHaveCount(6);
+    await expect(card.locator(".community-choices")).toBeVisible();
+    return card;
+  }
+
+  test("snapshot: place check card, choices open", async ({ page }) => {
+    await openPlaceChoices(page);
+    await settleCheckCard(page, `${CARD} .community-choices`);
+    await expect(page).toHaveScreenshot("place-check-card-choices.png", { fullPage: false });
+  });
+
+  test("snapshot: place check card, report form", async ({ page }) => {
+    const card = await openPlaceChoices(page);
+    await card.locator("[data-action='community-place-choose'][data-status='CLOSED']").click();
+    await expect(card.getByRole("textbox", { name: /Closed.*note/i })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Send report" })).toBeVisible();
+    await settleCheckCard(page, `${CARD} .community-note-input`);
+    await expect(page).toHaveScreenshot("place-check-card-form.png", { fullPage: false });
+  });
+
+  for (const [name, status, words, file] of [
+    ["confirmed", "OPEN_CONFIRMED", "You have verified this location", "place-check-card-answered-confirmed.png"],
+    ["reported closed", "CLOSED", "A person will review this", "place-check-card-answered-reported.png"],
+  ]) {
+    test(`snapshot: place check card, answered (${name})`, async ({ page }) => {
+      const card = status === "OPEN_CONFIRMED" ? await openFarPlaceCard(page) : await openPlaceChoices(page);
+      await card.locator(`[data-action='community-place-choose'][data-status='${status}']`).click();
+      if (status === "CLOSED") await card.getByRole("button", { name: "Send report" }).click();
+      // Answering returns to Nearby. Load afresh and open the place again to see its answered card, so the map's
+      // camera does not depend on the journey back.
+      await expect(page.locator(".nearest-item").first()).toBeVisible();
+      await expect(page.locator(CARD)).toHaveCount(0);
+      await setup(page);
+      await openPlace(page);
+      await expect(page.locator(`${CARD} .community-mine`)).toContainText(words);
+      await settleCheckCard(page, `${CARD} .community-mine`);
+      await expect(page).toHaveScreenshot(file, { fullPage: false });
+    });
+  }
+
   test("snapshot: tree check card, near tier pointer in the usual slot", async ({ page, context }) => {
     await setup(page, TREE_HASH);
     await walkTo(page, context, 5, 5);
