@@ -7,16 +7,18 @@
 
 const ASIDE_HELD_RATIO = 1.15; // how much nearer another find must be to take over a pill already up
 const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past the farthest one ahead
+const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahead (ASIDE_SHOWN_RATIO further to stay)
 const ASIDE_BEHIND_DEG = 135; // from here round is "behind you"; less is "to your left" or "to your right"
-const ASIDE_WORD_HOLD_DEG = 12; // how far past that line the phone must turn before the words change
-const ASIDE_FRONT_DEG = 60; // a held find this far round has come into view: let go of it
+const ASIDE_AHEAD_DEG = 30; // within this is "ahead": a find that lost its place on the map to five others
+const ASIDE_WORD_HOLD_DEG = 12; // how far past a line the phone must turn before the words change
+const ASIDE_FRONT_DEG = 60; // a held find this far round is on its way onto the map: see keepAsideFind
 const ASIDE_HIDE_DELAY_MS = 500; // a turn passes through choices with nothing aside: the pill outlasts a short gap
-const ASIDE_NAME_MAX = 18; // a longer name reads "Something"
-const ASIDE_ANNOUNCE_GAP_MS = 30000;
+const ASIDE_NAME_MAX = 18; // a longer name gives way to the kind of place
+const ASIDE_ANNOUNCE_GAP_MS = 10000; // between any two announcements
+const ASIDE_REPEAT_GAP_MS = 30000; // before the same find is announced again
 const ASIDE_EDGE_PX = 12; // --space-3, from the edges of the visible map
 const ASIDE_DOT_GAP_PX = 6;
 const ASIDE_MAX_WIDTH_PX = 220;
-const ASIDE_HEIGHT_PX = 44; // --tap-target
 const ASIDE_COVER_SLACK = 100; // square pixels of a pin's edge the pill may sit on
 const ASIDE_SPOT_CHECK_MS = 300;
 
@@ -28,25 +30,28 @@ const NUDGE_TOUCH_MS = 300; // the list holds still this long after a finger lea
 
 // The find the pill is about: the one already named, unless it is no longer aside or another is clearly nearer.
 // held/nearest: { item, metres, offAxis } (offAxis: degrees from where the phone points, either way), or null.
+// nearest may itself be in front: a find that lost its place on the map to five others.
 function keepAsideFind(held, nearest) {
-  if (!held || held.offAxis < ASIDE_FRONT_DEG) return nearest;
-  if (!nearest || nearest.item === held.item) return nearest || null;
+  if (!held || !nearest || nearest.item === held.item) return nearest || null;
+  // In front, and nearer than what was offered instead of it: the map is taking it in, so the pill lets go.
+  if (held.offAxis < ASIDE_FRONT_DEG && held.metres < nearest.metres) return nearest;
   return held.metres > nearest.metres * ASIDE_HELD_RATIO ? nearest : held;
 }
 
-// "behind", "left" or "right" for a bearing relative to the phone, keeping the word in use near a boundary.
+// "ahead", "behind", "left" or "right" for a bearing relative to the phone, keeping the word in use near a boundary.
 function asideDirection(relative, was) {
   const angle = ((relative % 360) + 540) % 360 - 180;
-  const line = ASIDE_BEHIND_DEG + (was === "behind" ? -ASIDE_WORD_HOLD_DEG : was ? ASIDE_WORD_HOLD_DEG : 0);
-  if (Math.abs(angle) >= line) return "behind";
+  const hold = (word) => (was === word ? ASIDE_WORD_HOLD_DEG : was ? -ASIDE_WORD_HOLD_DEG : 0);
+  if (Math.abs(angle) >= ASIDE_BEHIND_DEG - hold("behind")) return "behind";
+  if (Math.abs(angle) <= ASIDE_AHEAD_DEG + hold("ahead")) return "ahead";
   return angle < 0 ? "left" : "right";
 }
 
-// Something aside is worth saying when it is nearer than the farthest find ahead, or nothing is ahead.
+// Something aside is worth saying when it is close by, or nearer than the farthest find ahead, or nothing is ahead.
 function asideWorthSaying(metres, aheadMetres, shown) {
   if (!Number.isFinite(metres)) return false;
   if (!aheadMetres.length) return true;
-  return metres < Math.max(...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
+  return metres <= Math.max(ASIDE_ALWAYS_METRES, ...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
 }
 
 // The filters are hiding something a lot closer than anything they let through (listedMetres null: they let nothing through).
@@ -59,14 +64,31 @@ function hiddenWorthSaying(hiddenMetres, listedMetres, shown) {
 
 // --- The pill beside the dot ----------------------------------------------------------------------------------------
 
+// The find's words: its name when short, else the kind of place as its own panel or the counts call it ("Pub", "Church", "Tree").
+function asideKindName({ kind, item }) {
+  const noun = filterMeta(kind)?.nouns?.[0] || "";
+  const names = [item.categoryLabel, noun && noun[0].toUpperCase() + noun.slice(1)];
+  // "Yes" is a raw map tag (building=yes), not a kind.
+  return names.find((name) => name && name !== "Yes" && name.length <= ASIDE_NAME_MAX) || "Something";
+}
+
+function asideWhereHtml(distance, word) {
+  // The words a narrow map has no room for stay in the accessible name.
+  const spare = (words) => `<span class="ahead-hint-spare">${words}</span>`;
+  if (word === "ahead") return `${distance} ahead`;
+  return word === "behind" ? `${distance} behind${spare(" you")}` : `${distance} to ${spare("your ")}${word}`;
+}
+
 // Where the pill can sit on the visible map, best first: beside the dot, else in a top corner (never at once with Recentre).
 const ASIDE_SPOTS = ["left", "right", "top-left", "top-right"];
+const ASIDE_WIDE_SPOTS = ASIDE_SPOTS.slice(2); // words too large to fit beside the dot
 
 // What the pill says now, and what is on the page, so a frame that changes nothing writes nothing.
 const _aside = {
   parts: null, // the pill's own elements, once the page is wired (setupAheadHint)
   item: null, entry: null, find: null, source: null, choiceId: null, word: null, shown: false, hideTimer: null, spot: ASIDE_SPOTS[0], spotTimer: null, lastPose: null, judgedPose: null,
-  moving: false, title: "", angle: null, text: "", place: "", width: 0, announced: null, announcedAt: -Infinity, turnTimer: null,
+  moving: false, title: "", kind: "", angle: null, text: "", place: "", width: 0, height: 0, room: "", wide: false,
+  announced: null, announcedAt: -Infinity, announceTimer: null, turnTimer: null,
 };
 
 // How far round from where the phone points a map point is, -180 to 180. World units keep angles true.
@@ -135,16 +157,18 @@ function paintAheadHint(find, relative) {
   arrow.style.transform = `rotate(${_aside.angle.toFixed(1)}deg)`;
   _aside.word = asideDirection(relative, _aside.word);
   const name = nearestEntryName(find.entry);
-  const title = name && name.length <= ASIDE_NAME_MAX ? name : "Something";
+  const kind = asideKindName(find.entry);
+  const title = name && name.length <= ASIDE_NAME_MAX ? name : kind;
   const distance = formatDistance(find.metres);
-  const text = `${title} ${distance} ${_aside.word === "behind" ? "behind you" : `to your ${_aside.word}`}`;
-  if (text === _aside.text) return;
+  const { word } = _aside;
+  const text = `${title} ${distance} ${word === "behind" ? "behind you" : word === "ahead" ? "ahead" : `to your ${word}`}`;
+  const changed = text !== _aside.text;
   _aside.text = text;
+  if (swapped) announceAheadHint();
+  if (!changed) return;
   _aside.title = title;
-  // The words a narrow map has no room for stay in the accessible name.
-  const spare = (words) => `<span class="ahead-hint-spare">${words}</span>`;
-  where.innerHTML = _aside.word === "behind"
-    ? `${distance} behind${spare(" you")}` : `${distance} ${spare("to your ")}${_aside.word}`;
+  _aside.kind = kind;
+  where.innerHTML = asideWhereHtml(distance, word);
   _aside.width = 0; // measured again where it is placed
 }
 
@@ -153,17 +177,13 @@ function paintAheadHint(find, relative) {
 function placeAheadHint(button) {
   const dpr = pixelRatio();
   const rect = bestVisibleCanvasRect();
-  const room = Math.min(ASIDE_MAX_WIDTH_PX, Math.floor(rect.width / dpr / 2 - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX));
-  const fit = `${room}px`;
-  if (button.style.maxWidth !== fit) { button.style.maxWidth = fit; _aside.width = 0; }
-  if (!_aside.width) {
-    const { name, where } = _aside.parts;
-    const cut = (node) => node.scrollWidth > node.clientWidth;
-    name.textContent = _aside.title;
-    button.classList.remove("is-short");
-    if (cut(name) || cut(where)) button.classList.add("is-short");
-    if (cut(name)) name.textContent = "Something";
-    _aside.width = button.offsetWidth;
+  const beside = Math.min(ASIDE_MAX_WIDTH_PX, Math.floor(rect.width / dpr / 2 - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX));
+  const across = Math.floor(rect.width / dpr - 2 * ASIDE_EDGE_PX);
+  const above = Math.floor(rect.height * aheadAnchorFraction(rect) / dpr - AHEAD_DOT_HALO_PX - ASIDE_DOT_GAP_PX - ASIDE_EDGE_PX);
+  const room = `${beside} ${across} ${above}`;
+  if (!_aside.width || room !== _aside.room) {
+    _aside.room = room;
+    measureAheadHint(button, beside, across, above);
   }
   chooseAsideSpot(button, rect, dpr);
   if (_aside.moving) return;
@@ -175,10 +195,41 @@ function placeAheadHint(button) {
   button.style.transform = place;
 }
 
+// Fits the words beside the dot: as they are, then shortened, then the kind of place for a name still cut. Words that are cut even
+// so (large text) get the width of the map in a top corner instead, on as many lines as they need, shortened
+// only when that would reach the dot.
+function measureAheadHint(button, beside, across, above) {
+  const { name, where } = _aside.parts;
+  const cut = (node) => node.scrollWidth > node.clientWidth;
+  button.classList.remove("is-short", "is-wide");
+  button.style.maxWidth = `${beside}px`;
+  name.textContent = _aside.title;
+  if (cut(name) || cut(where)) button.classList.add("is-short");
+  for (const shorter of [_aside.kind, "Something"]) if (cut(name)) name.textContent = shorter;
+  const wide = cut(name) || cut(where);
+  if (wide) {
+    button.classList.remove("is-short");
+    button.classList.add("is-wide");
+    button.style.maxWidth = `${across}px`;
+    name.textContent = _aside.title;
+    // Still clear of the dot below it on a short map.
+    if (button.offsetHeight > above) {
+      button.classList.add("is-short");
+      name.textContent = _aside.kind;
+    }
+  }
+  _aside.width = button.offsetWidth;
+  _aside.height = button.offsetHeight;
+  if (wide === _aside.wide) return;
+  _aside.wide = wide;
+  _aside.judgedPose = null;
+  if (wide && !ASIDE_WIDE_SPOTS.includes(_aside.spot)) moveAheadHint(button, ASIDE_WIDE_SPOTS[0]);
+}
+
 function asideBox(spot, rect, dpr) {
   const left = spot.endsWith("left") ? rect.x / dpr + ASIDE_EDGE_PX : (rect.x + rect.width) / dpr - ASIDE_EDGE_PX - _aside.width;
-  const top = spot.startsWith("top") ? rect.y / dpr + ASIDE_EDGE_PX : (rect.y + rect.height) / dpr - ASIDE_EDGE_PX - ASIDE_HEIGHT_PX;
-  return { left, right: left + _aside.width, top, bottom: top + ASIDE_HEIGHT_PX };
+  const top = spot.startsWith("top") ? rect.y / dpr + ASIDE_EDGE_PX : (rect.y + rect.height) / dpr - ASIDE_EDGE_PX - _aside.height;
+  return { left, right: left + _aside.width, top, bottom: top + _aside.height };
 }
 
 // Moves only off a pin's head, or back beside the dot once there is room; judged once each time the map comes to rest.
@@ -196,10 +247,11 @@ function chooseAsideSpot(button, rect, dpr) {
     return;
   }
   _aside.judgedPose = pose;
-  const covered = ASIDE_SPOTS.map((spot) => asidePinsCovered(choice, asideBox(spot, rect, dpr), dpr));
-  const here = covered[ASIDE_SPOTS.indexOf(_aside.spot)];
+  const spots = _aside.wide ? ASIDE_WIDE_SPOTS : ASIDE_SPOTS;
+  const covered = spots.map((spot) => asidePinsCovered(choice, asideBox(spot, rect, dpr), dpr));
+  const here = covered[spots.indexOf(_aside.spot)];
   const least = Math.min(...covered);
-  const best = ASIDE_SPOTS[covered.indexOf(least)];
+  const best = spots[covered.indexOf(least)];
   const homeward = _aside.spot.startsWith("top") && !best.startsWith("top");
   if (best !== _aside.spot && (homeward || (here > ASIDE_COVER_SLACK && least < here / 2))) moveAheadHint(button, best);
 }
@@ -244,11 +296,21 @@ function moveAheadHint(button, spot) {
 function showAheadHint(button) {
   _aside.shown = true;
   if (!_aside.moving) button.classList.add("is-shown");
-  // Said once as it appears, never again for each new distance or direction.
-  const now = performance.now();
-  if (_aside.announced === _aside.item && now - _aside.announcedAt < ASIDE_ANNOUNCE_GAP_MS) return;
+  announceAheadHint();
+}
+
+// Said as the pill appears and when it turns to another find, never for a new distance or direction, and never sooner than
+// ASIDE_ANNOUNCE_GAP_MS after the last time: until then it waits, and says what the pill reads by then.
+function announceAheadHint() {
+  if (!_aside.shown || _aside.announceTimer != null) return;
+  const since = performance.now() - _aside.announcedAt;
+  if (_aside.announced === _aside.item && since < ASIDE_REPEAT_GAP_MS) return;
+  if (since < ASIDE_ANNOUNCE_GAP_MS) {
+    _aside.announceTimer = setTimeout(() => { _aside.announceTimer = null; announceAheadHint(); }, ASIDE_ANNOUNCE_GAP_MS - since);
+    return;
+  }
   _aside.announced = _aside.item;
-  _aside.announcedAt = now;
+  _aside.announcedAt = performance.now();
   if (els.aheadHintStatus) els.aheadHintStatus.textContent = _aside.text;
 }
 
@@ -257,6 +319,8 @@ function hideAheadHint() {
   _aside.hideTimer = null;
   if (!_aside.shown) return;
   _aside.shown = false;
+  clearTimeout(_aside.announceTimer);
+  _aside.announceTimer = null;
   _aside.find = null;
   _aside.choiceId = null;
   _aside.angle = null;
@@ -301,7 +365,7 @@ function setupAheadHint() {
 // --- The line about the filters ---------------------------------------------------------------------------------------
 
 // touchedUntil: a finger is on the list. asked: the text a refresh was last asked for. drawn: what the list shows.
-const _nudge = { source: null, x: 0, y: 0, hidden: null, metres: null, touchedUntil: 0, asked: null, drawn: "" };
+const _nudge = { source: null, x: 0, y: 0, hidden: null, metres: null, touchedUntil: 0, asked: null, drawn: "", told: false };
 
 // Every find inside the radius that the filters leave out, scanned once per list (the source is a new array whenever the
 // filters, the data, the radius or the list's own origin change).
@@ -353,6 +417,13 @@ function syncFilterNudge() {
   if (text === _nudge.asked) return;
   _nudge.asked = text;
   setTimeout(() => { if (isOverviewScreenActive()) selectOverview(); }, 0);
+}
+
+// Called once a new list is on the page: the line is said as it arrives, not again as its distance changes.
+function announceFilterNudge() {
+  const shown = Boolean(els.inspectorBody && els.inspectorBody.querySelector(".nearest-hidden-near"));
+  if (shown && !_nudge.told) announceLoadingStatus(_nudge.drawn, ".nearest-hidden-near");
+  _nudge.told = shown;
 }
 
 // Taken before the list is refreshed in place. The returned function runs once the new rows are in: it fades a new line in, and

@@ -1636,6 +1636,7 @@ function selectOverview(animate = false) {
     }, { preserveScroll, keepPlace });
   }
   restoreListFocus?.();
+  announceFilterNudge();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
   // /nearby/<slug>/ to /nearby?radius=30 and lose the category lens from the address bar.
@@ -1645,19 +1646,29 @@ function selectOverview(animate = false) {
 }
 
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
-// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived. A Show everything
+// button that went (the line about the filters and the count at the foot stand in for each other) passes it to the other one, else
+// to the first row, else to the category rail.
 function holdNearbyListFocus() {
   const focused = document.activeElement;
   if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
   const focusVisible = focused.matches(":focus-visible");
+  const wasShowEverything = focused.matches("[data-nearby-show-everything]");
   return () => {
-    if (!focused.isConnected || document.activeElement !== document.body) return;
+    if (document.activeElement !== document.body) return;
+    const target = focused.isConnected ? focused : wasShowEverything ? showEverythingFocusFallback() : null;
+    if (!target) return;
     // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const at = scroller ? scroller.scrollTop : 0;
-    focused.focus({ preventScroll: true, focusVisible });
+    target.focus({ preventScroll: true, focusVisible });
     if (scroller) scroller.scrollTop = at;
   };
+}
+
+function showEverythingFocusFallback() {
+  const find = (selector) => els.inspectorBody.querySelector(selector);
+  return find("[data-nearby-show-everything]") || find(".nearest-list > li:not(.nearest-more):not([aria-hidden]) :is(button, a)") || find(".filter-rail button");
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
