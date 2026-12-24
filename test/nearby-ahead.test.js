@@ -181,6 +181,18 @@ test("a choice is held until the phone turns 10 degrees, the reader walks 4 metr
   assert.equal(stale({ heading: 90, at: 100 }, false), true, "one that has stopped is");
 });
 
+test("a turning phone gets its new finds within an eighth of a second, and no more often than that, however it is pitched", () => {
+  const source = [];
+  const was = { source, heading: 0, x: 0, y: 0, metresPerUnit: 1, beta: 30, width: 390, height: 300, rectStep: 4, at: 0 };
+  const stale = (change, turning) => aheadChoiceStale(was, { ...was, phoneBeta: 30, drawnBeta: 30, ...change }, turning);
+  assert.equal(stale({ heading: 90, at: 130 }, true), true);
+  assert.equal(stale({ heading: 90, at: 60 }, true), false);
+  assert.equal(stale({ heading: 20, phoneBeta: 36, drawnBeta: 36, at: 60 }, true), false, "a pitch change mid-turn waits too");
+  assert.equal(stale({ heading: 20, phoneBeta: 36, drawnBeta: 36, at: 130 }, true), true);
+  assert.equal(stale({ phoneBeta: 36, drawnBeta: 36, at: 60 }, false), true, "a phone that is not turning is answered at once");
+  assert.equal(stale({ x: 9, at: 60 }, true), true, "walking on is not held back");
+});
+
 test("a close find behind the reader is chosen with ground to spare, and chosen again before walking on takes it off the map", () => {
   const behind = (metres) => [at("ahead", 50, 0), at("behind", metres, 180)];
   assert.ok(choose(behind(3)).names.includes("behind"));

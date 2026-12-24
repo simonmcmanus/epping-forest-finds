@@ -230,6 +230,36 @@ test.describe("where the finds one way are much farther off than the other", () 
   });
 });
 
+test("a find that comes onto the map as the phone turns is fully there within a fifth of a second", async ({ page }) => {
+  await openAhead(page);
+  await useFrameClock(page);
+  await page.evaluate(() => {
+    const paint = window.drawItemPin;
+    const swap = window.beginAheadPinTransition;
+    window.__entered = new Map(); // item -> when the view chose it, and every paint of it since
+    window.beginAheadPinTransition = (previous, next) => {
+      for (const type of MARKER_TYPES) {
+        for (const item of next[type] || []) {
+          if (!(previous[type] || new Set()).has(item)) window.__entered.set(item, { at: performance.now(), seen: [] });
+        }
+      }
+      swap(previous, next);
+    };
+    window.drawItemPin = (ctx, type, item, ...rest) => {
+      window.__entered.get(item)?.seen.push({ at: performance.now(), alpha: ctx.globalAlpha });
+      return paint(ctx, type, item, ...rest);
+    };
+  });
+  await aim(page, 180);
+  await settled(page);
+  const fades = await page.evaluate(() => [...window.__entered.values()]
+    // Those on the canvas as they are chosen: one still off it has faded in unseen.
+    .filter(({ at, seen }) => seen.length && seen[0].at - at <= 64)
+    .map(({ at, seen }) => seen.find((paint) => paint.alpha >= seen[seen.length - 1].alpha - 0.01).at - at));
+  expect(fades.length, "turning brings new finds onto the map").toBeGreaterThan(0);
+  expect(Math.max(...fades), "milliseconds from being chosen to full strength").toBeLessThanOrEqual(200);
+});
+
 test("walking on: the finds follow and the zoom stays eased", async ({ page, context }) => {
   await openAhead(page, 0, 30);
   await record(page);

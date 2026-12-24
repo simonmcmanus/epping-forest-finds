@@ -38,7 +38,7 @@ const AHEAD_MOVE_METRES = 4;
 const AHEAD_TILT_STEP_DEG = 4;
 const AHEAD_TILT_LIFT_DEG = 10; // the phone this far from the drawn pitch is being raised or lowered, not bobbing with each step
 const AHEAD_RECT_STEP_PX = 4;
-const AHEAD_TURN_MIN_MS = 300; // a phone still turning is answered at most this often
+const AHEAD_TURN_MIN_MS = 120; // a phone still turning is answered at most this often
 
 // How much of the straight-ahead reach a bearing off the axis has: |rx| <= -ry * tan(sector). Both sectors are under 90 degrees.
 const AHEAD_SECTOR_TAN = Math.tan(AHEAD_SECTOR_DEG * Math.PI / 180);
@@ -179,12 +179,14 @@ function aheadHeldUp(wasUp, pitchDeg) {
 function aheadChoiceStale(was, now, turning) {
   if (!was || was.source !== now.source) return true;
   if (Math.abs(was.width - now.width) > now.rectStep || Math.abs(was.height - now.height) > now.rectStep) return true;
-  if (was.beta < Math.min(now.phoneBeta, now.drawnBeta) - AHEAD_TILT_STEP_DEG) return true;
-  if (was.beta > Math.max(now.phoneBeta, now.drawnBeta) + AHEAD_TILT_STEP_DEG) return true;
+  // While the phone turns, its turn and its pitch are answered together, at most every AHEAD_TURN_MIN_MS.
+  const tooSoon = turning && now.at - was.at < AHEAD_TURN_MIN_MS;
+  if (!tooSoon && was.beta < Math.min(now.phoneBeta, now.drawnBeta) - AHEAD_TILT_STEP_DEG) return true;
+  if (!tooSoon && was.beta > Math.max(now.phoneBeta, now.drawnBeta) + AHEAD_TILT_STEP_DEG) return true;
   const moved = Math.hypot(was.x - now.x, was.y - now.y) * now.metresPerUnit;
   if (moved > Math.min(AHEAD_MOVE_METRES, was.roomMetres ?? Infinity)) return true;
   const turned = Math.abs(((now.heading - was.heading) % 360 + 540) % 360 - 180);
-  return turned >= AHEAD_TURN_DEG && (!turning || now.at - was.at >= AHEAD_TURN_MIN_MS);
+  return turned >= AHEAD_TURN_DEG && !tooSoon;
 }
 
 // --- The app's side ------------------------------------------------------------------------------------------------

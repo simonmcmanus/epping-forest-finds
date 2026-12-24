@@ -6102,7 +6102,7 @@ const _filterPinAnimations = new Map();
 function filterPinAnimationFor(item, now = performance.now()) {
   const animation = _filterPinAnimations.get(item);
   if (!animation) return null;
-  const progress = clamp((now - animation.startedAt) / FILTER_PIN_ANIMATION_MS, 0, 1);
+  const progress = clamp((now - animation.startedAt) / (animation.durationMs || FILTER_PIN_ANIMATION_MS), 0, 1);
   if (progress >= 1) return null;
   const alphaProgress = easeOutCubic(progress);
   const enterPopProgress = animation.direction === "enter"
@@ -6139,7 +6139,7 @@ function filterPinClusterScale(cluster, now = performance.now()) {
 function filterPinTransitionActive(now = performance.now()) {
   let active = false;
   for (const [item, animation] of _filterPinAnimations) {
-    if (now - animation.startedAt >= FILTER_PIN_ANIMATION_MS) {
+    if (now - animation.startedAt >= (animation.durationMs || FILTER_PIN_ANIMATION_MS)) {
       _filterPinAnimations.delete(item);
     } else {
       active = true;
@@ -6195,10 +6195,11 @@ function beginOverviewFilterPinTransition(previousLookup) {
 }
 
 // The ahead view has chosen again: the finds that come and go use the same marker-level fades, picking up a fade already
-// running rather than restarting it.
+// running rather than restarting it. A find coming on does so quickly (--motion-fast): the reader has just turned to it.
 function beginAheadPinTransition(previousLookup, nextLookup) {
   if (prefersReducedMotion() || markerGroupingPaused()) return;
   const now = performance.now();
+  const enterMs = motionToken("--motion-fast", 120);
   for (const type of MARKER_TYPES) {
     const before = previousLookup[type] || new Set();
     const after = nextLookup[type] || new Set();
@@ -6207,6 +6208,7 @@ function beginAheadPinTransition(previousLookup, nextLookup) {
       _filterPinAnimations.set(item, {
         startedAt: now, fromScale: 1, toScale: direction === "enter" ? 1 : FILTER_PIN_EXIT_SCALE,
         fromAlpha: running ? running.alpha : direction === "enter" ? 0 : 1, toAlpha: direction === "enter" ? 1 : 0, direction, type,
+        durationMs: direction === "enter" ? enterMs : undefined,
       });
     };
     for (const item of after) if (!before.has(item)) fade(item, "enter");
