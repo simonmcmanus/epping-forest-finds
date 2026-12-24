@@ -4,13 +4,16 @@
   "exclude": [
     "^data/icons/src/",
     "^assets/home/icon-sources/",
-    "^data/icons/town-[^/]*-badge[^/]*\\.png$",
     "^assets/home/app-",
     "^assets/home/epping-longhorns",
     "^data/icons/walk-stops/stop-\\d+\\.png$"
   ],
   "budget": { "bytesPerPixel": 0.85, "overheadBytes": 2048, "paletteRequiredAboveBytes": 8192 },
   "rules": [
+    { "match": "^data/icons/town-[^/]*-badge-96\\.png$", "max": 168, "why": "town badge: width in the name, up to 1.75x as tall" },
+    { "match": "^data/icons/town-[^/]*-badge-192\\.png$", "max": 336, "why": "town badge: width in the name, up to 1.75x as tall" },
+    { "match": "^data/icons/town-[^/]*-badge-384\\.png$", "max": 672, "why": "town badge: width in the name, up to 1.75x as tall" },
+    { "match": "^data/icons/town-[^/]*-badge\\.png$", "max": 280, "why": "160px wide canonical town badge, up to 1.75x as tall" },
     { "match": "-96\\.png$", "max": 96, "why": "responsive badge size in the name" },
     { "match": "-192\\.png$", "max": 192, "why": "responsive badge or manifest size in the name" },
     { "match": "-384\\.png$", "max": 384, "why": "responsive badge size in the name" },
