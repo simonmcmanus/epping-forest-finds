@@ -137,7 +137,7 @@ test.describe("first-launch sign-in card in the native app", () => {
     await open(page, { welcome: true });
     await expect(page.locator("#betaWelcomeOverlay")).toBeVisible();
     await expect(card(page)).toBeHidden();
-    await page.locator("#betaWelcomeGotIt").click();
+    await page.locator("#betaWelcomeOverlay .onboarding-close").click();
     await expect(page.locator("#betaWelcomeOverlay")).toHaveCount(0);
     await expect(card(page)).toBeVisible();
     await expect(page.locator("#consentBannerTitle")).toHaveText("Already in the beta?");
