@@ -1999,7 +1999,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   const remote = communityOverlay.entries[target];
   const adventureCheck = adventure || Boolean(local && local.adventure);
   if (local && !editing) {
-    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}`;
+    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}${communityDescribeLinkHtml()}`;
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;

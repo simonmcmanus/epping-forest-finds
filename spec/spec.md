@@ -583,8 +583,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   finishes. With reduced motion it only fades (120ms), with no transform. The body holds **What's missing?** (Tree, Place,
   Something else), a details box (required for Something else), an **optional photo** field for every kind (the same size and
   type limits and error messages as the other report forms), a location line, **Send report** and Cancel.
-  Place also has a required **Name** and a **Type of place** (pub, café, restaurant, shop, toilets, car park, visitor
-  attraction, other). Place and Something else show the public GitHub page notice; a Tree report is not published, so it does not.
+  Place also has a required **Name** and a required **Type of place** (pub, café, restaurant, shop, toilets, car park,
+  visitor attraction, other) that starts on **Choose a type**, so no type is filed by default. Place and Something else show the public GitHub page notice; a Tree report is not published, so it does not.
 - **One form for anything missing.** The same panel opens from the foot of every Nearby view, from Search, from the
   Feedback screen's **Something missing from the map?** button and from **I found it** on a walker-added tree (on Tree,
   with the tag filled in). Close returns focus to whichever control opened it. From Feedback and I found it it behaves
@@ -594,13 +594,13 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
   their location is recorded with the report; it does not promise the map will change. The location line
   says the report is taken from where the walker is standing. Send does not file without a tag number
   (the field is focused and marked invalid, with a message that a tag number is needed), and a tag the
-  add-a-tree form would refuse (an unusable tag such as 0, or a tag already on the map) is refused with
-  the same message. Place and Something else show no tag field or rule.
+  new tree cannot have (an unusable tag such as 0, or a tag already on the map) is refused the same way,
+  with a message saying why. Place and Something else show no tag field or rule.
 - Without an accurate fix a Tree, and (except from Search) a Place or Something else, says what to do (turn on location,
   wait for GPS, step into the open) and does not send. The location line (`.community-location`, announced politely when
   it changes) follows the fix while the form is open, for beta members and everyone else.
-  A "Something else" report with no details, or a Place with no name, focuses that field and marks it invalid, pointing
-  at the status line.
+  A "Something else" report with no details, or a Place with no name or no type chosen, focuses that field and marks it
+  invalid, pointing at the status line.
 - **Opened from Search** (the control in "Search Screen") **the default choice is Place** (elsewhere Tree). The search
   text, taken once when it opens (typing in Search behind it changes nothing), pre-fills the Name for Place and the
   Details otherwise. **Something else and Place need no GPS** here. With a good fix a Place is filed as below, where the
@@ -616,8 +616,8 @@ nothing to do with the Nearby view underneath them. Implemented by the router in
 - After a successful send (sent or queued) Send stays disabled and Cancel is replaced by the header **Close**, so a second
   tap cannot file the same report again; Close then lets the walker report another item.
 - A photo, when chosen, is sent with the report: Place and Something else reports carry it to `report-missing-data`,
-  and a Tree report carries it on the community new-tree request (kept privately for the review, as on the
-  add-a-tree form). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
+  and a Tree report carries it on the community new-tree request (kept privately for the review and not
+  published). Offline, a report with a photo is queued like any other. Without a photo nothing changes.
 - **A Place with an accurate fix is a new place**, recorded the same way from every entry point
   (`communityFileNewPlace`): a `place-check` `NEW_PLACE` report with the name, type, note and photo at the walker's
   position, the community ledger report, and a **Your Finds** entry. It is queued in the outbox, so it works offline.
@@ -752,7 +752,7 @@ Trail walks (`data/walks-trails.json`, 38 walks: 10 official routes, 4 OpenStree
 
 ### Reporting a problem with a specific location
 
-- **One control per page.** Where the community check card is shown (a beta member, on a tree or place that has one; see `spec-community.md`), it is the way to report a wrong item and the link below is hidden. Everyone else, and any page without a card (events, town trees), has the link. The swap follows the beta status on an open page, without a reload; a problem form already open stays. A member describes what the tree choices do not cover with **Something else wrong? Describe it**, inside "Something not right?", which opens the same form (Cancel returns focus to it). Place choices take a note of their own.
+- **One control per page.** Where the community check card is shown (a beta member, on a tree or place that has one; see `spec-community.md`), it is the way to report a wrong item and the link below is hidden. Everyone else, and any page without a card (events, town trees), has the link. The swap follows the beta status on an open page, without a reload; a problem form already open stays. A member describes what the tree choices do not cover with **Something else wrong? Describe it**, inside "Something not right?" (and under the "You reported" line once answered), which opens the same form (Cancel returns focus to it). Place choices take a note of their own.
 - The link reads "Noticed a problem with this location?" (below the item's details) and lets a user flag that item's own data as wrong — a mis-plotted landmark, a tree in the wrong spot — without leaving the detail screen or losing their place.
 - Tapping it expands an inline form in place: a textarea, optional camera/photo control, and Submit/Cancel buttons, styled and behaving like the full Feedback form but never navigating away from the selected item. Cancel collapses it back to the link.
 - Submission goes to the same `report-missing-data` Netlify function as the Feedback form, as `reportType: "location-issue"`: the `location` sent is the flagged item's own coordinates, not the reporter's GPS fix, and the payload also carries a `locationContext` (the item's type and name) so the filed GitHub issue names exactly what was flagged. A failed send is saved to the outbox the same way (see the Feedback form). Double-tap/retry protection matches the Feedback form's mechanism (disabled Submit button, in-flight guard, stable `requestId` reused on retry) but the ID is not persisted to `localStorage` — this form is opened, filled and submitted (or abandoned) in one sitting, unlike the Feedback form's saved draft.

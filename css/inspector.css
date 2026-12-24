@@ -2292,7 +2292,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   line-height: 1.4;
 }
 
-/* Community verification (js/community.js): tree check block, contributions card, add-a-tree card.
+/* Community verification (js/community.js): tree check block, contributions card.
    Same vocabulary as the rest of the inspector: white cards, 1px hairlines, 10px radius, green
    accents, 2px line icons in currentColor. */
 .community-icon { width: 20px; height: 20px; flex-shrink: 0; display: block; }
@@ -2663,7 +2663,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
 @media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
-/* Feedback screen: add a missing tree */
+/* A tree added by a walker: the "I found it" card */
 .community-new-tree {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
   padding: 12px; border-radius: 12px; background: var(--tint-ok); border: 1px solid var(--tint-hairline);
@@ -2790,7 +2790,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
 .community-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.12); }
 
-/* Place check note step, add-a-tree form, Community screen sections */
+/* Place check note step, Community screen sections */
 .community-note { display: grid; gap: var(--space-2); }
 .community-note-title { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink); }
 .community-note-title .community-icon { color: var(--tree); }

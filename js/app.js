@@ -3678,8 +3678,8 @@ const SETTINGS_MERGE_MESSAGES = {
 // once, then kept in memory for this page load: Settings can be drawn more than once while the app starts,
 // and every draw must show it. A reload no longer has it.
 let settingsMergeOutcome = "";
-// The Community tab's own screen: what community checks are, your contributions, add a missing
-// tree, and a link on to the feedback form (openReportModal, a page of its own).
+// The Community tab's own screen: what community checks are, your contributions, and a link on to
+// the feedback form (openReportModal, a page of its own).
 function communityScreenOpen() {
   return Boolean(state.selected && state.selected.type === "community");
 }

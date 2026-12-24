@@ -28,7 +28,10 @@ async function searchForNothing(page) {
   await expect(toggle(page)).toBeVisible();
 }
 
-const pickPlace = (page) => page.getByRole("radio", { name: "Place" }).check();
+async function pickPlace(page) {
+  await page.getByRole("radio", { name: "Place" }).check();
+  await page.getByLabel("Type of place").selectOption("Pub");
+}
 const send = (page) => page.getByRole("button", { name: "Send report" }).click();
 const panelStatus = (page) => page.locator(".nearby-missing .report-status");
 
@@ -123,6 +126,7 @@ test.describe("Search: something missing from here, with a location", () => {
     await toggle(page).click();
     await expect(page.locator(".nearby-missing-location")).toContainText("We'll mark the place where you're standing, accurate to about 10m.");
     await expect(page.locator(".nearby-missing-search-note")).toBeHidden();
+    await page.getByLabel("Type of place").selectOption("Pub");
     await send(page);
     await expect(panelStatus(page)).toContainText("sent for review");
     await expect.poll(() => sent.length).toBe(1);

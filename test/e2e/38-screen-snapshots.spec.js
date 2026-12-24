@@ -1083,6 +1083,18 @@ test("snapshot: tree check, describe a problem link in Something not right", asy
   await expect(page).toHaveScreenshot("tree-check-describe-link.png", { fullPage: false });
 });
 
+test("snapshot: tree check, answered card with the describe a problem link", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.addInitScript((target) => localStorage.setItem("ff-community-local-v1", JSON.stringify({
+    [target]: { id: "answered-tree", status: "VERIFIED", ts: Date.now() - 60_000 },
+  })), `tree:${FIXTURE_TREE.recordNumber}`);
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+  await describe.scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("tree-check-answered-describe-link.png", { fullPage: false });
+});
+
 // Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
 // see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
 // walking radius shown, so every station stands alone and the scene does not depend on what else is nearby.

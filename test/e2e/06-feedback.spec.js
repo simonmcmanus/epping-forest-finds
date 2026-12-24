@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames, waitForUiToSettle } = require("./helpers");
+const { setup, mockEventsApi, FIXTURE_TREE, waitForStableBoundingBox, waitForFrames, waitForUiToSettle } = require("./helpers");
 
 test.describe("Feedback / Report screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -691,6 +691,38 @@ test.describe("One way to report a wrong tree or place", () => {
   });
 });
 
+test.describe("Reporting where a member has no check to answer", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("once a member has answered a tree's check, the card still offers to describe what else is wrong", async ({ page }) => {
+    await page.addInitScript((target) => localStorage.setItem("ff-community-local-v1", JSON.stringify({
+      [target]: { id: "answered-tree", status: "VERIFIED", ts: Date.now() - 60_000 },
+    })), `tree:${FIXTURE_TREE.recordNumber}`);
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    await expect(page.locator(".community-mine")).toContainText("You reported");
+    await expect(problemToggle(page)).toBeHidden();
+    const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+    await describe.click();
+    await expect(page.getByRole("textbox", { name: "Describe the problem" })).toBeFocused();
+    await page.locator("[data-action='cancel-location-issue']").click();
+    await expect(describe).toBeFocused();
+  });
+
+  test("a beta member on an event, which has no check card, is still offered Noticed a problem", async ({ page }) => {
+    await mockEventsApi(page, [{
+      id: "live-fair", name: "Autumn Forest Fair", description: "Stalls and a guided walk.", lat: 51.665, lon: 0.045,
+      startsAt: new Date(Date.now() - 3_600_000).toISOString(), endsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      sourceUrl: "https://example.com/autumn-fair",
+    }]);
+    await setup(page);
+    await page.locator("#inspectorBody .nearest-item", { hasText: "Autumn Forest Fair" }).first().click();
+    await expect(page.locator("#inspectorTitle")).toHaveText("Autumn Forest Fair");
+    await expect(card(page)).toHaveCount(0);
+    await expect(problemToggle(page)).toBeVisible();
+    await expect(problemToggle(page)).toContainText("Noticed a problem with this location?");
+  });
+});
+
 test.describe("Feedback leads to the one missing form", () => {
   test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -741,6 +773,7 @@ test.describe("Feedback leads to the one missing form", () => {
     await link(page).click();
     await page.getByRole("radio", { name: "Place" }).check();
     await page.getByLabel("Name").fill("The Test Cafe");
+    await page.getByLabel("Type of place").selectOption("Café");
     await page.getByRole("dialog").getByLabel(/Photo \(optional\)/).setInputFiles(TAG_PHOTO);
     await page.getByRole("button", { name: "Send report" }).click();
 

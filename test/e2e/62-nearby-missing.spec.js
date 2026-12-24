@@ -19,6 +19,7 @@ async function captureReports(page, status = 200) {
 async function pickPlace(page) {
   await page.getByRole("radio", { name: "Place" }).check();
   await page.getByLabel("Name").fill("Test Cafe");
+  await page.getByLabel("Type of place").selectOption("Café");
 }
 const tagField = (page) => page.getByLabel("Tag number");
 
@@ -54,6 +55,26 @@ test.describe("Nearby: something missing from here", () => {
     await page.getByRole("button", { name: "Close" }).click();
     await page.click("#reportToggle");
     await expect(page.locator(".community-log-item").filter({ hasText: "Test Cafe" })).toContainText("Reported a missing place");
+  });
+
+  test("a place with no type chosen is not filed as anything: the form asks for the type", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page);
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Place" }).check();
+    await page.getByLabel("Name").fill("Test Cafe");
+    const type = page.getByLabel("Type of place");
+    await expect(type).toHaveValue("");
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("choose the type of place");
+    await expect(type).toBeFocused();
+    await expect(type).toHaveAttribute("aria-invalid", "true");
+    await waitForFrames(page, 20);
+    expect(sent).toHaveLength(0);
+    await type.selectOption("Café");
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].placeCheck).toMatchObject({ category: "Café" });
   });
 
   test("a place reported with no signal is saved and sent when the connection returns", async ({ page, context }) => {
@@ -628,6 +649,19 @@ test.describe("Nearby missing snapshots", () => {
     await page.locator(".nearby-missing .report-status").scrollIntoViewIfNeeded();
     await settle(page);
     await expect(page).toHaveScreenshot("nearby-missing-place-no-name.png", { fullPage: false });
+  });
+
+  test("snapshot: nearby missing place, type not chosen", async ({ page }) => {
+    await captureReports(page);
+    await openNearbyList(page);
+    await toggle(page).click();
+    await page.getByRole("radio", { name: "Place" }).check();
+    await page.getByLabel("Name").fill("Test Cafe");
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator(".nearby-missing .report-status")).toContainText("type of place");
+    await page.locator(".nearby-missing .report-status").scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot("nearby-missing-place-no-type.png", { fullPage: false });
   });
 
   test("snapshot: nearby missing place, sent for review", async ({ page }) => {

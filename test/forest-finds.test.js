@@ -12333,7 +12333,7 @@ function nearbyMissingWrapper(kind, note) {
     "[data-action='submit-nearby-missing']": app.documentStub.createElement("button"),
     "input[name='nearbyMissingKind']:checked": { value: kind },
     ".nearby-missing-name": Object.assign(app.documentStub.createElement("input"), { value: kind === "place" ? "Oak Cafe" : "", removeAttribute() {}, setAttribute() {}, focus() {} }),
-    ".nearby-missing-type": { value: "Café" },
+    ".nearby-missing-type": { value: "Café", removeAttribute() {}, setAttribute() {}, focus() {} },
   };
   return { status, line, wrapper: { dataset: {}, querySelector: (selector) => nodes[selector] || null } };
 }
@@ -12486,6 +12486,19 @@ test("a missing place with no name is asked for it and nothing is sent", async (
     await app.submitNearbyMissingReport(wrapper);
     assert.equal(sent.length, 0);
     assert.match(status.textContent, /place's name/);
+  });
+});
+
+test("a missing place with no type chosen is asked for it and nothing is sent", async () => {
+  resetData(app);
+  app.state.userLocation = null;
+  const { wrapper, status } = nearbyMissingWrapper("place", "");
+  wrapper.dataset.origin = "search";
+  wrapper.querySelector(".nearby-missing-type").value = "";
+  await withReportNetwork(app, okResponse, async (sent) => {
+    await app.submitNearbyMissingReport(wrapper);
+    assert.equal(sent.length, 0);
+    assert.match(status.textContent, /choose the type of place/);
   });
 });
 

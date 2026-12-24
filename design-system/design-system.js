@@ -590,7 +590,7 @@
       ["Walk primary", ".walk-btn-primary", `<div class="walk-actions"><button class="button walk-btn walk-btn-primary" type="button"><span class="walk-btn-icon-slot" aria-hidden="true">▶</span><span>Start the walk</span></button></div>`],
       ["Walk secondary", ".walk-btn", `<div class="walk-actions"><button class="button button-ghost walk-btn" type="button">Share</button></div>`],
       ["Share action", ".walk-share-action", `<button class="button button-ghost walk-share-action" type="button">Copy link</button>`],
-      ["Community send", ".community-send", `<button class="button community-send" type="button">Submit tree</button>`],
+      ["Community send", ".community-send", `<button class="button community-send" type="button">Send report</button>`],
       ["I found it", ".community-add", `<button class="button button-ghost button-small community-add" type="button">+ I found it</button>`],
       ["Show more", ".nearest-more-btn", `<button class="nearest-more-btn" type="button">Show more</button>`],
       ["Disabled", "button:disabled", `<button class="button" type="button" disabled>Sending...</button>`],

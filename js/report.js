@@ -547,7 +547,7 @@ function nearbyMissingFormHtml(search = false, prefill = "", { kind = search ? "
   const icon = (name, className) => (typeof communityIcon === "function" ? communityIcon(name, `community-icon ${className}`) : "");
   const choices = NEARBY_MISSING_KINDS.map((item) =>
     `<label class="nearby-missing-choice"><input type="radio" name="nearbyMissingKind" value="${item.value}"${item.value === kind ? " checked" : ""}> ${item.label}</label>`).join("");
-  const types = (typeof COMMUNITY_NEW_PLACE_TYPES !== "undefined" ? COMMUNITY_NEW_PLACE_TYPES : ["Other"])
+  const types = `<option value="">Choose a type</option>` + (typeof COMMUNITY_NEW_PLACE_TYPES !== "undefined" ? COMMUNITY_NEW_PLACE_TYPES : ["Other"])
     .map((type) => `<option>${escapeHtml(type)}</option>`).join("");
   return `<div class="report-form">
       <fieldset class="nearby-missing-kinds"><legend class="report-issue-question">What's missing?</legend>${choices}</fieldset>
@@ -562,7 +562,7 @@ function nearbyMissingFormHtml(search = false, prefill = "", { kind = search ? "
           <input class="report-input nearby-missing-name" type="text" autocomplete="off" maxlength="120" placeholder="What is it called?" value="${escapeHtml(search ? prefill : "")}" required>
         </label>
         <label>Type of place
-          <select class="report-input nearby-missing-type">${types}</select>
+          <select class="report-input nearby-missing-type" required>${types}</select>
         </label>
       </div>
       <label><span>Details <span class="community-optional nearby-missing-details-hint">(optional)</span></span>
@@ -670,8 +670,11 @@ function nearbyMissingSyncKind(wrapper) {
   [["tree", ".nearby-missing-tree", ".nearby-missing-tag"], ["place", ".nearby-missing-place", ".nearby-missing-name"]].forEach(([value, blockSelector, inputSelector]) => {
     const block = wrapper.querySelector(blockSelector);
     if (block) block.hidden = kind !== value;
-    const input = wrapper.querySelector(inputSelector);
-    if (input) { input.disabled = kind !== value; if (kind !== value) { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); } }
+    const inputs = value === "place" ? [inputSelector, ".nearby-missing-type"] : [inputSelector];
+    inputs.map((selector) => wrapper.querySelector(selector)).filter(Boolean).forEach((input) => {
+      input.disabled = kind !== value;
+      if (kind !== value) { input.removeAttribute("aria-invalid"); input.removeAttribute("aria-describedby"); }
+    });
   });
   // From Search the query is the place's name for Place and the start of the details otherwise; typed text is left alone.
   const query = wrapper.dataset.query || "";
@@ -773,7 +776,8 @@ async function submitNearbyMissingReport(wrapper) {
   textarea.removeAttribute("aria-describedby");
   if (tagInput) { tagInput.removeAttribute("aria-invalid"); tagInput.removeAttribute("aria-describedby"); }
   const nameInput = wrapper.querySelector(".nearby-missing-name");
-  if (nameInput) { nameInput.removeAttribute("aria-invalid"); nameInput.removeAttribute("aria-describedby"); }
+  const typeInput = wrapper.querySelector(".nearby-missing-type");
+  [nameInput, typeInput].filter(Boolean).forEach((field) => { field.removeAttribute("aria-invalid"); field.removeAttribute("aria-describedby"); });
   const badField = (field, message) => {
     if (!statusEl.id) statusEl.id = "nearbyMissingStatus";
     field.setAttribute("aria-invalid", "true");
@@ -836,11 +840,12 @@ async function submitNearbyMissingReport(wrapper) {
   const note = nearbyMissingNote(wrapper, textarea);
   const isPlace = kind.value === "place";
   const name = isPlace && nameInput ? String(nameInput.value || "").trim() : "";
-  const category = isPlace ? String(wrapper.querySelector(".nearby-missing-type")?.value || "Other") : "";
+  const category = isPlace ? String(typeInput?.value || "") : "";
   if (isPlace && !name) {
     if (nameInput) return badField(nameInput, "Please enter the place's name.");
     return fail("Please enter the place's name.");
   }
+  if (isPlace && !category) return badField(typeInput, "Please choose the type of place.");
   // From Search the query is sent with every report, so it alone says what is missing.
   if (kind.value === "other" && !note && !fromSearch) return badField(textarea, "Please say what is missing.");
 
@@ -849,6 +854,7 @@ async function submitNearbyMissingReport(wrapper) {
   const done = () => {
     textarea.value = "";
     if (nameInput) nameInput.value = "";
+    if (typeInput) typeInput.value = "";
     nearbyMissingClearPhoto(wrapper);
     delete wrapper.dataset.requestId;
     delete wrapper.dataset.requestSignature;

@@ -343,16 +343,37 @@ test.describe("Community tree verification", () => {
     await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
   });
 
-  test("adding a missing tree is a form: nothing is sent or logged until the user submits it", async ({ page }) => {
+  test("adding a missing tree is a form: nothing is sent or logged until the user submits it", async ({ page, context }) => {
     const posted = [];
-    await page.route(REPORT_URL, async (route) => {
-      posted.push(route.request().postDataJSON());
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
-    });
+    for (const url of [REPORT_URL, "**/.netlify/functions/report-missing-data"]) {
+      await page.route(url, async (route) => {
+        posted.push(route.request().postDataJSON());
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+      });
+    }
     await setup(page, "/feedback");
     await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    const status = page.locator(".nearby-missing .report-status");
+    const send = page.getByRole("button", { name: "Send report" });
     await expect(page.locator(".nearby-missing-location")).toContainText("Turn on location");
+    // A tag but no usable fix.
+    await page.getByLabel("Tag number").fill("T-31");
+    await send.click();
+    await expect(status).toContainText("accurate location");
+    // A usable fix but no tag.
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 10 });
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.evaluate(() => { state.userLocation = { x: 0, y: 0, latitude: 51.665, longitude: 0.045, accuracy: 10, isDefault: false }; });
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await send.click();
+    await expect(status).toContainText("tag number is needed");
+    await waitForFrames(page, 20);
     expect(posted).toHaveLength(0);
+    expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("ff-community-local-v1") || "{}")))).toEqual([]);
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+    await page.click("#reportToggle");
+    await expect(page.locator(".community-action-card")).toBeVisible();
     await expect(page.locator(".community-log-item")).toHaveCount(0);
   });
 });
