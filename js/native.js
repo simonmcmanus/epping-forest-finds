@@ -766,10 +766,16 @@
   // The launch link arrives twice (getLaunchUrl and the retained appUrlOpen): the second copy within this is the same tap.
   const OPEN_LINK_REPEAT_MS = 5000;
 
+  // A universal link (spec/spec-native.md "Universal links (iOS)") arrives as the website's own https address, by the same
+  // getLaunchUrl and appUrlOpen: its path is opened too, for the www host only.
+  const WEB_LINK_HOST = "www.eppingforestfinds.uk";
+
   function openLinkPath(raw) {
     let url;
     try { url = new URL(String(raw)); } catch { return null; }
-    if (url.protocol !== AUTH_LINK_PROTOCOL || url.hostname !== OPEN_LINK_HOST || url.port || url.username || url.password) return null;
+    const own = url.protocol === AUTH_LINK_PROTOCOL && url.hostname === OPEN_LINK_HOST;
+    const web = url.protocol === "https:" && url.hostname === WEB_LINK_HOST;
+    if ((!own && !web) || url.port || url.username || url.password) return null;
     return `${url.pathname || "/"}${url.search}${url.hash}`;
   }
 

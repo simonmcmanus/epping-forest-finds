@@ -1,0 +1,149 @@
+// @ts-check
+// A link that opens the iPhone app lands on its screen (spec/spec-native.md "Opening a screen from outside" and "Universal
+// links (iOS)"). window.__FORCE_NATIVE_SHIM__ stands in for the Capacitor shell.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForFrames } = require("./helpers");
+
+async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, walks = true } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.addInitScript((community) => localStorage.setItem("ff-features-v1", JSON.stringify({ community, at: Date.now(), v: 2 })), walks);
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
+  await page.addInitScript(({ permission, launchUrl }) => {
+    window.__native = { open: null };
+    const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
+    window.__FORCE_NATIVE_SHIM__ = {
+      platform: "ios",
+      plugins: {
+        Geolocation: {
+          checkPermissions: async () => ({ location: permission }),
+          getCurrentPosition: async () => { if (permission === "denied") throw new Error("Location permission was denied"); return fix(); },
+          watchPosition: (options, callback) => { if (permission !== "denied") setTimeout(() => callback(fix()), 0); return "w1"; },
+          clearWatch: async () => {},
+        },
+        App: {
+          addListener: (event, callback) => { if (event === "appUrlOpen") window.__native.open = (url) => callback({ url }); return Promise.resolve({ remove() {} }); },
+          getLaunchUrl: async () => (launchUrl ? { url: launchUrl } : null),
+          getInfo: async () => ({ version: "1.0.0", build: "7" }),
+        },
+      },
+    };
+    navigator.geolocation.getCurrentPosition = () => {};
+    navigator.geolocation.watchPosition = () => 1;
+    if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});
+  }, { permission, launchUrl });
+}
+
+const openLink = (page, path) => page.evaluate((url) => window.__native.open(url), `eppingforestfinds://open${path}`);
+const ready = (page) => page.waitForFunction(() => typeof routerBooting !== "undefined" && !routerBooting && loadedWalks() && loadedTowns());
+const GOLDEN = "golden-hill-trail";
+
+test.describe("opening the iPhone app from a link", () => {
+  test("\"start a walk\" opens the walk and starts it, as its Start button does, on a cold launch", async ({ page }) => {
+    await runAsIPhoneApp(page, { launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
+    await gotoAndWaitForMap(page);
+    await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/walks/${GOLDEN}#stop-1$`));
+  });
+
+  test("\"start a walk\" while the app is running starts it, and a link without the flag only opens it", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, `/walks/${GOLDEN}`);
+    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+    await waitForFrames(page, 20);
+    await expect(page.locator("#inspectorBody .walk-stop-panel")).toHaveCount(0);
+    await openLink(page, "/nearby/search");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await openLink(page, `/walks/${GOLDEN}?start=1`);
+    await expect(page.locator("#inspectorBody .walk-stop-panel")).toBeVisible();
+  });
+
+  test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
+    await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
+    await gotoAndWaitForMap(page);
+    await expect(page).toHaveURL(/\/nearby$/);
+    await expect(page.locator("#inspectorBody .walk-detail, #inspectorBody .walk-stop-panel")).toHaveCount(0);
+  });
+
+  test("\"nearest find\" opens the first thing in the Nearby list", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const first = page.locator("#inspectorBody .nearest-list.overview-list .nearest-item").first();
+    await expect(first).toBeVisible();
+    await openLink(page, "/nearby/search");
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+    await openLink(page, "/nearby?nearest=1");
+    await page.waitForFunction(() => Boolean(state.selected && state.selected.item));
+    await expect(page).not.toHaveURL(/nearest=/);
+  });
+
+  test("\"nearest find\" with location off says so and never selects anything later", async ({ page }) => {
+    await runAsIPhoneApp(page, { permission: "denied" });
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, "/nearby?nearest=1");
+    await expect(page.getByText("Location is turned off for Epping Forest Finds.").filter({ visible: true }).first()).toBeVisible();
+    await page.evaluate(() => applyLocationFix({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } }));
+    await waitForFrames(page, 30);
+    expect(await page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(false);
+  });
+
+  test("a link to anywhere but the app's own screens goes to Nearby", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const origin = new URL(page.url()).origin;
+    for (const path of ["//evil.example/x", "/admin.html", "/walks/../api/auth/logout"]) {
+      await openLink(page, "/nearby/search");
+      await expect(page.locator("#mapSearchInput")).toBeVisible();
+      await openLink(page, path);
+      await expect(page).toHaveURL(`${origin}/nearby`);
+    }
+  });
+
+  const WEB = "https://www.eppingforestfinds.uk";
+  const openWebLink = (page, path) => page.evaluate((url) => window.__native.open(url), `${WEB}${path}`);
+  // A tree and a place as the app itself would share them.
+  const shareable = (page) => page.evaluate(() => {
+    const link = (type, item) => {
+      const route = SELECTION_ROUTES.find((entry) => entry.type === type);
+      return `/nearby#${routeParam(route.param, route.toKey(item))}`;
+    };
+    const place = state.landmarks.find((item) => item.name && !item.plaqueSlug);
+    return { tree: link("tree", state.trees[0]), place: link("landmark", place), placeName: place.name };
+  });
+  const selected = (page) => page.evaluate(() => {
+    if (!state.selected) return null;
+    const route = SELECTION_ROUTES.find((entry) => entry.type === state.selected.type);
+    return `/nearby#${routeParam(route.param, route.toKey(state.selected.item))}`;
+  });
+
+  test("a shared tree or place link lands on that tree or place while the app is running", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const links = await shareable(page);
+    await openWebLink(page, links.tree);
+    await expect.poll(() => selected(page)).toBe(links.tree);
+    await openWebLink(page, links.place);
+    await expect.poll(() => selected(page)).toBe(links.place);
+    await expect(page.locator("#inspectorTitle")).toContainText(links.placeName);
+  });
+
+  test("a shared tree or place link lands on that tree or place on a cold launch", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const links = await shareable(page);
+    for (const path of [links.tree, links.place]) {
+      const app = await page.context().newPage();
+      await runAsIPhoneApp(app, { launchUrl: `${WEB}${path}` });
+      await gotoAndWaitForMap(app);
+      await expect.poll(() => selected(app)).toBe(path);
+      await app.close();
+    }
+  });
+});
