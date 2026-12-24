@@ -297,6 +297,37 @@ test.describe("when trees or places fail to download", () => {
     await expect(page).toHaveURL(/\/find\/the-foresters-arms\//);
   });
 
+  async function searchAfterFailure(page) {
+    await placesFail(page);
+    await page.locator("#searchToggle").click();
+    await expect(page.locator("#mapSearchInput")).toBeVisible();
+  }
+  const results = (page) => page.locator("#mapSearchResults");
+
+  test("Search says the download failed and offers Retry instead of saying nothing matches", async ({ page }) => {
+    await searchAfterFailure(page);
+    await page.fill("#mapSearchInput", "zzzzqq");
+    await expect(results(page).locator(".town-notice")).toContainText("Couldn't load places and veteran trees. Check your connection.");
+    await expect(results(page)).not.toContainText("No matches");
+    // The species lens says the same, not that there are none.
+    await page.evaluate(() => setSearchSpecies("oak"));
+    await expect(results(page).locator(".town-notice")).toContainText("Couldn't load");
+    await expect(results(page)).not.toContainText(/No .* trees found/);
+    await page.unroute(PLACE_FILES);
+    await page.unroute(TREES);
+    await retry(page).click();
+    await expect(results(page).locator(".town-notice")).toHaveCount(0, { timeout: 20_000 });
+    await expect(results(page).locator(".nearest-item").first()).toBeVisible();
+  });
+
+  test("snapshot: search screen when places and trees could not be downloaded", async ({ page }) => {
+    await searchAfterFailure(page);
+    await page.fill("#mapSearchInput", "zzzzqq");
+    await expect(results(page).locator(".town-notice")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("search-download-failed.png", { fullPage: false });
+  });
+
   test("snapshot: nearby list when places and trees could not be downloaded", async ({ page }) => {
     await placesFail(page);
     await settle(page);
