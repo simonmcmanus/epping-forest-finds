@@ -453,6 +453,17 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     expect(await page.evaluate(() => [window.__native.categories, state.trees.length])).toEqual([null, 0]);
   });
 
+  test("categories and Spotlight wait for the places to load, walks do not", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    // Both ways the places can arrive (the boot file and the source files) stall, so the places stay loading.
+    await page.route("**/data/boot-places.json", () => {});
+    await page.route("**/data/local-landmarks-*.geojson", () => {});
+    await page.goto("/nearby");
+    await expect.poll(() => page.evaluate(() => window.__native.walks), { timeout: 30000 }).not.toBeNull();
+    await waitForFrames(page, 30);
+    expect(await page.evaluate(() => [window.__native.categories, window.__native.spotlight])).toEqual([null, null]);
+  });
+
   test("a link to anywhere but the app's own screens goes to Nearby", async ({ page }) => {
     await runAsIPhoneApp(page);
     await gotoAndWaitForMap(page);

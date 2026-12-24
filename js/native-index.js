@@ -303,7 +303,8 @@ async function syncNativeIndex() {
   // Walks taken away leave at once: the rest of the index waits for the map data.
   if (!walksEnabled()) await removeNativeWalks();
   if (!state.dataLoaded || placeDataIncomplete || !(loadedTowns() || townsRegistry.failed)) return;
-  if (loadStepStatus.get("trees") !== "done" || !state.trees.length) return;
+  // The places load progressively: the categories and Spotlight wait until all of them are in (walks above do not).
+  if (loadStepStatus.get("places") !== "done" || loadStepStatus.get("trees") !== "done" || !state.trees.length) return;
   const categories = nativeCategoryEntries();
   if (walks.length) {
     try { localStorage.setItem(NATIVE_INDEX_WALKS_LISTED_KEY, "1"); } catch {}
