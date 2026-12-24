@@ -203,6 +203,24 @@ test.describe("First-load entrance", () => {
     await expect(page.locator("#mapCanvas")).toHaveCSS("opacity", "1", { timeout: 500 });
   });
 
+  test("the 3D view offer waits for the entrance to finish, then appears", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "granted");
+      localStorage.setItem("ff-track-v1", "0");
+      Object.defineProperty(navigator, "maxTouchPoints", { get: () => 1 });
+      if (!window.DeviceOrientationEvent) window.DeviceOrientationEvent = class {};
+      window.DeviceOrientationEvent.requestPermission = () => Promise.resolve("granted");
+    });
+    await stretch(page, ["entrance"]);
+    await open(page);
+    await page.waitForFunction(() => hasRealLocation());
+    await cameraStill(page);
+    await expect(html(page)).toHaveAttribute("data-entrance", "full");
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    await page.evaluate(() => { entranceFinish(); });
+    await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
+  });
+
   test("a tap during the entrance finishes it at once and still does its job", async ({ page }) => {
     await recordEntrance(page);
     await stretch(page, ["entrance", "screen"]);
