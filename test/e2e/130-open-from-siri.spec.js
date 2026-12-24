@@ -235,5 +235,17 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
       await settleMapIconsAndDraw(page);
       await expect(section).toHaveScreenshot("settings-siri.png");
     });
+
+    test("snapshot: settings Siri and Action button with walks off", async ({ page }) => {
+      await runAsIPhoneApp(page, { walks: false });
+      await gotoAndWaitForMap(page, "/settings");
+      const section = page.locator("#settingsSiri");
+      await expect(section).toContainText("Say “Nearest find in Epping Forest Finds”.");
+      await expect(section).not.toContainText("walk");
+      await section.scrollIntoViewIfNeeded();
+      await waitForUiToSettle(page);
+      await settleMapIconsAndDraw(page);
+      await expect(section).toHaveScreenshot("settings-siri-walks-off.png");
+    });
   });
 });
