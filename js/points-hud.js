@@ -134,12 +134,13 @@ const pointsHudCoinPose = (point, scale, turn) => pointsHudAt(point, `perspectiv
 function pointsHudPopKeyframes(from, hover, to) {
   const duration = POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS + POINTS_HUD_FLIGHT_MS;
   const spring = "cubic-bezier(0.2, 0.8, 0.3, 1)";
-  const frame = (ms, point, scale, turn, opacity = 1, easing = "linear") => ({ offset: ms / duration, opacity, easing, transform: pointsHudCoinPose(point, scale, turn) });
+  // No opacity in any coin keyframe: in Chromium it flattens the coin's 3D (see .points-hud-coin).
+  const frame = (ms, point, scale, turn, easing = "linear") => ({ offset: ms / duration, easing, transform: pointsHudCoinPose(point, scale, turn) });
   const keyframes = [
-    frame(0, from, 0.2, 0, 0, spring),
-    frame(90, { x: from.x + (hover.x - from.x) * 0.3, y: from.y + (hover.y - from.y) * 0.3 }, 0.55, 150, 1, spring),
-    frame(POINTS_HUD_BURST_AT_MS, { x: hover.x, y: hover.y - 18 }, 1.12, 540, 1, "ease-in-out"),
-    frame(POINTS_HUD_POP_MS - 100, { x: hover.x, y: hover.y + 6 }, 0.97, 720, 1, "ease-in-out"),
+    frame(0, from, 0.2, 0, spring),
+    frame(90, { x: from.x + (hover.x - from.x) * 0.3, y: from.y + (hover.y - from.y) * 0.3 }, 0.55, 150, spring),
+    frame(POINTS_HUD_BURST_AT_MS, { x: hover.x, y: hover.y - 18 }, 1.12, 540, "ease-in-out"),
+    frame(POINTS_HUD_POP_MS - 100, { x: hover.x, y: hover.y + 6 }, 0.97, 720, "ease-in-out"),
     frame(POINTS_HUD_POP_MS, hover, 1, 720),
     frame(POINTS_HUD_POP_MS + POINTS_HUD_HOVER_MS, hover, 1, 720),
   ];
@@ -165,11 +166,11 @@ function pointsHudStreamPlan(from, to) {
     for (let k = 0; k <= steps; k += 1) {
       const t = k / steps;
       const eased = (t + t * t) / 2;
-      keyframes.push({ offset: t, opacity: 1, transform: pointsHudCoinPose(pointsHudArcPoint(start, to, eased), 1 - 0.5 * eased, 360 * t) });
+      keyframes.push({ offset: t, visibility: "visible", transform: pointsHudCoinPose(pointsHudArcPoint(start, to, eased), 1 - 0.5 * eased, 360 * t) });
     }
     // Unseen until its turn: the backwards fill would otherwise show it waiting.
-    keyframes[0].opacity = 0;
-    keyframes.splice(1, 0, { offset: 0.04, opacity: 1, transform: keyframes[0].transform });
+    keyframes[0].visibility = "hidden";
+    keyframes.splice(1, 0, { offset: 0.04, visibility: "visible", transform: keyframes[0].transform });
     coins.push({ delay: POINTS_HUD_STREAM_AT_MS + i * POINTS_HUD_STREAM_STAGGER_MS, duration: POINTS_HUD_FLIGHT_MS, keyframes });
   }
   return coins;
@@ -881,9 +882,11 @@ function pointsHudFly(parts, { n, add, big, sourceEl, release }) {
   }
   const to = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   const landed = () => pointsHudLand({ n, add, big });
-  // A badge or rank card already on screen keeps it: the big earn then pops like any other, without the veil.
-  const cardOpen = typeof badgeMomentState !== "undefined" && Boolean(badgeMomentState.open);
-  if (big && !cardOpen) pointsHudTreasure(layer, { n, viewport, to, landed });
+  // The veil never goes over an open dialog (onboarding, setup, a notice, a badge's close look or card): the big
+  // earn then pops like any other. badgeMomentCovering() leaves out the badge card itself, so that is asked too.
+  const covering = (typeof badgeMomentState !== "undefined" && Boolean(badgeMomentState.open))
+    || (typeof badgeMomentCovering === "function" && badgeMomentCovering());
+  if (big && !covering) pointsHudTreasure(layer, { n, viewport, to, landed });
   else pointsHudLeafPop(layer, { n, to, viewport, from: pointsHudSourcePoint(sourceEl, viewport.width, viewport.height), landed });
   release();
 }
@@ -985,8 +988,8 @@ function pointsHudTreasure(layer, { n, viewport, to, landed }) {
   ], { duration: 2100, delay: 420 });
   // The big coin drops in, bounces, waits, then breaks up into the stream.
   const duration = POINTS_HUD_STREAM_AT_MS + 420;
-  const coin = (ms, dy, scale, turn, opacity = 1) => ({
-    offset: ms / duration, opacity, easing: "ease-in-out",
+  const coin = (ms, dy, scale, turn) => ({
+    offset: ms / duration, easing: "ease-in-out",
     transform: at(dy, `perspective(900px) scale(${scale}) rotateY(${turn}deg)`),
   });
   pointsHudHero(layer, "points-hud-hero points-hud-hero--treasure", [
@@ -996,7 +999,7 @@ function pointsHudTreasure(layer, { n, viewport, to, landed }) {
     coin(POINTS_HUD_DROP_MS * 0.86, 3, "1.05, 0.95", 720),
     coin(POINTS_HUD_DROP_MS, 0, "1, 1", 720),
     coin(POINTS_HUD_STREAM_AT_MS, 0, "1, 1", 720),
-    coin(duration, 0, "0.3, 0.3", 720, 0),
+    coin(duration, 0, "0, 0", 720),
   ], duration, POINTS_HUD_TREASURE_PX, POINTS_HUD_DROP_MS + 60);
   pointsHudRipple(layer, stage, POINTS_HUD_DROP_MS, 7.5);
   pointsHudRipple(layer, stage, POINTS_HUD_DROP_MS + 160, 6.25);

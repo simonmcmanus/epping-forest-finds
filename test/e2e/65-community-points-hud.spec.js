@@ -1007,9 +1007,9 @@ test.describe("Earning points", () => {
     expect(rec.coinOrigins).toHaveLength(1);
     expect(rec.coinOrigins[0].layer).toBe("pointsHudLayer");
     expect(rec.coinOrigins[0].pressed, "the pressed button is still on the page when the coin is placed").not.toBeNull();
-    expect(distance(rec.coinOrigins[0], rec.coinOrigins[0].pressed)).toBeLessThan(3);
+    // Its origin is read from the frame held at the very start of the flight, not from whenever it was first seen.
     const [start, hovering, arrived] = flight.at;
-    expect(distance(start, rec.coinOrigins[0])).toBeLessThan(3);
+    expect(distance(start, rec.coinOrigins[0].pressed)).toBeLessThan(3);
     expect(hovering.size).toBe(92);
     expect(hovering.y).toBeLessThan(start.y - 60);
     expect(distance(arrived, flight.pill)).toBeLessThan(4);
@@ -1069,6 +1069,59 @@ test.describe("Earning points", () => {
     expectCountsUp(rec.numbers, 3, 13);
     await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
     await expectPoints(page, "13", "13 coins");
+  });
+
+  test("an open dialog is never dimmed by a big reward: the coin pops over it with no veil", async ({ page }) => {
+    await openApp(page, { points: 3 });
+    await expectPoints(page, "3", "3 coins");
+    await openMapSetup(page);
+    await expect(page.locator("#onboardingOverlay")).toBeVisible();
+    await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(13));
+    await freezeWhenSeen(page, ".points-hud-hero", 800);
+    await page.evaluate(() => pointsHudCelebrate({ points: 10 }));
+    await expect(page.locator(".points-hud-chip")).toHaveText("+10");
+    await expect(page.locator(".points-hud-veil")).toHaveCount(0);
+    await expect(page.locator(".points-hud-hero--treasure")).toHaveCount(0);
+  });
+
+  for (const [name, points, at] of [["everyday", 1, 560], ["big reward", 10, 578]]) {
+    test(`halfway through a turn the ${name} coin shows its reverse, not a mirrored front`, async ({ page }) => {
+      await openApp(page, { path: TREE_PATH, points: 3 });
+      const verify = await readyToVerify(page);
+      await settle(page);
+      await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(3 + points));
+      // At `at` ms the coin has turned one and a half times, so its reverse faces the walker.
+      await freezeWhenSeen(page, ".points-hud-hero", at);
+      await verify.evaluate((button, n) => pointsHudCelebrate({ points: n, sourceEl: button }), points);
+      const coin = page.locator(".points-hud-hero");
+      await expect.poll(() => coin.locator("img").evaluateAll((images) => images.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+      await waitForFrames(page, 3);
+      const clip = await coin.boundingBox();
+      const shown = await page.screenshot({ clip, animations: "allow" });
+      // Taking the reverse away must change what is on screen; if it does not, the reverse was never being drawn.
+      await coin.locator(".points-hud-flight-back").evaluate((img) => { img.style.visibility = "hidden"; });
+      await waitForFrames(page, 3);
+      const without = await page.screenshot({ clip, animations: "allow" });
+      expect(shown.equals(without)).toBe(false);
+    });
+  }
+
+  test("the +10 coins label stays whole on a 320px screen with text at double size", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openApp(page, { points: 3 });
+    await expectPoints(page, "3", "3 coins");
+    await page.evaluate((score) => {
+      document.documentElement.style.fontSize = "200%";
+      localStorage.setItem("ff-community-score-v1", JSON.stringify(score));
+    }, scoreOf(13));
+    // 1110ms: the label at the top of its overshoot, its widest.
+    await freezeWhenSeen(page, ".points-hud-veil", 1110);
+    await page.evaluate(() => pointsHudCelebrate({ points: 10 }));
+    const chip = page.locator(".points-hud-chip");
+    await expect(chip).toHaveText("+10 coins");
+    const box = await chip.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
   });
 
   test("the pill's coin follows its level: a score over a threshold swaps the coin", async ({ page }) => {
@@ -1811,6 +1864,28 @@ test.describe("Nav snapshots", () => {
       await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
       await expectPoints(page, "7", "7 coins");
       await expect(page).toHaveScreenshot("points-hud-confetti-burst.png", { clip: await burstClip(page), animations: "allow" });
+    });
+  });
+
+  test.describe("while a big reward is dropping", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("snapshot: nav, points treasure", async ({ page }) => {
+      await openApp(page, { path: TREE_PATH, points: 3 });
+      await expectPoints(page, "3", "3 coins");
+      const verify = await readyToVerify(page);
+      await settle(page);
+      await page.evaluate((score) => localStorage.setItem("ff-community-score-v1", JSON.stringify(score)), scoreOf(13));
+      // The coin has bounced to rest with its rays and label, and the small coins have not set off.
+      await freezeWhenSeen(page, ".points-hud-veil", 1500);
+      await verify.evaluate((button) => pointsHudCelebrate({ points: 10, sourceEl: button }));
+      await expect(page.locator(".points-hud-veil")).toBeVisible();
+      await expect(page.locator(".points-hud-hero--treasure")).toBeVisible();
+      await expect(page.locator(".points-hud-chip")).toBeVisible();
+      await expect(page.locator(".points-hud-chip")).toHaveText("+10 coins");
+      await expect.poll(() => page.locator("#pointsHudLayer img").evaluateAll((images) => images.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+      await expectPoints(page, "3", "3 coins");
+      await expect(page).toHaveScreenshot("points-hud-treasure.png", { animations: "allow" });
     });
   });
 

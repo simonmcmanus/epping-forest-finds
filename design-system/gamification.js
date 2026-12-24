@@ -125,7 +125,7 @@
     const sets = data.collections.map((set) => item(badgeArt(set), set.name, esc(set.how), playButton(`Collection: ${set.name}`, { demo: "badge", id: set.id }))).join("");
     const steps = [
       step("Signed out, first visit", "No account is needed. Coins and progress are kept on this device; signing in carries them to another one.", `<div class="ds-journey-screen">${account}</div>`),
-      step("First check", `Within ${data.verifyRange}m of a tree, Verify it. The coin chip flies to the Community tab and the first badge card follows.`, playButton("Coins landing", { demo: "coins" }, "Play the coin landing")),
+      step("First check", `Within ${data.verifyRange}m of a tree, Verify it. A large coin springs up from the button and flies into the total, then the first badge card follows.`, playButton("Coins landing", { demo: "coins" }, "Play the coin landing")),
       step("Earning coins", "What each action is worth.", `<ul class="ds-points">${earn}</ul>`),
       step("Ranks", "The total climbs the ladder; reaching a rank shows its card and changes the level coin.", `<ul class="ds-awards">${ranks}</ul>`),
       step("Badges", "Earned on this device from what the walker has checked and reported.", `<ul class="ds-awards">${badges}</ul>`),

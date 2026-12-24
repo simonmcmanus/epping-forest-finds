@@ -24166,7 +24166,8 @@ function pointsHudFixture(app, { reducedMotion = false } = {}) {
   const realGetById = doc.getElementById;
   const realCreate = doc.createElement;
   const realReadyState = doc.readyState;
-  doc.getElementById = (id) => ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id);
+  // The shared stub answers any id with an element, so say outright that no beta welcome is on screen.
+  doc.getElementById = (id) => (id === "betaWelcomeOverlay" ? null : ({ navPoints: root, pointsHudLayer: layer, pointsHudAnnounce: announcer, communityAnnounce: communityAnnouncer, communityAccount: accountHost, reportToggle: tab })[id] || realGetById.call(doc, id));
   doc.createElement = (tag) => makeNode(tag);
   doc.readyState = "complete";
   const realViewport = [win.innerWidth, win.innerHeight, win.matchMedia];
@@ -25063,7 +25064,8 @@ test("the coin springs up, hovers, then arcs into the total and shrinks, the sam
   assert.deepEqual(centre(keyframes[keyframes.length - 1]), [328, 750]);
   assert.ok(Math.max(...keyframes.map(scale)) > 1.1, "it overshoots as it springs");
   assert.ok(scale(keyframes[keyframes.length - 1]) < 0.3, "and shrinks into the pill");
-  assert.ok(keyframes.every((k) => Number.isFinite(k.opacity) && !/NaN/.test(k.transform)));
+  assert.ok(keyframes.every((k) => !/NaN/.test(k.transform)));
+  assert.ok(keyframes.every((k) => !("opacity" in k)), "an opacity would flatten the coin and mirror it mid-turn");
 });
 
 test("the leaves and the treasure's small coins are planned without randomness: a fan upward, and a stream that ends on the total", () => {
