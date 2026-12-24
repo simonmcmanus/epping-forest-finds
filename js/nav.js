@@ -3623,6 +3623,8 @@ function mapGesturePolicyNow() {
 // middle moving pans. The radius, the list and the free pan itself are left alone; the pins stay
 // hidden for it and one rescan runs when it settles. Wheel steps do the same through zoomAt.
 const FREE_PAN_GESTURE_IDLE_MS = 1500;
+// Safari's gesture events give a scale and no finger distance: read as fingers this far apart (CSS px).
+const GESTURE_PINCH_SPAN_PX = 200;
 let _freePanGestureWatchdog = null;
 
 function freePanZoomFocus(point) {
@@ -3642,6 +3644,7 @@ function startFreePanPinch(kind, point, distance) {
     // It is the same pinch, so the pan-limit allowance recorded when it began stands (the view has only been held
     // within it since); a fresh one would be taken from a view the limit already shaped.
     if (kind === "gesture" && state.freePanPinch.kind === "gesture") {
+      state.freePanPinch.from = point;
       const focus = freePanZoomFocus(point);
       const live = state.freePanPinch;
       live.baseScale = state.viewport.scale;
@@ -3651,6 +3654,27 @@ function startFreePanPinch(kind, point, distance) {
     }
     return;
   }
+  // Fingers that only rest on the map (a hand holding the phone up) must not stop it following the reader: where the
+  // gesture would start a free pan, which holds the map's heading still, it waits for them to move (freePanPinchMoved).
+  const waiting = !state.freePan && freePanEligible() && !townMapShowing();
+  state.freePanPinch = {
+    kind,
+    waiting,
+    baseDistance: distance,
+    span: kind === "pointers" ? distance : GESTURE_PINCH_SPAN_PX,
+    from: point,
+    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
+    screen: freePanScreenKey(),
+  };
+  if (!waiting) takeCameraForPinch();
+}
+
+// The pinch takes the camera, from the view on screen now and where the fingers landed, so the ground that is under them
+// then stays under them.
+function takeCameraForPinch() {
+  const pinch = state.freePanPinch;
+  const point = pinch.from;
+  pinch.waiting = false;
   // Community for someone far from the forest has no anchored camera to leave, so no free pan (and no
   // recentre button) to begin: the pinch just zooms the map where it is.
   if (freePanEligible() && !townMapShowing()) beginFreePan();
@@ -3659,23 +3683,28 @@ function startFreePanPinch(kind, point, distance) {
   cancelZoomChase();
   beginPanLimitGesture();
   const focus = freePanZoomFocus(point);
-  state.freePanPinch = {
-    kind,
-    baseScale: state.viewport.scale,
-    baseDistance: distance,
-    world: focus.world,
-    // The screen it began on: leaving it ends the pinch even where no free pan exists to end it (reconcileFreePan).
-    screen: freePanScreenKey(),
-    // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
-    offset: { x: focus.at.x - point.x, y: focus.at.y - point.y },
-  };
+  pinch.baseScale = state.viewport.scale;
+  if (pinch.gestureBaseScale != null) pinch.gestureBaseScale = pinch.baseScale;
+  pinch.world = focus.world;
+  // How far the fingers' middle sits from the point the zoom is anchored on (non-zero only on the fallback).
+  pinch.offset = { x: focus.at.x - point.x, y: focus.at.y - point.y };
   beginZoomGesture("freePanPinch");
   // The pin pause above already hides the pins; nothing in the radius or list changes.
+}
+
+// Whether two fingers have really pinched or moved together, by the same slop that tells a drag from a tap.
+function freePanPinchMoved(pinch, ratio, point) {
+  const moved = Math.hypot(point.x - pinch.from.x, point.y - pinch.from.y) / pixelRatio();
+  return moved > TOUCH_TAP_SLOP_PX || Math.abs(ratio - 1) * pinch.span > TOUCH_TAP_SLOP_PX;
 }
 
 function applyFreePanPinch(ratio, point) {
   const pinch = state.freePanPinch;
   if (!pinch || !(ratio > 0) || !Number.isFinite(ratio)) return;
+  if (pinch.waiting) {
+    if (!freePanPinchMoved(pinch, ratio, point)) return;
+    takeCameraForPinch();
+  }
   const scale = clamp(pinch.baseScale * ratio, freePanScaleFloor(pinch.baseScale), freePanScaleCeiling(pinch.baseScale));
   const to = viewportTranslationFor(pinch.world, { x: point.x + pinch.offset.x, y: point.y + pinch.offset.y }, scale);
   state.viewport.scale = scale;
@@ -4488,6 +4517,7 @@ function setupMapCanvasHandlers() {
     state.activePointers.delete(event.pointerId);
     releasePointerSafely(els.canvas, event.pointerId);
     const wasRingPinch = state.pinchActive || _ringPinchEndedEarly;
+    const pinchNeverMoved = Boolean(state.freePanPinch && state.freePanPinch.waiting);
     if (state.activePointers.size === 0) _ringPinchEndedEarly = false;
     if (state.activePointers.size < 2) {
       endNearbyRadiusPinch();
@@ -4514,9 +4544,10 @@ function setupMapCanvasHandlers() {
       // stays as it is: this gesture already counts as a drag, never a tap.
       const [remaining] = Array.from(state.activePointers.values());
       state.moved = true;
-      if (wasRingPinch || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
-        // A radius pinch only resizes the ring, and a pinch Safari's gesture still owns keeps zooming: the leftover
-        // finger must not pan (a drag started now would be stale by the time the gesture ends) until it clearly moves.
+      if (wasRingPinch || pinchNeverMoved || (state.freePanPinch && state.freePanPinch.kind === "gesture")) {
+        // A radius pinch only resizes the ring, two fingers that only rested on the map have not asked to pan, and a pinch
+        // Safari's gesture still owns keeps zooming: the leftover finger must not pan (a drag started now would be stale by
+        // the time the gesture ends) until it clearly moves.
         state.pinchHandover = { x: remaining.x, y: remaining.y };
         return;
       }
