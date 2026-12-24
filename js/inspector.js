@@ -1729,6 +1729,20 @@ function syncTownCrumb(html) {
   else if (current.outerHTML !== next.outerHTML) current.replaceWith(next);
 }
 
+// The summary line under the rail that a running fold is moving stays on screen until the move ends: a fresh copy
+// would arrive without the hold and the sentence's fade, so the list would step by the line's height. The fresh line
+// is taken out of the new markup and swapped in by the fold's finish.
+function holdRailSummary(nav, freshNav) {
+  nav._nextSummary = null;
+  if (_railMotion.get(nav)?.kind !== "fold") return null;
+  const line = nav.nextElementSibling;
+  const next = freshNav.nextElementSibling;
+  if (!line?.matches(".nearby-summary-unfolded") || !next?.matches(".nearby-summary-unfolded")) return null;
+  next.remove();
+  nav._nextSummary = next;
+  return line;
+}
+
 // A filter-rail change alters which places show, not which screen the reader is on, so the panel
 // does not slide. The rail node is kept and patched (patchRail), and the list is merged by place: rows that
 // stay keep their node and slide to their new position, new rows step in one after another, rows that go
@@ -1768,10 +1782,12 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
 
   patchRail(oldRail, newRail, { animate: motion });
 
+  const held = holdRailSummary(oldRail, newRail);
+
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
   // never after it.
-  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep && node !== held) node.remove(); });
   let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node === newRail) { beforeRail = false; return; }
@@ -2345,7 +2361,7 @@ function syncRailFold(nav, fresh, { animate }) {
   }
   // The summary line under the rail (plain Nearby) comes and goes with the fold, so what is below it moves further than
   // the rail does. Where that is seen now, before anything changes:
-  const line = nav.nextElementSibling?.classList.contains("nearby-summary-unfolded") ? nav.nextElementSibling : null;
+  let line = nav.nextElementSibling?.classList.contains("nearby-summary-unfolded") ? nav.nextElementSibling : null;
   const below = line && line.nextElementSibling;
   const belowTop = () => below.offsetTop - nav.offsetTop;
   let belowSeen = 0;
@@ -2354,6 +2370,8 @@ function syncRailFold(nav, fresh, { animate }) {
     belowSeen = belowTop() + (transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42);
   }
   if (live) live.finish();
+  // Finishing a move swaps in a line it was holding back.
+  if (line) line = nav.nextElementSibling;
   // In the rail's own terms: how much of it would be showing for what is below it to be where it is seen.
   if (motion && below) from = belowSeen - (belowTop() - nav.offsetHeight);
   const releaseAnchoring = motion ? suspendScrollAnchoring(nav) : () => {};
@@ -2443,6 +2461,8 @@ function syncRailFold(nav, fresh, { animate }) {
       wrap.style.display = "";
       nav.style.minHeight = "";
       nav.parentElement?.querySelector(":scope > .nearby-summary.is-holding")?.classList.remove("is-holding");
+      if (nav._nextSummary && nav.nextElementSibling?.matches(".nearby-summary")) nav.nextElementSibling.replaceWith(nav._nextSummary);
+      nav._nextSummary = null;
       if (folding) applyRailPeekState(card, next);
       if (_railMotion.get(nav) === record) _railMotion.delete(nav);
       placeRailIndicator(nav);
