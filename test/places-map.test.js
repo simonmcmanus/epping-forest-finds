@@ -74,6 +74,10 @@ function harness({ renderer = "Apple GPU", webgl2 = true, saveData = false, forc
     navigationMapRotationDegrees: () => 0,
     bestVisibleCanvasRect: () => ({ x: 0, y: 0, width: 800, height: 800 }),
     pixelRatio: () => 2,
+    mapEmojiScale: () => 1,
+    aheadPinScale: () => 1,
+    clusterFaceScale: () => 1,
+    markerPaintedRects: (x, y) => [{ left: x - 20, right: x + 20, top: y - 60, bottom: y - 10 }, { left: x - 5, right: x + 5, top: y - 10, bottom: y }],
     hasRealLocation: () => false,
     appHaptic: (name) => calls.push(["haptic", name]),
     chooseTown: (slug) => { calls.push(["chooseTown", slug]); context.goTo(`/places/${slug}/`); },
@@ -184,9 +188,27 @@ test("a tap on a town opens its page with one haptic tick and the move in, then 
   app.host().onTown("loughton", { x: 100, y: 200 });
   await app.settle();
   assert.deepEqual(app.calls.filter(([name]) => name === "haptic"), [["haptic", "select"]]);
-  assert.deepEqual(app.moved().at(-1), ["enter", { kind: "town", slug: "loughton" }]);
+  assert.deepEqual(app.moved().at(-1), ["enter", { kind: "town", slug: "loughton", x: 100, y: 200 }]);
   assert.equal(app.stage.dataset.mode, "town");
   assert.equal(app.run("placesMapSnap()"), false);
+});
+
+test("a town chosen in the list moves in with no place clicked, even after a click that went nowhere", async () => {
+  const app = harness();
+  await app.show("/places/");
+  await app.land();
+  app.context.chooseTown("epping");
+  await app.settle();
+  assert.deepEqual(app.moved().at(-1), ["enter", { kind: "town", slug: "epping" }]);
+});
+
+test("the engine is told where the pins and clusters were last painted, in CSS pixels", async () => {
+  const app = harness();
+  await app.show("/places/loughton/");
+  assert.deepEqual([...app.host().pins()], []);
+  app.context.markers = [{ items: [{}], screenPt: { x: 100, y: 200 }, worldPt: {} }, { items: [{}, {}], screenPt: { x: 300, y: 400 }, worldPt: {} }];
+  app.run("placesMapPins(markers)");
+  assert.deepEqual(JSON.parse(JSON.stringify(app.host().pins())), [{ x: 40, y: 70, w: 20, h: 30 }, { x: 140, y: 170, w: 20, h: 30 }]);
 });
 
 test("from a town back to the forest plays the move backwards, keeping the town picture until it lands", async () => {

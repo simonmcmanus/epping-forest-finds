@@ -174,6 +174,8 @@ export async function create(host) {
       map.companion(slug);
       run();
     },
+    /* the monuments that stand on a town, so the app can leave out their own pins */
+    monuments: (slug) => MARKS.filter((m) => m.t === slug).map(({ id, link }) => ({ id, link })),
     hit: (x, y) => map.hit(x, y),
     hover: (x, y) => map.hover(x, y),
     mapDrawn: () => map.painted(),

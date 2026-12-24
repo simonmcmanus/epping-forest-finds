@@ -94,7 +94,9 @@ function placesMapSync() {
   if (s.mode === "forest") {
     placesMapShow(screen);
     placesMapPaint();
-    placesMapMove(s.map.enter({ kind: "town", slug }));
+    // A click on the map says where the town spreads from; a row in the list has no place.
+    const from = tap && tap.kind === "town" && tap.slug === slug ? { x: tap.x, y: tap.y } : null;
+    placesMapMove(s.map.enter({ kind: "town", slug, ...from }));
     return;
   }
   // Arriving some other way than from the forest: wait for the map to be flat and north-up, as a town's page is.
@@ -230,8 +232,7 @@ function placesMapHost() {
     calm: prefersReducedMotion,
     you: () => (hasRealLocation() ? { lon: state.userLocation.longitude, lat: state.userLocation.latitude } : null),
     cows: () => state.cows.map((cow) => ({ lon: cow.longitude, lat: cow.latitude, serial: cow.serialNo })),
-    // The engine remembers where its own click was; only the town is the app's business.
-    onTown: (slug) => placesMapOpenTown(slug),
+    onTown: (slug, at) => placesMapOpenTown(slug, at),
     onPlace: (link, id) => {
       const town = /^\/places\/([a-z0-9-]+)\/?$/.exec(link || "");
       if (town) placesMapOpenTown(town[1]);
@@ -242,8 +243,9 @@ function placesMapHost() {
   };
 }
 
-function placesMapOpenTown(slug) {
+function placesMapOpenTown(slug, at) {
   appHaptic("select");
+  if (at) placesMap3d.tap = { kind: "town", slug, x: at.x, y: at.y };
   chooseTown(slug);
 }
 
@@ -315,15 +317,30 @@ function placesMapTap(screen) {
   return true;
 }
 
+// Where the 2D map last painted its pins and clusters, as boxes in CSS pixels.
+function placesMapPinBoxes() {
+  const dpr = pixelRatio();
+  return (placesMap3d.painted || []).map((marker) => {
+    const count = marker.items.length;
+    const scale = count > 1 ? clusterFaceScale(marker.worldPt) : mapEmojiScale() * aheadPinScale();
+    const rects = markerPaintedRects(marker.screenPt.x, marker.screenPt.y, count, dpr, scale);
+    const left = Math.min(...rects.map((rect) => rect.left));
+    const top = Math.min(...rects.map((rect) => rect.top));
+    const width = Math.max(...rects.map((rect) => rect.right)) - left;
+    const height = Math.max(...rects.map((rect) => rect.bottom)) - top;
+    return { x: left / dpr, y: top / dpr, w: width / dpr, h: height / dpr };
+  });
+}
+
 // The pins without those of places whose monument the companion is showing.
 function placesMapPins(markers) {
   const marks = placesMap3d.marks;
-  if (!marks || !marks.size) return markers;
-  return markers.filter((marker) => {
+  if (!marks || !marks.size) return (placesMap3d.painted = markers);
+  return (placesMap3d.painted = markers.filter((marker) => {
     if (marker.items.length !== 1) return true;
     const item = marker.items[0];
-    return !marks.has(placePagePath(item)) && !marks.has(`/nearby#place=${placeHashKey(item)}`);
-  });
+    return ![placePagePath(item), item.findSlug && `/find/${item.findSlug}/`, `/nearby#place=${placeHashKey(item)}`].some((link) => marks.has(link));
+  }));
 }
 
 function wirePlacesMap3d() {

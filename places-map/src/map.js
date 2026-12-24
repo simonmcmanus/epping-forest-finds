@@ -616,9 +616,7 @@ export function start({ host, R, canvas, over, tex, size }) {
     hoverAt = now;
     if (t) shove(t, x, y, S.hoverTrees, S.hoverKick, false);
   }
-  let asked = null;
   function choose(t, x, y) {
-    asked = { slug: t.slug, x, y };
     host.onTown(t.slug, { x, y });
   }
   /* this is a picture to choose from, not a map to read, so it only goes a little closer than the framed view.
@@ -795,8 +793,6 @@ export function start({ host, R, canvas, over, tex, size }) {
         return done;
       }
       if (dive.back) dive.stop();
-      if (x === undefined && asked && asked.slug === slug) ({ x, y } = asked);
-      asked = null;
       glass(true);
       if (!shown) {
         shown = 1;
