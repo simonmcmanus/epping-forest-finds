@@ -25,7 +25,7 @@
 		E5FA00000000000000000013 /* ForestWalkActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000003 /* ForestWalkActivityPlugin.swift */; };
 		E5FA00000000000000000014 /* ForestWalkLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000004 /* ForestWalkLocation.swift */; };
 		E5FA00000000000000000015 /* ForestWalkActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000001 /* ForestWalkActivityAttributes.swift */; };
-		E5FA00000000000000000016 /* EFFWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetsBundle.swift */; };
+		E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetBundle.swift */; };
 		E5FA00000000000000000017 /* ForestWalkLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000006 /* ForestWalkLiveActivity.swift */; };
 		E5FA00000000000000000018 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000007 /* Assets.xcassets */; };
 		E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000009 /* EFFWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -75,7 +75,7 @@
 		E5FA00000000000000000002 /* ForestWalkController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkController.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000003 /* ForestWalkActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkActivityPlugin.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000004 /* ForestWalkLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLocation.swift; sourceTree = "<group>"; };
-		E5FA00000000000000000005 /* EFFWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFFWidgetsBundle.swift; sourceTree = "<group>"; };
+		E5FA00000000000000000005 /* EFFWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFFWidgetBundle.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000006 /* ForestWalkLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestWalkLiveActivity.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E5FA00000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -147,7 +147,7 @@
 		E5FA0000000000000000002B /* EFFWidgets */ = {
 			isa = PBXGroup;
 			children = (
-				E5FA00000000000000000005 /* EFFWidgetsBundle.swift */,
+				E5FA00000000000000000005 /* EFFWidgetBundle.swift */,
 				E5FA00000000000000000006 /* ForestWalkLiveActivity.swift */,
 				E5FA00000000000000000007 /* Assets.xcassets */,
 				E5FA00000000000000000008 /* Info.plist */,
@@ -286,7 +286,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E5FA00000000000000000015 /* ForestWalkActivityAttributes.swift in Sources */,
-				E5FA00000000000000000016 /* EFFWidgetsBundle.swift in Sources */,
+				E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */,
 				E5FA00000000000000000017 /* ForestWalkLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

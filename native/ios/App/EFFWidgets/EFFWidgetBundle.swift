@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct EFFWidgetsBundle: WidgetBundle {
+struct EFFWidgetBundle: WidgetBundle {
     var body: some Widget {
         ForestWalkLiveActivity()
     }
