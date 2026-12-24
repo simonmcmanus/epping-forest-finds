@@ -1453,7 +1453,7 @@ function refitStageCamera(widthChanged) {
   if (walkScreen() && !(state.selected && state.selected.navTarget)) {
     // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
     // unless the reader has moved the map: it stays where they put it.
-    if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased });
+    if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased, deliberate: false });
   } else if (state.searchScreenOpen && state.searchHighlightResults.length && !state.freePan
     && (widthChanged || !window.matchMedia?.("(pointer: coarse)").matches)) {
     // The matches are framed again. A touch screen's keyboard changes the height alone and never moves the map.
@@ -1486,7 +1486,7 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
   const explored = walkMapExplored();
   if (walkScreen() && !state.selected.navTarget) {
     if (explored) keepMapCentred(fromRect, move);
-    else frameWalk(loadedWalkById(state.selected.walkId), null, { animate });
+    else frameWalk(loadedWalkById(state.selected.walkId), null, { animate, deliberate: false });
     return;
   }
   const scope = townFrameScope();
@@ -1530,7 +1530,7 @@ function keepMapCentred(fromRect, { animate, durationMs }) {
 // again, and at a stop the route is brought back into view if the new height crowds it.
 function reframeAfterSheetSettled() {
   if (!walkScreen() || walkMapExplored()) return;
-  if (!state.selected.navTarget) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: !prefersReducedMotion() });
+  if (!state.selected.navTarget) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: !prefersReducedMotion(), deliberate: false });
   else if (!state.freePan && !selectedNavigationHeadingUpActive()) {
     ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), assumeInspectorOpen: true });
   }
