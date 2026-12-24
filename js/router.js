@@ -750,12 +750,14 @@ function waitToOpen(step, onTimeout) {
   tick();
 }
 
-// A place's own page or #place= link names something only the loaded data knows.
+// A place's own page, or a link to a tree, place or other map item, names something only the loaded data knows. Trees and
+// others arrive after boot. A town tree is left to its route, which fetches the cell and holds the link itself.
 function openTargetReady(target) {
   const page = placePageFromPath(target.pathname);
   if (page) return Boolean(findPlaceByPageSlug(page.section, page.slug));
-  const key = new URLSearchParams(target.hash.replace(/^#/, "")).get("place");
-  return key ? Boolean(findPlaceByHashKey(key)) : true;
+  const params = new URLSearchParams(target.hash.replace(/^#/, ""));
+  const route = SELECTION_ROUTES.find((entry) => params.has(entry.param));
+  return route && route.type !== "town-tree" ? Boolean(route.find(params.get(route.param))) : true;
 }
 
 function handleOpenPath(raw) {
