@@ -270,7 +270,9 @@ test.describe("the native app shell", () => {
       localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     });
     await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
-    await gotoAndWaitForMap(page, "/walks/golden-hill-trail");
+    await gotoAndWaitForMap(page, "/nearby");
+    await page.waitForFunction(() => loadedWalks());
+    await page.evaluate(() => openWalk("golden-hill-trail"));
     await page.locator("[data-walk-checkpoint]").first().waitFor();
     // Two checkpoints in one spot, then the walker arrives there twice.
     const arrive = () => page.evaluate(() => {
