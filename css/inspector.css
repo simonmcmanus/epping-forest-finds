@@ -1121,14 +1121,14 @@ button.settings-toggle.has-update::after {
 
 .search-field .search-number {
   width: 100%;
-  padding-right: 40px;
+  padding-right: calc(var(--tap-target) + var(--space-2));
 }
 
 .search-clear {
   position: absolute;
-  right: 6px;
-  width: 30px;
-  height: 30px;
+  right: var(--space-1);
+  width: var(--tap-target);
+  height: var(--tap-target);
   border-radius: 999px;
   display: grid;
   place-items: center;
@@ -1436,6 +1436,20 @@ textarea.report-textarea {
   flex-wrap: wrap;
 }
 
+/* A small picture (the coin, the walker) set in a line of text. */
+img.inline-icon {
+  display: inline-block;
+  vertical-align: text-bottom;
+}
+
+/* Under a Settings switch: the follow-up button, or what is stopping it and the way to fix it. */
+.tree-alerts-row:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
 .report-note {
   margin: 0;
   color: var(--muted);
@@ -1449,7 +1463,7 @@ textarea.report-textarea {
 .visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
   --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
-.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp-wrap { --visit-delay: 0s; display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
@@ -1480,12 +1494,14 @@ textarea.report-textarea {
 .visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
 .visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
-  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out both; }
-  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
-  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--visit-delay) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-delay) + var(--visit-t) * 0.28) ease-out both; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-delay) + var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--visit-delay) + var(--motion-slow) * 1.4) ease-out; }
+  /* Waiting for the map pin: the ripple must not sit there before the stamp lands. */
+  .is-following .visit-stamp-ripple { animation-fill-mode: forwards; }
 }
 @keyframes visit-stamp-slam {
   0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
@@ -2295,7 +2311,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
   line-height: 1.4;
 }
 
-/* Community verification (js/community.js): tree check block, contributions card, add-a-tree card.
+/* Community verification (js/community.js): tree check block, contributions card.
    Same vocabulary as the rest of the inspector: white cards, 1px hairlines, 10px radius, green
    accents, 2px line icons in currentColor. */
 .community-icon { width: 20px; height: 20px; flex-shrink: 0; display: block; }
@@ -2348,7 +2364,7 @@ dd > .ext-link, .story-list .ext-link { display: inline-block; min-height: 24px;
 .report-input,
 .report-textarea {
   border-radius: 12px;
-  background: #fbfdfb;
+  background: var(--surface);
   transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background var(--motion-fast) ease;
 }
 
@@ -2666,7 +2682,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 @keyframes community-status-badge-in { from { opacity: 0; transform: translateY(-3px) scale(0.86); box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } 65% { opacity: 1; transform: translateY(0) scale(1.05); box-shadow: 0 0 0 4px rgba(var(--forest-rgb), 0.12); } to { transform: none; box-shadow: 0 0 0 0 rgba(var(--forest-rgb), 0); } }
 @media (prefers-reduced-motion: reduce) { .community-mine, .community-mine .community-points-chip { animation: none; } button.community-more > .community-icon { transition: none; } .community-verify, .community-chip, .community-verified-detail, .community-place-confirmed-marker-attention, .community-verified-chip { animation: none; transition: none; } .community-verify:active, .community-chip:active { transform: none; } .community-head { transition: none; } }
 
-/* Feedback screen: add a missing tree */
+/* A tree added by a walker: the "I found it" card */
 .community-new-tree {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
   padding: 12px; border-radius: 12px; background: var(--tint-ok); border: 1px solid var(--tint-hairline);
@@ -2747,7 +2763,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-log-icon .community-log-cat-icon { width: var(--row-icon); height: var(--row-icon); object-fit: contain; }
 .community-log-icon .community-log-badge { position: absolute; right: -3px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; color: #fff; background: var(--forest); box-shadow: 0 0 0 1.5px #fff; }
 .community-filter { display: flex; gap: var(--space-2); margin-top: var(--space-2); overflow-x: auto; }
-.community-filter-btn { flex: none; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.community-filter-btn { flex: none; min-height: var(--tap-target); padding: 0 var(--space-3); border-radius: var(--stat-chip-radius); border: var(--c-hairline); background: var(--surface); font: inherit; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; }
 .community-filter-btn.is-active { background: var(--tree-fill); border-color: var(--tree); color: var(--on-fill); }
 .community-filter-btn:focus-visible { outline: 2px solid var(--tree); outline-offset: 2px; }
 .community-log-main { display: grid; min-width: 0; }
@@ -2793,14 +2809,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
 .community-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, 0.12); }
 
-/* Place check note step, add-a-tree form, Community screen sections */
+/* Place check note step, Community screen sections */
 .community-note { display: grid; gap: var(--space-2); }
 .community-note-title { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink); }
 .community-note-title .community-icon { color: var(--tree); }
 .community-note-input { min-height: 0; }
 .community-note-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 
-.community-add-tree, .community-feedback { padding-top: var(--space-1); margin-top: 0; }
 .community-actions { padding-bottom: 0; }
 .community-action-row { --lead-icon: 40px; display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-3); border-radius: var(--c-radius); border: 1px solid rgba(var(--forest-rgb), 0.3); background: var(--tint-ok); color: var(--ink); text-decoration: none; min-height: 56px; box-shadow: var(--c-lift); }
 .community-action-row:hover { background: var(--action-hover-bg); }
@@ -2809,7 +2824,6 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-action-text { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 0.82rem; color: var(--muted); line-height: 1.3; }
 .community-action-text strong { font-size: 0.95rem; color: var(--ink); }
 .community-action-row > .community-icon:last-child { align-self: center; color: var(--muted); }
-.community-new-form { display: grid; gap: 12px; padding: var(--space-3); border-radius: var(--c-radius); background: #f6f9f5; border: 1px solid rgba(var(--forest-rgb), 0.22); }
 .community-location {
   display: flex; align-items: center; gap: 8px; padding: var(--space-2) 12px; border-radius: 10px;
   font-size: 0.86rem; font-weight: 700; line-height: 1.3;
@@ -2817,9 +2831,7 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .community-location .community-icon { width: 18px; height: 18px; }
 .community-location.is-good { background: var(--ok-bg); color: var(--ok-ink); }
 .community-location.is-wait { background: var(--gold-tint); color: var(--warn-ink); }
-.community-field { display: grid; gap: var(--space-2); font-size: 0.9rem; font-weight: 800; color: var(--ink); }
 .community-optional { font-weight: 400; color: var(--muted); }
-.community-input { min-height: 44px; resize: none; }
 .community-issue-link { grid-column: 2; justify-self: start; font-size: 0.78rem; font-weight: 700; color: var(--tree); }
 
 .report-issue {
@@ -2844,6 +2856,13 @@ button.community-more:focus-visible { outline: 2px solid var(--tree); outline-of
 .report-issue-toggle:hover {
   color: var(--ink);
 }
+
+/* One problem control per page: where the check card is, it is the way to report (with its own "Describe it" link);
+   a form already open is never taken away. */
+.tree-detail:has(.community-check) > .report-issue:not(:has(textarea)),
+.place-detail:has(.community-check) > .report-issue:not(:has(textarea)) { display: none; }
+.community-describe { grid-column: 1 / -1; justify-self: start; min-height: 44px; text-align: left; }
+.walk-checkpoint-verify .community-describe { display: none; }
 
 .nearby-sunset { margin: 16px 0 0; text-align: center; }
 
@@ -3080,7 +3099,11 @@ dd {
   margin: -2px 0 var(--space-2);
 }
 
+/* The rows share the list's columns, so the line column is as wide as the longest line name on the board. */
 .departures-list {
+  display: grid;
+  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -3088,9 +3111,12 @@ dd {
 
 .departure-item {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-column: 1 / -1;
+  /* Without subgrid, each row keeps its own three columns. */
+  grid-template-columns: minmax(48px, max-content) minmax(0, 1fr) auto;
+  grid-template-columns: subgrid;
+  column-gap: var(--space-2);
   align-items: center;
-  gap: var(--space-2);
   padding: 8px 0;
   border-bottom: 1px solid var(--divider-soft);
 }
@@ -3129,7 +3155,7 @@ dd {
 }
 
 .departure-time.due {
-  color: #c0392b;
+  color: var(--status-error);
 }
 
 .departures-loading,
@@ -3284,6 +3310,7 @@ dd {
 .community-recover-label { display: block; margin: 12px 0 4px; font-size: .8rem; font-weight: 700; }
 .community-recover-row input { flex: 1; min-width: 0; padding: 8px var(--space-2); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: .9rem; }
 .community-recover-status { min-height: 1.2em; margin: 8px 0 0; color: var(--recover-ink); font-size: .85rem; }
+.community-recover-status.is-error { color: var(--error-ink); }
 
 /* "You need to be close to earn points" note on the tree check card. */
 .community-range { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px var(--space-2); border-radius: var(--c-radius-sm); border-left: 4px solid #8a9a8a; background: #f1f4ec; color: #4b574b; font-size: .78rem; line-height: 1.3; }
@@ -3295,7 +3322,7 @@ dd {
 .community-range-far, .community-range-none { border-left-color: #c58b00; background: var(--gold-tint); color: var(--warn-ink); }
 .community-place-status-slot:empty { display: none; }
 .community-place-status { margin: var(--space-2) 0 12px; border: 1px solid rgba(197, 139, 0, 0.38); border-radius: 8px; background: var(--gold-tint); color: var(--warn-ink); font-size: .82rem; line-height: 1.35; }
-.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
+.community-place-status > summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap-target); padding: var(--space-1) var(--space-2); cursor: pointer; list-style: none; }
 .community-place-status > summary::-webkit-details-marker { display: none; }
 .community-place-status-summary > .community-icon:first-child { width: 18px; height: 18px; flex: none; }
 .community-place-status-copy { display: grid; gap: 1px; min-width: 0; }
@@ -3528,8 +3555,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 
 /* Feedback screen: roomier spacing; one column with clear groups */
 .report-screen { display: grid; gap: var(--space-4); padding: 4px 2px 12px; }
-.report-type-field label { display: grid; gap: 8px; font-size: 0.95rem; font-weight: 800; color: var(--ink); }
-.report-type-field select { min-height: 48px; padding: 0 12px; }
 .report-screen .report-form { gap: var(--space-4); padding: 16px; border-radius: var(--c-radius); border: var(--c-hairline); background: var(--surface); }
 .report-screen .report-form label { gap: 8px; font-size: 0.95rem; }
 .report-screen .report-intro { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
@@ -3537,11 +3562,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
 .report-screen .report-photo-field { padding: 12px; border-radius: 10px; border: 1px dashed rgba(36, 56, 47, 0.3); background: #f8faf7; gap: 8px; }
 .report-screen .report-form-actions { gap: var(--space-2); padding-top: 2px; }
 .report-screen .report-form-actions .button { min-height: 46px; padding: 0 20px; }
-.report-screen .community-new-form { gap: 16px; padding: 16px; }
-.report-screen .community-field { gap: 8px; }
-.report-screen .community-note-actions { gap: 12px; padding-top: 2px; }
 @media (max-width: 600px) { .report-screen .report-form-actions .button { flex: 1 1 0; } }
-.report-screen .report-type-field select.report-textarea { min-height: 48px; height: 48px; padding: 0 12px; resize: none; }
 
 /* "Update ready" prompt (showUpdateBanner in js/nav.js). Top card on phones, where the bottom is
    taken by the nav bar and the inspector sheet; bottom-centre on wider screens. */
@@ -3834,10 +3855,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: none;
 }
 
-.search-clear {
-  right: 8px;
-}
-
 .search-results {
   display: grid;
   gap: var(--space-2);
@@ -3868,26 +3885,6 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   text-transform: uppercase;
 }
 
-.report-type-field {
-  margin-bottom: 2px;
-  padding: 12px var(--space-3);
-  border: 1px solid var(--border-soft);
-  border-radius: 14px;
-  background: var(--surface-tint);
-}
-
-.report-type-field label {
-  display: grid;
-  gap: 8px;
-  color: var(--accent-ink);
-  font-size: 0.84rem;
-  font-weight: 800;
-}
-
-.report-type-field select {
-  min-height: 44px;
-}
-
 .community-hero {
   background: var(--surface-soft);
   box-shadow: 0 10px 24px rgba(27, 65, 43, 0.1);
@@ -3916,8 +3913,7 @@ button.community-badge-chip:focus-visible { outline: 2px solid var(--tree); outl
   box-shadow: var(--inspector-shadow-small);
 }
 
-.settings-form > .settings-walking,
-.report-type-field {
+.settings-form > .settings-walking {
   background: var(--surface-soft);
   border-color: var(--border-soft);
 }
@@ -4837,8 +4833,14 @@ body.nearby-missing-open { overflow: hidden; }
 .nearby-missing-choice input:focus-visible { outline: 2px solid var(--forest); outline-offset: 2px; }
 .nearby-missing .report-note { margin: 0; font-size: 0.9rem; line-height: 1.5; color: var(--muted); }
 .nearby-missing .nearby-missing-tree { display: grid; gap: 12px; padding: 12px; border-radius: 12px; background: var(--surface-soft); border-left: 4px solid var(--forest); }
-.nearby-missing .nearby-missing-tree[hidden] { display: none; }
-.nearby-missing .nearby-missing-location { padding: var(--space-2) 12px; border-radius: 10px; background: rgba(var(--forest-rgb), 0.07); color: var(--ink); }
+.nearby-missing .nearby-missing-place { display: grid; gap: var(--space-4); }
+.nearby-missing .nearby-missing-tree[hidden], .nearby-missing .nearby-missing-place[hidden], .nearby-missing .nearby-missing-public[hidden], .nearby-missing .community-location[hidden] { display: none; }
+.nearby-missing-field { display: grid; gap: var(--space-1); }
+.nearby-missing .nearby-missing-error { color: var(--status-error); font-weight: 700; }
+.nearby-missing .report-input[aria-invalid="true"], .nearby-missing .report-textarea[aria-invalid="true"],
+.nearby-missing .report-input[aria-invalid="true"]:focus-visible, .nearby-missing .report-textarea[aria-invalid="true"]:focus-visible { border-color: var(--status-error); outline-color: var(--status-error); }
+.community-location.is-good .nearby-missing-fix-wait, .community-location.is-wait .nearby-missing-fix-good { display: none; }
+.nearby-missing .community-location .community-icon { flex: none; }
 .nearby-missing .report-form-actions { gap: var(--space-2); padding-top: 2px; }
 .nearby-missing .report-form-actions .button { min-height: 48px; padding: 0 20px; }
 @media (max-width: 600px) { .nearby-missing .report-form-actions .button { flex: 1 1 0; } }
@@ -4898,7 +4900,7 @@ body.nearby-missing-open { overflow: hidden; }
 .community-moved-fig-north path { fill: none; stroke: #3b3f45; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .community-moved-fig-north text { font-size: 10px; text-anchor: middle; }
 .community-moved-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); }
-.community-moved-links .community-link { min-height: 36px; display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
+.community-moved-links .community-link { min-height: var(--tap-target); display: inline-flex; align-items: center; gap: 0.3em; padding: 0 4px; color: var(--c-reward-ink); }
 .community-moved-verify { display: grid; gap: var(--space-2); }
 .community-moved-verify-btn { justify-content: flex-start; }
 .community-moved-verify-btn .community-verify-copy { flex: 1 1 auto; }
@@ -4993,7 +4995,6 @@ body.nearby-missing-open { overflow: hidden; }
    so it reads as the same surface as the box behind it. */
 :root[data-theme="dark"] .settings-section.community-reports { background: transparent; border-color: transparent; box-shadow: none; }
 :root[data-theme="dark"] .community-dot { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px rgba(255, 255, 255, 0.14); }
-:root[data-theme="dark"] .community-new-form { background: var(--surface-soft); }
 :root[data-theme="dark"] .community-recover-code code { background: var(--surface-tint); }
 :root[data-theme="dark"] .community-recover summary svg { color: var(--recover-ink); } /* beats the account card's muted icon */
 :root[data-theme="dark"] .community-nudge-setting, :root[data-theme="dark"] .community-recover-text { color: var(--muted); }
@@ -5363,7 +5364,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 /* The figures are one chip row (N stops · km · min) at the top of the walk, under the header. Columns share the width but never go below their text ("1 hr 28 min" keeps its tile). */
 .walk-stats { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: var(--space-2); width: 100%; container-type: inline-size; }
 /* Stops, distance, time, difficulty and coins are all the place page's square stat chip (.walk-chip), at its size. */
-.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
+.walk-detail .walk-chip, .walk-stop-panel .walk-chip, .walk-card .walk-chip, .walk-complete .walk-chip { box-sizing: border-box; justify-content: center; gap: var(--space-2); min-height: var(--stat-chip-h); padding: var(--space-1) var(--space-3); border-radius: var(--stat-chip-radius); border-color: var(--border-accent); background: var(--place-control, rgba(var(--forest-rgb), 0.09)); color: var(--place-ink, #1a5236); font-size: 0.88rem; font-weight: 650; white-space: normal; }
 .walk-stat { min-width: 0; }
 .walk-stats > .walk-coin-chip, .walk-stats > .walk-difficulty-chip { min-width: 0; white-space: nowrap; }
 .walk-stat-icon { flex: none; width: 28px; height: 28px; }
@@ -5521,6 +5522,11 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-stop-label { color: var(--gold-ink); font-size: 0.85rem; font-style: italic; }
 .walk-stop-done { flex: none; align-self: center; color: #1f6b43; font-weight: 700; font-size: 0.85rem; }
 .walk-actions { display: flex; gap: var(--space-2); align-items: stretch; }
+/* The app's "On your lock screen" row: a settings row whose control is a button (js/walk-lockscreen.js). */
+.walk-lock-row { margin-top: var(--space-3); cursor: default; }
+.walk-lock-row > .button { flex: none; width: auto; min-width: 0; padding: 0 var(--space-4); }
+/* The sheet's heading keeps clear of the card's close button. */
+.walk-lock-card .onboarding-step-title { padding: 0 var(--tap-target); }
 /* The walk's buttons are the shared .button (primary) and .button-ghost; here only their size and place in the walk. */
 .walk-btn { min-height: 48px; padding: 0 var(--space-4); white-space: normal; }
 .walk-btn-primary { flex: 1; }
@@ -5574,8 +5580,14 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-complete-tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); }
 .walk-complete-tile strong { color: var(--gold-ink); font-size: 1.2rem; line-height: 1.2; }
 .walk-complete-tile span { color: var(--muted); font-size: 0.85rem; }
-.walk-complete .walk-actions, .walk-complete .walk-complete-next { width: 100%; }
+.walk-complete .walk-actions, .walk-complete .walk-complete-next, .walk-complete .walk-record-row { width: 100%; }
 .walk-next-icon { width: 40px; height: 40px; flex: none; }
+/* Recording for Apple Health (js/walk-recording.js): the chip and Finish on one row, and the result tile across the card. */
+.walk-record-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.walk-record-row > .walk-chip { min-width: 0; gap: var(--space-2); }
+.walk-record-row > .button { flex: none; min-height: var(--tap-target); }
+.walk-record-actions > .walk-btn { flex: 1; }
+.walk-complete-tiles.walk-record-result { grid-template-columns: 1fr; }
 /* Walk progress is one compact row (label, the coins line, the app-only note), wrapping only when the phone is too narrow. */
 .walk-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); margin: 8px 0 4px; padding: 8px var(--space-3); border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--tile-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-score h3 { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -5654,6 +5666,50 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-num.is-just-reached::before, .walk-stop-badge.is-just-reached::before,
   .walk-stop-reward-burst { display: none; }
   .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
+}
+
+/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
+   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
+   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
+   tree's facts, large text) the sheet scrolls rather than clipping. */
+@media (max-width: 760px) {
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 620px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
+  .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
+  .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
+  .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.9rem; }
+  .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.4rem; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-check { top: 3px; right: 1px; width: 16px; height: 16px; font-size: .64rem; }
+  .inspector.is-walk-stop .walk-stop-heading { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); row-gap: var(--space-1); }
+  .inspector.is-walk-stop .walk-stop-title { flex-basis: 100%; }
+  .inspector.is-walk-stop .walk-stop-sub { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-heading .walk-chip { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-panel .walk-fact { max-height: none; line-height: 1.3; }
+  .inspector.is-walk-stop .walk-stop-body > .walk-places { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-1); margin-bottom: 0; }
+  .inspector.is-walk-stop .walk-places > .detail-section-heading { flex: none; margin: 0; }
+  .inspector.is-walk-stop .walk-places-row { flex: 1; min-width: 0; margin: 0; justify-content: flex-end; }
+  /* One town has its name beside its shield; several share the row beside the heading, each name under its shield. */
+  .inspector.is-walk-stop .walk-places-row > li:only-child > .walk-place-item { flex-direction: row; }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) { flex-wrap: nowrap; justify-content: space-around; gap: var(--space-1); }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) > li { flex: 1; min-width: 0; display: flex; justify-content: center; }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) .walk-place-item { gap: var(--space-1); padding-inline: 0; }
+  .inspector.is-walk-stop .walk-place-shield .app-icon { width: auto; height: auto; max-width: var(--tap-target); max-height: var(--tap-target); }
+  .inspector.is-walk-stop .walk-place-shield .app-icon:not([src$="-badge.png"]) { width: var(--tap-target); height: var(--tap-target); }
+  .inspector.is-walk-stop .walk-stop-body .sources-block { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-body .sources-block .detail-section-heading { margin: var(--space-1) 0; }
+  /* Sources share a row only when each fits whole; otherwise one to a line. The rules between them are drawn by each row's own edge. */
+  .inspector.is-walk-stop .walk-stop-body .sources-list { display: flex; flex-wrap: wrap; }
+  .inspector.is-walk-stop .walk-stop-body .sources-list > li { flex: 1 1 auto; min-width: 0; border-top: 0; box-shadow: 0 0 0 1px var(--divider-soft); }
+  .inspector.is-walk-stop .walk-stop-body .sources-row { gap: var(--space-1); padding-inline: var(--space-2); }
+  .inspector.is-walk-stop .walk-stop-body .sources-row-title { font-size: 0.8rem; }
+  .inspector.is-walk-stop .walk-stop-info { padding-block: var(--space-1); }
+}
+
+/* A 380px phone keeps the 48px badge at a stop too: these outrank the taller-sheet rules above. */
+@media (max-width: 380px) {
+  .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.7rem; }
+  .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.25rem; }
 }
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
@@ -5736,6 +5792,24 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in var(--motion-screen) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in var(--motion-screen) ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* The first visit of a session (js/town-entrance.js): instead of settling in, the crest drops and swings from its top to rest. */
+@keyframes town-crest-swing {
+  0% { opacity: 0; transform: translateY(calc(-1 * var(--space-4))) rotate(-16deg); }
+  20% { opacity: 1; transform: translateY(0) rotate(12deg); }
+  40% { transform: rotate(-8deg); }
+  60% { transform: rotate(5deg); }
+  80% { transform: rotate(-2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .town-sheet-icon.town-enter.town-crest-swing { transform-origin: 50% 0; animation: town-crest-swing var(--motion-town-entrance) var(--ease-in-out) both; }
+}
+/* The outgoing copy of a tab (js/section-tabs.js) or a screen (js/inspector.js) is a picture of what the reader is leaving. Putting the nodes
+   there would start their CSS animations again from the first, often hidden, frame: in the copy everything rests where its entrance ends. The
+   slide itself is a Web Animation, so it still runs. The stamp's old count is only drawn to roll away, so at rest it is gone. */
+:is([data-tab-slide-layer], .inspector-screen-ghost) *, :is([data-tab-slide-layer], .inspector-screen-ghost) *::before,
+:is([data-tab-slide-layer], .inspector-screen-ghost) *::after { animation: none !important; }
+:is([data-tab-slide-layer], .inspector-screen-ghost) .visit-stamp-old { display: none; }
 /* About tab entrance (same once-per-town mechanism): the stat tiles stagger in, then the story and the monarch card rise. Transform and
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
@@ -5760,11 +5834,16 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
 }
-/* js/app.js adds .town-royal--replay for one frame the first time the monarch card is scrolled into view (once per town): it switches the
-   badge's existing load animations off, and removing it after a reflow restarts them, so the portrait pops and shines again. No new keyframes. */
+/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--waiting puts a badge whose animations
+   finished off screen back to their hidden start until it is scrolled to: taking it off starts them again. .town-royal--played stays on a card
+   drawn after the reader has seen them play, so the badge rests finished. No new keyframes. */
 @media (prefers-reduced-motion: no-preference) {
-  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge, .town-royal--waiting .tree-history-badge *, .town-royal--waiting .tree-history-shine::before,
+  .town-royal--played .tree-history-badge, .town-royal--played .tree-history-badge *, .town-royal--played .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge { opacity: 0; }
 }
+/* A notice above the strip (mapDataNoticeHtml, townNoticeHtml) already takes the body's top padding: nothing to cancel. */
+.town-notice + .town-tabs, #placeDataNote + .town-tabs { margin-top: 0; }
 .town-tabs + .filter-rail { margin-top: 0; }
 .town-tabs:not(:has(+ .filter-rail)) { margin-bottom: var(--panel-pad-top); }
 .town-tab {
@@ -5800,6 +5879,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat-icon { grid-area: art; display: block; width: 36px; height: 36px; }
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .town-stat-count { grid-area: count; text-align: right; font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.town-stat-count.is-counting { position: relative; color: transparent; }
+.town-stat-count-live { position: absolute; inset: 0; color: var(--ink); }
 .town-stat-label { grid-area: label; text-align: right; font-size: 0.75rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
 /* The right-hand column mirrors the left: the art at the left of the tile, the count and label to its right, left-aligned. */
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }

@@ -25,6 +25,11 @@ function setMap3dPreference(on) {
   _map3dPreference = Boolean(on);
   try { localStorage.setItem(MAP_3D_OFF_KEY, on ? "0" : "1"); } catch {}
   state.tiltBetaTarget = on ? state.tiltBetaSensor : 0;
+  // Reduced motion: the map is laid flat (or back) at once, with no pitch ease.
+  if (prefersReducedMotion()) {
+    state.tiltBetaSmoothed = tiltBetaTargetNow();
+    state.tiltBetaVelocity = 0;
+  }
   startCompassSmoothing();
   requestDraw();
 }
@@ -56,8 +61,58 @@ function tiltActive() {
   // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
   // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
   if (tiltFlatFitting) return false;
-  // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
-  return Boolean(hasRealLocation()) && !radiusOffSurvey() && !(typeof townFrameScope === "function" && townFrameScope() && !selectedCompassTarget()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // A radius-off survey (category landing, Nearby All) and a town's page are flat too, and ease down to it the same way;
+  // with reduced motion they are flat at once.
+  if (prefersReducedMotion() && (radiusOffSurvey()
+    || (typeof townFrameScope === "function" && townFrameScope() && !selectedCompassTarget()))) return false;
+  return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+}
+
+// Solves a fit for the pitch the map is heading for while it is still well short of it: coming back from a flat screen
+// (a town, a walk) with the phone raised, a fit for the pitch drawn now lands far too wide and the camera then chases it.
+const TILT_LANDING_FIT_GAP_DEG = 5;
+
+function tiltLandingFitDue() {
+  return !prefersReducedMotion() && Math.abs(tiltBetaTargetNow() - drawnTiltBeta()) > TILT_LANDING_FIT_GAP_DEG;
+}
+
+let _drawnTilt = null; // the pitch on screen while a fit is being solved for the landing one
+
+// Solves something as it will be at another pitch: the one the phone is held at, unless told which.
+function atLandingTilt(solve, beta = tiltBetaTargetNow()) {
+  const outer = _drawnTilt;
+  const was = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  if (!outer) _drawnTilt = was;
+  state.tiltBetaSmoothed = beta;
+  state.tiltLimitBounceSeconds = null;
+  _tiltActiveFrame = undefined;
+  _tiltProjectionCache = undefined;
+  try { return solve(); } finally {
+    _drawnTilt = outer;
+    state.tiltBetaSmoothed = was.beta;
+    state.tiltLimitBounceSeconds = was.bounce;
+    _tiltActiveFrame = was.frame;
+    _tiltProjectionCache = undefined;
+  }
+}
+
+function drawnTiltBeta() {
+  return _drawnTilt ? _drawnTilt.beta : state.tiltBetaSmoothed;
+}
+
+// Reads something as it is drawn now, even from inside a fit being solved for the landing pitch.
+function atDrawnTilt(read) {
+  const drawn = _drawnTilt;
+  if (!drawn) return read();
+  const landing = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  const show = (tilt) => {
+    state.tiltBetaSmoothed = tilt.beta;
+    state.tiltLimitBounceSeconds = tilt.bounce;
+    _tiltActiveFrame = tilt.frame;
+    _tiltProjectionCache = undefined;
+  };
+  show(drawn);
+  try { return read(); } finally { show(landing); }
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see
@@ -164,12 +219,15 @@ function tiltBetaTargetNow() {
   return typeof tiltFlatScreenActive === "function" && tiltFlatScreenActive() ? 0 : state.tiltBetaTarget;
 }
 
+function tiltBetaSpringOmega() {
+  return tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE;
+}
+
 // Advances state.tiltBetaSmoothed one frame towards state.tiltBetaTarget and runs the limit bounce off it.
 // Returns the pitch before the step.
 function tiltAdvanceBeta(dt) {
   const previousBeta = state.tiltBetaSmoothed;
-  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, tiltBetaTargetNow(), dt,
-    tiltTuned("rate", TILT_BETA_SMOOTHING_RATE) * TILT_BETA_SPRING_OMEGA_PER_RATE);
+  const step = tiltBetaSpringStep(previousBeta, state.tiltBetaVelocity, tiltBetaTargetNow(), dt, tiltBetaSpringOmega());
   state.tiltBetaSmoothed = step.position;
   state.tiltBetaVelocity = step.velocity;
   tiltAdvanceLimitBounce(previousBeta, step.position, dt);
@@ -283,8 +341,13 @@ function tiltRampedAnchor(isSelected, useFinalBrowseState = false) {
   // two browsed spots stays put: both ends are the centred pivot.
   // The anchor keeps its normal-pan value through a free pan (the cull below is what free pan turns off):
   // the camera distance is derived from it, and the horizon must not move when a drag begins.
-  const to = nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
+  // The ahead view holds the dot low at every tilt, and eases there and back on its own clock (js/nearby-ahead.js).
+  const to = state.aheadView ? aheadAnchorFraction() : nearbyPivotAnchorFraction(!tiltCullsBehindByAnchor());
   if (useFinalBrowseState) return to;
+  if (state.aheadTransition) {
+    const from = state.aheadTransition.fromAnchor;
+    return from + (to - from) * aheadTransitionProgress();
+  }
   const progress = nearbyOriginTransitionEasedProgress();
   if (progress == null) return to;
   const slide = state.nearbyOriginTransition;

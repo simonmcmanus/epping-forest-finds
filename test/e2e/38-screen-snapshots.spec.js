@@ -88,22 +88,41 @@ test("snapshot: feedback screen", async ({ page }) => {
   await expect(page).toHaveScreenshot("feedback-screen.png", { fullPage: false });
 });
 
-test("snapshot: add a missing tree form, with its tag photo field", async ({ page }) => {
-  await setup(page, "/feedback");
-  await page.selectOption("#reportType", "tree");
-  await expect(page.locator("#communityTreePhoto")).toBeAttached();
-  await page.locator("#communityTreePhoto").scrollIntoViewIfNeeded();
-  await settle(page);
-  await expect(page).toHaveScreenshot("feedback-add-tree.png", { fullPage: false });
-});
+for (const [kind, name] of [["Tree", "tree"], ["Place", "place"]]) {
+  test(`snapshot: add a missing ${name} form, opened from Feedback`, async ({ page }) => {
+    await setup(page, "/feedback");
+    await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    await page.getByRole("radio", { name: kind }).check();
+    await expect(page.getByRole("dialog").getByLabel(/Photo \(optional\)/)).toBeAttached();
+    await settle(page);
+    await expect(page).toHaveScreenshot(`feedback-missing-${name}.png`, { fullPage: false });
+  });
+}
 
-test("snapshot: add a missing place form, with its photo field", async ({ page }) => {
-  await setup(page, "/feedback");
-  await page.selectOption("#reportType", "place");
-  await expect(page.locator("#communityPlacePhoto")).toBeAttached();
-  await page.locator("#communityPlacePhoto").scrollIntoViewIfNeeded();
-  await settle(page);
-  await expect(page).toHaveScreenshot("feedback-add-place.png", { fullPage: false });
+// The tag message and the Place checkbox on the missing report (the other field messages are in 62-nearby-missing).
+test.describe("Missing report snapshots with a location", () => {
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
+  test.beforeEach(async ({ page }) => {
+    await setup(page);
+    await page.getByRole("button", { name: "Something missing from here?" }).click();
+  });
+
+  test("snapshot: missing report, tag needed", async ({ page }) => {
+    await page.getByRole("button", { name: "Send report" }).click();
+    await expect(page.locator("#nearbyMissingTagError")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("missing-tag-needed.png", { fullPage: false });
+  });
+
+  for (const ticked of [true, false]) {
+    test(`snapshot: missing place from Nearby, at the place ${ticked ? "ticked" : "unticked"}`, async ({ page }) => {
+      await page.getByRole("radio", { name: "Place" }).check();
+      await page.getByRole("checkbox", { name: "I'm at this place now" }).setChecked(ticked);
+      await settle(page);
+      await expect(page).toHaveScreenshot(`missing-place-${ticked ? "here" : "away"}.png`, { fullPage: false });
+    });
+  }
 });
 
 test("snapshot: onboarding on a first visit", async ({ page }) => {
@@ -672,7 +691,10 @@ test.describe("Tree report-a-problem form states", () => {
   const issueForm = (page) => page.locator(".report-issue");
   const status = (page) => page.locator(".report-issue .report-status");
 
+  // Outside the beta: there is no check card, so the problem link is the way in.
   test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: false })));
+    await page.route("**/api/features**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ community: false }) }));
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await page.click("[data-action='report-issue']");
     await expect(page.locator(".report-issue textarea")).toBeVisible();
@@ -1057,13 +1079,16 @@ test("snapshot: plaque page", async ({ page }) => {
   await expect(page).toHaveScreenshot("plaque-page.png", { fullPage: false });
 });
 
-// The public-page notice on the feedback and add-a-place forms (the tree form has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
+// The public-page notice on the feedback and missing-place forms (a tree report has none) ends in a "Privacy & Terms" link. It sits below the fields, so these
 // scroll it into view rather than changing the existing form snapshots above.
 for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place"]]) {
   test(`snapshot: ${reportType} form notice with its Privacy & Terms link`, async ({ page }) => {
     await setup(page, "/feedback");
-    await page.selectOption("#reportType", reportType);
-    const link = page.locator(".community-public-notice .ext-link:visible");
+    if (reportType === "place") {
+      await page.getByRole("button", { name: "Something missing from the map?" }).click();
+      await page.getByRole("radio", { name: "Place" }).check();
+    }
+    const link = page.locator(".community-public-notice .ext-link:visible").last();
     await link.scrollIntoViewIfNeeded();
     await expect(link).toBeVisible();
     await expect(link).toContainText("Privacy & Terms");
@@ -1071,6 +1096,30 @@ for (const [reportType, name] of [["feedback", "feedback"], ["place", "add-place
     await expect(page).toHaveScreenshot(`feedback-${name}-privacy-link.png`, { fullPage: false });
   });
 }
+
+// A member's way to describe what the tree choices do not cover, inside "Something not right?".
+test("snapshot: tree check, describe a problem link in Something not right", async ({ page }) => {
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  const fold = page.locator("#inspectorBody .community-quiet-toggle");
+  if (await fold.isVisible()) await fold.click();
+  await page.getByRole("button", { name: "Something not right?" }).click();
+  const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+  await describe.scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("tree-check-describe-link.png", { fullPage: false });
+});
+
+test("snapshot: tree check, answered card with the describe a problem link", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.addInitScript((target) => localStorage.setItem("ff-community-local-v1", JSON.stringify({
+    [target]: { id: "answered-tree", status: "VERIFIED", ts: Date.now() - 60_000 },
+  })), `tree:${FIXTURE_TREE.recordNumber}`);
+  await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+  const describe = page.getByRole("button", { name: "Something else wrong? Describe it" });
+  await describe.scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot("tree-check-answered-describe-link.png", { fullPage: false });
+});
 
 // Underground and National Rail stations draw their own glyph on the pin head (white in light, dimmed white in dark,
 // see "Map pin contrast" in 74-contrast-audit.spec.js). Only the two station filters are on, with everything beyond the
@@ -1111,5 +1160,149 @@ test.describe("Station pin snapshots", () => {
     expect(await page.evaluate(() => document.documentElement.dataset.theme), "the dark theme is applied").toBe("dark");
     await expectDimmedPinHeads(page, "the station pins are drawn on the dark map");
     await expect(page).toHaveScreenshot("dark-map-station-pins.png", { fullPage: false });
+  });
+});
+
+test("snapshot: reload message when part of the app fails to load", async ({ page }) => {
+  await mockCowApi(page);
+  // app.js is the last script and starts everything: without it the screen is the bare shell, the same every time.
+  await page.route("**/js/app.js*", (route) => route.abort());
+  await page.goto("/nearby");
+  await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot("boot-part-missing.png", { fullPage: false });
+});
+
+test.describe("from far away", () => {
+  test.use({ geolocation: { latitude: 51.508, longitude: -0.1281, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("snapshot: walk stop that is too far to walk to", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/loughton-pub-crawl");
+    await page.waitForFunction(() => loadedWalks() && hasRealLocation());
+    await page.getByRole("button", { name: "Start the walk" }).click();
+    await expect(page.locator(".walk-travel")).toContainText("Too far to walk");
+    await page.locator("#locationInviteBanner").evaluate((el) => { el.hidden = true; });
+    await waitForUiToSettle(page);
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot("walk-stop-too-far.png", { fullPage: false });
+  });
+});
+
+test("snapshot: station departures with a long line name and a Due row", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await page.route("**/.netlify/functions/transport-departures*", (route) => route.fulfill({ json: { departures: [
+    { line: "Hammersmith & City", direction: "Hammersmith via King's Cross St Pancras", minutesAway: 4 },
+    { line: "Central", direction: "Ealing Broadway via Newbury Park", due: true },
+  ] } }));
+  await setup(page, "/nearby");
+  // Opened by its address, as a shared link would.
+  const key = await page.evaluate(() => placeHashKey(state.landmarks.find((place) => place.name === "South Woodford" && isTrainCategory(place))));
+  await page.goto(`/nearby#place=${encodeURIComponent(key)}`);
+  await expect(page.locator(".departure-line")).toHaveText(["Hammersmith & City", "Central"]);
+  await expect(page.locator(".departure-time.due")).toHaveText("Due");
+  await settle(page);
+  await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(page.locator(".departure-time.due")).toBeInViewport();
+  await waitForUiToSettle(page);
+  await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
+});
+
+test.describe("offline, with the service worker", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  // Walk badges are not saved ahead of use: one never shown online is answered with the plain walking picture.
+  test("snapshot: walks list offline, badges never seen shown as the walking picture", async ({ page, context }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    // The one-off "Saved for offline" note fades on a timer: mark it as already seen.
+    await page.addInitScript(() => localStorage.setItem("ff-offline-saved-toast-v1", "1"));
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded === true && navigator.serviceWorker?.controller, null, { timeout: 60_000 });
+    await expect.poll(() => page.evaluate(async () => Boolean(await caches.match("/data/icons/walks-walking.png")))).toBe(true);
+    // The walks and their towns are read while online, without drawing any card.
+    await page.waitForFunction(() => loadedTowns() && loadedWalks());
+    await context.setOffline(true);
+    await page.evaluate(() => chooseTown("loughton"));
+    await page.locator("#inspectorBody .town-tabs").getByText("Walks").click();
+    const badge = page.locator('#inspectorBody .walk-card img[src*="walk-badges/"]').first();
+    await expect(badge).toBeVisible();
+    await expect.poll(() => badge.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+    // What the badge's address answers with is the walking picture, byte for byte.
+    expect(await badge.evaluate(async (img) => {
+      const bytes = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer()).join();
+      return (await bytes(img.currentSrc)) === (await bytes("/data/icons/walks-walking.png"));
+    })).toBe(true);
+    await badge.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await settle(page);
+    await expect(page).toHaveScreenshot("walks-offline-plain-badges.png", { fullPage: false });
+  });
+});
+
+// A station's own screen ends with its live departures (js/app.js loadTransportDepartures): loading, the list, none due
+// and unavailable. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
+test.describe("Station departures snapshots", () => {
+  const STATION = "/nearby#place=id:node/3076573914";
+  const DEPARTURES = {
+    stopName: "Buckhurst Hill Underground Station",
+    departures: [
+      { line: "Central", direction: "West Ruislip", minutesAway: 0, due: true },
+      { line: "Central", direction: "Epping", minutesAway: 4, due: false },
+      { line: "Central", direction: "Ealing Broadway", minutesAway: 11, due: false },
+    ],
+  };
+
+  async function openStation(page, respond) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await page.route("**/.netlify/functions/transport-departures?**", respond);
+    await setup(page, STATION);
+    await expect(page.locator("#inspectorTitle")).toContainText("Buckhurst Hill");
+  }
+
+  async function shoot(page, state, file) {
+    await expect(state).toBeVisible();
+    // Scroll the panel to its very end, so the section (the last thing on the page) is clear of the panel's edge.
+    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
+    });
+    await settle(page);
+    await expect(state).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  const answer = (body, status = 200) => (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+  test("snapshot: station page, next departures", async ({ page }) => {
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await shoot(page, page.locator(".departures-list"), "station-departures.png");
+  });
+
+  test("snapshot: station page, no departures due", async ({ page }) => {
+    await openStation(page, answer({ stopName: null, departures: [] }));
+    await shoot(page, page.locator(".departures-empty"), "station-departures-empty.png");
+  });
+
+  test("snapshot: station page, departures unavailable", async ({ page }) => {
+    await openStation(page, answer({ error: "Departures lookup failed" }, 502));
+    await shoot(page, page.locator(".departures-error"), "station-departures-unavailable.png");
+  });
+
+  test("snapshot: station page, departures loading", async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    try {
+      await openStation(page, async (route) => {
+        await released;
+        await answer(DEPARTURES)(route);
+      });
+      await shoot(page, page.locator(".departures-loading"), "station-departures-loading.png");
+    } finally {
+      release();
+    }
   });
 });

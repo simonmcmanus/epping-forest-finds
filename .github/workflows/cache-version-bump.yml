@@ -75,10 +75,12 @@ jobs:
             fi
             app_changed=false
             data_changed=false
-            if printf '%s\n' "$changed" | grep -Eq '^(app\.html|manifest\.webmanifest|tree-icon\.svg|css/|js/|sw\.js)'; then
+            # A here-string, not a pipe: grep -q stops at the first match, and under pipefail the writer's
+            # broken pipe on a long file list would read as "no match".
+            if grep -Eq '^(app\.html|manifest\.webmanifest|tree-icon\.svg|css/|js/|sw\.js)' <<<"$changed"; then
               app_changed=true
             fi
-            if printf '%s\n' "$changed" | grep -Eq '^data/'; then
+            if grep -Eq '^data/' <<<"$changed"; then
               data_changed=true
             fi
 

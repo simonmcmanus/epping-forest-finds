@@ -173,8 +173,7 @@ test.describe("Radius zoom limit feedback", () => {
       await page.evaluate((tilted) => {
         if (tilted) {
           state.map3dEnabled = true;
-          state.compassHeadingTarget = state.compassHeading = state.renderedNavigationHeading = 0;
-          state.compassLastEventAt = performance.now();
+          // No compass: with one, the map shows the finds ahead and has no ring to light (js/nearby-ahead.js).
           state.tiltBetaTarget = state.tiltBetaSmoothed = 50;
         }
         state.walkingDistanceMinutes = walkingRadiusFloorMinutes(nearbyOrigin());

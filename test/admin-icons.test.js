@@ -3,53 +3,16 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const zlib = require("node:zlib");
+const { pngPixels } = require("../scripts/lib/icon-fit.js");
 
 const ROOT = path.join(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p));
 
-// Minimal PNG decoder (8-bit RGB/RGBA, non-interlaced): enough to read pixels.
 function decodePng(buf) {
-  let pos = 8, width = 0, height = 0, channels = 0;
-  const idat = [];
-  while (pos < buf.length) {
-    const len = buf.readUInt32BE(pos);
-    const type = buf.toString("ascii", pos + 4, pos + 8);
-    const data = buf.subarray(pos + 8, pos + 8 + len);
-    if (type === "IHDR") {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      assert.equal(data[8], 8);
-      channels = data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0;
-      assert.ok(channels, "RGB or RGBA expected");
-    } else if (type === "IDAT") idat.push(data);
-    pos += 12 + len;
-  }
-  const raw = zlib.inflateSync(Buffer.concat(idat));
-  const stride = width * channels;
-  const px = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    const f = raw[y * (stride + 1)];
-    for (let i = 0; i < stride; i++) {
-      const x = raw[y * (stride + 1) + 1 + i];
-      const a = i >= channels ? px[y * stride + i - channels] : 0;
-      const b = y ? px[(y - 1) * stride + i] : 0;
-      const c = y && i >= channels ? px[(y - 1) * stride + i - channels] : 0;
-      let v;
-      if (f === 0) v = x;
-      else if (f === 1) v = x + a;
-      else if (f === 2) v = x + b;
-      else if (f === 3) v = x + ((a + b) >> 1);
-      else {
-        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
-        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
-      }
-      px[y * stride + i] = v & 255;
-    }
-  }
+  const { width, height, data } = pngPixels(buf);
   const at = (x, y) => {
-    const o = y * stride + x * channels;
-    return { r: px[o], g: px[o + 1], b: px[o + 2], a: channels === 4 ? px[o + 3] : 255 };
+    const o = (y * width + x) * 4;
+    return { r: data[o], g: data[o + 1], b: data[o + 2], a: data[o + 3] };
   };
   return { width, height, at };
 }

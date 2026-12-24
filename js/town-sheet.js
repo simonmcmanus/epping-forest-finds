@@ -15,7 +15,8 @@ function townSheetContext() {
 // With no town on the sheet the Nearby header is unchanged.
 function townSheetIconHtml(context) {
   const enter = townEntranceAttrs("sign", context.town.slug, "");
-  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
+  const swing = enter.cls && typeof claimTownCrestSwing === "function" && claimTownCrestSwing(context.town.slug) ? " town-crest-swing" : "";
+  return `<span class="town-sheet-icon${enter.cls ? ` ${enter.cls}${swing}` : ""}"${enter.attr} data-town-picker-open aria-hidden="true">${appIconHtml(townButtonIconName(context.town.signpost) || context.town.icon || "nearby", "app-icon title-icon")}</span>`;
 }
 function townSheetLineHtml(context) {
   return townSheetLineMarkup(context.town, escapeHtml);
@@ -78,6 +79,7 @@ function openTownPicker(opener, { restoreToken = null } = {}) {
   townPickerState.opener = opener || document.activeElement;
   townPickerState.token = restoreToken || `tp${Date.now()}`;
   state.townChoosing = true;
+  state.townsCameraMoved = false;
   // The first-run consent card and the location invite step aside while the map is being chosen from (CSS), and come back after.
   document.body.classList.add("town-choosing");
   // Remember whether the sheet was minimised so closing the picker restores it.
@@ -126,6 +128,7 @@ function dismissTownPicker({ refit = true, render = true, keepUrl = false } = {}
   townPickerState.onEscape = null;
   if (state.townChoosing) {
     state.townChoosing = false;
+    state.townsCameraMoved = false;
     setTownHover(null);
     document.body.classList.remove("town-choosing");
     if (isBottomSheetLayout() && !townPickerState.sheetWasMinimized) setInspectorMinimized(false, { reframe: false });

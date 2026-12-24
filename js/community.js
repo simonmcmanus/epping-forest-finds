@@ -130,13 +130,23 @@ const COMMUNITY_STATUS_ICON = {
 
 const COMMUNITY_RANKS = [
   { min: 0, name: "Seedling", coin: "seedling" },
-  { min: 5, name: "Sapling", coin: "sapling" },
-  { min: 20, name: "Woodward", coin: "woodward" },
-  { min: 50, name: "Warden", coin: "warden" },
-  { min: 100, name: "Verderer", coin: "verderer" },
-  { min: 250, name: "Conservator", coin: "conservator" },
-  { min: 500, name: "Master of the Forest", coin: "master-of-the-forest" },
+  { min: 25, name: "Sapling", coin: "sapling" },
+  { min: 60, name: "Woodward", coin: "woodward" },
+  { min: 120, name: "Warden", coin: "warden" },
+  { min: 250, name: "Verderer", coin: "verderer" },
+  { min: 500, name: "Conservator", coin: "conservator" },
+  { min: 1000, name: "Master of the Forest", coin: "master-of-the-forest" },
 ];
+// The rank targets before they were raised (mirrors KEPT_RANK_MINS in netlify/functions/lib/community-points.js).
+// Only used for a score this device stored before then: the server decides the kept rank for every newer one.
+const COMMUNITY_KEPT_RANK_MINS = [0, 5, 20, 50, 100, 250, 500];
+
+// The index of the rank a walker holds: by their coins, or the higher one kept from before the targets were raised.
+function communityRankIndex(points, keptRank = 0) {
+  let index = Math.min(COMMUNITY_RANKS.length - 1, Math.max(0, Math.floor(Number(keptRank) || 0)));
+  COMMUNITY_RANKS.forEach((rank, i) => { if (points >= rank.min && i > index) index = i; });
+  return index;
+}
 const COMMUNITY_OUTCOME_TEXT = {
   waiting: "Waiting to send",
   pending: "Awaiting a second opinion",
@@ -280,7 +290,8 @@ async function communityFetchFeatures() {
     if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
-    communityAddCheckToOpenTreeDetail();
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
+    communitySyncOpenDetailCheck();
     communityRefreshStatusSlots();
     // A first location fix may have arrived while the feature response was in flight. Re-run
     // the location invitation now that the gate is known instead of relying on a timing-sensitive
@@ -388,6 +399,8 @@ function communityWriteLocal(map) {
   communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
+  if (typeof treeAlertsRefresh === "function") treeAlertsRefresh();
+  if (typeof widgetStateChanged === "function") widgetStateChanged();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.
@@ -395,7 +408,11 @@ function communityReadScore() {
   try {
     const raw = JSON.parse(localStorage.getItem(communityScoped(COMMUNITY_SCORE_KEY)));
     if (!raw || typeof raw !== "object") return null;
-    return { points: Number(raw.points) || 0, verified: Number(raw.verified) || 0, confirmed: Number(raw.confirmed) || 0, generatedAt: Number(raw.generatedAt) || 0 };
+    const points = Number(raw.points) || 0;
+    // Stored before the targets were raised (no `keptRank` at all): its coins keep the rank they had reached.
+    const keptRank = "keptRank" in raw ? Number(raw.keptRank) || 0
+      : COMMUNITY_KEPT_RANK_MINS.reduce((index, min, i) => (points >= min ? i : index), 0);
+    return { points, verified: Number(raw.verified) || 0, confirmed: Number(raw.confirmed) || 0, generatedAt: Number(raw.generatedAt) || 0, ...(keptRank ? { keptRank } : {}) };
   } catch { return null; }
 }
 
@@ -1259,6 +1276,7 @@ async function communityHandleMovedVerifyNow(button, event) {
   // Not close enough yet: nothing is sent, and the guide beside the action already says why (it is the live region).
   if (verify.state !== "near") return;
   const keyboard = wrap.contains(document.activeElement) && Boolean(event) && event.detail === 0;
+  appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target: moved.target, status: "MOVED_CONFIRMED", targetLat: moved.tlat, targetLon: moved.tlon, accuracy: fix.accuracy, sourceEl: button });
   communityRefreshStatusSlots();
   if (communityTreeDetailIsOpen(moved.target)) communityReturnToNearbyWithReward(moved.target, true, keyboard);
@@ -1268,7 +1286,7 @@ async function communityHandleMovedVerifyNow(button, event) {
 function communitySeeMovedSpot(button) {
   const moved = communityMovedReports().find((m) => m.target === button.dataset.target);
   if (!moved || typeof fitToPoints !== "function") return;
-  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60, animate: !prefersReducedMotion() });
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -1980,12 +1998,31 @@ function communityUpdateCorrections() {
   });
 }
 
+// No tree choice carries a note, so anything else (a wrong species, say) is described in the page's own
+// problem form, which is otherwise hidden while the check card is there (css/inspector.css).
+function communityDescribeLinkHtml() {
+  return `<button class="community-link community-describe" type="button" data-action="community-describe">Something else wrong? Describe it</button>`;
+}
+
+function communityDescribeProblem(button) {
+  const wrapper = button.closest(".tree-detail")?.querySelector(":scope > .report-issue");
+  if (!wrapper) return;
+  const toggle = wrapper.querySelector("[data-action='report-issue']");
+  if (toggle) {
+    wrapper.dataset.fromCheck = "1";
+    toggleLocationIssueForm(toggle);
+  } else {
+    wrapper.querySelector(".report-textarea")?.focus();
+  }
+  wrapper.scrollIntoView({ block: "nearest" });
+}
+
 function communitySectionInnerHtml(target, editing, lat, lon, more = false, adventure = false, tier = "") {
   const local = communityReadLocal()[target];
   const remote = communityOverlay.entries[target];
   const adventureCheck = adventure || Boolean(local && local.adventure);
   if (local && !editing) {
-    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}`;
+    return `${communityBadgeHtml(remote)}${communityMineHtml(COMMUNITY_STATUS_TEXT[local.status] || local.status, local.status, Boolean(local.adventure))}${communityDescribeLinkHtml()}`;
   }
   const [primary, ...others] = COMMUNITY_TREE_CHOICES;
   const chosen = local ? local.status : null;
@@ -1997,7 +2034,7 @@ function communitySectionInnerHtml(target, editing, lat, lon, more = false, adve
   return `${communityBadgeHtml(remote)}
       ${communityChoiceHtml(primary, chosen === primary.status)}
       ${note}
-      ${communityMoreHtml(others.map((c) => communityChoiceHtml(c, chosen === c.status)).join(""), Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
+      ${communityMoreHtml(`${others.map((c) => communityChoiceHtml(c, chosen === c.status)).join("")}${communityDescribeLinkHtml()}`, Boolean(local) || more, communityCorrectionHtml(chosen === COMMUNITY_MOVED_CHOICE.status))}
       ${communityRangeNoteHtml(lat, lon, chosen, adventureCheck, sentenceKind, communityPayoutKind(target))}
       <p class="report-note community-status" aria-live="polite"></p>`;
 }
@@ -2184,22 +2221,39 @@ function communityUsualSlotHtml(item, kind = "tree") {
   return `<div class="community-slot community-slot-usual" data-community-slot="usual">${communityPlaceholderHtml(parts.target, parts.tier, kind, Boolean(parts.adventure))}${parts.tier === "near" ? "" : parts.html}</div>`;
 }
 
-// A tree detail drawn before the feature gate answered has no check block (the slots render as nothing while community
-// is off). When the gate turns on under it, the block is added in place rather than waiting for the next visit.
-function communityAddCheckToOpenTreeDetail() {
+// A detail drawn before the feature gate answered has no check block (the slots render as nothing while community
+// is off). When the gate changes under it, the blocks are added or removed in place rather than waiting for the next
+// visit, so the page always offers exactly one of the check card and "Noticed a problem" (css/inspector.css).
+function communitySyncOpenDetailCheck() {
   if (typeof document === "undefined" || !document.querySelectorAll) return;
   const selected = typeof state !== "undefined" ? state.selected : null;
-  if (!selected || selected.type !== "tree" || !selected.item) return;
-  const article = communityLive("#inspectorBody .tree-detail");
-  if (!article || article.querySelector(".community-slot")) return;
-  const usual = communitySectionHtml(selected.item);
+  if (!selected || !selected.item || (selected.type !== "tree" && selected.type !== "landmark")) return;
+  const tree = selected.type === "tree";
+  const article = communityLive(`#inspectorBody .${tree ? "tree" : "place"}-detail`);
+  if (!article) return;
+  if (!communityEnabled()) {
+    article.querySelectorAll(".community-slot, .community-pointer-slot, .community-verified-slot, .community-verified-detail-slot, .community-place-status-chip-slot, .community-place-status-detail-slot, .community-place-status-slot")
+      .forEach((node) => node.remove());
+    return;
+  }
+  if (article.querySelector(".community-slot")) return;
+  const item = selected.item;
+  if (!tree && isEventCategory(item)) return;
+  const usual = tree ? communitySectionHtml(item) : communityPlaceSectionHtml(item);
   if (!usual) return;
-  const top = communityTopSlotHtml(selected.item);
+  const top = tree ? communityTopSlotHtml(item) : communityPlaceTopSlotHtml(item);
   const row = article.querySelector(".detail-top-row");
   if (top && row) row.insertAdjacentHTML("afterend", top);
+  let lower = usual;
+  if (!tree) {
+    const status = communityPlaceStatusSlotsHtml(item);
+    const actions = row && row.querySelector(".detail-top-actions");
+    if (actions) actions.insertAdjacentHTML("afterbegin", `${status.pointer}${status.chip}`);
+    lower = `${status.detail}${communityPlaceConfirmationHtml(item)}${usual}`;
+  }
   const nearby = article.querySelector("[data-live-nearby]");
-  if (nearby) nearby.insertAdjacentHTML("beforebegin", usual);
-  else article.insertAdjacentHTML("beforeend", usual);
+  if (nearby) nearby.insertAdjacentHTML("beforebegin", lower);
+  else article.insertAdjacentHTML("beforeend", lower);
 }
 
 // The block on a tree's detail screen (js/inspector.js showTreeDetails).
@@ -3016,9 +3070,11 @@ function communityRewardWatch(target, cls) {
 
 if (typeof document !== "undefined" && document.addEventListener) {
   // The row's wash is the longest part of the sequence; when it ends or is cancelled the celebration is over.
+  // Not when it was cancelled only to start again: a list refresh moves the row, which restarts its animations.
   const endReward = (event) => {
     const row = event.target;
     if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
+    if (event.type === "animationcancel" && communityRewardPlaying(row)) return;
     row.classList.remove("is-just-verified", "is-just-reported");
     communityRewardStop(); // the celebration played out: a later rebuild must not start it again
   };
@@ -3066,6 +3122,8 @@ async function communityHandleChoiceNow(button, event) {
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
+  // Felt at the tap itself, ahead of the save.
+  if (status === "VERIFIED") appHaptic("verify");
   await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
@@ -3156,7 +3214,8 @@ async function communityRefreshScore(force = true) {
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
       return;
     }
-    localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify(score));
+    // Always stored with `keptRank`, so it is never mistaken for a score stored before the targets were raised.
+    localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify({ ...score, keptRank: Number(score.keptRank) || 0 }));
     communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
@@ -3211,10 +3270,12 @@ async function communityAdoptServerReports(deviceId) {
   await communityWhenDeviceDecided();
   const scope = communityRequestScope();
   const response = await fetch(`${COMMUNITY_OVERLAY_URL}?me=${encodeURIComponent(deviceId)}&list=1`, { signal: AbortSignal.timeout(6000) });
-  if (!response.ok) return 0;
+  // A refusal or an unreadable answer is a failure, never "no reports": the caller must not switch identity on it.
+  if (!response.ok) throw new Error(`Restore HTTP ${response.status}`);
   const data = await response.json();
+  if (!data || !Array.isArray(data.reports)) throw new Error("Restore answer unreadable");
   const local = {};
-  for (const r of data.reports || []) {
+  for (const r of data.reports) {
     // The same slot rule as the log merge, so a confirmation never takes the place of a verify of the same tree.
     const key = r.target && r.status === "MOVED_CONFIRMED" ? communityMovedConfirmKey(r.target) : r.target || (r.tagNumber ? `new:${r.tagNumber}` : null);
     if (!key || local[key]) continue;
@@ -3229,13 +3290,19 @@ async function communityAdoptServerReports(deviceId) {
 
 async function communityRestore() {
   const status = document.getElementById("communityRecoveryStatus");
-  const say = (text) => { if (status) status.textContent = text; };
+  const say = (text, failed = true) => {
+    if (!status) return;
+    status.classList.toggle("is-error", failed);
+    status.textContent = text;
+  };
   const code = communityParseRecoveryCode((document.getElementById("communityRestoreInput") || {}).value);
   if (!code) return say("That doesn't look like a recovery code. It has 24 letters and numbers.");
   if (!navigator.onLine) return say("Connect to the internet to restore your progress.");
   try {
     const adopted = await communityAdoptServerReports(code);
     if (adopted === null) return say("Your sign-in changed while restoring. Please try again.");
+    // A code nothing was ever reported under is most likely mistyped: switching to it would leave the coins behind.
+    if (!adopted) return say("No reports found for that code. Check it and try again. Nothing on this device has changed.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
@@ -3244,15 +3311,18 @@ async function communityRestore() {
     localStorage.removeItem(COMMUNITY_COINS_PAID_KEY);
     localStorage.removeItem(COMMUNITY_OLDER_PAID_KEY);
     communityPointsHudSync(); // a different identity: the nav total follows it
-    const message = adopted ? `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.` : "Restored. This code has no reports yet.";
-    say(message);
+    const message = `Restored. ${adopted} ${adopted === 1 ? "report" : "reports"} found.`;
+    say(message, false);
     // The account card holds this section and is redrawn for the new id, so say it again once it is back
     // (open, with the new code) or the confirmation would vanish the moment it appeared.
     await communityOpenContributions();
     const details = document.querySelector(".community-recover");
     if (details) details.open = true;
     const after = document.getElementById("communityRecoveryStatus");
-    if (after) after.textContent = message;
+    if (after) {
+      after.classList.remove("is-error");
+      after.textContent = message;
+    }
   } catch {
     say("Couldn't restore right now. Please try again.");
   }
@@ -3262,8 +3332,10 @@ async function communityCopyCode() {
   const status = document.getElementById("communityRecoveryStatus");
   try {
     await navigator.clipboard.writeText(communityRecoveryCode());
+    status?.classList.remove("is-error");
     if (status) status.textContent = "Copied.";
   } catch {
+    status?.classList.remove("is-error");
     if (status) status.textContent = "Select the code and copy it.";
   }
 }
@@ -3433,6 +3505,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (!box) return;
     try { localStorage.setItem(COMMUNITY_NUDGE_OFF_KEY, box.checked ? "0" : "1"); } catch {}
     if (!box.checked) communityNudgeDismiss();
+    if (typeof treeAlertsSwitchChanged === "function") treeAlertsSwitchChanged(box.checked);
   });
 }
 
@@ -3497,54 +3570,10 @@ if (typeof window !== "undefined" && window.addEventListener) {
 // (community/index.html, a static public page).
 const COMMUNITY_EXPLAINER_URL = "/contribute";
 
-// --- "Add a missing tree" on the Community screen ---
-// A new tree needs its tag number (what identifies it) and a close, accurate GPS fix (where it is),
-// so the form says so, shows the live accuracy, and only enables Submit once both are true.
+// --- Missing trees and places: the rules behind the one "Something missing" form (js/report.js) ---
+// A new tree needs its tag number (what identifies it) and a close, accurate GPS fix (where it is); a new
+// place filed by a walker standing at it needs the same fix.
 const COMMUNITY_MAX_ACCURACY_METRES = 30;
-let communityLocationTimer = null;
-
-// Where the Feedback screen shows the add-a-tree / add-a-place forms once their type is picked.
-function communityAddFormHostHtml() {
-  return `<section class="community-add-tree community-add-place"><div id="communityAddBody" hidden></div></section>`;
-}
-
-// The Feedback screen's type picker: the type decides which form is shown (the ordinary feedback form, or
-// the tree or place form with its own location check).
-function communitySetReportType(type) {
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = null;
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = null;
-  const select = document.getElementById("reportType");
-  if (select) select.value = type;
-  const form = document.getElementById("reportForm");
-  const body = document.getElementById("communityAddBody");
-  if (form) form.hidden = type !== "feedback";
-  if (body) {
-    body.hidden = type === "feedback";
-    if (type === "feedback") body.innerHTML = "";
-  }
-  if (type === "tree") communityStartAddTree();
-  else if (type === "place") communityStartAddPlace();
-}
-
-function communityAddTreeFormHtml() {
-  return `<form class="community-new-form" id="communityAddTreeForm" novalidate>
-      <div id="communityLocationStatus" class="community-location" aria-live="polite"></div>
-      <label class="community-field"><span class="community-field-label">Tag number</span>
-        <input id="communityTagInput" class="report-textarea community-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="Printed on the tree's tag, e.g. 11383" required>
-      </label>
-      <label class="community-field"><span class="community-field-label">Anything else? <span class="community-optional">(optional)</span></span>
-        <input id="communityTreeNote" class="report-textarea community-input" type="text" autocomplete="off" maxlength="120" placeholder="Species, size, what's nearby…">
-      </label>
-      ${reportPhotoFieldHtml("communityTreePhoto", "A photo of the tag helps us check the number. It is kept for the review and not published.")}
-      <p id="communityAddTreeStatus" class="report-note community-status" aria-live="polite"></p>
-      <div class="community-note-actions">
-        <button class="community-link" type="button" data-action="community-add-cancel">Cancel</button>
-        <button id="communityAddTreeSubmit" class="button community-send" type="submit" disabled>Submit tree</button>
-      </div>
-    </form>`;
-}
 
 // The fix the new tree would be recorded at, and whether it is good enough.
 function communityCurrentFix() {
@@ -3558,43 +3587,7 @@ function communityCurrentFix() {
   return { ok: true, accuracy };
 }
 
-function communityUpdateAddTreeState() {
-  const status = document.getElementById("communityLocationStatus");
-  const submit = document.getElementById("communityAddTreeSubmit");
-  if (!status || !submit) { clearInterval(communityLocationTimer); communityLocationTimer = null; return; }
-  const fix = communityCurrentFix();
-  const messages = {
-    none: "Turn on location, then stand right next to the tree.",
-    unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
-  };
-  status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
-  status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
-    : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
-  const tag = (document.getElementById("communityTagInput") || {}).value || "";
-  submit.disabled = !(fix.ok && tag.trim());
-}
-
-function communityStartAddTree() {
-  const body = document.getElementById("communityAddBody");
-  if (!body) return;
-  body.innerHTML = communityAddTreeFormHtml();
-  communityUpdateAddTreeState();
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = setInterval(communityUpdateAddTreeState, 1500);
-  const input = document.getElementById("communityTagInput");
-  if (input) input.addEventListener("input", communityUpdateAddTreeState);
-  bindReportPhotoInput(document.getElementById("communityTreePhoto"));
-  const form = document.getElementById("communityAddTreeForm");
-  if (form) form.addEventListener("submit", (event) => { event.preventDefault(); communitySubmitNewTree(); });
-}
-
-function communityCancelAddTree() {
-  communitySetReportType("feedback");
-}
-
-// The tag rules for a new tree, shared by the add-a-tree form and the Nearby "Something missing" panel.
+// The tag rules for a new tree.
 const COMMUNITY_TAG_UNUSABLE_TEXT = "That isn't a usable tag number. Look for the number printed on the tag.";
 function communityTagUnusable(tag) {
   return normalizeTreeNumber(tag) === "0" || !normalizeTreeNumber(tag);
@@ -3606,128 +3599,18 @@ function communityTagKnownText(tag, known) {
   return `Tag ${tag} is already on the map (${treeDisplayName(known)}). Open that tree and check it instead.`;
 }
 
-async function communitySubmitNewTree() {
-  const statusEl = document.getElementById("communityAddTreeStatus");
-  const say = (text) => { if (statusEl) statusEl.textContent = text; };
-  const tag = ((document.getElementById("communityTagInput") || {}).value || "").trim();
-  const note = ((document.getElementById("communityTreeNote") || {}).value || "").trim();
-  if (!tag) return say("Please enter the tree's tag number.");
-  let photo = null;
-  try {
-    photo = await prepareReportPhoto(document.getElementById("communityTreePhoto")?.files?.[0]);
-  } catch (error) {
-    return say(error.message || "Could not prepare that photo.");
-  }
-  if (communityTagUnusable(tag)) return say(COMMUNITY_TAG_UNUSABLE_TEXT);
-  const fix = communityCurrentFix();
-  const here = communityFixLatLon();
-  if (!fix.ok || !here) return say("We need a close, accurate location. Stand next to the tree and wait for a better GPS fix.");
-  const known = communityKnownTreeForTag(tag);
-  if (known) return say(communityTagKnownText(tag, known));
-  const lat = Number(here.latitude.toFixed(6));
-  const lon = Number(here.longitude.toFixed(6));
-  await communitySubmitReport({ kind: "tree", status: "NEW_TREE", target: undefined, targetLat: lat, targetLon: lon, tagNumber: tag, accuracy: Math.round(fix.accuracy), note, photo, sourceEl: document.getElementById("communityAddTreeSubmit") });
-  clearInterval(communityLocationTimer);
-  communityLocationTimer = null;
-  const body = document.getElementById("communityAddBody");
-  if (body) {
-    body.innerHTML = `<div class="community-mine">
-        <span class="community-mine-icon">${communityIcon("check")}</span>
-        <p><strong>Tree ${escapeHtml(tag)} saved</strong><span>Thank you! It shows for everyone once a second person finds it too, which can take an hour or two.</span></p>
-      </div>`;
-  }
-  communityOpenContributions();
-}
-
 // Shown wherever a report is about to become a public GitHub issue (feedback, place changes, new places).
 // Keep the wording in step with "Where reports go" in terms.html (#community-reports).
-function communityPublicNoticeHtml() {
-  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo, a map position, the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
+function communityPublicNoticeHtml({ position = true } = {}) {
+  return `<p class="report-note community-public-notice">When you send this it is published on a <strong>public GitHub page</strong>: what you write, any photo,${position ? " a map position," : ""} the app version, this page's address and your browser details. Your name and Community ID are never included, so please keep personal details out of your note. ${externalLinkHtml("/terms.html#community-reports", "Privacy & Terms")}</p>`;
 }
 
-// --- Add a missing place: a form like "Add a missing tree", filed as a place-check issue for review ---
+// --- A missing place reported by a walker standing at it: filed as a place-check issue for review ---
 const COMMUNITY_NEW_PLACE_TYPES = ["Pub", "Café", "Restaurant", "Shop", "Toilets", "Car park", "Visitor attraction", "Other"];
 
-function communityAddPlaceFormHtml() {
-  return `<form class="community-new-form" id="communityAddPlaceForm" novalidate>
-      <div id="communityPlaceLocationStatus" class="community-location" aria-live="polite"></div>
-      <label class="community-field"><span class="community-field-label">Name</span>
-        <input id="communityPlaceName" class="report-textarea community-input" type="text" autocomplete="off" maxlength="120" placeholder="What is it called?" required>
-      </label>
-      <label class="community-field"><span class="community-field-label">Type of place</span>
-        <select id="communityPlaceType" class="report-textarea community-input">${COMMUNITY_NEW_PLACE_TYPES.map((t) => `<option>${escapeHtml(t)}</option>`).join("")}</select>
-      </label>
-      <label class="community-field"><span class="community-field-label">Anything else? <span class="community-optional">(optional)</span></span>
-        <input id="communityPlaceNote" class="report-textarea community-input" type="text" autocomplete="off" maxlength="200" placeholder="Opening hours, website, what's nearby…">
-      </label>
-      ${reportPhotoFieldHtml("communityPlacePhoto", "A photo of the entrance or sign helps us check the place. It is published with the review, like your note.")}
-      ${communityPublicNoticeHtml()}
-      <p id="communityAddPlaceStatus" class="report-note community-status" aria-live="polite"></p>
-      <div class="community-note-actions">
-        <button class="community-link" type="button" data-action="community-addplace-cancel">Cancel</button>
-        <button id="communityAddPlaceSubmit" class="button community-send" type="submit" disabled>Submit place</button>
-      </div>
-    </form>`;
-}
-
-let communityPlaceLocationTimer = null;
-
-function communityUpdateAddPlaceState() {
-  const status = document.getElementById("communityPlaceLocationStatus");
-  const submit = document.getElementById("communityAddPlaceSubmit");
-  if (!status || !submit) { clearInterval(communityPlaceLocationTimer); communityPlaceLocationTimer = null; return; }
-  const fix = communityCurrentFix();
-  const messages = {
-    none: "Turn on location, then stand at the place.",
-    unknown: "Waiting for a GPS fix…",
-    poor: `GPS is only accurate to ${fix.accuracy ? Math.round(fix.accuracy) : "?"}m. Step into the open and wait a moment.`,
-  };
-  status.className = `community-location ${fix.ok ? "is-good" : "is-wait"}`;
-  status.innerHTML = fix.ok
-    ? `${communityIcon("check")}<span>Using your location · accurate to ${Math.round(fix.accuracy)}m</span>`
-    : `${communityIcon("locate")}<span>${messages[fix.reason]}</span>`;
-  const name = (document.getElementById("communityPlaceName") || {}).value || "";
-  submit.disabled = !(fix.ok && name.trim());
-}
-
-function communityStartAddPlace() {
-  const body = document.getElementById("communityAddBody");
-  if (!body) return;
-  body.innerHTML = communityAddPlaceFormHtml();
-  communityUpdateAddPlaceState();
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = setInterval(communityUpdateAddPlaceState, 1500);
-  const input = document.getElementById("communityPlaceName");
-  if (input) input.addEventListener("input", communityUpdateAddPlaceState);
-  bindReportPhotoInput(document.getElementById("communityPlacePhoto"));
-  const form = document.getElementById("communityAddPlaceForm");
-  if (form) form.addEventListener("submit", (event) => { event.preventDefault(); communitySubmitNewPlace(); });
-}
-
-function communityCancelAddPlace() {
-  communitySetReportType("feedback");
-}
-
-function communitySubmitNewPlace() {
-  return communityOnce("new-place", communitySubmitNewPlaceNow);
-}
-
-async function communitySubmitNewPlaceNow() {
-  const statusEl = document.getElementById("communityAddPlaceStatus");
-  const say = (text) => { if (statusEl) statusEl.textContent = text; };
-  const name = ((document.getElementById("communityPlaceName") || {}).value || "").trim();
-  const category = ((document.getElementById("communityPlaceType") || {}).value || "Other").trim();
-  const note = ((document.getElementById("communityPlaceNote") || {}).value || "").trim();
-  if (!name) return say("Please enter the place's name.");
-  let photo = null;
-  try {
-    photo = await prepareReportPhoto(document.getElementById("communityPlacePhoto")?.files?.[0]);
-  } catch (error) {
-    return say(error.message || "Could not prepare that photo.");
-  }
-  const fix = communityCurrentFix();
-  const here = communityFixLatLon();
-  if (!fix.ok || !here) return say("We need a close, accurate location. Stand at the place and wait for a better GPS fix.");
+// Files a new place at the walker's own fix (`here`): the place-check NEW_PLACE issue, the ledger report and
+// the walker's own record (Your Finds). Queued through the outbox, so it works offline.
+async function communityFileNewPlace({ name, category, note, photo, here }) {
   const lat = Number(here.latitude.toFixed(6));
   const lon = Number(here.longitude.toFixed(6));
   const key = `new:${lat.toFixed(5)},${lon.toFixed(5)}`;
@@ -3750,17 +3633,7 @@ async function communitySubmitNewPlaceNow() {
     ...(photo ? { photo } : {}),
   } }).then(() => { if (navigator.onLine) outboxFlush(); }).catch(() => {});
   communityQueuePlaceLedgerReport({ id, status: "NEW_PLACE", lat, lon });
-  clearInterval(communityPlaceLocationTimer);
-  communityPlaceLocationTimer = null;
-  const body = document.getElementById("communityAddBody");
-  if (body) {
-    body.innerHTML = `<div class="community-mine">
-        <span class="community-mine-icon">${communityIcon("check")}</span>
-        <p><strong>${escapeHtml(name)} sent for review</strong><span>Thank you! A person will check it before it goes on the map.</span></p>
-      </div>`;
-  }
   if (typeof requestDraw === "function") requestDraw();
-  communityOpenContributions();
 }
 
 // --- "Help check this place" on a place's detail screen (js/inspector.js showLandmarkDetails) ---
@@ -4042,6 +3915,13 @@ function communityNoteFeedback(payload) {
   communityWriteLocal(local);
 }
 
+function communityForgetFeedback(payload) {
+  const local = communityReadLocal();
+  if (!local[`feedback:${payload.requestId}`]) return;
+  delete local[`feedback:${payload.requestId}`];
+  communityWriteLocal(local);
+}
+
 // --- Highlights on the map: everything the user has marked, drawn while the Community screen is open ---
 // (grouped by the map's one marker pass, js/renderer.js). Green: verified or confirmed. Amber: reported as wrong, closed,
 // moved or changed. Blue: a tree the user added.
@@ -4191,16 +4071,9 @@ function showAddedTreeDetails(item) {
   transitionInspectorBody(`<article class="place-detail place-detail--added-tree">${topRow}${detailsHtml(rows)}${cta}${nearbyHtml}</article>`, routeScreenDirection());
 }
 
-// "I found it too": the Feedback screen's add-a-tree form, with the tag filled in.
-function communityConfirmAddedTree(tag) {
-  openReportModal();
-  communitySetReportType("tree");
-  const input = document.getElementById("communityTagInput");
-  if (input) {
-    input.value = tag;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.scrollIntoView({ block: "center" });
-  }
+// "I found it too": the missing form on Tree, with the tag filled in.
+function communityConfirmAddedTree(tag, button) {
+  openNearbyMissingForm(button, { origin: "added-tree", kind: "tree", tag });
 }
 
 // World points the Community screen's camera should keep in view: marks within reach of the walking
@@ -4223,11 +4096,10 @@ function communityLegendHtml(marks) {
 
 // --- "Your contributions": rank, score and a log of the user's own reports (Settings screen) ---
 
-function communityRank(points) {
-  let current = COMMUNITY_RANKS[0];
-  for (const rank of COMMUNITY_RANKS) if (points >= rank.min) current = rank;
-  const next = COMMUNITY_RANKS.find((rank) => rank.min > points) || null;
-  return { name: current.name, coin: current.coin, min: current.min, next };
+function communityRank(points, keptRank = 0) {
+  const index = communityRankIndex(points, keptRank);
+  const current = COMMUNITY_RANKS[index];
+  return { name: current.name, coin: current.coin, min: current.min, next: COMMUNITY_RANKS[index + 1] || null };
 }
 
 function communityReadLog() {
@@ -4691,12 +4563,13 @@ function communityPaintContributions(waitingIds) {
   if (!host) return;
   const local = communityReadLocal();
   const score = communityDisplayScore(communityReadScore(), local, waitingIds);
-  const rank = communityRank(score.points);
+  const rank = communityRank(score.points, score.keptRank);
   const outcomes = communityReadLog();
   const adventurePaid = communityReadAdventurePaid();
   const coinsPaid = communityReadCoinsPaid();
   const span = rank.next ? rank.next.min - rank.min : 1;
-  const progress = rank.next ? Math.min(100, Math.round(((score.points - rank.min) / span) * 100)) : 100;
+  // A kept rank can sit above the coins so far: the bar stays empty until they pass its own target.
+  const progress = rank.next ? Math.min(100, Math.max(0, Math.round(((score.points - rank.min) / span) * 100))) : 100;
   const toNext = rank.next ? `${pointsCurrencyPhrase(rank.next.min - score.points)} to ${escapeHtml(rank.next.name)}` : "Top rank";
   const olderRows = communityOlderPaidRows(local).map(({ key, entry }) => ({ key, entry, rowKey: `${key}#${entry.id}` }));
   const entries = [...Object.entries(local).map(([key, entry]) => ({ key, entry })), ...olderRows].map(({ key, entry, rowKey = key }) => {
@@ -5136,6 +5009,9 @@ function communityRenderAccount(account, note = "") {
     : (Native.auth ? communityNativeSigninButtonHtml("button community-signin-button", COMMUNITY_SIGNIN_LABEL)
       : Native.isNative ? "" : `<a class="button community-signin-button" href="/api/auth/login?return=/community">${COMMUNITY_SIGNIN_LABEL}</a>`);
   recover.hidden = Boolean(account && account.signedIn);
+  // The section is built once, so the code is written again: a restore or an account change can alter which one is in use.
+  const codeEl = recover.querySelector("#communityRecoveryCode");
+  if (codeEl) codeEl.textContent = communityRecoveryCode();
 }
 
 // Identity unknown while a signed-in account is remembered: no history is shown, but the account section
@@ -5144,9 +5020,12 @@ const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 
 function communityShowIdentityFailed() {
   communityResetHosts(COMMUNITY_IDENTITY_FAILED_NOTE);
-  communityResetAccount();
+  // A background redraw of a line that already shows this state leaves it alone, so keyboard focus stays on its control.
+  const drawn = document.querySelector('#communityAccount [data-account="line"]');
+  const shown = Boolean(drawn && !drawn.hidden && drawn.classList.contains("is-identity-failed"));
+  communityResetAccount(shown);
   const host = document.getElementById("communityAccount");
-  if (!host) return;
+  if (!host || shown) return;
   const line = host.querySelector('[data-account="line"]');
   line.hidden = false;
   line.classList.remove("is-loading");
@@ -5162,15 +5041,17 @@ async function communityIdentityRetry() {
   if (again) again.focus();
 }
 
-function communityResetAccount() {
+function communityResetAccount(keepLine = false) {
   communityApplyHeader(null);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
-  line.hidden = false;
-  line.classList.add("is-loading");
-  line.classList.remove("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
+  if (!keepLine) {
+    line.hidden = false;
+    line.classList.add("is-loading");
+    line.classList.remove("community-account-quiet", "is-identity-failed");
+    line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
+  }
   host.querySelector('[data-account="note"]').innerHTML = "";
   communitySetOfflineNote("");
   host.querySelector('[data-account="recover"]').hidden = true;

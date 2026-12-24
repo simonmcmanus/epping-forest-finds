@@ -18,6 +18,7 @@ const {
 const { buildInventory, loadAppRules, loadPlaces } = require("../scripts/report/map-inventory.js");
 
 const ROOT = path.join(__dirname, "..");
+const { pngPixels } = require("../scripts/lib/icon-fit.js");
 const RULES = loadAppRules();
 
 // An octagon around (0.05, 51.65), 0.02 degrees across, closed.
@@ -347,7 +348,7 @@ test("a real town's counts add up to the places inside its border", () => {
   }
 });
 
-test("every v1 town has a text-free signpost, and a landmark picture where it has one, a signpost registered as a 256x256 RGBA PNG", () => {
+test("every v1 town has a text-free signpost, and a landmark picture where it has one, a signpost registered as a 256x256 transparent PNG", () => {
   const towns = loadTowns(ROOT);
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
@@ -367,14 +368,14 @@ test("every v1 town has a text-free signpost, and a landmark picture where it ha
       } else {
         assert.equal(width, 256, `${name} width`);
         assert.equal(height, 256, `${name} height`);
-        assert.equal(png[25], 6, `${name} is RGBA`);
+        assert.equal(pngPixels(png).data[3], 0, `${name} has a transparent background`);
       }
       assert.ok(fs.existsSync(path.join(ROOT, "data/icons/src", `${name}.png`)), `${name} keeps its master under data/icons/src`);
     }
   }
 });
 
-test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
+test("the walk and activity icons are registered 256x256 transparent PNGs", () => {
   const paths = RULES.ICON_PATHS;
   for (const name of [
     "save-forest", "pub-crawl", "turpins-trail", "boudica-hillforts",
@@ -385,7 +386,7 @@ test("the walk and activity icons are registered 256x256 RGBA PNGs", () => {
     assert.equal(png.toString("ascii", 1, 4), "PNG");
     assert.equal(png.readUInt32BE(16), 256, `${name} width`);
     assert.equal(png.readUInt32BE(20), 256, `${name} height`);
-    assert.equal(png[25], 6, `${name} is RGBA`);
+    assert.equal(pngPixels(png).data[3], 0, `${name} has a transparent background`);
   }
   // Each future icon is named exactly.
   for (const later of ["abridge", "waltham-abbey"]) {

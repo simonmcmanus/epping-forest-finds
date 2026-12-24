@@ -77,8 +77,21 @@
   <link rel="stylesheet" href="css/map-ui.css">
   <link rel="stylesheet" href="css/onboarding.css">
   <link rel="stylesheet" href="css/tracking.css">
+  <!-- Blocking on purpose, and after the stylesheets: the first-load entrance must be watching before the page's first
+       element exists, so each piece is animated from its first paint (it reads the motion tokens). -->
+  <script src="js/entrance.js"></script>
 </head>
 <body>
+  <!-- Shown by js/theme.js when one of the scripts below does not load, which would otherwise leave a blank screen. -->
+  <div id="bootFailed" class="consent-banner" role="alert" hidden>
+    <div class="consent-banner-copy">
+      <strong>The app didn't load properly</strong>
+      <p>Part of it is missing, often because the signal dropped. Reload to try again.</p>
+    </div>
+    <div class="consent-banner-actions">
+      <button id="bootReloadButton" class="button" type="button">Reload</button>
+    </div>
+  </div>
   <div class="app">
     <main class="map-stage">
       <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
@@ -98,6 +111,14 @@
       <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
+
+      <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
+           (js/ahead-hint.js). Opens that place, as its row in the list does. -->
+      <button type="button" id="aheadHint" class="ahead-hint">
+        <span class="ahead-hint-arrow" aria-hidden="true">&uarr;</span>
+        <span class="ahead-hint-text"><span class="ahead-hint-name"></span> <span class="ahead-hint-where"></span></span>
+      </button>
+      <p id="aheadHintStatus" class="sr-only" role="status"></p>
 
       <!-- Shown on a walk's screen once the reader has moved the map away from the walk's frame (js/app.js
            syncWalkBackButton); activating it frames the whole route again. A gold pill like "Use my location". -->
@@ -232,7 +253,7 @@
             <p id="consentBannerText">Shows nearby finds and their distance from you, and helps us understand how people use this site — enabling covers both. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="consentBannerAccept" class="button" type="button">Enable location &amp; cookies</button>
           </div>
         </div>
@@ -245,7 +266,7 @@
             <p id="locationInviteMessage"></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="locationInviteButton" class="button" type="button">Enable location</button>
           </div>
         </div>
@@ -267,7 +288,7 @@
               </div>
               <!-- Header action slot: stays hidden on Nearby (its radius pill is in the body); Community uses the corner for Sign out. -->
               <span id="inspectorHeaderAction" class="inspector-header-action" hidden></span>
-              <span id="compassArrow" class="title-compass-arrow" aria-label="Direction to selected location" hidden>↑</span>
+              <span id="compassArrow" class="title-compass-arrow" role="img" aria-label="Direction to selected location" hidden>↑</span>
               <!-- Community, signed in: Sign out sits in the same corner (js/community.js communityApplyHeader). -->
               <a id="communitySignOut" class="community-signout" href="/api/auth/logout?return=/community" hidden>Sign out</a>
             </div>
@@ -307,6 +328,7 @@
   <script src="js/badge-moment.js"></script>
   <script src="js/arrival.js"></script>
   <script src="js/sunset.js"></script>
+  <script src="js/christmas-robin.js"></script>
   <script src="js/adventure.js"></script>
   <script src="js/map-gestures.js"></script>
   <script src="js/nav.js"></script>
@@ -321,17 +343,27 @@
   <script src="js/permission-asks.js"></script>
   <script src="js/map-search.js"></script>
   <script src="js/router.js"></script>
+  <script src="js/native-index.js"></script>
   <script src="js/location-smoothing.js"></script>
   <script src="js/tilt.js"></script>
   <script src="js/event-alert.js"></script>
   <script src="js/heads-up.js"></script>
+  <script src="js/nearby-ahead.js"></script>
+  <script src="js/ahead-hint.js"></script>
   <script src="js/settings.js"></script>
+  <script src="js/tree-alerts.js"></script>
   <script src="js/beta-notices.js"></script>
   <script src="js/report.js"></script>
   <script src="js/town-sheet.js"></script>
+  <script src="js/town-entrance.js"></script>
   <script src="js/walk-confetti.js"></script>
+  <script src="js/walk-recording.js"></script>
   <script src="js/walk-screen.js"></script>
+  <script src="js/widget-state.js"></script>
   <script src="js/walk-share.js"></script>
+  <script src="js/walk-snapshot.js"></script>
+  <script src="js/walk-lockscreen.js"></script>
+  <script src="js/nearby-lockscreen.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

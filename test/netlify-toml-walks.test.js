@@ -28,3 +28,10 @@ test("netlify.toml permanently redirects the old /towns URLs to /places", () => 
   assert.deepEqual(rule("/towns/*").slice(2), ["/places/:splat", "301"]);
   assert.deepEqual(rule("/towns").slice(2), ["/places/", "301"]);
 });
+
+test("a trail sign's address /sign/<id> redirects to the walk as a sign arrival, with and without a trailing slash", () => {
+  const rules = [...toml.matchAll(/\[\[redirects\]\]\s+from = "([^"]+)"\s+to = "([^"]+)"\s+status = (\d+)/g)];
+  for (const from of ["/sign/:id", "/sign/:id/"]) {
+    assert.deepEqual(rules.find((match) => match[1] === from)?.slice(2), ["/walks/:id?from=sign", "302"], from);
+  }
+});

@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const { setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
+const { browseBesideReader, setup, tapCanvasPoint, waitForUiToSettle } = require('./helpers');
 
 // A group marker's tappable face, found from the renderer's own marker pass and geometry.
 const FIND_GROUP = `(() => {
@@ -1198,10 +1198,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     // kind of frame-timing race this bug itself depended on.
     await setup(page);
     await page.evaluate(() => {
-      // tiltActive() requires headingUpActive() (a finite compass heading), not just beta.
-      state.compassHeadingTarget = 0;
-      state.compassHeading = 0;
-      state.renderedNavigationHeading = 0;
+      // The ring's own fit, so no compass: with one, plain Nearby is framed by the ahead view (js/nearby-ahead.js).
       state.map3dEnabled = true;
       state.tiltBetaTarget = 50;
       state.tiltBetaSmoothed = 50;
@@ -1271,9 +1268,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
     // the crossing reversed (browsing -> not browsing instead of not browsing -> browsing).
     await setup(page);
     await page.evaluate(() => {
-      state.compassHeadingTarget = 0;
-      state.compassHeading = 0;
-      state.renderedNavigationHeading = 0;
+      // No compass, as above: the ring is what "back" lands on.
       state.map3dEnabled = true;
       state.tiltBetaTarget = 50;
       state.tiltBetaSmoothed = 50;
@@ -1441,6 +1436,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     });
     await waitForUiToSettle(page);
+    await browseBesideReader(page);
     const tilted = await page.evaluate(MEASURE);
     expect(tilted.tilted).toBe(true);
     expect(tilted.count).toBeGreaterThan(0);
@@ -1464,6 +1460,7 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
     });
     await waitForUiToSettle(page);
+    await browseBesideReader(page);
     // One synchronous measure, so no frame advances the ease between the two outlines: the same view drawn
     // settled, then mid-ease at the same drawn heading, must give the same footprints.
     const result = await page.evaluate(() => {

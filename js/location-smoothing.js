@@ -1,4 +1,4 @@
-// Epping Forest Finds — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the camera that follows it while travelling.
+// Epping Forest Finds — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the heading-up camera that follows it while it glides.
 //
 // A classic script loaded before js/app.js (see app.html). It holds function declarations only,
 // so it runs no code at load time; every value these functions read is declared in app.js or an
@@ -18,12 +18,47 @@ function recordFixAndDetectFastTravel(latitude, longitude, now, speed, point) {
   return metresPerSecond >= LOCATION_FAST_TRAVEL_MPS;
 }
 
+// Some phones, sitting still, report two fixed positions tens of metres apart in turn, once a second.
+// When a fix comes straight back to the place just jumped from, the other place is an echo: a single fix
+// near it is ignored until it holds (LOCATION_ECHO_CONFIRM_MS with nothing near the current place between),
+// for as long as echo fixes keep arriving. The High Beach stand-in is not a fix, so it takes no part: applying
+// it (standIn) or following it clears the memory. Returns true for a fix to ignore.
+function isEchoFix(latitude, longitude, now, speed, current, standIn) {
+  const memory = state.locationEcho;
+  if (standIn || !current || current.isDefault || !state.userLocation || (Number.isFinite(speed) && speed >= LOCATION_FAST_TRAVEL_MPS)) {
+    state.locationEcho = null;
+    return false;
+  }
+  const metresTo = (fix) => distanceMetres(fix.latitude, fix.longitude, latitude, longitude);
+  let echo = memory && memory.echo && now - memory.echo.at <= LOCATION_ECHO_WINDOW_MS ? memory.echo : null;
+  if (echo && metresTo(echo) <= LOCATION_ECHO_NEAR_METRES && metresTo(current) > LOCATION_ECHO_NEAR_METRES) {
+    echo.at = now;
+    if (echo.since == null) echo.since = now;
+    if (now - echo.since < LOCATION_ECHO_CONFIRM_MS) return true;
+    echo = null; // it held: a real move
+  } else if (echo) {
+    echo.since = null;
+  }
+  let jump = memory ? memory.jump : null;
+  const returned = jump && now - jump.at <= LOCATION_ECHO_WINDOW_MS
+    && metresTo(jump.from) <= LOCATION_ECHO_NEAR_METRES && metresTo(current) > LOCATION_ECHO_NEAR_METRES;
+  if (returned) echo = { latitude: current.latitude, longitude: current.longitude, at: now, since: null };
+  if (distanceMetres(current.latitude, current.longitude, latitude, longitude) >= LOCATION_ECHO_JUMP_METRES) {
+    jump = { from: { latitude: current.latitude, longitude: current.longitude }, at: now };
+  }
+  state.locationEcho = { jump, echo };
+  return false;
+}
+
 // Turns one raw fix into the position the app should use. The smoothing itself is done by
 // advanceLocationGlide() every frame; this only records where to head for.
-function ingestLocationFix(latitude, longitude, accuracy, now = performance.now(), speed = null) {
+function ingestLocationFix(latitude, longitude, accuracy, now = performance.now(), speed = null, standIn = false) {
+  // An ignored fix leaves everything as it was, state.rawUserLocation included (applyLocationFix reads that).
+  if (isEchoFix(latitude, longitude, now, speed, state.rawUserLocation, standIn)) return state.userLocation;
   const rawPoint = projectLonLat(longitude, latitude);
   // receivedAt is wall-clock time, so analytics can tell how old the fix it would repeat is (js/tracker.js).
   const raw = { latitude, longitude, accuracy, point: rawPoint, receivedAt: Date.now() };
+  if (standIn) raw.isDefault = true;
   const priorFix = (state.locationFixHistory || []).at(-1) || null;
   state.rawUserLocation = raw;
   const travellingFast = recordFixAndDetectFastTravel(latitude, longitude, now, speed, rawPoint);
@@ -213,7 +248,11 @@ function advanceLocationGlide(now = performance.now()) {
   const arrived = Math.abs(dx) < LOCATION_GLIDE_EPSILON && Math.abs(dy) < LOCATION_GLIDE_EPSILON;
   if (arrived || gapMs == null || gapMs > HEADING_UP_SCALE_EASE_STALE_MS) {
     state.locationGlide = null;
-    if (arrived && from.x === to.x && from.y === to.y) return false;
+    if (arrived && from.x === to.x && from.y === to.y) {
+      // Nothing to move or redraw, but a fix at the same spot can still be a sharper (or vaguer) one.
+      state.userLocation = { ...state.userLocation, accuracy: glide.accuracy };
+      return false;
+    }
     state.userLocation = locationAtPoint(to, glide.accuracy);
     refitHeadingUpOnGlide({ landing: true });
     refreshOverviewOnGlideLanding();
@@ -231,7 +270,6 @@ function advanceLocationGlide(now = performance.now()) {
     glide.listSettled = true;
     refreshOverviewOnGlideLanding({ midGlide: true });
   }
-  if (glide.track) panViewportWithUser(from, next);
   refitHeadingUpOnGlide();
   return true;
 }
@@ -261,39 +299,4 @@ function refitHeadingUpOnGlide({ landing = false } = {}) {
   if (!landing && (state.viewportAnimationFrame != null || state.viewportAnimationTo != null)) return;
   if (!navigationAnchorActive()) return;
   alignHeadingUpNavigationViewport({ gpsFollow: true });
-}
-
-// Whether the camera is the overview that follows the user: the north-up Nearby framing, not a
-// selected place, a secondary screen, a cluster zoom or a heading-up anchor. keepOverviewCenteredOnUser
-// uses the same test before it re-fits anything.
-function overviewFollowsUser() {
-  if (!state.dataLoaded) return false;
-  if (!state.userLocation) return false;
-  // The forest-wide places map keeps showing every town: it does not follow the reader.
-  if (state.townChoosing) return false;
-  if (state.selected && !secondaryScreenActive()) return false;
-  if (state.clusterZoomed) return false;
-  if (els.inspector.classList.contains("minimized")) return false;
-  if (nearbyNavigationAnchorActive()) return false;
-  // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
-  if (radiusOffSurvey()) return false;
-  if (communityFramesOwnMarksOnly()) return false;
-  // A town map the reader has moved by hand stays where they left it: a fix does not slide it under them.
-  const town = townFrameScope();
-  if (town && town.town && state.townCameraMovedFor === town.town.slug) return false;
-  return true;
-}
-
-// While travelling, the map moves with the You marker frame by frame: the marker keeps its
-// place on screen and the map slides under it. The alternative -- re-easing the camera once a
-// second, behind a marker that has already moved on -- is the same sit-then-jump as the marker
-// used to have. Skipped while a camera tween is in flight (it would be overwritten), and in
-// heading-up or 3D views, which re-fit from the live position on every compass frame instead.
-function panViewportWithUser(fromPoint, toPoint) {
-  if (state.viewportAnimationFrame != null) return;
-  if (headingUpActive() || tiltActive() || !overviewFollowsUser()) return;
-  const scale = state.viewport.scale;
-  state.viewport.tx -= (toPoint.x - fromPoint.x) * scale;
-  state.viewport.ty -= (toPoint.y - fromPoint.y) * scale;
-  requestDraw();
 }
