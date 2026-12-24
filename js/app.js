@@ -7474,7 +7474,7 @@ function ensureLocationWatch() {
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
-      if (isOverviewScreenActive() && !radiusGestureLive()) {
+      if (isOverviewScreenActive()) {
         selectOverview();
       }
       updateOverviewDirectionArrows();
@@ -10878,7 +10878,7 @@ function refreshNearbyListForHeading() {
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive() || radiusGestureLive()) return;
+  if (!isOverviewScreenActive()) return;
   if (typeof selectOverview !== "function") return;
   selectOverview();
 }
@@ -10999,9 +10999,8 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) {
-    if (!radiusGestureLive()) selectOverview();
-  } else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
+  if (isOverviewScreenActive()) selectOverview();
+  else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();
   requestDraw();

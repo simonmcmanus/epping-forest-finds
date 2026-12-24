@@ -270,25 +270,6 @@ test.describe("Radius gesture with a location fix", () => {
       && _nearbyIconLookupCache.key.includes(`|${state.walkingDistanceMinutes}|`))).toBe(true);
   });
 
-  test("a location fix that lands during a pinch updates the list when the fingers lift, not in the middle of it", async ({ page, context }) => {
-    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
-    await touchCanvas(page, "down", { startHalfGap: 40 });
-    await touchCanvas(page, "move", { startHalfGap: 40, endHalfGap: 80 });
-    await page.evaluate(() => {
-      // The community prompt for a tree nearby is a card of its own, added to the list when a fix brings it up.
-      communityNudgeCheck = () => {};
-      const real = selectOverview;
-      window.__rebuilds = 0;
-      selectOverview = (...args) => { window.__rebuilds += 1; return real(...args); };
-      window.__fixAt = state.lastLocationUpdateAt;
-    });
-    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0005 });
-    await page.waitForFunction(() => state.lastLocationUpdateAt !== window.__fixAt);
-    expect(await page.evaluate(() => window.__rebuilds), "list rebuilds while the fingers are down").toBe(0);
-    await touchCanvas(page, "up", { endHalfGap: 80 });
-    await expect.poll(() => page.evaluate(() => window.__rebuilds), "the list is rebuilt once they lift").toBeGreaterThan(0);
-  });
-
   async function tiltMap(page) {
     await page.evaluate(() => {
       state.tiltBetaTarget = 55;

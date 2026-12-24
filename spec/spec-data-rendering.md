@@ -720,7 +720,7 @@ moving the real GPS fix:
   marker grouping, the nearest-item rescan (`refreshNearestTreeForNearbyOrigin`) and the Nearby list
   re-render (`selectOverview`) do not run, and the list keeps its pre-gesture content untouched (it
   is not blanked, so the layout does not jump). A GPS fix, a turn of the phone or a cow
-  refresh that lands meanwhile leaves the list alone too (`radiusGestureLive`): the rebuild at the gesture's end covers it. The walking-radius floor is scanned once per gesture
+  refresh that lands meanwhile leaves the list alone too (`selectOverview` returns while a gesture is live): the rebuild at the gesture's end covers it. The walking-radius floor is scanned once per gesture
   (`zoomGestureFloorMinutes`, on its first tick) and held for the duration of the
   gesture: a GPS fix or the walking glide moving the user mid-gesture never rescans it (that used to
   lift the floor above the radius being pinched to, zooming out against the fingers), while an
