@@ -13,7 +13,7 @@ test("the homepage has a Browse places block linking to every town hub", () => {
   const block = /<section class="town-links"[\s\S]*?<\/section>/.exec(HOME);
   assert.ok(block, "Browse places section");
   assert.match(block[0], /<h2[^>]*>Browse places<\/h2>/);
-  for (const town of TOWNS) assert.ok(block[0].includes(`<a href="/places/${town.slug}/">Places in ${town.name}</a>`), town.slug);
+  for (const town of TOWNS) assert.ok(block[0].includes(`<a href="/places/${town.slug}/">Places in ${town.name.replace(/&/g, "&amp;")}</a>`), town.slug);
   assert.equal((block[0].match(/<a /g) || []).length, TOWNS.length);
 });
 

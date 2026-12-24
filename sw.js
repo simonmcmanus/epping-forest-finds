@@ -505,6 +505,7 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-forest-gate-sign.png",
   "./data/icons/town-forest-gate-sign-no-post.png",
   "./data/icons/town-forest-gate-badge.png",
+  "./data/icons/town-forest-gate.png",
   "./data/icons/town-high-beach-sign.png",
   "./data/icons/town-high-beach-sign-no-post.png",
   "./data/icons/town-high-beach-badge.png",
