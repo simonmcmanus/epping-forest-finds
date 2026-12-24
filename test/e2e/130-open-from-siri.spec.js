@@ -158,6 +158,25 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await expect(second.locator("#inspectorTitle")).toContainText(place.title);
   });
 
+  test("a link to a tree opens that tree on a cold launch, though the trees arrive after the app has started", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await page.waitForFunction(() => state.trees.length > 0);
+    const key = await page.evaluate(() => treeHashKey(state.trees[0]));
+    const second = await page.context().newPage();
+    await runAsIPhoneApp(second, { launchUrl: `eppingforestfinds://open/nearby#tree=${encodeURIComponent(key)}` });
+    // Held until the app has booted, so the trees are certainly late.
+    let release;
+    const booted = new Promise((resolve) => { release = resolve; });
+    await second.route("**/data/trees/**", async (route) => { await booted; await route.continue(); });
+    // Not gotoAndWaitForMap, which waits for the trees too.
+    await second.goto("/nearby");
+    await second.waitForFunction(() => typeof routerBooting !== "undefined" && !routerBooting);
+    expect(await second.evaluate(() => state.trees.length)).toBe(0);
+    release();
+    await expect.poll(() => second.evaluate(() => (state.selected && state.selected.type === "tree" ? treeHashKey(state.selected.item) : null))).toBe(key);
+  });
+
   test("walks leave Spotlight and Siri when walks are off", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false });
     await gotoAndWaitForMap(page);
