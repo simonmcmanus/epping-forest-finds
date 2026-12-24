@@ -210,6 +210,26 @@ test("turning right round swaps the finds for the ones now ahead, with one eased
   expect(beyondReach(after).filter((name) => before.names.includes(name))).toEqual([]);
 });
 
+test.describe("where the finds one way are much farther off than the other", () => {
+  test.use({ geolocation: { latitude: 51.68, longitude: 0.06, accuracy: 10 } });
+
+  test("turning to the far ones zooms the map out, and back again in, each in one eased move", async ({ page }) => {
+    await openAhead(page, 120, 30);
+    for (const [heading, way] of [[270, -1], [120, 1]]) {
+      await record(page);
+      await aim(page, heading, 30);
+      await page.waitForFunction((h) => Math.abs(shortestCompassDelta(state.compassHeading, h)) < 1, heading);
+      await settled(page);
+      const frames = await recorded(page);
+      expect(way * Math.log(frames.at(-1).scale / frames[0].scale), "sanity: the zoom changes a lot").toBeGreaterThan(1);
+      expectEased(frames, `turning to ${heading}`);
+      const steps = frames.slice(1).map((f, i) => f.scale - frames[i].scale).filter((d) => Math.abs(d) > 1e-6);
+      expect(steps.every((d) => d * way > 0), "the zoom goes one way only").toBe(true);
+      expectAheadView(await look(page));
+    }
+  });
+});
+
 test("walking on: the finds follow and the zoom stays eased", async ({ page, context }) => {
   await openAhead(page, 0, 30);
   await record(page);
@@ -497,13 +517,14 @@ test("without a compass Nearby keeps its ring view", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => state.walkingDistanceMinutes)).toBeGreaterThan(minutes);
 });
 
-for (const away of ["a find", "Loughton"]) {
+// Loughton is near enough for the reader to stay on the map; from Epping they are far off it.
+for (const away of ["a find", "Loughton", "Epping"]) {
   test(`going to ${away} and straight back, before the map has got there, is smooth all the way`, async ({ page }) => {
     await openAhead(page, 90, 40);
     await page.waitForFunction(() => loadedTowns());
     await record(page);
     await midMove(page, 0.4, "back");
-    if (away === "Loughton") await page.evaluate(() => chooseTown("loughton"));
+    if (away !== "a find") await page.evaluate((slug) => chooseTown(slug), away.toLowerCase());
     else {
       const pin = (await look(page)).pins.sort((a, b) => b.y - a.y)[0];
       const dpr = await page.evaluate(() => pixelRatio());
