@@ -300,9 +300,7 @@ for (const [width, height] of [[393, 727], [320, 568]]) {
     expect(box.y + box.height).toBeLessThanOrEqual(map.bottom);
     const overDot = map.dot.x + 21 > box.x && map.dot.x - 21 < box.x + box.width && map.dot.y + 21 > box.y && map.dot.y - 21 < box.y + box.height;
     expect(overDot, "the dot and its halo are clear").toBe(false);
-    if (process.env.HINT_SHOTS) await page.screenshot({ path: `${process.env.HINT_SHOTS}/large-${width}.png` });
     await expect(nudge(page)).toBeVisible();
-    if (process.env.HINT_SHOTS) { await nudge(page).scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.HINT_SHOTS}/large-nudge-${width}.png` }); }
     const lines = await nudge(page).evaluate((row) => {
       const note = row.querySelector(".source-note");
       const range = document.createRange();
