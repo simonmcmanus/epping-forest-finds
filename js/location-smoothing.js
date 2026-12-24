@@ -263,14 +263,14 @@ function refitHeadingUpOnGlide({ landing = false } = {}) {
   alignHeadingUpNavigationViewport({ gpsFollow: true });
 }
 
-// Whether the camera is the overview that follows the user: the north-up Nearby framing, not a
-// selected place, a secondary screen, a cluster zoom or a heading-up anchor. keepOverviewCenteredOnUser
-// uses the same test before it re-fits anything.
+// Whether the camera is the overview that follows the user: the north-up Nearby framing, not a town's
+// or a walk's frame, a selected place, a secondary screen, a cluster zoom or a heading-up anchor. Asked
+// once per fix (keepOverviewCenteredOnUser) and on every frame of a travelling glide (panViewportWithUser).
 function overviewFollowsUser() {
   if (!state.dataLoaded) return false;
   if (!state.userLocation) return false;
-  // The forest-wide places map keeps showing every town: it does not follow the reader.
-  if (state.townChoosing) return false;
+  // A town's frame (moved by hand or not), the forest-wide places map and a walk's stay until the reader changes them.
+  if (townFrameScope() || state.townChoosing || walkScreen()) return false;
   if (state.selected && !secondaryScreenActive()) return false;
   if (state.clusterZoomed) return false;
   if (els.inspector.classList.contains("minimized")) return false;
@@ -278,9 +278,6 @@ function overviewFollowsUser() {
   // A category survey frames the category, not the reader: a fix (real or not) never recentres it.
   if (radiusOffSurvey()) return false;
   if (communityFramesOwnMarksOnly()) return false;
-  // A town map the reader has moved by hand stays where they left it: a fix does not slide it under them.
-  const town = townFrameScope();
-  if (town && town.town && state.townCameraMovedFor === town.town.slug) return false;
   return true;
 }
 

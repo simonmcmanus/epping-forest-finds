@@ -1649,12 +1649,16 @@ function selectOverview(animate = false) {
 
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
 // the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+// The footer's "Something missing from here?" control is rebuilt each time, so its focus goes to the new one.
 function holdNearbyListFocus() {
-  const focused = document.activeElement;
-  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
-  const focusVisible = focused.matches(":focus-visible");
+  const held = document.activeElement;
+  const footer = "#inspectorBody [data-action='nearby-missing']";
+  const inFooter = Boolean(held && held.matches?.(footer));
+  if (!inFooter && !held?.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = held.matches(":focus-visible");
   return () => {
-    if (!focused.isConnected || document.activeElement !== document.body) return;
+    const focused = inFooter ? document.querySelector(footer) : held;
+    if (!focused?.isConnected || document.activeElement !== document.body) return;
     // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const at = scroller ? scroller.scrollTop : 0;

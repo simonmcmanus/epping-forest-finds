@@ -239,6 +239,75 @@ test.describe("Radius gesture with a location fix", () => {
     expect(perFrame, "layouts per pinch frame").toBeLessThan(1.6);
   });
 
+  test("a two-finger pinch keeps its pins painted without searching the places again on every frame", async ({ page }) => {
+    // Late data still owes the list one rebuild of its own just after boot: let that pass first.
+    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
+    // The radius changes on every frame of a pinch, and painting the held pins used to look up what lies inside the new
+    // radius each time: every tree and place in the forest measured again, over half of the frame's script time.
+    await expect.poll(() => page.evaluate(() => _drawnMarkerSpecs.length), { message: "pins on the map before the pinch" }).toBeGreaterThan(0);
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    const seen = await page.evaluate((frames) => new Promise((resolve) => {
+      const canvas = els.canvas;
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + 120;
+      const fire = (id, x) => canvas.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      // The community prompt for a tree nearby draws the list once for itself if a fix brings it up just now.
+      communityNudgeCheck = () => {};
+      const realScan = scanOverviewItemsAround;
+      let scans = 0;
+      scanOverviewItemsAround = (...args) => { scans += 1; return realScan(...args); };
+      const radii = new Set();
+      let framesWithPins = 0;
+      let frame = 0;
+      const tick = () => {
+        if (frame > 0) {
+          radii.add(state.walkingDistanceMinutes);
+          if (_drawnMarkerSpecs.length > 0) framesWithPins += 1;
+        }
+        if (frame === frames) {
+          scanOverviewItemsAround = realScan;
+          resolve({ scans, radii: radii.size, framesWithPins });
+          return;
+        }
+        frame += 1;
+        fire(1001, cx - 40 - frame);
+        fire(1002, cx + 40 + frame);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), 30);
+    await touchCanvas(page, "up", { endHalfGap: 70 });
+    expect(seen.radii, "the radius follows the fingers frame by frame").toBeGreaterThan(20);
+    expect(seen.framesWithPins, "the pins stay painted throughout").toBeGreaterThanOrEqual(29);
+    expect(seen.scans, "searches of the places during the pinch").toBe(0);
+    // Letting go does search once more, so the pins and the list are the ones for the new radius.
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(false);
+    await expect.poll(() => page.evaluate(() => activeIconLookup() === _nearbyIconLookupCache.result
+      && _nearbyIconLookupCache.key.includes(`|${state.walkingDistanceMinutes}|`))).toBe(true);
+  });
+
+  test("a location fix that lands during a pinch updates the list when the fingers lift, not in the middle of it", async ({ page, context }) => {
+    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    await touchCanvas(page, "move", { startHalfGap: 40, endHalfGap: 80 });
+    await page.evaluate(() => {
+      // The community prompt for a tree nearby is a card of its own, added to the list when a fix brings it up.
+      communityNudgeCheck = () => {};
+      const real = selectOverview;
+      window.__rebuilds = 0;
+      selectOverview = (...args) => { window.__rebuilds += 1; return real(...args); };
+      window.__fixAt = state.lastLocationUpdateAt;
+    });
+    await context.setGeolocation({ ...FOREST_LOCATION, latitude: FOREST_LOCATION.latitude + 0.0005 });
+    await page.waitForFunction(() => state.lastLocationUpdateAt !== window.__fixAt);
+    expect(await page.evaluate(() => window.__rebuilds), "list rebuilds while the fingers are down").toBe(0);
+    await touchCanvas(page, "up", { endHalfGap: 80 });
+    await expect.poll(() => page.evaluate(() => window.__rebuilds), "the list is rebuilt once they lift").toBeGreaterThan(0);
+  });
+
   async function tiltMap(page) {
     await page.evaluate(() => {
       state.tiltBetaTarget = 55;

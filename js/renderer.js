@@ -3259,14 +3259,16 @@ function traceNearbyUserConePath(ctx, points) {
 // re-running Dijkstra on every fix would be wasted work and would make the line visibly twitch.
 // 20m is small enough that the drawn line still tracks a walking user reasonably promptly.
 const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
+// "No walking route" is looked at again sooner: it can be one stray GPS fix landing in a closed-in garden.
+const SELECTED_ROUTE_RETRY_MIN_METRES = 5;
 
 // True when the straight walk from world point `a` to world point `b` would pass through a building.
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
 // a connector through a house is not a walk anyone can take. The rule (own-building exemption for a pin on or
 // within ROUTE_OWN_BUILDING_METRES of its own house, a thin building blocked when both ends are that close) lives
 // in connectorBlockedByRings (js/routing.js), shared with scripts/compute-walk-routes.js. Buildings that have not
-// loaded yet block nothing.
-function routeConnectorBlocked(a, b) {
+// loaded yet block nothing. `fromWalker` is the stricter form for a connector that starts at a person, not a pin.
+function routeConnectorBlocked(a, b, fromWalker = false) {
   const buildings = state.buildingFeatures;
   if (!buildings || !buildings.length) return false;
   const view = {
@@ -3280,7 +3282,7 @@ function routeConnectorBlocked(a, b) {
     const geometry = projectedEnvironmentGeometry(feature.geometry || {});
     for (const polygon of geometry.polygons) rings.push(polygon[0]);
   }
-  return connectorBlockedByRings(rings, a, b, metresToWorld);
+  return connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker);
 }
 
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
@@ -3289,8 +3291,9 @@ function routeConnectorBlocked(a, b) {
 // route -- see js/routing.js). Result is memoized on state.selectedRouteCache, keyed by the
 // target's own object identity (stable across frames -- see the `state.selected = {..., item}`
 // assignments in js/inspector.js) and invalidated after SELECTED_ROUTE_RECOMPUTE_MIN_METRES of
-// user movement, so Dijkstra runs only when the destination or the user's position actually
-// changes meaningfully, never once per animation frame.
+// user movement, or as soon as the first leg from the walker's new position would cross a building
+// (#1389), so Dijkstra runs only when the destination or the user's position actually changes
+// meaningfully, never once per animation frame.
 //
 // The selected destination is the only thing that gets a drawn route at all: the ambient dashed
 // lines from the user to every nearby match were removed (they crowded the map with a fan of
@@ -3316,13 +3319,29 @@ function selectedRoutePoints(target) {
   // Dijkstra last ran. Caching the whole point list (as this used to) left the route starting
   // at the spot the journey began and trailing further behind the user with every step, which
   // is what "the route does not update as I walk" was.
-  if (isSameTarget && movedMetres < SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return [from, ...cache.tail];
+  const recomputeMetres = cache && cache.routed === false ? SELECTED_ROUTE_RETRY_MIN_METRES : SELECTED_ROUTE_RECOMPUTE_MIN_METRES;
+  if (isSameTarget && movedMetres < recomputeMetres) {
+    // The live head makes a new first leg, which nothing has checked: a few metres along a garden can put
+    // a row of houses between the walker and the old joining point. Each position is checked once.
+    const headMoved = !cache.checkedHead || cache.checkedHead.x !== from.x || cache.checkedHead.y !== from.y;
+    if (!cache.routed || !headMoved || !routeConnectorBlocked(from, cache.tail[0], cache.fromWalker)) {
+      cache.checkedHead = from;
+      return [from, ...cache.tail];
+    }
+  }
 
-  const routed = findRoutePoints(state.routingGraph, from, to, {
+  const search = (connectorBlocked) => findRoutePoints(state.routingGraph, from, to, {
     toLatLon: unprojectPoint,
     distanceMetresFn: distanceMetres,
-    connectorBlocked: routeConnectorBlocked,
+    connectorBlocked,
   });
+  // The walker's own first leg is held to the stricter rule; the pin rule is only for when that leaves no way out.
+  let fromWalker = true;
+  let routed = search((a, b) => routeConnectorBlocked(a, b, a === from));
+  if (!routed) {
+    fromWalker = false;
+    routed = search(routeConnectorBlocked);
+  }
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
   state.selectedRouteCache = {
@@ -3331,6 +3350,8 @@ function selectedRoutePoints(target) {
     fromLongitude: state.userLocation.longitude,
     tail,
     routed: Boolean(routed),
+    fromWalker,
+    checkedHead: from,
     buildingsLoaded: Boolean(state.buildingsLoaded),
   };
   return [from, ...tail];
@@ -6503,10 +6524,15 @@ const OUT_OF_RING_CLUSTER_ALPHA = 1;
 const _outOfRingMemo = new WeakMap();
 
 // The set of items the Nearby lookup records as outside the walking ring, or null when nothing is dimmed. Resolved once per draw pass.
+// While grouping is paused the held pins keep the answer they were last painted with: a radius gesture changes the
+// radius on every frame, and asking the lookup afresh scanned every tree and place each time.
+let _ringOutsideSet = null;
 function ringOutsideSet() {
+  if (typeof markerGroupingPaused === "function" && markerGroupingPaused()) return _ringOutsideSet;
   const lookup = typeof activeIconLookup === "function" ? activeIconLookup() : null;
   const outside = lookup && lookup.outOfRadius;
-  return outside && outside.size ? outside : null;
+  _ringOutsideSet = outside && outside.size ? outside : null;
+  return _ringOutsideSet;
 }
 
 // True when every member of the group is outside the walking ring (`outside`, from ringOutsideSet). A group

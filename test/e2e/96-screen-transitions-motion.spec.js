@@ -342,6 +342,130 @@ test.describe("town About tab entrance", () => {
     for (const t of tiles) { expect(t.opacity).toBe(1); expect(["none", "matrix(1, 0, 0, 1, 0, 0)"]).toContain(t.transform); }
   });
 
+  // Every badge animation event on the monarch cards, card by card (card 1 is the first one drawn). `window.__onBadge` runs inside the event.
+  async function recordBadge(page) {
+    await page.addInitScript(() => {
+      const cards = [];
+      window.__badge = [];
+      for (const type of ["animationstart", "animationend", "animationcancel"]) document.addEventListener(type, (event) => {
+        const card = event.target.closest && event.target.closest(".town-royal");
+        if (!card || !/^tree-history-/.test(event.animationName)) return;
+        if (!cards.includes(card)) cards.push(card);
+        window.__badge.push({ card: cards.indexOf(card) + 1, type: type.slice(9), name: event.animationName.slice(13) });
+        if (window.__onBadge) window.__onBadge(event, card);
+      }, true);
+    });
+  }
+  const BADGE_PARTS = ["head-rise", "iris", "pop", "ring-draw", "shine-sweep"];
+  const badgeEvents = (page, type) => page.evaluate((t) => window.__badge.filter((e) => e.type === t).map((e) => e.name).sort(), type);
+  const badgeFinished = (page) => page.waitForFunction(() => window.__badge.some((e) => e.type === "end" && e.name === "shine-sweep") && !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "")));
+  const waitForTwoFrames = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // How much of the painted card is inside the window, 0 to 1.
+  const cardInView = (page) => page.evaluate(() => {
+    const box = document.querySelector("#inspectorBody .town-royal:not([data-tab-slide-layer] *)").getBoundingClientRect();
+    return Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) / box.height;
+  });
+  async function openLoughtonFromPlaces(page) {
+    await open(page, "/places/");
+    await page.locator('#inspectorBody [data-forest-town="loughton"]').first().click();
+    await expect(page.locator("#inspectorBody .town-royal")).toBeAttached();
+  }
+
+  test("a monarch already on screen when the town opens plays its animation once, from start to finish", async ({ page }) => {
+    await page.setViewportSize({ width: 1710, height: 980 });
+    await recordBadge(page);
+    await openLoughtonFromPlaces(page);
+    await badgeFinished(page);
+    await waitForUiToSettle(page);
+    expect(await cardInView(page), "the card is on screen on arrival").toBeGreaterThan(0.6);
+    expect(await badgeEvents(page, "cancel"), "nothing is cut off").toEqual([]);
+    expect(await badgeEvents(page, "start"), "each part starts once").toEqual(BADGE_PARTS);
+    expect(await badgeEvents(page, "end"), "each part finishes").toEqual(BADGE_PARTS);
+  });
+
+  test("scrolling to the monarch while its animation is still running lets it finish rather than starting it again", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await recordBadge(page);
+    await page.addInitScript(() => {
+      // The moment the unseen badge starts, hold it there and scroll its card into view; it runs on once the page has had frames to notice.
+      window.__onBadge = (event, card) => {
+        window.__onBadge = null;
+        window.__startedUnseen = card.getBoundingClientRect().top >= innerHeight;
+        const held = card.getAnimations({ subtree: true }).filter((a) => /^tree-history-/.test(a.animationName || ""));
+        held.forEach((a) => a.pause());
+        card.scrollIntoView({ block: "center", behavior: "instant" });
+        let frames = 0;
+        const release = () => { if (++frames < 5) requestAnimationFrame(release); else held.forEach((a) => { if (a.playState === "paused") a.play(); }); };
+        requestAnimationFrame(release);
+      };
+    });
+    await openLoughtonFromPlaces(page);
+    await badgeFinished(page);
+    await waitForUiToSettle(page);
+    expect(await page.evaluate(() => window.__startedUnseen), "the badge started below the fold").toBe(true);
+    expect(await cardInView(page), "the card was scrolled into view").toBeGreaterThan(0.6);
+    expect(await badgeEvents(page, "cancel"), "nothing is cut off").toEqual([]);
+    expect(await badgeEvents(page, "start"), "each part starts once").toEqual(BADGE_PARTS);
+    const portrait = await page.locator("#inspectorBody .town-royal .tree-history-portrait").evaluate((el) => { const cs = getComputedStyle(el); return { opacity: cs.opacity, transform: cs.transform }; });
+    expect(portrait, "the portrait is up").toEqual({ opacity: "1", transform: "none" });
+  });
+
+  // The generated page draws the card before the app is ready; the app then draws its own. Its towns are held back to choose the moment.
+  async function openGeneratedLoughton(page) {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.setViewportSize({ width: 1710, height: 980 });
+    await recordBadge(page);
+    let handOver;
+    const held = new Promise((resolve) => { handOver = resolve; });
+    await page.route("**/data/towns.json*", async (route) => { await held; await route.continue(); });
+    await page.addInitScript(() => {
+      const tick = () => {
+        const card = document.querySelector("#inspectorBody .town-royal");
+        if (card && !window.__generatedCard) window.__generatedCard = card;
+        if (card && card !== window.__generatedCard && !window.__takenOver) {
+          const running = card.getAnimations({ subtree: true }).filter((a) => /^tree-history-/.test(a.animationName || ""));
+          window.__takenOver = { at: document.timeline.currentTime, played: running.map((a) => a.currentTime) };
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.goto("/places/loughton/");
+    return handOver;
+  }
+
+  test("a monarch that has played on the generated page does not play again when the app takes over", async ({ page }) => {
+    const handOver = await openGeneratedLoughton(page);
+    await badgeFinished(page);
+    handOver();
+    await page.waitForFunction(() => window.__takenOver);
+    await waitForUiToSettle(page);
+    expect(await cardInView(page), "the card is on screen").toBeGreaterThan(0.6);
+    expect(await badgeEvents(page, "start"), "each part started once, on the generated page").toEqual(BADGE_PARTS);
+    expect(await badgeEvents(page, "cancel")).toEqual([]);
+    const portrait = await page.locator("#inspectorBody .town-royal .tree-history-portrait").evaluate((el) => { const cs = getComputedStyle(el); return { opacity: cs.opacity, transform: cs.transform }; });
+    expect(portrait, "the portrait is up").toEqual({ opacity: "1", transform: "none" });
+  });
+
+  test("a monarch part-way through its animation when the app takes over carries on from there", async ({ page }) => {
+    const handOver = await openGeneratedLoughton(page);
+    // Stretched so that it is still running at the takeover however slow the machine is.
+    await page.addStyleTag({ content: ".town-royal .tree-history-badge, .town-royal .tree-history-badge *, .town-royal .tree-history-shine::before { animation-duration: 120s !important; }" });
+    const startedAt = await page.waitForFunction(() => {
+      const running = document.getAnimations().filter((a) => /^tree-history-/.test(a.animationName || "") && a.startTime !== null);
+      return running.length && window.__badge.length ? Math.min(...running.map((a) => a.startTime)) : null;
+    }).then((handle) => handle.jsonValue());
+    handOver();
+    const taken = await page.waitForFunction(() => window.__takenOver).then((handle) => handle.jsonValue());
+    expect(taken.played.length, "the badge is still playing").toBeGreaterThan(0);
+    for (const played of taken.played) expect(played, "the new badge is as far along as the one it replaced").toBeGreaterThanOrEqual(taken.at - startedAt - 1);
+    await page.evaluate(() => document.getAnimations().filter((a) => /^tree-history-/.test(a.animationName || "")).forEach((a) => a.finish()));
+    await waitForUiToSettle(page);
+    const portrait = await page.locator("#inspectorBody .town-royal .tree-history-portrait").evaluate((el) => { const cs = getComputedStyle(el); return { opacity: cs.opacity, transform: cs.transform }; });
+    expect(portrait, "the portrait is up").toEqual({ opacity: "1", transform: "none" });
+  });
+
   test("the monarch portrait replays its animation once when scrolled into view and never again", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);
@@ -381,13 +505,12 @@ test.describe("town About tab entrance", () => {
     await expect(page.locator("#inspectorBody .town-royal")).toHaveCount(0);
     await page.locator("#inspectorBody .town-tab", { hasText: "About" }).first().click();
     await expect(page.locator("#inspectorBody .town-royal:not([data-tab-slide-layer] *)")).toBeVisible();
-    // The redrawn card plays the badge's ordinary load animation; let it finish, then scrolling in must add nothing.
+    // The redrawn card rests finished: neither being drawn again nor being scrolled to plays it.
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
-    const afterRedraw = await shimmers();
     await page.locator("#inspectorBody .town-royal:not([data-tab-slide-layer] *)").scrollIntoViewIfNeeded();
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    expect(await shimmers(), "no replay after a redraw").toBe(afterRedraw);
+    expect(await shimmers(), "no play after a redraw").toBe(1);
   });
 
   test("the monarch portrait faces the text on every frame of its load animation, its replay and after", async ({ page }) => {

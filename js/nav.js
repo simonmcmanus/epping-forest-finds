@@ -2671,6 +2671,12 @@ function zoomGestureLive() {
   return _zoomGestureSources.size > 0;
 }
 
+// A gesture resizing the walking radius (not a plain map zoom). Its end always rebuilds the Nearby list
+// (finishRadiusGesture), so a GPS fix, a turn or fresh cow data meanwhile leaves the list for that one rebuild.
+function radiusGestureLive() {
+  return _zoomGestureSources.has("pinch") || _zoomGestureSources.has("wheel") || _zoomGestureSources.has("safari");
+}
+
 // --- Marker grouping pause ----------------------------------------------------------------------
 //
 // A zoom gesture is one reason item pins and clusters stop being rebuilt; a
@@ -3865,6 +3871,7 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    if (followsWalkerHeadingUp()) _walkOnNudge = newWalkOnNudge();
     _freePanFadedRing = !selectedCompassTarget();
     if (_freePanFadedRing) fadeWalkingRingTo(0);
   }
@@ -4034,6 +4041,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   const heldHeading = state.freePanHeading;
   const heldPivot = state.freePanPivot;
   state.freePan = false;
+  cancelWalkOnRecentre();
   state.freePanPivot = null;
   state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
     ? { from: heldPivot, startedAt: performance.now(), durationMs }
@@ -4102,6 +4110,66 @@ function recentreMap() {
     force: true,
     durationMs: ANCHORED_DRAG_RETURN_MS,
     deliberate: true,
+  });
+}
+
+// -- Going back to the walker by itself ------------------------------------------------------------
+//
+// A nudge while the map follows the walker heading-up stops the following, and the You dot walks off the map. Once
+// they have left the screen alone (WALK_ON_QUIET_MS) and walked on (walkedOnSinceNudge, js/map-gestures.js), the map
+// recentres as if they had tapped Recentre. It is judged only as a GPS fix arrives: there is no timer to leave running,
+// and nobody standing still is pulled away. Held from the nudge until the pan ends or it is cancelled, never re-armed
+// within the same pan.
+let _walkOnNudge = null;
+let _touchesDown = 0;
+
+// The map is following the walker, heading-up, on a screen whose Recentre returns to them: their own real position
+// near the forest, not the High Beach stand-in or a spot they are browsing.
+function followsWalkerHeadingUp() {
+  return Boolean(mapGesturePolicyNow().resumes && nearbyHeadingUpActive()
+    && hasRealLocation() && !isFarFromForest() && !state.nearbyAnchor);
+}
+
+// Measured from the drawn position, which GPS wander is already smoothed out of.
+function newWalkOnNudge() {
+  const { latitude, longitude, accuracy } = state.userLocation;
+  return { at: performance.now(), latitude, longitude, accuracy, fixes: 0 };
+}
+
+function cancelWalkOnRecentre() {
+  _walkOnNudge = null;
+}
+
+// Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
+function restartWalkOnWait(event) {
+  if (event.touches) _touchesDown = event.touches.length;
+  if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
+  _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
+}
+
+// Called with each fix the location watch delivers, after the fix has moved the You dot.
+function recentreIfWalkedOn({ latitude, longitude, accuracy }) {
+  const nudge = _walkOnNudge;
+  if (!nudge) return;
+  if (!followsWalkerHeadingUp() || !freePanEligible() || state.freePanScreen !== freePanScreenKey()) {
+    cancelWalkOnRecentre();
+    return;
+  }
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS) return;
+  // A finger resting on the map or the sheet has moved nothing lately but is still a touch.
+  if (_touchesDown || state.inspectorDragging) return;
+  recentreMap();
+}
+
+function setupWalkOnRecentre() {
+  const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "touchcancel", "wheel", "gesturechange", "keydown"];
+  for (const type of types) document.addEventListener(type, restartWalkOnWait, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    cancelWalkOnRecentre();
+    _touchesDown = 0; // a finger lifted while the page is away is never heard
   });
 }
 
@@ -4526,6 +4594,7 @@ function setupMapCanvasHandlers() {
   window.addEventListener("blur", () => endAllZoomGestures({ dropPointers: true }));
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
+  setupWalkOnRecentre();
   setupMapHoverHandlers();
   if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }
