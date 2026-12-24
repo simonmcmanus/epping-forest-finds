@@ -4,6 +4,7 @@
 // The answer names what went (account keys and device-id hashes), so the app forgets those and no one else's.
 // Answers {deleted: true} only when nothing is left to do, and only then ends the sign-in. Otherwise {deleted: false}
 // and the person stays signed in: the same request again carries on where this one stopped.
+// On the production deploy with a management key, the logins are removed at Auth0 too, once the app data has gone.
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf } = require("./lib/community-account");
@@ -11,6 +12,7 @@ const { deleteAccountData } = require("./lib/community-delete");
 const { deletePhoto } = require("./lib/report-photo");
 const { makeFetchJson, makeGithubIssueEditor } = require("./lib/community-fetch");
 const { isProductionDeploy } = require("./lib/deploy-context");
+const { managementConfig, deleteUsers } = require("./lib/auth0-users");
 
 // Public issues are edited one at a time: none is started this long into a request, leaving the rest of the function's
 // time limit for rebuilding the snapshot. The app sends the request again for what is left.
@@ -69,9 +71,17 @@ exports.handler = async (event) => {
       redactIssues: redact,
       issueBudgetMs: ISSUE_BUDGET_MS,
       fetchJson: makeFetchJson(event),
-      // Ends every sign-in of each login, this one included. An account key is the hash the marker is named by.
+      sub: session.sub,
+      // Removes the logins at Auth0, then ends every sign-in of each, this one included. An account key is the hash the marker is named by.
       // This request's own login is marked last: once it is, sending the request again answers "done".
-      afterRemoved: async (logins, devices) => {
+      afterRemoved: async (logins, devices, subs) => {
+        // Production only: previews share the Auth0 tenant but not the data.
+        const auth0 = redact ? managementConfig() : null;
+        if (auth0) {
+          await deleteUsers(subs, auth0);
+          // Logins merged before their ids were kept. A number only: no id is logged.
+          if (logins.length > subs.length) console.warn(`[account-delete] Auth0 logins to check by hand: ${logins.length - subs.length}`);
+        }
         gone = { accounts: logins, devices };
         const own = accountKey(session.sub);
         for (const login of [...logins.filter((l) => l !== own), own]) await store.put(`account-deleted/${login}`, { at, exp: at + auth.SESSION_MS, ...gone });

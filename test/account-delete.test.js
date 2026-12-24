@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const auth = require("../netlify/functions/lib/auth-session.js");
-const { accountKey, linkDevice, mergeAccounts } = require("../netlify/functions/lib/community-account.js");
+const { accountKey, accountOf, linkDevice, mergeAccounts } = require("../netlify/functions/lib/community-account.js");
 const beta = require("../netlify/functions/lib/beta-access.js");
 const endpoint = require("../netlify/functions/auth-delete-account.js");
 const me = require("../netlify/functions/auth-me.js");
@@ -527,4 +527,185 @@ test("deleting an account takes its moved and pin-off positions off the map, eve
   const { overlay } = await store.get("computed");
   assert.equal(overlay["tree:1"].off, undefined);
   assert.ok(!Object.values(overlay).some((entry) => entry.moved || entry.lat !== undefined));
+});
+
+// The login records at Auth0 (App Store 5.1.1(v)). Auth0 is stubbed: a token endpoint and the users it holds.
+const AUTH0_USER = "https://tenant.eu.auth0.test/api/v2/users/";
+
+async function withAuth0(t, { users = ["auth0|me"], env = {}, production = true } = {}, run) {
+  const { setDeployStamp } = require("../netlify/functions/lib/deploy-context.js");
+  const wanted = { AUTH0_MGMT_CLIENT_ID: "mgmt-id", AUTH0_MGMT_CLIENT_SECRET: "mgmt-secret", AUTH0_MGMT_DOMAIN: "tenant.eu.auth0.test", ...env };
+  const saved = { fetch: global.fetch };
+  for (const name of Object.keys(wanted)) { saved[name] = process.env[name]; if (wanted[name] === undefined) delete process.env[name]; else process.env[name] = wanted[name]; }
+  const auth0 = { users: new Set(users), calls: [], fail: new Set(), onDelete: null };
+  global.fetch = async (url, options = {}) => {
+    const address = String(url);
+    const answer = (status, body = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body });
+    if (!address.includes("auth0")) return answer(404);
+    auth0.calls.push({ url: address, method: options.method, headers: options.headers || {}, body: options.body });
+    if (address.endsWith("/oauth/token")) return auth0.fail.has("token") ? answer(401) : answer(200, { access_token: "mgmt-token" });
+    const sub = decodeURIComponent(address.slice(address.lastIndexOf("/") + 1));
+    if (auth0.onDelete) auth0.onDelete(sub);
+    if (auth0.fail.has(sub)) return answer(500);
+    return answer(auth0.users.delete(sub) ? 204 : 404);
+  };
+  const logged = [];
+  t.mock.method(console, "warn", (...args) => logged.push(args.join(" ")));
+  setDeployStamp(production ? { production: true } : null);
+  try { return await run(auth0, logged); } finally {
+    setDeployStamp(null);
+    global.fetch = saved.fetch;
+    for (const name of Object.keys(wanted)) { if (saved[name] === undefined) delete process.env[name]; else process.env[name] = saved[name]; }
+  }
+}
+
+// The merge as a person does it: signed in as one login, then signing in with the second.
+async function mergeByCallback(store, keep, second) {
+  const callback = require("../netlify/functions/auth-callback.js");
+  callback.setStore(store);
+  const real = global.fetch;
+  global.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).endsWith("/userinfo") ? { sub: second, name: "Sam" } : { access_token: "t" }) });
+  try {
+    const state = auth.stateCookie({ state: "s1", ret: "/settings", merge: await accountOf(store, { sub: keep }) }, KEY).split(";")[0];
+    const response = await callback.handler({ headers: { ...HOST, cookie: `${state}; ${cookieFor(keep)}` }, queryStringParameters: { code: "c", state: "s1" } });
+    assert.match(response.multiValueHeaders["Set-Cookie"].join(), /ff_merge_result=(merged|same)/);
+  } finally {
+    global.fetch = real;
+    callback.setStore(null);
+  }
+}
+
+test("deleting an account also deletes the login at Auth0, after the app data and before signing out", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await withAuth0(t, {}, async (auth0) => {
+      auth0.onDelete = () => {
+        assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("reports/")), ["reports/r3"]);
+        assert.deepStrictEqual([...store.data.keys()].filter((k) => k.startsWith("account-deleted/")), []);
+      };
+      const response = await endpoint.handler(request());
+      assert.strictEqual(parsed(response).deleted, true);
+      assert.strictEqual(auth0.users.size, 0);
+      const [token, removal] = auth0.calls;
+      assert.strictEqual(token.url, "https://tenant.eu.auth0.test/oauth/token");
+      assert.deepStrictEqual(JSON.parse(token.body), { grant_type: "client_credentials", client_id: "mgmt-id", client_secret: "mgmt-secret", audience: "https://tenant.eu.auth0.test/api/v2/" });
+      assert.deepStrictEqual([removal.method, removal.url, removal.headers.Authorization], ["DELETE", `${AUTH0_USER}auth0%7Cme`, "Bearer mgmt-token"]);
+      assert.deepStrictEqual(keysHolding(store, "auth0|"), []);
+    });
+  });
+});
+
+test("merged sign-ins are deleted at Auth0 too, whichever of them asks", async (t) => {
+  for (const asking of ["auth0|me", "google-oauth2|2"]) {
+    await withStore(async (store) => {
+      await seed(store);
+      await mergeByCallback(store, "auth0|me", "google-oauth2|2");
+      await withAuth0(t, { users: ["auth0|me", "google-oauth2|2", "auth0|them"] }, async (auth0, logged) => {
+        assert.strictEqual(parsed(await endpoint.handler(request({ sub: asking }))).deleted, true);
+        assert.deepStrictEqual([...auth0.users], ["auth0|them"], asking);
+        assert.deepStrictEqual(keysHolding(store, "google-oauth2|2"), []);
+        assert.deepStrictEqual(logged, []);
+      });
+    });
+  }
+});
+
+for (const failing of ["token", "auth0|me", "google-oauth2|2"]) {
+  test(`an Auth0 failure (${failing}) is not reported as done, and asking again from either sign-in finishes it`, async (t) => {
+    for (const retryAs of ["auth0|me", "google-oauth2|2"]) {
+      await withStore(async (store) => {
+        await seed(store);
+        await mergeByCallback(store, "auth0|me", "google-oauth2|2");
+        await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0, logged) => {
+          auth0.fail.add(failing);
+          const failed = await endpoint.handler(request());
+          assert.deepStrictEqual([failed.statusCode, parsed(failed).deleted, failed.multiValueHeaders], [503, false, undefined]);
+          assert.deepStrictEqual(await store.list("account-deleted/"), []);
+          assert.doesNotMatch(logged.join(), /auth0\|me|google-oauth2|mgmt-secret|mgmt-token/);
+          auth0.fail.clear();
+          assert.strictEqual(parsed(await endpoint.handler(request({ sub: retryAs }))).deleted, true);
+          assert.strictEqual(auth0.users.size, 0);
+          assert.deepStrictEqual(keysHolding(store, "google-oauth2|2"), []);
+        });
+      });
+    }
+  });
+}
+
+test("a sign-out marker that fails after Auth0 has removed the logins is finished by asking again", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await withAuth0(t, {}, async (auth0) => {
+      const put = store.put;
+      store.put = async (key, value) => { if (key.startsWith("account-deleted/")) throw new Error("store down"); return put(key, value); };
+      assert.strictEqual((await endpoint.handler(request())).statusCode, 503);
+      assert.strictEqual(auth0.users.size, 0);
+      store.put = put;
+      assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+    });
+  });
+});
+
+test("sign-ins merged before their ids were kept do not block deletion, and are counted for a check by hand", async (t) => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    await mergeAccounts(store, accountKey("google-oauth2|2"), mine);
+    await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0, logged) => {
+      assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+      assert.deepStrictEqual([...auth0.users], ["google-oauth2|2"]);
+      assert.match(logged.join("\n"), /Auth0 logins to check by hand: 1$/);
+      assert.doesNotMatch(logged.join(), new RegExp(`auth0\\||google|${mine}`));
+    });
+  });
+});
+
+test("merging the same sign-ins again records the ids an older merge did not keep", async (t) => {
+  await withStore(async (store) => {
+    const { mine } = await seed(store);
+    await mergeAccounts(store, accountKey("google-oauth2|2"), mine);
+    await mergeByCallback(store, "auth0|me", "google-oauth2|2");
+    await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0) => {
+      assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+      assert.strictEqual(auth0.users.size, 0);
+    });
+  });
+});
+
+test("merging again while signed in as the merged-away sign-in still deletes both at Auth0", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await mergeByCallback(store, "auth0|me", "google-oauth2|2");
+    await mergeByCallback(store, "google-oauth2|2", "google-oauth2|2");
+    await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0, logged) => {
+      assert.strictEqual(parsed(await endpoint.handler(request({ sub: "google-oauth2|2" }))).deleted, true);
+      assert.deepStrictEqual([...auth0.users], []);
+      assert.deepStrictEqual(logged, []);
+    });
+  });
+});
+
+for (const [name, options] of [
+  ["without the management key", { env: { AUTH0_MGMT_CLIENT_SECRET: undefined } }],
+  ["on a preview deploy", { production: false }],
+]) {
+  test(`${name}, the account is deleted here and Auth0 is not asked`, async (t) => {
+    await withStore(async (store) => {
+      await seed(store);
+      await withAuth0(t, options, async (auth0) => {
+        assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+        assert.deepStrictEqual(auth0.calls, []);
+        assert.strictEqual(auth0.users.size, 1);
+      });
+    });
+  });
+}
+
+test("the management API is at the sign-in domain unless a tenant domain is given", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await withAuth0(t, { env: { AUTH0_MGMT_DOMAIN: undefined } }, async (auth0) => {
+      assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
+      assert.strictEqual(auth0.calls[0].url, `https://${ENV.AUTH0_DOMAIN}/oauth/token`);
+    });
+  });
 });

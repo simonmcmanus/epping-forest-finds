@@ -84,7 +84,7 @@ exports.handler = async (event) => {
         const store = getStore(event);
         const current = await auth.sessionFromStore(event, store);
         if (current && (await accountOf(store, current)) === pending.merge) {
-          const result = await mergeAccounts(store, accountKey(String(user.sub)), pending.merge);
+          const result = await mergeAccounts(store, accountKey(String(user.sub)), pending.merge, { subs: [String(user.sub), current.sub] });
           outcome = result.ok ? (result.same ? "same" : "merged") : "failed";
         }
       } catch { outcome = "failed"; }
