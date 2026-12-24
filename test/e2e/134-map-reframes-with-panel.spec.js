@@ -1,0 +1,189 @@
+// @ts-check
+// Resizing the panel reframes the map: what was framed is framed again in the map still visible, in one eased move.
+// spec/spec-data-rendering.md "The panel and the map".
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle } = require("./helpers");
+
+test.use({ geolocation: { latitude: 51.6640, longitude: 0.0370, accuracy: 6 }, permissions: ["geolocation"] });
+
+const HEADING = 130;
+
+async function open(page, path, { compass = false, pitch = 0, motion = "reduce", flat = false } = {}) {
+  await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
+  await skipOnboarding(page);
+  await page.addInitScript(({ flat: off }) => {
+    localStorage.setItem("ff-track-v1", "0");
+    localStorage.setItem("ff-motion-v1", "declined");
+    if (off) localStorage.setItem("ff-3d-off-v1", "1");
+  }, { flat });
+  if (compass) {
+    await page.addInitScript(({ alpha, beta }) => {
+      if (window.top !== window) return;
+      setInterval(() => window.dispatchEvent(Object.assign(new Event("deviceorientationabsolute"), { alpha, beta, gamma: 0, absolute: true })), 60);
+    }, { alpha: 360 - HEADING, beta: pitch });
+  }
+  await mockCowApi(page);
+  await gotoAndWaitForMap(page, path);
+  await page.waitForFunction(() => Boolean(state.userLocation));
+  if (compass) await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading)), { timeout: 20000 }).toBe(HEADING);
+  if (await page.evaluate(() => Boolean(selectedCompassTarget()))) await page.waitForFunction(() => state.routingGraphReady, null, { timeout: 30000 });
+  await settle(page);
+}
+
+async function settle(page) {
+  await page.waitForFunction(() => !state.viewportAnimationTo && !state.headingUpEntryAnim && !state.headingUpScaleEasing);
+  await waitForUiToSettle(page);
+}
+
+async function dragSheetTo(page, fraction) {
+  const handle = page.locator("#inspectorDragHandle");
+  const box = await handle.boundingBox();
+  if (!box) throw new Error("no drag handle");
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("no viewport");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, viewport.height * fraction, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** Where the things the screen frames are drawn, against the map no panel or bar covers, in CSS px. */
+const geometry = (page) => page.evaluate(() => {
+  const ratio = pixelRatio();
+  const canvas = els.canvas.getBoundingClientRect();
+  const panel = els.inspector.getBoundingClientRect();
+  const view = { left: canvas.left, top: canvas.top, right: canvas.right, bottom: canvas.bottom };
+  if (panel.width > canvas.width * 0.8) view.bottom = panel.top;
+  else if (panel.left > canvas.width / 2) view.right = panel.left;
+  else view.left = panel.right;
+  const screen = state.selected && state.selected.type === "walk" ? walkScreen() : null;
+  const scope = townFrameScope();
+  let points;
+  if (screen && !screen.navTarget) {
+    const walk = loadedWalkById(screen.walkId);
+    points = walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat));
+  } else if (selectedCompassTarget()) points = [state.userLocation.point, selectedCompassTarget().point];
+  else if (scope) points = townFitPoints(scope);
+  else if (state.searchScreenOpen) points = state.searchHighlightResults.map((r) => searchResultPoint(r.type, r.item));
+  else points = [state.userLocation.point];
+  const at = points.map((p) => worldToScreen(p)).map((p) => ({ x: p.x / ratio + canvas.left, y: p.y / ratio + canvas.top }));
+  const xs = at.map((p) => p.x);
+  const ys = at.map((p) => p.y);
+  return {
+    view,
+    outside: at.filter((p) => p.x < view.left || p.x > view.right || p.y < view.top || p.y > view.bottom).length,
+    top: Math.min(...ys),
+    middle: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
+    scale: state.viewport.scale,
+  };
+});
+
+async function expectFramed(page, label, { centred = true } = {}) {
+  await settle(page);
+  await expect.poll(async () => (await geometry(page)).outside, { message: `${label}: framed things outside the visible map` }).toBe(0);
+  const g = await geometry(page);
+  expect(g.scale, `${label}: the map is not flipped`).toBeGreaterThan(0);
+  if (!centred) return;
+  const height = g.view.bottom - g.view.top;
+  expect(Math.abs(g.middle.y - (g.view.top + g.view.bottom) / 2), `${label}: centred in the visible map`).toBeLessThan(height * 0.2 + 8);
+}
+
+const PAGES = [
+  { name: "a walk", path: "/walks/turpins-trail" },
+  { name: "a place and its route", path: "/find/lidl/" },
+  { name: "a town", path: "/places/loughton/", centred: false },
+  { name: "a town category", path: "/places/loughton/pubs/", centred: false },
+  { name: "settings", path: "/settings", centred: false },
+  { name: "search matches", path: "/nearby/search?q=oak", centred: false },
+];
+
+test.describe("phone", () => {
+  test.beforeEach(async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "the panel is a bottom sheet on a phone");
+    await page.setViewportSize({ width: 390, height: 844 });
+  });
+
+  for (const { name, path, centred } of PAGES) {
+    test(`${name} stays in view as the panel is dragged and stepped by keyboard`, async ({ page }) => {
+      await open(page, path);
+      await expectFramed(page, "opened", { centred });
+      await dragSheetTo(page, 0.12);
+      await expectFramed(page, "dragged tall", { centred });
+      await dragSheetTo(page, 0.9);
+      await expectFramed(page, "dragged short", { centred });
+      await page.locator("#inspectorDragHandle").press("End");
+      await expectFramed(page, "keyboard tallest", { centred: false });
+      await page.locator("#inspectorDragHandle").press("Home");
+      await expectFramed(page, "keyboard shortest", { centred });
+    });
+  }
+
+  for (const view of [{ label: "in 3D", pitch: 62 }, { label: "heading-up and flat", pitch: 0 }]) {
+    test(`a selected place and its route stay in view as the panel is dragged, ${view.label}`, async ({ page }) => {
+      await open(page, "/find/lidl/", { compass: true, pitch: view.pitch });
+      await dragSheetTo(page, 0.3);
+      await expectFramed(page, "dragged tall", { centred: false });
+      await dragSheetTo(page, 0.9);
+      await expectFramed(page, "dragged short", { centred: false });
+    });
+  }
+
+  test("a place stays in view with the 3D view turned off", async ({ page }) => {
+    await open(page, "/find/lidl/", { flat: true });
+    await dragSheetTo(page, 0.12);
+    await expectFramed(page, "dragged tall", { centred: false });
+  });
+
+  test("the current walk stop and its pin are inside the strip of map above the taller sheet", async ({ page }) => {
+    await open(page, "/walks/turpins-trail");
+    await page.evaluate(() => walkSelectStop(0));
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+    await expectFramed(page, "at a stop", { centred: false });
+    // The stop's pin stands above its point: leave room for it under the top of the screen.
+    expect((await geometry(page)).top).toBeGreaterThan(28);
+  });
+
+  test("a map moved by hand keeps its zoom and its middle when the panel is resized", async ({ page }) => {
+    await open(page, "/walks/turpins-trail");
+    await page.mouse.move(195, 160);
+    await page.mouse.down();
+    await page.mouse.move(225, 180, { steps: 4 });
+    await page.mouse.up();
+    await settle(page);
+    const middle = () => page.evaluate(() => {
+      const view = bestVisibleCanvasRect();
+      return { x: (view.x + view.width / 2 - state.viewport.tx) / state.viewport.scale, y: (view.y + view.height / 2 - state.viewport.ty) / state.viewport.scale, scale: state.viewport.scale };
+    });
+    const before = await middle();
+    await dragSheetTo(page, 0.3);
+    await settle(page);
+    const after = await middle();
+    expect(after.scale).toBeCloseTo(before.scale, 6);
+    expect(Math.hypot(after.x - before.x, after.y - before.y) * after.scale).toBeLessThan(4);
+  });
+
+  test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
+    await open(page, "/walks/turpins-trail", { motion: "no-preference" });
+    await page.clock.install();
+    await page.evaluate(() => {
+      const scales = [];
+      const original = window.prepareCanvasForDraw;
+      window.prepareCanvasForDraw = function (...args) { original.apply(this, args); scales.push(state.viewport.scale); };
+      /** @type {any} */ (window).__scales = scales;
+    });
+    await dragSheetTo(page, 0.12);
+    for (let i = 0; i < 80; i += 1) await page.clock.runFor(16);
+    const scales = await page.evaluate(() => /** @type {any} */ (window).__scales);
+    const steps = scales.slice(1).map((s, i) => Math.log(s / scales[i])).filter((d) => Math.abs(d) > 1e-6);
+    expect(steps.length, "an eased move takes many frames").toBeGreaterThan(8);
+    const total = Math.abs(steps.reduce((sum, d) => sum + d, 0));
+    expect(Math.max(...steps.map(Math.abs)), "no single frame snaps").toBeLessThan(total * 0.35);
+  });
+});
+
+test("search matches stay in view when the window is resized", { tag: "@desktop" }, async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "a phone keyboard changes the height alone and never moves the map");
+  await open(page, "/nearby/search?q=oak");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expectFramed(page, "narrower window", { centred: false });
+});

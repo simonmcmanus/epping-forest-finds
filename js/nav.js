@@ -1454,6 +1454,10 @@ function refitStageCamera(widthChanged) {
     // A walk's frame is the whole route in the room the sheet leaves, so a resize (rotation, window) refits it,
     // unless the reader has moved the map: it stays where they put it.
     if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: eased });
+  } else if (state.searchScreenOpen && state.searchHighlightResults.length && !state.freePan
+    && (widthChanged || !window.matchMedia?.("(pointer: coarse)").matches)) {
+    // The matches are framed again. A touch screen's keyboard changes the height alone and never moves the map.
+    fitCameraToSearchHighlights();
   } else if (typeof headingUpActive === "function" && headingUpActive()) {
     // A resize changes the room the fit solves against, so it refits outright: the compass
     // follow's hold band would keep the old scale.
@@ -1471,6 +1475,63 @@ function refitStageCamera(widthChanged) {
     ensureOverviewTargetsVisible({ animate: eased && (refitRing || !secondaryScreenActive()), force: refitRing });
   } else {
     fitToBounds(false, eased ? { animate: true } : {});
+  }
+}
+
+// The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or
+// category, the search matches, the walking ring) is framed again in the map now visible, as one move. A map the reader
+// has moved by hand keeps its zoom, and what was in its middle stays in the middle of the visible map (`fromRect`).
+function reframeForSheet(fromRect, { animate, durationMs }) {
+  const move = { animate, durationMs };
+  const explored = walkMapExplored();
+  if (walkScreen() && !state.selected.navTarget) {
+    if (explored) keepMapCentred(fromRect, move);
+    else frameWalk(loadedWalkById(state.selected.walkId), null, { animate });
+    return;
+  }
+  const scope = townFrameScope();
+  if (state.freePan || manualCameraOverrideActive() || (scope && scope.town && state.townCameraMovedFor === scope.town.slug)) {
+    keepMapCentred(fromRect, move);
+  } else if (state.searchScreenOpen && state.searchHighlightResults.length) {
+    fitCameraToSearchHighlights();
+  } else if (state.selected && selectedCompassTarget()) {
+    if (!state.userLocation) {
+      fitToPoints([selectedCompassTarget().point], false, { ...move, focusVisibleArea: true, assumeInspectorOpen: true });
+    } else if (selectedNavigationHeadingUpActive()) {
+      // The map is turned to the phone: the move is to that framing in one go, not a north-up centring the compass
+      // follow would then correct. Longer: this can change the zoom a lot with the sheet's height.
+      alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true, assumeInspectorOpen: true });
+    } else {
+      ensureUserAndSelectionVisible({ ...move, force: true, assumeInspectorOpen: true });
+    }
+  } else if ((state.userLocation || scope || walksPageSurvey() || state.townChoosing) && (isOverviewScreenActive() || secondaryScreenActive())) {
+    // Settings and Report hold the camera against anything unforced.
+    ensureOverviewTargetsVisible({ ...move, force: secondaryScreenActive() });
+  } else {
+    keepMapCentred(fromRect, move);
+  }
+}
+
+// Moves the map, at its zoom, by as much as the middle of the visible map has moved.
+function keepMapCentred(fromRect, { animate, durationMs }) {
+  if (!fromRect) return;
+  const to = bestVisibleCanvasRect({ assumeInspectorOpen: !els.inspector.classList.contains("minimized") });
+  const target = {
+    scale: state.viewport.scale,
+    tx: state.viewport.tx + (to.x + to.width / 2) - (fromRect.x + fromRect.width / 2),
+    ty: state.viewport.ty + (to.y + to.height / 2) - (fromRect.y + fromRect.height / 2),
+  };
+  if (animate) moveCamera(target, durationMs);
+  else Object.assign(state.viewport, target);
+}
+
+// A sheet that has eased to a new height on its own (the walk stop's taller sheet, or back from it): a walk is framed
+// again, and at a stop the route is brought back into view if the new height crowds it.
+function reframeAfterSheetSettled() {
+  if (!walkScreen() || walkMapExplored()) return;
+  if (!state.selected.navTarget) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: !prefersReducedMotion() });
+  else if (!state.freePan && !selectedNavigationHeadingUpActive()) {
+    ensureUserAndSelectionVisible({ animate: !prefersReducedMotion(), assumeInspectorOpen: true });
   }
 }
 
@@ -4721,7 +4782,7 @@ function setupInspectorDragResize() {
     if (event.target === els.inspector && event.propertyName === "height") {
       syncInspectorDragHandleValue();
       refitFramesIfOff();
-      if (walkScreen() && !(state.selected && state.selected.navTarget) && !walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate: true });
+      reframeAfterSheetSettled();
     }
   });
 
@@ -4734,30 +4795,19 @@ function setupInspectorDragResize() {
     dragHandle.setAttribute("aria-valuenow", String(Math.round(clamped)));
   }
 
+  // The visible map as it was when this resize began: a map the reader has moved by hand keeps its middle.
+  let framedRect = null;
+  const rememberFramedRect = () => {
+    forgetPanVisibleRect();
+    framedRect = panVisibleRect();
+  };
+
   function recenterMap(options = {}) {
     stopViewportAnimation();
-    const animate = Boolean(options.animate) && !prefersReducedMotion();
-    const durationMs = options.durationMs || (animate ? 220 : 0);
-    if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
-      fitToPoints([state.selected.item.point], false, {
-        animate,
-        durationMs,
-        focusVisibleArea: true,
-        assumeInspectorOpen: true,
-      });
-    } else if (state.userLocation && state.selected && selectedCompassTarget() && selectedNavigationHeadingUpActive()) {
-      // With a compass the map is turned to the phone: the move is to that framing, in one go, not to a north-up centring
-      // the compass follow would then correct.
-      // Longer than the north-up recentre: this one can change the zoom a lot with the sheet's height.
-      alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true });
-    } else if (state.userLocation && state.selected && selectedCompassTarget()) {
-      centerViewportOnPointsKeepScale(
-        [state.userLocation.point, selectedCompassTarget().point],
-        { animate, durationMs, focusVisibleArea: true, assumeInspectorOpen: true }
-      );
-    } else if (state.userLocation && isOverviewScreenActive()) {
-      ensureOverviewTargetsVisible({ animate, durationMs });
-    }
+    reframeForSheet(framedRect, {
+      animate: Boolean(options.animate) && !prefersReducedMotion(),
+      durationMs: options.durationMs || 220,
+    });
     // A fit made at once (reduced motion) writes the camera without a tween to draw it.
     requestDraw();
   }
@@ -4777,6 +4827,7 @@ function setupInspectorDragResize() {
     if (!isBottomSheetLayout()) return;
     event.preventDefault();
     capturePointerSafely(dragHandle, event.pointerId);
+    rememberFramedRect();
     state.inspectorDragging = true;
     els.inspector.classList.add("is-dragging");
     state.inspectorDragStart = {
@@ -4806,6 +4857,7 @@ function setupInspectorDragResize() {
       : null;
     if (next == null) return;
     event.preventDefault();
+    rememberFramedRect();
     setInspectorHeight(next);
     recenterMap({ animate: true, durationMs: 180 });
   });

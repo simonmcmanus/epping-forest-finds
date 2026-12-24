@@ -2098,7 +2098,7 @@ function fitToPointsNow(points, announce = true, options = {}) {
 }
 
 function applyBoundsToViewport(bounds, options = {}) {
-  const padding = (options.padding != null ? options.padding : DEFAULT_FIT_PADDING_PX) * pixelRatio();
+  let padding = (options.padding != null ? options.padding : DEFAULT_FIT_PADDING_PX) * pixelRatio();
   // Grow the bounds about their own centre before fitting. Used when the caller knows the
   // points it passed are an under-estimate of what will eventually be drawn -- see
   // ROUTE_UNKNOWN_FIT_SLACK -- so the fit leaves room rather than having to be corrected.
@@ -2121,6 +2121,17 @@ function applyBoundsToViewport(bounds, options = {}) {
       : defaultRect);
   const viewportWidth = Math.max(1, focusRect.width);
   const viewportHeight = Math.max(1, focusRect.height);
+  // A strip of map (a tall sheet) has no room for the full padding, which would leave nothing to fit into and turn the
+  // scale negative. Most of what is left goes above, where a pin stands over its point, clear of the status bar.
+  padding = Math.min(padding, viewportWidth * 0.2);
+  let padTop = padding;
+  let padBottom = padding;
+  if (padding * 2 > viewportHeight * 0.6) {
+    const statusBar = Math.max(0, aheadSafeTopPx() * pixelRatio() - focusRect.y);
+    const room = Math.max(0, viewportHeight - statusBar);
+    padTop = statusBar + Math.min(padding, room * 0.55);
+    padBottom = Math.min(padding, room * 0.15);
+  }
   // A bounding box for points that are all genuinely near-coincident in world space -- a mega
   // cluster's members, say, tight enough together that they read as one pile on screen -- has a
   // near-zero range on one or both axes. The 0.0001 floor below stops that from being a literal
@@ -2131,7 +2142,7 @@ function applyBoundsToViewport(bounds, options = {}) {
   const baseFitScaleForCap = state.baseFitScale > 0 ? state.baseFitScale : state.fitScale;
   const rangeX = Math.max(0.0001, bounds.maxX - bounds.minX);
   const rangeY = Math.max(0.0001, bounds.maxY - bounds.minY);
-  state.fitScale = Math.min((viewportWidth - padding * 2) / rangeX, (viewportHeight - padding * 2) / rangeY);
+  state.fitScale = Math.min((viewportWidth - padding * 2) / rangeX, Math.max(1, viewportHeight - padTop - padBottom) / rangeY);
   if (options.minScale > 0) {
     state.fitScale = Math.max(state.fitScale, options.minScale);
   }
@@ -2154,7 +2165,7 @@ function applyBoundsToViewport(bounds, options = {}) {
 
   const targetScale = state.fitScale;
   const targetTx = focusRect.x + (viewportWidth - rangeX * targetScale) / 2 - bounds.minX * targetScale;
-  const targetTy = focusRect.y + (viewportHeight - rangeY * targetScale) / 2 - bounds.minY * targetScale;
+  const targetTy = focusRect.y + padTop + (viewportHeight - padTop - padBottom - rangeY * targetScale) / 2 - bounds.minY * targetScale;
 
   // A refit of a view that is already framed (the routing graph finishing) has nothing to move: leave the
   // camera alone rather than glide a few pixels at the same scale. A real centre move still glides.
@@ -10877,7 +10888,8 @@ function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false) {
 }
 
 function centerOverviewOnUserLocation(options = {}) {
-  if (!state.userLocation) return;
+  // A town and the all-walks page are framed by their own bounds, with or without a location.
+  if (!state.userLocation && !townFrameScope() && !walksPageSurvey()) return;
   if (state.selected && !secondaryScreenActive()) return;
   const requestedScale = Number.isFinite(options.scale) ? options.scale : state.viewport.scale;
 
@@ -10985,7 +10997,8 @@ function ensureOverviewTargetsVisible(options = {}) {
     });
     return;
   }
-  if (!state.userLocation) return;
+  // A town and the all-walks page are framed by their own bounds, with or without a location.
+  if (!state.userLocation && !townFrameScope() && !walksPageSurvey()) return;
   if (state.selected && !secondaryScreenActive()) return;
   if (state.clusterZoomed) return;
   setInspectorMinimized(false);
