@@ -143,7 +143,8 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
 - `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
-- No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
+- `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds only uses your location while you are using the app, to show you on the forest map and point you toward trees and places nearby." App Store Connect asks for it (ITMS-90683) because the location library references the Always API; the app never asks for Always.
+- No `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
