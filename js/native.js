@@ -303,6 +303,39 @@
     };
   }
 
+  // --- Home Screen quick actions (iOS, native/ios/App/App/ForestShortcutsPlugin.swift) ---
+  // Long-pressing the app icon. The one place their titles, paths and icons (imagesets in the asset
+  // catalog) are named; iOS shows them in this order.
+  const HOME_SHORTCUTS = [
+    { title: "Nearby", path: "/nearby", icon: "ShortcutNearby" },
+    { title: "Walks", path: "/walks", icon: "ShortcutWalks", walksOnly: true },
+    { title: "Search", path: "/nearby/search", icon: "ShortcutSearch" },
+  ];
+  // The last known walks answer, so a launch that does not know it yet keeps what is on the icon.
+  const SHORTCUT_WALKS_KEY = "ff-native-shortcut-walks-v1";
+
+  function homeShortcutsControl(ForestShortcuts) {
+    let sent = null;
+    return {
+      // walks: true or false once the walks beta answer is known, null before that.
+      set({ walks }) {
+        if (!ForestShortcuts) return;
+        let shown = walks;
+        try {
+          if (walks === null) shown = localStorage.getItem(SHORTCUT_WALKS_KEY) === "1";
+          else localStorage.setItem(SHORTCUT_WALKS_KEY, walks ? "1" : "0");
+        } catch {}
+        shown = Boolean(shown);
+        if (shown === sent) return;
+        sent = shown;
+        const items = HOME_SHORTCUTS.filter((item) => shown || !item.walksOnly)
+          .map(({ title, path, icon }) => ({ title, path, icon }));
+        // Refused: forget it, so the next call tries again.
+        Promise.resolve().then(() => ForestShortcuts.set({ items })).catch(() => { sent = null; });
+      },
+    };
+  }
+
   // The address to share or open on the website. Inside the shell the page's own location is
   // the bundle (capacitor://localhost/...), which means nothing to anyone else.
   function websiteUrl(path) {
@@ -843,6 +876,8 @@
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
+    // No-op on the web, on Android and in a build without the plugin.
+    homeShortcuts: homeShortcutsControl(platform === "ios" ? plugins.ForestShortcuts : null),
     share,
     canShare,
     websiteUrl,

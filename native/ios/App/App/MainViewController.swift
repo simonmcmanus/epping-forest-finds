@@ -7,5 +7,6 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ForestHeadingPlugin())
         bridge?.registerPluginInstance(ForestAuthSessionPlugin())
         bridge?.registerPluginInstance(ForestIntentsPlugin())
+        bridge?.registerPluginInstance(ForestShortcutsPlugin())
     }
 }
