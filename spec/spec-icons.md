@@ -433,9 +433,10 @@ tiny and are out of scope.
 optimiser left it. A served file that no longer matches is treated as new art: it
 replaces the kept original before anything is rewritten. Commit the manifest with
 the images. The manifest is saved even when a run fails part way. If a palette PNG
-is not in it but is smaller than its kept original and the same shape, it may be the
-optimiser's own copy, so the run stops and says how to resolve it; this includes new
-palette art drawn smaller than the old original.
+is not in it but is smaller than its kept original and the same shape, or the same
+size as a kept original that is not a palette PNG, it may be the optimiser's own copy,
+so the run stops and says how to resolve it; this includes new palette art drawn
+smaller than the old original, or at the same size as a full-colour one.
 
 After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`

@@ -11,9 +11,10 @@ image-originals/<same path> (replacing any older original) and then, unless it i
 already a palette PNG of an allowed size, rewritten: resized to its rule's
 longest side if larger, quantised to 256 colours (libimagequant, dithered) and
 packed at maximum zlib. A file that would not get smaller and needs no resize is
-left untouched. The one exception: a palette PNG with no matching entry that is
-smaller than its original and the same shape may be this script's own output, so
-the run stops and asks which it is. The "responsive" entries are written as square WebP copies of
+left untouched. The one exception: a palette PNG with no matching entry may be
+this script's own output if it is smaller than its original and the same shape,
+or the same size as an original that is not a palette PNG, so the run stops and
+asks which it is. The "responsive" entries are written as square WebP copies of
 their source.
 
 Run it again after adding or regenerating any image (gen:icons, fit:icons,
@@ -62,10 +63,14 @@ def keep_original(rel):
     target.write_bytes((ROOT / rel).read_bytes())
 
 
-def may_be_shrunk_copy(data, original):
-    """True when the served PNG could be this script's own resize of the original: smaller, same shape."""
+def may_be_own_copy(data, original):
+    """True when the served palette PNG could be this script's output from the original: a smaller resize
+    of the same shape, or a quantised copy of a non-palette original at the same size."""
+    full = original.read_bytes()
     width, height = struct.unpack(">II", data[16:24])
-    full_width, full_height = struct.unpack(">II", original.read_bytes()[16:24])
+    full_width, full_height = struct.unpack(">II", full[16:24])
+    if (width, height) == (full_width, full_height):
+        return full[25] != 3
     scale = max(width, height) / max(full_width, full_height)
     return scale < 1 and abs(full_width * scale - width) <= 1 and abs(full_height * scale - height) <= 1
 
@@ -97,9 +102,9 @@ def optimise(rel, manifest):
     palette = data[25] == 3  # IHDR colour type
     original = ROOT / ORIGINALS / rel
     # A stale or missing entry (an interrupted run, say) makes our own output look like new art.
-    if new_art and palette and original.exists() and may_be_shrunk_copy(data, original):
+    if new_art and palette and original.exists() and may_be_own_copy(data, original):
         raise SystemExit(
-            f"{rel} is not in {MANIFEST} but looks like a shrunk copy of {ORIGINALS}/{rel}, so nothing "
+            f"{rel} is not in {MANIFEST} but looks like an optimised copy of {ORIGINALS}/{rel}, so nothing "
             f"was overwritten. To keep the original, copy {ORIGINALS}/{rel} over {rel}. If {rel} really "
             f"is new art, delete {ORIGINALS}/{rel}. Then run this again."
         )

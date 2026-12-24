@@ -29,11 +29,23 @@ def palette_png(side, colour):
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def rgba_png(side, colour):
+    """Full-colour art, stored uncompressed so that the palette copy is always smaller."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    header = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+    rows = (b"\x00" + bytes(colour + (255,)) * side) * side
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(rows, 0)) + chunk(b"IEND", b""))
+
+
 def fake_shrink(data, limit):
     """Stands in for the real resize and quantise, so these tests need no imaging libraries."""
-    colour_at = data.index(b"PLTE") + 4
     side = min(struct.unpack(">I", data[16:20])[0], limit)
-    return palette_png(side, data[colour_at:colour_at + 3])
+    if data[25] == 3:
+        colour_at = data.index(b"PLTE") + 4
+        return palette_png(side, data[colour_at:colour_at + 3])
+    return palette_png(side, (1, 2, 3))
 
 
 class ReplacedArtTests(unittest.TestCase):
@@ -114,6 +126,27 @@ class ReplacedArtTests(unittest.TestCase):
                     self.optimise()
                 self.assertEqual(self.original.read_bytes(), art)
                 self.assertEqual(self.served.read_bytes(), shrunk)
+
+    def test_a_stale_manifest_never_lets_a_quantised_copy_replace_its_full_colour_original(self):
+        art = rgba_png(32, (200, 0, 0))
+        manifest = self.root / "scripts" / "image-manifest.json"
+        self.optimise(art)
+        quantised = self.served.read_bytes()
+        self.assertEqual(struct.unpack(">II", quantised[16:24]), (32, 32))
+        for entry in ({SERVED: "stale"}, {}):
+            with self.subTest(entry=entry):
+                manifest.write_text(json.dumps(entry))
+                with self.assertRaisesRegex(SystemExit, "image-originals/art/icon.png"):
+                    self.optimise()
+                self.assertEqual(self.original.read_bytes(), art)
+                self.assertEqual(self.served.read_bytes(), quantised)
+
+    def test_new_full_colour_art_of_the_same_size_refreshes_the_original(self):
+        self.optimise(rgba_png(32, (200, 0, 0)))
+        new_art = rgba_png(32, (0, 200, 0))
+        self.optimise(new_art)
+        self.assertEqual(self.original.read_bytes(), new_art)
+        self.assertEqual(self.served.read_bytes()[25], 3)
 
 
 if __name__ == "__main__":
