@@ -7,8 +7,10 @@ const { setup, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers")
 const IN_SEASON = new Date("2026-12-28T12:00:00Z");
 const OUT_OF_SEASON = new Date("2027-01-06T12:00:00Z");
 
-async function open(page, { date = IN_SEASON, path = "/nearby" } = {}) {
-  await page.clock.setFixedTime(date);
+async function open(page, { date = IN_SEASON, path = "/nearby", timers = false } = {}) {
+  // With `timers`, the page's clock can be moved on to the robin's next visit.
+  if (timers) await page.clock.install({ time: date });
+  else await page.clock.setFixedTime(date);
   await page.addInitScript(() => { window.__ffChristmasRobinOn = true; });
   await setup(page, path);
 }
@@ -26,6 +28,30 @@ async function expectPerched(page) {
     const onRight = bird.x > panel.x + panel.width / 2 && bird.x + bird.width <= panel.x + panel.width;
     return vertical <= 2 && onRight;
   }).toBe(true);
+}
+
+// The beak is on the title's lettering: it reaches the last letter, at a height within the first line.
+const beakOnTitle = () => {
+  const beak = document.querySelector(".christmas-robin-beak").getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(document.getElementById("inspectorTitle"));
+  const line = range.getClientRects()[0];
+  const y = beak.top + beak.height / 2;
+  return beak.left <= line.right - 1 && beak.right > line.right - 4 && y > line.top && y < line.bottom;
+};
+const visiting = (page) => page.locator(".christmas-robin.is-visiting");
+// How far the drawn robin is from its button, which never leaves the perch.
+const awayFromPerch = (page) => page.evaluate(() => {
+  const button = document.querySelector(".christmas-robin").getBoundingClientRect();
+  const bird = document.querySelector(".christmas-robin svg").getBoundingClientRect();
+  return Math.abs((bird.left + bird.width / 2) - (button.left + button.width / 2));
+});
+
+async function openSettled(page) {
+  await open(page, { timers: true });
+  await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(robin(page)).not.toHaveClass(/is-arriving/);
+  await waitForUiToSettle(page);
 }
 
 test.describe("with motion", () => {
@@ -155,6 +181,42 @@ test.describe("with motion", () => {
     await robin(page).click();
     await expect.poll(facing).toBe("none");
   });
+
+  test("every now and then the robin hops to the panel title, pecks it and hops back", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await expect(visiting(page)).toHaveCount(0);
+    // Turned away by a tap, it still faces the title when it gets there.
+    await robin(page).click();
+    await expect(robin(page)).not.toHaveClass(/is-hopping/);
+    for (const wait of [9_000, 40_000]) {
+      await page.clock.fastForward(wait);
+      await page.waitForFunction(beakOnTitle);
+      await expect(visiting(page)).toHaveCount(0);
+      expect(await awayFromPerch(page)).toBeLessThanOrEqual(1);
+      await expectPerched(page);
+    }
+  });
+
+  test("a tap or a minimised panel during a visit puts the robin back on its perch", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await page.clock.fastForward(9_000);
+    await page.waitForFunction(beakOnTitle);
+    // The bird itself, out on the title, takes the tap.
+    await page.locator(".christmas-robin svg").click({ force: true });
+    await expect(visiting(page)).toHaveCount(0);
+    await expect(robin(page)).toHaveClass(/is-turned/);
+    await expect.poll(() => awayFromPerch(page)).toBeLessThanOrEqual(1);
+    await expect(robin(page)).not.toHaveClass(/is-hopping/);
+
+    await page.clock.fastForward(40_000);
+    await expect(visiting(page)).toHaveCount(1);
+    await page.evaluate(() => setInspectorMinimized(true));
+    await expect(visiting(page)).toHaveCount(0);
+    await expect(page.locator("#inspectorTitle")).not.toHaveClass(/is-robin-pecked/);
+    // No visit while there is no robin to see.
+    await page.clock.fastForward(40_000);
+    await expect(visiting(page)).toHaveCount(0);
+  });
 });
 
 test("with reduced motion the robin is already perched and still, with no snow", { tag: "@desktop" }, async ({ page }) => {
@@ -163,6 +225,19 @@ test("with reduced motion the robin is already perched and still, with no snow",
   await expectPerched(page);
   await expect(snow(page)).toHaveCount(0);
   expect(await page.evaluate(() => document.querySelector(".christmas-robin").getAnimations({ subtree: true }).length)).toBe(0);
+});
+
+test("with reduced motion the robin never leaves its perch for the title", { tag: "@desktop" }, async ({ page }) => {
+  await open(page, { timers: true });
+  await expect(robin(page)).toBeVisible();
+  await page.evaluate(() => {
+    new MutationObserver(() => { if (document.querySelector(".christmas-robin.is-visiting")) window.__robinVisited = true; })
+      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  });
+  await page.clock.fastForward(9_000);
+  await page.clock.fastForward(40_000);
+  expect(await page.evaluate(() => Boolean(window.__robinVisited))).toBe(false);
+  await expectPerched(page);
 });
 
 test("the robin stays with the panel, and is hidden when it is minimised or another screen is open", { tag: "@desktop" }, async ({ page }) => {
