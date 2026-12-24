@@ -325,28 +325,42 @@ test.describe("The group record ends with the selection", () => {
       applyLocationFix({ coords: { latitude: 51.666, longitude: 0.046, accuracy: 10 } })),
     "following a shared Nearby-point link": (page) => page.evaluate(() => navigateInApp("/nearby?near=51.66,0.04")),
   };
-  for (const [how, leave] of Object.entries(LEAVES)) {
-    test(`${how} leaves no group record behind`, async ({ page }) => {
+  // One app start per batch: after each way of leaving, the reader is put back on the plain Nearby screen and
+  // picks from a group again. The link and the location fix move the map's anchor, so they come last.
+  for (const [title, hows] of [
+    ["opening Settings, Community, Feedback or the walk button leaves no group record behind", ["opening Settings", "opening Community", "opening Feedback"]],
+    ["opening Search, a location fix or a Nearby-point link leaves no group record behind", ["opening Search", "a location fix replacing the stand-in position", "following a shared Nearby-point link"]],
+  ]) {
+    test(title, async ({ page }) => {
       await setup(page);
-      await pickFromGroup(page);
-      expect(await rawRecord(page), "the record exists while the place is selected").not.toBeNull();
-      await leave(page);
-      await expect.poll(() => page.evaluate(() => hasRealSelection())).toBe(false);
-      await waitForUiToSettle(page);
-      expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
+      for (const [index, how] of hows.entries()) {
+        await test.step(`${how} leaves no group record behind`, async () => {
+          if (index > 0) {
+            await page.evaluate(() => goToInitialView());
+            await waitForUiToSettle(page);
+          }
+          await pickFromGroup(page);
+          expect(await rawRecord(page), "the record exists while the place is selected").not.toBeNull();
+          await LEAVES[how](page);
+          await expect.poll(() => page.evaluate(() => hasRealSelection())).toBe(false);
+          await waitForUiToSettle(page);
+          expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
+        });
+      }
+      if (!hows.includes("opening Settings")) return;
+      await test.step("the place's own 'everything within a walk' button leaves no group record behind", async () => {
+        await page.evaluate(() => goToInitialView());
+        await waitForUiToSettle(page);
+        await pickFromGroup(page);
+        const button = page.locator("#inspectorBody [data-nearby-walk-minutes], #inspectorBody button:has-text('min walk')").first();
+        await expect(button, "the selected place offers its walk-radius button").toBeVisible();
+        await button.click();
+        await expect.poll(() => page.evaluate(() => hasRealSelection())).toBe(false);
+        await waitForUiToSettle(page);
+        expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
+      });
     });
   }
-
-  test("the place's own 'everything within a walk' button leaves no group record behind", async ({ page }) => {
-    await setup(page);
-    await pickFromGroup(page);
-    const button = page.locator("#inspectorBody [data-nearby-walk-minutes], #inspectorBody button:has-text('min walk')").first();
-    await expect(button, "the selected place offers its walk-radius button").toBeVisible();
-    await button.click();
-    await expect.poll(() => page.evaluate(() => hasRealSelection())).toBe(false);
-    await waitForUiToSettle(page);
-    expect(await rawRecord(page) ? "a record is left behind" : null).toBeNull();
-  });
 
   test("zooming out while a group place is selected draws no group badge, and Back leaves no group record behind", async ({ page }) => {
     await setup(page);

@@ -22,167 +22,160 @@ test.describe("Selection and Inspector", () => {
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     });
 
-    test("inspector title changes to the selected tree name", async ({ page }) => {
-      await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+    test("a linked tree opens expanded and on show, with its register facts above the community check", async ({ page }) => {
+      await test.step("inspector title changes to the selected tree name", async () => {
+        await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+      });
+      await test.step("inspector type line shows veteran tree label", async () => {
+        await expect(page.locator("#inspectorType")).toContainText("Veteran tree");
+      });
+      await test.step("inspector body shows tree register details", async () => {
+        // Tag number should appear somewhere in the detail panel
+        await expect(page.locator("#inspectorBody")).toContainText(FIXTURE_TREE.tagNumber);
+      });
+      await test.step("URL hash reflects the selected tree", async () => {
+        await expect(page).toHaveURL(new RegExp(`tree=${FIXTURE_TREE.hashKey}`));
+      });
+      // Regression: loading a tree/place link used to leave the inspector minimized on
+      // narrow (mobile) viewports -- a hidden `if (window.innerWidth <= 760)` branch in
+      // applySelectionFromHash() that contradicted the spec's "always expanded after a
+      // selection" rule and wasn't exercised by this describe block before. This spec file
+      // runs on both the "desktop" and "mobile" (Pixel 5, 393px) Playwright projects, so this
+      // one assertion covers both widths.
+      await test.step("inspector opens expanded, not minimized, when a location is loaded via a link", async () => {
+        await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+        await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
+      });
+      await test.step("a tree opened from a link without a location is shown on the map above the panel", async () => {
+        await waitForUiToSettle(page);
+        const framing = await page.evaluate(() => {
+          const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
+          const tree = worldToScreen(selectedCompassTarget().point);
+          return {
+            inside: tree.x >= rect.x && tree.x <= rect.x + rect.width && tree.y >= rect.y && tree.y <= rect.y + rect.height,
+            zoomedIn: state.viewport.scale > state.fitScale * 2,
+          };
+        });
+        expect(framing.zoomedIn, "the camera opens close in on the tree, not on the whole forest").toBe(true);
+        expect(framing.inside, "the tree is in the visible map, not hidden under the inspector panel").toBe(true);
+      });
+      await test.step("tree identity and facts come before the community check", async () => {
+        const facts = page.locator("#inspectorBody .tree-facts");
+        const check = page.locator("#inspectorBody .community-check");
+        await expect(facts).toBeVisible();
+        await expect(check).toHaveCount(1);
+        const order = await page.evaluate(() => {
+          const facts = document.querySelector("#inspectorBody .tree-facts");
+          const check = document.querySelector("#inspectorBody .community-check");
+          return Boolean(facts.compareDocumentPosition(check) & Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+        expect(order).toBe(true);
+        await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
+      });
+      await test.step("tree facts stay readable while taxonomy and technical data sit at the bottom", async () => {
+        const technical = page.locator("#inspectorBody details.technical-details");
+        await expect(technical.locator("dt", { hasText: "Latin name" })).toHaveCount(1);
+        await expect(technical).not.toHaveAttribute("open", "");
+        await expect(page.locator("#inspectorBody .tree-detail > :last-child")).toHaveClass("technical-details");
+        await expect(page.locator(".tree-facts")).toContainText("Tag number");
+        await technical.locator("summary").click();
+        await expect(technical.locator("dt", { hasText: "Latin name" })).toBeVisible();
+      });
     });
 
-    test("inspector type line shows veteran tree label", async ({ page }) => {
-      await expect(page.locator("#inspectorType")).toContainText("Veteran tree");
-    });
-
-    test("inspector body shows tree register details", async ({ page }) => {
-      // Tag number should appear somewhere in the detail panel
-      await expect(page.locator("#inspectorBody")).toContainText(FIXTURE_TREE.tagNumber);
-    });
-
-    test("a tree opened from a link without a location is shown on the map above the panel", async ({ page }) => {
-      await waitForUiToSettle(page);
-      const framing = await page.evaluate(() => {
-        const rect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-        const tree = worldToScreen(selectedCompassTarget().point);
-        return {
-          inside: tree.x >= rect.x && tree.x <= rect.x + rect.width && tree.y >= rect.y && tree.y <= rect.y + rect.height,
-          zoomedIn: state.viewport.scale > state.fitScale * 2,
+    test("tree details read well for each recorded form, status, tag and girth, down to a narrow screen", async ({ page }) => {
+      await test.step("tree details read the recorded form without underscores or a doubled Veteran", async () => {
+        const cases = [["Veteran_Pollard", "Pollard"], ["Veteran pollard", "Pollard"], ["Veteran_ Multistem_pollard", "Multistem pollard"], ["V_ Multistem_pollard", "Multistem pollard"]];
+        for (const [treeForm, shown] of cases) {
+          await page.evaluate((treeForm) => showTreeDetails({ ...state.selected.item, treeForm }, 420, "Tree record"), treeForm);
+          await expect(page.locator("#inspectorType")).toHaveText(`Veteran tree · ${shown} form`);
+        }
+      });
+      await test.step("tree details show species artwork, a status icon and form beneath the title", async () => {
+        for (const status of ["Alive", "Dead"]) {
+          await page.evaluate((status) => showTreeDetails({ ...state.selected.item, status, treeForm: "Veteran Pollard", girthMetres: 4, comments: "Recorded as a veteran tree." }, 420, "Tree record"), status);
+          await waitForUiToSettle(page);
+          await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+          await expect(page.locator("#inspectorTitleEmoji img:visible, #inspectorTitleEmoji canvas:visible")).toHaveCount(1);
+          await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /trees\/oak\.png$/);
+          await expect(page.locator("#inspectorBody .tree-status dd")).toHaveText(status);
+          await expect(page.locator("#inspectorType")).toHaveText("Veteran tree · Pollard form");
+          const icon = page.locator("#inspectorBody .tree-status img");
+          await expect(icon).toBeVisible();
+          await expect(icon).toHaveAttribute("src", status === "Alive" ? /icons\/tree\.png$/ : /icons\/tree-dead\.png$/);
+          const textBox = await page.locator("#inspectorBody .tree-status dd span").boundingBox();
+          const iconBox = await icon.boundingBox();
+          expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width);
+          expect(await icon.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
+        }
+      });
+      await test.step("walking, map and share controls stay aligned", async () => {
+        await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4, comments: "A veteran tree with a broad crown and a hollowing trunk." }, 420, "Tree record"));
+        await waitForUiToSettle(page);
+        const controls = page.locator("#inspectorBody .walk-chip, #inspectorBody .detail-map-link--icon");
+        await expect(controls).toHaveCount(3);
+        const heights = await controls.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+        heights.slice(1).forEach((height) => expect(height).toBeCloseTo(heights[0], 0));
+      });
+      await test.step("missing tree tags have a clear fallback, a zero girth is not shown and the measurements stay compact", async () => {
+        // Each record slides in over the previous one: let that land before reading the panel.
+        const show = async (tagNumber, girthMetres = 0) => {
+          await page.evaluate(([tagNumber, girthMetres]) => showTreeDetails({ ...state.selected.item, tagNumber, nationalDatabaseTagNumber: null, girthMetres }, 420, "Tree record"), [tagNumber, girthMetres]);
+          await waitForUiToSettle(page);
         };
+        for (const tag of [null, "0", ""]) {
+          await show(tag);
+          await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveText("No tag recorded");
+        }
+        await show("11383");
+        await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveText("11383");
+        // A girth of 0 means none was recorded: no "0m", no age guessed from it and no empty card.
+        await expect(page.locator("#inspectorBody .tree-measurements")).toHaveCount(0);
+        await show("11383", 4);
+        const rows = page.locator("#inspectorBody .tree-measurements .row");
+        await expect(rows).toHaveCount(2);
+        const measurement = rows.filter({ has: page.locator("dt", { hasText: /^Girth/ }) });
+        const card = await measurement.boundingBox();
+        const label = await measurement.locator("dt").boundingBox();
+        const value = await measurement.locator("dd").boundingBox();
+        // The value sits inside its card and clear of its label. The card may be taller than one line when the age row wraps, so its bottom inset is not checked.
+        expect(value.y).toBeGreaterThanOrEqual(card.y);
+        expect(value.y + value.height).toBeLessThanOrEqual(card.y + card.height + 1);
+        expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+        const pill = page.locator("#inspectorBody .walk-chip");
+        expect((await pill.boundingBox()).height).toBeCloseTo((await page.locator("#inspectorBody .detail-map-link--icon").first().boundingBox()).height, 0);
+        const tagFont = await page.locator("#inspectorBody .tree-tag dd").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
+        const labelFont = await measurement.locator("dt").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
+        expect(tagFont).toBeGreaterThan(labelFont);
       });
-      expect(framing.zoomedIn, "the camera opens close in on the tree, not on the whole forest").toBe(true);
-      expect(framing.inside, "the tree is in the visible map, not hidden under the inspector panel").toBe(true);
-    });
-
-    test("tree facts stay readable while taxonomy and technical data sit at the bottom", async ({ page }) => {
-      const technical = page.locator("#inspectorBody details.technical-details");
-      await expect(technical.locator("dt", { hasText: "Latin name" })).toHaveCount(1);
-      await expect(technical).not.toHaveAttribute("open", "");
-      await expect(page.locator("#inspectorBody .tree-detail > :last-child")).toHaveClass("technical-details");
-      await expect(page.locator(".tree-facts")).toContainText("Tag number");
-      await technical.locator("summary").click();
-      await expect(technical.locator("dt", { hasText: "Latin name" })).toBeVisible();
-    });
-
-    test("tree details read the recorded form without underscores or a doubled Veteran", async ({ page }) => {
-      const cases = [["Veteran_Pollard", "Pollard"], ["Veteran pollard", "Pollard"], ["Veteran_ Multistem_pollard", "Multistem pollard"], ["V_ Multistem_pollard", "Multistem pollard"]];
-      for (const [treeForm, shown] of cases) {
-        await page.evaluate((treeForm) => showTreeDetails({ ...state.selected.item, treeForm }, 420, "Tree record"), treeForm);
-        await expect(page.locator("#inspectorType")).toHaveText(`Veteran tree · ${shown} form`);
-      }
-    });
-
-    test("tree details show species artwork, a status icon and form beneath the title", async ({ page }) => {
-      for (const status of ["Alive", "Dead"]) {
-        await page.evaluate((status) => showTreeDetails({ ...state.selected.item, status, treeForm: "Veteran Pollard", girthMetres: 4, comments: "Recorded as a veteran tree." }, 420, "Tree record"), status);
+      await test.step("estimated start year stays inline when it fits and never overflows its column on a narrow screen", async () => {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4 }, null, "Tree record"));
+        // The inspector slides the new record in over ~310 ms; measure only once that has landed.
         await waitForUiToSettle(page);
-        await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
-        await expect(page.locator("#inspectorTitleEmoji img:visible, #inspectorTitleEmoji canvas:visible")).toHaveCount(1);
-        await expect(page.locator("#inspectorTitleEmoji img")).toHaveAttribute("src", /trees\/oak\.png$/);
-        await expect(page.locator("#inspectorBody .tree-status dd")).toHaveText(status);
-        await expect(page.locator("#inspectorType")).toHaveText("Veteran tree · Pollard form");
-        const icon = page.locator("#inspectorBody .tree-status img");
-        await expect(icon).toBeVisible();
-        await expect(icon).toHaveAttribute("src", status === "Alive" ? /icons\/tree\.png$/ : /icons\/tree-dead\.png$/);
-        const textBox = await page.locator("#inspectorBody .tree-status dd span").boundingBox();
-        const iconBox = await icon.boundingBox();
-        expect(iconBox.x).toBeGreaterThanOrEqual(textBox.x + textBox.width);
-        expect(await icon.evaluate(el => getComputedStyle(el).opacity)).toBe("1");
-      }
-    });
-
-    test("tree identity and facts come before the community check", async ({ page }) => {
-      const facts = page.locator("#inspectorBody .tree-facts");
-      const check = page.locator("#inspectorBody .community-check");
-      await expect(facts).toBeVisible();
-      await expect(check).toHaveCount(1);
-      const order = await page.evaluate(() => {
-        const facts = document.querySelector("#inspectorBody .tree-facts");
-        const check = document.querySelector("#inspectorBody .community-check");
-        return Boolean(facts.compareDocumentPosition(check) & Node.DOCUMENT_POSITION_FOLLOWING);
-      });
-      expect(order).toBe(true);
-      await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-    });
-
-    test("walking, map and share controls stay aligned", async ({ page }) => {
-      await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4, comments: "A veteran tree with a broad crown and a hollowing trunk." }, 420, "Tree record"));
-      await waitForUiToSettle(page);
-      const controls = page.locator("#inspectorBody .walk-chip, #inspectorBody .detail-map-link--icon");
-      await expect(controls).toHaveCount(3);
-      const heights = await controls.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
-      heights.slice(1).forEach((height) => expect(height).toBeCloseTo(heights[0], 0));
-    });
-
-    test("missing tree tags have a clear fallback, a zero girth is not shown and the measurements stay compact", async ({ page }) => {
-      // Each record slides in over the previous one: let that land before reading the panel.
-      const show = async (tagNumber, girthMetres = 0) => {
-        await page.evaluate(([tagNumber, girthMetres]) => showTreeDetails({ ...state.selected.item, tagNumber, nationalDatabaseTagNumber: null, girthMetres }, 420, "Tree record"), [tagNumber, girthMetres]);
+        const age = page.locator("#inspectorBody .tree-age-value");
+        // Does the year's box overlap any line of the age (its number and unit, wrapped or not)?
+        const overlapsAge = () => page.evaluate(() => {
+          const year = document.querySelector("#inspectorBody .tree-measurements small").getBoundingClientRect();
+          return [...document.querySelectorAll("#inspectorBody .tree-age-value, #inspectorBody .tree-age-value *")]
+            .flatMap((el) => [...el.getClientRects()])
+            .some((r) => r.left < year.right && r.right > year.left && r.top < year.bottom && r.bottom > year.top);
+        });
+        const year = page.locator("#inspectorBody .tree-measurements small");
+        await expect(age).toBeVisible();
+        const wideAge = await age.boundingBox();
+        const wideYear = await year.boundingBox();
+        // The age can now read "at today’s girth", so the year sits beside it when the line has room and under it when it does not.
+        expect(wideYear).not.toBeNull();
+        expect(await overlapsAge()).toBe(false);
+        // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
+        await page.setViewportSize({ width: 320, height: 720 });
         await waitForUiToSettle(page);
-      };
-      for (const tag of [null, "0", ""]) {
-        await show(tag);
-        await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveText("No tag recorded");
-      }
-      await show("11383");
-      await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveText("11383");
-      // A girth of 0 means none was recorded: no "0m", no age guessed from it and no empty card.
-      await expect(page.locator("#inspectorBody .tree-measurements")).toHaveCount(0);
-      await show("11383", 4);
-      const rows = page.locator("#inspectorBody .tree-measurements .row");
-      await expect(rows).toHaveCount(2);
-      const measurement = rows.filter({ has: page.locator("dt", { hasText: /^Girth/ }) });
-      const card = await measurement.boundingBox();
-      const label = await measurement.locator("dt").boundingBox();
-      const value = await measurement.locator("dd").boundingBox();
-      // The value sits inside its card and clear of its label. The card may be taller than one line when the age row wraps, so its bottom inset is not checked.
-      expect(value.y).toBeGreaterThanOrEqual(card.y);
-      expect(value.y + value.height).toBeLessThanOrEqual(card.y + card.height + 1);
-      expect(value.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
-      const pill = page.locator("#inspectorBody .walk-chip");
-      expect((await pill.boundingBox()).height).toBeCloseTo((await page.locator("#inspectorBody .detail-map-link--icon").first().boundingBox()).height, 0);
-      const tagFont = await page.locator("#inspectorBody .tree-tag dd").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
-      const labelFont = await measurement.locator("dt").evaluate(item => parseFloat(getComputedStyle(item).fontSize));
-      expect(tagFont).toBeGreaterThan(labelFont);
-    });
-
-    test("estimated start year stays inline when it fits and never overflows its column on a narrow screen", async ({ page }) => {
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await page.evaluate(() => showTreeDetails({ ...state.selected.item, girthMetres: 4 }, null, "Tree record"));
-      // The inspector slides the new record in over ~310 ms; measure only once that has landed.
-      await waitForUiToSettle(page);
-      const age = page.locator("#inspectorBody .tree-age-value");
-      // Does the year's box overlap any line of the age (its number and unit, wrapped or not)?
-      const overlapsAge = () => page.evaluate(() => {
-        const year = document.querySelector("#inspectorBody .tree-measurements small").getBoundingClientRect();
-        return [...document.querySelectorAll("#inspectorBody .tree-age-value, #inspectorBody .tree-age-value *")]
-          .flatMap((el) => [...el.getClientRects()])
-          .some((r) => r.left < year.right && r.right > year.left && r.top < year.bottom && r.bottom > year.top);
+        const narrowYear = await year.boundingBox();
+        const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
+        expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
+        expect(await overlapsAge()).toBe(false);
       });
-      const year = page.locator("#inspectorBody .tree-measurements small");
-      await expect(age).toBeVisible();
-      const wideAge = await age.boundingBox();
-      const wideYear = await year.boundingBox();
-      // The age can now read "at today’s girth", so the year sits beside it when the line has room and under it when it does not.
-      expect(wideYear).not.toBeNull();
-      expect(await overlapsAge()).toBe(false);
-      // At 320px the age column is half of the one measurements card: the year may sit beside or below the age, but stays inside its column.
-      await page.setViewportSize({ width: 320, height: 720 });
-      await waitForUiToSettle(page);
-      const narrowYear = await year.boundingBox();
-      const column = await page.locator("#inspectorBody .tree-measurements .row").first().boundingBox();
-      expect(narrowYear.x + narrowYear.width).toBeLessThanOrEqual(column.x + column.width + 1);
-      expect(await overlapsAge()).toBe(false);
-    });
-
-    test("URL hash reflects the selected tree", async ({ page }) => {
-      await expect(page).toHaveURL(new RegExp(`tree=${FIXTURE_TREE.hashKey}`));
-    });
-
-    // Regression: loading a tree/place link used to leave the inspector minimized on
-    // narrow (mobile) viewports -- a hidden `if (window.innerWidth <= 760)` branch in
-    // applySelectionFromHash() that contradicted the spec's "always expanded after a
-    // selection" rule and wasn't exercised by this describe block before. This spec file
-    // runs on both the "desktop" and "mobile" (Pixel 5, 393px) Playwright projects, so this
-    // one assertion covers both widths.
-    test("inspector opens expanded, not minimized, when a location is loaded via a link", async ({ page }) => {
-      await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
-      await expect(page.locator("#inspector")).not.toHaveClass(/minimized/);
     });
 
     test("a linked location's first fit stays above the open mobile panel", async ({ page }) => {
@@ -373,38 +366,39 @@ test.describe("Selection and Inspector", () => {
       await expect(page.locator("#inspectorTitle")).toContainText(FIXTURE_TREE.commonName);
     });
 
-    test("inspector tools section is hidden in selected-detail mode", async ({ page }) => {
-      // .inspector-tools (count selector, locate button) are hidden when a detail view is shown;
-      // the nav row (#searchToggle etc) remains accessible in .inspector-actions, while
-      // the Nearby rail is not part of a selected place at all.
-      await expect(page.locator(".inspector-tools")).toBeHidden();
-      await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
+    test("a selected tree hides the Nearby tools and offers a Back button with a wide tap area", async ({ page }) => {
+      await test.step("inspector tools section is hidden in selected-detail mode", async () => {
+        // .inspector-tools (count selector, locate button) are hidden when a detail view is shown;
+        // the nav row (#searchToggle etc) remains accessible in .inspector-actions, while
+        // the Nearby rail is not part of a selected place at all.
+        await expect(page.locator(".inspector-tools")).toBeHidden();
+        await expect(page.locator("#inspectorBody .filter-rail")).toHaveCount(0);
+      });
+      await test.step("inspector back button is visible in selected-detail mode", async () => {
+        await expect(page.locator("#inspectorBack")).toBeVisible();
+      });
+      await test.step("on a 320px phone Back can be tapped anywhere in its widened tap area, without taking taps from the first tab", async () => {
+        await page.setViewportSize({ width: 320, height: 720 });
+        await waitForUiToSettle(page);
+        await expect(page.locator("#inspectorBack")).toBeEnabled();
+        const box = await page.locator("#inspectorBack").boundingBox();
+        const tab = await page.locator(".inspector-actions > #nearbyToggle").boundingBox();
+        const y = box.y + box.height / 2;
+        const hits = await page.evaluate(({ from, y }) => {
+          const out = [];
+          for (let x = from; x < from + 43; x += 2) {
+            const el = document.elementFromPoint(x, y);
+            out.push(!!el && !!el.closest("#inspectorBack") ? true : `x=${x} hit ${el ? el.id || el.className || el.tagName : "nothing"}`);
+          }
+          return out;
+        }, { from: tab.x - 44 + 0.5, y });
+        expect(hits.filter((h) => h !== true), "every point in the Back tap area, from the screen edge to where the first tab begins, lands on Back").toEqual([]);
+        const onTab = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#nearbyToggle"), { x: tab.x + 1, y });
+        expect(onTab, "the first tab's left edge still lands on the tab").toBe(true);
+        await page.mouse.click(box.x + box.width - 40, y);
+        await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
+      });
     });
 
-    test("inspector back button is visible in selected-detail mode", async ({ page }) => {
-      await expect(page.locator("#inspectorBack")).toBeVisible();
-    });
-
-    test("on a 320px phone Back can be tapped anywhere in its widened tap area, without taking taps from the first tab", async ({ page }) => {
-      await page.setViewportSize({ width: 320, height: 720 });
-      await waitForUiToSettle(page);
-      await expect(page.locator("#inspectorBack")).toBeEnabled();
-      const box = await page.locator("#inspectorBack").boundingBox();
-      const tab = await page.locator(".inspector-actions > #nearbyToggle").boundingBox();
-      const y = box.y + box.height / 2;
-      const hits = await page.evaluate(({ from, y }) => {
-        const out = [];
-        for (let x = from; x < from + 43; x += 2) {
-          const el = document.elementFromPoint(x, y);
-          out.push(!!el && !!el.closest("#inspectorBack") ? true : `x=${x} hit ${el ? el.id || el.className || el.tagName : "nothing"}`);
-        }
-        return out;
-      }, { from: tab.x - 44 + 0.5, y });
-      expect(hits.filter((h) => h !== true), "every point in the Back tap area, from the screen edge to where the first tab begins, lands on Back").toEqual([]);
-      const onTab = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest("#nearbyToggle"), { x: tab.x + 1, y });
-      expect(onTab, "the first tab's left edge still lands on the tab").toBe(true);
-      await page.mouse.click(box.x + box.width - 40, y);
-      await expect(page.locator("#inspectorBody .tree-tag dd")).toHaveCount(0);
-    });
   });
 });
