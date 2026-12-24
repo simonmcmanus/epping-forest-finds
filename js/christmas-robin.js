@@ -73,7 +73,7 @@ function christmasSnowFall(stage) {
   Promise.allSettled(falls.map((fall) => fall.finished)).then(() => layer.remove());
 }
 
-let christmasRobin = null; // { button, panel, unwatch, hidden, timer, visits, visit: { title, frame } | null }
+let christmasRobin = null; // { button, panel, unwatch, hidden, timer, visits, visit: { frame } | null }
 
 // The part of an element's box that its scrolling or clipping ancestors leave showing.
 function christmasRobinShown(el, rect) {
@@ -100,11 +100,11 @@ function christmasRobinFramed(style) {
 }
 
 // The boxes (viewport pixels) of everything on screen inside `region` that the robin must keep off: controls, pictures,
-// framed boxes and the lines of visible text themselves. The panel and what holds it are its ground, not obstacles.
+// framed boxes and the lines of visible text themselves (marked `text`). The panel and what holds it are its ground, not obstacles.
 function christmasRobinObstacles(region, panel, skip = null) {
   const found = [];
   const range = document.createRange();
-  const add = (el, rect, style) => {
+  const add = (el, rect, style, text = false) => {
     if (!boxesOverlap(rect, region)) return;
     const shown = christmasRobinShown(el, rect);
     if (shown.right - shown.left < 2 || shown.bottom - shown.top < 2 || !boxesOverlap(shown, region)) return;
@@ -115,7 +115,7 @@ function christmasRobinObstacles(region, panel, skip = null) {
       const hit = document.elementsFromPoint(x, y).find((node) => !node.closest(".christmas-robin"));
       if (hit && !el.contains(hit) && !hit.contains(el)) return;
     }
-    found.push(shown);
+    found.push(Object.assign(shown, { text }));
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, {
     acceptNode: (el) => (el.matches(CHRISTMAS_ROBIN_IGNORED) || el === skip ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
@@ -131,7 +131,7 @@ function christmasRobinObstacles(region, panel, skip = null) {
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
       range.selectNodeContents(node);
-      for (const line of range.getClientRects()) add(el, line, style);
+      for (const line of range.getClientRects()) add(el, line, style, true);
     }
   }
   return found;
@@ -155,10 +155,14 @@ function christmasRobinPlace() {
     const start = ground.right - inset - width;
     const top = ground.top + button.offsetTop - panel.offsetTop;
     const band = { left: ground.left - clearance, right: ground.right, top: top - clearance, bottom: top + button.offsetHeight + clearance };
-    const obstacles = christmasRobinObstacles(band, panel);
+    // Things to press and framed boxes get clear space round the button; lettering only must not be under the drawn bird
+    // (as wide as the button, standing on its bottom edge), so a title set a little wider does not send it away.
+    const drawn = top + button.offsetHeight - button.querySelector("svg").height.baseVal.value;
+    const obstacles = christmasRobinObstacles(band, panel).filter((box) => !box.text || (box.bottom > drawn && box.top < top + button.offsetHeight));
+    const gap = (box) => (box.text ? 0 : clearance);
     let left = start;
-    for (let hit; left >= ground.left + inset && (hit = obstacles.find((box) => box.left < left + width + clearance && box.right > left - clearance));) {
-      left = hit.left - clearance - width;
+    for (let hit; left >= ground.left + inset && (hit = obstacles.find((box) => box.left < left + width + gap(box) && box.right > left - gap(box)));) {
+      left = hit.left - gap(hit) - width;
     }
     blocked = left < ground.left + inset;
     if (!blocked && left < start) button.style.setProperty("--robin-right", `${usual - (start - left)}px`);
@@ -227,7 +231,8 @@ function christmasRobinScheduleNext() {
 
 // One hop to the title and back. Skipped, not queued, when the robin or the title is not in plain view.
 function christmasRobinVisit() {
-  const { button, panel } = christmasRobin;
+  const robin = christmasRobin;
+  const { button, panel } = robin;
   const title = panel.querySelector("#inspectorTitle");
   const end = title && christmasRobinMayVisit(christmasRobin) ? christmasRobinTitleEnd(title) : null;
   const under = end && document.elementFromPoint(end.right - 3, end.y);
@@ -240,10 +245,18 @@ function christmasRobinVisit() {
     christmasRobinScheduleNext();
     return;
   }
+  // Turned away by a tap: it turns back on the perch and only then sets off, so it never mirrors in mid air.
+  if (button.classList.contains("is-turned")) {
+    button.classList.remove("is-turned");
+    const turning = button.querySelector(".christmas-robin-face").getAnimations();
+    Promise.allSettled(turning.map((turn) => turn.finished)).then(() => {
+      if (christmasRobin === robin && !robin.visit) christmasRobinVisit();
+    });
+    return;
+  }
   button.style.setProperty("--robin-visit-x", `${left - flight.left}px`);
   button.style.setProperty("--robin-visit-y", `${top - flight.top}px`);
   button.classList.add("is-visiting");
-  title.classList.add("is-robin-pecked");
   // Where the title is from the perch: if that changes, or the robin should no longer be out, the visit is over.
   const offset = () => {
     const now = christmasRobinTitleEnd(title);
@@ -253,14 +266,14 @@ function christmasRobinVisit() {
   const from = offset();
   const watch = () => {
     const now = offset();
-    // 4px: the title's own nudge moves it by less.
+    // 4px: a small settle of the layout is not the title moving.
     if (!now || Math.abs(now.x - from.x) > 4 || Math.abs(now.y - from.y) > 4 || !christmasRobinMayVisit(christmasRobin)) {
       christmasRobinEndVisit();
       return;
     }
     christmasRobin.visit.frame = requestAnimationFrame(watch);
   };
-  christmasRobin.visit = { title, frame: requestAnimationFrame(watch) };
+  christmasRobin.visit = { frame: requestAnimationFrame(watch) };
 }
 
 // Back on the perch at once. Also the normal end, when the hop back has finished.
@@ -270,7 +283,6 @@ function christmasRobinEndVisit() {
   cancelAnimationFrame(visit.frame);
   christmasRobin.visit = null;
   christmasRobin.button.classList.remove("is-visiting");
-  visit.title.classList.remove("is-robin-pecked");
   christmasRobinScheduleNext();
 }
 

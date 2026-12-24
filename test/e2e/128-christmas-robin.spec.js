@@ -40,6 +40,35 @@ const beakOnTitle = () => {
   return beak.left <= line.right - 1 && beak.right > line.right - 4 && y > line.top && y < line.bottom;
 };
 const visiting = (page) => page.locator(".christmas-robin.is-visiting");
+// Steps the flight in progress through `duration` ms, paused, and notes at each step where the title's lettering is and
+// what is drawn at the tip of the beak (the point of the artwork at 43.2, 12).
+const stepFlight = (page, duration) => page.evaluate((total) => {
+  const title = document.getElementById("inspectorTitle");
+  const beak = document.querySelector(".christmas-robin-beak");
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  beak.style.pointerEvents = "visiblePainted"; // so a hit at the tip means the beak itself is on top there
+  const animations = () => document.getAnimations().filter((a) => a.effect?.target?.closest?.(".christmas-robin, #inspectorTitle"));
+  const flight = animations();
+  flight.forEach((a) => a.pause());
+  const titleAt = new Set();
+  const covered = [];
+  let onScreen = 0;
+  for (let time = 0; time <= total; time += 50) {
+    flight.forEach((a) => { a.currentTime = time; });
+    const line = range.getClientRects()[0];
+    titleAt.add(`${line.left.toFixed(1)},${line.top.toFixed(1)}`);
+    const tip = new DOMPoint(43.2, 12).matrixTransform(beak.getScreenCTM());
+    if (tip.x >= window.innerWidth || tip.y < 0) continue; // still flying in from off the screen
+    onScreen += 1;
+    const hit = document.elementFromPoint(tip.x, tip.y);
+    if (hit !== beak) covered.push(`${time}ms: ${hit?.closest("[id], [class]")?.id || hit?.getAttribute("class")}`);
+  }
+  beak.style.pointerEvents = "";
+  flight.forEach((a) => a.play());
+  return { titlePositions: titleAt.size, covered, onScreen: onScreen > total / 100 };
+}, duration);
+const clearFlight = { titlePositions: 1, covered: [], onScreen: true };
 // How far the drawn robin is from its button, which never leaves the perch.
 const awayFromPerch = (page) => page.evaluate(() => {
   const button = document.querySelector(".christmas-robin").getBoundingClientRect();
@@ -182,12 +211,64 @@ test.describe("with motion", () => {
     await expect.poll(facing).toBe("none");
   });
 
+  test("the whole robin, beak first, is drawn over everything as it flies in", { tag: "@desktop" }, async ({ page }) => {
+    // Held at its start, so every step of the arrival can be looked at.
+    await page.addInitScript(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-fly") return;
+        document.querySelector(".christmas-robin").getAnimations({ subtree: true }).forEach((a) => a.pause());
+        window.__robinHeld = true;
+      }, true);
+    });
+    await open(page);
+    await page.waitForFunction(() => /** @type {any} */ (window).__robinHeld);
+    await waitForUiToSettle(page);
+    expect(await stepFlight(page, 2750)).toEqual(clearFlight);
+  });
+
+  test("the title stays still while the robin pecks it, and the beak is never behind anything", { tag: "@desktop" }, async ({ page }) => {
+    await openSettled(page);
+    await page.clock.fastForward(9_000);
+    await expect(visiting(page)).toHaveCount(1);
+    expect(await stepFlight(page, 2500)).toEqual(clearFlight);
+  });
+
+  test("the robin keeps its desktop corner when the title is set a little wider", { tag: "@desktop" }, async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 0) <= 760, "the phone's robin stands above the sheet, clear of the title");
+    await open(page);
+    await expectPerched(page);
+    await waitForUiToSettle(page);
+    // A wider system font, stood in for by spacing the letters out until the title ends just short of the bird.
+    const gap = await page.evaluate(async () => {
+      const title = document.getElementById("inspectorTitle");
+      const bird = document.querySelector(".christmas-robin").getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      const short = () => bird.left - range.getBoundingClientRect().right;
+      for (let spacing = 0.1; short() > 5 && spacing < 4; spacing += 0.1) title.style.letterSpacing = `${spacing}px`;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return short();
+    });
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(5);
+    await expect(robin(page)).toBeVisible();
+    await expectPerched(page);
+  });
+
   test("every now and then the robin hops to the panel title, pecks it and hops back", { tag: "@desktop" }, async ({ page }) => {
     await openSettled(page);
     await expect(visiting(page)).toHaveCount(0);
-    // Turned away by a tap, it still faces the title when it gets there.
+    // Turned away by a tap, it turns back on its perch before setting off, not in mid air.
     await robin(page).click();
     await expect(robin(page)).not.toHaveClass(/is-hopping/);
+    await robin(page).evaluate((el) => {
+      new MutationObserver((_, observer) => {
+        if (!el.classList.contains("is-visiting")) return;
+        observer.disconnect();
+        const face = el.querySelector(".christmas-robin-face");
+        el.dataset.tookOff = `${getComputedStyle(face).transform} ${face.getAnimations().length}`;
+      }).observe(el, { attributes: true, attributeFilter: ["class"] });
+    });
     for (const wait of [9_000, 40_000]) {
       await page.clock.fastForward(wait);
       await page.waitForFunction(beakOnTitle);
@@ -195,6 +276,7 @@ test.describe("with motion", () => {
       expect(await awayFromPerch(page)).toBeLessThanOrEqual(1);
       await expectPerched(page);
     }
+    await expect(robin(page)).toHaveAttribute("data-took-off", "none 0");
   });
 
   test("a tap, a minimised panel or a dialog during a visit puts the robin back on its perch", { tag: "@desktop" }, async ({ page }) => {
@@ -221,9 +303,9 @@ test.describe("with motion", () => {
       const before = out();
       window[name.fn](...name.args);
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { before, after: out(), titlePecked: document.getElementById("inspectorTitle").classList.contains("is-robin-pecked") };
+      return { before, after: out() };
     }, interrupt);
-    const aborted = { before: true, after: false, titlePecked: false };
+    const aborted = { before: true, after: false };
 
     await page.clock.fastForward(40_000);
     await expect(visiting(page)).toHaveCount(1);
