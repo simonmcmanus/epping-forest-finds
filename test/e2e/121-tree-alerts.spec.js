@@ -324,7 +324,8 @@ test.describe("tree alerts for a locked iPhone", () => {
     ]) test(`a tap that launches the app shows the ${kind} without the first-load entrance over it`, async ({ page }) => {
       await setup(page, { permissions: GRANTED, optedIn: true });
       await gotoAndWaitForMap(page);
-      await expect.poll(async () => page.evaluate(() => window.__alerts.starts.length) && (await watched(page)).length).toBeGreaterThan(0);
+      await starts(page).toBeGreaterThan(0);
+      await expect.poll(async () => (await watched(page)).length).toBeGreaterThan(0);
       const id = (await watched(page))[0];
 
       await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
