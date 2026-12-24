@@ -204,6 +204,8 @@ function buildIndex(root = APP_ROOT) {
           key,
           groupKey: groupKeyOf.get(key) || null,
           name: String(place.name).trim(),
+          // Set on a newer namesake so a place already published keeps its bare /find/ address.
+          slugName: place.slugName || null,
           address: place.address || null,
           phone: place.phone || null,
           website: place.website || null,

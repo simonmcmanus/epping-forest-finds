@@ -44126,6 +44126,7 @@
         "osmType": "manual",
         "osmId": null,
         "name": "The Sultan",
+        "slugName": "The Sultan Waltham Abbey",
         "category": "pub",
         "categoryLabel": "Pub",
         "amenity": "pub",
