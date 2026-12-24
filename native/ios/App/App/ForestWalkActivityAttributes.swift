@@ -1,7 +1,7 @@
 import ActivityKit
 import Foundation
 
-/// What the lock screen and Dynamic Island show (compiled into both the app and the EFFWidgets extension).
+/// What the lock screen, Dynamic Island and Apple Watch show (compiled into both the app and the EFFWidgets extension).
 /// The app writes the words; the widget only lays them out, so another card can reuse the activity with its own.
 @available(iOS 16.1, *)
 struct ForestWalkActivityAttributes: ActivityAttributes {
@@ -34,6 +34,8 @@ struct ForestWalkActivityAttributes: ActivityAttributes {
         var others: [String]? = nil
         /// The Dynamic Island's symbol; a walker when nil.
         var symbol: String? = nil
+        /// The Apple Watch card.
+        var glance: ForestGlance? = nil
     }
 
     /// The nearby-trees card's `walkId`; no walk has it.

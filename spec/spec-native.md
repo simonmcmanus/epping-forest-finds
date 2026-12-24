@@ -284,7 +284,7 @@ iPhone app only (iOS 17 or later; the app still runs on 15.0). The website and A
 
 **Check-ins.** While following, stops and tree checkpoints check in by themselves within 10 m, locked or not; fixes with horizontal accuracy worse than 20 m are ignored. "I'm here" (75 m) stays as before. The native side keeps the check-ins (which item and when, never a position) until the client merges them: when the app returns to the foreground, at launch and on the plugin's `checkIn` event. Merging writes the same stores and sends the same walk events as a tap, changes nothing the second time, and takes only check-ins of the current attempt: **Start again** ends the activity and discards them. Coins still come only from verifying a tree.
 
-**The card.** Walk title; coins "N of M" with the app's coin (hidden when the walk has no coin tree); the next item's name; "distance · walking time · Stop i of n" over the merged stops-and-trees list; a segment per item. For a minute after a check-in: "Next: <name>" and "Checked in at <name>". Within 10 m of a coin tree just checked in: "You're at a veteran tree", "Checked in · Stop i of n" and a **Verify this tree for 1 coin** link to that checkpoint in the app; once verified, "Tree verified. 1 coin earned". With no good fix in the last 20 s: "Looking for your location", never an old distance (iOS 16.2 also does this if the app stops updating the card). Finished (every stop reached): "Walk complete" / "All stops reached", removed after 15 minutes. Tapping the card opens the app at the item shown. Dynamic Island: compact is a walking icon and the distance, minimal the icon, expanded the distance, coins, next name, "<walk> · Stop i of n" and the segments. Light and dark follow the system on the lock screen, in the app's colours.
+**The card.** (On the iPhone; the Watch has [its own layout](#the-card-on-apple-watch).) Walk title; coins "N of M" with the app's coin (hidden when the walk has no coin tree); the next item's name; "distance · walking time · Stop i of n" over the merged stops-and-trees list; a segment per item. For a minute after a check-in: "Next: <name>" and "Checked in at <name>". Within 10 m of a coin tree just checked in: "You're at a veteran tree", "Checked in · Stop i of n" and a **Verify this tree for 1 coin** link to that checkpoint in the app; once verified, "Tree verified. 1 coin earned". With no good fix in the last 20 s: "Looking for your location", never an old distance (iOS 16.2 also does this if the app stops updating the card). Finished (every stop reached): "Walk complete" / "All stops reached", removed after 15 minutes. Tapping the card opens the app at the item shown. Dynamic Island: compact is a walking icon and the distance, minimal the icon, expanded the distance, coins, next name, "<walk> · Stop i of n" and the segments. Light and dark follow the system on the lock screen, in the app's colours.
 
 **One card.** Following a walk ends the [nearby-trees card](#nearby-trees-on-the-lock-screen).
 
@@ -293,6 +293,26 @@ iPhone app only (iOS 17 or later; the app still runs on 15.0). The website and A
 **Contract.** `js/walk-snapshot.js` is the one place the client describes a walk in progress (other surfaces reuse it): `{ v: 1, walkId, title, coins: { earned, total }, items: [{ kind: "stop" | "checkpoint", name, lat, lon, reached, stopIndex? | order?, coin?, verified? }], completedAt, updatedAt }`, items in journey order, `coin`/`verified` on checkpoints. The client calls `start({ snapshot, session, metresPerMinute })`, `update({ snapshot, session })`, `stop()` and `getState()` → `{ active, running, session, walkId, checkIns: [{ kind, index, at }] }`; `session` is the attempt's start time. The card opens `eppingforestfinds://walk/<id>?stop=N` or `?checkpoint=N`.
 
 **Native.** `App/ForestWalkLocation.swift` is the shared location source (`ForestWalkLocationListener`, `ForestWalkLocation.shared.add/remove`; updates run while any listener is registered). `ForestWalkController.swift` follows the walk and writes the card's words; `ForestWalkActivityPlugin.swift` is its bridge. `EFFWidgets/` is the widget extension (`uk.eppingforestfinds.app.widgets`, iOS 17, one `WidgetBundle`) that lays them out; `ForestWalkActivityAttributes.swift` is compiled into both.
+
+### The card on Apple Watch
+
+With a paired Watch, the walk card and the [nearby-trees card](#nearby-trees-on-the-lock-screen) appear in the Watch's Smart Stack. From iOS 18 they have their own small layout (the `small` activity family); on iOS 17 the system's compact one shows. This is the iPhone's Live Activity, not the [Watch app](#apple-watch): it updates only when the iPhone sends a new position, and does not turn with the wrist.
+
+A round dial, the distance (unit smaller) and the place's name; below, a segment per item and the coin "N of M". Always the dark tokens; one line per text, shrinking to fit.
+
+| State (chosen by the iPhone) | Shows |
+| --- | --- |
+| Walking | Arrow on a forest-green disc, up being the direction of travel |
+| Standing still, or no usable course | Arrow on an outlined dial marked **N**, up being north |
+| At a coin tree just checked in, not yet verified | The coin on a gold card, distance, tree name, "Verify the tree to earn a coin" |
+| Checked in within the last minute, or that tree just verified | Tick, "Checked in", "Next: <distance>" |
+| Walk finished | Walker, "Walk complete", "All stops reached" |
+| Nearby trees | Same layout for the closest tree; "Verify to earn a coin" only where coins are on offer. Within 10 m with coins: as the coin tree |
+| No fix, stale, or no trees close by | Walker (leaf for nearby trees) and the card's own words; no distance or arrow |
+
+**The arrow** points straight at the place (bearing, not a route), from the iPhone's GPS; the compass is never used. Travel-up needs a speed of 0.5 m/s or more and a course accurate to 45° or better. It moves in 15° steps, so jitter sends no new card. It needs the same fix as the distance (20 m or better, at most 20 s old). VoiceOver reads it as "north-west" (north-up) or "ahead", "to the right" and so on (travel-up).
+
+The app decides all of this and sends it as the content's optional `glance` (`App/ForestGlance.swift`, compiled into both; `test/forest-glance.test.js` runs its arrow rules). The lock screen and Dynamic Island ignore it.
 
 ## Nearby trees on the lock screen
 
@@ -471,7 +491,7 @@ The Watch asks for location while in use, and Health permission to run a workout
 
 ### What can only be tested on a real Watch
 
-The Swift has no automated tests, and the Linux dev environment cannot compile it: `native-build.yml` is the first compile. The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
+The Watch app's Swift has no automated tests, and the Linux dev environment cannot compile it: `native-build.yml` is the first compile. The phone side is covered by `test/native.test.js` and `test/e2e/121-apple-watch.spec.js` with a fake plugin. Check on a paired iPhone and Watch:
 
 - The app installs with the iPhone app and shows its icon; opening a walk on the iPhone brings it to the Watch.
 - The arrow points at the stop as the wrist turns, and the distance falls while walking.
@@ -487,6 +507,13 @@ The Swift has no automated tests, and the Linux dev environment cannot compile i
 - Refuse location, and separately Health: the stated screens show, and without Health the arrow still works on screen.
 - The workout session ends when the walk finishes, nothing appears in Health or Fitness, and battery use over a one-hour walk is acceptable.
 - Smallest and largest Watch sizes: no clipped names or buttons.
+
+For the [Smart Stack card](#the-card-on-apple-watch) (iPhone on iOS 18 or later):
+
+- The custom layout appears, not the compact one, with nothing clipped at 41 mm; the lock screen and Dynamic Island look as before.
+- Walking, the arrow points the right way relative to travel; standing still it shows **N** and points correctly.
+- The coin picture, the Roboto Slab distance and the gold background render on the Watch.
+- VoiceOver reads the arrow's direction; with the iPhone app stopped, the card drops its distance and arrow.
 
 ## Not in the first release
 

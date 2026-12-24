@@ -149,6 +149,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         content.trailing = "Stops at \(clock.string(from: ends))"
         content.symbol = "leaf.fill"
         content.others = []
+        content.glance = ForestGlance(face: .message)
         let location = fix.flatMap { abs($0.timestamp.timeIntervalSinceNow) <= Self.fixLifetime ? $0 : nil }
         guard let here = location, let list = list, let trees = list.trees else { return content }
 
@@ -168,6 +169,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         link.path = "/" + first.tree.key
         content.url = link.url
         content.distance = ForestWalkController.distanceText(first.metres)
+        var glance = ForestWalkController.wayGlance(from: here, lat: first.tree.lat, lon: first.tree.lon, name: first.tree.name)
         if first.metres <= Self.atTreeMetres {
             let name = first.tree.name == "Veteran tree" ? "veteran tree" : first.tree.name
             let article = "aeiouAEIOU".contains(name.first ?? "x") ? "an" : "a"
@@ -176,9 +178,14 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
             if list.coins {
                 content.linkTitle = "Verify this tree for coins"
                 content.linkURL = link.url
+                glance = ForestGlance(face: .coinTree, distance: content.distance, name: first.tree.name,
+                                      note: "Verify the tree to earn a coin")
             }
+            content.glance = glance
             return content
         }
+        if list.coins { glance.note = "Verify to earn a coin" }
+        content.glance = glance
         content.headline = "\(first.tree.name) · tag \(first.tree.tag)"
         content.detail = ForestWalkController.distanceText(first.metres)
         content.others = closest.dropFirst().map { "\($0.tree.name) · tag \($0.tree.tag) · \(ForestWalkController.distanceText($0.metres))" }
