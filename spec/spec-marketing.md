@@ -275,7 +275,9 @@ Sections, in order:
    The introduction pairs its heading and text with the circular tree-tag photo
    (27400) on the right on screens at least 640px wide. On smaller screens, centre
    the photo below the text. Keep its descriptive alt text and lazy loading, with
-   no caption or separate section divider. The three app screenshots sit below
+   no caption or separate section divider. It is served as a square WebP copy
+   (560px or 813px, chosen by the circle's width and screen density), with the
+   JPG as the fallback. The three app screenshots sit below
    this introduction at the full section width.
 5. **Sign-up** — the mailing-list form (§9), boxed in warm cream with a gold
    left border accent using the app icon's gold (`#f3d36b`), matching the
@@ -361,12 +363,13 @@ The `/contribute` explainer's two-people, register, reviewed place, tag number a
 standing-by-a-tree card icons and the homepage community section's three points (check a tree,
 add a missing tree, flag a place) use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
-SVG master in `assets/home/icon-sources/`; the tag-number card reuses
+SVG master in `assets/home/icon-sources/` (then shrunk to its display size by
+`scripts/optimise_images.py`); the tag-number card reuses
 `tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
 the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
-The seven rank tiles on `/contribute` (Seedling 0, Sapling 5, Woodward 20, Warden 50,
-Verderer 100, Conservator 250, Master of the Forest 500 coins) show the level coins
+The seven rank tiles on `/contribute` (Seedling 0, Sapling 25, Woodward 60, Warden 120,
+Verderer 250, Conservator 500, Master of the Forest 1000 coins) show the level coins
 as the app does, but from the page's own copies, `assets/home/coins/<id>.webp` (176px
 transparent lossless WebP files resized from the app's level coin art, shown at 88px
 with a gold glow on a faint gold-tinted card; the page never loads `data/icons/`). Their

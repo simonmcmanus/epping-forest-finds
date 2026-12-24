@@ -101,10 +101,8 @@ function badgeMomentContent(moment, points) {
   return null;
 }
 
-function badgeMomentRankIndex(points) {
-  let index = 0;
-  COMMUNITY_RANKS.forEach((rank, i) => { if (points >= rank.min) index = i; });
-  return index;
+function badgeMomentRankIndex(points, keptRank = 0) {
+  return communityRankIndex(points, keptRank);
 }
 
 // --- Storage ---
@@ -128,7 +126,7 @@ function badgeMomentCurrent() {
   const score = communityDisplayScore(communityReadScore(), local, waiting);
   return {
     earned: [...communityBadges(score, local).earned.map((b) => b.id), ...(typeof collectionsEarned === "function" ? collectionsEarned() : [])],
-    rank: badgeMomentRankIndex(score.points),
+    rank: badgeMomentRankIndex(score.points, score.keptRank),
     points: score.points,
     serverSide: badgeMomentServerSide(local),
   };
@@ -145,7 +143,7 @@ function badgeMomentServerSide(local) {
   for (const [key, entry] of Object.entries(local || {})) {
     if (entry && (Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0)) <= (stored.generatedAt || 0) && !waiting.has(entry.id)) counted[key] = entry;
   }
-  return { earned: communityBadges(stored, counted).earned.map((b) => b.id), rank: badgeMomentRankIndex(stored.points) };
+  return { earned: communityBadges(stored, counted).earned.map((b) => b.id), rank: badgeMomentRankIndex(stored.points, stored.keptRank) };
 }
 
 // Nothing is drawn, recorded or seeded for someone whose Community is off or whose account is not settled.

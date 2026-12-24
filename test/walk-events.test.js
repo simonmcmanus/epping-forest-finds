@@ -60,7 +60,10 @@ test("a walk event keeps only the walk id and progress: a position sent with it 
   try {
     await post([walkEvent("walk_stage", { lat: 51.65, lng: 0.04, userLat: 51.65, userLng: 0.04, targetLat: 51.66 })]);
     const stored = [...store.blobs.values()].join("");
-    assert.ok(!/51\.65|0\.04|userLat|lat/.test(stored), stored);
+    assert.match(stored, /high-beach-loop/);
+    // A timestamp's seconds can read like the longitude (00:34:30.046Z), so drop well-formed "ts" values first.
+    const rest = stored.replace(/"ts":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"/g, "");
+    assert.ok(!/51\.6[56]|0\.04|lat|lng/i.test(rest), rest);
   } finally { track.setStore(null); }
 });
 
