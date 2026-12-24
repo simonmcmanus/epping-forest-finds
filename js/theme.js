@@ -70,3 +70,31 @@
   current = readChoice();
   apply(false);
 })();
+
+// The way out of a half-loaded app. Every other script is required, so if one does not arrive (weak signal) or
+// arrives cut short, the screen stays blank: show app.html's #bootFailed card, whose button reloads. It lives in
+// this file, the one script in <head>, so it is listening before any of the others is asked for.
+(function () {
+  if (!window.addEventListener) return;
+  var scripts = /\/js\/(?!app-cache-version|data-cache-version)[\w-]+\.js(\?|$)/;
+
+  function show() {
+    var card = document.getElementById("bootFailed");
+    if (!card || !card.hidden) return;
+    card.hidden = false;
+    // Last in <body>, so no card the app managed to raise before failing sits over the button.
+    document.body.appendChild(card);
+    document.getElementById("bootReloadButton").addEventListener("click", function () { window.location.reload(); });
+  }
+
+  window.addEventListener("error", function (event) {
+    // A script that failed to download reports on its own element; one that threw while being read reports on
+    // the window, and only counts while the page is still loading its scripts.
+    var element = event.target !== window ? event.target : null;
+    var failed = element ? element.tagName === "SCRIPT" && scripts.test(element.src)
+      : document.readyState === "loading" && scripts.test(event.filename || "");
+    if (!failed) return;
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show);
+    else show();
+  }, true);
+})();
