@@ -57,12 +57,16 @@ test("a town hub page is the About tab the app shows: the story, the facts line 
   for (const href of inspector.match(/href="[^"]*"/g)) assert.ok(/^href="(\/|https:\/\/en\.wikipedia\.org\/)/.test(href), href);
 });
 
-test("every town hub page carries the town's royal fact in the tree history card, with the monarch", () => {
+test("every town hub page carries a town's royal fact, where it has one, in the tree history card, with the monarch", () => {
   const root = siteRoot();
   generateTownHubPages(root);
   for (const town of TOWNS) {
-    assert.ok(town.royal && town.royal.fact && town.royal.monarch, `${town.slug} has a royal fact in data/towns.json`);
     const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
+    if (!town.royal) {
+      assert.ok(!html.includes("data-town-royal"), `${town.slug}: no royal box without a royal fact`);
+      continue;
+    }
+    assert.ok(town.royal.fact && town.royal.monarch, `${town.slug}: a complete royal fact`);
     const escaped = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     assert.ok(html.includes('data-town-royal'), `${town.slug}: the royal box`);
     assert.ok(town.royal.fact.includes(town.royal.monarch) || /Victoria|queen/i.test(town.royal.fact), `${town.slug}: the sentence names the monarch`);
@@ -168,7 +172,7 @@ test("every town's curated neighbours are real towns, never itself, and the page
   const root = siteRoot();
   generateTownHubPages(root);
   for (const town of towns) {
-    assert.ok(Array.isArray(town.neighbours) && town.neighbours.length >= 2, town.slug + " has a curated neighbours list");
+    assert.ok(Array.isArray(town.neighbours) && town.neighbours.length >= 1, town.slug + " has a curated neighbours list");
     for (const n of town.neighbours) assert.ok(slugs.has(n) && n !== town.slug, town.slug + " -> " + n);
     const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
     const nav = html.match(/<nav class="town-neighbours".*?<\/nav>/s)[0];

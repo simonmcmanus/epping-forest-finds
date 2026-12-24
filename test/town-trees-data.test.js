@@ -59,7 +59,7 @@ test("a protected tree always names its TPO record, and its order unless the sou
   }
 });
 
-test("every tree lies inside one of the four towns' borders", () => {
+test("every tree lies inside one of the five towns' borders", () => {
   for (const tree of records) assert.ok(townsOf(tree).length >= 1, tree.id);
 });
 
@@ -84,7 +84,7 @@ test("town counts and chunk counts match the trees in the chunks", () => {
   const counts = {};
   for (const slug of Object.keys(index.towns)) counts[slug] = { ordinary: 0, protected: 0 };
   for (const tree of records) for (const slug of townsOf(tree)) counts[slug][tree.kind] += 1;
-  assert.deepEqual(Object.keys(index.towns).sort(), ["chingford", "leytonstone", "wanstead", "woodford"]);
+  assert.deepEqual(Object.keys(index.towns).sort(), ["chingford", "leyton", "leytonstone", "wanstead", "woodford"]);
   assert.deepEqual(index.towns, counts);
   for (const { entry, chunk } of chunks) {
     assert.equal(chunk.count, chunk.trees.length, entry.file);

@@ -33,7 +33,7 @@ const FEATURE_FILES = {
 
 const TREE_INDEX = "data/trees/index.json";
 
-// The public-realm and protected trees in the four beta towns (scripts/build-town-trees.js). Each record is counted once: the
+// The public-realm and protected trees in the five beta towns (scripts/build-town-trees.js). Each record is counted once: the
 // chunks partition the records, and a tree in two towns is one record.
 const TOWN_TREE_INDEX = "data/town-trees/index.json";
 

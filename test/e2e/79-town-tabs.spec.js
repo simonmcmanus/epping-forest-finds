@@ -1433,7 +1433,7 @@ test.describe("the town About tab's content", () => {
 
   test("every town's tagline sits on one line under its name, whole and unclipped, on a 360px phone", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });
-    const slugs = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
+    const slugs = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "leyton", "high-beach"];
     for (const slug of slugs) {
       await open(page, `/places/${slug}/`);
       const m = await page.evaluate(() => {

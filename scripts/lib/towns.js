@@ -4,7 +4,7 @@
 //
 // File order is precedence. A point inside the border of more than one town belongs to the FIRST
 // one in data/towns.json, so the real OpenStreetMap polygons come before the approximate shapes
-// that overlap them, and High Beach (a 1.4 km circle, not a parish) comes last so it only claims
+// that overlap them, and High Beach (not a parish) comes last so it only claims
 // what no parish does.
 //
 // Counts are never stored: placesByTown() classifies places the way the map inventory does
@@ -21,13 +21,13 @@ const { pointInRing, pointInTown, townForPoint } = require("../../js/towns.js");
 const APP_ROOT = path.join(__dirname, "..", "..");
 const TOWNS_FILE = "data/towns.json";
 
-// Every slug data/towns.json may use. The first nine are live in v1; the rest are planned and stay
+// Every slug data/towns.json may use. The first ten are live; the rest are planned and stay
 // out of the file (and out of the icon registry) until they launch.
 const V1_TOWN_SLUGS = [
   "loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford",
-  "woodford", "wanstead", "leytonstone", "high-beach",
+  "woodford", "wanstead", "leytonstone", "leyton", "high-beach",
 ];
-const LATER_TOWN_SLUGS = ["waltham-abbey", "leyton", "abridge"];
+const LATER_TOWN_SLUGS = ["waltham-abbey", "abridge"];
 const KNOWN_TOWN_SLUGS = new Set([...V1_TOWN_SLUGS, ...LATER_TOWN_SLUGS]);
 
 const BORDER_QUALITIES = ["osm_polygon", "ons_ward_union", "approximate"];

@@ -58,7 +58,7 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 1. **55,797 notable trees.** Of them, 24,906 veteran trees make up the complete
    Veteran Tree Register, searchable by physical tag number, with navigation to
    individual trees and estimated ages. The rest are public and protected trees
-   in the four beta towns, which have no tag and are not in the register.
+   in the five beta towns, which have no tag and are not in the register.
 2. **It works with no signal.** Downloaded map data remains available offline.
 3. **Grazing cattle positions.** GPS collar data from the Nofence open API is
    refreshed periodically over the network; offline positions may be out of date.
@@ -458,7 +458,7 @@ The homepage and the weekly ledger currently do not link to each other. They
 should: the homepage surfaces the latest reports (§5, item 6), and every
 generated report links back to the homepage. This is what lifts both.
 
-The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the nine
+The homepage also ends its `<main>` with a "Browse places" block (`.town-links`, an `<h2>` and a plain link list to the ten
 `/places/<slug>/` hubs, the town hub), so the town pages have an inbound link from the site's strongest page. It uses
 `assets/home/home.css` only: no app CSS, script or icon. Test: `test/home-town-links.test.js`.
 

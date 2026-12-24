@@ -1323,7 +1323,7 @@ test("every town badge has all three responsive sizes in the offline cache", () 
   const sw = loadServiceWorker();
   const urls = new Set(sw.constant("TOWN_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
-  assert.equal(ids.length, 9, "all town badges should be registered");
+  assert.equal(ids.length, 10, "all town badges should be registered");
   for (const id of ids) {
     for (const size of [96, 192, 384]) {
       assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);
