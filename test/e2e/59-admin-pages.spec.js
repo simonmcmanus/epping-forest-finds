@@ -113,8 +113,8 @@ test.describe("Admin navigation", () => {
   test("the Admin navigation lists every page as a link, groups them, and marks the current one with aria-current", async ({ page }) => {
     await openAdmin(page);
     const nav = page.getByRole("navigation", { name: "Admin" });
-    await expect(nav.getByRole("link")).toHaveText(["Overview", "People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]);
-    for (const [group, names] of [["Understand", ["Overview", "People", "Places", "Navigation", "Walks"]], ["Explore", ["Map"]], ["Manage", ["Community", "Beta"]]]) {
+    await expect(nav.getByRole("link")).toHaveText(["Overview", "People", "Places", "Navigation", "Walks", "Errors", "Map", "Community", "Beta", "Feedback"]);
+    for (const [group, names] of [["Understand", ["Overview", "People", "Places", "Navigation", "Walks", "Errors"]], ["Explore", ["Map"]], ["Manage", ["Community", "Beta", "Feedback"]]]) {
       await expect(nav.getByRole("group", { name: group }).getByRole("link")).toHaveText(names);
     }
     await expect(page.getByRole("button", { name: "Access" })).toHaveCount(0);
@@ -175,7 +175,7 @@ test.describe("Admin navigation", () => {
   test("Tab runs through the links in reading order", async ({ page }) => {
     await openAdmin(page);
     await page.getByRole("link", { name: "Overview", exact: true }).focus();
-    for (const name of ["People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]) {
+    for (const name of ["People", "Places", "Navigation", "Walks", "Errors", "Map", "Community", "Beta", "Feedback"]) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name, exact: true })).toBeFocused();
     }
@@ -184,7 +184,7 @@ test.describe("Admin navigation", () => {
   test("on a phone the links sit in one scrolling row of 44px targets with no page scroll at 390px", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 780 });
     await openAdmin(page);
-    for (const name of ["Overview", "People", "Places", "Navigation", "Walks", "Map", "Community", "Beta"]) {
+    for (const name of ["Overview", "People", "Places", "Navigation", "Walks", "Errors", "Map", "Community", "Beta", "Feedback"]) {
       const box = await page.getByRole("link", { name, exact: true }).boundingBox();
       expect(box.height).toBeGreaterThanOrEqual(44);
     }
