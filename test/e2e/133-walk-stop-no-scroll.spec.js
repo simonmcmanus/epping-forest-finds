@@ -34,6 +34,8 @@ async function openState(page, phone, state) {
   }), phone);
   await skipOnboarding(page);
   await mockCowApi(page);
+  // The location and cookie questions are already answered: the sheet keeps its resting height under that card.
+  await page.addInitScript(() => { localStorage.setItem("ff-location-v1", "declined"); localStorage.setItem("ff-track-v1", "0"); localStorage.setItem("ff-motion-v1", "declined"); });
   await gotoAndWaitForMap(page, `/walks/${state.walk}`);
   await page.waitForFunction(() => loadedTowns() && loadedWalks() && walkScreen());
   await waitForUiToSettle(page);

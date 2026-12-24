@@ -122,7 +122,7 @@ test.describe("panel header", () => {
       expect(head.height, `${label} header is only slightly taller than the picture`).toBeLessThan(84 + 24);
     }
   });
-  test("at 360px a walk stop has a shorter header than other panels, so the stop fits under it", async ({ page }) => {
+  test("at 360px a walk stop has the same header height as other panels", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 640 });
     await open(page, "/nearby");
     await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
@@ -132,7 +132,7 @@ test.describe("panel header", () => {
     await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
     await waitForUiToSettle(page);
     const head = await page.locator(".inspector-screen:not(.inspector-screen-ghost) .inspector-title-section").first().boundingBox();
-    expect(Math.round(head.height), "a stop's header is shorter than Nearby's").toBeLessThan(nearby);
+    expect(Math.round(head.height), "a stop's header is as tall as Nearby's").toBe(nearby);
     await page.screenshot({ path: "/tmp/panel-header-360-walk-stop.png" });
   });
 

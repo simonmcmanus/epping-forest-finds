@@ -9,33 +9,6 @@ function setWalkStopClass(on) {
   els.inspector.classList.toggle("is-walk-stop", Boolean(on));
 }
 
-// At a walk stop the phone sheet is as tall as what it holds, so the walker need not scroll (css/inspector.css caps it so the
-// map still shows). The height goes on the element as --walk-fit, so the camera's copy of the sheet (js/app.js
-// settledExpandedInspectorRect) measures the same footprint.
-function fitWalkStopSheet() {
-  const sheet = els.inspector;
-  if (!sheet.classList.contains("is-walk-stop") || sheet.classList.contains("minimized") || !isBottomSheetLayout()) return;
-  const scroll = sheet.querySelector(".inspector-scroll");
-  const scrollTop = scroll.scrollTop;
-  sheet.classList.add("is-fitting");
-  const height = `${Math.ceil(sheet.getBoundingClientRect().height)}px`;
-  const changed = sheet.style.getPropertyValue("--walk-fit") !== height;
-  sheet.style.setProperty("--walk-fit", height);
-  void sheet.offsetHeight; // settle at the new height before transitions come back
-  sheet.classList.remove("is-fitting");
-  scroll.scrollTop = scrollTop;
-  if (changed) forgetPanVisibleRect();
-}
-
-// Anything that changes what the panel holds (checking in, a distance arriving, a picture loading) fits it again.
-function watchWalkStopSheet() {
-  let queued = 0;
-  const queue = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; fitWalkStopSheet(); }); };
-  new MutationObserver(queue).observe(els.inspectorBody, { childList: true, subtree: true, characterData: true });
-  els.inspectorBody.addEventListener("load", queue, true);
-  window.addEventListener("resize", queue);
-}
-
 // --- Hit detection & map click ---
 
 // Where a tapped location sits, for the Nearby ring test. Point items carry their own coordinates;

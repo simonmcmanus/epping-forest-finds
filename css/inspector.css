@@ -5642,17 +5642,14 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 }
 
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
-/* A phone at a stop: the sheet is as tall as its content (--walk-fit, js/inspector.js fitWalkStopSheet), leaving a strip of map,
-   and the panel is laid out tightly so nothing has to be scrolled to. A dragged height still wins. Where it still cannot fit
-   (a small phone, a tree's facts, large text) the sheet scrolls rather than clipping. */
+/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
+   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
+   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
+   tree's facts, large text) the sheet scrolls rather than clipping. */
 @media (max-width: 760px) {
-  .inspector.is-walk-stop { height: min(var(--inspector-height, var(--walk-fit, 50%)), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); max-height: calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2); }
-  .inspector.is-walk-stop.is-fitting { height: auto; transition: none; }
-  .inspector.is-walk-stop.is-fitting .inspector-scroll { height: auto !important; flex: 0 1 auto; }
-  .inspector.is-walk-stop.is-fitting .inspector-screen-ghost { display: none; }
-  .inspector.is-walk-stop .panel-header { --panel-icon: 56px; }
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 680px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
   .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
-  .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-2); }
+  .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
   .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }
   .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.9rem; }
   .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.4rem; }

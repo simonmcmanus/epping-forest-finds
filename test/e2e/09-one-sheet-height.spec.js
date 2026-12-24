@@ -129,6 +129,7 @@ test.describe("walks and the sheet height", () => {
   for (const size of sizes) {
     test(`a walk rests at the normal height and a stop grows the sheet to fit, with the map still showing, at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
+      await page.addInitScript(() => { localStorage.setItem("ff-location-v1", "declined"); localStorage.setItem("ff-track-v1", "0"); localStorage.setItem("ff-motion-v1", "declined"); });
       await boot(page, "/nearby");
       const rest = await settledSheetHeight(page);
       await page.goto("/walks/save-the-forest");
@@ -137,11 +138,14 @@ test.describe("walks and the sheet height", () => {
       expect(await settledSheetHeight(page), "the walk overview").toBe(rest);
       await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
       await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
+      let atStop = null;
       for (const stopIndex of [0, 1]) {
         if (stopIndex) await page.evaluate((index) => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: index }); }, stopIndex);
         await waitForUiToSettle(page);
         const sheet = await settledSheetHeight(page);
         expect(sheet, `stop ${stopIndex + 1} is taller than the resting sheet`).toBeGreaterThan(rest);
+        atStop = atStop ?? sheet;
+        expect(sheet, `stop ${stopIndex + 1}: every stop has one height`).toBe(atStop);
         expect((await page.locator("#inspector").boundingBox()).y, `stop ${stopIndex + 1} leaves map above`).toBeGreaterThan(24);
       }
       await page.getByRole("button", { name: "All stops" }).click();
