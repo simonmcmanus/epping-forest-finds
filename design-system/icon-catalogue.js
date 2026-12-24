@@ -322,7 +322,6 @@
     { id: "emoji-dry-cleaning", name: "Dry cleaning", glyph: "\u{1F454}", group: "emoji", source: "js/app.js", marker: "\u{1F454}", where: "Pin for dry cleaners (landmarkTypeEmoji)." },
     { id: "emoji-cafe", name: "Cafe and tea", glyph: "☕", group: "emoji", source: "js/app.js", marker: "☕", where: "Pin for cafes and tea rooms without art (landmarkTypeEmoji); also the Cafes line in the map legend (app.html)." },
     { id: "emoji-walking", name: "Walking time", glyph: "\u{1F6B6}", group: "emoji", source: "js/inspector.js", marker: "\u{1F6B6}", where: "Before the walking time and distance on a place (inspector.js), for example the walk from you." },
-    { id: "emoji-report-location", name: "Report location", glyph: "\u{1F4CD}", group: "emoji", source: "js/report.js", marker: "\u{1F4CD}", where: "Before the coordinates in the report form's location line (report.js)." },
     { id: "emoji-legend-hydrology", name: "Legend: hydrology", glyph: "\u{1F4A7}", group: "emoji", source: "app.html", marker: "\u{1F4A7} Hydrology", where: "Map legend (app.html): water." },
     { id: "emoji-legend-nature", name: "Legend: nature designations", glyph: "\u{1F33F}", group: "emoji", source: "app.html", marker: "\u{1F33F} Nature designations", where: "Map legend (app.html): nature designations." },
     { id: "emoji-legend-gardens", name: "Legend: gardens and parks", glyph: "\u{1F33B}", group: "emoji", source: "app.html", marker: "\u{1F33B} Gardens", where: "Map legend (app.html): gardens and parks." },
@@ -340,7 +339,7 @@
     { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
-  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/report.js": 1, "app.html": 16 };
+  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "app.html": 16 };
 
   return { groups, rules, extraFiles, families, needles, inlineSvgs, excluded, emoji, emojiBudget };
 });

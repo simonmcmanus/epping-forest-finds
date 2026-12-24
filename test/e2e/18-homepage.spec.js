@@ -518,7 +518,7 @@ test.describe("the marketing homepage", () => {
     await expect(photo).toHaveCSS("border-radius", "50%");
     const geometry = await photo.evaluate(img => {
       const box = img.getBoundingClientRect();
-      const section = img.parentElement.getBoundingClientRect();
+      const section = img.closest(".tag-feature").getBoundingClientRect();
       return {
         square: Math.abs(box.width - box.height) < 1,
         centred: Math.abs(box.x + box.width / 2 - section.x - section.width / 2) < 1
@@ -535,6 +535,14 @@ test.describe("the marketing homepage", () => {
     });
     expect(layout).toBe(true);
     await expect(page.locator("#find-trees > .tag-intro + .tag-story")).toHaveCount(1);
+  });
+
+  test("downloads a small copy of the tree tag photo, not the full-size original", async ({ page }) => {
+    await page.goto("/");
+    const photo = page.locator(".tag-feature img");
+    await photo.scrollIntoViewIfNeeded();
+    await expect.poll(() => photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
+    expect(await photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).currentSrc)).toMatch(/tree-tag-example-(560|813)\.webp$/);
   });
 
   test("hero offers everyone a way to open the map", async ({ page }) => {

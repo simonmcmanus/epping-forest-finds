@@ -165,7 +165,7 @@ test.describe("progressive enhancement handoff", () => {
       // Observe the whole document from the start: boot can fail before DOMContentLoaded.
       new MutationObserver(() => {
         const body = document.getElementById("inspectorBody");
-        if (body && (body.textContent || "").includes("Could not fully load map data")) window.__bootErrorShown = true;
+        if (body && (body.textContent || "").includes("Couldn't load the map")) window.__bootErrorShown = true;
       }).observe(document, { childList: true, subtree: true, characterData: true });
       const RealParams = window.URLSearchParams;
       let thrown = false;
@@ -230,7 +230,7 @@ test.describe("progressive enhancement handoff", () => {
     await cowsServed;
     // The arrival handler runs after the response; let its own work finish before looking.
     await waitForUiToSettle(page);
-    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).toContainText("Couldn't load the map");
     await expect(page.locator("#inspectorBody .nearest-item")).toHaveCount(0);
   });
 
@@ -247,13 +247,13 @@ test.describe("progressive enhancement handoff", () => {
       state.userLocation = { latitude, longitude, accuracy: 10, point: projectLonLat(longitude, latitude) };
     });
     await waitForUiToSettle(page);
-    await expect(page.locator("#inspectorBody")).toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).toContainText("Couldn't load the map");
     const box = await page.locator("#mapCanvas").boundingBox();
     // On a phone the sheet covers the lower part of the canvas, so the tap goes on open map above it.
     const sheet = await page.locator("#inspector").boundingBox();
     const tapY = sheet.width >= box.width * 0.9 ? Math.min(box.y + box.height * 0.4, sheet.y - 30) : box.y + box.height * 0.4;
     await page.mouse.click(box.x + box.width / 2, tapY);
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).not.toContainText("Couldn't load the map");
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
   });
 
@@ -265,7 +265,7 @@ test.describe("progressive enhancement handoff", () => {
     await bootFailureHandled(page);
     await page.waitForFunction(() => window.__bootErrorShown === true);
     await page.locator("#nearbyToggle").click();
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).not.toContainText("Couldn't load the map");
     await expect(page.locator("#inspectorTitle")).toHaveText("Epping Forest Finds");
   });
 });

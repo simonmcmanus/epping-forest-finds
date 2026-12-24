@@ -1,14 +1,15 @@
 // @ts-check
 // The bottom nav's screens are ready before they are tapped: opening one shows its real content in the same task as
-// the tap, and costs no more than a frame or two of work, even on a slow phone. The work that used to be paid at the
-// tap (finding the nearest find for the walking-radius floor, indexing the map for Search) is done while the app idles.
+// the tap, and runs little code to do it. The work that used to be paid at the tap (finding the nearest find for the
+// walking-radius floor, indexing the map for Search) is done while the app idles.
 const { test, expect } = require("@playwright/test");
 const { setup } = require("./helpers");
 
-// A phone several times slower than the machine running the test.
-const CPU_SLOWDOWN = 4;
-// Generous: a frame or two on that phone. The unprepared Search screen took well over twice this on first open.
-const TAP_BUDGET_MS = 250;
+// Function calls a tap may make. Every tap here makes under 2,500; indexing the map for Search at the tap makes 1.7 million, and
+// finding the nearest find for the Settings floor there makes 250,000.
+const TAP_CALLS_BUDGET = 10000;
+
+const FOREST_LOCATION = { latitude: 51.6465, longitude: 0.0553, accuracy: 10 };
 
 const TABS = [
   { name: "Search", toggle: "#searchToggle", route: /\/nearby\/search$/, ready: "#mapSearchInput" },
@@ -24,26 +25,56 @@ async function waitForIdleApp(page) {
   });
 }
 
+/**
+ * Taps a nav button and reads the screen in one task, so whatever is on screen was ready, and counts the JavaScript
+ * function calls that task made. A count, unlike a time, is the same however busy the machine is. The page is held at a
+ * breakpoint either side of the tap, so nothing the app does between tasks (a redraw, an idle step) is counted.
+ */
+async function tapAndCountCalls(page, context, { toggle, ready }) {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Debugger.enable");
+  await cdp.send("Profiler.enable");
+  await cdp.send("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+  // Each read starts the counts again from nothing.
+  const callsSinceLastRead = async () => {
+    const { result } = await cdp.send("Profiler.takePreciseCoverage");
+    return result.flatMap((script) => script.functions).reduce((sum, fn) => sum + fn.ranges[0].count, 0);
+  };
+  const paused = () => new Promise((resolve) => { cdp.once("Debugger.paused", resolve); });
+
+  let held = paused();
+  const tapped = page.evaluate(({ toggle: toggleSelector, ready: readySelector }) => {
+    debugger; // eslint-disable-line no-debugger
+    /** @type {HTMLElement} */ (document.querySelector(toggleSelector)).click();
+    const control = document.querySelector(readySelector);
+    const hasControl = Boolean(control && document.getElementById("inspectorBody").contains(control));
+    debugger; // eslint-disable-line no-debugger
+    return hasControl;
+  }, { toggle, ready });
+  await held;
+  await callsSinceLastRead();
+  held = paused();
+  await cdp.send("Debugger.resume");
+  await held;
+  const calls = await callsSinceLastRead();
+  await cdp.send("Debugger.resume");
+  const hasControl = await tapped;
+  await cdp.detach();
+  return { calls, hasControl };
+}
+
 test.describe("Nav screens are ready before they are tapped", () => {
+  // Settings only has work to prepare (the find nearest to the reader) once there is a position to measure from.
+  test.use({ geolocation: FOREST_LOCATION, permissions: ["geolocation"] });
+
   for (const tab of TABS) {
     test(`tapping ${tab.name} for the first time shows its content with no wait`, async ({ page, context }) => {
       await setup(page, "/nearby");
       await waitForIdleApp(page);
-      const cdp = await context.newCDPSession(page);
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
-
-      // Tap and read in one task: nothing can run between the tap and the read, so whatever is on screen was ready.
-      const result = await page.evaluate(({ toggle, ready }) => {
-        const started = performance.now();
-        /** @type {HTMLElement} */ (document.querySelector(toggle)).click();
-        const tapMs = performance.now() - started;
-        const control = document.querySelector(ready);
-        return { tapMs, hasControl: Boolean(control && document.getElementById("inspectorBody").contains(control)) };
-      }, tab);
-      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const result = await tapAndCountCalls(page, context, tab);
 
       expect(result.hasControl).toBe(true);
-      expect(result.tapMs).toBeLessThan(TAP_BUDGET_MS);
+      expect(result.calls, "function calls made by the tap").toBeLessThan(TAP_CALLS_BUDGET);
       await expect(page).toHaveURL(tab.route);
       await expect(page.locator(tab.toggle)).toHaveAttribute("aria-current", "page");
     });
@@ -53,18 +84,9 @@ test.describe("Nav screens are ready before they are tapped", () => {
   test("regression guard: tapping Community still shows its content with no wait", async ({ page, context }) => {
     await setup(page, "/nearby");
     await waitForIdleApp(page);
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
-    const result = await page.evaluate(() => {
-      const started = performance.now();
-      /** @type {HTMLElement} */ (document.querySelector("#reportToggle")).click();
-      const tapMs = performance.now() - started;
-      const control = document.querySelector(".community-feedback-link");
-      return { tapMs, hasControl: Boolean(control && document.getElementById("inspectorBody").contains(control)) };
-    });
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    const result = await tapAndCountCalls(page, context, { toggle: "#reportToggle", ready: ".community-feedback-link" });
     expect(result.hasControl).toBe(true);
-    expect(result.tapMs).toBeLessThan(TAP_BUDGET_MS);
+    expect(result.calls, "function calls made by the tap").toBeLessThan(TAP_CALLS_BUDGET);
     await expect(page).toHaveURL(/\/community$/);
   });
 

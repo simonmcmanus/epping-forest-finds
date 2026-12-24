@@ -59,11 +59,11 @@ test("a warmed app restarts from its cached shell and map data without a network
     return hits.filter(Boolean).length;
   }), { timeout: 60_000 }).toBe(21);
 
-  // The badge pictures are cached the same way (first-check at its three sizes).
+  // The badge pictures are cached the same way (first-check at its two smaller sizes; 384 px waits to be shown).
   await expect.poll(() => page.evaluate(async () => {
-    const hits = await Promise.all([96, 192, 384].map((n) => caches.match(`/data/icons/badges/first-check-${n}.png`)));
+    const hits = await Promise.all([96, 192].map((n) => caches.match(`/data/icons/badges/first-check-${n}.png`)));
     return hits.filter(Boolean).length;
-  }), { timeout: 60_000 }).toBe(3);
+  }), { timeout: 60_000 }).toBe(2);
 
   await context.setOffline(true);
   await page.reload();
@@ -77,6 +77,13 @@ test("a warmed app restarts from its cached shell and map data without a network
     img.onload = () => resolve(img.naturalWidth);
     img.onerror = () => resolve(0);
     img.src = "/data/icons/badges/first-check-96.png";
+  }))).toBeGreaterThan(0);
+  // A 384 px badge never shown online is answered with a saved size.
+  expect(await page.evaluate(() => new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth);
+    img.onerror = () => resolve(0);
+    img.src = "/data/icons/badges/first-check-384.png";
   }))).toBeGreaterThan(0);
 
   // The identification guide is bundled in the shell, so a tree's card still draws with no network.
