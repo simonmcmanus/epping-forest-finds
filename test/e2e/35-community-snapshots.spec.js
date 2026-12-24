@@ -582,6 +582,20 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-offline-sign-out.png", { fullPage: false });
   });
 
+  test("snapshot: community screen, offline sign in", async ({ page, context }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    const signIn = page.locator("#communityAccount").getByRole("link", { name: "Sign in" });
+    await expect(signIn).toBeVisible();
+    await context.setOffline(true);
+    await signIn.click();
+    await expect(page.locator("#communityAccount").getByText("Signing in needs an internet connection")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-offline-sign-in.png", { fullPage: false });
+  });
+
   test("snapshot: community account, identity check failed", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
