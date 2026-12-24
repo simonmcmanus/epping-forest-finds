@@ -205,10 +205,10 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 ### iOS (`ios/App/App/Info.plist`)
 
-- `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map, points you toward trees and places nearby, records a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree."
+- `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map, points you toward trees and places nearby, records or follows a walk when you ask it to and, if you turn on tree alerts, tells you when you are near a tree."
 - `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
-- `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk or have tree alerts on." App Store Connect asks for it (ITMS-90683); the app never asks for Always.
+- `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on." App Store Connect asks for it (ITMS-90683); the app never asks for Always.
 - `NSHealthUpdateUsageDescription` — "Saves walks you record to Apple Health, with their distance, time and route. Forest Finds does not read your Health data."
 - `UIBackgroundModes` `location` (tree alerts and walk recording). Permission stays "While Using".
 - `App/App.entitlements`: `com.apple.developer.healthkit` (walk recording) and the website's associated domain (universal links).
