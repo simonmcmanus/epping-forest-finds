@@ -389,6 +389,7 @@ function communityWriteLocal(map) {
   communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
+  if (typeof widgetStateChanged === "function") widgetStateChanged();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.

@@ -91,26 +91,30 @@ Every accessor is safe on the web and returns the web behaviour unchanged. `Nati
 
 ## iPhone widgets
 
-The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. This section covers those two; the views are the widget extension's.
+The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. The widget extension draws it.
 
 ### Widget data (built)
 
-`npm run sync:www` in `native/` also runs `scripts/build-widget-data.js`, which writes `ios/App/EFFWidgets/Generated/widget-data.json` and the pictures it names into `Generated/icons/` (all gitignored). The same input gives the same bytes. Names, filter keys, icons and keys come from the app's own code, run at build time.
+`npm run sync:www` in `native/` also runs `scripts/build-widget-data.js`, which writes `ios/App/EFFWidgets/Generated/widget-data.json`, the tree tiles into `Generated/trees/` and the pictures they name into `Generated/icons/` (all gitignored). The same input gives the same bytes. Names, filter keys, icons and keys come from the app's own code, run at build time.
 
 ```
 { "schema": 1,
   "towns": [{ "slug", "name", "polygons": [[[lon,lat],...]], "badge" }],
   "forest": { "polygons": [[[lon,lat],...]] },
   "items": [{ "key", "kind": "tree"|"place", "name", "lat", "lon", "filter", "icon", "path",
-              "story"?, "tag"?, "station"? }],
-  "walks": [{ "id", "title", "town", "km", "minutes", "coins", "badge", "path", "stops": [{ "name", "lat", "lon" }] }] }
+              "story"?, "tag"?, "station"?, "line"? }],
+  "treeCells": ["<latIdx>_<lonIdx>"],
+  "treeTowns": { "<town slug>": [veteran tree record number] },
+  "walks": [{ "id", "title", "town", "km", "minutes", "coins", "badge", "path", "stops": [{ "name", "lat", "lon" }],
+              "checkpoints": [{ "name", "lat", "lon", "key" }] }] }
 ```
 
 - `towns` are in `data/towns.json` order, which is precedence where borders overlap; borders are simplified to about 15 m. `forest` is `data/forest-outline.json`.
-- `items` are the places (as `data/boot-places.json` builds them), ponds and streams, and veteran trees within the map's reach. `key` is the visit-history key (`placeHashKey`; `tree:` plus `treeHashKey`), and for a pond or stream, which the history does not record, its `waterHashKey`. `filter` is the one chip the app names the thing under, so a place matching two filters is listed under one. Places with no filter (gates, benches, toilets) are left out. `path` is `/nearby#place=`, `#tree=` or `#water=`.
-- `story` is the plaque inscription or folklore summary, whole, and only when at most 220 characters. `tag` is a numeric tree tag. `station` marks Underground and National Rail. No line name is given: the data does not have one.
+- A widget extension has about 30 MB of memory, so veteran trees are not in the core file. Each `trees/<latIdx>_<lonIdx>.json` is `{ "items": [...] }` (the same item shape) for one 0.01-degree cell, `latIdx = floor(lat * 100)` and `lonIdx = floor(lon * 100)`; `treeCells` lists the cells that exist, sorted. `treeTowns` gives each town's tree record numbers (the `NNN` of `tree:rNNN`, by the app's border rule), so visited trees are counted by town without reading a tile.
+- `items` are the places (as `data/boot-places.json` builds them) and ponds and streams within the map's reach; tiles hold the veteran trees within it. `key` is the visit-history key (`placeHashKey`; `tree:` plus `treeHashKey`), and for a pond or stream, which the history does not record, its `waterHashKey`. `filter` is the one chip the app names the thing under, so a place matching two filters is listed under one. Places with no filter (gates, benches, toilets) are left out. `path` is `/nearby#place=`, `#tree=` or `#water=`.
+- `story` is the plaque inscription or folklore summary, whole, and only when at most 220 characters. `tag` is a numeric tree tag. `station` marks Underground and National Rail. `line` is given only for the stations listed in `data/station-lines.json`.
 - **Events and cows are not in the file:** both are live data.
-- `walks` are those the app states a length for (a trail with none is left out). `km` and `minutes` use the app's distance and 5 km/h walking pace, including trails whose screen quotes the source's own duration. `coins` counts the walk's paying checkpoints.
+- `walks` are those the app states a length for (a trail with none is left out). `km` and `minutes` use the app's distance and 5 km/h walking pace, including trails whose screen quotes the source's own duration. `checkpoints` are the walk's veteran-tree checkpoints that pay a coin (the app's `checkpointsFor` and `checkpointEarnsCoin`): `lat`/`lon` is the point on the route, `key` the tree's item key. `coins` counts them. The pictures also include the stories and walk-start icons.
 
 ### Widget state (shared by the app)
 
@@ -118,10 +122,19 @@ The "Around you" home and lock screen widget (iPhone only). The widget has two i
 
 ```
 { "schema": 1, "updatedAt": ms, "filters": [filter keys], "walksMember": bool,
-  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index] } | null }
+  "visits": { "<key>": { "count", "lastAt" } }, "activeWalk": { "id", "reached": [stop index] } | null,
+  "verifiedTrees": ["tree:rNNN"] }
 ```
 
-It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes or the beta answer arrives, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta. Nothing leaves the device.
+It sends when the app starts, when filters are saved, a visit is recorded, history is cleared or switched, walk progress changes, a report is logged or the beta answer arrives, and when the app is backgrounded; an unchanged state is not sent twice. `visits` is empty while visit history is off, and clearing the history empties it in the widget. `activeWalk` is the most recently started unfinished walk, and null without the walks beta. `verifiedTrees` are the trees whose check card already shows this reader's own answer (any entry in the device's reports log), so no coin is on offer; it is empty without the beta. Nothing leaves the device.
+
+### Widget extension (`ios/App/EFFWidgets`)
+
+A WidgetKit extension (`uk.eppingforestfinds.app.widgets`, iOS 17; the app stays on iOS 15) embedded in the app. It offers small, medium, large and lock screen rectangular sizes, and Edit Widget has switches for Nearby, Right here (stories), Walks, Getting home and "Same filters as the app", with its own filter switches for when that is off. `Core/` is Foundation-only and decides every string and row (`test/widget-core.test.js` runs it on Linux); the views only draw it. The bundled `Generated/` folder is the data above, so `sync:www` must run before an Xcode build.
+
+- The app and the extension share the App Group `group.uk.eppingforestfinds.app`. The app's own `ForestWidget` plugin (`App/ForestWidgetPlugin.swift`, one method, `setState`) stores the state there as `aroundYouState` and asks WidgetKit to reload.
+- Location: the widget never asks for permission; it reads a position only where iOS allows the app's widgets to (`NSWidgetWantsLocation`). It keeps its last fix in the App Group as `aroundYouLastFix`, so an old position can be shown as "Last seen", and deletes it when location is no longer allowed. More than 500 m and no more than 50 km from the Forest it asks Apple's geocoder to name the area, which sends that position to Apple; the app and our servers receive nothing from the widget.
+- Privacy manifests: the app's and the extension's both declare `UserDefaults` with reason `1C8F.1` (shared through the App Group). The extension declares no collected data.
 
 Widget links are `eppingforestfinds://open/<path>`. The app's handler for them comes from a separate change (PR #1490); until that is merged, a tap does not open the item.
 

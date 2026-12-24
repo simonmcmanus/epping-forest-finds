@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict";
-// Builds what the iPhone "Around you" widget reads (spec/spec-native.md "iPhone widgets"): widget-data.json and the pictures it
-// names, into native/ios/App/EFFWidgets/Generated/ (gitignored; `npm run sync:www` runs this). The app's own rules decide what a
+// Builds what the iPhone "Around you" widget reads (spec/spec-native.md "iPhone widgets"): widget-data.json, the tree tiles and the
+// pictures they name, into native/ios/App/EFFWidgets/Generated/ (gitignored; `npm run sync:www` runs this). The app's own rules decide what a
 // thing is called, filed under, drawn as and keyed by, so the widget cannot disagree with the app. Same input, same bytes.
 
 const fs = require("fs");
@@ -12,6 +12,7 @@ const ROOT = path.resolve(__dirname, "..", "..");
 const OUT = path.join(ROOT, "native", "ios", "App", "EFFWidgets", "Generated");
 const { buildBootPlaces } = require("../../scripts/generate-boot-places.js");
 const { loadMapReach } = require("../../scripts/lib/map-reach.js");
+const { townForPoint } = require("../../js/towns.js");
 
 const TOWN_BORDER_TOLERANCE_METRES = 15;
 // A story is used whole or not at all: cutting one could drop the words that say it is only a legend.
@@ -26,7 +27,7 @@ function loadAppRules() {
   }
   return vm.runInContext(`({ FILTER_SUBFILTERS, iconPath, placeLabelFilterKey, placeIconSlug, filterKindIconSlug, placeTitle, placeHashKey,
     treeVisitKey, treeHashKey, treeDisplayName, treeTagLabel, treeSpeciesIconPath, extractWaterFeatures, waterHashKey, routeParam,
-    distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, walkCheckpointCoinTotal, ICON_PATHS })`, context);
+    distanceMetres, walkingDistanceToMetres, isUsableWalk, walkLengthKm, checkpointsFor, checkpointEarnsCoin, checkpointTitleText, ICON_PATHS })`, context);
 }
 
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
@@ -83,6 +84,8 @@ function build({ out = OUT } = {}) {
   const iconSlugForPath = new Map(Object.entries(rules.ICON_PATHS).map(([slug, file]) => [file, slug]));
   for (const subfilter of rules.FILTER_SUBFILTERS) icon(subfilter.icon);
   icon("walking-large");
+  picture("stories", "data/icons/stories.png");
+  picture("walk-start", "data/icons/walk-start.png");
   picture("coin", "data/icons/coin/coin-front-64.png");
 
   const link = (param, value) => `/nearby#${rules.routeParam(param, value)}`;
@@ -90,6 +93,8 @@ function build({ out = OUT } = {}) {
   const add = (item) => {
     if (withinReach(item.lon, item.lat)) items.push(item);
   };
+
+  const lineOfStation = new Map(readJson("data/station-lines.json").lines.flatMap((line) => line.stations.map((station) => [station.id, line.name])));
 
   for (const place of buildBootPlaces(ROOT).places) {
     const filter = rules.placeLabelFilterKey(place);
@@ -101,6 +106,7 @@ function build({ out = OUT } = {}) {
       icon: icon(rules.placeIconSlug(place) || rules.filterKindIconSlug(filter)), path: link("place", key),
       ...(story ? { story } : {}),
       ...(filter === "underground" || filter === "national_rail" ? { station: true } : {}),
+      ...(lineOfStation.has(place.id) ? { line: lineOfStation.get(place.id) } : {}),
     });
   }
 
@@ -109,25 +115,46 @@ function build({ out = OUT } = {}) {
     add({ key, kind: "place", name: water.name, lat: round6(water.latitude), lon: round6(water.longitude), filter: "ponds_streams", icon: icon("ponds"), path: link("water", key) });
   }
 
+  // Trees go in tiles of 0.01 degrees, so the widget (about 30 MB of memory) only reads the ones around the reader.
+  const townDoc = readJson("data/towns.json");
+  const cells = new Map();
+  const treeTowns = Object.fromEntries(townDoc.towns.map((town) => [town.slug, []]));
   for (const chunk of readJson("data/trees/index.json").chunks) {
     for (const tree of readJson(chunk.url.replace(/^\.?\//, "")).trees) {
       const at = tree.location && tree.location.wgs84;
       if (!at || !(Number(at.latitude) || Number(at.longitude))) continue;
+      const lat = round6(Number(at.latitude));
+      const lon = round6(Number(at.longitude));
+      if (!withinReach(lon, lat)) continue;
       const species = rules.treeSpeciesIconPath(tree.commonName, tree.latinName);
       const tag = rules.treeTagLabel(tree);
-      add({
-        key: rules.treeVisitKey(tree), kind: "tree", name: rules.treeDisplayName(tree), lat: round6(Number(at.latitude)), lon: round6(Number(at.longitude)),
+      const cell = `${Math.floor(lat * 100)}_${Math.floor(lon * 100)}`;
+      if (!cells.has(cell)) cells.set(cell, []);
+      cells.get(cell).push({
+        key: rules.treeVisitKey(tree), kind: "tree", name: rules.treeDisplayName(tree), lat, lon,
         filter: "trees", icon: icon(species ? iconSlugForPath.get(species) : "tree"), path: link("tree", rules.treeHashKey(tree)),
         ...(/^\d+$/.test(tag || "") ? { tag: Number(tag) } : {}),
       });
+      const town = townForPoint(townDoc.towns, lon, lat);
+      if (town) treeTowns[town.slug].push(Number(tree.recordNumber));
     }
   }
+  for (const numbers of Object.values(treeTowns)) numbers.sort((a, b) => a - b);
+  const treeCells = [...cells.keys()].sort();
+  fs.mkdirSync(path.join(out, "trees"));
+  let trees = 0;
+  let largestTileBytes = 0;
+  for (const cell of treeCells) {
+    const tile = JSON.stringify({ items: cells.get(cell) });
+    fs.writeFileSync(path.join(out, "trees", `${cell}.json`), tile);
+    trees += cells.get(cell).length;
+    largestTileBytes = Math.max(largestTileBytes, Buffer.byteLength(tile));
+  }
 
-  const townDoc = readJson("data/towns.json");
   const towns = townDoc.towns.map((town) => ({
     slug: town.slug,
     name: town.name,
-    polygons: [simplify(typeof town.border === "string" ? JSON.parse(town.border) : town.border, TOWN_BORDER_TOLERANCE_METRES)],
+    polygons: [simplify(town.border, TOWN_BORDER_TOLERANCE_METRES)],
     badge: picture(`town-${town.slug}-badge`, `data/icons/town-${town.slug}-badge-192.png`),
   }));
 
@@ -146,18 +173,20 @@ function build({ out = OUT } = {}) {
       const km = walk.routeKind ? (walk.km > 0 ? walk.km : 0) : rules.walkLengthKm(walk, rules.distanceMetres);
       if (!(km > 0)) return [];
       const badge = rules.iconPath(walk.icon);
+      const paying = rules.checkpointsFor(walk.id, checkpoints).filter(rules.checkpointEarnsCoin);
       return [{
         id: walk.id, title: walk.title, town: walk.town, km, minutes: Math.max(1, Math.round((km * 1000) / pace)),
-        coins: rules.walkCheckpointCoinTotal(rules.checkpointsFor(walk.id, checkpoints)),
+        coins: paying.length,
         badge: badge && badge.includes("/walk-badges/") ? picture(walk.icon, badge.replace(/\.png$/, "-96.png")) : icon("walking-large"),
         path: `/walks/${encodeURIComponent(walk.id)}`,
         stops: walk.stops.map((stop) => ({ name: stop.name, lat: round6(stop.lat), lon: round6(stop.lon) })),
+        checkpoints: paying.map((cp) => ({ name: rules.checkpointTitleText(cp), lat: round6(cp.lat), lon: round6(cp.lon), key: `tree:r${cp.feature.recordNumber}` })),
       }];
     });
 
-  const json = JSON.stringify({ schema: 1, towns, forest, items, walks });
+  const json = JSON.stringify({ schema: 1, towns, forest, items, treeCells, treeTowns, walks });
   fs.writeFileSync(path.join(out, "widget-data.json"), json);
-  return { out, items: items.length, towns: towns.length, walks: walks.length, icons: copied.size, bytes: Buffer.byteLength(json) };
+  return { out, items: items.length, trees, cells: treeCells.length, largestTileBytes, towns: towns.length, walks: walks.length, icons: copied.size, bytes: Buffer.byteLength(json) };
 }
 
 if (require.main === module) console.log(build());

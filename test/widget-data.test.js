@@ -14,6 +14,9 @@ const out = fs.mkdtempSync(path.join(os.tmpdir(), "widget-data-"));
 const result = build({ out });
 const data = JSON.parse(fs.readFileSync(path.join(out, "widget-data.json"), "utf8"));
 const item = (name) => data.items.find((entry) => entry.name === name);
+const readOut = (file) => JSON.parse(fs.readFileSync(path.join(out, file), "utf8"));
+const tiles = (data.treeCells || []).map((cell) => ({ cell, items: readOut(`trees/${cell}.json`).items }));
+const trees = tiles.flatMap((tile) => tile.items);
 
 test("the widget knows a town's places by the same key the visit history records", () => {
   const boot = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "boot-places.json"), "utf8")).places;
@@ -28,7 +31,7 @@ test("the widget knows a town's places by the same key the visit history records
 });
 
 test("veteran trees carry the visit-history key, tag number and a link that opens that tree", () => {
-  const trees = data.items.filter((entry) => entry.kind === "tree");
+  assert.equal(data.items.filter((entry) => entry.kind === "tree").length, 0, "the core file holds places only");
   const register = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "trees", "index.json"), "utf8"));
   assert.ok(trees.length > 0.9 * register.recordCount);
   const tree = trees.find((entry) => entry.key === "tree:r5750");
@@ -37,14 +40,15 @@ test("veteran trees carry the visit-history key, tag number and a link that open
   assert.equal(tree.tag, 6369);
   assert.equal(tree.icon, "icons/tree-common-beech.png");
   assert.equal(tree.path, "/nearby#tree=r5750");
-  assert.equal(new Set(data.items.map((entry) => entry.key)).size, data.items.length, "no two items share a key");
+  const all = [...data.items, ...trees];
+  assert.equal(new Set(all.map((entry) => entry.key)).size, all.length, "no two items share a key");
 });
 
 test("stations, ponds and pubs are listed; live layers (events, cows) are not", () => {
   const station = data.items.find((entry) => entry.name === "Buckhurst Hill" && entry.station);
   assert.equal(station.filter, "underground");
   const filters = new Set(data.items.map((entry) => entry.filter));
-  for (const key of ["pubs", "ponds_streams", "underground", "trees", "cafes"]) assert.ok(filters.has(key), key);
+  for (const key of ["pubs", "ponds_streams", "underground", "cafes"]) assert.ok(filters.has(key), key);
   assert.ok(!filters.has("events") && !filters.has("cows"));
 });
 
@@ -68,7 +72,8 @@ test("towns and forest come with borders, and every picture referenced is in the
   const loughton = data.towns.find((town) => town.slug === "loughton");
   assert.ok(loughton.polygons[0].length > 20);
   assert.ok(data.forest.polygons.length > 0 && data.forest.polygons[0][0].length === 2);
-  const referenced = [...data.towns.map((t) => t.badge), ...data.items.map((i) => i.icon), ...data.walks.map((w) => w.badge), "icons/coin.png", "icons/walking-large.png"];
+  const referenced = [...data.towns.map((t) => t.badge), ...data.items.map((i) => i.icon), ...trees.map((i) => i.icon), ...data.walks.map((w) => w.badge),
+    "icons/coin.png", "icons/walking-large.png", "icons/stories.png", "icons/walk-start.png"];
   for (const file of new Set(referenced)) assert.ok(fs.statSync(path.join(out, file)).size > 0, file);
 });
 
@@ -78,5 +83,48 @@ test("the same data builds byte for byte the same file, with coordinates to 6 de
   const first = fs.readFileSync(path.join(out, "widget-data.json"), "utf8");
   assert.equal(fs.readFileSync(path.join(again, "widget-data.json"), "utf8"), first);
   assert.ok(!/\.\d{7,}/.test(first.replace(/"story":"(?:[^"\\]|\\.)*"/g, "")), "no coordinate is finer than 6 places");
-  assert.ok(result.bytes < 6 * 1024 * 1024, `${result.bytes} bytes`);
+  assert.deepEqual(fs.readdirSync(path.join(again, "trees")).sort(), fs.readdirSync(path.join(out, "trees")).sort());
+  for (const file of fs.readdirSync(path.join(out, "trees"))) {
+    assert.equal(fs.readFileSync(path.join(again, "trees", file), "utf8"), fs.readFileSync(path.join(out, "trees", file), "utf8"), file);
+  }
+});
+
+test("the widget only has to hold a small core file and a few small tree tiles in memory", () => {
+  assert.ok(result.bytes < 2 * 1024 * 1024, `core file ${result.bytes} bytes`);
+  assert.deepEqual(data.treeCells, [...data.treeCells].sort());
+  assert.deepEqual(data.treeCells.map((cell) => `${cell}.json`).sort(), fs.readdirSync(path.join(out, "trees")).sort());
+  for (const { cell, items } of tiles) {
+    assert.ok(items.length > 0, cell);
+    for (const tree of items) assert.equal(`${Math.floor(tree.lat * 100)}_${Math.floor(tree.lon * 100)}`, cell, tree.key);
+    assert.ok(fs.statSync(path.join(out, "trees", `${cell}.json`)).size < 1024 * 1024, cell);
+  }
+});
+
+test("visited veteran trees can be counted by town without loading a tile", () => {
+  const towns = require("../data/towns.json").towns;
+  assert.deepEqual(Object.keys(data.treeTowns), towns.map((town) => town.slug));
+  const { townForPoint } = require("../js/towns.js");
+  const tree = trees.find((entry) => townForPoint(towns, entry.lon, entry.lat));
+  const slug = townForPoint(towns, tree.lon, tree.lat).slug;
+  assert.ok(data.treeTowns[slug].includes(Number(tree.key.slice("tree:r".length))));
+  const listed = Object.values(data.treeTowns).flat();
+  assert.equal(listed.length, new Set(listed).size, "a tree counts for one town");
+  assert.equal(listed.length, trees.filter((entry) => townForPoint(towns, entry.lon, entry.lat)).length);
+});
+
+test("a walk lists the veteran-tree checkpoints that pay a coin", () => {
+  const all = require("../data/walk-checkpoints.json").checkpoints;
+  for (const walk of data.walks) assert.equal(walk.checkpoints.length, walk.coins, walk.id);
+  const walk = data.walks.find((entry) => entry.id === "save-the-forest");
+  const source = all.filter((cp) => cp.walk === walk.id && cp.feature.type === "veteran-tree").sort((a, b) => a.order - b.order);
+  assert.deepEqual(walk.checkpoints, source.map((cp) => ({ name: cp.feature.name, lat: cp.lat, lon: cp.lon, key: `tree:r${cp.feature.recordNumber}` })));
+});
+
+test("Central line stations say so, and other stations claim no line", () => {
+  for (const name of ["Epping", "Theydon Bois", "Debden", "Loughton", "Buckhurst Hill", "Roding Valley", "South Woodford", "Snaresbrook", "Woodford", "Wanstead", "Leytonstone"]) {
+    assert.equal(data.items.find((entry) => entry.station && entry.name === name).line, "Central line", name);
+  }
+  for (const name of ["Chingford", "Wanstead Park", "Leytonstone High Road"]) {
+    assert.equal(data.items.find((entry) => entry.station && entry.name === name).line, undefined, name);
+  }
 });

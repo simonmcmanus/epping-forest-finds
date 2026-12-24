@@ -1,7 +1,7 @@
 // Tells the iPhone app's home/lock screen widget what the reader has chosen and done (spec/spec-native.md "iPhone widgets").
 // Only there is anything to tell: with no Native.widget every call returns at once. Nothing leaves the device.
 // The stores call widgetStateChanged() when they write (js/filter-state.js, js/visit-log.js, js/walk-progress.js; js/community.js
-// for the beta answer); backgrounding the app sends once more, for anything written another way. An unchanged state is not re-sent.
+// for the beta answer and the reports log); backgrounding the app sends once more, for anything written another way. An unchanged state is not re-sent.
 
 let widgetSentState = null;
 let widgetPublishQueued = false;
@@ -17,6 +17,13 @@ function widgetActiveWalk() {
   return active;
 }
 
+// The trees whose check card already shows this reader's answer rather than a Verify button (js/community.js keys them
+// "tree:<record number>"), so no coin is on offer. Written as the widget's item keys.
+function widgetVerifiedTrees() {
+  if (typeof communityReadLocal !== "function" || !communityEnabled()) return [];
+  return Object.keys(communityReadLocal()).flatMap((key) => (/^tree:\d+$/.test(key) ? [`tree:r${key.slice(5)}`] : [])).sort();
+}
+
 function widgetState() {
   const member = walksEnabled();
   const visits = {};
@@ -28,6 +35,7 @@ function widgetState() {
     walksMember: member,
     visits,
     activeWalk: member ? widgetActiveWalk() : null,
+    verifiedTrees: widgetVerifiedTrees(),
   };
 }
 

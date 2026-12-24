@@ -1221,6 +1221,16 @@ test("the widget is told the saved filters, visits and walk under way, and only 
   assert.equal(app.plugin.sent.at(-1).activeWalk, null);
 });
 
+test("the widget is told which trees this reader has already checked, so it offers no coins for them", async () => {
+  const app = loadWidgetApp();
+  app.context.communityReadLocal = () => ({ "tree:12": { status: "VERIFIED" }, "tree:3": { status: "GONE" }, "place:id:x": { status: "OPEN_CONFIRMED" }, "moved-confirm:tree:9": {} });
+  await app.settle();
+  assert.deepEqual(app.plugin.sent.at(-1).verifiedTrees, ["tree:r12", "tree:r3"]);
+  app.gate.member = false;
+  await app.run("widgetStateChanged();");
+  assert.deepEqual(app.plugin.sent.at(-1).verifiedTrees, []);
+});
+
 test("clearing or turning off visit history empties it in the widget too", async () => {
   const storage = { "ff-visit-log-v1": JSON.stringify({ "tree:r1": { count: 2, firstAt: 1, lastAt: 5 } }) };
   for (const change of ["clearVisitLog();", "setVisitLogEnabled(false);"]) {
