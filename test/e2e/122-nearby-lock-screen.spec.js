@@ -1,0 +1,308 @@
+// @ts-check
+// Nearby trees on the iPhone lock screen (spec/spec-native.md "Nearby trees on the lock screen"), as the client sees it: the
+// sheet that asks, the row on Nearby and the list of trees handed to the phone. window.__FORCE_NATIVE_SHIM__ stands in for the
+// iOS shell and its ForestWalkActivity plugin; the card itself is the Swift half, on the spec's manual device checklist.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+
+const HERE = { latitude: 51.665, longitude: 0.045 };
+const STORE_KEY = "ff-nearby-lockscreen-v1";
+const FILTER_KEY = "forest-finds-filter-state-v1";
+
+// The native side, faked: it remembers what it was given. It lives in sessionStorage so a reload is a relaunch.
+async function runInApp(page, { platform }) {
+  await page.addInitScript(([platform, here]) => {
+    const read = () => JSON.parse(sessionStorage.getItem("fake-nearby") || "null") || { calls: [], nearby: { active: false, running: false }, walk: { active: false, running: false, checkIns: [] } };
+    const write = (value) => sessionStorage.setItem("fake-nearby", JSON.stringify(value));
+    const listeners = {};
+    const log = (name, args, change) => { const value = read(); value.calls.push({ name, ...(args || {}) }); if (change) change(value); write(value); };
+    window.__lock = {
+      calls: (name) => read().calls.filter((call) => !name || call.name === name),
+      nearby: (changes) => { const value = read(); Object.assign(value.nearby, changes); write(value); },
+      refuse: (code) => sessionStorage.setItem("fake-nearby-refuse", code),
+      open: (url) => listeners.appUrlOpen && listeners.appUrlOpen({ url }),
+    };
+    const fix = { timestamp: Date.now(), coords: { ...here, accuracy: 8 } };
+    window.__FORCE_NATIVE_SHIM__ = {
+      platform,
+      plugins: {
+        Geolocation: {
+          checkPermissions: async () => ({ location: "granted" }),
+          getCurrentPosition: async () => fix,
+          watchPosition: (options, callback) => { setTimeout(() => callback(fix), 0); return "w1"; },
+          clearWatch: async () => {},
+        },
+        App: { addListener: (event, handler) => { listeners[event] = handler; }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
+        ForestWalkActivity: {
+          isSupported: async () => ({ supported: true }),
+          addListener() {},
+          start: async (options) => log("start", options, (value) => { value.nearby = { active: false, running: false }; value.walk = { active: true, running: true, session: options.session, walkId: options.snapshot.walkId, checkIns: [] }; }),
+          update: async (options) => log("update", options),
+          stop: async () => log("stop", null, (value) => { value.walk = { active: false, running: false, checkIns: [] }; }),
+          getState: async () => read().walk,
+          startNearby: async (options) => {
+            const refused = sessionStorage.getItem("fake-nearby-refuse");
+            if (refused) {
+              log("startNearby", options);
+              throw Object.assign(new Error(refused), { code: refused });
+            }
+            log("startNearby", options, (value) => { value.nearby = { active: true, running: true, session: options.session }; });
+          },
+          updateNearby: async (options) => log("updateNearby", options),
+          stopNearby: async () => log("stopNearby", null, (value) => { value.nearby = { active: false, running: false }; }),
+          getNearbyState: async () => read().nearby,
+        },
+      },
+    };
+  }, [platform, HERE]);
+}
+
+async function openNearby(page, { shim = true, platform = "ios", community = true, filters = null, local = null, badgeCards = false } = {}) {
+  // The helpers otherwise treat every badge as already celebrated, which would keep the card shut.
+  if (badgeCards) await page.addInitScript(() => { window.__ffBadgeMomentOn = true; });
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community }) }));
+  if (shim) await runInApp(page, { platform });
+  await page.addInitScript(([filterKey, filters, local]) => {
+    if (filters) localStorage.setItem(filterKey, JSON.stringify({ filters, expandedGroups: [], version: 2 }));
+    if (local) localStorage.setItem("ff-community-local-v1", JSON.stringify(local));
+  }, [FILTER_KEY, filters, local]);
+  await gotoAndWaitForMap(page, "/nearby");
+  await page.waitForFunction(() => state.dataLoaded && hasRealLocation() && state.trees.length > 0);
+}
+
+const sheet = (page) => page.getByRole("dialog", { name: "Show nearby trees on your lock screen?" });
+const row = (page) => page.locator(".nearby-lock-row");
+const calls = (page, name) => page.evaluate((n) => window.__lock.calls(n), name);
+const lastList = async (page) => (await calls(page)).filter((call) => call.list).at(-1).list;
+const accept = async (page) => {
+  await sheet(page).getByRole("button", { name: "Show on lock screen" }).click();
+  await expect(sheet(page)).toBeHidden();
+  await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(1);
+};
+
+test.describe("nearby trees on the iPhone lock screen", () => {
+  test("asks once on Nearby; saying yes hands over the nearest trees and the row turns them off and on", async ({ page }) => {
+    await openNearby(page);
+    await expect(sheet(page)).toContainText("See the closest trees that match your filters, and get asked to verify one when you are within 10 m.");
+    await expect(sheet(page)).toContainText("Location stays on for up to 3 hours and is used only on your phone.");
+    await accept(page);
+    const [{ list }] = await calls(page, "startNearby");
+    expect(list).toMatchObject({ v: 1, coins: true });
+    expect(list.withinMetres).toBeGreaterThan(0);
+    expect(list.trees).toHaveLength(300);
+    expect(Object.keys(list.trees[0]).sort()).toEqual(["key", "lat", "lon", "name", "tag"]);
+    const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
+    expect(metres).toEqual([...metres].sort((a, b) => a - b));
+    // Tree data only: nothing kept on the phone says where the person is.
+    expect(Object.keys(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), STORE_KEY)).sort()).toEqual(["choice", "since"]);
+
+    await expect(row(page)).toContainText("Trees on your lock screen");
+    await row(page).getByRole("button", { name: "Turn off" }).click();
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    expect((await calls(page, "stopNearby")).length).toBe(1);
+    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeVisible();
+    await expect(sheet(page)).toBeHidden();
+    await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(2);
+  });
+
+  test("Not now is remembered and the row can still turn it on", async ({ page }) => {
+    await openNearby(page);
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    expect(await calls(page, "startNearby")).toEqual([]);
+    await page.reload();
+    await page.waitForFunction(() => state.dataLoaded && hasRealLocation());
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    await expect(sheet(page)).toHaveCount(0);
+    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(1);
+  });
+
+  test("trees already verified here are left out, and without the beta there are no coins", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const [first, second] = (await lastList(page)).trees;
+    await page.evaluate((key) => {
+      communityWriteLocal({ [`tree:${findTreeByHashKey(key).recordNumber}`]: { status: "VERIFIED" } });
+      selectOverview();
+    }, first.key);
+    await expect.poll(async () => (await lastList(page)).trees[0].key).toBe(second.key);
+
+    const context = await page.context().browser().newContext({ serviceWorkers: "block" });
+    const outside = await context.newPage();
+    await openNearby(outside, { community: false });
+    await accept(outside);
+    expect((await lastList(outside)).coins).toBe(false);
+    await context.close();
+  });
+
+  test("a change of filters reaches the card, and filtering trees off empties it", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await expect.poll(async () => (await lastList(page)).trees).toEqual([]);
+  });
+
+  test("with trees filtered off the question waits", async ({ page }) => {
+    await openNearby(page, { filters: ["pubs"] });
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(row(page)).toHaveCount(0);
+  });
+
+  test("the question waits while a new badge card is open", async ({ page }) => {
+    await openNearby(page, { filters: ["pubs"], badgeCards: true });
+    await page.evaluate(() => {
+      badgeMomentState.queue = [{ kind: "badge", id: "first-check", points: 1 }];
+      badgeMomentOpenNext(null);
+    });
+    await expect(page.locator("#badgeMomentOverlay")).toBeVisible();
+    await page.evaluate(() => { setOverviewFilters(["trees"]); });
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    await page.locator("#badgeMomentKeep").click();
+    await page.evaluate(() => selectOverview());
+    await expect(sheet(page)).toBeVisible();
+  });
+
+  test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await row(page).getByRole("button", { name: "Turn off" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeFocused();
+    // A refusal arrives later and redraws the row again.
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => window.__lock.refuse("denied"));
+    await page.keyboard.press("Enter");
+    await expect(row(page)).toContainText("Location is turned off");
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+  });
+
+  test("Nearby refreshing by itself leaves keyboard focus on the row's button", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await row(page).getByRole("button", { name: "Turn off" }).focus();
+    // The session ends behind the row's back, and an ordinary refresh of Nearby (not the row's own) redraws it.
+    await page.waitForFunction(() => !overviewListIsScrolling());
+    await page.evaluate(() => { nearbyLockStore({ since: null }); selectOverview(); });
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+  });
+
+  test("starting a walk on the lock screen replaces it", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await page.waitForFunction(() => loadedWalks());
+    await page.evaluate(() => openWalk("save-the-forest"));
+    await page.locator(".walk-lock-row").getByRole("button", { name: "Turn on" }).click();
+    await page.getByRole("button", { name: "Show on lock screen" }).click();
+    await expect.poll(async () => (await calls(page, "start")).length).toBe(1);
+    expect((await calls(page, "stopNearby")).length).toBe(1);
+    await page.evaluate(() => goToInitialView(false));
+    await expect(page.locator("#inspectorBody .overview-list")).toBeVisible();
+    await expect(row(page)).toHaveCount(0);
+  });
+
+  test("after the app is closed and reopened the card carries on for the same three hours", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await page.evaluate(() => window.__lock.nearby({ running: false }));
+    await page.reload();
+    await expect.poll(async () => (await calls(page, "startNearby")).length).toBe(2);
+    const starts = await calls(page, "startNearby");
+    expect(starts[1].session).toBe(starts[0].session);
+  });
+
+  for (const [reason, end] of [
+    ["the card was swiped away", (page) => page.evaluate(() => window.__lock.nearby({ active: false, running: false }))],
+    ["three hours are up", (page) => page.evaluate((key) => localStorage.setItem(key, JSON.stringify({ choice: "on", since: Date.now() - 3 * 60 * 60 * 1000 - 1 })), STORE_KEY)],
+  ]) {
+    test(`when ${reason} the row offers to turn it on again`, async ({ page }) => {
+      await openNearby(page);
+      await accept(page);
+      await end(page);
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    });
+  }
+
+  test("tapping the card opens the app at that tree", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    const [tree] = (await lastList(page)).trees;
+    await page.evaluate((key) => window.__lock.open(`eppingforestfinds://tree/${key}`), tree.key);
+    await expect(page).toHaveURL(new RegExp(`#tree=${tree.key}$`));
+    await expect(page.locator("#inspectorBody")).toContainText(tree.tag);
+  });
+
+  test("the website and the Android app show none of it", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation(HERE);
+    await openNearby(page, { shim: false });
+    await page.evaluate(() => selectOverview());
+    await waitForUiToSettle(page);
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(row(page)).toHaveCount(0);
+    const context = await page.context().browser().newContext({ serviceWorkers: "block" });
+    const android = await context.newPage();
+    await openNearby(android, { platform: "android" });
+    await waitForUiToSettle(android);
+    await expect(sheet(android)).toHaveCount(0);
+    await expect(row(android)).toHaveCount(0);
+    await context.close();
+  });
+});
+
+const PROBLEMS = {
+  denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
+  disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
+};
+
+test.describe("lock-screen nearby trees snapshots", () => {
+  const shoot = async (page, name) => {
+    await waitForUiToSettle(page);
+    if (await row(page).count()) await row(page).scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot(name, { fullPage: false });
+  };
+  const notNow = async (page) => {
+    await sheet(page).getByRole("button", { name: "Not now" }).click();
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+  };
+
+  test("snapshot: nearby lock screen sheet", async ({ page }) => {
+    await openNearby(page);
+    await expect(sheet(page)).toBeVisible();
+    await shoot(page, "nearby-lock-sheet.png");
+  });
+
+  test("snapshot: nearby lock screen row, off", async ({ page }) => {
+    await openNearby(page);
+    await notNow(page);
+    await shoot(page, "nearby-lock-row-off.png");
+  });
+
+  test("snapshot: nearby lock screen row, on", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeVisible();
+    await shoot(page, "nearby-lock-row-on.png");
+  });
+
+  for (const [code, name] of [["denied", "location off"], ["disabled", "could not start"]]) {
+    test(`snapshot: nearby lock screen row, ${name}`, async ({ page }) => {
+      await openNearby(page);
+      await notNow(page);
+      await page.evaluate((c) => window.__lock.refuse(c), code);
+      await row(page).getByRole("button", { name: "Turn on" }).click();
+      await expect(row(page)).toContainText(PROBLEMS[code]);
+      await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+      await shoot(page, `nearby-lock-row-${code === "denied" ? "denied" : "failed"}.png`);
+    });
+  }
+});

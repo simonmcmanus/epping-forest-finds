@@ -1,0 +1,398 @@
+{
+ "schema": 1,
+ "towns": [
+  {
+   "slug": "loughton",
+   "name": "Loughton",
+   "polygons": [
+    [
+     [
+      0.042,
+      51.63
+     ],
+     [
+      0.075,
+      51.63
+     ],
+     [
+      0.075,
+      51.675
+     ],
+     [
+      0.042,
+      51.675
+     ]
+    ]
+   ],
+   "badge": "icons/town-loughton-badge.png"
+  },
+  {
+   "slug": "theydon-bois",
+   "name": "Theydon Bois",
+   "polygons": [
+    [
+     [
+      0.09,
+      51.665
+     ],
+     [
+      0.11,
+      51.665
+     ],
+     [
+      0.11,
+      51.68
+     ],
+     [
+      0.09,
+      51.68
+     ]
+    ]
+   ],
+   "badge": "icons/town-theydon-bois-badge.png"
+  },
+  {
+   "slug": "high-beach",
+   "name": "High Beach",
+   "polygons": [
+    [
+     [
+      0.025,
+      51.655
+     ],
+     [
+      0.04,
+      51.655
+     ],
+     [
+      0.04,
+      51.67
+     ],
+     [
+      0.025,
+      51.67
+     ]
+    ]
+   ],
+   "badge": "icons/town-high-beach-badge.png"
+  },
+  {
+   "slug": "buckhurst-hill",
+   "name": "Buckhurst Hill",
+   "polygons": [
+    [
+     [
+      0.3,
+      51.5
+     ],
+     [
+      0.31,
+      51.5
+     ],
+     [
+      0.31,
+      51.51
+     ],
+     [
+      0.3,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-buckhurst-hill-badge.png"
+  },
+  {
+   "slug": "chingford",
+   "name": "Chingford",
+   "polygons": [
+    [
+     [
+      0.4,
+      51.5
+     ],
+     [
+      0.41000000000000003,
+      51.5
+     ],
+     [
+      0.41000000000000003,
+      51.51
+     ],
+     [
+      0.4,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-chingford-badge.png"
+  },
+  {
+   "slug": "epping",
+   "name": "Epping",
+   "polygons": [
+    [
+     [
+      0.5,
+      51.5
+     ],
+     [
+      0.51,
+      51.5
+     ],
+     [
+      0.51,
+      51.51
+     ],
+     [
+      0.5,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-epping-badge.png"
+  },
+  {
+   "slug": "wanstead",
+   "name": "Wanstead",
+   "polygons": [
+    [
+     [
+      0.6,
+      51.5
+     ],
+     [
+      0.61,
+      51.5
+     ],
+     [
+      0.61,
+      51.51
+     ],
+     [
+      0.6,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-wanstead-badge.png"
+  },
+  {
+   "slug": "woodford",
+   "name": "Woodford",
+   "polygons": [
+    [
+     [
+      0.7,
+      51.5
+     ],
+     [
+      0.71,
+      51.5
+     ],
+     [
+      0.71,
+      51.51
+     ],
+     [
+      0.7,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-woodford-badge.png"
+  },
+  {
+   "slug": "leytonstone",
+   "name": "Leytonstone",
+   "polygons": [
+    [
+     [
+      0.8,
+      51.5
+     ],
+     [
+      0.81,
+      51.5
+     ],
+     [
+      0.81,
+      51.51
+     ],
+     [
+      0.8,
+      51.51
+     ]
+    ]
+   ],
+   "badge": "icons/town-leytonstone-badge.png"
+  }
+ ],
+ "forest": {
+  "polygons": [
+   [
+    [
+     0.02,
+     51.655
+    ],
+    [
+     0.07,
+     51.655
+    ],
+    [
+     0.07,
+     51.69
+    ],
+    [
+     0.02,
+     51.69
+    ]
+   ]
+  ]
+ },
+ "items": [
+  {
+   "key": "id:hall",
+   "kind": "place",
+   "name": "Blue Plaque: Lopping Hall",
+   "lat": 51.645594,
+   "lon": 0.053484,
+   "filter": "plaques",
+   "icon": "icons/blue-plaques.png",
+   "path": "/nearby#place=id:hall",
+   "story": "Built in 1883."
+  },
+  {
+   "key": "id:hobo",
+   "kind": "place",
+   "name": "The Hobo Club",
+   "lat": 51.6457289,
+   "lon": 0.053484,
+   "filter": "pubs",
+   "icon": "icons/beer.png",
+   "path": "/nearby#place=id:hobo"
+  },
+  {
+   "key": "id:station",
+   "kind": "place",
+   "name": "Loughton",
+   "lat": 51.6412266,
+   "lon": 0.0553234,
+   "filter": "underground",
+   "icon": "icons/underground.png",
+   "path": "/nearby#place=id:station",
+   "station": true,
+   "line": "Central"
+  },
+  {
+   "key": "id:pump",
+   "kind": "place",
+   "name": "Old Pump",
+   "lat": 51.6453242,
+   "lon": 0.053484,
+   "filter": "historic",
+   "icon": "icons/historic.png",
+   "path": "/nearby#place=id:pump"
+  },
+  {
+   "key": "id:camp",
+   "kind": "place",
+   "name": "Loughton Camp",
+   "lat": 51.6592,
+   "lon": 0.0495,
+   "filter": "historic",
+   "icon": "icons/historic.png",
+   "path": "/nearby#place=id:camp",
+   "story": "Legend: Turpin hid at Loughton Camp"
+  },
+  {
+   "key": "id:lostpond",
+   "kind": "place",
+   "name": "Lost Pond",
+   "lat": 51.6588403,
+   "lon": 0.0495,
+   "filter": "ponds_streams",
+   "icon": "icons/ponds.png",
+   "path": "/nearby#place=id:lostpond"
+  },
+  {
+   "key": "id:blackweir",
+   "kind": "place",
+   "name": "Blackweir Pond",
+   "lat": 51.661898,
+   "lon": 0.0531236,
+   "filter": "ponds_streams",
+   "icon": "icons/ponds.png",
+   "path": "/nearby#place=id:blackweir"
+  },
+  {
+   "key": "id:kingsoak",
+   "kind": "place",
+   "name": "Kings Oak Cafe",
+   "lat": 51.668,
+   "lon": 0.0421752,
+   "filter": "cafes",
+   "icon": "icons/cafe.png",
+   "path": "/nearby#place=id:kingsoak"
+  }
+ ],
+ "walks": [
+  {
+   "id": "save-the-forest",
+   "title": "Save the forest",
+   "town": "loughton",
+   "km": 3.09,
+   "minutes": 37,
+   "coins": 2,
+   "badge": "icons/walk-badge-save-the-forest.png",
+   "path": "/walks/save-the-forest",
+   "stops": [
+    {
+     "name": "Lopping Hall",
+     "lat": 51.645594,
+     "lon": 0.053484
+    },
+    {
+     "name": "St John's churchyard: Willingale plaque",
+     "lat": 51.6482,
+     "lon": 0.0545
+    },
+    {
+     "name": "Loughton Camp",
+     "lat": 51.6592,
+     "lon": 0.0495
+    }
+   ],
+   "checkpoints": [
+    {
+     "name": "English Oak",
+     "lat": 51.6473926,
+     "lon": 0.053484
+    }
+   ]
+  },
+  {
+   "id": "boudica-and-the-hillforts",
+   "title": "Boudica and the hillforts",
+   "town": "loughton",
+   "km": 4,
+   "minutes": 50,
+   "coins": 4,
+   "badge": "icons/walk-badge-boudica.png",
+   "path": "/walks/boudica-and-the-hillforts",
+   "stops": [
+    {
+     "name": "Loughton Camp",
+     "lat": 51.6592,
+     "lon": 0.0495
+    },
+    {
+     "name": "Ambresbury Banks",
+     "lat": 51.6885,
+     "lon": 0.064
+    }
+   ]
+  }
+ ],
+  "treeCells": ["5164_4","5164_6","5165_4","5166_4"],
+  "treeTowns": {"loughton":[1,2,3],"theydon-bois":[77]}
+}
