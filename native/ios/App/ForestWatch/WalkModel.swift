@@ -10,7 +10,7 @@ enum WalkScreen: Equatable {
     case preciseLocationOff
     case healthOff
     case finished(title: String, stops: Int)
-    case checkedIn(number: Int, total: Int, next: String)
+    case checkedIn(number: Int, total: Int, next: String, story: String?)
     case weakSignal(name: String)
     case arrived(number: Int, name: String)
     /// `arrow` is degrees from straight ahead, nil when there is no heading to point from.
@@ -37,6 +37,9 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     private var buzzed: Set<String> = []
     private var healthNoticeSeen = false
     private var timer: Timer?
+    private var taps = ApproachTaps()
+    private var tapTimer: Timer?
+    private var speed: Double?
 
     override init() {
         super.init()
@@ -81,6 +84,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
     /// "End walk": the sensors and the workout stop, until the iPhone opens or restarts a walk.
     func endWalk() {
         walk.end()
+        taps.reset()
         save()
         refresh()
     }
@@ -100,9 +104,44 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
 
     /// One tap of the wrist, and the check-in goes to the iPhone.
     private func didCheckIn() {
-        WKInterfaceDevice.current().play(.success)
+        alert(.success)
         sendPending()
         save()
+    }
+
+    /// The arrival and check-in haptics, held clear of any approach tap.
+    private func alert(_ type: WKHapticType) {
+        let wait = taps.alert(at: Date())
+        guard wait > 0 else {
+            WKInterfaceDevice.current().play(type)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { WKInterfaceDevice.current().play(type) }
+    }
+
+    /// The once-a-second timer behind the warmer and colder taps, only while the workout keeps the walk going.
+    private func setTapping(_ wanted: Bool) {
+        if !wanted {
+            tapTimer?.invalidate()
+            tapTimer = nil
+        } else if tapTimer == nil {
+            tapTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tapOnApproach() }
+        }
+    }
+
+    private func tapOnApproach() {
+        switch screen {
+        case .following, .arrived: break
+        default: return
+        }
+        guard workout.isRunning, let snapshot = walk.snapshot, let fix = fix, let position = walk.nextStop else { return }
+        let stop = walk.stops[position]
+        let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
+        switch taps.tap(target: "\(snapshot.walkId)#\(stop.stopIndex!)", metres: metres, fix: fix, speed: speed, now: Date()) {
+        case .closer?: WKInterfaceDevice.current().play(.click)
+        case .colder?: WKInterfaceDevice.current().play(.directionDown)
+        case nil: break
+        }
     }
 
     /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way.
@@ -141,6 +180,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             workout.stop()
         }
         setUpdating(following && locationAllowed && (isActive || workout.isRunning))
+        setTapping(following && workout.isRunning)
 
         let next = makeScreen(following: following)
         if next != screen { screen = next }
@@ -159,6 +199,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             fix = nil
             heading = nil
             course = nil
+            speed = nil
         }
     }
 
@@ -167,7 +208,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         let total = walk.stops.count
         if walk.isFinished { return .finished(title: snapshot.title, stops: total) }
         if let done = walk.justCheckedIn, let next = walk.nextStop {
-            return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name)
+            return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name, story: walk.stops[done].story)
         }
         guard following, let position = walk.nextStop else { return .noWalk }
         if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
@@ -188,7 +229,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         if inRange {
             if !buzzed.contains(key) {
                 buzzed.insert(key)
-                WKInterfaceDevice.current().play(.notification)
+                alert(.notification)
             }
             return .arrived(number: position + 1, name: stop.name)
         }
@@ -206,7 +247,9 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         guard let json = context["snapshot"] as? String,
               let snapshot = try? JSONDecoder().decode(WalkSnapshot.self, from: Data(json.utf8)) else { return }
         DispatchQueue.main.async {
+            if self.walk.snapshot?.walkId != snapshot.walkId { self.taps.reset() }
             if self.walk.receive(snapshot) {
+                self.taps.reset()
                 self.buzzed = self.buzzed.filter { !$0.hasPrefix("\(snapshot.walkId)#") }
                 self.target = nil
             }
@@ -236,6 +279,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
         fix = Fix(latitude: latest.coordinate.latitude, longitude: latest.coordinate.longitude,
                   accuracy: latest.horizontalAccuracy, time: latest.timestamp)
         course = latest.speed > 0.5 && latest.course >= 0 ? latest.course : nil
+        speed = latest.speed >= 0 ? latest.speed : nil
         refresh()
     }
 
