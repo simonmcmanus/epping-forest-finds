@@ -865,11 +865,11 @@ function requestBackgroundDataSync(options) {
 
 // "Saved for offline": the worker counts what its own caches hold against what this device needs (SAVE_STATUS in
 // sw.js), so the answer never depends on what this page happened to load. The badge sizes this screen can select
-// are the only thing the page contributes. A walk or town badge is drawn from 28 up to 88 CSS px wide
+// are the only thing the page contributes. A walk or town badge is drawn from 18 up to 88 CSS px wide
 // (badgeImageAttributes, js/categories.js), and the browser picks the smallest generated size that covers the
 // drawn width at this screen's density. The display widths are read from badgeImageAttributes itself, so this list
 // cannot drift from what the screens render.
-const BADGE_DISPLAY_CLASSES = ["walk-card-app-icon", "walk-title-icon", "walk-panel-icon", "walk-next-icon", "walk-share-icon", "title-icon", "walk-place-shield-icon", ""];
+const BADGE_DISPLAY_CLASSES = ["walk-card-app-icon", "walk-title-icon", "walk-panel-icon", "walk-next-icon", "walk-share-icon", "title-icon", "walk-place-shield-icon", "town-link-badge", ""];
 function badgeDisplayWidths() {
   const widths = new Set();
   for (const className of BADGE_DISPLAY_CLASSES) {

@@ -163,14 +163,14 @@ test("people segments split the latest period into new, returning and everyone a
   assert.equal(s.periodDays, 15);
 });
 
-test("the funnel counts distinct people at each step with the share of those who opened the app", () => {
+test("the funnel counts distinct people at each step with the share of those who shared usage data", () => {
   const f = I.engagementFunnel({
     locations: [ping("a", at(3)), ping("b", at(3)), ping("c", at(3)), ping("c", at(4))],
     clicks: [tap("a", at(3)), tap("b", at(3)), tap("b", at(4))],
     journeys: [{ uid: "a", arrived: true }, { uid: "b", arrived: false }],
   });
   assert.deepEqual(f.map((s) => [s.key, s.label, s.people]), [
-    ["opened", "Opened the app", 3], ["tapped", "Tapped a place", 2], ["started", "Started directions", 2], ["arrived", "Arrived", 1],
+    ["opened", "Shared usage data", 3], ["tapped", "Tapped a place", 2], ["started", "Started directions", 2], ["arrived", "Arrived", 1],
   ]);
   assert.equal(f[0].shareOfFirst, 1);
   assert.equal(f[3].shareOfFirst, 1 / 3);

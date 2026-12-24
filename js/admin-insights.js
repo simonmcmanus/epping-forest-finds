@@ -221,7 +221,7 @@
       if (j.arrived) arrived.add(j.uid);
     }
     const steps = [
-      ["opened", "Opened the app", seen], ["tapped", "Tapped a place", tapped],
+      ["opened", "Shared usage data", seen], ["tapped", "Tapped a place", tapped],
       ["started", "Started directions", started], ["arrived", "Arrived", arrived],
     ];
     return steps.map(([key, label, set]) => ({ key, label, people: set.size, shareOfFirst: seen.size ? set.size / seen.size : 0 }));
@@ -419,6 +419,31 @@
     return out.slice(0, 4);
   }
 
+  // App errors (app_error events) grouped by what went wrong and where: the same message, script, line and column
+  // are one row. Screens, devices and versions are those it was seen on; `people` counts devices. Newest first.
+  function summariseErrors(events) {
+    const rows = new Map();
+    for (const { e, t, uid } of timed(events)) {
+      if (typeof e.message !== "string" || !e.message) continue;
+      const source = e.source || "other";
+      const key = JSON.stringify([e.message, source, e.line || null, e.column || null]);
+      let row = rows.get(key);
+      if (!row) {
+        row = { message: e.message, source, line: e.line || null, column: e.column || null, screens: new Set(), devices: new Set(), versions: new Set(), uids: new Set(), times: 0, lastSeen: t };
+        rows.set(key, row);
+      }
+      row.times += 1;
+      row.uids.add(uid);
+      row.screens.add(e.screen || "other");
+      row.devices.add(e.device || "other");
+      if (e.appVersion) row.versions.add(e.appVersion);
+      if (t > row.lastSeen) row.lastSeen = t;
+    }
+    return [...rows.values()]
+      .map(({ uids, screens, devices, versions, lastSeen, ...row }) => ({ ...row, screens: [...screens].sort(), devices: [...devices].sort(), versions: [...versions].sort(), people: uids.size, lastSeen: new Date(lastSeen).toISOString() }))
+      .sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen) || b.times - a.times || a.message.localeCompare(b.message));
+  }
+
   // Walk visibility: one row per walk id from the walk_start, walk_stage and walk_complete events.
   // `started` and `completed` count events (attempts, not people); `people` is the devices that started the walk.
   // `completionRate` is completed / started as 0..1, capped at 1 (a walk started before the window can complete inside
@@ -459,7 +484,7 @@
 
   const api = {
     comparisonPeriods, periodLabel, overviewKpis, dailyPeople, activityPunchcard, peopleSegments, engagementFunnel, placeKey, topPlaces,
-    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseWalks,
+    peopleTable, personProfile, placeProfile, headlineInsights, hourLabel, summariseErrors, summariseWalks,
   };
   if (hasModule) module.exports = api;
   root.AdminInsights = api;
