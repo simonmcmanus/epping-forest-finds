@@ -1699,10 +1699,10 @@ test.describe("Recovery code restore result snapshots", () => {
     await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
   });
 
-  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
+  test("snapshot: community screen, recovery code with no reports, nothing changed", async ({ page }) => {
     await openBackup(page);
     await mockRestored(page, []);
-    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
+    await restore(page, CODE, "No reports found for that code. Check it and try again. Nothing on this device has changed.", "community-restore-no-reports.png");
   });
 
   test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
