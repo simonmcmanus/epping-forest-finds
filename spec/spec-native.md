@@ -128,6 +128,8 @@ iPhone app only; website and Android users see no change. No entitlement or sign
 
 ## iPhone widgets
 
+**Not offered at present.** The signed build fails while the App IDs lack the App Group, so `EFFWidgetBundle` leaves `AroundYouWidget` out and neither entitlements file names the group. To offer it: register `group.uk.eppingforestfinds.app`, add it to `uk.eppingforestfinds.app` and `.widgets`, then restore both entitlements and the bundle line. The lock screen cards use the same extension and need no group. The rest of this section describes the widget.
+
 The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. The widget extension draws it.
 
 ### Widget data (built)
@@ -221,7 +223,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 - `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on." App Store Connect asks for it (ITMS-90683); the app never asks for Always.
 - `NSHealthUpdateUsageDescription` — "Saves walks you record to Apple Health, with their distance, time and route. Epping Forest Finds does not read your Health data."
 - `UIBackgroundModes` `location` (tree alerts, walk recording and the lock-screen cards). Permission stays "While Using".
-- `App/App.entitlements`: `com.apple.developer.healthkit` (walk recording) the website's associated domains (universal links and the App Clip), the App Clip identifier and the App Group shared with the widgets.
+- `App/App.entitlements`: `com.apple.developer.healthkit` (walk recording), the website's associated domains (universal links and the App Clip) and the App Clip identifier.
 - No `NSHealthShareUsageDescription` (Health is never read), no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 - `NSSupportsLiveActivities` true (lock-screen walk and nearby trees).
 

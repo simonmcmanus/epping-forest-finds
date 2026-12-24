@@ -144,12 +144,14 @@ test("the widget's identifiers and versions follow the app's", () => {
   assert.match(info, /<key>NSWidgetWantsLocation<\/key>\s*<true\/>/);
 });
 
-test("the app and the widget are signed into one App Group", () => {
-  const groups = ["App", "EFFWidgets"].map((name) => {
+// An App Group the App IDs do not have fails the signed archive, so it is left out until the account has it. The widget
+// reads the app's state through that group, so the two go together.
+test("the Around you widget is offered only when both targets are signed into its App Group", () => {
+  const offered = /^\s*AroundYouWidget\(\)/m.test(read("EFFWidgets", "EFFWidgetBundle.swift"));
+  for (const name of ["App", "EFFWidgets"]) {
     const [file, ...others] = [...new Set(settings(name).map((s) => s.CODE_SIGN_ENTITLEMENTS))];
     assert.equal(others.length, 0);
-    return [...read(file).matchAll(/<string>(group\.[^<]+)<\/string>/g)].map((m) => m[1]);
-  });
-  assert.deepEqual(groups[0], ["group.uk.eppingforestfinds.app"]);
-  assert.deepEqual(groups[1], groups[0]);
+    const groups = [...read(file).matchAll(/<string>(group\.[^<]+)<\/string>/g)].map((m) => m[1]);
+    assert.deepEqual(groups, offered ? ["group.uk.eppingforestfinds.app"] : []);
+  }
 });
