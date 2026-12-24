@@ -61,6 +61,25 @@ const badgeAngle = (img) => img.evaluate((el) => {
 });
 const runningTransformTransitions = (img) => img.evaluate((el) => el.getAnimations().filter((a) => a instanceof CSSTransition && a.transitionProperty === "transform" && a.playState === "running").length);
 
+// Arm before moving the mouse: a short transition can start and finish between two separate test steps, but its event cannot be missed.
+const armTransformTransition = (img) => img.evaluate((el) => {
+  el.transformTransitionRan = false;
+  el.addEventListener("transitionrun", function onRun(event) {
+    if (event.target !== el || event.propertyName !== "transform") return;
+    el.transformTransitionRan = true;
+    el.removeEventListener("transitionrun", onRun);
+  });
+});
+const transformTransitionRan = (img) => img.evaluate((el) => el.transformTransitionRan);
+// Seconds. A transition can "run" yet be too brief to see (1ms), so the duration is checked too.
+const transformDuration = (img) => img.evaluate((el) => {
+  const style = getComputedStyle(el);
+  const properties = style.transitionProperty.split(", ");
+  const durations = style.transitionDuration.split(", ");
+  const index = properties.findIndex((property) => property === "transform" || property === "all");
+  return index < 0 ? 0 : parseFloat(durations[index % durations.length]);
+});
+
 test.describe("town badge tilt animation", () => {
   test("hovering a town row eases its badge upright and leaving eases it back to its tilt", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -71,12 +90,19 @@ test.describe("town badge tilt animation", () => {
     const rest = await badgeAngle(img);
     expect(Math.abs(rest), "badge is tilted at rest").toBeGreaterThan(0.5);
 
+    expect(await transformDuration(img), "return to tilt is long enough to see").toBeGreaterThanOrEqual(0.05);
+
+    await armTransformTransition(img);
     await row.hover();
-    expect(await runningTransformTransitions(img), "badge animates upright instead of snapping").toBeGreaterThan(0);
+    await expect.poll(() => row.evaluate((el) => el.matches(":hover")), { message: "pointer is over the row" }).toBe(true);
+    expect(await transformDuration(img), "easing upright is long enough to see").toBeGreaterThanOrEqual(0.05);
+    await expect.poll(() => transformTransitionRan(img), { message: "badge animates upright instead of snapping" }).toBe(true);
     await expect.poll(() => badgeAngle(img).then(Math.abs)).toBeLessThan(0.01);
 
+    await armTransformTransition(img);
     await page.mouse.move(0, 0);
-    expect(await runningTransformTransitions(img), "badge animates back to its tilt").toBeGreaterThan(0);
+    await expect.poll(() => row.evaluate((el) => el.matches(":hover")), { message: "pointer has left the row" }).toBe(false);
+    await expect.poll(() => transformTransitionRan(img), { message: "badge animates back to its tilt" }).toBe(true);
     await expect.poll(() => badgeAngle(img)).toBeCloseTo(rest, 1);
   });
 
