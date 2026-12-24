@@ -996,8 +996,14 @@
       },
       // `walks` in the order Siri should offer them: [{ id, title, subtitle, synonyms, icon }].
       setWalks: (walks) => call("setWalks", { walks }),
-      // Everything Spotlight should list, replacing what it had: [{ path, kind, title, subtitle, icon }].
+      // The categories and tree species Siri can show: [{ id (the path it opens), title, synonyms }].
+      setCategories: (categories) => call("setCategories", { categories }),
+      // Everything Spotlight should list apart from the trees, replacing what it had: [{ path, kind, title, subtitle, icon, keywords }].
       setSpotlight: (items) => call("setSpotlight", { items }),
+      // The tagged trees, replacing what it had: { treePath, searchPath, icon, species: [name], rows: [[tag, species index, key?]] }.
+      setTrees: (trees) => call("setTrees", trees),
+      // Takes the walks, the Walks category and "Nearest walk" out, leaving the rest.
+      removeWalks: () => call("removeWalks"),
       openShortcuts: () => call("openShortcuts").catch(() => {}),
     };
   }
