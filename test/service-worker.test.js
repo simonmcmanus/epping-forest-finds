@@ -549,6 +549,17 @@ test.describe("serving requests", () => {
     }
   });
 
+  test("offline, a trail sign's address /sign/<id> still leads to the walk", async () => {
+    const sw = loadServiceWorker({ network: offline });
+    for (const pathname of ["/sign/save-the-forest", "/sign/save-the-forest/"]) {
+      const { handled, response } = await sw.request(pathname, { mode: "navigate" });
+      assert.ok(handled, `${pathname} should be answered by the worker`);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), `${ORIGIN}/walks/save-the-forest?from=sign`);
+    }
+    assert.deepEqual(sw.requested, [], "nothing is asked of the network");
+  });
+
   test("when the network never answers, a walk, town or business page still opens this release's shell", async () => {
     // A hanging connection (a captive portal, one bar of signal): neither resolves nor rejects.
     const sw = loadServiceWorker({ network: () => new Promise(() => {}), fastTimers: true });

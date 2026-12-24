@@ -1,5 +1,5 @@
 "use strict";
-// A trail sign's QR code (/walks/<id>?from=sign): which addresses count as arriving from a sign, and what the welcome
+// A trail sign's QR code (/sign/<id>, redirected to /walks/<id>?from=sign): which addresses count as arriving from a sign, and what the welcome
 // card says. The browser journey is test/e2e/129-walk-sign-arrival.spec.js.
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -1,12 +1,12 @@
 /**
- * A trail sign's QR code opens /walks/<id>?from=sign. A beta member gets the walk with a welcome card; anyone else sees
+ * A trail sign's QR code is /sign/<id>, which redirects to /walks/<id>?from=sign. A beta member gets the walk with a welcome card; anyone else sees
  * exactly what they see today. spec/spec.md "Arriving from a trail sign".
  */
 
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw, settleCamera } = require("./helpers");
 
-const SIGN_URL = "/walks/save-the-forest?from=sign";
+const SIGN_URL = "/sign/save-the-forest";
 const START = "Lopping Hall";
 const card = (page) => page.locator("#signWelcomeBanner");
 

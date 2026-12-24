@@ -1293,6 +1293,12 @@ self.addEventListener("fetch", (event) => {
   // the app to anyone navigating to the marketing homepage at / -- making the homepage
   // invisible to every returning visitor. See spec/spec-alpha-access.md.
   if (event.request.mode === "navigate") {
+    // A trail sign's address redirects as netlify.toml does, answered here so a scan in the forest works without signal.
+    const sign = /^\/sign\/([a-z0-9-]+)\/?$/.exec(requestUrl.pathname);
+    if (sign && requestUrl.origin === self.location.origin) {
+      event.respondWith(Response.redirect(`${self.location.origin}/walks/${sign[1]}?from=sign`, 302));
+      return;
+    }
     if (!isAppNavigation(requestUrl.pathname)) return;
     // This worker's own release's shell only -- never a waiting release's page beside these scripts.
     const cachedShell = () => caches.open(APP_CACHE_NAME).then((cache) => cache.match("./app.html"));
