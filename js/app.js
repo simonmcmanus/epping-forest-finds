@@ -2131,7 +2131,10 @@ function applyBoundsToViewport(bounds, options = {}) {
   const baseFitScaleForCap = state.baseFitScale > 0 ? state.baseFitScale : state.fitScale;
   const rangeX = Math.max(0.0001, bounds.maxX - bounds.minX);
   const rangeY = Math.max(0.0001, bounds.maxY - bounds.minY);
-  state.fitScale = Math.min((viewportWidth - padding * 2) / rangeX, (viewportHeight - padding * 2) / rangeY);
+  // A sliver of map (a sheet dragged to its tallest) is smaller than its own padding: keep a share of it, as a negative
+  // room would mirror the map.
+  const room = (size) => Math.max(size - padding * 2, size / 4);
+  state.fitScale = Math.min(room(viewportWidth) / rangeX, room(viewportHeight) / rangeY);
   if (options.minScale > 0) {
     state.fitScale = Math.max(state.fitScale, options.minScale);
   }
@@ -5879,7 +5882,6 @@ function allEntriesForActiveFilters() {
   return state.overviewFilters.flatMap(allEntriesForFilterKey);
 }
 
-// The key a Nearby row carries for its entry (focusOverviewItem, js/inspector.js).
 // One <li> per nearest-list entry -- shared by the normal (has an origin, sorted, passive
 // walking metadata) and the no-location /nearby/<slug> fallback (no origin, dataset order,
 // no walking metadata) paths below.

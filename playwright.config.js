@@ -162,6 +162,7 @@ const mobileTestMatch = [
   "**/119-pins-stay-visible.spec.js",
   "**/121-tree-alerts.spec.js",
   "**/129-walk-sign-arrival.spec.js",
+  "**/133-walk-sheet-resize.spec.js",
 ];
 
 // The desktop project does not repeat what the phone already runs (this is mainly a phone app). It

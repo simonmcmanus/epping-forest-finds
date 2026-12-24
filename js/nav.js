@@ -4738,7 +4738,10 @@ function setupInspectorDragResize() {
     stopViewportAnimation();
     const animate = Boolean(options.animate) && !prefersReducedMotion();
     const durationMs = options.durationMs || (animate ? 220 : 0);
-    if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
+    if (walkScreen() && !(state.selected && state.selected.navTarget)) {
+      // A walk's frame is the whole route in the room the sheet leaves, unless the reader has moved the map.
+      if (!walkMapExplored()) frameWalk(loadedWalkById(state.selected.walkId), null, { animate });
+    } else if (state.selected && state.selected.item && state.selected.item.point && !state.userLocation) {
       fitToPoints([state.selected.item.point], false, {
         animate,
         durationMs,
@@ -4749,7 +4752,7 @@ function setupInspectorDragResize() {
       // With a compass the map is turned to the phone: the move is to that framing, in one go, not to a north-up centring
       // the compass follow would then correct.
       // Longer than the north-up recentre: this one can change the zoom a lot with the sheet's height.
-      alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true });
+      alignHeadingUpNavigationViewport({ animate, durationMs: Math.max(durationMs, HEADING_UP_NAV_ANIMATION_MS), force: true, assumeInspectorOpen: true });
     } else if (state.userLocation && state.selected && selectedCompassTarget()) {
       centerViewportOnPointsKeepScale(
         [state.userLocation.point, selectedCompassTarget().point],
