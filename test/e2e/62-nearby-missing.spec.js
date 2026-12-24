@@ -933,6 +933,19 @@ test.describe("Missing place: am I at it?", () => {
     expect(ledger).toHaveLength(0);
   });
 
+  test("a report that carries no position does not send one inside the page address either", async ({ page }) => {
+    const sent = await captureReports(page);
+    await setup(page, "/nearby#near=51.66500,0.04500");
+    await toggle(page).click();
+    await pickPlace(page);
+    await page.getByRole("checkbox", { name: HERE_BOX }).uncheck();
+    await page.locator(".nearby-missing .report-textarea").fill("Behind the church");
+    await send(page);
+    await expect.poll(() => sent.length).toBe(1);
+    expect("location" in sent[0]).toBe(false);
+    expect(sent[0].pageUrl).not.toMatch(/[?#]|51\.665/);
+  });
+
   test("ticked with no good fix it is refused and says how to send it anyway", async ({ page, context }) => {
     const sent = await captureReports(page);
     await context.setGeolocation({ latitude: 51.665, longitude: 0.045, accuracy: 300 });

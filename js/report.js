@@ -939,6 +939,8 @@ async function submitNearbyMissingReport(wrapper) {
   }
 
   const query = String(wrapper.dataset.query || "");
+  // A place the walker is not at carries no position: theirs is not the place's.
+  const sendsPosition = fix.ok && !isPlace;
   const payload = {
     reportType: "missing-from-nearby",
     details: [
@@ -946,8 +948,7 @@ async function submitNearbyMissingReport(wrapper) {
       name ? `Name: ${name} (${category})` : "",
       note,
     ].filter(Boolean).join("\n\n"),
-    // A place the walker is not at carries no position: theirs is not the place's.
-    ...(fix.ok && !isPlace ? { location: {
+    ...(sendsPosition ? { location: {
       latitude: Number(fix.here.latitude.toFixed(6)),
       longitude: Number(fix.here.longitude.toFixed(6)),
     } } : {}),
@@ -955,7 +956,8 @@ async function submitNearbyMissingReport(wrapper) {
       : wrapper.dataset.origin === "feedback" ? { type: "feedback", name: "Feedback screen" } : { type: "nearby", name: nearbyMissingFilterName() },
     appVersion: state.swVersion || APP_VERSION,
     userAgent: navigator.userAgent,
-    pageUrl: window.location.href,
+    // Without a position, the address must not carry one either: a query or hash can (#near=lat,lng).
+    pageUrl: sendsPosition ? window.location.href : String(window.location.href).split(/[?#]/)[0],
     requestId: "",
   };
 
