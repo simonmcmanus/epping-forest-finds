@@ -144,18 +144,22 @@ test("a list row replaced under a finger does not leave the screen counted as to
   const box = await openMap(page);
   await nudge(page, box);
   const row = page.locator("#inspectorBody .nearest-item").first();
-  const at = await row.boundingBox();
+  const rowBox = await row.boundingBox();
+  const at = { x: rowBox.x + rowBox.width / 2, y: rowBox.y + 12 };
   const touch = await context.newCDPSession(page);
-  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x + at.width / 2, y: at.y + 12 }] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at }] });
   await passSeconds(page, 11);
   await fixAt(page, context, 40, 42);
   expect(await panned(page), "a resting finger holds the map").toBe(true);
   // The list is rebuilt meanwhile and the row under the finger goes, so the end of the touch never reaches the page.
+  // The finger slides before it lifts: a tap would open the place.
   await row.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x - 60, y: at.y }] });
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await passSeconds(page, 11);
   await fixAt(page, context, 80, 82);
   await expect.poll(() => panned(page), "the finger has gone").toBe(false);
+  expect(await page.evaluate(() => state.selected), "still on Nearby").toBeNull();
 });
 
 test("choosing a place while the map is on its way back to the walker ends on that place", async ({ page, context }) => {
