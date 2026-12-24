@@ -3,11 +3,11 @@ import CoreLocation
 import UIKit
 import UserNotifications
 
-/// Locked-phone tree alerts (spec/spec-native.md "Tree alerts").
+/// Locked-phone tree and plaque alerts (spec/spec-native.md "Tree alerts").
 ///
-/// The page hands over the trees to watch while the app is open; this follows the phone with "When In Use"
+/// The page hands over the trees and plaques to watch while the app is open; this follows the phone with "When In Use"
 /// location (the background location mode, with the blue indicator) until the session runs out, and posts
-/// one local notification at a time. Positions are only compared with those trees: nothing is stored or sent.
+/// one local notification at a time. Positions are only compared with those targets: nothing is stored or sent.
 @objc(ForestAlertsPlugin)
 public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate, NotificationHandlerProtocol {
     public let identifier = "ForestAlertsPlugin"
@@ -36,7 +36,11 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
 
     private struct Target {
         let id: String
-        let tag: String
+        let isPlaque: Bool
+        /// A tree's tag number, or a plaque's name.
+        let label: String
+        /// What to tell on arriving; empty for a tree with nothing to say.
+        let story: String
         let location: CLLocation
     }
 
@@ -89,9 +93,11 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
 
     @objc func start(_ call: CAPPluginCall) {
         let targets: [Target] = (call.getArray("targets", JSObject.self) ?? []).compactMap { item in
-            guard let id = item["id"] as? String, let tag = item["tag"] as? String,
+            let isPlaque = item["kind"] as? String == "plaque"
+            guard let id = item["id"] as? String, let label = item[isPlaque ? "title" : "tag"] as? String,
                   let lat = (item["lat"] as? NSNumber)?.doubleValue, let lon = (item["lon"] as? NSNumber)?.doubleValue else { return nil }
-            return Target(id: id, tag: tag, location: CLLocation(latitude: lat, longitude: lon))
+            return Target(id: id, isPlaque: isPlaque, label: label, story: item["story"] as? String ?? "",
+                          location: CLLocation(latitude: lat, longitude: lon))
         }
         let duration = call.getDouble("sessionSeconds") ?? 0
         // Only updates a session that is still running: it now lasts the session's length from the last good fix
@@ -233,9 +239,9 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
 
     // MARK: - Alert rules
 
-    /// Beside (within besideMetres) before walk (walkMinMetres to a walkMinutes walk). One new tree per ten
-    /// minutes, except the beside alert for the tree the walk alert just announced; each tree once per stage
-    /// per 24 hours.
+    /// Beside (within besideMetres) before walk (walkMinMetres to a walkMinutes walk; trees only). One new
+    /// target per ten minutes, except the beside alert for the tree the walk alert just announced; each target
+    /// once per stage per 24 hours.
     private func evaluate(_ fix: CLLocation, in session: Session) {
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
@@ -270,7 +276,7 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
             return
         }
         guard gapOpen else { return }
-        if let found = near.first(where: { $0.metres >= session.walkMinMetres && !alerted($0.target.id, .walk) && !alerted($0.target.id, .beside) }) {
+        if let found = near.first(where: { !$0.target.isPlaque && $0.metres >= session.walkMinMetres && !alerted($0.target.id, .walk) && !alerted($0.target.id, .beside) }) {
             history[found.target.id, default: [:]][Stage.walk.rawValue] = now
             defaults.set(now, forKey: Self.lastNewKey)
             defaults.set(found.target.id, forKey: Self.lastWalkKey)
@@ -310,16 +316,22 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
         let content = UNMutableNotificationContent()
         switch stage {
         case .walk:
-            content.title = "Tree \(target.tag) is a \(minutes) min walk away"
+            content.title = "Tree \(target.label) is a \(minutes) min walk away"
             content.body = "Verify the tree to earn a coin."
         case .beside:
-            content.title = "Find tree tag \(target.tag)"
-            content.body = "You’re beside it. Verify the tree to earn a coin."
-            content.categoryIdentifier = Self.besideCategory
+            if target.isPlaque {
+                content.title = target.label
+                content.body = target.story
+            } else {
+                content.title = "Find tree tag \(target.label)"
+                content.body = "\(target.story.isEmpty ? "You’re beside it." : target.story) Verify the tree to earn a coin."
+                content.categoryIdentifier = Self.besideCategory
+            }
         }
         content.sound = .default
         content.userInfo = ["forestTreeId": target.id]
-        if let attachment = thumbnail(for: stage) {
+        if let image = target.isPlaque ? bundledImage("blue-plaques", in: "") : treeImage(for: stage),
+           let attachment = attachment(of: image) {
             content.attachments = [attachment]
         }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.requestIdentifier, content: content, trigger: nil))
@@ -330,23 +342,22 @@ public class ForestAlertsPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerD
         return UIImage(contentsOfFile: path)
     }
 
-    /// The coin beside the tree; the walker with a small coin from further off. Written to a fresh temporary
-    /// file each time, because iOS moves an attachment's file away.
-    private func thumbnail(for stage: Stage) -> UNNotificationAttachment? {
+    /// The coin beside the tree; the walker with a small coin from further off.
+    private func treeImage(for stage: Stage) -> UIImage? {
         guard let coin = bundledImage("coin-front-128", in: "/coin") else { return nil }
-        let image: UIImage
-        if stage == .beside {
-            image = coin
-        } else {
-            guard let walker = bundledImage("walking-large", in: "") else { return nil }
-            let format = UIGraphicsImageRendererFormat()
-            format.opaque = false
-            format.scale = 1
-            image = UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { _ in
-                walker.draw(in: CGRect(x: 0, y: 0, width: 224, height: 224))
-                coin.draw(in: CGRect(x: 136, y: 136, width: 120, height: 120))
-            }
+        if stage == .beside { return coin }
+        guard let walker = bundledImage("walking-large", in: "") else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: format).image { _ in
+            walker.draw(in: CGRect(x: 0, y: 0, width: 224, height: 224))
+            coin.draw(in: CGRect(x: 136, y: 136, width: 120, height: 120))
         }
+    }
+
+    /// Written to a fresh temporary file each time, because iOS moves an attachment's file away.
+    private func attachment(of image: UIImage) -> UNNotificationAttachment? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("tree-alert-\(UUID().uuidString).png")
         guard let data = image.pngData(), (try? data.write(to: url)) != nil else { return nil }
         return try? UNNotificationAttachment(identifier: "thumbnail", url: url, options: nil)

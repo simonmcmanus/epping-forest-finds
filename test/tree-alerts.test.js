@@ -3,7 +3,7 @@
 // as something stopping the alerts.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { treeAlertTargets, treeAlertsProblem } = require("../js/tree-alerts.js");
+const { treeAlertTargets, treeAlertPlaqueTargets, treeAlertsProblem } = require("../js/tree-alerts.js");
 
 const tree = (recordNumber, tag, metres) => ({ recordNumber, tag, latitude: metres, longitude: 0 });
 const helpers = {
@@ -58,4 +58,17 @@ test("tree alerts name what stops them: notifications first, then location", () 
   assert.equal(treeAlertsProblem({ ...ok, precise: false }), "location");
   // Not asked yet is not a fault to send someone to iPhone Settings for.
   assert.equal(treeAlertsProblem({ notifications: "prompt", location: "prompt", precise: false }), "");
+});
+
+test("watched trees carry their story", () => {
+  const targets = treeAlertTargets([tree(1, "100", 30)], { ...helpers, storyOf: (t) => `Story ${t.tag}.` });
+  assert.equal(targets[0].story, "Story 100.");
+});
+
+test("watched plaques are those within reach with something to tell, nearest first", () => {
+  const plaque = (id, metres, story) => ({ id, name: `Blue Plaque: ${id}`, story, latitude: metres, longitude: 0 });
+  const targets = treeAlertPlaqueTargets([plaque("far", 2500, "A."), plaque("b", 90, "B."), plaque("mute", 10, ""), plaque("a", 40, "A.")], {
+    ...helpers, keyOf: (p) => `id:${p.id}`, titleOf: (p) => p.name.replace("Blue Plaque: ", ""), storyOf: (p) => p.story,
+  });
+  assert.deepEqual(targets.map((t) => [t.id, t.kind, t.title, t.story]), [["id:a", "plaque", "a", "A."], ["id:b", "plaque", "b", "B."]]);
 });

@@ -166,7 +166,8 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/walk-share.js` — the walk share dialog (`openWalkShare`) and the inert lock on the page behind it. Loaded before `app.js`
 - `js/walk-confetti.js` — the tap point the walk check-in confetti (`walkConfettiBurst` in `js/ui.js`) bursts from (`wireWalkConfettiPoint`). Loaded before `app.js`
 - `js/settings.js` — the Settings screen: markup, rows and handlers. Loaded before `app.js`
-- `js/tree-alerts.js` — iPhone locked-phone tree alerts: the opt-in row under the Settings reminder switch, the trees sent to the native plugin and opening a tapped alert (spec-native.md "Tree alerts"); inert without `Native.treeAlerts`. Loaded before `app.js`
+- `js/arrival-story.js` — the one or two lines told on arriving at a plaque, veteran tree or walk stop (`plaqueArrivalStory`, `treeArrivalStory`, `walkStopArrivalStory`); pure, "" when there is nothing true to say. Loaded before `tree-alerts.js`
+- `js/tree-alerts.js` — iPhone locked-phone tree and plaque alerts: the opt-in row under the Settings reminder switch, the targets sent to the native plugin and opening a tapped alert (spec-native.md "Tree alerts"); inert without `Native.treeAlerts`. Loaded before `app.js`
 - `js/report.js` — the Report screen: form, photo handling, send-or-queue and location-issue reports. Loaded before `app.js`
 - `js/points-currency.js` — the one place for the name ("coin") and icon of the points currency; loaded before `community.js`
 - `js/haptics.js` — the one shared haptic helper (`appHaptic`); loaded before `community.js`
