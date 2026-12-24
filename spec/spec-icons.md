@@ -432,7 +432,10 @@ tiny and are out of scope.
 `scripts/image-manifest.json` records the sha256 of every in-scope PNG as the
 optimiser left it. A served file that no longer matches is treated as new art: it
 replaces the kept original before anything is rewritten. Commit the manifest with
-the images.
+the images. The manifest is saved even when a run fails part way. If a palette PNG
+is not in it but is smaller than its kept original and the same shape, it may be the
+optimiser's own copy, so the run stops and says how to resolve it; this includes new
+palette art drawn smaller than the old original.
 
 After adding or regenerating any image, run
 `pip install Pillow imagequant` once, then `python3 scripts/optimise_images.py`

@@ -5,7 +5,7 @@ never leave a stale original behind or lose the new full-size art.
 
 Run with:  python3 scripts/test_optimise_images.py
 """
-import importlib.util
+import json
 import struct
 import sys
 import tempfile
@@ -17,7 +17,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts import optimise_images  # noqa: E402
 
-HAS_IMAGING = all(importlib.util.find_spec(name) for name in ("PIL", "imagequant"))
 SERVED = "art/icon.png"
 
 
@@ -28,6 +27,13 @@ def palette_png(side, colour):
     rows = (b"\x00" * (side + 1)) * side
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"PLTE", bytes(colour))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def fake_shrink(data, limit):
+    """Stands in for the real resize and quantise, so these tests need no imaging libraries."""
+    colour_at = data.index(b"PLTE") + 4
+    side = min(struct.unpack(">I", data[16:20])[0], limit)
+    return palette_png(side, data[colour_at:colour_at + 3])
 
 
 class ReplacedArtTests(unittest.TestCase):
@@ -42,6 +48,7 @@ class ReplacedArtTests(unittest.TestCase):
         budgets = {"roots": ["art"], "exclude": [], "rules": [{"match": ".", "max": 64}], "responsive": []}
         for patch in (mock.patch.object(optimise_images, "ROOT", self.root),
                       mock.patch.object(optimise_images, "BUDGETS", budgets),
+                      mock.patch.object(optimise_images, "shrink", fake_shrink),
                       mock.patch.object(optimise_images.subprocess, "run"),
                       mock.patch("builtins.print")):
             patch.start()
@@ -66,7 +73,6 @@ class ReplacedArtTests(unittest.TestCase):
         self.assertEqual(self.served.read_bytes(), art)
         self.assertEqual(self.original.read_bytes(), art)
 
-    @unittest.skipUnless(HAS_IMAGING, "needs Pillow and imagequant")
     def test_new_full_size_palette_art_is_kept_before_it_is_resized(self):
         self.optimise(palette_png(32, (200, 0, 0)))
         new_art = palette_png(128, (0, 200, 0))
@@ -77,6 +83,37 @@ class ReplacedArtTests(unittest.TestCase):
         self.optimise()
         self.assertEqual(self.served.read_bytes(), resized)
         self.assertEqual(self.original.read_bytes(), new_art)
+
+    def test_a_run_that_fails_part_way_keeps_the_full_size_originals(self):
+        art = palette_png(128, (200, 0, 0))
+        later = self.root / "art" / "later.png"
+        later.write_bytes(palette_png(128, (0, 0, 200)))
+
+        def fail_on_later(data, limit):
+            if data == later.read_bytes():
+                raise KeyboardInterrupt
+            return fake_shrink(data, limit)
+
+        with mock.patch.object(optimise_images, "shrink", fail_on_later), self.assertRaises(KeyboardInterrupt):
+            self.optimise(art)
+        self.optimise()
+        self.assertEqual(self.original.read_bytes(), art)
+
+    def test_a_stale_manifest_never_lets_a_shrunk_copy_replace_its_original(self):
+        art = palette_png(128, (200, 0, 0))
+        for limit in (64, 32):  # 32: the rule was lowered, so the shrunk copy is also oversize
+            with self.subTest(limit=limit):
+                optimise_images.BUDGETS["rules"][0]["max"] = 64
+                (self.root / "scripts" / "image-manifest.json").unlink(missing_ok=True)
+                self.original.unlink(missing_ok=True)
+                self.optimise(art)
+                shrunk = self.served.read_bytes()
+                (self.root / "scripts" / "image-manifest.json").write_text(json.dumps({SERVED: "stale"}))
+                optimise_images.BUDGETS["rules"][0]["max"] = limit
+                with self.assertRaisesRegex(SystemExit, "image-originals/art/icon.png"):
+                    self.optimise()
+                self.assertEqual(self.original.read_bytes(), art)
+                self.assertEqual(self.served.read_bytes(), shrunk)
 
 
 if __name__ == "__main__":

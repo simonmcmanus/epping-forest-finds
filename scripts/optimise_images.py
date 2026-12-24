@@ -11,7 +11,9 @@ image-originals/<same path> (replacing any older original) and then, unless it i
 already a palette PNG of an allowed size, rewritten: resized to its rule's
 longest side if larger, quantised to 256 colours (libimagequant, dithered) and
 packed at maximum zlib. A file that would not get smaller and needs no resize is
-left untouched. The "responsive" entries are written as square WebP copies of
+left untouched. The one exception: a palette PNG with no matching entry that is
+smaller than its original and the same shape may be this script's own output, so
+the run stops and asks which it is. The "responsive" entries are written as square WebP copies of
 their source.
 
 Run it again after adding or regenerating any image (gen:icons, fit:icons,
@@ -60,6 +62,14 @@ def keep_original(rel):
     target.write_bytes((ROOT / rel).read_bytes())
 
 
+def may_be_shrunk_copy(data, original):
+    """True when the served PNG could be this script's own resize of the original: smaller, same shape."""
+    width, height = struct.unpack(">II", data[16:24])
+    full_width, full_height = struct.unpack(">II", original.read_bytes()[16:24])
+    scale = max(width, height) / max(full_width, full_height)
+    return scale < 1 and abs(full_width * scale - width) <= 1 and abs(full_height * scale - height) <= 1
+
+
 def shrink(data, limit):
     """The PNG bytes resized to fit the limit (if larger) and quantised to a palette."""
     import imagequant  # imported here so that a run with nothing to rewrite needs neither library
@@ -86,6 +96,13 @@ def optimise(rel, manifest):
     oversize = max(struct.unpack(">II", data[16:24])) > limit  # IHDR width and height
     palette = data[25] == 3  # IHDR colour type
     original = ROOT / ORIGINALS / rel
+    # A stale or missing entry (an interrupted run, say) makes our own output look like new art.
+    if new_art and palette and original.exists() and may_be_shrunk_copy(data, original):
+        raise SystemExit(
+            f"{rel} is not in {MANIFEST} but looks like a shrunk copy of {ORIGINALS}/{rel}, so nothing "
+            f"was overwritten. To keep the original, copy {ORIGINALS}/{rel} over {rel}. If {rel} really "
+            f"is new art, delete {ORIGINALS}/{rel}. Then run this again."
+        )
     if not oversize:
         if not new_art:
             return False
@@ -137,8 +154,12 @@ def main():
     before = total_bytes(files)
     manifest_path = ROOT / MANIFEST
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
-    changed = sum(optimise(rel, manifest) for rel in files)
-    manifest_path.write_text(json.dumps({rel: manifest[rel] for rel in sorted(files)}, indent=2) + "\n")
+    try:
+        changed = sum(optimise(rel, manifest) for rel in files)
+    finally:
+        # Written even when a file fails, so the files already rewritten are not taken for new art.
+        entries = {rel: manifest[rel] for rel in sorted(files) if rel in manifest}
+        manifest_path.write_text(json.dumps(entries, indent=2) + "\n")
     changed += sum(write_responsive(entry) for entry in BUDGETS["responsive"])
     after = total_bytes(files)
     print(f"{changed} files written; in-scope PNGs {before / 1e6:.2f} MB -> {after / 1e6:.2f} MB")
