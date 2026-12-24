@@ -941,15 +941,12 @@ globalThis.__forestFindsTest = {
   buildMapMarkers,
   markerFootprints,
   footprintCutEdges,
-  footprintFillShare,
   resetFootprintLayer,
   drawGroupFootprints,
   FOOTPRINT_FILL_ALPHA,
   FOOTPRINT_FILL_ALPHA_DARK,
   FOOTPRINT_STROKE_ALPHA,
-  FOOTPRINT_STROKE_MIN_ALPHA,
   OUT_OF_RING_CLUSTER_ALPHA,
-  footprintOutOfRingStrokeAlpha,
   footprintClipConvex,
   footprintProjection,
   resetMarkerGroupMemory,
@@ -980,7 +977,6 @@ globalThis.__forestFindsTest = {
   clusterKindChipColour,
   clusterKindTint,
   clusterKindStroke,
-  footprintVisibleArea,
   CLUSTER_KINDS,
   filterKindColor,
   MARKER_OVERLAP_THRESHOLD_CSS_PX,
@@ -28582,29 +28578,19 @@ test("grouping 25000 places by kind stays fast", () => {
 });
 
 
-test("the fill thinning counts only the footprint area that is on the screen, so one drifting off the edge does not thin the rest", () => {
-  const square = (x, y, size) => ({ polygons: [[{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }]] });
-  assert.equal(app.footprintVisibleArea([square(0, 0, 50)], 100, 100), 2500, "a footprint wholly on screen counts whole");
-  assert.equal(app.footprintVisibleArea([square(80, 80, 50)], 100, 100), 400, "one half off the corner counts only what shows");
-  assert.equal(app.footprintVisibleArea([square(500, 500, 50)], 100, 100), 0, "one wholly off screen counts nothing");
-  assert.equal(app.footprintFillShare(app.footprintVisibleArea([square(-1000, -1000, 1500)], 100, 100) / 10000), 0, "one that blankets the screen thins the fill away");
-});
-
 test("the outline on the light map is a darker shade of the kind's hue than its tint, and the dark map keeps the lifted tint", () => {
   const lum = (css) => { const [r, g, b] = css.startsWith("#") ? [1, 3, 5].map((i) => parseInt(css.slice(i, i + 2), 16)) : css.match(/\d+/g).map(Number); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   for (const kind of app.CLUSTER_KINDS) assert.ok(lum(app.clusterKindStroke(kind)) < lum(app.CLUSTER_KIND_COLOURS[kind]), `${kind}: the light outline is darker than its hue`);
 });
 
-test("on the light map every kind's outline holds 3:1 against the ground in the ring and 2:1 once dimmed outside it", () => {
+test("on the light map the opened cluster's outline holds 3:1 against the ground for every kind", () => {
   const ground = [236, 232, 222];
   const lum = (rgb) => { const f = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); };
   const ratio = (css, alpha) => { const rgb = css.match(/\d+/g).map(Number).map((c, i) => c * alpha + ground[i] * (1 - alpha)); return (lum(ground) + 0.05) / (lum(rgb) + 0.05); };
   for (const kind of app.CLUSTER_KINDS) {
-    const stroke = app.clusterKindStroke(kind);
-    assert.ok(ratio(stroke, app.FOOTPRINT_STROKE_ALPHA) >= 3, `${kind}: in the ring ${ratio(stroke, app.FOOTPRINT_STROKE_ALPHA).toFixed(2)}:1`);
-    assert.ok(ratio(stroke, app.footprintOutOfRingStrokeAlpha()) >= 2, `${kind}: out of the ring ${ratio(stroke, app.footprintOutOfRingStrokeAlpha()).toFixed(2)}:1`);
+    const r = ratio(app.clusterKindStroke(kind), app.FOOTPRINT_STROKE_ALPHA);
+    assert.ok(r >= 3, `${kind}: ${r.toFixed(2)}:1`);
   }
-  assert.equal(app.footprintOutOfRingStrokeAlpha(), app.FOOTPRINT_STROKE_ALPHA, "outside the ring the outlines are as strong as inside");
 });
 
 test("where two kinds' footprints overlap, the layer cuts the lower one out before painting the upper, so the ground is no darker than under one", () => {
@@ -28651,14 +28637,47 @@ test("where two kinds' footprints overlap, the layer cuts the lower one out befo
   assert.ok(layerAlpha <= Math.max(fills[1].alpha, fills[3].alpha) + 1e-9, "and is no darker than the stronger single footprint");
 });
 
-test("a zoomed-out map whose footprints blanket it keeps only their outlines, and a sparse one keeps its full faint fill", () => {
-  assert.equal(app.footprintFillShare(0.1), 1, "a sparse map keeps the full faint fill");
-  assert.equal(app.footprintFillShare(0.3), 1, "the fill is untouched up to its first threshold");
-  const half = app.footprintFillShare(0.5);
-  assert.ok(half > 0 && half < 1, `between the thresholds the fill fades (${half})`);
-  assert.ok(app.footprintFillShare(0.4) > app.footprintFillShare(0.6), "more cover, less fill");
-  assert.equal(app.footprintFillShare(0.75), 0, "outline only once the areas cover three quarters of the map");
-  assert.equal(app.footprintFillShare(1), 0);
+// What drawGroupFootprints paints for two clusters: every fill's and stroke's alpha, with each footprint covering `size` of a 100 px canvas.
+function paintedFootprints(size, expanded = null) {
+  const make = (ids) => app.buildMapMarkers({ tree: new Set(ids.map((id, i) => markerItem("tree", id, i * 6, 0).item)), landmark: new Set(), cow: new Set(), path: new Set(), water: new Set(), outOfRadius: new Set() }, markerScreen)[0];
+  const lower = make(["l1", "l2", "l3"]), upper = make(["u1", "u2", "u3"]);
+  const square = [{ x: 0, y: 0 }, { x: size, y: 0 }, { x: size, y: size }, { x: 0, y: size }];
+  const painted = { fill: [], stroke: [] };
+  const state = { globalAlpha: 1 };
+  const ctx = new Proxy({}, {
+    get(_, key) {
+      if (key === "canvas") return { width: 100, height: 100 };
+      if (key in state) return state[key];
+      if (key === "getTransform") return undefined; // no offscreen layer: every fill lands here
+      return () => { if (painted[key]) painted[key].push(state.globalAlpha); };
+    },
+    set(_, key, value) { state[key] = value; return true; },
+  });
+  const original = app.swapGlobalFunction("markerFootprints", () => [lower, upper].map((marker) => ({ marker, points: square, polygons: [square] })));
+  app.state.clusterExpanded = expanded === null ? null : [lower, upper][expanded];
+  try {
+    app.drawGroupFootprints(ctx, [lower, upper], [lower, upper], 1, false, markerScreen, {});
+  } finally {
+    app.state.clusterExpanded = null;
+    app.swapGlobalFunction("markerFootprints", original);
+  }
+  return painted;
+}
+
+test("an unopened cluster's footprint is a soft fill with no outline, however much of the map the footprints cover", () => {
+  for (const size of [20, 100]) {
+    const painted = paintedFootprints(size);
+    assert.deepEqual(painted.stroke, [], `no outline (footprints ${size}px on a 100px map)`);
+    assert.equal(painted.fill.length, 2, "each cluster still shows the ground it covers");
+    assert.ok(painted.fill.every((a) => a > 0 && a <= 0.1), `softly (${painted.fill})`);
+  }
+});
+
+test("the opened cluster's footprint keeps a clear outline and a stronger fill, and it alone is outlined", () => {
+  const painted = paintedFootprints(40, 1);
+  assert.equal(painted.stroke.length, 1, "one outline");
+  assert.ok(painted.stroke[0] >= 0.8, `clear (${painted.stroke[0]})`);
+  assert.ok(painted.fill[1] > painted.fill[0], `its fill is stronger (${painted.fill})`);
 });
 
 test("a footprint's outline skips the edges cut along a cell seam or a neighbour's face, and keeps the edges on the hull", () => {

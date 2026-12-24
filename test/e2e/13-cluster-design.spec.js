@@ -747,6 +747,14 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
       const events = [];
       const proto = CanvasRenderingContext2D.prototype;
       const fill = proto.fill, face = drawClusterMarker, real = markerFootprints;
+      // The colours a footprint outline could be drawn in, as the canvas reports them.
+      const probe = document.createElement('canvas').getContext('2d');
+      const outlines = new Set(CLUSTER_KINDS.concat('_mixed').map((kind) => { probe.strokeStyle = clusterKindStroke(kind); return probe.strokeStyle; }));
+      const stroke = proto.stroke;
+      proto.stroke = function (...args) {
+        if (outlines.has(this.strokeStyle)) events.push('outline');
+        return stroke.apply(this, args);
+      };
       proto.fill = function (...args) {
         if ((this.fillStyle === MP.footprint || Object.values(CLUSTER_KIND_COLOURS).includes(this.fillStyle)) && this.globalAlpha > 0 && this.globalAlpha < 0.2) events.push('footprint');
         return fill.apply(this, args);
@@ -766,10 +774,12 @@ test.describe('Map markers: one compact pin per group, members inside its footpr
         return { order, withFootprint, without };
       } finally {
         proto.fill = fill;
+        proto.stroke = stroke;
         drawClusterMarker = face;
         markerFootprints = real;
       }
     })(${JSON.stringify(scene.point)})`);
+    expect(painted.order.filter(e => e === 'outline'), 'no unopened footprint is outlined').toEqual([]);
     const firstFace = painted.order.indexOf('face');
     expect(painted.order.filter(e => e === 'footprint').length).toBeGreaterThanOrEqual(2);
     expect(firstFace).toBeGreaterThan(-1);
