@@ -1653,7 +1653,7 @@ async function settle(page) {
   await settleMapIconsAndDraw(page);
 }
 
-// A square around the pill, big enough to hold the confetti, kept inside the viewport.
+// A square around the pill, big enough to hold the leaf pop, kept inside the viewport.
 async function burstClip(page) {
   return page.evaluate(() => {
     const box = document.querySelector("#navPoints .nav-points-body").getBoundingClientRect();
@@ -1855,7 +1855,7 @@ test.describe("Nav snapshots", () => {
       await expect(page).toHaveScreenshot("points-hud-chip-in-flight.png", { clip, animations: "allow" });
     });
 
-    test("snapshot: nav, points confetti burst", async ({ page }) => {
+    test("snapshot: nav, points landing in the pill", async ({ page }) => {
       // The leaf pop as the coin lands in the pill: the ring behind the total and the pill's coin.
       const verify = await readyToEarn(page);
       await freezeWhenSeen(page, ".nav-points-coin-glint", 200);
@@ -1863,7 +1863,7 @@ test.describe("Nav snapshots", () => {
       await expect(page.locator(".nav-points-coin-glint")).toHaveCount(1);
       await expect(page.locator("#pointsHudLayer > *")).toHaveCount(0);
       await expectPoints(page, "7", "7 coins");
-      await expect(page).toHaveScreenshot("points-hud-confetti-burst.png", { clip: await burstClip(page), animations: "allow" });
+      await expect(page).toHaveScreenshot("points-hud-landing.png", { clip: await burstClip(page), animations: "allow" });
     });
   });
 
