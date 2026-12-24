@@ -221,6 +221,15 @@ function nearbyLockStop() {
   return plugin ? Promise.resolve(plugin.stopNearby()).catch(() => {}) : Promise.resolve();
 }
 
+/** The walk was ended from its card: the nearby trees come back, only if they were turned on. */
+function nearbyLockResume() {
+  if (nearbyLockStored().choice !== "on") return;
+  // The walk's card was tapped, so the phone supports these, whether or not this module has heard yet.
+  nearbyLockSupported = true;
+  nearbyLockStart();
+  nearbyLockRedraw();
+}
+
 /** A walk took the lock screen. */
 function nearbyLockReplaced() {
   nearbyLockProblem = "";

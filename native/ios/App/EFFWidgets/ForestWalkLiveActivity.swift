@@ -137,6 +137,10 @@ private struct LockScreenCard: View {
                             Text(trailing).font(.subheadline).foregroundColor(Palette.muted).lineLimit(1)
                         }
                         Coins(text: state.coins).foregroundColor(Palette.ink)
+                        // A finished walk has nothing left to end.
+                        if state.glance?.face != .finished {
+                            EndWalk(walkId: context.attributes.walkId)
+                        }
                     }
                     Text(words.headline).font(.headline).foregroundColor(Palette.ink).lineLimit(2)
                     if !words.detail.isEmpty {
@@ -332,6 +336,28 @@ private struct WatchCard: View {
         } else if glance.face == .message && !words.detail.isEmpty {
             Text(words.detail).font(.system(size: 11)).foregroundColor(Palette.watchMuted)
                 .lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// "End walk" on the walk card: opens the app, which stops following the walk and can then start the nearby trees' card
+/// (iOS only lets a new Live Activity start in the foreground). The capsule and its tap area reach past the text into the
+/// card's own spacing, so the header row is no taller.
+private struct EndWalk: View {
+    let walkId: String
+
+    var body: some View {
+        if let url = URL(string: "eppingforestfinds://end-walk/\(walkId)") {
+            Link(destination: url) {
+                Text("End walk").font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    .padding(.horizontal, Space.s3)
+                    .padding(.vertical, Space.s1)
+                    .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: 1))
+                    .padding(.vertical, Space.s1)
+                    .contentShape(Rectangle())
+            }
+            .padding(.vertical, -Space.s2)
+            .fixedSize()
         }
     }
 }

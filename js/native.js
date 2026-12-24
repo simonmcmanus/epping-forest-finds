@@ -412,7 +412,12 @@
   // --- A walk on the lock screen (native/ios/App/App/ForestWalkActivityPlugin.swift) ---
   // The plugin's calls as they are, plus its check-in event and the card's eppingforestfinds://walk/<id>?stop=N|checkpoint=N
   // link, both from a running app and as the address that launched it.
+  // "End walk" on that card: this exact shape and nothing else.
+  const END_WALK_LINK = /^eppingforestfinds:\/\/end-walk\/([A-Za-z0-9_-]+)$/;
+
   function walkLink(raw) {
+    const end = END_WALK_LINK.exec(String(raw));
+    if (end) return { walkId: end[1], endWalk: true };
     let url;
     try { url = new URL(String(raw)); } catch { return null; }
     const id = decodeURIComponent(url.pathname.replace(/^\//, ""));
