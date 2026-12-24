@@ -405,7 +405,12 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     const species = categories.filter((entry) => entry.id.includes("species="));
     expect(species.find((entry) => entry.title === "Oak trees").synonyms).toEqual(["oak tree", "oak"]);
     expect(Math.max(...species.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
-    expect(Math.max(...categories.filter((entry) => !species.includes(entry)).map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(1);
+    const spoken = (title) => categories.find((entry) => entry.title === title).synonyms;
+    // "Show pubs" and "Show pub" both work, and so for every "&" title.
+    expect(spoken("Pubs & bars")).toEqual(["pub", "pubs"]);
+    expect(spoken("Ponds & streams")).toEqual(["pond", "ponds"]);
+    const others = categories.filter((entry) => !species.includes(entry));
+    for (const entry of others) expect(entry.synonyms.length, entry.title).toBeLessThanOrEqual(entry.title.includes("&") ? 2 : 1);
     const walks = await page.evaluate(() => window.__native.walks);
     const names = (list) => list.reduce((total, entry) => total + 1 + entry.synonyms.length, 0);
     expect(names(categories) * 8 + names(walks) * 2 + 8).toBeLessThan(950);

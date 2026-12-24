@@ -1,5 +1,4 @@
 import AppIntents
-import CoreLocation
 
 /// Siri, Shortcuts and Action button actions (spec/spec-native.md "Siri, Shortcuts and Spotlight"). Each opens the app on a
 /// screen through ForestOpenLink; the web app does the rest.
@@ -156,7 +155,7 @@ struct NearestCategoryIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         // Nothing saved yet: the nearest of anything.
         var path = "/nearby?nearest=1"
         if !ForestCategoryStore.categories.isEmpty {
@@ -164,16 +163,7 @@ struct NearestCategoryIntent: AppIntent {
             path = category.id + (category.id.contains("?") ? "&" : "?") + "nearest=1"
         }
         ForestOpenLink.open(path)
-        return .result(dialog: "\(ForestNearestDialog.text)")
-    }
-}
-
-/// What Siri says while the app looks, or why it cannot.
-enum ForestNearestDialog {
-    static var text: String {
-        let status = CLLocationManager().authorizationStatus
-        if status == .denied || status == .restricted { return "Turn on location so I can find what's nearest." }
-        return "Finding what's nearest."
+        return .result()
     }
 }
 
@@ -183,9 +173,9 @@ struct NearestFindIntent: AppIntent {
     static var openAppWhenRun: Bool = true
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         ForestOpenLink.open("/nearby?nearest=1")
-        return .result(dialog: "\(ForestNearestDialog.text)")
+        return .result()
     }
 }
 
@@ -240,9 +230,10 @@ struct SearchForestIntent: AppIntent {
 /// "Epping Forest Finds".
 ///
 /// Siri allows about 1000 phrases, counting each parameterised phrase once per app name and per name (title and synonyms)
-/// of each value, so there is one app name, and js/native-index.js gives a category one synonym and a tree species two.
-/// At most 34 categories x 2 names + 7 species x 3 names = 89 names x 8 phrases (3 Show, 5 nearest) = 712; 55 walks
-/// (30 with a short form) = 85 names x 2 phrases = 170; and 8 phrases with no value: 890.
+/// of each value, so there is one app name, and js/native-index.js gives a category one synonym (two for the three "&" titles)
+/// and a tree species two. At most 34 categories x 2 names + 3 "&" extras + 7 species x 3 names = 92 names x 8 phrases
+/// (3 Show, 5 nearest) = 736; 55 walks
+/// (30 with a short form) = 85 names x 2 phrases = 170; and 8 phrases with no value: 914.
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
