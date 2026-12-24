@@ -1,77 +1,104 @@
 import CoreLocation
 
-/// The one source of location fixes for features that keep running with the phone locked
-/// (spec/spec-native.md "Walk on the lock screen"). Updates run while any listener is registered and stop with the last one.
-/// "When In Use" permission only: they must be started while the app is in the foreground, and iOS shows its location indicator.
+/// Something that wants the walker's positions while a walk is under way.
 protocol ForestWalkLocationListener: AnyObject {
     func walkLocation(didUpdate locations: [CLLocation])
 }
 
-/// Call on the main thread.
+/// The one location stream for walk features (spec/spec-native.md "Recording a walk for Apple Health").
+///
+/// Updates run only while at least one listener is registered, and carry on with the screen locked
+/// (the `location` background mode, with the system's location indicator showing). It asks for
+/// When In Use permission only, never Always.
+///
+/// Main thread only, which is also where the manager delivers its callbacks.
 final class ForestWalkLocation: NSObject, CLLocationManagerDelegate {
     static let shared = ForestWalkLocation()
 
-    private var manager: CLLocationManager?
-    private var listeners: [ForestWalkLocationListener] = []
-    private var waiting: [(CLAuthorizationStatus) -> Void] = []
+    private let listeners = NSHashTable<AnyObject>.weakObjects()
+    private var authorizationWaiters: [(CLAuthorizationStatus) -> Void] = []
+    private var updating = false
 
-    /// Calls back with the permission, asking first and waiting for the answer if it has never been given.
-    func authorize(_ done: @escaping (CLAuthorizationStatus) -> Void) {
-        let manager = self.manager ?? makeManager()
-        if manager.authorizationStatus != .notDetermined { done(manager.authorizationStatus); return }
-        waiting.append(done)
+    private lazy var manager: CLLocationManager = {
+        let manager = CLLocationManager()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyBest
+        manager.activityType = .fitness
+        manager.pausesLocationUpdatesAutomatically = false
+        return manager
+    }()
+
+    var authorizationStatus: CLAuthorizationStatus {
+        manager.authorizationStatus
+    }
+
+    /// False when the person has turned "Precise Location" off: fixes are then kilometres wide.
+    var hasPreciseAccuracy: Bool {
+        manager.accuracyAuthorization == .fullAccuracy
+    }
+
+    /// Calls back with the permission status, first putting up the system prompt if it has never
+    /// been answered.
+    func requestAuthorization(_ completion: @escaping (CLAuthorizationStatus) -> Void) {
+        let status = manager.authorizationStatus
+        guard status == .notDetermined else {
+            completion(status)
+            return
+        }
+        authorizationWaiters.append(completion)
         manager.requestWhenInUseAuthorization()
     }
 
     func add(_ listener: ForestWalkLocationListener) {
-        if !listeners.contains(where: { $0 === listener }) { listeners.append(listener) }
-        start()
+        dispatchPrecondition(condition: .onQueue(.main))
+        listeners.add(listener)
+        if manager.authorizationStatus == .notDetermined {
+            manager.requestWhenInUseAuthorization()
+        }
+        refresh()
     }
 
     func remove(_ listener: ForestWalkLocationListener) {
-        listeners.removeAll { $0 === listener }
-        if listeners.isEmpty { manager?.stopUpdatingLocation() }
+        dispatchPrecondition(condition: .onQueue(.main))
+        listeners.remove(listener)
+        refresh()
     }
 
-    private func start() {
-        let manager = self.manager ?? makeManager()
-        switch manager.authorizationStatus {
-        case .notDetermined:
-            manager.requestWhenInUseAuthorization()
-        case .authorizedWhenInUse, .authorizedAlways:
-            // Needs "location" in UIBackgroundModes (Info.plist).
+    /// Starts or stops the manager to match who is listening and what is allowed.
+    private func refresh() {
+        let status = manager.authorizationStatus
+        let allowed = status == .authorizedWhenInUse || status == .authorizedAlways
+        let wanted = allowed && !listeners.allObjects.isEmpty
+        guard wanted != updating else { return }
+        updating = wanted
+        if wanted {
+            // Needs the `location` entry in UIBackgroundModes (Info.plist).
             manager.allowsBackgroundLocationUpdates = true
             manager.showsBackgroundLocationIndicator = true
             manager.startUpdatingLocation()
-        default:
-            break
+        } else {
+            manager.stopUpdatingLocation()
+            manager.allowsBackgroundLocationUpdates = false
         }
-    }
-
-    private func makeManager() -> CLLocationManager {
-        let manager = CLLocationManager()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = kCLDistanceFilterNone
-        manager.pausesLocationUpdatesAutomatically = false
-        manager.activityType = .fitness
-        self.manager = manager
-        return manager
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         let status = manager.authorizationStatus
-        if status == .notDetermined { return }
-        if !listeners.isEmpty { start() }
-        let answered = waiting
-        waiting = []
-        answered.forEach { $0(status) }
+        // Also called when the manager is created, before there is any answer.
+        guard status != .notDetermined else { return }
+        let waiters = authorizationWaiters
+        authorizationWaiters = []
+        waiters.forEach { $0(status) }
+        refresh()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        listeners.forEach { $0.walkLocation(didUpdate: locations) }
+        for case let listener as ForestWalkLocationListener in listeners.allObjects {
+            listener.walkLocation(didUpdate: locations)
+        }
     }
 
-    // A fix that cannot be had is not an error to act on: listeners judge how old their last fix is.
+    /// A lost signal is temporary and Core Location keeps trying; a withdrawn permission arrives
+    /// through `locationManagerDidChangeAuthorization`.
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }

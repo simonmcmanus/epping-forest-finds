@@ -135,6 +135,35 @@ test.describe("a walk on the iPhone lock screen", () => {
     await expect(row(page).getByRole("button", { name: "Turn off" })).toBeVisible();
   });
 
+  for (const [answer, label] of [["Show on lock screen", "Turn off"], ["Not now", "Turn on"]]) {
+    test(`answering "${answer}" to the row's Turn on leaves keyboard focus on the row's button`, async ({ page }) => {
+      await openWalkPage(page);
+      await row(page).getByRole("button", { name: "Turn on" }).focus();
+      await page.keyboard.press("Enter");
+      await sheet(page).getByRole("button", { name: answer }).focus();
+      await page.keyboard.press("Enter");
+      await expect(sheet(page)).toBeHidden();
+      await expect(row(page).getByRole("button", { name: label })).toBeFocused();
+    });
+  }
+
+  test("Turn on and Turn off keep keyboard focus on the row's button", async ({ page }) => {
+    await openWalkPage(page);
+    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await sheet(page).getByRole("button", { name: "Show on lock screen" }).click();
+    await row(page).getByRole("button", { name: "Turn off" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(row(page).getByRole("button", { name: "Turn off" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    // A refusal arrives later and redraws the row again.
+    await page.evaluate(() => window.__walk.refuse("denied"));
+    await page.keyboard.press("Enter");
+    await expect(row(page)).toContainText(PROBLEMS.denied);
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+  });
+
   test("Not now is remembered and never holds the walk up", async ({ page }) => {
     await openWalkPage(page);
     await startButton(page).click();

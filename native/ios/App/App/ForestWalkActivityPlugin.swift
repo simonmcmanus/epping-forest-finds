@@ -52,7 +52,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         DispatchQueue.main.async {
             let asked = self.stops
-            ForestWalkLocation.shared.authorize { status in
+            ForestWalkLocation.shared.requestAuthorization { status in
                 if status == .denied || status == .restricted {
                     call.reject("Location is off", "denied")
                     return
@@ -110,7 +110,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         DispatchQueue.main.async {
             let asked = self.nearbyStops
-            ForestWalkLocation.shared.authorize { status in
+            ForestWalkLocation.shared.requestAuthorization { status in
                 if status == .denied || status == .restricted {
                     call.reject("Location is off", "denied")
                     return

@@ -56,8 +56,13 @@ function walkLockRowHtml(walk) {
     `<button class="button button-ghost" type="button" data-walk-lock-toggle>${on ? "Turn off" : "Turn on"}</button></div>`;
 }
 
-function walkLockRedraw() {
-  if (walkScreen()) renderWalkScreen({ inPlace: true });
+// The redraw keeps focus on the control that had it. After the question opened from the row (`pressed`) nothing in the sheet
+// body has it, so it goes to the row's button.
+function walkLockRedraw(pressed = false) {
+  if (!walkScreen()) return;
+  renderWalkScreen({ inPlace: true });
+  const button = pressed && els.inspectorBody.querySelector("[data-walk-lock-toggle]");
+  if (button) button.focus({ preventScroll: true });
 }
 
 // The one-time question both lock-screen cards ask (this walk's and the nearby trees'): yes, or Not now / close.
@@ -131,10 +136,10 @@ function walkLockToggle() {
   if (walkLockFollowing(walk)) {
     walkLockStore({ choice: "off" });
     // What was checked in while locked is kept before the native side forgets it.
-    walkLockMerge().then(() => walkLockStop()).then(walkLockRedraw);
+    walkLockMerge().then(() => walkLockStop()).then(() => walkLockRedraw());
     return;
   }
-  if (walkLockStored().choice === null) { walkLockAsk(walk, walkLockRedraw); return; }
+  if (walkLockStored().choice === null) { walkLockAsk(walk, () => walkLockRedraw(true)); return; }
   walkLockStore({ choice: "on" });
   walkLockFollow(walk);
   walkLockRedraw();
