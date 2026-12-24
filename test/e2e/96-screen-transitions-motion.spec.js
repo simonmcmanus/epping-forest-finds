@@ -478,6 +478,54 @@ test.describe("town About tab entrance", () => {
     expect(await badgeEvents(page, "end"), "and played once more, whole, in view").toEqual([...BADGE_PARTS, ...BADGE_PARTS].sort());
   });
 
+  // Epping's monarch played in front of the reader, on a phone short enough that every town opens with its badge below the fold.
+  async function openEppingWithItsMonarchPlayed(page) {
+    await page.setViewportSize({ width: 390, height: 500 });
+    await recordBadge(page);
+    await open(page, "/places/epping/");
+    await page.evaluate(() => document.querySelector("#inspectorBody .town-royal").scrollIntoView({ block: "center", behavior: "instant" }));
+    await waitForTwoFrames(page);
+    await badgeFinished(page);
+  }
+  // How the town's own badge ended up once the reader has scrolled to it and everything has stopped moving, and the plays it finished there.
+  async function scrollToMonarch(page) {
+    await page.evaluate(() => { window.__badge.length = 0; document.querySelector("#inspectorBody .town-royal:not([data-tab-slide-layer] *)").scrollIntoView({ block: "center", behavior: "instant" }); });
+    await waitForTwoFrames(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await waitForTwoFrames(page);
+    expect(await cardInView(page), "the card was scrolled into view").toBeGreaterThan(0.6);
+    const opacity = await page.locator("#inspectorBody .town-royal:not([data-tab-slide-layer] *) .tree-history-badge").evaluate((el) => +getComputedStyle(el).opacity);
+    return { opacity, finished: await badgeEvents(page, "end") };
+  }
+  // Every badge has stopped, and the card's watcher has had frames to act on it.
+  async function badgesAtRest(page) {
+    await waitForTwoFrames(page);
+    await waitForUiToSettle(page);
+    await page.waitForFunction(() => !document.getAnimations().some((a) => /^tree-history-/.test(a.animationName || "") && a.playState !== "finished"));
+    await waitForTwoFrames(page);
+  }
+
+  test("a town passed over for one whose monarch has played leaves that monarch showing, and still plays its own when opened", async ({ page }) => {
+    await openEppingWithItsMonarchPlayed(page);
+    await page.evaluate(() => { chooseTown("loughton"); chooseTown("epping"); });
+    await badgesAtRest(page);
+    await page.evaluate(() => selectOverview()); // redrawn in place, as a location fix does
+    await badgesAtRest(page);
+    const epping = await scrollToMonarch(page);
+    expect(epping.opacity, "Epping's monarch is showing").toBe(1);
+    expect(epping.finished, "and does not play a second time").toEqual([]);
+    await page.evaluate(() => chooseTown("loughton"));
+    await badgesAtRest(page);
+    expect(await scrollToMonarch(page), "Loughton's plays when it is scrolled to").toEqual({ opacity: 1, finished: BADGE_PARTS });
+  });
+
+  test("a town whose monarch has played, passed over for another, does not use up the other's play", async ({ page }) => {
+    await openEppingWithItsMonarchPlayed(page);
+    await page.evaluate(() => { chooseTown("loughton"); chooseTown("epping"); chooseTown("loughton"); });
+    await badgesAtRest(page);
+    expect(await scrollToMonarch(page), "Loughton's plays when it is scrolled to").toEqual({ opacity: 1, finished: BADGE_PARTS });
+  });
+
   // The generated page draws the card before the app is ready; the app then draws its own. Its towns are held back to choose the moment.
   async function openGeneratedLoughton(page, { held: heldFile = "**/data/towns.json*" } = {}) {
     await skipOnboarding(page);

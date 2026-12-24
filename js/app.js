@@ -758,6 +758,7 @@ let compassRequestInFlight = false;
 // Declared above boot(), which arms the monarch on a generated town page (see armTownRoyal).
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
+let townRoyalFrame = 0; // the frame that will start the observer
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -4801,10 +4802,12 @@ document.addEventListener("animationend", (event) => {
 // keep-the-nodes comparison of it) never changes. Only the observer that will show the badge ever hides it: without an IntersectionObserver the
 // card just plays its load animation, and under reduced motion the classes do nothing.
 // One observer at a time: arming again (every About render) or the card leaving the screen drops the previous one, so renders while the badge
-// is unseen never accumulate observers.
+// is unseen never accumulate observers. A town can be drawn over by another in the same task, so a card is only ever taken by its own town
+// (townRoyalCard).
 const TOWN_ROYAL_SHOWN = 0.6;
-function townRoyalCard() {
-  return els.inspectorBody ? els.inspectorBody.querySelector(".town-about .town-royal:not([data-tab-slide-layer] *)") : null;
+function townRoyalCard(slug) {
+  const card = els.inspectorBody ? els.inspectorBody.querySelector(".town-about .town-royal:not([data-tab-slide-layer] *)") : null;
+  return card && card.dataset.townRoyal === slug ? card : null;
 }
 // The badge's animations that are waiting or running (a finished one is not listed).
 function townRoyalAnimations(card) {
@@ -4815,8 +4818,9 @@ function noteTownRoyalPlay(slug, animations) {
   townRoyalPlays.set(slug, Math.min(...animations.map((a) => a.startTime ?? now - (a.currentTime || 0))));
 }
 function resumeTownRoyal(slug) {
-  const card = townRoyalCard();
+  const card = townRoyalCard(slug);
   if (!card || !townRoyalPlays.has(slug)) return;
+  card.classList.remove("town-royal--waiting"); // a card that has had its play has nothing to wait for
   const startedAt = townRoyalPlays.get(slug);
   const played = document.timeline.currentTime - startedAt;
   const animations = townRoyalAnimations(card);
@@ -4826,23 +4830,24 @@ function resumeTownRoyal(slug) {
 function armTownRoyal(slug) {
   const drop = () => { if (townRoyalObserver) townRoyalObserver.disconnect(); townRoyalObserver = null; };
   drop();
+  cancelAnimationFrame(townRoyalFrame);
   if (!slug) return;
   // The card is inserted later in this same task: a microtask runs after that and before the new badge is painted.
   if (townRoyalPlays.has(slug)) { queueMicrotask(() => resumeTownRoyal(slug)); return; }
   if (typeof IntersectionObserver !== "function") return;
-  requestAnimationFrame(() => {
+  townRoyalFrame = requestAnimationFrame(() => {
     drop();
-    const card = townRoyalCard();
+    const card = townRoyalCard(slug);
     const badge = card && card.querySelector(".tree-history-badge");
     if (!badge || townRoyalPlays.has(slug)) return;
     let onScreen = null; // not known until the observer's first answer
     let finished = false;
     const waitIfUnseen = () => {
-      if (finished && onScreen === false && townRoyalObserver === observer && townRoyalCard() === card) card.classList.add("town-royal--waiting");
+      if (finished && onScreen === false && townRoyalObserver === observer && townRoyalCard(slug) === card) card.classList.add("town-royal--waiting");
     };
     const observer = new IntersectionObserver((entries) => {
       if (townRoyalObserver !== observer) return;
-      if (townRoyalCard() !== card) { drop(); return; } // replaced, or sliding away in the outgoing copy
+      if (townRoyalCard(slug) !== card) { drop(); return; } // replaced, or sliding away in the outgoing copy
       const entry = entries[entries.length - 1];
       onScreen = entry.isIntersecting && entry.intersectionRatio > 0;
       if (!onScreen) { waitIfUnseen(); return; }
