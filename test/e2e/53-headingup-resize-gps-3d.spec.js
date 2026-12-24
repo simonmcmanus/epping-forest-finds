@@ -716,24 +716,31 @@ test("the sensor going quiet as the selection's camera move lands still fits the
   await page.evaluate(() => { ensureRoutingGraph(); });
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await startTrace(page);
-  await selectPlace(page);
-  await page.waitForFunction(() => state.viewportAnimationTo != null, null, { polling: "raf", timeout: 5000 });
   // The compass calibrates mid-move; the loop is held off the fit (as a slow sensor leaves it) until the move
   // lands, and the sensor goes quiet in that same frame, so the loop's settle call is the first align after it.
-  await page.evaluate(() => {
-    state.compassViewportAlignmentAt = Infinity;
+  // The page watches for the move itself: on a busy machine it can land before a second call from the test arrives.
+  await page.evaluate((heading) => {
     const quietOnceLanded = () => {
       if (state.viewportAnimationTo != null) { window.__quietRaf = requestAnimationFrame(quietOnceLanded); return; }
       clearInterval(window.__keepCompassFresh);
       state.compassLastEventAt = performance.now() - 60000;
       state.compassViewportAlignmentAt = performance.now() + 5000;
     };
-    window.__quietRaf = requestAnimationFrame(quietOnceLanded);
-  });
-  await trustHeading(page, 130);
-  // Only while the move is still in flight: once it has landed the sensor has already gone quiet, and a reading
-  // stamped after that would keep it from ever going stale.
-  await page.evaluate(() => { if (state.viewportAnimationTo != null) state.compassLastEventAt = performance.now(); });
+    const calibrateOnceMoving = () => {
+      if (state.viewportAnimationTo == null) { window.__quietRaf = requestAnimationFrame(calibrateOnceMoving); return; }
+      state.compassViewportAlignmentAt = Infinity;
+      window.__calibratedMidMove = true;
+      state.compassHeadingTarget = heading;
+      state.compassHeading = heading;
+      state.compassLastEventAt = performance.now();
+      startCompassSmoothing();
+      requestDraw();
+      window.__quietRaf = requestAnimationFrame(quietOnceLanded);
+    };
+    window.__quietRaf = requestAnimationFrame(calibrateOnceMoving);
+  }, 130);
+  await selectPlace(page);
+  await page.waitForFunction(() => window.__calibratedMidMove === true, null, { polling: "raf", timeout: 5000 });
   await landedHeading(page);
   await page.waitForFunction(() => state.compassLastEventAt < performance.now() - 30000, null, { polling: "raf", timeout: 10000 });
   await waitForFrames(page, 8);
