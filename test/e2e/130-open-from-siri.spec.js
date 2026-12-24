@@ -11,7 +11,7 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
   await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: walks }) }));
   if (choice) await page.addInitScript((value) => localStorage.setItem("ff-location-v1", value), choice);
   await page.addInitScript(({ permission, launchUrl, siri, sendsFix }) => {
-    window.__native = { walks: null, spotlight: null, shortcutsOpened: 0, open: null, positionAsks: 0, sendFix: null };
+    window.__native = { walks: null, categories: null, trees: null, spotlight: null, shortcutsOpened: 0, open: null, positionAsks: 0, sendFix: null };
     const fix = () => ({ timestamp: Date.now(), coords: { latitude: 51.665, longitude: 0.045, accuracy: 8 } });
     window.__FORCE_NATIVE_SHIM__ = {
       platform: "ios",
@@ -31,7 +31,9 @@ async function runAsIPhoneApp(page, { permission = "granted", launchUrl = null, 
           ForestIntents: {
             available: async () => ({ available: true }),
             setWalks: async ({ walks }) => { window.__native.walks = walks; },
+            setCategories: async ({ categories }) => { window.__native.categories = categories; },
             setSpotlight: async ({ items }) => { window.__native.spotlight = items; },
+            setTrees: async (trees) => { window.__native.trees = trees; },
             openShortcuts: async () => { window.__native.shortcutsOpened += 1; },
           },
         } : {}),
@@ -142,7 +144,7 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await runAsIPhoneApp(page);
     await gotoAndWaitForMap(page);
     await ready(page);
-    await expect.poll(() => page.evaluate(() => window.__native.spotlight && window.__native.spotlight.length)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__native.spotlight && window.__native.spotlight.length), { timeout: 30000 }).toBeGreaterThan(0);
     const items = await page.evaluate(() => window.__native.spotlight);
     const walk = items.find((item) => item.path === "/walks/golden-hill-trail");
     expect(walk.title).toBe("Golden Hill Trail");
@@ -177,12 +179,136 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     await expect.poll(() => second.evaluate(() => (state.selected && state.selected.type === "tree" ? treeHashKey(state.selected.item) : null))).toBe(key);
   });
 
+  const indexed = async (page) => {
+    await page.waitForFunction(() => window.__native.spotlight && window.__native.categories && window.__native.trees, null, { timeout: 30000 });
+    return page.evaluate(() => ({ items: window.__native.spotlight, categories: window.__native.categories, trees: window.__native.trees }));
+  };
+  const matching = (items, word) => items.filter((item) => (item.keywords || []).includes(word));
+
+  test("Spotlight and Siri list every category and tree species, and each opens its own screen", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { items, categories } = await indexed(page);
+    const titles = items.filter((item) => item.kind === "category").map((item) => item.title);
+    for (const title of ["Trees", "Cows", "Ponds & streams", "Pubs & bars", "Cafés", "Food", "Walks"]) expect(titles).toContain(title);
+    // Events are listed only while there is one to show, and once.
+    const anyEvent = await page.evaluate(() => state.landmarks.some((place) => matchesPlaceFilter(place, "events")));
+    expect(titles.filter((title) => title === "Events")).toHaveLength(anyEvent ? 1 : 0);
+    console.log(`indexed: ${JSON.stringify(Object.fromEntries(["walk", "category", "species", "place"].map((kind) => [kind, items.filter((item) => item.kind === kind).length])))} ponds=${items.filter((item) => item.path.includes("#water=")).length} items=${JSON.stringify(items).length}B titles=${titles.join("|")} species=${items.filter((item) => item.kind === "species").map((item) => item.title).join("|")}`);
+    for (const [word, path] of [["pub", "/nearby/pubs/"], ["pubs", "/nearby/pubs/"], ["tree", "/nearby/trees/"], ["pond", "/nearby/ponds-streams/"], ["coffee", "/nearby/cafes/"]]) {
+      expect(matching(items, word).map((item) => item.path), word).toContain(path);
+    }
+    const species = items.filter((item) => item.kind === "species");
+    expect(species.map((item) => item.title)).toContain("Beech trees");
+    for (const word of ["oak", "oaks", "oak tree"]) expect(matching(species, word).map((item) => item.title)).toEqual(["Oak trees"]);
+    // Siri is offered the same list.
+    const listed = items.filter((item) => item.kind === "category" || item.kind === "species");
+    expect(categories.map((entry) => [entry.id, entry.title])).toEqual(listed.map((item) => [item.path, item.title]));
+    expect(categories.find((entry) => entry.title === "Pubs & bars").synonyms).toContain("pub");
+
+    for (const item of listed) {
+      await openLink(page, item.path);
+      if (item.kind === "species") {
+        await expect(page.locator(".search-species-heading"), item.path).toContainText(item.title.replace(/ trees$/, ""));
+      } else if (item.path === "/walks") {
+        await expect(page).toHaveURL(/\/walks$/);
+      } else {
+        const expected = await page.evaluate((path) => filterKeysFromFindPath(path).sort(), item.path);
+        expect(expected.length, item.path).toBeGreaterThan(0);
+        await expect.poll(() => page.evaluate(() => [...state.overviewFilters].sort()), { message: item.path }).toEqual(expected);
+        expect(await page.evaluate(() => [state.searchScreenOpen, Boolean(state.selected)]), item.path).toEqual([false, false]);
+      }
+    }
+  });
+
+  test("a species link while Search is already open shows that species", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await openLink(page, "/nearby/search?species=oak");
+    await expect(page.locator(".search-species-heading")).toContainText("Oak trees");
+    await openLink(page, "/nearby/search?species=beech");
+    await expect(page.locator(".search-species-heading")).toContainText("Beech trees");
+    await openLink(page, "/nearby/search?q=pub");
+    await expect(page.locator("#mapSearchInput")).toHaveValue("pub");
+    await expect(page.locator(".search-species-heading")).toHaveCount(0);
+  });
+
+  test("tagged trees are found by their number alone, and open that tree or a search for it", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { trees } = await indexed(page);
+    expect(trees.rows.length).toBeGreaterThan(10000);
+    console.log(`trees: rows=${trees.rows.length} shared=${trees.rows.filter((row) => row.length === 2).length} bytes=${JSON.stringify(trees).length} species=${trees.species.join("|")}`);
+    const tags = trees.rows.map((row) => row[0]);
+    expect(new Set(tags).size).toBe(tags.length);
+    expect(tags.filter((tag) => tag === "0" || /no\s*tag/i.test(tag))).toEqual([]);
+    expect(JSON.stringify(trees).length).toBeLessThan(500000);
+    // The path the shell builds (ForestIntentsPlugin.setTrees).
+    const pathOf = ([tag, , key]) => (key ? trees.treePath + encodeURIComponent(key) : trees.searchPath + encodeURIComponent(tag));
+
+    const single = trees.rows.find((row) => row.length === 3);
+    await openLink(page, pathOf(single));
+    await expect.poll(() => page.evaluate(() => (state.selected && state.selected.type === "tree" ? [treeTagLabel(state.selected.item), treeHashKey(state.selected.item)] : null))).toEqual([single[0], single[2]]);
+
+    const shared = trees.rows.find((row) => row.length === 2 && row[0].length > 3);
+    await openLink(page, pathOf(shared));
+    await expect(page.locator("#mapSearchInput")).toHaveValue(shared[0]);
+    await expect(page.locator("#mapSearchResults .nearest-item").filter({ hasText: `#${shared[0]}` }).nth(1)).toBeVisible();
+  });
+
+  test("named ponds and pubs are found by the generic word and open on the map", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { items } = await indexed(page);
+    const pub = matching(items, "pub").find((item) => item.kind === "place");
+    const pond = matching(items, "pond").find((item) => item.kind === "place" && item.path.includes("#water="));
+    for (const item of [pub, pond]) {
+      await openLink(page, item.path);
+      await expect(page.locator("#inspectorTitle")).toContainText(item.title);
+    }
+  });
+
+  test("the index is not rewritten when nothing in it changed", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    await indexed(page);
+    const sent = await page.evaluate(async () => {
+      window.__native.spotlight = window.__native.categories = window.__native.trees = null;
+      // Somewhere else in the forest: the walks re-order for Siri, nothing else moves.
+      applyLocationFix({ timestamp: Date.now(), coords: { latitude: 51.64, longitude: 0.02, accuracy: 8 } });
+      const before = performance.now();
+      await syncNativeIndex();
+      return { spotlight: window.__native.spotlight, categories: window.__native.categories, trees: window.__native.trees, ms: performance.now() - before };
+    });
+    console.log(`native index rebuild: ${Math.round(sent.ms)} ms`);
+    expect([sent.spotlight, sent.categories, sent.trees]).toEqual([null, null, null]);
+  });
+
   test("walks leave Spotlight and Siri when walks are off", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false });
     await gotoAndWaitForMap(page);
-    await expect.poll(() => page.evaluate(() => window.__native.spotlight && window.__native.spotlight.length)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => window.__native.spotlight && window.__native.spotlight.length), { timeout: 30000 }).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__native.spotlight.filter((item) => item.kind === "walk").length)).toBe(0);
     expect(await page.evaluate(() => window.__native.walks)).toEqual([]);
+    const { items, categories } = await indexed(page);
+    expect(items.filter((item) => item.path.startsWith("/walks"))).toEqual([]);
+    expect(categories.filter((entry) => entry.id.startsWith("/walks"))).toEqual([]);
+  });
+
+  test("the Walks category leaves Spotlight and Siri when walks are taken away", async ({ page }) => {
+    await runAsIPhoneApp(page);
+    await gotoAndWaitForMap(page);
+    await ready(page);
+    const { categories } = await indexed(page);
+    expect(categories.map((entry) => entry.id)).toContain("/walks");
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await page.evaluate(() => communityRefreshFeatures());
+    await expect.poll(() => page.evaluate(() => window.__native.categories.some((entry) => entry.id === "/walks") || window.__native.spotlight.some((item) => item.path.startsWith("/walks"))), { timeout: 20000 }).toBe(false);
   });
 
   test("a link to anywhere but the app's own screens goes to Nearby", async ({ page }) => {

@@ -1,12 +1,56 @@
 // Epping Forest Finds — what the iPhone app hands to Siri, Shortcuts and Spotlight (spec/spec-native.md "Siri, Shortcuts and
-// Spotlight"): the walks Siri can start, nearest first, and the walks and named places Spotlight lists. Every tree is left out.
+// Spotlight"): the walks Siri can start, the categories and tree species Siri can show, the walks, categories, species and named
+// places Spotlight lists, and the tagged trees, which are sent apart because there are thousands of them.
 //
 // A classic script loaded before js/app.js (see app.html). Talks to the shell only through Native.siri, which is null
 // everywhere but the iPhone app, so on the web nothing here does anything.
 
 const NATIVE_INDEX_WALKS_KEY = "ff-native-walks-v1";
 const NATIVE_INDEX_SPOTLIGHT_KEY = "ff-native-spotlight-v1";
+const NATIVE_INDEX_CATEGORIES_KEY = "ff-native-categories-v1";
+const NATIVE_INDEX_TREES_KEY = "ff-native-trees-v1";
 const NATIVE_INDEX_DELAY_MS = 2000;
+
+// The words someone might search for each category (and for any place listed under it), singular and plural.
+const NATIVE_CATEGORY_WORDS = {
+  nature: ["nature", "wildlife", "outdoors"],
+  trees: ["tree", "trees", "veteran tree", "veteran trees", "woodland"],
+  cows: ["cow", "cows", "cattle", "longhorn", "longhorns"],
+  ponds_streams: ["pond", "ponds", "stream", "streams", "lake", "lakes", "water"],
+  food: ["food", "eat", "drink", "places to eat"],
+  pubs: ["pub", "pubs", "bar", "bars", "inn", "beer"],
+  restaurants: ["restaurant", "restaurants", "lunch", "dinner"],
+  cafes: ["cafe", "cafes", "café", "cafés", "coffee", "tea", "tea hut", "tea huts"],
+  shops: ["shop", "shops", "store", "stores"],
+  transport: ["transport", "travel"],
+  bus: ["bus", "buses", "bus stop", "bus stops"],
+  underground: ["underground", "tube", "tube station", "tube stations"],
+  national_rail: ["train", "trains", "rail", "railway", "train station", "train stations", "overground"],
+  parking: ["parking", "car park", "car parks"],
+  history: ["history", "heritage"],
+  historic: ["historic", "historic site", "historic sites", "heritage"],
+  plaques: ["plaque", "plaques", "blue plaque", "blue plaques"],
+  monuments: ["monument", "monuments", "memorial", "memorials", "war memorial"],
+  ww2: ["ww2", "wwii", "world war two", "second world war"],
+  locations: ["location", "locations", "places"],
+  churches: ["church", "churches", "chapel", "chapels"],
+  education: ["school", "schools", "college", "colleges", "education"],
+  medicine: ["doctor", "doctors", "hospital", "hospitals", "pharmacy", "chemist", "medical"],
+  campsites: ["campsite", "campsites", "camping"],
+  courts: ["court", "courts"],
+  gyms: ["gym", "gyms", "fitness"],
+  leisure: ["leisure", "attraction", "attractions", "things to do"],
+  stories: ["story", "stories"],
+  legends: ["legend", "legends", "folklore", "myth", "myths", "ghost", "ghosts"],
+  literature: ["literature", "book", "books", "author", "authors"],
+  film_tv: ["film", "films", "movie", "movies", "tv", "television", "filming locations"],
+  art: ["art", "artist", "artists", "gallery"],
+  events: ["event", "events", "what's on"],
+  walks: ["walk", "walks", "trail", "trails", "hike", "hikes"],
+};
+
+// Categories whose things are not places, and arrive on their own: they are in the app for everyone, so they are always listed.
+const NATIVE_OWN_DATA_CATEGORIES = new Set(["trees", "cows", "ponds_streams"]);
 
 // "Golden Hill Trail" is also said "Golden Hill"; a short form two walks share is left to the full name.
 function nativeWalkSynonyms(walks) {
@@ -39,9 +83,85 @@ function nativeWalkEntries() {
   });
 }
 
-function nativeSpotlightItems(walks) {
+// Every category and group the reader can browse that has something in it, then every tree-guide species that has trees.
+// Each opens the screen the app itself would: the category's own /nearby/<slug>/ page, the Walks list, or the species search.
+function nativeCategoryEntries() {
+  const has = (key) => NATIVE_OWN_DATA_CATEGORIES.has(key) || state.landmarks.some((place) => matchesPlaceFilter(place, key));
+  const entries = [];
+  const add = (key, label, icon) => entries.push({
+    path: nearbyLandingPathForFilters(FILTER_GROUPS_BY_KEY.has(key) ? FILTER_GROUPS_BY_KEY.get(key).subfilters.map((s) => s.key) : [key]),
+    kind: "category",
+    title: label,
+    subtitle: "Category",
+    icon: iconPath(icon) || "",
+    keywords: NATIVE_CATEGORY_WORDS[key] || [label],
+  });
+  for (const group of FILTER_GROUPS) {
+    const present = group.subfilters.filter((subfilter) => has(subfilter.key));
+    // A group of one is its subfilter (Events), listed once.
+    if (group.subfilters.length > 1 && present.length) add(group.key, group.label, group.icon);
+    for (const subfilter of present) add(subfilter.key, subfilter.label, subfilter.icon);
+  }
+  // Walks are a list, not a filter, and a beta feature: listed only for someone who has them.
+  if (walksEnabled() && (loadedWalks() || []).length) {
+    entries.push({ path: WALKS_PAGE_PATH, kind: "category", title: "Walks", subtitle: "Category", icon: iconPath("walks-waymarked") || "", keywords: NATIVE_CATEGORY_WORDS.walks });
+  }
+  for (const guide of TREE_GUIDES) {
+    if (!treeGuideSpeciesTrees(guide.key).length) continue;
+    const name = searchSpeciesName(guide);
+    const one = name.toLowerCase();
+    const many = /(ch|sh)$/.test(one) ? `${one}es` : /y$/.test(one) ? `${one.slice(0, -1)}ies` : `${one}s`;
+    entries.push({
+      path: `${ROUTE_PATHS[ROUTE_SEARCH]}?species=${encodeURIComponent(guide.key)}`,
+      kind: "species",
+      title: `${name} trees`,
+      subtitle: "Tree species",
+      icon: iconPath("tree") || "",
+      keywords: [...new Set([one, many, `${one} tree`, `${one} trees`, guide.name, guide.latin])],
+    });
+  }
+  return entries;
+}
+
+// The tagged trees as compact rows, [tag, species index, tree key]: a tag on one tree opens it; a tag on several has no key and
+// opens Search for the number (which needs two characters). The shell joins treePath or searchPath with the encoded key or tag.
+let nativeTreeTagsCache = null;
+function nativeTreeTags() {
+  if (nativeTreeTagsCache && nativeTreeTagsCache.source === state.trees) return nativeTreeTagsCache.value;
+  const byTag = new Map();
+  for (const tree of state.trees) {
+    if (!treeIsTagged(tree)) continue;
+    const tag = treeTagLabel(tree);
+    const id = tag.toLowerCase();
+    const guide = treeGuideFor(tree.commonName, tree.latinName);
+    const species = guide ? guide.name : tree.commonName || "Veteran tree";
+    const seen = byTag.get(id);
+    if (!seen) byTag.set(id, { tag, species, key: treeHashKey(tree), shared: false });
+    else {
+      seen.shared = true;
+      if (seen.species !== species) seen.species = "Several trees";
+    }
+  }
+  const species = [];
+  const indexes = new Map();
+  const rows = [...byTag.values()].map((entry) => {
+    if (!indexes.has(entry.species)) indexes.set(entry.species, species.push(entry.species) - 1);
+    const row = [entry.tag, indexes.get(entry.species)];
+    if (!entry.shared || entry.tag.length < SEARCH_MIN_QUERY_LENGTH) row.push(entry.key);
+    return row;
+  });
+  const value = { treePath: `${NEARBY_PATH}#tree=`, searchPath: `${ROUTE_PATHS[ROUTE_SEARCH]}?q=`, icon: iconPath("tree") || "", species, rows };
+  nativeTreeTagsCache = { source: state.trees, value };
+  return value;
+}
+
+function nativeSpotlightItems(walks, categories) {
   const towns = loadedTowns() || [];
-  const items = walks.map((walk) => ({ path: walkPagePathFor(walk.id), kind: "walk", title: walk.title, subtitle: walk.subtitle, icon: walk.icon }));
+  // By path, not nearest first: moving about must not rewrite the index.
+  const items = walks
+    .map((walk) => ({ path: walkPagePathFor(walk.id), kind: "walk", title: walk.title, subtitle: walk.subtitle, icon: walk.icon, keywords: NATIVE_CATEGORY_WORDS.walks }))
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
+    .concat(categories);
   const places = new Map();
   for (const place of state.landmarks) {
     const name = String(place.name || "").trim();
@@ -56,6 +176,21 @@ function nativeSpotlightItems(walks) {
       title: placeTitle(place),
       subtitle: [(place.categoryLabel !== "Yes" && place.categoryLabel) || (meta && meta.label) || "Place", town ? town.name : ""].filter(Boolean).join(" · "),
       icon: iconPath(placeIconSlug(place)) || "",
+      keywords: [...new Set([...PLACE_FILTER_KEYS].filter((key) => matchesPlaceFilter(place, key)).flatMap((key) => NATIVE_CATEGORY_WORDS[key] || []))],
+    });
+  }
+  // Ponds, lakes and streams are not places in the data, but are found by name the same way.
+  for (const water of state.waterFeatures) {
+    const path = `${NEARBY_PATH}#${routeParam("water", waterHashKey(water))}`;
+    const pond = water.featureType === "hydrology_area";
+    const town = townForPoint(towns, water.longitude, water.latitude);
+    places.set(path, {
+      path,
+      kind: "place",
+      title: water.name,
+      subtitle: [pond ? "Pond or lake" : "Stream or river", town ? town.name : ""].filter(Boolean).join(" · "),
+      icon: iconPath("ponds") || "",
+      keywords: pond ? ["pond", "ponds", "lake", "lakes", "water"] : ["stream", "streams", "river", "rivers", "brook", "water"],
     });
   }
   return items.concat([...places.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
@@ -73,6 +208,8 @@ async function sendNativeIndex(key, value, send) {
   const signature = nativeIndexSignature(value);
   try {
     if (localStorage.getItem(key) === signature) return;
+    // Forgotten first: a send that is cut off part way must be sent again, whatever the content is by then.
+    localStorage.removeItem(key);
     await send(value);
     localStorage.setItem(key, signature);
   } catch {
@@ -81,18 +218,28 @@ async function sendNativeIndex(key, value, send) {
 }
 
 async function syncNativeIndex() {
-  // Until the beta answer, the walks and the places are in, what the shell already has stands.
+  // Until the beta answer, the walks, the places and the trees are in, what the shell already has stands.
   if (!Native.siri || !communityFeaturesKnown()) return;
   if (walksEnabled() && !loadedWalks()) return;
   const walks = nativeWalkEntries();
   await sendNativeIndex(NATIVE_INDEX_WALKS_KEY, walks, Native.siri.setWalks);
   if (!state.dataLoaded || placeDataIncomplete || !(loadedTowns() || townsRegistry.failed)) return;
-  await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, nativeSpotlightItems(walks), Native.siri.setSpotlight);
+  if (loadStepStatus.get("trees") !== "done" || !state.trees.length) return;
+  const categories = nativeCategoryEntries();
+  await sendNativeIndex(NATIVE_INDEX_CATEGORIES_KEY, categories.map(({ path, title, keywords }) => ({ id: path, title, synonyms: keywords })), Native.siri.setCategories);
+  // The ponds come with the last of the map's layers.
+  if (loadStepStatus.get("environment") === "done") {
+    await sendNativeIndex(NATIVE_INDEX_SPOTLIGHT_KEY, nativeSpotlightItems(walks, categories), Native.siri.setSpotlight);
+  }
+  // Last: indexing the trees takes longest.
+  await sendNativeIndex(NATIVE_INDEX_TREES_KEY, nativeTreeTags(), Native.siri.setTrees);
 }
 
 let nativeIndexTimer = 0;
+// One at a time, so two sends of one part never overlap in the shell.
+let nativeIndexQueue = Promise.resolve();
 function scheduleNativeIndex() {
   if (!Native.siri) return;
   clearTimeout(nativeIndexTimer);
-  nativeIndexTimer = setTimeout(() => { syncNativeIndex().catch((error) => console.error(error)); }, NATIVE_INDEX_DELAY_MS);
+  nativeIndexTimer = setTimeout(() => { nativeIndexQueue = nativeIndexQueue.then(syncNativeIndex).catch((error) => console.error(error)); }, NATIVE_INDEX_DELAY_MS);
 }

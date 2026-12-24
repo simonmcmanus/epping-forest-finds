@@ -637,6 +637,7 @@ async function loadMapData() {
     // Bounds, the overview or open detail, and the redraw follow in the one pass every dataset that lands in this
     // frame shares (flushInteractiveDataChange).
     scheduleInteractiveDataChange({ treesLanded: true });
+    if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
   });
 
   // Each dataset is useful on its own. The old loader joined every request here, which meant a
@@ -931,6 +932,7 @@ async function loadMapData() {
       state.waterFeatures = extractWaterFeatures(data.features || []).filter((water) => withinMapReach(water.point));
       setLoadStep("environment", "done", state.environmentFeatures.length);
       notifyInteractiveDataChange();
+      if (typeof scheduleNativeIndex === "function") scheduleNativeIndex();
       // Buildings follow the environment file rather than waiting for a draw, in idle time.
       idleThen(3000).then(loadBuildingsIfNeeded);
       return data;

@@ -786,8 +786,15 @@ function goToOpenTarget(target) {
   // Nearby from a town is the Nearby button: it leaves the town.
   if (target.url === NEARBY_PATH && leaveTownForNearby()) return;
   const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const searchWasOpen = state.searchScreenOpen;
   if (current === target.url) applyRouteFromUrl("forward");
   else navigateInApp(target.url);
+  // Search already open is not redrawn by the route: show what the link asked for.
+  if (searchWasOpen && state.searchScreenOpen && target.search) {
+    const input = document.getElementById("mapSearchInput");
+    if (input) input.value = state.searchQuery;
+    renderSearchResults();
+  }
 }
 
 // Presses the walk's own "Start the walk" / "Continue the walk" once its screen is up (it may first wait for the walks file

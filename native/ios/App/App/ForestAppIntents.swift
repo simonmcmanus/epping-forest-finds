@@ -54,6 +54,83 @@ struct WalkQuery: EntityStringQuery {
 }
 
 @available(iOS 16.0, *)
+struct CategoryEntity: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Category"
+    static var defaultQuery = CategoryQuery()
+
+    /// The website path that shows it.
+    let id: String
+    let name: String
+    let synonyms: [String]
+
+    init(_ category: ForestSavedCategory) {
+        id = category.id
+        name = category.title
+        synonyms = category.synonyms
+    }
+
+    var displayRepresentation: DisplayRepresentation {
+        if #available(iOS 17.0, *) {
+            return DisplayRepresentation(
+                title: "\(name)",
+                subtitle: nil,
+                image: nil,
+                synonyms: synonyms.map { LocalizedStringResource(stringLiteral: $0) }
+            )
+        }
+        return DisplayRepresentation(title: "\(name)")
+    }
+}
+
+@available(iOS 16.0, *)
+struct CategoryQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [CategoryEntity] {
+        ForestCategoryStore.categories.filter { identifiers.contains($0.id) }.map(CategoryEntity.init)
+    }
+
+    /// An exact name or synonym wins, so "oak trees" is not also every tree.
+    func entities(matching string: String) async throws -> [CategoryEntity] {
+        let all = ForestCategoryStore.categories
+        let exact = all.filter { category in
+            ([category.title] + category.synonyms).contains { $0.localizedCaseInsensitiveCompare(string) == .orderedSame }
+        }
+        if !exact.isEmpty { return exact.map(CategoryEntity.init) }
+        return all.filter { category in
+            ([category.title] + category.synonyms).contains { $0.localizedCaseInsensitiveContains(string) }
+        }.map(CategoryEntity.init)
+    }
+
+    func suggestedEntities() async throws -> [CategoryEntity] {
+        ForestCategoryStore.categories.map(CategoryEntity.init)
+    }
+}
+
+@available(iOS 16.0, *)
+struct ShowCategoryIntent: AppIntent {
+    static var title: LocalizedStringResource = "Show a category"
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Category", requestValueDialog: "What shall I show?")
+    var category: CategoryEntity?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Show \(\.$category)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        // Nothing saved yet (the app has not finished a first load): just open the app's Nearby screen.
+        if ForestCategoryStore.categories.isEmpty {
+            ForestOpenLink.open("/nearby")
+            return .result()
+        }
+        guard let category = category else { throw $category.needsValueError("What shall I show?") }
+        ForestOpenLink.open(category.id)
+        return .result()
+    }
+}
+
+@available(iOS 16.0, *)
 struct NearestFindIntent: AppIntent {
     static var title: LocalizedStringResource = "Nearest find"
     static var openAppWhenRun: Bool = true
@@ -107,7 +184,7 @@ struct SearchForestIntent: AppIntent {
     }
 }
 
-/// The three shortcuts that exist without the person setting anything up. \(.applicationName) also matches the alternative
+/// The four shortcuts that exist without the person setting anything up. \(.applicationName) also matches the alternative
 /// name in Info.plist ("Epping Forest Finds").
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
@@ -142,6 +219,17 @@ struct ForestShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Search the forest",
             systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: ShowCategoryIntent(),
+            phrases: [
+                "Show \(\.$category) in \(.applicationName)",
+                "Show \(\.$category) in Epping \(.applicationName)",
+                "Find \(\.$category) in \(.applicationName)",
+                "Find \(\.$category) in Epping \(.applicationName)",
+            ],
+            shortTitle: "Show a category",
+            systemImageName: "square.grid.2x2"
         )
     }
 }
