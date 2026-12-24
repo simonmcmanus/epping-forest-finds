@@ -628,6 +628,7 @@ const holdSaves = () => {
   const done = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, "oncomplete");
   const held = [];
   window.__commit = () => held.splice(0).forEach((go) => go());
+  window.__held = () => held.length;
   Object.defineProperty(IDBTransaction.prototype, "oncomplete", { ...done, set(handler) {
     done.set.call(this, this.mode === "readwrite" ? (event) => held.push(() => handler.call(this, event)) : handler);
   } });
@@ -642,6 +643,7 @@ test("while a photo is being saved it cannot be retaken, and focus stays on Keep
   await keep.click();
   await expect(dialog(page).getByRole("button", { name: "Retake" })).toBeDisabled();
   await expect(keep).toBeFocused();
+  await page.waitForFunction(() => window.__held() > 0);
   await page.evaluate(() => window.__commit());
   await expect(dialog(page)).toHaveCount(0);
   await expect(thumbs(page)).toHaveCount(1);
