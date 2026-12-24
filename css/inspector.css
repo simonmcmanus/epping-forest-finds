@@ -5314,7 +5314,7 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-list--pulse .walk-card-icon { animation: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
   .walk-list--pulse > li.is-entering .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
 }
-/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. */
+/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. js/app.js takes .walk-list--enter off once they have risen, so showing them again replays nothing. */
 @media (prefers-reduced-motion: no-preference) {
   .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
   /* An open walk's stops slide up into place the same way. */

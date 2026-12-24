@@ -5054,9 +5054,19 @@ function settleWalkCard(card) {
   unholdWalkCard(card);
 }
 
+// Each tile's rise (css .walk-list--enter > li) is taken off once it has played: left on, it starts again whenever the cards are
+// shown again (expanding the panel) or copied or moved (a screen or tab slide), and a card already seen is blanked and rises twice.
+function settleWalkRise(list) {
+  list.classList.remove("walk-list--enter");
+  const mark = list.getAttribute("data-enter");
+  if (mark) townEntered.walks.add(mark.slice(mark.indexOf(":") + 1));
+}
+const walkRiseTimed = new WeakSet();
+
 // Completes every card that has started. Called before the panel's content is moved (tab slide), cloned (screen slide) or hidden
 // (minimise): each of those restarts CSS animations, which would blank the card and play it again. Waiting cards keep waiting.
 function settleWalkEntrances(root = els.inspectorBody) {
+  root?.querySelectorAll(".walk-list--enter").forEach(settleWalkRise);
   root?.querySelectorAll("li.is-entering").forEach(settleWalkCard);
 }
 
@@ -5074,6 +5084,12 @@ function playWalkCard(card, order, elapsed) {
 
 function armWalkEntrances() {
   const body = els.inspectorBody;
+  // The rise's animationend never comes for cards that are hidden or not animated, so a timer takes it off too.
+  for (const list of body.querySelectorAll(".walk-list--enter")) {
+    if (walkRiseTimed.has(list)) continue;
+    walkRiseTimed.add(list);
+    setTimeout(() => { if (list.isConnected) settleWalkRise(list); }, WALK_ENTRANCE_MS);
+  }
   const fresh = [...body.querySelectorAll("li[data-walk-enter]:not([data-walk-armed])")];
   if (!fresh.length && body.querySelector("li.is-waiting")) return;
   walkEntranceObserver?.disconnect();
@@ -5094,13 +5110,24 @@ function armWalkEntrances() {
   const waiting = body.querySelectorAll("li.is-waiting");
   if (!waiting.length) return;
   // A quarter of the map in view, or of the panel where that is less (a short or narrow panel), so a card is never left blank in view.
+  // A foot in view under a map that is scrolled off the top (less than that left) completes the card: there is no map to draw, and the
+  // walk's name must show.
   const panel = body.closest(".inspector-scroll") || body;
   walkEntranceObserver = new IntersectionObserver((entries) => {
     let order = 0;
     for (const entry of entries) {
       const card = entry.target.closest("li");
-      const enough = 0.25 * Math.min(entry.boundingClientRect.height, panel.clientHeight);
-      if (!entry.isIntersecting || entry.intersectionRect.height < enough || !card.classList.contains("is-waiting")) continue;
+      if (!entry.isIntersecting || !card.classList.contains("is-waiting")) continue;
+      const map = card.querySelector(".walk-card-map").getBoundingClientRect();
+      const enough = 0.25 * Math.min(map.height, panel.clientHeight);
+      if (entry.target.classList.contains("walk-card-foot")) {
+        const top = panel.getBoundingClientRect().top;
+        if (map.top >= top || map.bottom - top >= enough) continue;
+        settleWalkCard(card);
+        walkListings(card.dataset.walkEnter).forEach(unholdWalkCard);
+        continue;
+      }
+      if (entry.intersectionRect.height < enough) continue;
       walkEntranceObserver.unobserve(entry.target);
       const listings = walkListings(card.dataset.walkEnter);
       walkEntrances.set(card.dataset.walkEnter, { at: performance.now(), listing: listings.indexOf(card) });
@@ -5109,7 +5136,7 @@ function armWalkEntrances() {
       listings.filter((other) => other !== card).forEach(unholdWalkCard);
     }
   }, { threshold: [0, 0.05, 0.1, 0.15, 0.2, 0.25] });
-  waiting.forEach((card) => walkEntranceObserver.observe(card.querySelector(".walk-card-map")));
+  waiting.forEach((card) => card.querySelectorAll(".walk-card-map, .walk-card-foot").forEach((part) => walkEntranceObserver.observe(part)));
 }
 
 // Watches the panel, so every path that puts walk cards in it (full render, patch, slide) arms them before they are painted.
@@ -5120,6 +5147,9 @@ function watchWalkEntrances() {
   new MutationObserver(() => { if (els.inspector.classList.contains("minimized")) settleWalkEntrances(); })
     .observe(els.inspector, { attributes: true, attributeFilter: ["class"] });
   els.inspectorBody.addEventListener("animationend", (event) => {
+    // The last tile of a list rises last.
+    const list = event.animationName === "town-about-rise" && event.target.parentElement;
+    if (list && list.classList.contains("walk-list--enter") && event.target === list.lastElementChild) settleWalkRise(list);
     // The text is the last thing to settle.
     const card = event.animationName === "walk-text-in" && event.target.closest("li.is-entering");
     if (card) settleWalkCard(card);
