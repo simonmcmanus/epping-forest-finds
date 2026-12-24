@@ -1052,3 +1052,37 @@ test("snapshot: nearby with a live compass and the phone held flat", async ({ pa
   await expectRingView(page);
   await expect(page).toHaveScreenshot("nearby-ahead-held-flat.png");
 });
+
+for (const sheet of ["default", "minimised", "raised"]) {
+  test(`with a notch and home indicator the dot and the finds stay clear of them, the sheet ${sheet}`, async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      // What the native shell injects for a phone's status bar and home indicator.
+      document.documentElement.style.setProperty("--safe-area-inset-top", "59px");
+      document.documentElement.style.setProperty("--safe-area-inset-bottom", "34px");
+      resizeCanvas();
+    });
+    if (sheet === "minimised") await page.evaluate(() => setInspectorMinimized(true));
+    if (sheet === "raised") {
+      await page.locator("#inspectorDragHandle").focus();
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowUp");
+    }
+    await waitForUiToSettle(page);
+    await hold(page, 45);
+    const view = await look(page);
+    const boxes = await page.evaluate(() => ({
+      canvas: document.getElementById("mapCanvas").getBoundingClientRect().top,
+      covered: Math.min(...["#inspector", ".inspector-actions"].map((s) => document.querySelector(s).getBoundingClientRect().top)),
+    }));
+    const dot = view.dot.y + boxes.canvas;
+    expect(dot - 21, "the dot's halo is below the status bar").toBeGreaterThanOrEqual(59);
+    expect(dot + 21, "and above the sheet and the bottom bar").toBeLessThanOrEqual(boxes.covered);
+    // Room for a pin's head above its point: a quarter of the clear map at most, where the sheet leaves little of it.
+    const headRoom = Math.min(30, (boxes.covered - 59) / 4);
+    expect(view.pins.length).toBeGreaterThan(0);
+    for (const pin of view.pins) {
+      expect(pin.y + boxes.canvas, `${pin.name} is below the status bar`).toBeGreaterThanOrEqual(59 + headRoom - 1);
+      expect(pin.y + boxes.canvas, `${pin.name} is above the sheet`).toBeLessThan(boxes.covered);
+    }
+  });
+}

@@ -497,10 +497,29 @@ function aheadChoice(focusRect = bestVisibleCanvasRect()) {
   return _aheadChoice;
 }
 
+// The status bar and notch cover the top of the map by this much, in CSS px (--safe-top, css/base.css). Measured once
+// per canvas size (resizeCanvas, js/app.js), since reading it is a layout.
+let _aheadSafeTop = null;
+function forgetAheadSafeTop() {
+  _aheadSafeTop = null;
+}
+
+function aheadSafeTopPx() {
+  if (_aheadSafeTop == null) {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;visibility:hidden;height:var(--safe-top)";
+    document.body.appendChild(probe);
+    _aheadSafeTop = probe.getBoundingClientRect().height;
+    probe.remove();
+  }
+  return _aheadSafeTop;
+}
+
 function aheadFitFrame(heading, focusRect) {
+  const covered = Math.max(0, aheadSafeTopPx() * pixelRatio() - focusRect.y);
   return headingUpFitFrame(aheadFocusPoint(focusRect), focusRect, {
     projectTilt: true, useFinalBrowseState: true, rotationDegrees: -normalizeDegrees(heading),
-    topRoomPx: Math.min(markerCollisionTop(pixelRatio(), 1), focusRect.height / 4),
+    topRoomPx: covered + Math.min(markerCollisionTop(pixelRatio(), 1), Math.max(0, focusRect.height - covered) / 4),
   });
 }
 

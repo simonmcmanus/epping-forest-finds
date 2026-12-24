@@ -1944,6 +1944,7 @@ function dropFrameOverlapRect() {
 function resizeCanvas() {
   _overlapRectCache = undefined;
   _gestureSettledOverlapRect = undefined;
+  forgetAheadSafeTop();
   _panVisibleRectMemo = null;
   _tiltProjectionCache = undefined;
   _nearbyRenderOriginCache = undefined;
