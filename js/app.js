@@ -758,6 +758,7 @@ let compassRequestInFlight = false;
 // Declared above boot(), which arms the monarch on a generated town page (see armTownRoyal).
 const townRoyalPlays = new Map(); // town slug -> when the play the reader saw began, on the document timeline
 let townRoyalObserver = null;
+let townRoyalFrame = 0; // the frame that will start the observer
 boot();
 
 // Snaps the camera onto the walking-radius circle around state.userLocation, pauses on it, then
@@ -866,7 +867,7 @@ async function boot() {
   const serverTown = document.querySelector("[data-server-rendered-town]");
   _serverRenderedTownPage = serverTown ? serverTown.dataset.serverRenderedTown : null;
   _serverWalkCardsHtml = _serverRenderedTownPage ? (serverTown.querySelector(".walk-list") || { outerHTML: "" }).outerHTML : "";
-  if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage, { generated: true });
+  if (_serverRenderedTownPage) armTownRoyal(_serverRenderedTownPage);
   // /places/'s generated towns list: kept as drawn (no skeleton) until the towns map opens the live places panel.
   _serverRenderedTownsIndex = onTownsPage() && Boolean(document.querySelector("#inspectorBody .towns-index"));
   _serverRenderedNearbyList = landingListIsServerRendered() || (_staticNearbyIndex && staticNearbyIndexFiltersAreDefault()) || _serverRenderedTownsIndex;
@@ -1610,7 +1611,6 @@ function locateUser({ initial, preserveSelection = false }) {
           ensureUserAndSelectionVisible({ animate: true, force: true, assumeInspectorOpen: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
         } else {
           ensureOverviewTargetsVisible({ animate: true, durationMs: OVERVIEW_REFIT_ANIMATION_MS });
-          keepOverviewCenteredOnUser(previousPoint);
         }
       }
       refitFramesIfOff();
@@ -4823,17 +4823,21 @@ document.addEventListener("animationend", (event) => {
   if (townEntered[mark.slice(0, at)]) townEntered[mark.slice(0, at)].add(mark.slice(at + 1));
 }, true);
 
-// The monarch's portrait (.tree-history-badge) plays its load animation once per town where the reader can see it, whole. The first time the
-// card is seen: if that animation is still waiting or running it simply carries on, and that is the play; if it had already finished off
-// screen it is replayed. Replay = css ".town-royal--replay" switches the animations off for one reflow, then comes off again so they restart.
+// The monarch's portrait (.tree-history-badge) plays its load animation once per town where the reader can see it, whole. What counts is the
+// badge itself: if any of it shows while that animation is waiting or running, or once it has finished, that was the play and it is never
+// started again. If it finished with none of it on screen, it goes back to its hidden start (css ".town-royal--waiting": no animation, the badge
+// transparent) and plays when TOWN_ROYAL_SHOWN of it has scrolled into view, so nothing the reader can see is ever taken away.
 // A later drawing of the card (the app taking over from the generated page, a tab change, new counts) carries on from where that play has got
 // to (resumeTownRoyal), or rests finished (css ".town-royal--played"). Both classes go on the painted node after render, so the markup (and the
-// keep-the-nodes comparison of it) never changes. Nothing is ever held back or paused: without an IntersectionObserver the card just plays
-// its load animation, and under reduced motion there is none.
-// One observer at a time: arming again (every About render) or the card leaving the DOM drops the previous one, so renders while the card is
-// unseen never accumulate observers. It fires at 60% visible, or when the card fills the visible root (a short viewport can never show 60%).
-function townRoyalCard() {
-  return els.inspectorBody ? els.inspectorBody.querySelector(".town-about .town-royal:not([data-tab-slide-layer] *)") : null;
+// keep-the-nodes comparison of it) never changes. Only the observer that will show the badge ever hides it: without an IntersectionObserver the
+// card just plays its load animation, and under reduced motion the classes do nothing.
+// One observer at a time: arming again (every About render) or the card leaving the screen drops the previous one, so renders while the badge
+// is unseen never accumulate observers. A town can be drawn over by another in the same task, so a card is only ever taken by its own town
+// (townRoyalCard).
+const TOWN_ROYAL_SHOWN = 0.6;
+function townRoyalCard(slug) {
+  const card = els.inspectorBody ? els.inspectorBody.querySelector(".town-about .town-royal:not([data-tab-slide-layer] *)") : null;
+  return card && card.dataset.townRoyal === slug ? card : null;
 }
 // The badge's animations that are waiting or running (a finished one is not listed).
 function townRoyalAnimations(card) {
@@ -4844,51 +4848,52 @@ function noteTownRoyalPlay(slug, animations) {
   townRoyalPlays.set(slug, Math.min(...animations.map((a) => a.startTime ?? now - (a.currentTime || 0))));
 }
 function resumeTownRoyal(slug) {
-  const card = townRoyalCard();
+  const card = townRoyalCard(slug);
   if (!card || !townRoyalPlays.has(slug)) return;
+  card.classList.remove("town-royal--waiting"); // a card that has had its play has nothing to wait for
   const startedAt = townRoyalPlays.get(slug);
   const played = document.timeline.currentTime - startedAt;
   const animations = townRoyalAnimations(card);
   if (animations.every((a) => a.effect.getComputedTiming().endTime <= played)) card.classList.add("town-royal--played");
   else for (const a of animations) if (a.startTime !== startedAt) a.startTime = startedAt;
 }
-function armTownRoyal(slug, { generated = false } = {}) {
-  if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
+function armTownRoyal(slug) {
+  const drop = () => { if (townRoyalObserver) townRoyalObserver.disconnect(); townRoyalObserver = null; };
+  drop();
+  cancelAnimationFrame(townRoyalFrame);
   if (!slug) return;
   // The card is inserted later in this same task: a microtask runs after that and before the new badge is painted.
   if (townRoyalPlays.has(slug)) { queueMicrotask(() => resumeTownRoyal(slug)); return; }
   if (typeof IntersectionObserver !== "function") return;
-  requestAnimationFrame(() => {
-    if (townRoyalObserver) { townRoyalObserver.disconnect(); townRoyalObserver = null; }
-    const card = townRoyalCard();
-    if (!card || townRoyalPlays.has(slug)) return;
-    const seen = (entry) => {
-      if (!entry.isIntersecting) return false;
-      if (entry.intersectionRatio >= 0.6) return true;
-      const root = entry.rootBounds || { height: innerHeight };
-      return entry.intersectionRatio * entry.boundingClientRect.height >= root.height * 0.95;
+  townRoyalFrame = requestAnimationFrame(() => {
+    drop();
+    const card = townRoyalCard(slug);
+    const badge = card && card.querySelector(".tree-history-badge");
+    if (!badge || townRoyalPlays.has(slug)) return;
+    let onScreen = null; // not known until the observer's first answer
+    let finished = false;
+    const waitIfUnseen = () => {
+      if (finished && onScreen === false && townRoyalObserver === observer && townRoyalCard(slug) === card) card.classList.add("town-royal--waiting");
     };
-    // The generated page's card was on screen before this script ran: already in view on the first look, it was seen playing.
-    let seenPlaying = generated;
     const observer = new IntersectionObserver((entries) => {
-      const finishedInView = seenPlaying;
-      seenPlaying = false;
-      if (!card.isConnected) { observer.disconnect(); if (townRoyalObserver === observer) townRoyalObserver = null; return; }
-      if (!entries.some(seen)) return;
-      observer.disconnect();
-      if (townRoyalObserver === observer) townRoyalObserver = null;
-      let animations = townRoyalAnimations(card);
-      if (!animations.length && !finishedInView && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        card.classList.add("town-royal--replay");
-        void card.offsetWidth; // commit the animation-less style so removing the class restarts the animations
-        card.classList.remove("town-royal--replay");
-        animations = townRoyalAnimations(card);
+      if (townRoyalObserver !== observer) return;
+      if (townRoyalCard(slug) !== card) { drop(); return; } // replaced, or sliding away in the outgoing copy
+      const entry = entries[entries.length - 1];
+      onScreen = entry.isIntersecting && entry.intersectionRatio > 0;
+      if (!onScreen) { waitIfUnseen(); return; }
+      if (card.classList.contains("town-royal--waiting")) {
+        if (entry.intersectionRatio < TOWN_ROYAL_SHOWN) return;
+        card.classList.remove("town-royal--waiting"); // the animations start again from here
       }
+      drop();
+      const animations = townRoyalAnimations(card);
       if (animations.length) noteTownRoyalPlay(slug, animations);
       else townRoyalPlays.set(slug, -Infinity);
-    }, { threshold: [0, 0.6, 1] });
+    }, { threshold: [0, 0.01, TOWN_ROYAL_SHOWN] });
     townRoyalObserver = observer;
-    observer.observe(card);
+    observer.observe(badge);
+    // Rejected when the card is replaced part-way: the new card has its own observer.
+    Promise.all(townRoyalAnimations(card).map((a) => a.finished)).then(() => { finished = true; waitIfUnseen(); }, () => {});
   });
 }
 
@@ -6584,22 +6589,38 @@ function matchesWithinWiderRadius(minutes) {
   return count;
 }
 
+// Whether a radius of `minutes` takes in town trees that are not on the map: their file is still on its way, failed or has
+// never been asked for, so nothing can be said of how many trees that radius holds. Always false with Trees filtered out.
+function townTreesUnknownWithinRadius(minutes) {
+  if (activeOverviewFilterSet().size && !getActivePointFilterKeys().includes("trees")) return false;
+  const origin = stableNearbyOrigin();
+  if (!origin || townTreeLoad.indexState === "missing") return false;
+  const metres = walkingDistanceToMetres(minutes);
+  if (!townTreeRingReachesRegion(origin.latitude, origin.longitude, metres)) return false;
+  if (!townTreeIndex() || townTreeLoad.pending.length) return true;
+  return townTreeChunksAround(townTreeIndex(), origin.latitude, origin.longitude, metres)
+    .some((chunk) => townTreeLoad.chunks.get(chunk.key)?.state !== "done");
+}
+
 // What the Nearby list says when its type has no match inside the walking radius but has some outside it (the rows below
 // are those out-of-radius matches): it counts those the smallest radius that reaches the closest would bring in, and
 // offers that radius. When even the widest radius reaches none there is nothing to count or offer: it says how far the
-// closest is, with no button.
+// closest is, with no button. A radius holding trees not on the map yet is offered with that distance and no count, and
+// the match is then "One", not "The closest", since a nearer tree may be among those missing.
+// While the walking radius itself is waiting for its trees nothing is said: the note under the list says so.
 function outsideSearchAreaHtml(entries) {
   const nearest = entries.reduce((best, entry) => (best == null || entry.metres < best.metres ? entry : best), null);
-  if (!nearest) return "";
+  if (!nearest || nearbyTownTreesStatus()) return "";
   const keys = getActivePointFilterKeys();
   const meta = keys.length === 1 ? filterMeta(keys[0]) : null;
   const noun = meta ? meta.title : "matches"; // titles are already cased ("WWII sites")
   const reach = Math.min(WALKING_RADIUS_MAX_MINUTES, ceilWalkingMinutes(metresToWalkingMinutes(nearest.metres * WALKING_RADIUS_FLOOR_BUFFER)));
   const count = reach > state.walkingDistanceMinutes ? matchesWithinWiderRadius(reach) : 0;
   const [one, many] = meta ? meta.nouns : ["match", "matches"];
-  const where = count > 0
-    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} just outside your search area.`
-    : `The closest is ${formatDistance(nearest.metres)} away, outside your search area.`;
+  const unknown = townTreesUnknownWithinRadius(Math.max(reach, metresToWalkingMinutes(nearest.metres)));
+  const where = count > 0 && !unknown
+    ? `${formatCount(count)} ${count === 1 ? `${one} is` : `${many.replace(" & ", " and ")} are`} outside your search area.`
+    : `${unknown ? "One" : "The closest"} is ${formatDistance(nearest.metres)} away, outside your search area.`;
   const button = count > 0
     ? `<button type="button" class="nearest-more-btn" data-nearby-widen-radius="${reach}">Search ${formatWalkingRadius(reach)}</button>`
     : "";
@@ -7662,7 +7683,7 @@ function ensureLocationWatch() {
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
-      if (isOverviewScreenActive() && !radiusGestureLive()) {
+      if (isOverviewScreenActive()) {
         selectOverview();
       }
       updateOverviewDirectionArrows();
@@ -7674,7 +7695,6 @@ function ensureLocationWatch() {
         requestDraw();
       } else if (navigationAnchorActive()) {
         const vpChanged = alignHeadingUpNavigationViewport({ gpsFollow: true });
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         updateHeadingUpCanvasRotationTransform();
         // The route line lives on the main canvas, and the main canvas is only repainted when
@@ -7691,7 +7711,6 @@ function ensureLocationWatch() {
         if (!state.locationRevealAnimationActive) {
           ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
         }
-        keepOverviewCenteredOnUser(previousPoint);
         updateCompassOverlay();
         requestDraw();
       }
@@ -8636,8 +8655,9 @@ function navigationFocusPoint(focusRect = bestVisibleCanvasRect()) {
 // instantaneous anchor exactly as before (smoothing that input regressed the walking
 // zoom-glide tests -- a scale fit chasing a *lagging* anchor swung further, and more often
 // urgently, than one chasing the live anchor directly). Only where the anchor is actually
-// used to *place the camera* -- here -- does the lag matter for the reported bug: the
-// destination's on-screen position, still solved by the fresh fit above, is unaffected.
+// used to *place the camera* -- here -- does the lag matter for the reported bug: it shifts
+// the whole map vertically, walker and destination together (up to 12% of the focus rect's height
+// while held, briefly more while easing); scale and horizontal position are unaffected.
 function dampedHeadingUpFocusY(rawFocus, focusRect, force) {
   if (!selectedNavigationHeadingUpActive() || !(focusRect.height > 0)) return rawFocus.y;
   const targetFraction = (rawFocus.y - focusRect.y) / focusRect.height;
@@ -10667,39 +10687,6 @@ function centerOverviewOnUserLocation(options = {}) {
   requestDraw();
 }
 
-function keepOverviewCenteredOnUser(previousPoint) {
-  if (state.freePan) return;
-  if (!overviewFollowsUser()) return;
-
-  const previousScreen = previousPoint ? worldToScreen(previousPoint) : null;
-  const nextScreen = worldToScreen(state.userLocation.point);
-  const screenMovement = previousScreen
-    ? Math.hypot(nextScreen.x - previousScreen.x, nextScreen.y - previousScreen.y)
-    : Infinity;
-
-  const significantMove = !previousPoint || screenMovement >= 24;
-  const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: true });
-  // Skip the off-screen check while a programmatic animation is running — mid-animation
-  // the points are naturally mid-transition, and interrupting causes a visible snap.
-  const anyOffscreen = !significantMove && !state.viewportAnimationFrame && nearbyCameraFitPoints().some((pt) => {
-    const s = worldToScreen(pt);
-    return s.x < focusRect.x || s.x > focusRect.x + focusRect.width
-      || s.y < focusRect.y || s.y > focusRect.y + focusRect.height;
-  });
-  if (significantMove || anyOffscreen) {
-    // Always animate. Snapping sub-200px corrections instantly (as this used to) was meant
-    // to avoid jitter, but a 24-200px jump landing on each GPS fix *is* the jitter -- the
-    // map visibly ticked sideways once a second while walking. Easing the same correction
-    // over a short, distance-scaled duration covers it smoothly, and repeated fixes no
-    // longer restart the ease (see viewportAnimationAlreadyHeadedTo) so they blend instead
-    // of stacking. Only the very first fit, which has no previous position to ease from,
-    // stays instant.
-    const animate = Boolean(previousPoint);
-    const durationMs = screenMovement >= 200 ? 620 : 300;
-    ensureOverviewTargetsVisible({ animate, durationMs });
-  }
-}
-
 function centerViewportOnPointsKeepScale(points, options = {}) {
   if (!Array.isArray(points) || points.length === 0) return;
   const validPoints = points.filter((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y));
@@ -11068,7 +11055,7 @@ function refreshNearbyListForHeading() {
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
   if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive() || radiusGestureLive()) return;
+  if (!isOverviewScreenActive()) return;
   if (typeof selectOverview !== "function") return;
   selectOverview();
 }
@@ -11189,9 +11176,8 @@ function applyCowData(cows, pastures, updatedAt, { persist } = { persist: true }
     } catch {}
   }
 
-  if (isOverviewScreenActive()) {
-    if (!radiusGestureLive()) selectOverview();
-  } else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
+  if (isOverviewScreenActive()) selectOverview();
+  else if (cowsWereMissing && cows.length > 0) refreshSelectedDetailForNearbyData();
   // Refresh the "time ago" display if a cow detail panel is open
   updateCowTimeAgoField();
   requestDraw();

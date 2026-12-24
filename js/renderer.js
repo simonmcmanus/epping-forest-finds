@@ -3261,6 +3261,14 @@ function traceNearbyUserConePath(ctx, points) {
 const SELECTED_ROUTE_RECOMPUTE_MIN_METRES = 20;
 // "No walking route" is looked at again sooner: it can be one stray GPS fix landing in a closed-in garden.
 const SELECTED_ROUTE_RETRY_MIN_METRES = 5;
+// After that first retry the walker is somewhere with no way out, not on a stray fix: the full distance again, and
+// never more often than this however fast they travel (each search covers the whole network).
+const SELECTED_ROUTE_RETRY_MIN_MS = 3000;
+// The shortest time between two searches set off by the buildings round the walker rather than by distance: along a row
+// of houses the first leg can meet one wall after another within a second.
+const SELECTED_ROUTE_CROSSING_MIN_MS = 1000;
+// The last joining point is watched for a clear way back to it until this many searches in a row have failed.
+const SELECTED_ROUTE_LOST_JOIN_SEARCHES = 3;
 
 // True when the straight walk from world point `a` to world point `b` would pass through a building.
 // Used for the short connector between where someone stands (or a pin sits) and the nearest path:
@@ -3285,14 +3293,62 @@ function routeConnectorBlocked(a, b, fromWalker = false) {
   return connectorBlockedByRings(rings, a, b, metresToWorld, fromWalker);
 }
 
+// The points to keep drawing from the last search, or null when it is time for another. Each new position is checked
+// against the buildings once (`checkedHead`).
+function selectedRouteHeld(cache, from, movedMetres) {
+  const searchAgeMs = performance.now() - cache.searchedAt;
+  const headMoved = !cache.checkedHead || cache.checkedHead.x !== from.x || cache.checkedHead.y !== from.y;
+  if (!cache.routed) {
+    if (cache.lostJoin && headMoved) {
+      cache.checkedHead = from;
+      cache.lostJoinClear = !routeConnectorBlocked(from, cache.lostJoin, true);
+    }
+    // The way back to where the route was lost is open: worth a search now.
+    if (cache.lostJoin && cache.lostJoinClear) {
+      if (!(searchAgeMs < SELECTED_ROUTE_CROSSING_MIN_MS)) return null;
+      redrawSelectedRouteAfter(SELECTED_ROUTE_CROSSING_MIN_MS - searchAgeMs);
+    }
+    if (cache.failures <= 1) return movedMetres < SELECTED_ROUTE_RETRY_MIN_METRES ? [from, ...cache.tail] : null;
+    if (movedMetres < SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return [from, ...cache.tail];
+    if (!(searchAgeMs < SELECTED_ROUTE_RETRY_MIN_MS)) return null;
+    redrawSelectedRouteAfter(SELECTED_ROUTE_RETRY_MIN_MS - searchAgeMs);
+    return [from, ...cache.tail];
+  }
+  if (movedMetres >= SELECTED_ROUTE_RECOMPUTE_MIN_METRES) return null;
+  // The live head makes a new first leg, which nothing has checked: a few metres along a garden can put
+  // a row of houses between the walker and the old joining point.
+  if (headMoved) {
+    cache.checkedHead = from;
+    if (!routeConnectorBlocked(from, cache.tail[0], cache.fromWalker)) cache.clearHead = from;
+  }
+  if (cache.clearHead === cache.checkedHead) return [from, ...cache.tail];
+  if (!(searchAgeMs < SELECTED_ROUTE_CROSSING_MIN_MS)) return null;
+  // Too soon to search again: the line keeps its last clear first leg, a step or two behind the walker, so it neither
+  // crosses the house nor blinks out.
+  redrawSelectedRouteAfter(SELECTED_ROUTE_CROSSING_MIN_MS - searchAgeMs);
+  return [cache.clearHead, ...cache.tail];
+}
+
+// A walker who stops during the wait may bring no further fix or frame: ask for the one that searches again.
+let _selectedRouteRedrawTimer = null;
+function redrawSelectedRouteAfter(ms) {
+  if (_selectedRouteRedrawTimer != null) return;
+  _selectedRouteRedrawTimer = setTimeout(() => {
+    _selectedRouteRedrawTimer = null;
+    if (!selectedCompassTarget()) return;
+    updateSelectedDetailFields();
+    requestDraw();
+  }, Math.max(0, ms));
+}
+
 // Returns the world-space points to draw for the "walk to the selected target" line: the actual
 // road/path route when the routing graph is ready and a route can be found, or a plain 2-point
 // straight line otherwise (graph still building, or findRoutePoints couldn't find a sensible
 // route -- see js/routing.js). Result is memoized on state.selectedRouteCache, keyed by the
 // target's own object identity (stable across frames -- see the `state.selected = {..., item}`
 // assignments in js/inspector.js) and invalidated after SELECTED_ROUTE_RECOMPUTE_MIN_METRES of
-// user movement, or as soon as the first leg from the walker's new position would cross a building
-// (#1389), so Dijkstra runs only when the destination or the user's position actually changes
+// user movement, or once the first leg from the walker's new position would cross a building
+// (#1389, selectedRouteHeld above), so Dijkstra runs only when the destination or the user's position actually changes
 // meaningfully, never once per animation frame.
 //
 // The selected destination is the only thing that gets a drawn route at all: the ambient dashed
@@ -3319,15 +3375,9 @@ function selectedRoutePoints(target) {
   // Dijkstra last ran. Caching the whole point list (as this used to) left the route starting
   // at the spot the journey began and trailing further behind the user with every step, which
   // is what "the route does not update as I walk" was.
-  const recomputeMetres = cache && cache.routed === false ? SELECTED_ROUTE_RETRY_MIN_METRES : SELECTED_ROUTE_RECOMPUTE_MIN_METRES;
-  if (isSameTarget && movedMetres < recomputeMetres) {
-    // The live head makes a new first leg, which nothing has checked: a few metres along a garden can put
-    // a row of houses between the walker and the old joining point. Each position is checked once.
-    const headMoved = !cache.checkedHead || cache.checkedHead.x !== from.x || cache.checkedHead.y !== from.y;
-    if (!cache.routed || !headMoved || !routeConnectorBlocked(from, cache.tail[0], cache.fromWalker)) {
-      cache.checkedHead = from;
-      return [from, ...cache.tail];
-    }
+  if (isSameTarget && !buildingsChanged) {
+    const held = selectedRouteHeld(cache, from, movedMetres);
+    if (held) return held;
   }
 
   const search = (connectorBlocked) => findRoutePoints(state.routingGraph, from, to, {
@@ -3335,15 +3385,26 @@ function selectedRoutePoints(target) {
     distanceMetresFn: distanceMetres,
     connectorBlocked,
   });
-  // The walker's own first leg is held to the stricter rule; the pin rule is only for when that leaves no way out.
+  // The walker's own first leg is held to the stricter rule; the pin rule is only for when that leaves no way out, and
+  // is searched only if it would let the walker onto a path the stricter rule refused (otherwise the answer is the same).
   let fromWalker = true;
-  let routed = search((a, b) => routeConnectorBlocked(a, b, a === from));
-  if (!routed) {
+  let pinRuleOpensMore = false;
+  let routed = search((a, b) => {
+    if (a !== from) return routeConnectorBlocked(a, b);
+    if (!routeConnectorBlocked(a, b, true)) return false;
+    pinRuleOpensMore = pinRuleOpensMore || !routeConnectorBlocked(a, b);
+    return true;
+  });
+  if (!routed && pinRuleOpensMore) {
     fromWalker = false;
     routed = search(routeConnectorBlocked);
   }
   // routed already starts at `from`; drop it so the head stays live between recomputes.
   const tail = routed ? routed.slice(1) : [to];
+  const failures = routed ? 0 : (isSameTarget ? cache.failures : 0) + 1;
+  // A lost route remembers for a few searches where it last joined the network.
+  const lastJoin = isSameTarget ? (cache.routed ? cache.tail[0] : cache.lostJoin) : null;
+  const lostJoin = lastJoin && failures > 0 && failures < SELECTED_ROUTE_LOST_JOIN_SEARCHES ? lastJoin : null;
   state.selectedRouteCache = {
     target,
     fromLatitude: state.userLocation.latitude,
@@ -3351,6 +3412,11 @@ function selectedRoutePoints(target) {
     tail,
     routed: Boolean(routed),
     fromWalker,
+    failures,
+    lostJoin,
+    lostJoinClear: false,
+    searchedAt: performance.now(),
+    clearHead: from,
     checkedHead: from,
     buildingsLoaded: Boolean(state.buildingsLoaded),
   };
