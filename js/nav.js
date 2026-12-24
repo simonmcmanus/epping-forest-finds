@@ -1475,11 +1475,19 @@ function refitStageCamera(widthChanged) {
     const refitRing = ringAloneScreenOpen() && !state.freePan && !keyboardOrToolbar;
     // An animated fit moves a secondary screen's held camera, so it is asked for only where a forced one is.
     ensureOverviewTargetsVisible({ animate: eased && (refitRing || !secondaryScreenActive()), force: refitRing });
+    // A town map framed again is home: it follows the panel, and its back pill goes.
+    if (townMapShowing()) state.townCameraMovedFor = null;
   } else {
     // With no fix this frames the whole extent, so a survey moved by hand is no longer where the reader put it.
     state.surveyCameraMovedFor = null;
     fitToBounds(false, eased ? { animate: true } : {});
+    // Likewise a place with no fix, which this reframed: the next panel resize frames it.
+    if (selectedCompassTarget() && !state.userLocation) {
+      state.homeMovedFor = null;
+      clearManualCameraOverride();
+    }
   }
+  syncWalkBackButton();
 }
 
 // The sheet has taken a new height: what the screen frames (the walk, the selected place and its route, a town or

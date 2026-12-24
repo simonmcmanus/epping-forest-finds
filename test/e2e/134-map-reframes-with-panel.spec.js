@@ -246,6 +246,56 @@ test.describe("phone", () => {
     await expectFramed(page, "dragged short", { centred: false });
   });
 
+  for (const { name, path, located, noFix } of [
+    { name: "a town map", path: "/places/loughton/", located: true },
+    { name: "a town map without location", path: "/places/loughton/", located: false },
+    { name: "a place with no fix yet", path: "/find/lidl/", located: false, noFix: true },
+  ]) {
+    test(`${name} moved by hand, then rotated, follows the panel again`, async ({ page }) => {
+      if (located) await open(page, path);
+      else {
+        await declineLocation(page);
+        await page.addInitScript(() => {
+          localStorage.setItem("ff-track-v1", "0");
+          localStorage.setItem("ff-motion-v1", "declined");
+        });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await skipOnboarding(page);
+        await mockCowApi(page);
+        await gotoAndWaitForMap(page, path);
+        await page.waitForFunction(() => Boolean(townFrameScope() || selectedCompassTarget()));
+        await settle(page);
+        // The moment before any location, real or stand-in, has arrived.
+        if (noFix) await page.evaluate(() => { state.userLocation = null; });
+      }
+      await page.mouse.move(195, 160);
+      await page.mouse.down();
+      await page.mouse.move(300, 250, { steps: 4 });
+      await page.mouse.up();
+      await settle(page);
+      await expect(page.locator("#walkBackButton")).toBeVisible();
+
+      await page.setViewportSize({ width: 844, height: 390 });
+      await settle(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await settle(page);
+      await expect(page.locator("#walkBackButton")).toBeHidden();
+
+      for (const [fraction, label] of /** @type {const} */ ([[0.12, "dragged tall"], [0.9, "dragged short"]])) {
+        await dragSheetTo(page, fraction);
+        if (path.startsWith("/places/")) await expectFramed(page, label, { centred: false });
+        else {
+          await settle(page);
+          await expect.poll(() => page.evaluate(() => {
+            const at = worldToScreen(selectedCompassTarget().point);
+            const x = at.x / pixelRatio(), y = at.y / pixelRatio() + els.canvas.getBoundingClientRect().top;
+            return x > 0 && x < window.innerWidth && y > 0 && y < els.inspector.getBoundingClientRect().top;
+          }), { message: `${label}: the place is in the visible map` }).toBe(true);
+        }
+      }
+    });
+  }
+
   test("a map moved by hand stays where it was put when the panel is resized", async ({ page }) => {
     await open(page, "/walks/turpins-trail");
     await page.mouse.move(195, 160);
@@ -331,7 +381,7 @@ test.describe("phone", () => {
     }
   }
 
-  test("the walk is reframed in one eased move when the drag is released",async ({ page }) => {
+  test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();
     await page.evaluate(() => {
