@@ -425,6 +425,7 @@ function renderWalkScreen({ inPlace = false } = {}) {
   // Entering a walk returns the sheet to its 50% rest; stepping between its stages never touches the sheet, so a size the reader chose holds.
   if (!sameWalkStage) springInspectorBack();
   else if (els.inspector.classList.contains("minimized")) setInspectorMinimized(false, { reframe: false });
+  fitWalkStopSheet(); // before the camera moves, so it aims at the fitted sheet
   // A redraw in place (a filter, a tick, late checkpoint data) leaves focus where the reader had it: the body's nodes are new,
   // so it goes to the same control among them.
   if (!inPlace) focusWalkScreen();

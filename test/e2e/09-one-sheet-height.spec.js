@@ -124,10 +124,10 @@ test.describe("one resting sheet height", () => {
   }
 });
 
-test.describe("walks never resize the sheet", () => {
+test.describe("walks and the sheet height", () => {
   const sizes = [{ width: 360, height: 640 }, { width: 390, height: 844 }];
   for (const size of sizes) {
-    test(`starting a walk and stepping through its stages keeps the sheet at its resting height at ${size.width}px`, async ({ page }) => {
+    test(`a walk rests at the normal height and a stop grows the sheet to fit, with the map still showing, at ${size.width}px`, async ({ page }) => {
       await page.setViewportSize(size);
       await boot(page, "/nearby");
       const rest = await settledSheetHeight(page);
@@ -137,11 +137,16 @@ test.describe("walks never resize the sheet", () => {
       expect(await settledSheetHeight(page), "the walk overview").toBe(rest);
       await page.locator('.walk-stop-row[data-walk-stop="0"]').click();
       await expect(page.locator("#inspector")).toHaveClass(/is-walk-stop/);
-      expect(await settledSheetHeight(page), "the first stop").toBe(rest);
-      expect(rest / size.height, "the map stays visible above the sheet").toBeLessThan(0.55);
-      await page.evaluate(() => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: 1 }); });
+      for (const stopIndex of [0, 1]) {
+        if (stopIndex) await page.evaluate((index) => { const s = walkScreen(); openWalk(s.walkId, { stopIndex: index }); }, stopIndex);
+        await waitForUiToSettle(page);
+        const sheet = await settledSheetHeight(page);
+        expect(sheet, `stop ${stopIndex + 1} is taller than the resting sheet`).toBeGreaterThan(rest);
+        expect((await page.locator("#inspector").boundingBox()).y, `stop ${stopIndex + 1} leaves map above`).toBeGreaterThan(24);
+      }
+      await page.getByRole("button", { name: "All stops" }).click();
       await waitForUiToSettle(page);
-      expect(await settledSheetHeight(page), "the second stop").toBe(rest);
+      expect(await settledSheetHeight(page), "back on the walk").toBe(rest);
     });
   }
 

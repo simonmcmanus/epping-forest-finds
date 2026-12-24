@@ -1243,6 +1243,7 @@ function setupInteractions() {
   setupNavHighlightPressFeedback();
   setupInspectorHandlers();
   setupInspectorDragResize();
+  watchWalkStopSheet();
   setupFilterPanelHandlers();
   setupSearchAndNavHandlers();
   setupRailPressGuards();
