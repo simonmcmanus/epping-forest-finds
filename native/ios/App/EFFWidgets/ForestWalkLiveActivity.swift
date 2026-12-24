@@ -107,7 +107,7 @@ private struct ActivityCard: View {
 
 @available(iOS 18.0, *)
 private struct FamilyCard: View {
-    @Environment(\.activityFamily) private var family
+    @Environment(\.activityFamily) var family
     let context: ActivityViewContext<ForestWalkActivityAttributes>
 
     var body: some View {
@@ -195,8 +195,9 @@ private struct WatchCard: View {
 
     var body: some View {
         ViewThatFits(in: .vertical) {
-            layout(dial: 48)
-            layout(dial: 40)
+            layout(dial: 48, number: 27)
+            // The text column is the taller one, so the distance shrinks too.
+            layout(dial: 40, number: 21)
         }
         .padding(.horizontal, Space.s2)
         .padding(.vertical, Space.s1)
@@ -206,11 +207,11 @@ private struct WatchCard: View {
         .widgetURL(state.url)
     }
 
-    private func layout(dial size: CGFloat) -> some View {
+    private func layout(dial size: CGFloat, number: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: Space.s1) {
             HStack(spacing: Space.s2) {
                 dial.frame(width: 48, height: 48).scaleEffect(size / 48).frame(width: size, height: size)
-                VStack(alignment: .leading, spacing: 0) { lines }
+                VStack(alignment: .leading, spacing: 0) { lines(number: number) }
                 Spacer(minLength: 0)
             }
             footer
@@ -264,10 +265,10 @@ private struct WatchCard: View {
         .accessibilityLabel(ForestGlance.direction(degrees, northUp: northUp))
     }
 
-    @ViewBuilder private var lines: some View {
+    @ViewBuilder private func lines(number: CGFloat) -> some View {
         switch glance.face {
         case .way, .coinTree:
-            distance(glance.distance ?? "")
+            distance(glance.distance ?? "", size: number)
             second(glance.name ?? "")
         case .checkedIn:
             title("Checked in", lines: 1)
@@ -283,10 +284,10 @@ private struct WatchCard: View {
     }
 
     /// "1.4km", the unit smaller and muted.
-    private func distance(_ text: String) -> some View {
+    private func distance(_ text: String, size: CGFloat) -> some View {
         let unit = text.hasSuffix("km") ? "km" : text.hasSuffix("m") ? "m" : ""
         let number = Text(String(text.dropLast(unit.count)))
-            .font(.custom("RobotoSlab-Bold", fixedSize: 27))
+            .font(.custom("RobotoSlab-Bold", fixedSize: size))
             .foregroundColor(Palette.watchInk)
         let small = Text(unit)
             .font(.custom("RobotoSlab-Bold", fixedSize: 15))

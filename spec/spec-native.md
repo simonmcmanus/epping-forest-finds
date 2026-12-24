@@ -296,9 +296,9 @@ iPhone app only (iOS 17 or later; the app still runs on 15.0). The website and A
 
 ### The card on Apple Watch
 
-With a paired Watch, the walk card and the [nearby-trees card](#nearby-trees-on-the-lock-screen) appear in the Watch's Smart Stack. From iOS 18 they have their own small layout (the `small` activity family); on iOS 17 the system's compact one shows. This is the iPhone's Live Activity, not the [Watch app](#apple-watch): it updates only when the iPhone sends a new position, and does not turn with the wrist.
+With an iPhone on iOS 18 or later and a paired Watch on watchOS 11 or later, the walk card and the [nearby-trees card](#nearby-trees-on-the-lock-screen) appear in the Watch's Smart Stack, in their own small layout (the `small` activity family). On iOS 17 nothing appears on the Watch. This is the iPhone's Live Activity, not the [Watch app](#apple-watch): it updates only when the iPhone sends a new position, and does not turn with the wrist.
 
-A round dial, the distance (unit smaller) and the place's name; below, a segment per item and the coin "N of M". Always the dark tokens; one line per text, shrinking to fit.
+A round dial, the distance (unit smaller) and the place's name; below, a segment per item and the coin "N of M". Always the dark tokens. Each text takes one line, shrinking to fit, except the card's own words when there is no distance, which may take two.
 
 | State (chosen by the iPhone) | Shows |
 | --- | --- |
@@ -310,7 +310,7 @@ A round dial, the distance (unit smaller) and the place's name; below, a segment
 | Nearby trees | Same layout for the closest tree; "Verify to earn a coin" only where coins are on offer. Within 10 m with coins: as the coin tree |
 | No fix, stale, or no trees close by | Walker (leaf for nearby trees) and the card's own words; no distance or arrow |
 
-**The arrow** points straight at the place (bearing, not a route), from the iPhone's GPS; the compass is never used. Travel-up needs a speed of 0.5 m/s or more and a course accurate to 45° or better. It moves in 15° steps, so jitter sends no new card. It needs the same fix as the distance (20 m or better, at most 20 s old). VoiceOver reads it as "north-west" (north-up) or "ahead", "to the right" and so on (travel-up).
+**The arrow** points straight at the place (bearing, not a route), from the iPhone's GPS; the compass is never used. Travel-up needs a speed of 0.5 m/s or more and a course accurate to 45° or better. It moves in 15° steps, so small GPS jitter seldom sends a new card; a bearing near a step boundary, or a speed or accuracy near those limits, can still flip it. It needs the same fix as the distance (20 m or better, at most 20 s old). VoiceOver reads it as "north-west" (north-up) or "ahead", "to the right" and so on (travel-up).
 
 The app decides all of this and sends it as the content's optional `glance` (`App/ForestGlance.swift`, compiled into both; `test/forest-glance.test.js` runs its arrow rules). The lock screen and Dynamic Island ignore it.
 

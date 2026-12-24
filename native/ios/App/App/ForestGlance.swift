@@ -41,7 +41,7 @@ struct ForestGlance: Codable, Hashable {
         let x = cos(from) * sin(to) - sin(from) * cos(to) * cos(east)
         let bearing = atan2(y, x) * 180 / .pi
         let moving = speed >= movingSpeed && course >= 0 && courseAccuracy >= 0 && courseAccuracy <= worstCourseAccuracy
-        // Whole steps, so that GPS jitter does not send a new card.
+        // Whole steps, so that small GPS jitter seldom sends a new card (near a step boundary or threshold it still can).
         var degrees = ((moving ? bearing - course : bearing) / step).rounded() * step
         degrees = degrees.truncatingRemainder(dividingBy: 360)
         if degrees > 180 { degrees -= 360 }
