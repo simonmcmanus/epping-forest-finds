@@ -259,11 +259,28 @@ test.describe("recording a walk for Apple Health", () => {
   });
 
   test("a link to the finish of a walk that is not finished opens the walk", async ({ page }) => {
-    await open(page);
-    await page.evaluate((id) => openWalk(id, { complete: true }), FOREST);
-    await expect(recordButton(page)).toBeVisible();
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, JSON.stringify(value)), [PROGRESS_KEY, { [FOREST]: allButLast(FOREST) }]);
+    await gotoAndWaitForMap(page, `/walks/${FOREST}#complete`);
+    await expect(panel(page).locator(".walk-detail")).toBeVisible();
     await expect(heading(page, "Walk complete")).toHaveCount(0);
     expect(new URL(page.url()).hash).toBe("");
+  });
+
+  test("Forward to the finish of a walk that was started again opens the walk", async ({ page }) => {
+    await open(page, { app: false, progress: { [FOREST]: completed(FOREST) } });
+    await page.evaluate((id) => openWalk(id, { complete: true }), FOREST);
+    await expect(heading(page, "Walk complete")).toBeVisible();
+    await page.goBack();
+    await button(page, "Start again").click();
+    await button(page, "Yes, start again").click();
+    await expect(button(page, "Start the walk")).toBeVisible();
+
+    await page.goForward();
+    await expect.poll(() => new URL(page.url()).hash).toBe("");
+    await expect(panel(page).locator(".walk-detail")).toBeVisible();
+    await expect(heading(page, "Walk complete")).toHaveCount(0);
   });
 
   test("another walk's complete card still carries the recording, and can finish it", async ({ page }) => {
