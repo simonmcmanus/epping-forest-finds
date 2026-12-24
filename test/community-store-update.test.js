@@ -49,7 +49,11 @@ function service({ stale = false, putStatus = null } = {}) {
     if (!first.has(key)) first.set(key, current.get(key));
     return new Response(null, { status: 200, headers: { etag } });
   };
-  return { fetch, reads, puts };
+  const stored = (name) => {
+    const found = [...current].find(([key]) => key.endsWith(`/${name}`));
+    return found ? JSON.parse(found[1].body) : null;
+  };
+  return { fetch, reads, puts, stored };
 }
 
 // Runs `fn` with the store as a Lambda-compat function (event.blobs) or an environment-configured one gets it.
@@ -113,6 +117,18 @@ for (const fromEnvironment of [false, true]) {
     }, { uncached: false, fromEnvironment });
   });
 }
+
+// The limit of the case above: with only lagging reads, a change cannot be made safely, so it fails.
+test("without an uncached address and with lagging reads a change fails rather than overwriting a newer one", async () => {
+  await withStore({ stale: true }, async (store, fake) => {
+    await store.update("count", increment, FAST);
+    await store.update("count", increment, FAST); // the first version is still the current one
+    const before = fake.puts.length;
+    await assert.rejects(store.update("count", increment, FAST), /could not update count: too much contention/);
+    assert.equal(fake.puts.length - before, 10, "every attempt was refused");
+    assert.deepEqual(fake.stored("count"), { n: 2 });
+  }, { uncached: false });
+});
 
 for (const fromEnvironment of [false, true]) {
   test(`a data deletion just made is honoured while ordinary reads lag (${fromEnvironment ? "environment" : "request"} configuration)`, async () => {

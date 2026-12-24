@@ -1,6 +1,6 @@
 // POST /api/community/report — store one community report (tree or place verification).
 // Idempotent on the client-generated report id, so an outbox retry never double-counts.
-const { openStore, putIfNew, updateKey, MINE_LOG_MAX, readStrict } = require("./lib/community-store");
+const { openStore, putIfNew, updateKey, MINE_LOG_MAX, readLatest } = require("./lib/community-store");
 const { validateReport } = require("./lib/community-consensus");
 const { checkRateLimit, configuredCommunityLimits, configuredCommunityDailyLimits, clientIp, dailyKeyHash } = require("./lib/report-rate-limit");
 const { parsePhoto, savePhoto, PRIVATE_TREE_PHOTOS, deletePhoto } = require("./lib/report-photo");
@@ -41,7 +41,8 @@ async function ensureMine(store, stored, deviceId) {
 }
 
 // Writes the log entry for a report that is already stored. Returns null once it is there, else the answer to
-// give: a retryable 503, so the outbox keeps the item and the resend's duplicate path adds the entry.
+// give: a retryable 503, so the outbox keeps the item and the resend's duplicate path adds the entry. `saved`
+// and `ts` tell the app the server has the report, so giving up on the resends does not mark it failed.
 async function logForDevice(store, stored, deviceId) {
   try {
     await ensureMine(store, stored, deviceId);
@@ -49,7 +50,7 @@ async function logForDevice(store, stored, deviceId) {
   } catch {
     // Without the error: its message holds the device id.
     console.warn("[community] report not added to its device's list, a resend was asked for");
-    const retry = respond(503, { error: "Your report is saved, but it isn't in your list yet." });
+    const retry = respond(503, { error: "Your report is saved, but it isn't in your list yet.", saved: true, ts: stored.ts });
     retry.headers["Retry-After"] = String(MINE_RETRY_AFTER_SECONDS);
     return retry;
   }
@@ -154,14 +155,15 @@ exports.handler = async (event) => {
     // The photo goes only when the ledger can be read and no stored report uses it; the retry saves it again.
     if (report.photoId) {
       try {
-        const found = await readStrict(store, key);
+        const found = await readLatest(store, key);
         if (!found || found.photoId !== report.photoId) await deletePhoto(event, report.photoId);
       } catch { /* an unreferenced private photo at worst */ }
     }
     return respond(503, { error: "Could not save the report. Please try again." });
   }
   if (!created) {
-    const found = await store.get(key);
+    // Read as missing above, so re-read from the latest.
+    const found = await readLatest(store, key).catch(() => null);
     // The photo goes only when the stored report is seen not to use it: the store client retries a write whose answer
     // was lost, and that retry is refused by this request's own report. Best effort: a kept or failed cleanup only
     // leaves an unreferenced private photo.

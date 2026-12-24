@@ -2,6 +2,7 @@
 // and the log add up across them. The device id stays the ledger key; an account is only a list of
 // device ids, so no reports are moved or rewritten when someone signs in.
 const crypto = require("crypto");
+const { readStrict } = require("./community-store");
 const { EMPTY_SCORE } = require("./community-computed");
 const { loadDeviceOwners } = require("./community-links");
 
@@ -42,10 +43,12 @@ async function linkDevice(store, account, deviceId) {
 // was merged into. Followed a few hops so a chain of merges resolves, with a cap so a cycle cannot loop.
 const ALIAS_PREFIX = "accountalias/";
 
-async function canonicalAccount(store, key) {
+// With `strict`, an alias that cannot be read throws instead of reading as "not merged".
+async function canonicalAccount(store, key, { strict = false } = {}) {
   let current = key;
   for (let hop = 0; hop < 5; hop += 1) {
-    const alias = await store.get(`${ALIAS_PREFIX}${current}`);
+    const aliasKey = `${ALIAS_PREFIX}${current}`;
+    const alias = await (strict ? readStrict(store, aliasKey) : store.get(aliasKey));
     if (!alias || !alias.to || alias.to === current) return current;
     current = alias.to;
   }
@@ -53,7 +56,7 @@ async function canonicalAccount(store, key) {
 }
 
 // The account a signed-in session acts for, after any merges.
-const accountOf = (store, session) => canonicalAccount(store, accountKey(session.sub));
+const accountOf = (store, session, options) => canonicalAccount(store, accountKey(session.sub), options);
 
 // Brings every device of one account under another, and aliases the first to the second. The caller is
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias

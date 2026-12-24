@@ -11,7 +11,7 @@
 // The deployed store is eventually consistent: a new key is readable at once, an update to an existing key can take
 // up to 60 seconds. So a claim is its own new key, never something read back from the updated code record.
 const crypto = require("crypto");
-const { putIfNew } = require("./community-store");
+const { putIfNew, readStrict, readLatest } = require("./community-store");
 const { claimSlot } = require("./report-rate-limit");
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no i, l, o, 0, 1: easy to read aloud
@@ -62,26 +62,27 @@ async function takeTry(store, { account, ip }, now = Date.now()) {
 }
 
 // When was this code revoked (ms), or 0 if it was not. Reads the revoke record, then the old in-record field.
-async function revokedAtOf(store, code, record) {
-  const revoked = await store.getStrict(`${REVOKED_PREFIX}${code}`);
+async function revokedAtOf(store, code, record, read = readStrict) {
+  const revoked = await read(store, `${REVOKED_PREFIX}${code}`);
   if (revoked) return Number(revoked.at) || 1;
   return (record && record.revokedAt) || 0;
 }
 
 // The claim on the code, as written: { account, spent? }, account null if unclaimed. The claim record decides; codes
 // claimed before it existed only have claimedBy.
-async function claimOf(store, code, record) {
-  const claim = await store.getStrict(`${CLAIM_PREFIX}${code}`);
+async function claimOf(store, code, record, read = readStrict) {
+  const claim = await read(store, `${CLAIM_PREFIX}${code}`);
   return claim || { account: (record && record.claimedBy) || null };
 }
 
 // The account that holds the code now, or null. A claimant that has since been merged is followed to the surviving
 // account, so a merge the claim does not show yet (a slow read, or a dropped code) still resolves.
-async function holderOf(store, code, record) {
-  const claimant = (await claimOf(store, code, record)).account;
+async function holderOf(store, code, record, options) {
+  // A claim that reads as missing may only be a remembered miss, so it is asked for again from the latest.
+  const claimant = (await claimOf(store, code, record)).account || (await claimOf(store, code, record, readLatest)).account;
   if (!claimant) return null;
   const { canonicalAccount } = require("./community-account");
-  return canonicalAccount(store, claimant);
+  return canonicalAccount(store, claimant, options);
 }
 
 const WITHDRAWN = { ok: false, status: 410, error: "That beta link has been withdrawn." };
@@ -145,7 +146,7 @@ async function redeem(store, session, value) {
   const code = normalizeCode(value);
   if (!code) return { ok: false, status: 400, error: INVALID };
   const { accountOf } = require("./community-account");
-  const account = await accountOf(store, session);
+  const account = await accountOf(store, session, { strict: true });
   const record = await store.getStrict(`${CODE_PREFIX}${code}`);
   if (!record) return { ok: false, status: 404, error: INVALID };
   if (await revokedAtOf(store, code, record)) return WITHDRAWN;
@@ -157,20 +158,22 @@ async function redeem(store, session, value) {
   const canRetry = (held) => held.account === account && !held.spent;
   const held = await claimOf(store, code, record);
   if (held.account) {
-    if (await betaMember(store, session)) return { ...used, member: true };
+    // Throws when it cannot be read, so a member is asked to try again rather than told the link is used.
+    if (await holdsGrant(store, account, { strict: true })) return { ...used, member: true };
     // The claimant whose grant never finished writing (a store error after the claim) retries the same link. A code a
     // merge dropped must stay used.
     return canRetry(held) ? grant(store, account, code) : used;
   }
   const claim = { account, at: Date.now() };
   if (!(await putIfNew(store, `${CLAIM_PREFIX}${code}`, claim))) {
-    if (await revokedAtOf(store, code, record)) return WITHDRAWN;
+    // Both keys were read as missing above, so they are re-read from the latest.
+    if (await revokedAtOf(store, code, record, readLatest)) return WITHDRAWN;
     // Lost the race, unless the claim is this account's own (a second tap, or a write retried by the store client).
-    return canRetry(await claimOf(store, code, record)) ? grant(store, account, code) : used;
+    return canRetry(await claimOf(store, code, record, readLatest)) ? grant(store, account, code) : used;
   }
   // For the admin list and leaderboard names. Access never depends on reading this back.
   await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: claim.at });
-  if (await revokedAtOf(store, code, record)) return WITHDRAWN;
+  if (await revokedAtOf(store, code, record, readLatest)) return WITHDRAWN;
   return grant(store, account, code);
 }
 
@@ -178,11 +181,20 @@ async function redeem(store, session, value) {
 async function grant(store, account, code) {
   await store.put(`${USER_PREFIX}${account}`, { code, at: Date.now() });
   const after = await store.getStrict(`${CODE_PREFIX}${code}`);
-  if (!after || (await revokedAtOf(store, code, after))) {
+  if (!after || (await revokedAtOf(store, code, after, readLatest))) {
     await store.delete(`${USER_PREFIX}${account}`);
     return WITHDRAWN;
   }
   return { ok: true };
+}
+
+// Does this account hold a live grant? Throws when the store cannot be read.
+async function holdsGrant(store, account, options) {
+  const member = await store.getStrict(`${USER_PREFIX}${account}`);
+  if (!member) return false;
+  // The code is the authority: a revoked code, or one held by someone else, ends access even if clean-up never ran.
+  const record = await store.getStrict(`${CODE_PREFIX}${member.code}`);
+  return Boolean(record && (await holderOf(store, member.code, record, options)) === account && !(await revokedAtOf(store, member.code, record)));
 }
 
 // Does this signed-in account have beta access? A store that cannot be read never grants.
@@ -190,12 +202,7 @@ async function betaMember(store, session) {
   if (!session || !session.sub) return false;
   try {
     const { accountOf } = require("./community-account");
-    const account = await accountOf(store, session);
-    const member = await store.getStrict(`${USER_PREFIX}${account}`);
-    if (!member) return false;
-    // The code is the authority: a revoked code, or one held by someone else, ends access even if clean-up never ran.
-    const record = await store.getStrict(`${CODE_PREFIX}${member.code}`);
-    return Boolean(record && (await holderOf(store, member.code, record)) === account && !(await revokedAtOf(store, member.code, record)));
+    return await holdsGrant(store, await accountOf(store, session));
   } catch {
     return false;
   }

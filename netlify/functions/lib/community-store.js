@@ -172,6 +172,12 @@ function readStrict(store, key) {
   return store.getStrict ? store.getStrict(key) : store.get(key);
 }
 
+// A strict read that includes a write just made, where the store offers one (`getLatest`). For re-reading a key
+// that was read as missing earlier in the request, which an ordinary read can still serve as missing.
+function readLatest(store, key) {
+  return store.getLatest ? store.getLatest(key) : readStrict(store, key);
+}
+
 // Atomic helpers that use the store's own primitives and, for a store without them (older test fakes),
 // fall back to read-then-write.
 async function putIfNew(store, key, value) {
@@ -188,4 +194,4 @@ async function updateKey(store, key, fn, options) {
   return next;
 }
 
-module.exports = { readStrict, putIfNew, updateKey, openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };
+module.exports = { readStrict, readLatest, putIfNew, updateKey, openStore, MINE_LOG_MAX, branchName, communityStoreName, communityLocalDir };

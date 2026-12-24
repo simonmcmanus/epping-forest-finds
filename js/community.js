@@ -3460,12 +3460,14 @@ if (typeof window !== "undefined" && window.addEventListener) {
     const local = communityReadLocal();
     const key = Object.keys(local).find((k) => local[k].id === detail.item.id);
     if (!key) return;
-    if (detail.ok) {
+    // A report the server says it holds counts as received, even when the outbox gave up resending it.
+    if (detail.ok || detail.saved) {
       if (detail.response && detail.response.issueUrl) local[key].issueUrl = detail.response.issueUrl;
       local[key].sentAt = Date.now(); // the next score can only include it if it was built after this
       // The server's time for the report: compared with the snapshot's (also server) time instead of the phone's.
       // `storedAt` is taken after the report was stored; an older server (or a repeat) only gives `ts`.
-      const serverStamp = detail.response && (Number(detail.response.storedAt) > 0 ? Number(detail.response.storedAt) : Number(detail.response.ts));
+      const answer = detail.saved || detail.response;
+      const serverStamp = answer && (Number(answer.storedAt) > 0 ? Number(answer.storedAt) : Number(answer.ts));
       if (serverStamp > 0) local[key].serverTs = serverStamp;
       delete local[key].failed;
       delete local[key].retry;

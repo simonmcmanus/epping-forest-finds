@@ -184,7 +184,7 @@ jobs:
             because a fresh run otherwise branches from `main` independently
             of it, the two would edit the same data files on diverging
             branches and conflict with each other the moment either one is
-            merged. Run `gh pr list --state open --json
+            merged. Run `gh pr list --state open --limit 200 --json
             number,headRefName,title,isCrossRepository --jq
             '[.[] | select(.isCrossRepository | not)]'` (the filter drops
             cross-repository PRs: only branches in this repository count).
@@ -705,7 +705,12 @@ jobs:
             4. If the changeset is non-empty:
                a. Branch:
                   - OPEN LEDGER PR found in HOUSEKEEPING: check out its head
-                    branch instead of starting fresh --
+                    branch instead of starting fresh. Step 2g has changed
+                    data/business-watch.json and data/verification.json on
+                    main's checkout, which can make git refuse the switch, so
+                    restore those two files first (the scripts that write them
+                    run again after the merge) --
+                      git checkout -- data/business-watch.json data/verification.json
                       git fetch origin <branch>
                       git checkout <branch>
                       git merge origin/main --no-edit
@@ -724,7 +729,14 @@ jobs:
                     The first run only saw main's checkout; this branch has
                     its own older data/business-watch.json, and this is what
                     takes withdrawn approvals off it. If it fails, the same
-                    rule as in step 2g applies.
+                    rule as in step 2g applies. Then record this run's two
+                    source checks on this branch too, writing their output
+                    aside so this run's /tmp/auto-changeset.json stays as it is:
+
+                      python3 scripts/fsa_business_diff.py --out /tmp/fsa-diff-branch.json || true
+                      python3 scripts/osm_business_diff.py \
+                        --out /tmp/osm-diff-branch.json \
+                        --changeset /tmp/branch-changeset.json
                   - No OPEN LEDGER PR: git checkout -b
                     weekly-data-report/<date>-$RUN_NUMBER (the run-number
                     suffix keeps this collision-free from any branch a

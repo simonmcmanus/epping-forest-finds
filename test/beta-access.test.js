@@ -523,6 +523,57 @@ test("when who holds a code cannot be read, nobody is given access", async () =>
   });
 });
 
+// Reads of the given keys fail until `down` is cleared, as in a storage blip.
+function readsFail(store, prefix) {
+  const flaky = { ...store, down: true };
+  flaky.getStrict = async (key) => {
+    if (flaky.down && key.startsWith(prefix)) throw new Error("blip");
+    return store.getStrict(key);
+  };
+  flaky.get = (key) => flaky.getStrict(key).catch(() => null); // the real store's `get` reads a failure as nothing
+  return flaky;
+}
+
+// Every read redeem makes to decide whether the caller is already a member.
+for (const prefix of ["beta-user/", "accountalias/"]) {
+  test(`a tester opening a used link while ${prefix} cannot be read is asked to try again, not told it is used`, async () => {
+    const inner = memoryStore();
+    const account = require("../netlify/functions/lib/community-account.js");
+    await withStore(inner, async () => {
+      const { code } = await create();
+      await redeemAs("auth0|old", code);
+      // The claim is spent once the sign-ins are merged, so only the membership check can let this person on.
+      await account.mergeAccounts(inner, accountKeyOf("auth0|old"), accountKeyOf("auth0|a"));
+      const flaky = readsFail(inner, prefix);
+      redeem.setStore(flaky);
+      const sub = prefix === "accountalias/" ? "auth0|old" : "auth0|a";
+      const response = await redeemAs(sub, code);
+      assert.equal(response.statusCode, 503);
+      assert.equal(JSON.parse(response.body).error, "Storage unavailable. Try again.");
+      flaky.down = false;
+      const again = await redeemAs(sub, code);
+      assert.equal(again.statusCode, 409);
+      assert.equal(JSON.parse(again.body).member, true);
+    });
+  });
+}
+
+test("a claimant's retry is let in when the store still remembers the code as unclaimed", async () => {
+  const inner = staleStore({}, { cachedMisses: ["beta-claim/"] });
+  await withStore(inner, async () => {
+    const { code } = await create();
+    let failed = false;
+    const flaky = { ...inner, async put(key, value) {
+      if (key.startsWith("beta-user/") && !failed) { failed = true; throw new Error("transient"); }
+      return inner.put(key, value);
+    } };
+    await assert.rejects(beta.redeem(flaky, { sub: "auth0|a" }, code));
+    assert.equal((await redeemAs("auth0|b", code)).statusCode, 409);
+    assert.equal((await redeemAs("auth0|a", code)).statusCode, 200);
+    assert.equal(await communityFor("auth0|a"), true);
+  });
+});
+
 // --- The alpha gate: a redeemed code lets the tester into the app ---
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");

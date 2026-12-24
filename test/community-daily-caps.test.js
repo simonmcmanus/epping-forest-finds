@@ -221,6 +221,8 @@ test("a report missing from the device's log is asked to be sent again, and the 
   assert.ok(store.data.has(`reports/${saved.id}`), "the report is stored");
   assert.ok(logged.mock.callCount() >= 1, "the failure is logged");
   assertNoDeviceId(logged);
+  const answer = JSON.parse(first.body);
+  assert.deepStrictEqual([answer.saved, answer.ts], [true, store.data.get(`reports/${saved.id}`).ts], "the app is told the server has it, and since when");
   const counts = () => [...store.data.keys()].filter((k) => /^(devices|ips)\//.test(k)).map((k) => store.data.get(k).n);
   assert.deepStrictEqual(counts(), [1, 1], "the daily counts are updated");
   assert.strictEqual((await post(saved)).statusCode, 503, "a resend is asked for again while the log still cannot be written");

@@ -8,7 +8,7 @@
 // An entry is { d: device credited, k: what it was paid for (e.g. "verify|tree:12"), p: points }. Two entries are
 // the same coin when the same person holds them: a device counts as the account it is linked to, so linking
 // devices later, or a person's second device earning the same thing, never pays one person twice.
-const { readStrict, updateKey } = require("./community-store");
+const { readStrict, updateKey, readLatest } = require("./community-store");
 
 const PAID_COINS_KEY = "paid-coins";
 // Data deletion leaves `deleted-coins/<deviceId>` = { at } behind. A rebuild that began before `at`, or within
@@ -44,7 +44,7 @@ async function writeTombstones(store, deviceIds, at = Date.now()) {
 async function loadIgnoredDevices(store, since) {
   const ignored = new Set();
   for (const key of await (store.listLatest ? store.listLatest(TOMBSTONE_PREFIX) : store.list(TOMBSTONE_PREFIX))) {
-    const tomb = await (store.getLatest ? store.getLatest(key) : readStrict(store, key));
+    const tomb = await readLatest(store, key);
     if (!tomb) continue;
     const at = Number(tomb.at);
     if (Number.isFinite(at) && at > since - STALE_READ_WINDOW_MS) ignored.add(key.slice(TOMBSTONE_PREFIX.length));
