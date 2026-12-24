@@ -199,7 +199,7 @@ test.describe("First-load entrance", () => {
     const widthPerCssPixel = () => page.evaluate(() => els.canvas.width / els.canvas.clientWidth);
     // Past the moment a camera move on its own would have the map sharp again.
     await cameraStill(page);
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => performance.now() - state.canvasMotion.lastMotionAt > MOTION_STILL_MS);
     expect(await widthPerCssPixel()).toBeLessThanOrEqual(1.55);
     await page.evaluate(() => { entranceFinish(); });
     await expect.poll(widthPerCssPixel).toBeGreaterThan(1.9);
