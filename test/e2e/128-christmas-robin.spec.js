@@ -19,15 +19,17 @@ const robin = (page) => page.getByRole("button", { name: "Christmas robin" });
 const snow = (page) => page.locator(".christmas-snow");
 
 // Feet on the panel's top edge (the phone's bottom sheet), or tucked into its top corner (the side panel).
+// Both boxes are read in one call, so they are from the same frame and a busy machine has only one trip to make.
 async function expectPerched(page) {
-  await expect.poll(async () => {
-    const bird = await robin(page).boundingBox();
-    const panel = await page.locator("#inspector").boundingBox();
-    const mobile = (page.viewportSize()?.width ?? 0) <= 760;
-    const vertical = mobile ? Math.abs(bird.y + bird.height - panel.y) : Math.abs(bird.y - panel.y - 4);
-    const onRight = bird.x > panel.x + panel.width / 2 && bird.x + bird.width <= panel.x + panel.width;
+  await expect.poll(() => page.evaluate(() => {
+    const button = document.querySelector(".christmas-robin");
+    if (!button?.checkVisibility({ visibilityProperty: true })) return false;
+    const bird = button.getBoundingClientRect();
+    const panel = document.getElementById("inspector").getBoundingClientRect();
+    const vertical = window.innerWidth <= 760 ? Math.abs(bird.bottom - panel.top) : Math.abs(bird.top - panel.top - 4);
+    const onRight = bird.left > panel.left + panel.width / 2 && bird.right <= panel.right;
     return vertical <= 2 && onRight;
-  }).toBe(true);
+  })).toBe(true);
 }
 
 // The beak is on the title's lettering: it reaches the last letter, at a height within the first line.
@@ -81,6 +83,14 @@ async function openSettled(page) {
   await expect(snow(page)).toHaveCount(0, { timeout: 15_000 });
   await expect(robin(page)).not.toHaveClass(/is-arriving/);
   await waitForUiToSettle(page);
+  // The page's clock also runs by itself, so a slow run can be most of the way to the first visit, or past it, by now.
+  // A visit that was due starts its count again here, and only fastForward brings it on.
+  await page.evaluate(() => {
+    if (!christmasRobin.timer) return; // never scheduled: leave that for the test to find
+    christmasRobinEndVisit();
+    christmasRobin.visits = 0;
+    christmasRobinSchedule(CHRISTMAS_ROBIN_FIRST_VISIT_MS);
+  });
 }
 
 test.describe("with motion", () => {
@@ -257,7 +267,16 @@ test.describe("with motion", () => {
 
   test("the title stays still while the robin pecks it, and the beak is never behind anything", { tag: "@desktop" }, async ({ page }) => {
     await openSettled(page);
+    // Held at its start: a visit is over in seconds, too soon on a busy machine to be sure of looking at it in time.
+    await page.evaluate(() => {
+      document.addEventListener("animationstart", (event) => {
+        if (event.animationName !== "christmas-robin-visit-out") return;
+        document.querySelector(".christmas-robin").getAnimations({ subtree: true }).forEach((a) => a.pause());
+        window.__robinHeld = true;
+      }, true);
+    });
     await page.clock.fastForward(9_000);
+    await page.waitForFunction(() => /** @type {any} */ (window).__robinHeld);
     await expect(visiting(page)).toHaveCount(1);
     expect(await stepFlight(page, 2500)).toEqual(clearFlight);
   });
@@ -476,8 +495,8 @@ test("the robin never perches over the anchor bar or its button, and goes back w
 
 test("the robin moves aside for a button in its usual place, or hides when there is no room", { tag: "@desktop" }, async ({ page }) => {
   await open(page);
-  await expectPerched(page);
   await waitForUiToSettle(page);
+  await expectPerched(page);
   const usual = await robin(page).boundingBox();
   await page.evaluate((box) => {
     const button = document.createElement("button");
