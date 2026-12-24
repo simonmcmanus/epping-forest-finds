@@ -24,6 +24,10 @@ test("a long story with no sentence end is cut at a word, with an ellipsis", () 
 test("a named tree tells the first sentence of its history", () => {
   const named = { historicalSignificance: ["It was first known as the Cuckoo Oak. It was renamed later.", "More."] };
   assert.equal(treeArrivalStory({ treeForm: "Veteran Pollard", girthMetres: 6 }, named), "It was first known as the Cuckoo Oak.");
+  assert.equal(treeArrivalStory({}, { name: "Bedford's Oak", ...named }), "Bedford's Oak. It was first known as the Cuckoo Oak.");
+  assert.equal(treeArrivalStory({}, { name: "Bedford's Oak", historicalSignificance: ["Bedford's Oak was named for a duke."] }), "Bedford's Oak was named for a duke.");
+  const long = treeArrivalStory({}, { name: "Bedford's Oak", historicalSignificance: [`It was ${"very ".repeat(40)}old.`] });
+  assert.ok(long.startsWith("Bedford's Oak. It was very") && long.length <= 141, long);
 });
 
 test("a veteran tree tells its form and girth, and how many people reach round a big one", () => {
@@ -35,12 +39,31 @@ test("a veteran tree tells its form and girth, and how many people reach round a
   assert.equal(treeArrivalStory({ treeForm: "Veteran", girthMetres: "" }), "");
 });
 
-test("a walk stop tells its fact unless the fact is doubtful", () => {
-  assert.equal(walkStopArrivalStory({ fact: "Built in 1883.", confidence: "high for plaque, low for folklore claim" }), "Built in 1883.");
-  assert.equal(walkStopArrivalStory({ fact: "Built in 1883." }), "Built in 1883.");
+test("a walk stop says nothing when any part of its confidence is low", () => {
+  assert.equal(walkStopArrivalStory({ fact: "Built in 1883.", confidence: "high for plaque, low for folklore claim" }), "");
   assert.equal(walkStopArrivalStory({ fact: "Boudica fought here.", confidence: "low" }), "");
   assert.equal(walkStopArrivalStory({ fact: "Boudica fought here.", confidence: "Low-medium" }), "");
+  assert.equal(walkStopArrivalStory({ fact: "Built in 1883.", confidence: "high, see below" }), "Built in 1883.");
+  assert.equal(walkStopArrivalStory({ fact: "Built in 1883." }), "Built in 1883.");
   assert.equal(walkStopArrivalStory({}), "");
+});
+
+test("a walk stop's legend is told only when the whole of it fits", () => {
+  const legend = "Local legend says cars here roll uphill. This is usually treated as an optical illusion.";
+  assert.equal(walkStopArrivalStory({ fact: legend, confidence: "medium" }), legend);
+  const long = `Local legend says cars here roll uphill, and drivers have told of it for a great many years. ${"It is usually treated as an optical illusion. ".repeat(2)}`;
+  assert.equal(walkStopArrivalStory({ fact: long, confidence: "medium" }), "");
+  const tradition = `Visitor sources link this spot with a highwayman. ${"They do not agree on where he stood. ".repeat(3)}`;
+  assert.equal(walkStopArrivalStory({ fact: tradition, kind: "tradition" }), "");
+  // Plain history may still be shortened.
+  assert.notEqual(walkStopArrivalStory({ fact: "The hall was built for the town after the loss of lopping rights. ".repeat(3), kind: "place" }), "");
+});
+
+test("a tree under a metre round is told without its girth", () => {
+  assert.equal(treeArrivalStory({ treeForm: "Veteran Pollard", girthMetres: 0.4 }), "A pollard.");
+  assert.equal(treeArrivalStory({ treeForm: "Veteran Pollard", girthMetres: 0.97 }), "A pollard.");
+  assert.equal(treeArrivalStory({ treeForm: "Veteran Pollard", girthMetres: 1 }), "A pollard, 1 m round.");
+  assert.equal(treeArrivalStory({ treeForm: null, girthMetres: 0.4 }), "");
 });
 
 test("a long story is not cut down to a first sentence that says next to nothing", () => {

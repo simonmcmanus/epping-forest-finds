@@ -211,7 +211,7 @@ final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WC
             let story = walk.justCheckedIn.flatMap { walk.stops.indices.contains($0) ? walk.stops[$0].story : nil }
             return .finished(title: snapshot.title, stops: total, story: story)
         }
-        if let done = walk.justCheckedIn, let next = walk.nextStop {
+        if let done = walk.justCheckedIn, walk.stops.indices.contains(done), let next = walk.nextStop {
             return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name, story: walk.stops[done].story)
         }
         guard following, let position = walk.nextStop else { return .noWalk }

@@ -43,13 +43,18 @@ function arrivalStoryTreeForm(treeForm) {
 }
 
 // `namedStory` is the named-tree registry's entry for this tree, when it has one. Never states an age.
+// A girth under a metre is not credible for a veteran tree, so it is left out.
 function treeArrivalStory(tree, namedStory) {
   const history = namedStory?.historicalSignificance;
   const told = String((Array.isArray(history) ? history[0] : history) || "").trim();
-  if (told) return capArrivalStory(told.slice(0, arrivalStorySentenceEnds(told)[0] || told.length));
+  if (told) {
+    const first = told.slice(0, arrivalStorySentenceEnds(told)[0] || told.length);
+    const name = String(namedStory.name || "").trim();
+    return capArrivalStory(!name || first.toLowerCase().includes(name.toLowerCase()) ? first : `${name}. ${first}`);
+  }
   const form = arrivalStoryTreeForm(tree?.treeForm);
   const metres = Number(tree?.girthMetres);
-  const girth = Number.isFinite(metres) && metres > 0 ? Math.round(metres * 10) / 10 : 0;
+  const girth = Number.isFinite(metres) && metres >= 1 ? Math.round(metres * 10) / 10 : 0;
   if (!form && !girth) return "";
   const noun = form || "veteran tree";
   const facts = `${/^[aeiou]/.test(noun) ? "An" : "A"} ${noun}${girth ? `, ${girth} m round` : ""}.`;
@@ -59,10 +64,16 @@ function treeArrivalStory(tree, namedStory) {
   return `${facts} It takes ${people} or ${people + 1} people to reach round it.`;
 }
 
-// A stop's fact is only told when the walk's own data does not doubt it.
+// Legend and folklore read as such only with their caveat, so they are never shortened.
+const ARRIVAL_STORY_LEGEND = /legend|folklore|tradition|ghost|myth|rumour/i;
+
+// A stop's fact is only told when the walk's own data puts no part of it low, and a legend only whole.
 function walkStopArrivalStory(stop) {
-  if (/^\s*low/i.test(String(stop?.confidence || ""))) return "";
-  return capArrivalStory(stop?.fact);
+  const confidence = String(stop?.confidence || "");
+  if (/\blow\b/i.test(confidence)) return "";
+  const fact = String(stop?.fact || "").replace(/\s+/g, " ").trim();
+  const legend = ARRIVAL_STORY_LEGEND.test(`${stop?.kind || ""} ${confidence} ${fact}`);
+  return legend && fact.length > ARRIVAL_STORY_MAX ? "" : capArrivalStory(fact);
 }
 
 if (typeof module !== "undefined" && module.exports) {

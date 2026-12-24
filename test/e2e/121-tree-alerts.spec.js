@@ -116,6 +116,19 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(session.targets.filter((t) => t.kind !== "plaque").every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
   });
 
+  test("plaques are only mentioned while the filters show them", async ({ page }) => {
+    await setup(page);
+    await gotoAndWaitForMap(page);
+    await page.evaluate(() => setOverviewFilters(["trees"]));
+    await gotoAndWaitForMap(page, "/settings");
+    await offerButton(page).click();
+    await expect(card(page)).toContainText("Verify the tree to earn a coin");
+    await expect(card(page)).not.toContainText("plaques");
+    await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+    await expect(description(page)).toContainText("and again beside it.");
+    await expect(description(page)).not.toContainText("plaques");
+  });
+
   test("turning the switch off stops the alerts and forgets the opt-in", async ({ page }) => {
     await setup(page, { permissions: GRANTED, optedIn: true });
     await gotoAndWaitForMap(page, "/settings");

@@ -74,6 +74,14 @@ function treeAlertPlaqueTargets(plaques, { origin, distance, keyOf, titleOf, sto
   return found.sort((a, b) => a.metres - b.metres).slice(0, limit);
 }
 
+// One session's targets, nearest first. Plaques take their places in the cap first, so thousands of trees
+// cannot crowd them out. `trees` is empty when the filters show none.
+function treeAlertSessionTargets(trees, plaques, treeOptions, plaqueOptions) {
+  const plaqueTargets = treeAlertPlaqueTargets(plaques, plaqueOptions);
+  const treeTargets = treeAlertTargets(trees, { ...treeOptions, limit: TREE_ALERTS_MAX_TARGETS - plaqueTargets.length });
+  return [...plaqueTargets, ...treeTargets].sort((a, b) => a.metres - b.metres);
+}
+
 // What stops alerts working, from the plugin's status: "notifications", "location" or "". A permission not
 // yet asked for is not a problem.
 function treeAlertsProblem(status) {
@@ -134,11 +142,18 @@ function treeAlertsWalkHtml() {
   return appIconHtml("walking-large", "app-icon walk-icon inline-icon");
 }
 
+// Plaques are only promised while the filters show them. The chip itself answers before any place has loaded.
+function treeAlertsPlaqueSentence() {
+  const filters = treeAlertsFilters();
+  const shown = filters.includes("plaques") || filters.includes("blue_plaques") || treeAlertsPlaques(filters).length > 0;
+  return shown ? " It also tells you about plaques you pass." : "";
+}
+
 function treeCheckDescriptionHtml() {
   if (!treeAlertsSupported()) return "A gentle nudge to check trees you’re standing next to.";
   const live = treeAlertsWanted() && !treeAlertsProblem(treeAlertsStatus) && !treeAlertsNeedsAsk(treeAlertsStatus);
   return `A nudge to verify trees near you, and earn a coin ${treeAlertsCoinHtml()}.${live
-    ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it. It also tells you about plaques you pass.` : ""}`;
+    ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it.${treeAlertsPlaqueSentence()}` : ""}`;
 }
 
 const TREE_ALERTS_PROBLEM_TEXT = {
@@ -183,7 +198,7 @@ function treeAlertsShowAsk() {
   showLocationInviteBanner("", {
     ask: "tree-alerts",
     title: "Tree check reminders",
-    messageHtml: `For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away. Verify the tree to earn a coin ${treeAlertsCoinHtml()}. It also tells you about plaques you pass. This uses more battery. It stays on your iPhone.`,
+    messageHtml: `For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away. Verify the tree to earn a coin ${treeAlertsCoinHtml()}.${treeAlertsPlaqueSentence()} This uses more battery. It stays on your iPhone.`,
     acceptLabel: "Turn on alerts",
     recordsChoice: false,
     onAccept: async () => {
@@ -282,15 +297,7 @@ async function treeAlertsSyncNow() {
   if (fix) treeAlertsNoteGoodFix(fix);
   const origin = fix || (treeAlertsRunning ? treeAlertsSentFrom : null);
   if (!origin || (wantsTrees && !state.trees.length)) return; // still dirty: the next fix tries again
-  const plaqueTargets = treeAlertPlaqueTargets(plaques, {
-    origin,
-    distance: distanceMetres,
-    keyOf: placeHashKey,
-    titleOf: placeDetailTitle,
-    storyOf: plaqueArrivalStory,
-  });
-  // Plaques take their places in the cap first, so thousands of trees cannot crowd them out.
-  const treeTargets = !wantsTrees ? [] : treeAlertTargets(state.trees, {
+  const targets = treeAlertSessionTargets(wantsTrees ? state.trees : [], plaques, {
     origin,
     reported: communityReadLocal(),
     distance: distanceMetres,
@@ -298,9 +305,13 @@ async function treeAlertsSyncNow() {
     targetOf: communityTreeTarget,
     keyOf: treeHashKey,
     storyOf: treeAlertsTreeStory,
-    limit: TREE_ALERTS_MAX_TARGETS - plaqueTargets.length,
+  }, {
+    origin,
+    distance: distanceMetres,
+    keyOf: placeHashKey,
+    titleOf: placeDetailTitle,
+    storyOf: plaqueArrivalStory,
   });
-  const targets = [...plaqueTargets, ...treeTargets].sort((a, b) => a.metres - b.metres);
   treeAlertsDirty = !fix; // the next good fix renews the session
   treeAlertsSentFrom = { latitude: origin.latitude, longitude: origin.longitude };
   treeAlertsSentFilters = filters.join();
@@ -405,5 +416,5 @@ function treeAlertsBoot() {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { treeAlertTargets, treeAlertPlaqueTargets, treeAlertsProblem };
+  module.exports = { treeAlertTargets, treeAlertPlaqueTargets, treeAlertSessionTargets, treeAlertsProblem };
 }
