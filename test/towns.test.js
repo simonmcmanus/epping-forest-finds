@@ -259,9 +259,9 @@ test("Leytonstone covers the Leytonstone, Cann Hall and Cathall wards, and Grove
   for (const [ward, [lon, lat, slug]] of Object.entries(wards)) {
     assert.equal(townForPoint(towns, lon, lat)?.slug, slug, `${ward} ward is in ${slug}`);
   }
-  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward (Whipps Cross Road, Walthamstow side).
+  // Neighbouring areas stay theirs: Wanstead Village, and the Forest ward (Whipps Cross), which is Leyton's.
   assert.equal(townForPoint(towns, 0.0295, 51.5795).slug, "wanstead");
-  assert.equal(townForPoint(towns, 0.0, 51.5790), null, "the Forest ward (Walthamstow side) is not Leytonstone");
+  assert.equal(townForPoint(towns, 0.0, 51.5790).slug, "leyton", "the Forest ward is not Leytonstone");
   assert.deepEqual(leytonstone.bounds, [-0.010842, 51.549923, 0.021523, 51.575302]);
   assert.ok(pointInTown(leytonstone, leytonstone.centre.lon, leytonstone.centre.lat), "the centre is inside the outline");
 });
@@ -272,6 +272,10 @@ test("Waltham Abbey's church and town centre are in Waltham Abbey, and High Beac
   assert.equal(townForPoint(towns, 0.0312, 51.6615).slug, "high-beach", "High Beach ward is not part of the town");
   const town = towns.find((t) => t.slug === "waltham-abbey");
   assert.equal(town.story.links[0].id, "manual/waltham-abbey-church", "the story links to the abbey church");
+});
+
+test("Whipps Cross, in Waltham Forest's Forest ward, is in Leyton", () => {
+  assert.equal(townForPoint(loadTowns(ROOT), 0.0, 51.579)?.slug, "leyton");
 });
 
 test("Leyton Midland Road station is in Leyton", () => {

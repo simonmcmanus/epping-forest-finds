@@ -55,7 +55,7 @@ and none of them know where the veteran trees, the gates, or the cattle are.
 
 **What makes it different, in order of distinctiveness:**
 
-1. **70,848 notable trees.** Of them, 24,906 veteran trees make up the complete
+1. **72,115 notable trees.** Of them, 24,906 veteran trees make up the complete
    Veteran Tree Register, searchable by physical tag number, with navigation to
    individual trees and estimated ages. The rest are public and protected trees
    in the six beta tree towns, which have no tag and are not in the register.
@@ -136,7 +136,7 @@ The counts in §3.4 are real values from the current checkout:
 
 | Figure | Source |
 | --- | --- |
-| 70,848 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
+| 72,115 notable trees | veteran trees (`data/trees/index.json` → `recordCount`) plus public and protected trees (the chunk counts in `data/town-trees/index.json`), summed by `scripts/count-datasets.js` and written by `scripts/sync-homepage-counts.js` |
 | 9,162 paths | feature count, `data/local-paths.geojson` |
 | 1,319 food & drink | feature count, `data/local-landmarks-food.geojson` |
 | 1,597 facilities | feature count, `data/local-landmarks-facilities.geojson` |
