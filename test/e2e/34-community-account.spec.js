@@ -633,6 +633,29 @@ test.describe("Community sign-in: history, account switching, storage", () => {
     await expect(page.locator("#communityLog .community-skel-rows")).toHaveCount(0);
   });
 
+  test("identity check failed: a background redraw keeps keyboard focus on Try again or Sign in, and takes no focus otherwise", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam", account: "acct-aaaa" }));
+    });
+    await page.route(ME_URL, (route) => route.fulfill(json({ error: "down" }, 500)));
+    await setup(page, "/community");
+    const account = page.locator("#communityAccount");
+    const retry = account.getByRole("button", { name: "Try again" });
+    await retry.click();
+    await expect(retry).toBeFocused();
+    await page.evaluate(() => communityRenderContributions());
+    await expect(retry).toBeFocused();
+    const signIn = account.getByRole("link", { name: "Sign in" });
+    await signIn.focus();
+    await page.evaluate(() => communityRenderContributions());
+    await expect(signIn).toBeFocused();
+    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => communityRenderContributions());
+    await expect(retry).not.toBeFocused();
+    await expect(signIn).not.toBeFocused();
+    await expect(page.locator("#communityContributions")).toContainText("Couldn't check your sign-in");
+  });
+
   test("identity check retry shows loading, not the failed buttons, while it is in flight", async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam", account: "acct-aaaa" }));

@@ -11,6 +11,7 @@ const { setup, sampleEvery, FIXTURE_TREE, settleMapIconsAndDraw, waitForUiToSett
 
 const BEECH = "r20647"; // Common Beech / Fagus sylvatica, Veteran Pollard
 const MISLABELLED_HORNBEAM = "r19420"; // common name "Common Beech", Latin name Carpinus betulus
+const WILD_SERVICE = "r2344"; // Wild Service / Sorbus torminalis, Veteran Pollard
 const NO_SPECIES = "r4592"; // species recorded as "Other"
 const BARK_TEXT = "elephant-skin";
 const LEAF_TEXT = "wavy edge";
@@ -1862,6 +1863,37 @@ test.describe("How to identify card", () => {
     }
     expect(new Set(seen).size, "each photo has its own longer description").toBe(3);
   });
+
+  // The facts are written out here, not read from TREE_GUIDES, so a change to the copy is seen. `never` holds claims that were removed
+  // as unsupported (#1110). Regression-proven: hornbeam bark and wild service buds & fruit fail against the copy before 148c6cf.
+  const VIEWER_FACTS = [
+    { name: "Hornbeam", tree: MISLABELLED_HORNBEAM, photos: {
+      bark: { facts: ["pale grey", "wavy, vertical pattern", "twisted and ridged", "the trunk is fluted", "A beech trunk is round and smooth"], never: /pollard|knobbly/i },
+      leaf: { facts: ["oval with a pointed tip", "finely toothed edge", "pleated", "smooth, wavy edge with no teeth", "turn yellow"] },
+      fruit: { facts: ["small, ribbed nutlet", "papery, three-lobed bract", "long, drooping clusters", "green to brown in autumn", "prickly husk"] },
+    } },
+    { name: "Wild Service Tree", tree: WILD_SERVICE, photos: {
+      bark: { facts: ["dark grey-brown and scaly", "small plates", "uncommon", "a sign of old woodland"] },
+      leaf: { facts: ["pointed, toothed lobes", "alternately along the twig", "field maple, grow in opposite pairs", "red and brown in autumn"] },
+      fruit: { facts: ["small, oval berries in loose clusters", "green at first", "brown with pale speckles when ripe in autumn", "rare in the Forest"], never: /eaten|overripe|chequers/i },
+    } },
+  ];
+  for (const { name, tree, photos } of VIEWER_FACTS) {
+    for (const [kind, { facts, never }] of Object.entries(photos)) {
+      const photoName = `${name} ${kind === "fruit" ? "buds & fruit" : kind}`;
+      test(`the viewer's longer description of the ${photoName} photo gives its identification facts`, async ({ page }) => {
+        await openTree(page, tree);
+        const guide = page.locator(".tree-detail .tree-guide");
+        await openViewerOnPhoto(guide, kind);
+        const viewer = viewerOf(page);
+        await expect(viewer.getByRole("img", { name: photoName, exact: true })).toBeVisible();
+        const detail = viewer.locator(".tree-guide-viewer-detail");
+        await expect(detail).toBeVisible();
+        for (const fact of facts) await expect(detail).toContainText(fact);
+        if (never) await expect(detail).not.toContainText(never);
+      });
+    }
+  }
 
   test("a row thumbnail opens the viewer on that photo with its longer description, and See leaf/See bark swaps in place", async ({ page }) => {
     await openTree(page, BEECH);
