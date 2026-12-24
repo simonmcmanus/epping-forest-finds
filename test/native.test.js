@@ -1375,3 +1375,39 @@ test("every quick action icon the app names is a vector template image in the iO
     assert.match(svg, /<svg [^>]*width="35" height="35" viewBox="0 0 24 24"/, icon);
   }
 });
+
+// --- Universal links: the website's own https address opens the same screens ------------------
+
+const WEB = "https://www.eppingforestfinds.uk";
+
+test("a shared website link tapped while the app runs hands its path, query and hash to the app", async () => {
+  const shell = openLinkShell();
+  shell.subscribe();
+  shell.emit(`${WEB}/nearby?show=pubs#tree=r17338`);
+  shell.emit(`${WEB}/find/events-cafe/`);
+  shell.emit(`${WEB}/walks/golden-hill-trail#stop-2`);
+  assert.deepEqual(shell.paths, ["/nearby?show=pubs#tree=r17338", "/find/events-cafe/", "/walks/golden-hill-trail#stop-2"]);
+});
+
+test("a shared website link that launched the app is delivered once, whichever way it arrives first", async () => {
+  const url = `${WEB}/nearby#place=id%3A7`;
+  for (const eventFirst of [true, false]) {
+    const shell = openLinkShell({ launch: url });
+    if (eventFirst) shell.emit(url);
+    await settle();
+    if (!eventFirst) shell.emit(url);
+    shell.subscribe();
+    await settle();
+    assert.deepEqual(shell.paths, ["/nearby#place=id%3A7"], eventFirst ? "event first" : "launch URL first");
+  }
+});
+
+test("links to other hosts, schemes, ports or with a username are not opened", async () => {
+  for (const launch of ["https://eppingforestfinds.uk/nearby#tree=r1", "https://www.eppingforestfinds.uk.evil.example/nearby", "https://evil.example/nearby", "http://www.eppingforestfinds.uk/nearby", "https://www.eppingforestfinds.uk:8443/nearby", "https://user@www.eppingforestfinds.uk/nearby", "https://:pw@www.eppingforestfinds.uk/nearby"]) {
+    const shell = openLinkShell({ launch });
+    shell.subscribe();
+    shell.emit(launch);
+    await settle();
+    assert.deepEqual(shell.paths, [], launch);
+  }
+});

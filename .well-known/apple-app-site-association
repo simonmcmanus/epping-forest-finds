@@ -1,0 +1,37 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["CD4APQ3QUT.uk.eppingforestfinds.app"],
+        "components": [
+          { "/": "/nearby", "#": "tree=?*" },
+          { "/": "/nearby", "#": "towntree=?*" },
+          { "/": "/nearby", "#": "place=?*" },
+          { "/": "/nearby", "#": "addedtree=?*" },
+          { "/": "/nearby", "#": "cow=?*" },
+          { "/": "/nearby", "#": "path=?*" },
+          { "/": "/nearby", "#": "water=?*" },
+          { "/": "/nearby", "#": "area=?*" },
+          { "/": "/nearby", "#": "road=?*" },
+          { "/": "/nearby", "#": "railway=?*" },
+          { "/": "/nearby", "#": "walk=?*" },
+          { "/": "/nearby/", "#": "tree=?*" },
+          { "/": "/nearby/", "#": "towntree=?*" },
+          { "/": "/nearby/", "#": "place=?*" },
+          { "/": "/nearby/", "#": "addedtree=?*" },
+          { "/": "/nearby/", "#": "cow=?*" },
+          { "/": "/nearby/", "#": "path=?*" },
+          { "/": "/nearby/", "#": "water=?*" },
+          { "/": "/nearby/", "#": "area=?*" },
+          { "/": "/nearby/", "#": "road=?*" },
+          { "/": "/nearby/", "#": "railway=?*" },
+          { "/": "/nearby/", "#": "walk=?*" },
+          { "/": "/find/events/", "exclude": true },
+          { "/": "/find/?*/" },
+          { "/": "/plaques/?*/" },
+          { "/": "/walks/?*" }
+        ]
+      }
+    ]
+  }
+}
