@@ -247,12 +247,30 @@ function chooseAsideSpot(button, rect, dpr) {
   }
   _aside.judgedPose = pose;
   const spots = _aside.wide ? ASIDE_WIDE_SPOTS : ASIDE_SPOTS;
-  const covered = spots.map((spot) => asidePinsCovered(choice, asideBox(spot, rect, dpr), dpr));
+  const robin = asideRobinBox();
+  // A spot over the robin counts as wholly covered: the pill would take its taps.
+  const covered = spots.map((spot) => {
+    const box = asideBox(spot, rect, dpr);
+    return robin && boxesOverlap(box, robin) ? Infinity : asidePinsCovered(choice, box, dpr);
+  });
   const here = covered[spots.indexOf(_aside.spot)];
   const least = Math.min(...covered);
   const best = spots[covered.indexOf(least)];
   const homeward = _aside.spot.startsWith("top") && !best.startsWith("top");
   if (best !== _aside.spot && (homeward || (here > ASIDE_COVER_SLACK && least < here / 2))) moveAheadHint(button, best);
+}
+
+// The Christmas robin's box on the map stage (js/christmas-robin.js), or null when it is not there to be covered.
+function asideRobinBox() {
+  const robin = document.querySelector(".map-stage > .christmas-robin:not(.is-crowded)");
+  // One still to arrive is hidden while a dialog is up, and is back without the map moving.
+  if (!robin || (!robin.classList.contains("is-arriving") && getComputedStyle(robin).visibility === "hidden")) return null;
+  const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = robin;
+  return { left, right: left + offsetWidth, top, bottom: top + offsetHeight };
+}
+
+function boxesOverlap(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 // The same map to the eye: a compass or a hand that wavers does not count.
