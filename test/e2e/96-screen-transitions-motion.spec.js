@@ -271,17 +271,21 @@ test.describe("town About tab entrance", () => {
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
-      // At the first tile's end (the section's timer is still running) the reader leaves About and comes straight back.
+      // Hold the section's timer from before the first render, so the reader can leave before it ends. Pausing it from an event
+      // is too late on a slow frame: the first tile's end and the timer's end then arrive together.
+      const hold = new CSSStyleSheet();
+      hold.replaceSync("#inspectorBody .town-about.town-enter { animation-play-state: paused !important; }");
+      document.adoptedStyleSheets = [hold];
+      // At the first tile's end the reader leaves About and comes straight back.
       let done = false;
       document.addEventListener("animationend", (event) => {
         if (done || !event.target.matches || !event.target.matches(".town-stats-list > li")) return;
         done = true;
         window.__tileEnded = true;
-        // Hold the section's timer so the round trip cannot be outrun by it ending (the slide between tabs takes a while on a phone).
-        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") a.pause();
+        for (const a of document.getAnimations()) if (a.animationName === "town-about-timer") window.__timers.add(a);
         const tab = (name) => [...document.querySelectorAll("#inspectorBody .town-tab")].find((el) => el.textContent.trim() === name);
         tab("Nearby").click();
-        const back = () => { const nearby = tab("Nearby"); const about = tab("About"); if (nearby && about && nearby.getAttribute("aria-current") === "page") about.click(); else requestAnimationFrame(back); };
+        const back = () => { const nearby = tab("Nearby"); const about = tab("About"); if (nearby && about && nearby.getAttribute("aria-current") === "page") { hold.replaceSync(""); about.click(); } else requestAnimationFrame(back); };
         requestAnimationFrame(back);
       }, true);
     });

@@ -51,6 +51,9 @@ test.describe("walk checkpoint history", () => {
     await expect(page.locator(".walk-checkpoint-panel")).toBeVisible();
 
     await page.reload();
+    // The walk and the tree show before boot ends, and a step tapped during boot replaces the reloaded entry instead of
+    // adding one, so the next tap waits for boot to finish (as gotoAndWaitForMap does for a fresh load).
+    await page.waitForFunction(() => typeof routerBooting !== "undefined" && routerBooting === false);
     await page.waitForFunction(() => loadedWalks() && walkCheckpointsData);
     await waitForUiToSettle(page);
     expect(await pathAndHash(page)).toBe(withTree);

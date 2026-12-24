@@ -1286,7 +1286,7 @@ async function communityHandleMovedVerifyNow(button, event) {
 function communitySeeMovedSpot(button) {
   const moved = communityMovedReports().find((m) => m.target === button.dataset.target);
   if (!moved || typeof fitToPoints !== "function") return;
-  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60 });
+  fitToPoints([moved.listedPoint, moved.point], false, { focusVisibleArea: true, assumeInspectorOpen: true, padding: 60, animate: !prefersReducedMotion() });
 }
 
 if (typeof document !== "undefined" && document.addEventListener) {
@@ -3070,9 +3070,11 @@ function communityRewardWatch(target, cls) {
 
 if (typeof document !== "undefined" && document.addEventListener) {
   // The row's wash is the longest part of the sequence; when it ends or is cancelled the celebration is over.
+  // Not when it was cancelled only to start again: a list refresh moves the row, which restarts its animations.
   const endReward = (event) => {
     const row = event.target;
     if (!row || !row.classList || !/^nearest-wash/.test(event.animationName)) return;
+    if (event.type === "animationcancel" && communityRewardPlaying(row)) return;
     row.classList.remove("is-just-verified", "is-just-reported");
     communityRewardStop(); // the celebration played out: a later rebuild must not start it again
   };

@@ -100,7 +100,16 @@ The small iOS app a trail sign's code can open without installing the full app (
 Which stops of a walk this device has reached, kept only on the device (`ff-walk-progress-v1`); shown on a walk card as "Not started", a ring such as 1/4, or Done.
 
 **Walking radius**
-The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map. Configurable via a continuous Settings slider (its floor–60 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
+The configurable distance (in minutes of walking time) used to filter nearby items in the overview list. Shown as a dashed circle on the map, except in the ahead view, where it still sets how far the list and the map's choice look. Configurable via a continuous Settings slider (its floor–60 min; half-minute steps, quarter-minute below a minute; default 5 min). On the Nearby screen's ring view it can also be pinch-resized continuously and directly on the map, and on a laptop by the scroll wheel or a trackpad pinch (see "Wheel and trackpad resize the ring" in spec-data-rendering.md). Neither control lets the radius shrink below the distance to the nearest real item — but that floor follows finds closer than a minute's walk down to 15 seconds (~21 m), so a find underfoot can be zoomed right in on. Sub-minute radii are shown in seconds ("15 sec"). See "Walking-radius floor" and "Automatic grow-back" in spec-data-rendering.md.
+
+**Ahead view**
+What the plain Nearby map shows in the forest while the compass is live and the phone is held up (entered above 25 degrees of pitch, left below 15): up to five of the nearest finds in front of where the phone points, as close in as they allow, with the blue dot low on the visible map (`aheadViewActive()`, `js/nearby-ahead.js`). No ring and no big clusters; a pinch, wheel or drag is a free pan and leaves the walking radius alone. The ring view remains without a compass, around a browsed spot and on the secondary screens.
+
+**Behind hint**
+The small pill over the ahead view (the Nearby map while the phone is held up with a live compass) that says something within 20 m is not on the map: "Common Beech 15m behind you", "to your left" or "to your right", with an arrow that turns to it (`#aheadHint`, `js/ahead-hint.js`). Tapping it opens that place.
+
+**Filter nudge**
+The first row of the Nearby list when the filters hide something a lot closer than anything they list: "Your filters are hiding something 20m away." with Show everything (`filterNudgeRowHtml`, `js/ahead-hint.js`). It stands in for the excluded line at the foot.
 
 **Out of radius / radius fallback**
 When no items of a given type exist within the walking radius, the nearest item of that type is shown in the list with an out-of-radius style, under a label that names the walking radius ("Outside the 10 min walk") so the greyed rows read as deliberate. When every row is a fallback, a notice also explains no results were found within the selected walking time.
@@ -125,7 +134,7 @@ The one-time card that celebrates a newly earned community badge or a newly reac
 A dashed line from the user's position to a navigation target. Orange in selected-detail mode; category-coloured in nearby mode. In selected-detail mode the line follows the mapped road/path network when a walkable route can be found (see "Route Lines" in spec-data-rendering.md), falling back to a straight line when it can't; nearby-mode lines are always straight.
 
 **Walking radius ring**
-The dashed circle drawn on the map centred on the user, showing the walking radius boundary.
+The dashed circle drawn on the map centred on the user, showing the walking radius boundary. Not drawn in the ahead view.
 
 **Radar cone**
 The directional indicator around the user location puck. Points in the direction the device is facing, using a soft blue fade, three curved range bands and a quiet centreline. The outer edge represents roughly 80 metres in front of the user at the current zoom level.

@@ -190,6 +190,42 @@ test.describe("tree alerts for a locked iPhone", () => {
     expect(await page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(0);
   });
 
+  for (const [name, path, open, overlay] of [
+    ["Report missing panel", "/settings", async (page) => {
+      await page.evaluate(() => openReportModal());
+      await page.getByRole("button", { name: "Something missing from the map?" }).click();
+    }, ".nearby-missing-overlay"],
+    ["walk share sheet", "/walks/golden-hill-trail", async (page) => {
+      // Its button is only on the walk-complete screen; open the sheet without walking there.
+      await expect.poll(() => page.evaluate(() => Boolean(walkScreen() && loadedWalkById(walkScreen().walkId)))).toBe(true);
+      await page.evaluate(() => openWalkShare());
+    }, ".walk-share"],
+    ["badge close look", "/settings", async (page) => {
+      await page.evaluate(() => {
+        const chip = document.createElement("button");
+        chip.dataset.badge = COMMUNITY_BADGES[0].id;
+        communityOpenBadgeLook(chip);
+      });
+    }, ".badge-look-overlay"],
+  ]) {
+    test(`tapping an alert closes an open ${name} so the tree can be seen`, async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page, path);
+      await starts(page).toBeGreaterThan(0);
+      const id = (await lastTargets(page))[0];
+      await open(page);
+      await expect(page.locator(overlay)).toBeVisible();
+
+      await page.evaluate((tree) => window.__tapAlert(tree), id);
+      await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+      await expect(page.locator(overlay)).toHaveCount(0);
+      // Still the tree once everything has settled, and its button can be reached.
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => treeHashKey(state.selected.item))).toBe(id);
+      await page.locator(".community-check").getByRole("button", { name: /verify/i }).first().click({ trial: true });
+    });
+  }
+
   test("a tap that launches the app opens the tree once the map has loaded", async ({ page }) => {
     await setup(page, { permissions: GRANTED, optedIn: true });
     await gotoAndWaitForMap(page);
@@ -199,6 +235,33 @@ test.describe("tree alerts for a locked iPhone", () => {
     await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
     await gotoAndWaitForMap(page);
     await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+  });
+
+  test.describe("with motion allowed", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("a tap that launches the app shows the tree without the first-load entrance over it", async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page);
+      await starts(page).toBeGreaterThan(0);
+      const id = (await lastTargets(page))[0];
+
+      await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
+      // Long enough that the entrance could not have ended by itself.
+      await page.addInitScript(() => {
+        new MutationObserver((_, observer) => {
+          if (!document.head) return;
+          const style = document.createElement("style");
+          style.textContent = ":root{--motion-entrance:60000ms !important;--motion-screen:20000ms !important}";
+          document.head.prepend(style);
+          observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+        sessionStorage.removeItem("ff-entrance-seen-v1");
+      });
+      await page.goto("/nearby");
+      await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+      expect(await page.evaluate(() => document.documentElement.dataset.entrance)).toBe("done");
+    });
   });
 
   test("in the background no position is watched, recorded or sent", async ({ page }) => {

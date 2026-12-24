@@ -1463,7 +1463,7 @@ img.inline-icon {
 .visit-stamp-slot { --visit-stamp-ink: color-mix(in srgb, var(--accent) 70%, transparent); --visit-t: calc(var(--motion-slow) * 4.6); --visit-stamp-size: 56px;
   --visit-stamp-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.4' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .tree-detail > .visit-stamp-slot:not([hidden]) { margin-top: var(--space-3); }
-.visit-stamp-wrap { display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
+.visit-stamp-wrap { --visit-delay: 0s; display: flex; gap: var(--space-3); align-items: center; min-height: var(--visit-stamp-size); }
 .visit-stamp { position: relative; flex: none; width: var(--visit-stamp-size); height: var(--visit-stamp-size); }
 .visit-stamp-ring {
   position: absolute; inset: var(--space-1); display: grid; place-items: center;
@@ -1494,12 +1494,14 @@ img.inline-icon {
 .visit-stamp-welcome { display: block; font-size: 0.84rem; color: var(--ink); }
 .visit-stamp-welcome:not(:empty) { margin-top: var(--space-1); }
 @media (prefers-reduced-motion: no-preference) {
-  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--ease-out) both; }
-  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-t) * 0.28) ease-out both; }
-  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-t) * 0.62) var(--ease-out) both; }
-  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-t) * 0.85) var(--ease-out) both; }
-  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--motion-slow) * 1.4) ease-out; }
+  .is-arriving .visit-stamp-ring { animation: visit-stamp-slam calc(var(--visit-t) * 0.75) var(--visit-delay) var(--ease-out) both; }
+  .is-arriving .visit-stamp-ripple { animation: visit-stamp-ripple calc(var(--visit-t) * 0.7) calc(var(--visit-delay) + var(--visit-t) * 0.28) ease-out both; }
+  .is-arriving .visit-stamp-old { display: block; animation: visit-stamp-roll-out calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-new { animation: visit-stamp-roll-in calc(var(--visit-t) * 0.3) calc(var(--visit-delay) + var(--visit-t) * 0.62) var(--ease-out) both; }
+  .is-arriving .visit-stamp-welcome { animation: visit-stamp-welcome calc(var(--visit-t) * 0.4) calc(var(--visit-delay) + var(--visit-t) * 0.85) var(--ease-out) both; }
+  .is-arriving { animation: visit-stamp-thud calc(var(--motion-slow) * 1.2) calc(var(--visit-delay) + var(--motion-slow) * 1.4) ease-out; }
+  /* Waiting for the map pin: the ripple must not sit there before the stamp lands. */
+  .is-following .visit-stamp-ripple { animation-fill-mode: forwards; }
 }
 @keyframes visit-stamp-slam {
   0% { transform: rotate(-14deg) scale(1.9); opacity: 0; filter: blur(3px); }
@@ -5666,6 +5668,50 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
   .walk-stop-num.is-just-reached .walk-stop-check, .walk-stop-badge.is-just-reached .walk-stop-check { animation: none; }
 }
 
+/* A phone at a stop: the sheet is taller, leaving a strip of map, and the panel is laid out tightly, so nothing has to be scrolled
+   to. One height for every stop, so the header and title stay put between them; a dragged height still wins, and the sheet stays at
+   rest while a permission card (location, cookies, 3D view) sits over the top of the screen. Where the stop still cannot fit (a small phone, a long fact, a
+   tree's facts, large text) the sheet scrolls rather than clipping. */
+@media (max-width: 760px) {
+  body:not(:has(#consentBanner:not([hidden]))) .inspector.is-walk-stop { height: min(var(--inspector-height, 620px), calc(100% - var(--nav-bar-h) - 10px - var(--safe-bottom) - var(--safe-top) - var(--space-5) * 2)); }
+  .inspector.is-walk-stop .walk-stop-panel, .inspector.is-walk-stop .walk-stop-body { gap: var(--space-1); }
+  .inspector.is-walk-stop .inspector-body:has(> .walk-stop-panel) { padding-top: 0; padding-bottom: var(--space-1); }
+  .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 56px; height: 56px; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.9rem; }
+  .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.4rem; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-check { top: 3px; right: 1px; width: 16px; height: 16px; font-size: .64rem; }
+  .inspector.is-walk-stop .walk-stop-heading { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); row-gap: var(--space-1); }
+  .inspector.is-walk-stop .walk-stop-title { flex-basis: 100%; }
+  .inspector.is-walk-stop .walk-stop-sub { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-heading .walk-chip { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-panel .walk-fact { max-height: none; line-height: 1.3; }
+  .inspector.is-walk-stop .walk-stop-body > .walk-places { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-1); margin-bottom: 0; }
+  .inspector.is-walk-stop .walk-places > .detail-section-heading { flex: none; margin: 0; }
+  .inspector.is-walk-stop .walk-places-row { flex: 1; min-width: 0; margin: 0; justify-content: flex-end; }
+  /* One town has its name beside its shield; several share the row beside the heading, each name under its shield. */
+  .inspector.is-walk-stop .walk-places-row > li:only-child > .walk-place-item { flex-direction: row; }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) { flex-wrap: nowrap; justify-content: space-around; gap: var(--space-1); }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) > li { flex: 1; min-width: 0; display: flex; justify-content: center; }
+  .inspector.is-walk-stop .walk-places-row:has(> li + li) .walk-place-item { gap: var(--space-1); padding-inline: 0; }
+  .inspector.is-walk-stop .walk-place-shield .app-icon { width: auto; height: auto; max-width: var(--tap-target); max-height: var(--tap-target); }
+  .inspector.is-walk-stop .walk-place-shield .app-icon:not([src$="-badge.png"]) { width: var(--tap-target); height: var(--tap-target); }
+  .inspector.is-walk-stop .walk-stop-body .sources-block { margin: 0; }
+  .inspector.is-walk-stop .walk-stop-body .sources-block .detail-section-heading { margin: var(--space-1) 0; }
+  /* Sources share a row only when each fits whole; otherwise one to a line. The rules between them are drawn by each row's own edge. */
+  .inspector.is-walk-stop .walk-stop-body .sources-list { display: flex; flex-wrap: wrap; }
+  .inspector.is-walk-stop .walk-stop-body .sources-list > li { flex: 1 1 auto; min-width: 0; border-top: 0; box-shadow: 0 0 0 1px var(--divider-soft); }
+  .inspector.is-walk-stop .walk-stop-body .sources-row { gap: var(--space-1); padding-inline: var(--space-2); }
+  .inspector.is-walk-stop .walk-stop-body .sources-row-title { font-size: 0.8rem; }
+  .inspector.is-walk-stop .walk-stop-info { padding-block: var(--space-1); }
+}
+
+/* A 380px phone keeps the 48px badge at a stop too: these outrank the taller-sheet rules above. */
+@media (max-width: 380px) {
+  .inspector.is-walk-stop .walk-stop-head .walk-stop-badge { width: 48px; height: 48px; }
+  .inspector.is-walk-stop .walk-stop-badge .walk-stop-number { font-size: 1.7rem; }
+  .inspector.is-walk-stop .walk-stop-badge.is-double-digit .walk-stop-number { font-size: 1.25rem; }
+}
+
 /* Dark theme: the walk's greens and golds retuned for a dark surface (text >= 4.5:1, marks >= 3:1), and dark ink on the light-blue primary. */
 :root[data-theme="dark"] .walk-stop-done { color: #7fd6a3; }
 :root[data-theme="dark"] .walk-ring-fill { stroke: #6fcf97; }
@@ -5746,6 +5792,18 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in var(--motion-screen) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in var(--motion-screen) ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* The first visit of a session (js/town-entrance.js): instead of settling in, the crest drops and swings from its top to rest. */
+@keyframes town-crest-swing {
+  0% { opacity: 0; transform: translateY(calc(-1 * var(--space-4))) rotate(-16deg); }
+  20% { opacity: 1; transform: translateY(0) rotate(12deg); }
+  40% { transform: rotate(-8deg); }
+  60% { transform: rotate(5deg); }
+  80% { transform: rotate(-2deg); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .town-sheet-icon.town-enter.town-crest-swing { transform-origin: 50% 0; animation: town-crest-swing var(--motion-town-entrance) var(--ease-in-out) both; }
+}
 /* The outgoing copy of a tab (js/section-tabs.js) or a screen (js/inspector.js) is a picture of what the reader is leaving. Putting the nodes
    there would start their CSS animations again from the first, often hidden, frame: in the copy everything rests where its entrance ends. The
    slide itself is a Web Animation, so it still runs. The stamp's old count is only drawn to roll away, so at rest it is gone. */
@@ -5821,6 +5879,8 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-stat-icon { grid-area: art; display: block; width: 36px; height: 36px; }
 .town-stat-icon .app-icon, .town-stat-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .town-stat-count { grid-area: count; text-align: right; font-size: 1.25rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+.town-stat-count.is-counting { position: relative; color: transparent; }
+.town-stat-count-live { position: absolute; inset: 0; color: var(--ink); }
 .town-stat-label { grid-area: label; text-align: right; font-size: 0.75rem; font-weight: 700; line-height: 1.25; color: var(--muted); overflow-wrap: break-word; }
 /* The right-hand column mirrors the left: the art at the left of the tile, the count and label to its right, left-aligned. */
 .town-stats-list > li:nth-child(2n) .town-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art count" "art label"; column-gap: var(--space-3); }

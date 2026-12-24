@@ -18,6 +18,7 @@ async function hold3d(page) {
     state.compassHeadingTarget = 0;
     state.compassHeading = 0;
     state.renderedNavigationHeading = 0;
+    state.aheadHeldUp = true; // what a reading at this pitch sets (noteAheadPitch)
     state.tiltBetaTarget = 60;
     state.tiltBetaSmoothed = 60;
     window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
@@ -31,7 +32,7 @@ async function hold3d(page) {
  * south so the same place is behind them, as happens when a link or history entry is followed after
  * turning round: the list and the map hide what is behind in 3D, so those are only reachable ahead.
  */
-async function arrangeNearby(page, { behind }) {
+async function arrangeNearby(page, { behind, onMap = false }) {
   await setup(page, "/nearby");
   // These journeys compare framings and tap a pin that must not sit inside a group, which depends on
   // how wide the ring is. State it instead of inheriting whatever the first fix and the arriving tree
@@ -39,7 +40,17 @@ async function arrangeNearby(page, { behind }) {
   await page.evaluate(() => applyWalkingRadiusChange(13));
   await hold3d(page);
   await waitForUiToSettle(page);
-  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+  let row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+  if (onMap) {
+    // With a live compass the map pins only the few finds ahead (js/nearby-ahead.js), so take the first listed one of those.
+    const index = await page.evaluate(() => {
+      const pinned = aheadChoice().finds.map(({ point }) => `${point.entry.type}|${nearestEntryKey(point.entry)}`);
+      return [...document.querySelectorAll("#inspectorBody [data-overview-type][data-overview-key]")]
+        .findIndex((el) => el.dataset.overviewType !== "cow" && pinned.includes(`${el.dataset.overviewType}|${el.dataset.overviewKey}`));
+    });
+    expect(index, "a find on the map is listed").toBeGreaterThanOrEqual(0);
+    row = page.locator("#inspectorBody [data-overview-type][data-overview-key]").nth(index);
+  }
   await expect(row).toBeVisible();
   const type = await row.getAttribute("data-overview-type");
   const key = await row.getAttribute("data-overview-key");
@@ -208,7 +219,7 @@ for (const behind of [true, false]) {
     });
 
     if (!behind) test(`a tap on the place on the map ends on the same view as a deep link (${where})`, async ({ page }) => {
-      const place = await arrangeNearby(page, { behind });
+      const place = await arrangeNearby(page, { behind, onMap: true });
       await page.evaluate((path) => navigateInApp(path), place.path);
       await page.waitForFunction(() => Boolean(state.selected));
       const deepLink = await endState(page);

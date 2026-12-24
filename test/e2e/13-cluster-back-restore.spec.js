@@ -3,7 +3,7 @@
 // framing, so a reader can step through a group's places one after another. The expanded view has
 // no URL of its own: the history entry carries the member keys (js/router.js) and Back rebuilds it.
 const { test, expect } = require("@playwright/test");
-const { setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
+const { browseBesideReader, setup, tapCanvasPoint, waitForUiToSettle } = require("./helpers");
 
 test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
 
@@ -388,6 +388,7 @@ test.describe("Back before the place's exit fade has finished (motion enabled)",
           window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
           state.compassLastEventAt = performance.now();
         });
+        await browseBesideReader(page);
       }
       await tapGroupOnMap(page);
       const before = await page.evaluate(GROUP_SUMMARY);
@@ -450,6 +451,7 @@ test.describe("Back from Filters onto a group with the phone held up (motion ena
       window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
       state.compassLastEventAt = performance.now();
     });
+    await browseBesideReader(page);
     await tapGroupOnMap(page);
     const before = await page.evaluate(GROUP_SUMMARY);
     await page.evaluate(() => openFiltersScreen());
@@ -561,6 +563,7 @@ test.describe("Back after a deliberate camera arc with the phone held up (motion
       window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
       state.compassLastEventAt = performance.now();
     });
+    await browseBesideReader(page);
     await tapGroupOnMap(page);
     const before = await page.evaluate(() => ({ ...state.viewport }));
     await page.evaluate(() => {

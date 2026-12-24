@@ -78,6 +78,9 @@
   <link rel="stylesheet" href="css/map-ui.css">
   <link rel="stylesheet" href="css/onboarding.css">
   <link rel="stylesheet" href="css/tracking.css">
+  <!-- Blocking on purpose, and after the stylesheets: the first-load entrance must be watching before the page's first
+       element exists, so each piece is animated from its first paint (it reads the motion tokens). -->
+  <script src="js/entrance.js"></script>
 </head>
 <body>
   <!-- Shown by js/theme.js when one of the scripts below does not load, which would otherwise leave a blank screen. -->
@@ -109,6 +112,14 @@
       <button type="button" id="recentreMapButton" class="recentre-map-button" aria-label="Recentre map" title="Recentre map" hidden>
         <span class="recentre-map-label" aria-hidden="true" hidden>Back to route</span>
       </button>
+
+      <!-- With a live compass on Nearby: something close is behind or beside the reader, who sees only what is ahead
+           (js/ahead-hint.js). Opens that place, as its row in the list does. -->
+      <button type="button" id="aheadHint" class="ahead-hint">
+        <span class="ahead-hint-arrow" aria-hidden="true">&uarr;</span>
+        <span class="ahead-hint-text"><span class="ahead-hint-name"></span> <span class="ahead-hint-where"></span></span>
+      </button>
+      <p id="aheadHintStatus" class="sr-only" role="status"></p>
 
       <!-- Shown on a walk's screen once the reader has moved the map away from the walk's frame (js/app.js
            syncWalkBackButton); activating it frames the whole route again. A gold pill like "Use my location". -->
@@ -318,6 +329,7 @@
   <script src="js/badge-moment.js"></script>
   <script src="js/arrival.js"></script>
   <script src="js/sunset.js"></script>
+  <script src="js/christmas-robin.js"></script>
   <script src="js/adventure.js"></script>
   <script src="js/map-gestures.js"></script>
   <script src="js/nav.js"></script>
@@ -338,11 +350,14 @@
   <script src="js/tilt.js"></script>
   <script src="js/event-alert.js"></script>
   <script src="js/heads-up.js"></script>
+  <script src="js/nearby-ahead.js"></script>
+  <script src="js/ahead-hint.js"></script>
   <script src="js/settings.js"></script>
   <script src="js/tree-alerts.js"></script>
   <script src="js/beta-notices.js"></script>
   <script src="js/report.js"></script>
   <script src="js/town-sheet.js"></script>
+  <script src="js/town-entrance.js"></script>
   <script src="js/walk-confetti.js"></script>
   <script src="js/walk-recording.js"></script>
   <script src="js/walk-screen.js"></script>
