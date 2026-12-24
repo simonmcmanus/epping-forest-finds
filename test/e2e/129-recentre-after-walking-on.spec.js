@@ -140,6 +140,24 @@ test("touching the screen again, the list included, starts the wait and the walk
   expect(await panned(page)).toBe(false);
 });
 
+test("a list row replaced under a finger does not leave the screen counted as touched", async ({ page, context }) => {
+  const box = await openMap(page);
+  await nudge(page, box);
+  const row = page.locator("#inspectorBody .nearest-item").first();
+  const at = await row.boundingBox();
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x + at.width / 2, y: at.y + 12 }] });
+  await passSeconds(page, 11);
+  await fixAt(page, context, 40, 42);
+  expect(await panned(page), "a resting finger holds the map").toBe(true);
+  // The list is rebuilt meanwhile and the row under the finger goes, so the end of the touch never reaches the page.
+  await row.evaluate((el) => el.replaceWith(el.cloneNode(true)));
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await passSeconds(page, 11);
+  await fixAt(page, context, 80, 82);
+  await expect.poll(() => panned(page), "the finger has gone").toBe(false);
+});
+
 test("losing the heading, or leaving the app, calls it off for that pan", async ({ page, context }) => {
   const box = await openMap(page);
   await nudge(page, box);

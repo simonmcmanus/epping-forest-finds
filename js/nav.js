@@ -4125,7 +4125,12 @@ function cancelWalkOnRecentre() {
 
 // Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
 function restartWalkOnWait(event) {
-  if (event.touches) _touchesDown = event.touches.length;
+  if (event.touches) {
+    _touchesDown = event.touches.length;
+    // A row rebuilt under the finger leaves the page, and the end of the touch then reaches that row alone: hear it there.
+    const heard = event.type === "touchstart" ? "addEventListener" : event.targetTouches.length ? null : "removeEventListener";
+    if (heard) for (const type of ["touchend", "touchcancel"]) event.target[heard](type, restartWalkOnWait);
+  }
   if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
   _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
 }
