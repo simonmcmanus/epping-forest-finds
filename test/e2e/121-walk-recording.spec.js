@@ -1,0 +1,302 @@
+// @ts-check
+// Recording a walk for Apple Health on the walk screen (spec/spec-data-rendering.md "Recording a walk for Apple Health").
+// window.__FORCE_NATIVE_SHIM__ stands in for the iOS shell, as in 40-native-shell.spec.js, with a fake ForestWalkRecorder
+// that holds its walk in localStorage (the real one survives a web view reload). The Swift plugin is checked on a device.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, settleMapIconsAndDraw } = require("./helpers");
+
+const FOREST = "save-the-forest";
+const PROGRESS_KEY = "ff-walk-progress-v1";
+
+async function runAsIosApp(page, fake) {
+  await page.addInitScript((fake) => {
+    const KEY = "fake-walk-recorder";
+    const idle = { state: "idle", walkId: "", title: "", distanceMetres: 0, durationSeconds: 0 };
+    const read = () => JSON.parse(localStorage.getItem(KEY) || JSON.stringify(idle));
+    const write = (walk) => localStorage.setItem(KEY, JSON.stringify(walk));
+    const calls = [];
+    let watch = null;
+    const fix = (where = { latitude: 51.665, longitude: 0.045 }) => ({ timestamp: Date.now(), coords: { ...where, accuracy: 8 } });
+    window.__recorder = {
+      calls,
+      saves: fake.saves || [{ saved: true, route: true }],
+      // What the walker has covered so far.
+      move: (distanceMetres, durationSeconds) => write({ ...read(), distanceMetres, durationSeconds }),
+    };
+    window.__emitFix = (latitude, longitude) => watch && watch(fix({ latitude, longitude }));
+    window.__FOREST_FINDS_BUNDLE__ = { dataVersion: "v43", generatedAt: "2026-10-27T00:00:00.000Z" };
+    // API calls stay on the test server (the shell would send them to production), so walks stay switched on.
+    window.__FOREST_FINDS_API_BASE__ = window.location.origin;
+    window.__FORCE_NATIVE_SHIM__ = {
+      platform: "ios",
+      plugins: {
+        Geolocation: {
+          checkPermissions: async () => ({ location: "granted" }),
+          getCurrentPosition: async () => fix(),
+          watchPosition: (options, callback) => { watch = callback; setTimeout(() => callback(fix()), 0); return "w1"; },
+          clearWatch: async () => {},
+        },
+        ForestWalkRecorder: {
+          available: async () => ({ available: fake.available !== false }),
+          status: async () => read(),
+          start: async ({ walkId, title }) => {
+            calls.push(`start:${walkId}`);
+            if (fake.locationOff) return { started: false, reason: "location" };
+            if (read().state === "recording") return { started: read().walkId === walkId };
+            write({ state: "recording", walkId, title, distanceMetres: 0, durationSeconds: 0 });
+            return { started: true };
+          },
+          finish: async () => { calls.push("finish"); write({ ...read(), state: "finished" }); return read(); },
+          save: async () => {
+            calls.push("save");
+            const result = window.__recorder.saves.length > 1 ? window.__recorder.saves.shift() : window.__recorder.saves[0];
+            if (result.saved) write({ ...read(), state: "saved" });
+            return result;
+          },
+          discard: async () => { calls.push("discard"); write(idle); return idle; },
+        },
+      },
+    };
+    window.__forestFindsGeolocationStubbed = true;
+    if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {});
+  }, fake);
+}
+
+async function open(page, { walkId = FOREST, app = true, progress = null, ...fake } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  if (app) await runAsIosApp(page, fake);
+  if (progress) {
+    await page.addInitScript(([key, value]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value)); }, [PROGRESS_KEY, progress]);
+  }
+  // The walk is opened once the app has booted, as the person does: under the shell shim a /walks/<id> launch address can
+  // lose to the first location fix and show Nearby.
+  await gotoAndWaitForMap(page);
+  if (app) await page.waitForFunction(() => hasRealLocation());
+  await openWalkScreen(page, walkId);
+  await expect(panel(page).locator(".walk-detail, .walk-complete")).toBeVisible();
+  await waitForUiToSettle(page);
+}
+
+async function openWalkScreen(page, walkId) {
+  await page.waitForFunction(() => loadedTowns() && loadedWalks() && walksEnabled());
+  await page.evaluate((id) => openWalk(id), walkId);
+}
+
+const panel = (page) => page.locator("#inspectorBody");
+const recordButton = (page) => panel(page).getByRole("button", { name: "Start and record for Apple Health" });
+const chip = (page) => panel(page).locator(".walk-record-row .walk-chip");
+const button = (page, name) => panel(page).getByRole("button", { name, exact: true });
+const heading = (page, name) => panel(page).getByRole("heading", { name });
+const recorderCalls = (page) => page.evaluate(() => window.__recorder.calls);
+const walkComplete = (page) => page.evaluate(([key, id]) => Boolean(JSON.parse(localStorage.getItem(key) || "{}")[id]?.completedAt), [PROGRESS_KEY, FOREST]);
+
+// Start recording, cover 3.3 km in 46 minutes and finish.
+async function recordAndFinish(page) {
+  await recordButton(page).click();
+  await expect(chip(page)).toContainText("Recording");
+  await page.evaluate(() => window.__recorder.move(3300, 46 * 60));
+  await button(page, "Finish").click();
+  await expect(heading(page, "Walk recorded")).toBeVisible();
+}
+
+test.describe("recording a walk for Apple Health", () => {
+  test("the website shows nothing about recording", async ({ page }) => {
+    await open(page, { app: false });
+    await expect(button(page, "Start the walk")).toBeVisible();
+    await expect(recordButton(page)).toHaveCount(0);
+    await button(page, "Start the walk").click();
+    await expect(panel(page).locator(".walk-stop-panel")).toBeVisible();
+    await expect(panel(page).locator(".walk-record-row")).toHaveCount(0);
+  });
+
+  test("an iPhone or iPad without Apple Health shows nothing about recording", async ({ page }) => {
+    await open(page, { available: false });
+    await expect(button(page, "Start the walk")).toBeVisible();
+    await expect(recordButton(page)).toHaveCount(0);
+  });
+
+  test("starting and recording opens the first stop, and the figures follow the walk without moving focus", async ({ page }) => {
+    await open(page);
+    await recordButton(page).click();
+    await expect(panel(page).locator(".walk-stop-panel")).toBeVisible();
+    await expect(chip(page)).toHaveText("\u25cfRecording \u00b7 0 m \u00b7 0 min");
+    await expect(page.locator("#walkLive")).toHaveText("Recording started.");
+    expect(await recorderCalls(page)).toEqual([`start:${FOREST}`]);
+
+    await button(page, "Finish").focus();
+    const stop = await panel(page).locator(".walk-stop-panel").elementHandle();
+    await page.evaluate(() => window.__recorder.move(1200, 14 * 60));
+    await expect(chip(page)).toContainText("1.2 km \u00b7 14 min", { timeout: 15_000 });
+    await expect(button(page, "Finish")).toBeFocused();
+    expect(await stop.evaluate((node) => node.isConnected)).toBe(true);
+
+    // The overview shows the row where the record button was.
+    await button(page, "All stops").click();
+    await expect(chip(page)).toContainText("1.2 km");
+    await expect(recordButton(page)).toHaveCount(0);
+  });
+
+  test("finishing early and saving keeps the walk unfinished, and Saved is not shown again after leaving", async ({ page }) => {
+    await open(page);
+    await recordAndFinish(page);
+    await expect(panel(page).locator(".walk-complete-tile")).toHaveText(["3.3 kmdistance", "46 mintime"]);
+    await expect(panel(page)).toContainText("Your route stays on your iPhone.");
+    await expect(button(page, "Save to Apple Health")).toBeFocused();
+    expect(await walkComplete(page)).toBe(false);
+
+    await button(page, "Save to Apple Health").click();
+    await expect(panel(page)).toContainText("\u2713 Saved to Apple Health");
+    await expect(panel(page)).toContainText("See it in the Fitness app, with your route.");
+    await expect(page.locator("#walkLive")).toHaveText("Saved to Apple Health.");
+    await expect(button(page, "Share")).toBeVisible();
+    await expect(button(page, "Next walk")).toBeFocused();
+
+    await page.evaluate((id) => openWalk(id), FOREST);
+    await expect(recordButton(page)).toBeVisible();
+    await expect(heading(page, "Walk recorded")).toHaveCount(0);
+  });
+
+  test("a walk saved without its route says so", async ({ page }) => {
+    await open(page, { saves: [{ saved: true, route: false }] });
+    await recordAndFinish(page);
+    await button(page, "Save to Apple Health").click();
+    await expect(panel(page)).toContainText("Saved without the route.");
+  });
+
+  for (const [reason, title, words] of [
+    ["denied", "Apple Health is off for this app", "Allow it in Settings \u203a Health \u203a Data Access & Devices."],
+    ["failed", "Couldn't save to Apple Health", "Your walk is still here. Try again."],
+    ["unavailable", "Couldn't save to Apple Health", "Your walk is still here. Try again."],
+  ]) {
+    test(`a save that is ${reason} says why and can be tried again`, async ({ page }) => {
+      await open(page, { saves: [{ saved: false, reason }, { saved: true, route: true }] });
+      await recordAndFinish(page);
+      await button(page, "Save to Apple Health").click();
+      await expect(panel(page)).toContainText(title);
+      await expect(panel(page)).toContainText(words);
+      await expect(page.locator("#walkLive")).toContainText(title);
+      await expect(button(page, "Don't save")).toBeVisible();
+      await expect(button(page, "Try again")).toBeFocused();
+      await button(page, "Try again").click();
+      await expect(panel(page)).toContainText("\u2713 Saved to Apple Health");
+    });
+  }
+
+  test("Don't save throws the recording away and returns to the walk", async ({ page }) => {
+    await open(page);
+    await recordAndFinish(page);
+    await button(page, "Don't save").click();
+    await expect(recordButton(page)).toBeVisible();
+    await expect(page.locator("#walkLive")).toHaveText("Recording not saved.");
+    expect(await recorderCalls(page)).toEqual([`start:${FOREST}`, "finish", "discard"]);
+  });
+
+  test("an unsaved walk is still offered after a reload, and no other walk can replace it", async ({ page }) => {
+    await open(page);
+    await recordAndFinish(page);
+    await page.reload();
+    await page.waitForFunction(() => routerBooting === false);
+    await openWalkScreen(page, FOREST);
+    await expect(heading(page, "Walk recorded")).toBeVisible();
+    await expect(button(page, "Save to Apple Health")).toBeVisible();
+
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await expect(button(page, "Start the walk")).toBeVisible();
+    await expect(recordButton(page)).toHaveCount(0);
+
+    await page.evaluate((id) => openWalk(id), FOREST);
+    await expect(heading(page, "Walk recorded")).toBeVisible();
+  });
+
+  test("another walk's screen names the walk being recorded and can finish it", async ({ page }) => {
+    await open(page);
+    await recordButton(page).click();
+    await page.evaluate(() => openWalk("loughton-pub-crawl"));
+    await expect(chip(page)).toContainText("Recording \u00b7 Save the forest \u00b7");
+    await expect(recordButton(page)).toHaveCount(0);
+    await button(page, "Finish").click();
+    await expect(heading(page, "Walk recorded")).toBeVisible();
+    await expect(panel(page).locator(".walk-complete-sub").first()).toHaveText("Save the forest");
+  });
+
+  test("the last check-in while recording finishes it on the walk recorded screen", async ({ page }) => {
+    // Every stop of the walk but the last is already checked in.
+    const stops = require("../../data/walks.json").walks.find((walk) => walk.id === FOREST).stops.length;
+    const last = stops - 1;
+    await open(page, { progress: { [FOREST]: { reached: [...Array(last).keys()] } } });
+    await recordButton(page).click();
+    await expect(panel(page).locator(".walk-stop-panel")).toBeVisible();
+    await page.evaluate((index) => {
+      const stop = loadedWalkById("save-the-forest").stops[index];
+      walkSelectStop(index);
+      window.__emitFix(stop.lat, stop.lon);
+    }, last);
+    await panel(page).getByRole("button", { name: /I'm here/ }).click();
+    await expect(heading(page, "Walk recorded")).toBeVisible();
+    await expect(button(page, "Save to Apple Health")).toBeVisible();
+    expect(await walkComplete(page)).toBe(true);
+    // Not saving leaves the completed walk's own card.
+    await button(page, "Don't save").click();
+    await expect(heading(page, "Walk complete")).toBeVisible();
+  });
+
+  test("with precise location off it says what to turn on, and Start the walk still works", async ({ page }) => {
+    await open(page, { locationOff: true });
+    await recordButton(page).click();
+    const message = "Turn on Location with Precise Location in Settings to record this walk.";
+    await expect(panel(page).getByText(message)).toBeVisible();
+    await expect(page.locator("#walkLive")).toHaveText(message);
+    await button(page, "Start the walk").click();
+    await expect(panel(page).locator(".walk-stop-panel")).toBeVisible();
+    await expect(panel(page).locator(".walk-record-row")).toHaveCount(0);
+  });
+});
+
+test.describe("recording a walk: screen states", () => {
+  const shoot = async (page, name, target) => {
+    await target.scrollIntoViewIfNeeded();
+    await settleMapIconsAndDraw(page);
+    await expect(page).toHaveScreenshot(name);
+  };
+
+  test("snapshot: walk screen with the Apple Health record button", async ({ page }) => {
+    await open(page);
+    await shoot(page, "walk-record-button.png", recordButton(page));
+  });
+
+  test("snapshot: walk stop while recording", async ({ page }) => {
+    await open(page);
+    await recordButton(page).click();
+    await expect(chip(page)).toBeVisible();
+    await shoot(page, "walk-record-recording.png", chip(page));
+  });
+
+  test("snapshot: walk recorded, not yet saved", async ({ page }) => {
+    await open(page);
+    await recordAndFinish(page);
+    await shoot(page, "walk-record-finished.png", button(page, "Save to Apple Health"));
+  });
+
+  for (const [state, result, text] of [
+    ["saved", { saved: true, route: true }, "Saved to Apple Health"],
+    ["denied", { saved: false, reason: "denied" }, "Apple Health is off for this app"],
+    ["failed", { saved: false, reason: "failed" }, "Couldn't save to Apple Health"],
+  ]) {
+    test(`snapshot: walk recorded, save ${state}`, async ({ page }) => {
+      await open(page, { saves: [result] });
+      await recordAndFinish(page);
+      await button(page, "Save to Apple Health").click();
+      await expect(panel(page)).toContainText(text);
+      await shoot(page, `walk-record-${state}.png`, panel(page).getByRole("button", { name: state === "saved" ? "Share" : "Try again" }));
+    });
+  }
+
+  test("snapshot: walk screen with location off for recording", async ({ page }) => {
+    await open(page, { locationOff: true });
+    await recordButton(page).click();
+    const message = panel(page).getByText("Turn on Location with Precise Location");
+    await expect(message).toBeVisible();
+    await shoot(page, "walk-record-location-off.png", message);
+  });
+});

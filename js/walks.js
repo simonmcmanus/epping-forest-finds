@@ -758,7 +758,7 @@ function walkStatTiles(walk, distanceMetres, metresPerMinute, stopCount = walk.s
  * The walk's own screen (below the header): "N stops · X km", the one gold coins badge, the walk's note, how to get to the start,
  * the stops (each a button that opens the stop panel), and Start / Continue (or, once done, Start again). Coins appear once.
  */
-function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null }, escape) {
+function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, checkpointCoinTotal = 0, checkpointCoinsEarned: coinsEarned = 0, stats, shareIconHtml = "", startIconHtml = "", checkpointsHtml = "", filterChipsHtml = "", partOfHtml = "", nearbyHtml = "", otherWalksHtml = "", justReachedStopIndex = null, journey = null, recordingHtml = "" }, escape) {
   const complete = progress.status === "complete";
   // The one coin figure: the veteran-tree checkpoints that pay a coin (walkCheckpointCoinTotal), the same number the walk's tile shows.
   let badge = "";
@@ -798,7 +798,7 @@ function walkDetailMarkup({ walk, progress, summary, startLine, coinIconHtml, ch
     ? `<ul class="walk-stats${walk.difficulty ? " walk-stats--tight" : ""}" aria-label="Walk figures">${stats.map((tile) => `<li class="walk-stat walk-chip walk-chip--ready" data-walk-stat="${escape(tile.label.toLowerCase())}">${walkStatIconSvg(tile.label)}<span class="walk-stat-text">${/^Stops?$/.test(tile.label) ? `<strong>${escape(tile.value)}</strong> ${escape(tile.label.toLowerCase())}` : `<span class="sr-only">${escape(tile.label)}: </span><strong>${escape(tile.value)}</strong>`}</span></li>`).join("")}${hasStats ? difficultyChip : ""}${statsCoinTile}</ul>`
     : `<p class="walk-detail-summary">${walkSummaryMarkup(summary, escape)}</p>`;
   return `<article class="walk-detail">${filterChipsHtml || ""}${figures}` +
-    `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>` +
+    `${!hasStats && (difficultyChip || badge) ? `<div class="detail-top-row walk-detail-chips">${difficultyChip}${badge}</div>` : ""}<div class="walk-actions walk-detail-actions">${primary}</div>${recordingHtml}` +
     `${walk.note ? `<p class="walk-detail-note">${escape(walk.note)}</p>` : ""}` +
     // "Getting to the start" (walkStartCardMarkup) is hidden for now; the data and builder stay so it can return.
     `${trail ? `${checkpointsHtml || ""}${trail.trim()}` : `${walkStopsSectionMarkup(`<ul class="nearest-list related-cards walk-stops">${stops}</ul>`)}${journey && journey.items.length ? "" : checkpointsHtml || ""}`}${nearbyHtml || ""}${partOfHtml || ""}${walk.routeKind ? credit : ""}${otherWalksHtml || ""}${walk.routeKind ? "" : credit}</article>`;
@@ -884,7 +884,7 @@ function checkpointReachedMarkup(cp, escape, coinIconHtml = "") {
 
 // A checkpoint's panel is the stop panel's layout (walkPanelMarkup): the progress bars across the top (one per checkpoint, each
 // tappable), the numbered badge and title with the town shield at the right, "All checkpoints" on a line of its own (a checkpoint has no step arrows, so no progress row to hold it), then a fact box only when there is a real fact.
-function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], earnedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "", journey = null, progress = null } = {}) {
+function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "", { checkpoints = [], reachedIds = [], earnedIds = [], placesHtml = "", justReachedIds = [], treeDetailsHtml = "", verifyHtml = "", journey = null, progress = null, recordingHtml = "" } = {}) {
   const coinState = checkpointCoinState(cp, earnedIds.includes(`${walk.id}#${cp.order}`));
   const list = checkpoints.length ? checkpoints : [cp];
   const isReached = (item) => reachedIds.includes(`${walk.id}#${item.order}`) || (item.order === cp.order && reached);
@@ -914,7 +914,7 @@ function walkCheckpointPanelMarkup(walk, cp, reached, escape, coinIconHtml = "",
     headExtra: coinState === "pending" ? walkCoinChipHtml({ total: 1, coinIconHtml, className: "walk-checkpoint-reward" }) : walkCoinStateMarkup(coinState, coinIconHtml),
     back: merged >= 0 ? { attr: "data-walk-checkpoint-back", label: "All stops", inRow: true } : { attr: "data-walk-checkpoint-back", label: "All checkpoints", ownLine: true },
     // A tree with its register record shows the tree page's facts (girth included), so the girth fact box would only repeat them.
-    body: `${verifyHtml || ""}${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
+    body: `${recordingHtml}${verifyHtml || ""}${treeDetailsHtml || walkFactMarkup("walkCheckpointFactLabel", checkpointFactText(cp), escape)}${placesHtml || ""}`,
   }, escape);
 }
 
@@ -1107,7 +1107,7 @@ function walkStopExtraMarkup(stop, escape) {
  * The compact panel at a stop (as tall as its content on a phone): the stop's numbered badge, its
  * name, progress segments, the reach / next action, and its fact. The map navigates to the stop on its own.
  */
-function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "", justReached = false, journey = null, reachedCheckpointIds = [] }, escape) {
+function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null, fixTrusted = true, placesHtml = "", justReached = false, journey = null, reachedCheckpointIds = [], recordingHtml = "" }, escape) {
   const stop = walk.stops[stopIndex];
   const reached = progress.reached.includes(stopIndex);
   const nextIndex = walkNextStopIndex(walk, progress, stopIndex);
@@ -1142,14 +1142,14 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
     // check-in or the Next / Finish button.
     // The distance chip sits beside the stop badge, under "Stop N of M" (the place screen's walking chip).
     headExtra: reached ? "" : walkStopTravelMarkup(distanceMetres, escape),
-    body: `<div class="walk-nav-row">${action}` +
+    body: `${recordingHtml}<div class="walk-nav-row">${action}` +
       `</div>` +
       `${walkFactMarkup("walkStopFactLabel", stop.fact, escape)}${walkLabelMarkup(stop, escape)}${walkStopExtraMarkup(stop, escape)}${placesHtml || ""}`,
   }, escape);
 }
 
 /** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
-function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0 }, escape) {
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0, recorded = null }, escape) {
   // The only coins a walk gives are the checkpoint trees verified along the way.
   const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
   const tiles = checkpointTile ? `<div class="walk-complete-tiles">${checkpointTile}</div>` : "";
@@ -1162,9 +1162,15 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
   const primary = next
     ? `<button class="button walk-btn walk-btn-primary" type="button" data-walk-open-next="${escape(next.id)}">Next walk</button>`
     : `<button class="button walk-btn walk-btn-primary" type="button" data-walk-all>All walks</button>`;
+  const actions = `<div class="walk-actions"><button class="button button-ghost walk-btn" type="button" data-walk-share>Share</button>${primary}</div>`;
+  // A recorded walk (js/walk-recording.js): no icon, so its buttons stay in view; its Save / Don't save come before the next walk.
+  if (recorded) {
+    return `<article class="walk-complete"><h3 class="walk-complete-title">Walk recorded</h3><p class="walk-complete-sub">${escape(walk.title)}</p>${recorded.html}` +
+      `${recorded.actionsHtml ? `<div class="walk-actions">${recorded.actionsHtml}</div>${nextCard}` : `${nextCard}${actions}`}</article>`;
+  }
   return `<article class="walk-complete">${iconHtml ? `<div class="walk-complete-icon">${iconHtml}</div>` : ""}` +
     `<h3 class="walk-complete-title">Walk complete</h3><p class="walk-complete-sub">${escape(walk.title)} · ${escape(summary)}</p>` +
-    `${tiles}${nextCard}<div class="walk-actions"><button class="button button-ghost walk-btn" type="button" data-walk-share>Share</button>${primary}</div></article>`;
+    `${tiles}${nextCard}${actions}</article>`;
 }
 
 /** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */

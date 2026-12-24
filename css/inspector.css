@@ -5576,6 +5576,12 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-complete-tile span { color: var(--muted); font-size: 0.85rem; }
 .walk-complete .walk-actions, .walk-complete .walk-complete-next { width: 100%; }
 .walk-next-icon { width: 40px; height: 40px; flex: none; }
+/* Recording for Apple Health (js/walk-recording.js): the chip and Finish on one row, and the result tile across the card. */
+.walk-record-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.walk-record-row > .walk-chip { min-width: 0; gap: var(--space-2); }
+.walk-record-row > .button { flex: none; min-height: var(--tap-target); }
+.walk-record-actions > .walk-btn { flex: 1; }
+.walk-complete-tiles.walk-record-result { grid-template-columns: 1fr; }
 /* Walk progress is one compact row (label, the coins line, the app-only note), wrapping only when the phone is too narrow. */
 .walk-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-2); margin: 8px 0 4px; padding: 8px var(--space-3); border: 1px solid color-mix(in srgb, var(--gold-ink) 45%, transparent); border-radius: var(--tile-radius); background: var(--gold-tint); color: var(--gold-ink); }
 .walk-score h3 { margin: 0; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }

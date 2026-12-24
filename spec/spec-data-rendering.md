@@ -2440,6 +2440,19 @@ On the Community screen the map draws only what the user has marked, grouped by 
 
   - **Walk stop panel layout.** Row 1: the quiet "All stops" text button, then the previous chevron, the progress segments and the next chevron (44px targets). Row 2: the 96px stop badge, the title (1.1rem, 800) over a muted "Stop N of M", and the town shield (44px) at the right, centred. Then one column of 48px buttons (the shared button style, 12px corners) and 8px gaps: "Navigate to <stop>" full width on one line (ellipsis), "Open in Maps" beside the Share icon button, and the check-in. A reached stop has Share beside Next / Finish. The programmatically focused title shows no outline; keyboard focus does. The checkpoint panel shares this markup (`walkPanelMarkup`).
 
+### Recording a walk for Apple Health
+
+`js/walk-recording.js`, over `Native.walkRecorder` (spec-native.md "Recording a walk for Apple Health"). Everything here exists only when that is non-null and `available()` answers true (an iOS build on a device with Apple Health); otherwise the walk screen's markup is unchanged.
+
+- **Start.** Under "Start the walk" / "Continue the walk" on the overview, a ghost button "Start and record for Apple Health" starts the recording, then does what Start the walk does. It is not offered for a completed walk, while a walk is being recorded, or while a finished one is unsaved (a new recording would replace it; `status()` is asked again before `start()`). With location off or Precise Location off, "Turn on Location with Precise Location in Settings to record this walk." appears under it; any other refusal says "Couldn't start recording. Try again." Start the walk works either way.
+- **While recording.** The overview and the stop and checkpoint panels carry a row: a chip "● Recording · 1.2 km · 14 min" and a small "Finish" button. Another walk's screens show the same, with the recorded walk's title in the chip. The figures are read from `status()` every 5 s and when the app returns to the front; only the chip's words change, so nothing is rebuilt and focus stays put.
+- **Finished.** Finish (or the check-in that completes the recorded walk) shows that walk's complete view as "Walk recorded": the walk's name, distance and time tiles, "Your route stays on your iPhone.", "Don't save" and "Save to Apple Health", then the next-walk card, without the walk's icon so the buttons stay in view. Finishing early does not mark the walk complete. An unsaved walk is offered again whenever its walk's overview is opened, including after a web view reload, until it is saved or "Don't save" discards it (back to the overview, or the "Walk complete" card for a completed walk).
+- **Saved.** A "✓ Saved to Apple Health" tile ("See it in the Fitness app, with your route.", or "Saved without the route."), the next-walk card, then Share and Next walk. It is not shown again after leaving that view.
+- **Not saved.** Refused: "Apple Health is off for this app" / "Allow it in Settings › Health › Data Access & Devices." Otherwise: "Couldn't save to Apple Health" / "Your walk is still here. Try again." Both keep "Don't save" beside "Try again".
+- **Announcements and focus.** `#walkLive` says when recording starts, is finished (with its figures), saved, not saved (and why) or discarded, and why it could not start. Focus moves to the view's main button.
+
+Tests: `test/e2e/121-walk-recording.spec.js` (snapshots `walk-record-*.png`).
+
 ## Town category pages and town rows
 
 - A town category page ("Pubs in Loughton", app and generated page alike) is headed by that town's own signpost (`townButtonIconName(town.signpost)`), at the same size as the forest noticeboard it replaces, not by the generic Epping Forest sign.
