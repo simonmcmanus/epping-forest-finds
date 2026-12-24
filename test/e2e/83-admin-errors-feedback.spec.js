@@ -115,6 +115,7 @@ test.describe("Admin Errors page", () => {
     await page.locator('.admin-user-item[data-uid="cccccccc-3"]').click();
     await page.getByRole("link", { name: "Errors", exact: true }).click();
     await expect(page.locator("#adminErrors .nav-empty-state")).toContainText("No app errors recorded in this window for the selected user.");
+    await expect(page.locator("#adminErrorsSub")).toContainText("Choose another user, or all users, on the Map.");
     await settle(page);
     await expect(page).toHaveScreenshot("admin-errors-empty-user.png");
   });

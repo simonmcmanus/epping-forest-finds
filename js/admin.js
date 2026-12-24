@@ -3655,7 +3655,7 @@ function refreshErrorsView() {
   if (!el || !body || el.hidden) return;
   body.innerHTML = errorsViewHtml(Date.now());
   const sub = document.getElementById("adminErrorsSub");
-  if (sub) sub.textContent = `Errors the app ran into over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.`;
+  if (sub) sub.textContent = `Errors the app ran into over ${AdminTools.windowPhrase(loadedDays())}, for ${audienceText()}.${selectedUid ? " Choose another user, or all users, on the Map." : ""}`;
   refreshScrollCues();
 }
 
