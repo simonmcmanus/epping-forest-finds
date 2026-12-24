@@ -102,7 +102,8 @@ function syncAheadHint() {
   syncFilterNudge();
   const button = _aside.parts && els.aheadHint;
   if (!button) return;
-  if (!aheadViewActive()) { hideAheadHint(); return; }
+  // With the heading just lost (aheadGraceActive) nothing says which way the reader faces.
+  if (!aheadViewActive() || !Number.isFinite(state.compassHeading)) { hideAheadHint(); return; }
   const choice = aheadChoice();
   const heading = chromeHeading();
   if (!choice || heading == null || !state.userLocation) return;

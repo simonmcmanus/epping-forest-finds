@@ -485,7 +485,7 @@ const state = {
   aheadTransition: null, // the ease into or out of it
   aheadRefitDue: false, // the view changed and no fit has been made for it yet
   aheadAlignedId: null, // the choice of finds the camera was last fitted for
-  compassRecalibrating: false, // the heading on show is held while new readings are checked (holdCompassHeading)
+  aheadGrace: null, // { heading, until }: the heading was just lost and the view waits for it (beginAheadGrace)
   headingUpAnchorFractionSmoothed: null, // the heading-up navigation anchor actually on screen, as a fraction of the focus rect's height -- see resolveHeadingUpAnchorFraction
   headingUpAnchorEaseAt: null, // timestamp the heading-up anchor ease last integrated (see resolveHeadingUpAnchorFraction)
   headingUpAnchorEasing: false, // latch: the heading-up anchor ease is mid-glide (see resolveHeadingUpAnchorFraction)
@@ -6644,11 +6644,8 @@ function recoverStalledCompass(now = performance.now()) {
   // already had, with no movement to justify it. Left alone, later orientation events still
   // ease the heading toward the truth via the ordinary smoothing tick (startCompassSmoothing),
   // just without the jarring reset in between.
-  //
-  // The ahead view is built on the heading, so there it is held on show (holdCompassHeading) until new readings agree.
-  if (Number.isFinite(state.compassHeading) && !state.compassRecalibrating && hasMovedSinceBackgrounding()) {
-    if (aheadViewWanted()) holdCompassHeading();
-    else dropCompassHeading();
+  if (Number.isFinite(state.compassHeading) && hasMovedSinceBackgrounding()) {
+    dropCompassHeading();
     resetCompassCalibration();
     if (typeof updateCompassOverlay === "function") updateCompassOverlay();
     requestDraw();
@@ -6947,12 +6944,12 @@ function applyCompassReading(heading, { trusted = false } = {}) {
   }
   state.compassLastEventAt = performance.now();
 
-  if ((!Number.isFinite(state.compassHeading) || state.compassRecalibrating) && trusted) {
+  if (!Number.isFinite(state.compassHeading) && trusted) {
     completeCompassCalibration(heading);
     return;
   }
 
-  if (Number.isFinite(state.compassHeading) && !state.compassRecalibrating) {
+  if (Number.isFinite(state.compassHeading)) {
     // Already trust a heading -- keep tracking the live target as before.
     // Deadband: sub-degree sensor wobble is not a turn, so it never moves the target.
     const deadband = compassTargetDeadbandDeg();
@@ -7094,9 +7091,7 @@ function isCompassCalibrationStable() {
 // frame and the existing renderedNavigationHeading entry animation eases the map into
 // its new rotation, so this doesn't itself need to animate anything.
 function completeCompassCalibration(heading) {
-  // A held heading (holdCompassHeading) is on screen: the map turns from it at the compass filter's pace.
-  if (!state.compassRecalibrating || !Number.isFinite(state.compassHeading)) state.compassHeading = heading;
-  state.compassRecalibrating = false;
+  state.compassHeading = heading;
   state.compassHeadingTarget = heading;
   state.compassTargetMovedAt = performance.now();
   state.compassCalibrationSamples = [];
@@ -7376,8 +7371,7 @@ function iosCompassHeadingIsValid(event) {
 // check 15s later. Sending it back through the calibration gate costs a moment north-up.
 function discardCompassHeadingFromWorseSource() {
   const hadHeading = Number.isFinite(state.compassHeading);
-  if (hadHeading && aheadViewWanted()) holdCompassHeading();
-  else dropCompassHeading();
+  dropCompassHeading();
   resetCompassCalibration();
   if (!hadHeading) return;
   if (typeof updateCompassOverlay === "function") updateCompassOverlay();
@@ -8467,7 +8461,8 @@ function headingUpCompassSensorActive(now = performance.now()) {
 }
 
 // glide: never snaps, whatever the overshoot and whether or not the compass is live (the ahead view, whose finds change
-// under a still camera); the draw loop then drives the ease (advanceAheadView).
+// under a still camera); the draw loop then drives the ease (advanceAheadView). It ends exactly on the fit, so a forced fit
+// afterwards finds nothing left to correct.
 function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
@@ -8488,7 +8483,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   const followsPitch = followsLivePitch
     || (Math.abs(pitchChange) > HEADING_UP_SCALE_TILT_MOVING_DEG && (nextScale > previousScale) === (pitchChange > 0));
   const settleTolerance = Math.max(HEADING_UP_SCALE_SETTLE_MIN,
-    previousScale * (followsPitch ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
+    previousScale * (followsPitch || glide ? HEADING_UP_SCALE_TILT_SETTLE_RATIO : HEADING_UP_SCALE_SETTLE_RATIO));
 
   // While the compass is quiet, or a caller has explicitly asked for this fit, the camera
   // goes straight there: nothing is fighting it, so there is no jitter to smooth over.
@@ -8506,7 +8501,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
     state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
-    if (Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
+    if (!glide && Math.abs(previousScale - nextScale) <= settleTolerance) return previousScale;
     return nextScale;
   }
 
@@ -8514,7 +8509,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
   if (Math.abs(previousScale - nextScale) <= settleTolerance) {
     state.headingUpScaleEaseAt = null;
     state.headingUpScaleEasing = false;
-    return previousScale;
+    return glide ? nextScale : previousScale;
   }
 
   // Hysteresis deadband (HEADING_UP_SCALE_HOLD_RATIO). The fit moves a little on every
@@ -9854,13 +9849,6 @@ function headingUpRendered() {
   return headingUpActive() || headingUpEasingOut();
 }
 
-// Stops trusting the heading but leaves it on show: the ahead view keeps its finds, its framing and the way it faces while
-// new readings go through the calibration gate, rather than leaping out to the ring and back.
-function holdCompassHeading() {
-  state.compassRecalibrating = true;
-  state.compassHeadingTarget = state.compassHeading;
-}
-
 // Drops the trusted compass heading. When the map is on screen at a heading it eases back to north-up over the
 // same ease and duration rule as the entry (a snap with reduced motion, or while nobody can see it) instead of
 // turning in a single frame; prepareCanvasForDraw advances it. A heading that returns mid-ease takes it over.
@@ -9874,9 +9862,9 @@ function dropCompassHeading() {
   const spunByCss = wasRendered && tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null && !state.freePan
     && Number.isFinite(state.compassHeading);
   const shownHeading = spunByCss ? state.compassHeading : state.renderedNavigationHeading;
+  beginAheadGrace();
   state.compassHeading = null;
   state.compassHeadingTarget = null;
-  state.compassRecalibrating = false;
   state.nearbyListHeading = null;
   state.headingUpEntryFitPending = false;
   const visible = typeof document === "undefined" || document.visibilityState !== "hidden";

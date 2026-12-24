@@ -371,25 +371,60 @@ test("tapping open ground browses that spot with its ring, and Use my location r
   expectAheadView(await look(page));
 });
 
-test("losing the compass for a moment changes nothing on the map, and it carries on when readings return", async ({ page }) => {
-  await openAhead(page, 90, 0);
-  const home = await look(page);
-  await record(page);
-  await page.evaluate(() => {
-    window.__aim = null;
-    // The phone slept in a pocket for a few hundred metres: the sensor is stale and the reader has moved since.
-    state.compassLastEventAt = performance.now() - COMPASS_STALE_MS - 1000;
-    state.orientationLastEventAt = state.compassLastEventAt;
-    state.backgroundedUserLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.003 };
-    recoverStalledCompass();
+/** The sensor went stale while the reader moved on: the app drops the heading (recoverStalledCompass). */
+const loseHeading = (page) => page.evaluate(() => {
+  window.__aim = null;
+  state.compassLastEventAt = performance.now() - COMPASS_STALE_MS - 1000;
+  state.orientationLastEventAt = state.compassLastEventAt;
+  state.backgroundedUserLocation = { ...state.userLocation, latitude: state.userLocation.latitude + 0.003 };
+  recoverStalledCompass();
+});
+
+for (const beta of [0, 60]) {
+  test(`losing the compass for a moment turns the map to north but keeps its zoom and the dot low, phone pitched at ${beta}`, async ({ page }) => {
+    await openAhead(page, 90, beta);
+    const home = await look(page);
+    await record(page);
+    await loseHeading(page);
+    await page.waitForFunction(() => state.renderedNavigationHeading == null && !Number.isFinite(state.compassHeading), null, { timeout: 5000 });
+    await expect(page.locator("#aheadHint"), "nothing says left or right without a heading").toBeHidden();
+    await aim(page, 200, beta);
+    await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+    const frames = await recorded(page);
+    expect(Math.max(...frames.map((f) => Math.abs(f.scale / home.scale - 1))), "the zoom holds").toBeLessThan(1e-6);
+    expect(Math.max(...frames.map((f) => Math.hypot(f.x - frames[0].x, f.y - frames[0].y))), "the dot holds").toBeLessThan(1);
+    await settled(page);
+    expectAheadView(await look(page));
   });
-  await waitForFrames(page, 60);
-  const frames = await recorded(page);
-  expect(Math.max(...frames.map((f) => Math.abs(f.scale / home.scale - 1)))).toBeLessThan(1e-6);
-  expect(Math.max(...frames.map((f) => Math.hypot(f.x - home.dot.x, f.y - home.dot.y)))).toBeLessThan(1);
-  expect((await look(page)).names).toEqual(home.names);
-  await aim(page, 200, 0);
-  await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 200)) < 1);
+}
+
+test("losing the compass for good eases the map out to the ring", async ({ page }) => {
+  await open(page);
+  const ring = await look(page);
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => Number.isFinite(state.compassHeading));
+  await settled(page);
+  await record(page);
+  await loseHeading(page);
+  await page.waitForFunction(() => !state.aheadView, null, { timeout: 15000 });
+  await waitForUiToSettle(page);
+  await settled(page);
+  expectEased(await recorded(page), "easing out to the ring");
+  const view = await look(page);
+  expect(view.ring, "the walking ring is drawn again").toBe(1);
+  expect(Math.abs(view.scale / ring.scale - 1), "the framing Nearby has without a compass").toBeLessThan(0.03);
+  expect(view.pins.length).toBeGreaterThan(5);
+  expect(await page.evaluate(() => state.aheadTransition), "no change of view is left running").toBeNull();
+});
+
+test("opening a panel while the map is closing in leaves nothing running behind it, and Nearby comes back to the finds ahead", async ({ page }) => {
+  await open(page);
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => state.aheadTransition != null && aheadTransitionProgress() > 0.1);
+  await page.evaluate(() => navigateInApp("/settings"));
+  await page.waitForFunction(() => secondaryScreenActive() && !state.aheadView && !state.aheadTransition && !state.headingUpScaleEasing, null, { timeout: 5000 });
+  await page.evaluate(() => navigateInApp("/nearby"));
+  await page.waitForFunction(() => state.aheadView && !secondaryScreenActive());
   await settled(page);
   expectAheadView(await look(page));
 });
