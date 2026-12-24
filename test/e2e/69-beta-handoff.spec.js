@@ -121,6 +121,25 @@ test.describe("beta welcome", () => {
     await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
   });
 
+  test("a device that was told Community was off before redeeming its invite is welcomed with Community", async ({ page }) => {
+    await seedWelcome(page, { community: false });
+    await page.route("**/api/features**", (route) => route.fulfill(json({ community: true })));
+    await open(page);
+    await expect(welcomeDialog(page)).toContainText("Check trees and places");
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible();
+  });
+
+  test("a slow features answer still welcomes with Community", async ({ page }) => {
+    await seedWelcome(page, { community: false });
+    await page.addInitScript(() => localStorage.removeItem("ff-features-v1"));
+    await page.route("**/api/features**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      await route.fulfill(json({ community: true }));
+    });
+    await open(page);
+    await expect(page.getByRole("button", { name: "Open Community" })).toBeVisible({ timeout: 15_000 });
+  });
+
   test("a device that was never sent from an invite sees nothing", async ({ page }) => {
     await skipOnboarding(page);
     await mockCowApi(page);

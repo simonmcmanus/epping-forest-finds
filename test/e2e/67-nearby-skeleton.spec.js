@@ -241,6 +241,28 @@ test.describe("Nearby loading hold", () => {
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
+  test("a failed start on the app offers a Reload button that starts it again", async ({ page }) => {
+    await prepare(page);
+    await failBoot(page);
+    await page.goto("/app.html");
+    const reload = page.locator("#inspectorBody [data-boot-failed]").getByRole("button", { name: "Reload" });
+    await expect(reload).toBeVisible();
+    await page.evaluate(() => { window.__beforeReload = true; });
+    await reload.click();
+    await page.waitForFunction(() => !window.__beforeReload && typeof routerBooting !== "undefined");
+  });
+
+  test("snapshot: the app failed to start", async ({ page }) => {
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.clock.setFixedTime(new Date("2026-01-15T12:00:00Z"));
+    await failBoot(page);
+    await page.goto("/app.html");
+    await page.waitForFunction(() => routerBooting === false);
+    await expect(page.locator("#inspectorBody [data-boot-failed] button")).toBeVisible();
+    await expect(page.locator("#inspector")).toHaveScreenshot("boot-failed.png");
+  });
+
   test("the skeleton lines up with the real rail, rows and heading so the swap does not shift the layout", async ({ page }) => {
     await prepare(page);
     await page.goto("/app.html");
@@ -541,7 +563,7 @@ test.describe("Nearby loading hold on the static index", () => {
     await expectStaticIndex(page);
     await page.waitForFunction(() => routerBooting === false);
     await expect(page.locator("#inspectorBody .nearest-item").first()).toBeVisible();
-    await expect(page.locator("#inspectorBody")).not.toContainText("Could not fully load map data");
+    await expect(page.locator("#inspectorBody")).not.toContainText("Couldn't load the map");
     await expect(page.locator("#inspectorBody")).not.toHaveAttribute("aria-busy", "true");
   });
 
