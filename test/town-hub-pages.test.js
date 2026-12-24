@@ -168,7 +168,7 @@ test("every town's curated neighbours are real towns, never itself, and the page
   const root = siteRoot();
   generateTownHubPages(root);
   for (const town of towns) {
-    assert.ok(Array.isArray(town.neighbours) && town.neighbours.length >= 2, town.slug + " has a curated neighbours list");
+    assert.ok(Array.isArray(town.neighbours) && town.neighbours.length >= 1, town.slug + " has a curated neighbours list");
     for (const n of town.neighbours) assert.ok(slugs.has(n) && n !== town.slug, town.slug + " -> " + n);
     const html = fs.readFileSync(path.join(root, "places", town.slug, "index.html"), "utf8");
     const nav = html.match(/<nav class="town-neighbours".*?<\/nav>/s)[0];

@@ -85,7 +85,7 @@ A point of interest from OpenStreetMap or the folklore dataset. Includes pubs, c
 A live animal position from the Nofence open data API. Refreshed every 5 minutes.
 
 **Town**
-One of the nine v1 places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
+One of the ten live places in `data/towns.json` (a border, a centre, an icon). The app's town context is the path `/places/<slug>/walks/`; a place belongs to the first town whose border holds it. See "Town sheet and Walks" in spec-data-rendering.md.
 
 **Walk**
 A hand-edited route of stops in `data/walks.json`, starting in one town. A walk and a quest are one thing: it earns coins and a badge when completed. Listed behind the Walks chip of the "Events & walks" rail group.

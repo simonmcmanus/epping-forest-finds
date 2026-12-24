@@ -70,7 +70,7 @@ test("every registered app icon has a transparent background around its artwork"
     // A town badge is trimmed tight to its artwork (no side padding), so a rectangular sign can touch its
     // corners; it must still sit on a transparent background rather than a filled box.
     // A town's landmark picture is trimmed the same way.
-    const trimmed = /^town-[a-z-]+-badge$/.test(slug) || /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|high-beach)$/.test(slug);
+    const trimmed = /^town-[a-z-]+-badge$/.test(slug) || /^town-(epping|buckhurst-hill|loughton|theydon-bois|chingford|woodford|wanstead|leytonstone|walthamstow|leyton|high-beach)$/.test(slug);
     let transparent = 0;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
