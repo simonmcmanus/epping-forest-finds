@@ -222,6 +222,7 @@
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const tokens = [["--motion-fast", "press feedback", "--ease-out"], ["--motion-base", "a colour or shadow change", "--ease-out"], ["--motion-slow", "a slide or entrance, and a screen opening (slide in with a --space-2 rise; Back slides the list in again)", "--ease-in-out"],
       ["--motion-screen", "a longer move: the nav highlight sliding (desktop; the phone takes 460ms), cards folding open and shut, the Map setup list entering, the sheet shake, the loading bar and the town page sign and tabs", "--ease-in-out"],
+      ["--motion-entrance", "a once-per-session arrival: the towns map boundary and swinging crests, a town page header crest and its counting tiles; any input finishes it", "--ease-in-out"],
       ["--motion-spin", "one turn of a loading spinner (Nearby locating, loading steps)", "linear"],
       ["--motion-shimmer", "one sweep of a skeleton shimmer (Nearby, Community), and each of the two pulses that nudge the check card", "linear"],
       ["--motion-attention", "a look-here cue: the check card highlight (once), and the ring and glint on Verify or Confirm (twice)", "--ease-out"]];
@@ -238,6 +239,7 @@
       ["Map detail", "Place detail fades in on the map after the camera moves and the slide ends (450ms).", "450ms fade", "Detail appears without the fade."],
       ["List and chip entrances", "Rows and chips ease in as a list or screen appears (rail chips run 260ms on the rail's own deceleration curve).", "260ms rail chips, rail ease", "Shown at once."],
       ["Town page entrance", "The sign settles in, the tab strip drops in, the About count tiles pop into place in turn (a small overshoot), then the story and monarch card rise. The monarch portrait (not the box) replays its load animation once, when it is first scrolled into view. Once per town: never on a refresh, GPS fix or tab change.", "--motion-screen (sign and tabs), --motion-slow with --ease-out (tiles, story, card); the portrait keeps its own timings", "Shown at once, no shine."],
+      ["Town entrances", "Towns map: the forest edge draws itself, then the crests drop in and swing to rest north to south, names following. Town page: the header crest swings and the About counts run up from 0. Once per session; any input finishes them.", "--motion-entrance", "The finished state at once."],
       ["Press feedback", "A pressed button or tile changes colour or scale.", "--motion-fast, --ease-out", "Kept, as a state change without movement."],
     ];
     demo("motion", { title: "Screen transitions", html: `<table class="ds-motion-table" style="border-collapse:collapse;width:100%;text-align:left"><thead><tr><th>Transition</th><th>What moves</th><th>Token</th><th>Reduced motion</th></tr></thead><tbody>${transitions.map((row) => `<tr>${row.map((cell) => `<td style="vertical-align:top;padding:var(--space-1) var(--space-2) var(--space-1) 0">${esc(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`, source: "js/inspector.js applyScreenTransition, js/section-tabs.js" });
