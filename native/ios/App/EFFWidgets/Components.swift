@@ -80,6 +80,23 @@ struct Chevron: View {
     }
 }
 
+/// Opens the app's filters screen, from a header row: a glyph no taller than the text beside it, in a wider frame to tap.
+struct FiltersLink: View {
+    var font = Fonts.rowTitle
+    var height: CGFloat? = nil
+
+    var body: some View {
+        Link(destination: link(AroundYou.filtersURL)) {
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(font)
+                .foregroundStyle(Theme.forestInk)
+                .frame(width: 32, height: height)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Filters")
+    }
+}
+
 struct Hairline: View {
     var body: some View {
         Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true)

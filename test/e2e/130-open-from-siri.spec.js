@@ -91,6 +91,20 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     });
   }
 
+  test("the widgets' Filters link opens the filters on a cold launch, and Done hands the change back to them", async ({ page }) => {
+    await runAsIPhoneApp(page, { launchUrl: "eppingforestfinds://open/nearby/filter" });
+    await page.addInitScript(() => {
+      window.__FORCE_NATIVE_SHIM__.plugins.ForestWidget = { setState: async ({ json }) => { window.__native.widgetState = JSON.parse(json); } };
+    });
+    await gotoAndWaitForMap(page);
+    const dialog = page.getByRole("dialog", { name: "Map setup" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("checkbox", { name: "Show Food" }).click({ force: true });
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+    await page.waitForFunction(() => window.__native.widgetState && !window.__native.widgetState.filters.includes("pubs"));
+  });
+
   test("\"start a walk\" without walks turned on opens Nearby", async ({ page }) => {
     await runAsIPhoneApp(page, { walks: false, launchUrl: `eppingforestfinds://open/walks/${GOLDEN}?start=1` });
     await gotoAndWaitForMap(page);

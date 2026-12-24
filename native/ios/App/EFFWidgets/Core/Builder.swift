@@ -33,9 +33,7 @@ struct Builder {
     private var signedIn: Bool { state?.walksMember == true }
     private var visits: [String: AppState.Visit] { state?.visits ?? [:] }
     private var walksShown: Bool { signedIn && settings.showWalks }
-    private var filters: Set<String> {
-        Set(settings.useAppFilters ? (state?.filters ?? AroundYou.defaultFilters) : settings.filters)
-    }
+    private var filters: Set<String> { Set(state?.filters ?? AroundYou.defaultFilters) }
 
     private var home: String { AroundYou.url("/nearby") }
 
@@ -53,9 +51,8 @@ struct Builder {
         count > 0 ? Model.Stamp(count: "\(count)", label: count == 1 ? "VISIT" : "VISITS") : nil
     }
 
-    private func row(_ near: Near, title: String? = nil, detail: String? = nil, walker: Bool = true, coins: Int? = nil,
-                     icon: String? = nil) -> Model.Row {
-        Model.Row(icon: icon ?? near.item.icon, title: title ?? Format.name(near.item), detail: detail ?? Format.travel(near.metres),
+    private func row(_ near: Near, title: String? = nil, detail: String? = nil, walker: Bool = true, coins: Int? = nil) -> Model.Row {
+        Model.Row(icon: near.item.icon, title: title ?? Format.name(near.item), detail: detail ?? Format.travel(near.metres),
                   walker: walker, coins: coins, button: nil, url: AroundYou.url(near.item.path))
     }
 
@@ -143,7 +140,6 @@ struct Builder {
     /// The nearest tree and then the nearest of each other filter the person has, nearest first. A tree keeps its place
     /// in the list however many shops are nearer. Stations are looked for further than anything else.
     private func listed(_ near: [Near], excluding: Set<String>, limit: Int) -> [Near] {
-        guard settings.showNearby else { return [] }
         let wanted = filters
         var seen = Set<String>()
         var picks: [Near] = []
@@ -220,7 +216,7 @@ struct Builder {
 
         // With only live filters on there is nothing the widget could truthfully call missing.
         let known = filters.subtracting(liveFilters)
-        let noneClose = settings.showNearby && (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.stationRadius }
+        let noneClose = (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.stationRadius }
             .contains { filters.contains($0.item.filter) && !excluded.contains($0.item.key)
                 && ($0.item.station == true || $0.metres <= AroundYou.nothingRadius) }
         let nothing = checked == nil && noneClose
@@ -234,7 +230,7 @@ struct Builder {
         var card = signInCard
         var head: Model.Header
         var atTree: Near?
-        // Kept apart from `rows`, where a story can sit above it.
+        // The nearest match beyond reach, when nothing is close.
         var nearestRow: Model.Row?
         // The first of the listed matches, for the medium size.
         var matchRow: Model.Row?
@@ -256,7 +252,7 @@ struct Builder {
             let listing = short ? "Listing \(Format.joined(wanted.map { $0.many }, "and"))." : "Listing your chosen filters."
             card = Model.Card(title: nearest == nil ? "Nothing matches" : "Nothing else matches",
                               text: filters.isEmpty ? "Choose what this widget lists." : listing,
-                              button: Model.Button(title: "Change filters", url: AroundYou.url("/nearby/filter")))
+                              button: Model.Button(title: "Change filters", url: AroundYou.filtersURL))
         } else {
             let url = headline.map { AroundYou.url($0.item.path) }
             if let checked = checked {
@@ -283,13 +279,6 @@ struct Builder {
                 if matchRow == nil { matchRow = line }
             }
             if let station = home, !rows.contains(where: { $0.url == station.url }) { rows.append(station) }
-        }
-
-        if settings.showStories, let story = near.prefix(while: { $0.metres <= AroundYou.storyRadius }).first(where: { $0.item.story != nil }) {
-            let line = row(story, detail: story.item.story, walker: false, icon: Icon.stories)
-            // A plaque already listed gets the story in place of its plain row.
-            rows.removeAll { $0.url == line.url }
-            rows.insert(line, at: 0)
         }
 
         let walk = walksShown ? nearestWalk(fix.lat, fix.lon).map { walkCard($0, button: "Start") } : nil

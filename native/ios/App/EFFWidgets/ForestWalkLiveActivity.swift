@@ -391,6 +391,8 @@ private struct NearbyCard: View {
                 Text(state.title).lineLimit(1)
                 Spacer()
                 if let trailing = state.trailing { Text(trailing).lineLimit(1) }
+                // No height of its own: the card must stay within 160 pt.
+                FiltersLink(font: Fonts.small)
             }
             .font(.caption)
             .foregroundStyle(Theme.muted)
