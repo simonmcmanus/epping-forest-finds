@@ -13,6 +13,15 @@ final class ForestWalkLocation: NSObject, CLLocationManagerDelegate {
 
     private var manager: CLLocationManager?
     private var listeners: [ForestWalkLocationListener] = []
+    private var waiting: [(CLAuthorizationStatus) -> Void] = []
+
+    /// Calls back with the permission, asking first and waiting for the answer if it has never been given.
+    func authorize(_ done: @escaping (CLAuthorizationStatus) -> Void) {
+        let manager = self.manager ?? makeManager()
+        if manager.authorizationStatus != .notDetermined { done(manager.authorizationStatus); return }
+        waiting.append(done)
+        manager.requestWhenInUseAuthorization()
+    }
 
     func add(_ listener: ForestWalkLocationListener) {
         if !listeners.contains(where: { $0 === listener }) { listeners.append(listener) }
@@ -51,7 +60,12 @@ final class ForestWalkLocation: NSObject, CLLocationManagerDelegate {
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if !listeners.isEmpty, manager.authorizationStatus != .notDetermined { start() }
+        let status = manager.authorizationStatus
+        if status == .notDetermined { return }
+        if !listeners.isEmpty { start() }
+        let answered = waiting
+        waiting = []
+        answered.forEach { $0(status) }
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

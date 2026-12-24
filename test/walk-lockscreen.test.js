@@ -40,7 +40,7 @@ test("a walk with no tree checkpoints is its stops", () => {
 });
 
 // js/native.js in a page-like context: what the client can reach of the plugin, per platform.
-function nativeFor({ platform = "ios", plugin = true, launchUrl = null } = {}) {
+function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 } } = {}) {
   const listeners = {};
   const App = {
     addListener: (event, handler) => { listeners[event] = handler; },
@@ -54,7 +54,7 @@ function nativeFor({ platform = "ios", plugin = true, launchUrl = null } = {}) {
       Plugins: { App, ...(plugin ? { ForestWalkActivity: { addListener() {}, isSupported: async () => ({ supported: true }) } } : {}) },
     },
   };
-  const context = { window, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, navigator: {}, localStorage: { getItem: () => null }, URL, Promise, setTimeout, clearTimeout };
+  const context = { window, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, navigator: {}, localStorage: { getItem: () => null }, URL, Promise, setTimeout, clearTimeout, Date: { now: () => clock.now } };
   context.globalThis = context;
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "native.js"), "utf8"), context);
@@ -82,4 +82,27 @@ test("tapping the card opens the walk at that stop or tree, launching the app on
     { walkId: "save-the-forest", stopIndex: null, checkpoint: 2 },
     { walkId: "save-the-forest", stopIndex: 0, checkpoint: null },
   ]);
+});
+
+const CARD = "eppingforestfinds://walk/w?stop=1";
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("the link that launched the app opens once when the event arrives first", async () => {
+  const { Native, listeners } = nativeFor({ launchUrl: CARD });
+  let opened = 0;
+  Native.walkActivity.onOpen(() => { opened += 1; });
+  listeners.appUrlOpen({ url: CARD });
+  await settled();
+  assert.equal(opened, 1);
+});
+
+test("tapping the same card again later opens the walk again, replayed launch event or not", async () => {
+  const clock = { now: 0 };
+  const { Native, listeners } = nativeFor({ launchUrl: CARD, clock });
+  let opened = 0;
+  Native.walkActivity.onOpen(() => { opened += 1; });
+  await settled();
+  clock.now = 60_000;
+  listeners.appUrlOpen({ url: CARD });
+  assert.equal(opened, 2);
 });

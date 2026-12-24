@@ -160,12 +160,33 @@ function walkLockFollow(walk) {
     const current = walkLockStored().following;
     if (!current || current.since !== next.since) return;
     await walkLockPlugin().start({ snapshot: walkSnapshotFor(walk), session: next.since, metresPerMinute: walkingDistanceToMetres(1) });
-  }).catch((error) => {
-    walkLockStore({ following: null });
+  }).catch(async (error) => {
+    await walkLockAbandon([following, next]);
     walkLockProblem = { walkId: walk.id, reason: error && error.code === "denied" ? "denied" : "failed" };
     walkLockRedraw();
   });
   return walkLockQueue;
+}
+
+// A start that failed can leave the walk followed before it running, location included: keep what it checked in, then stop it.
+async function walkLockAbandon(attempts) {
+  try {
+    const native = await walkLockPlugin().getState();
+    const attempt = attempts.find((item) => item && native.session === item.since && native.walkId === item.walkId);
+    const walk = attempt && loadedWalkById(attempt.walkId);
+    if (walk) walkLockApply(walk, walkLockCheckIns(native, attempt));
+  } catch {}
+  // A newer attempt queued behind this one stays followed.
+  const current = walkLockStored().following;
+  const newer = current && current.since !== attempts[1].since;
+  await walkLockStop();
+  if (newer) walkLockStore({ following: current });
+}
+
+// The check-ins of this attempt, oldest first.
+function walkLockCheckIns(native, attempt) {
+  const list = Array.isArray(native.checkIns) ? native.checkIns : [];
+  return list.filter((item) => item && item.at >= attempt.since).sort((a, b) => a.at - b.at);
 }
 
 /** Sends the native side what changed (a stop reached by tap, a verified tree, the finish). Cheap to call after any redraw. */
@@ -221,7 +242,7 @@ async function walkLockMergeOnce() {
   // Restarted or turned off while the answer was on its way, or the walks are not loaded yet.
   if (!walk || !current || current.since !== following.since || current.walkId !== following.walkId) return;
   const ours = native && native.session === following.since && native.walkId === following.walkId;
-  const checkIns = ours && Array.isArray(native.checkIns) ? native.checkIns.filter((item) => item && item.at >= following.since).sort((a, b) => a.at - b.at) : [];
+  const checkIns = ours ? walkLockCheckIns(native, following) : [];
   const { changed, finished } = walkLockApply(walk, checkIns);
   const active = ours && native.active && Date.now() - following.since < WALK_LOCK_MAX_MS;
   if (!active) walkLockStore({ following: null });

@@ -20,6 +20,7 @@ async function runInApp(page, { platform = "ios" } = {}) {
       calls: (name) => read().calls.filter((call) => !name || call.name === name),
       // Checked in on the lock screen: kept by the native side until the client asks for it.
       checkIn: (kind, index, at = Date.now()) => { const value = read(); value.state.checkIns.push({ kind, index, at }); write(value); },
+      refuse: (code) => sessionStorage.setItem("fake-walk-refuse", code),
       finishByItself: () => { const value = read(); value.state.active = false; value.state.running = false; write(value); },
       announce: () => listeners.checkIn && listeners.checkIn({}),
       open: (url) => listeners.appUrlOpen && listeners.appUrlOpen({ url }),
@@ -37,10 +38,18 @@ async function runInApp(page, { platform = "ios" } = {}) {
         App: { addListener: (event, handler) => { listeners[event] = handler; }, getInfo: async () => ({ version: "1.0.0", build: "1" }) },
         ForestWalkActivity: {
           isSupported: async () => ({ supported: true }),
-          start: async (options) => log("start", options, (value) => {
-            const keep = value.state.session === options.session ? value.state.checkIns : [];
-            value.state = { active: true, running: true, session: options.session, walkId: options.snapshot.walkId, checkIns: keep };
-          }),
+          start: async (options) => {
+            // A test can make the next start fail, as the phone does with location or Live Activities off.
+            const refused = sessionStorage.getItem("fake-walk-refuse");
+            if (refused) {
+              log("start", options);
+              throw Object.assign(new Error(refused), { code: refused });
+            }
+            log("start", options, (value) => {
+              const keep = value.state.session === options.session ? value.state.checkIns : [];
+              value.state = { active: true, running: true, session: options.session, walkId: options.snapshot.walkId, checkIns: keep };
+            });
+          },
           update: async (options) => log("update", options),
           stop: async () => log("stop", null, (value) => { value.state = { active: false, running: false, checkIns: [] }; }),
           getState: async () => read().state,
@@ -74,6 +83,18 @@ const toOverview = async (page) => {
 const calls = (page, name) => page.evaluate((n) => window.__walk.calls(n), name);
 const progressOf = (page) => page.evaluate(([key, id]) => (JSON.parse(localStorage.getItem(key) || "{}")[id] || {}), [PROGRESS_KEY, FOREST]);
 const resume = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+const PROBLEMS = {
+  denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
+  disabled: "Couldn't start. Check that Live Activities are on for Forest Finds in your phone's Settings.",
+};
+
+async function turnOnRefused(page, code) {
+  await page.evaluate((c) => window.__walk.refuse(c), code);
+  await row(page).getByRole("button", { name: "Turn on" }).click();
+  await sheet(page).getByRole("button", { name: "Show on lock screen" }).click();
+  await expect(row(page)).toContainText(PROBLEMS[code]);
+}
 
 async function startFollowing(page) {
   await startButton(page).click();
@@ -202,6 +223,33 @@ test.describe("a walk on the iPhone lock screen", () => {
     await expect(page).toHaveURL(new RegExp(`/walks/${FOREST}#checkpoint-${tree}$`));
   });
 
+  for (const [code, reason] of [["denied", "location is off"], ["disabled", "Live Activities are off"]]) {
+    test(`when ${reason} the row says so and stays off`, async ({ page }) => {
+      await openWalkPage(page);
+      await turnOnRefused(page, code);
+      await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+      await expect.poll(async () => (await calls(page, "stop")).length).toBe(1);
+    });
+  }
+
+  test("when another walk cannot start, the one being followed stops and keeps its check-ins", async ({ page }) => {
+    await openWalkPage(page);
+    await startFollowing(page);
+    const other = await page.evaluate((id) => loadedWalks().find((walk) => walk.id !== id && !walk.routeKind).id, FOREST);
+    await page.evaluate(() => window.__walk.refuse("disabled"));
+    // Checked in after the switch looked for check-ins, before the start was refused.
+    await page.evaluate(([otherId]) => {
+      const start = Native.walkActivity.start;
+      Native.walkActivity.start = (options) => { window.__walk.checkIn("stop", 1); return start(options); };
+      openWalk(otherId);
+    }, [other]);
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeVisible();
+    await row(page).getByRole("button", { name: "Turn on" }).click();
+    await expect(row(page)).toContainText(PROBLEMS.disabled);
+    await expect.poll(async () => (await calls(page, "stop")).length).toBe(1);
+    expect((await progressOf(page)).reached).toEqual([1]);
+  });
+
   test("the website and the Android app show none of it", async ({ page, browser }) => {
     await openWalkPage(page, { shim: false });
     await expect(row(page)).toHaveCount(0);
@@ -237,6 +285,16 @@ test.describe("lock-screen walk snapshots", () => {
     await settle(page);
     await expect(page).toHaveScreenshot("walk-lock-row-off.png", { fullPage: false });
   });
+
+  for (const [code, name] of [["denied", "location off"], ["disabled", "could not start"]]) {
+    test(`snapshot: walk lock screen row, ${name}`, async ({ page }) => {
+      await openWalkPage(page);
+      await turnOnRefused(page, code);
+      await row(page).scrollIntoViewIfNeeded();
+      await settle(page);
+      await expect(page).toHaveScreenshot(`walk-lock-row-${code === "denied" ? "denied" : "failed"}.png`, { fullPage: false });
+    });
+  }
 
   test("snapshot: walk lock screen row, on", async ({ page }) => {
     await openWalkPage(page);

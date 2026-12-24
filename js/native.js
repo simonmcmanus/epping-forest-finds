@@ -308,6 +308,9 @@
     return { walkId, stopIndex: number("stop"), checkpoint: number("checkpoint") };
   }
 
+  // How long after listening starts the launch address and its replay as an event count as one tap.
+  const LAUNCH_LINK_MS = 3000;
+
   function walkActivityControl(Activity, App) {
     const listen = (target, event, handler) => { try { Promise.resolve(target.addListener(event, handler)).catch(() => {}); } catch {} };
     return {
@@ -319,10 +322,20 @@
       onCheckIn: (handler) => listen(Activity, "checkIn", handler),
       onOpen(handler) {
         if (!App) return;
-        let launched = null;
-        const open = (raw) => { const link = walkLink(raw); if (link) handler(link); };
-        listen(App, "appUrlOpen", (event) => { if (event && event.url !== launched) open(event.url); launched = null; });
-        if (App.getLaunchUrl) Promise.resolve(App.getLaunchUrl()).then((event) => { if (event && event.url) { launched = event.url; open(event.url); } }).catch(() => {});
+        // iOS can report the address that launched the app twice, from getLaunchUrl and as an event, in either order.
+        const since = Date.now();
+        let unpaired = [];
+        const open = (raw, from) => {
+          if (Date.now() - since < LAUNCH_LINK_MS) {
+            const twin = unpaired.findIndex((seen) => seen.url === raw && seen.from !== from);
+            if (twin >= 0) { unpaired.splice(twin, 1); return; }
+            unpaired.push({ url: raw, from });
+          }
+          const link = walkLink(raw);
+          if (link) handler(link);
+        };
+        listen(App, "appUrlOpen", (event) => { if (event && event.url) open(event.url, "event"); });
+        if (App.getLaunchUrl) Promise.resolve(App.getLaunchUrl()).then((event) => { if (event && event.url) open(event.url, "launch"); }).catch(() => {});
       },
     };
   }

@@ -80,8 +80,9 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
             state = try? JSONDecoder().decode(ForestWalkState.self, from: data)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(willTerminate), name: UIApplication.willTerminateNotification, object: nil)
-        // A card left from before a relaunch has no location behind it: never leave its distance standing.
-        refresh()
+        // A card left from before a relaunch has no location behind it: never leave its distance standing, and take away one
+        // whose four hours ran out while the app was closed.
+        if state?.ended == false, expired { finishOrExpire() } else { refresh() }
     }
 
     private var now: Double { Date().timeIntervalSince1970 * 1000 }
@@ -105,8 +106,13 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
 
     @available(iOS 16.1, *)
     func start(snapshot: ForestWalkSnapshot, session: Double, metresPerMinute: Double) throws {
+        let previous = state
         let resuming = state?.session == session && state?.snapshot.walkId == snapshot.walkId
-        if resuming, state?.ended == true { return }
+        if resuming, state?.ended == true {
+            // A finished walk keeps its last card. One swiped away gets a new card when the walker starts it again.
+            if state?.snapshot.completedAt != nil { return }
+            state?.ended = false
+        }
         if !resuming {
             state = ForestWalkState(session: session, metresPerMinute: metresPerMinute, snapshot: snapshot)
         } else {
@@ -119,7 +125,17 @@ final class ForestWalkController: NSObject, ForestWalkLocationListener {
         var current = existing.first { $0.attributes.walkId == snapshot.walkId && $0.activityState == .active }
         for other in existing where other.id != current?.id { end(other, after: nil) }
         if current == nil {
-            current = try request(walkId: snapshot.walkId, content: content)
+            do {
+                current = try request(walkId: snapshot.walkId, content: content)
+            } catch {
+                // No card, so no location either. What the walk before this checked in stays for the client.
+                stopLocation()
+                state = previous
+                state?.ended = true
+                if state == nil { UserDefaults.standard.removeObject(forKey: Self.storageKey) }
+                save()
+                throw error
+            }
             remember(content)
         }
         if let current = current { watch(current) }

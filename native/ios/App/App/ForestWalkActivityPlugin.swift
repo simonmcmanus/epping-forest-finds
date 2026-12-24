@@ -16,6 +16,9 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
     ]
 
+    // Counts stops, so a start still waiting for the location answer does not outlive one. Main thread only.
+    private var stops = 0
+
     override public func load() {
         DispatchQueue.main.async {
             ForestWalkController.shared.onCheckIn = { [weak self] in self?.notifyListeners("checkIn", data: [:]) }
@@ -41,16 +44,22 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async {
-            let status = CLLocationManager().authorizationStatus
-            if status == .denied || status == .restricted {
-                call.reject("Location is off", "denied")
-                return
-            }
-            do {
-                try ForestWalkController.shared.start(snapshot: snapshot, session: session, metresPerMinute: pace)
-                call.resolve(["started": true])
-            } catch {
-                call.reject("The walk could not be shown", "failed")
+            let asked = self.stops
+            ForestWalkLocation.shared.authorize { status in
+                if status == .denied || status == .restricted {
+                    call.reject("Location is off", "denied")
+                    return
+                }
+                if asked != self.stops {
+                    call.resolve(["started": false])
+                    return
+                }
+                do {
+                    try ForestWalkController.shared.start(snapshot: snapshot, session: session, metresPerMinute: pace)
+                    call.resolve(["started": true])
+                } catch {
+                    call.reject("The walk could not be shown", "failed")
+                }
             }
         }
     }
@@ -68,6 +77,7 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            self.stops += 1
             ForestWalkController.shared.stop()
             call.resolve()
         }
