@@ -18,7 +18,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		A1F0E0042F00000100C0FFEE /* ForestHeadingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */; };
 		A1F0E0082F00000100C0FFEE /* ForestAuthSessionPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */; };
-		A1F0E00C2F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E00B2F00000100C0FFEE /* ForestShortcutsPlugin.swift */; };
+		A1F0E1022F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */; };
 		A1F0E0062F00000100C0FFEE /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0E0052F00000100C0FFEE /* MainViewController.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
@@ -36,7 +36,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestHeadingPlugin.swift; sourceTree = "<group>"; };
 		A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestAuthSessionPlugin.swift; sourceTree = "<group>"; };
-		A1F0E00B2F00000100C0FFEE /* ForestShortcutsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestShortcutsPlugin.swift; sourceTree = "<group>"; };
+		A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForestShortcutsPlugin.swift; sourceTree = "<group>"; };
 		A1F0E0052F00000100C0FFEE /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
@@ -78,7 +78,7 @@
 				A1F0E0052F00000100C0FFEE /* MainViewController.swift */,
 				A1F0E0032F00000100C0FFEE /* ForestHeadingPlugin.swift */,
 				A1F0E0072F00000100C0FFEE /* ForestAuthSessionPlugin.swift */,
-				A1F0E00B2F00000100C0FFEE /* ForestShortcutsPlugin.swift */,
+				A1F0E1012F00000100C0FFEE /* ForestShortcutsPlugin.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -179,7 +179,7 @@
 				A1F0E0062F00000100C0FFEE /* MainViewController.swift in Sources */,
 				A1F0E0042F00000100C0FFEE /* ForestHeadingPlugin.swift in Sources */,
 				A1F0E0082F00000100C0FFEE /* ForestAuthSessionPlugin.swift in Sources */,
-				A1F0E00C2F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */,
+				A1F0E1022F00000100C0FFEE /* ForestShortcutsPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
