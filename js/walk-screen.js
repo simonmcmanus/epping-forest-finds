@@ -119,7 +119,7 @@ function walkScreenHtml(walk, screen) {
   if (screen.complete || recorded) {
     const next = nextWalkAfter(loadedWalks() || [], walk, walkProgressOf);
     return walkCompleteMarkup({
-      walk, progress, summary, iconHtml, next, recorded,
+      walk, progress, summary, iconHtml, next, recorded, recordingHtml: walkRecordingRowHtml(),
       checkpointCoins: walkCheckpointCoinsNow(walk),
       nextProgress: next ? walkProgressOf(next) : null,
       nextIconHtml: next ? appIconHtml(next.icon, "app-icon walk-next-icon") : "",
@@ -540,12 +540,14 @@ function openWalk(walkId, { stopIndex = null, complete = false, checkpoint = nul
   // A tree checkpoint (#checkpoint-<order>) opens its panel; one the walk does not have is dropped once the checkpoints have loaded.
   const validCheckpoint = validStop === null && !complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
   walkHighlightedCheckpoint = validCheckpoint;
-  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: Boolean(complete), checkpoint: validCheckpoint };
+  // The finish card is only for a finished walk: #complete on any other (an old history entry, a link) is the walk itself.
+  const showComplete = Boolean(complete) && walkProgressOf(walk).status === "complete";
+  state.selected = { type: "walk", item: null, walkId: walk.id, stopIndex: validStop, complete: showComplete, checkpoint: validCheckpoint };
   renderWalkScreen();
   updateCompassOverlay();
   syncHashFromSelection();
   // Back/Forward or a link landing with a tree the walk does not have: the stale hash leaves the address bar.
-  if (routeApplyDepth > 0 && Number.isInteger(checkpoint) && validCheckpoint === null) replaceUrlWithCurrentScreenRoute();
+  if (routeApplyDepth > 0 && ((Number.isInteger(checkpoint) && validCheckpoint === null) || (complete && !showComplete))) replaceUrlWithCurrentScreenRoute();
   updateDocumentTitle();
   // The map is flat on a walk: the pitch eases down to it (tiltAdvanceBeta), and the fit below is solved for the flat map it will stay.
   frameWalk(walk, validStop);
@@ -564,7 +566,7 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   const wasFramed = Number.isInteger(screen.stopIndex) || screen.complete;
   // A stop the walk does not have (a stale or hand-edited #stop-N) is the walk itself.
   screen.stopIndex = Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < walk.stops.length ? stopIndex : null;
-  screen.complete = Boolean(complete);
+  screen.complete = Boolean(complete) && walkProgressOf(walk).status === "complete";
   // A tree checkpoint is one more view of the walk (#checkpoint-<order>); a stop or the finish card replaces it.
   screen.checkpoint = screen.stopIndex === null && !screen.complete && walkCheckpointOrderValid(walk, checkpoint) ? checkpoint : null;
   walkHighlightedCheckpoint = screen.checkpoint;
@@ -574,6 +576,7 @@ function setWalkView({ stopIndex = null, complete = false, checkpoint = null }) 
   // Nor do what was said about recording there, or a "Saved to Apple Health", follow the reader.
   delete screen.recordMessage;
   delete screen.recordSaved;
+  delete screen.finishFailed;
   // A tree opening or closing (the walk and a tree panel, no stop or finish card either side) keeps a just-reached banner, as it always did.
   if (wasFramed || Number.isInteger(screen.stopIndex) || screen.complete) clearWalkBanner();
   renderWalkScreen();

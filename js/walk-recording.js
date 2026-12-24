@@ -70,11 +70,14 @@ function walkRecordingChipText() {
   return ["Recording", title, walkRecordingDistanceText(status.distanceMetres), walkRecordingTimeText(status.durationSeconds)].filter(Boolean).join(" \u00b7 ");
 }
 
+const WALK_RECORDING_FINISH_FAILED = "Couldn't finish the recording. Try again.";
+
 // The "Recording" chip and Finish button; "" when nothing is being recorded.
 function walkRecordingRowHtml() {
   if (!walkRecording.recorder || walkRecording.status.state !== "recording") return "";
   return `<div class="walk-record-row"><span class="walk-chip walk-chip--ready"><span aria-hidden="true">\u25cf</span><span data-walk-record-words>${escapeHtml(walkRecordingChipText())}</span></span>` +
-    `<button class="button button-ghost button-small" type="button" data-walk-record-finish>Finish</button></div>`;
+    `<button class="button button-ghost button-small" type="button" data-walk-record-finish>Finish</button></div>` +
+    (walkScreen()?.finishFailed ? `<p class="walk-complete-sub">${escapeHtml(WALK_RECORDING_FINISH_FAILED)}</p>` : "");
 }
 
 // Under "Start the walk" on the overview: the button that records too, or the row while a walk is already being recorded.
@@ -146,6 +149,7 @@ function startWalkRecording() {
     const result = await recorder.start({ walkId: walk.id, title: walk.title });
     if (result.started) {
       walkRecording.problem = null;
+      delete screen.recordMessage;
       setWalkRecordingStatus({ state: "recording", walkId: walk.id, title: walk.title, distanceMetres: 0, durationSeconds: 0 });
       // Then exactly what "Start the walk" does, unless the reader has left this screen meanwhile.
       if (walkScreen() === screen && !Number.isInteger(screen.stopIndex)) walkNextStop({ startDirections: true });
@@ -166,7 +170,11 @@ function finishWalkRecording() {
   withWalkRecorder(async (recorder) => {
     const result = await recorder.finish();
     if (result.state !== "finished") {
-      announceWalkRecording("Couldn't finish the recording. Try again.");
+      const open = walkScreen();
+      if (!open) return;
+      open.finishFailed = true;
+      renderWalkScreen({ inPlace: true });
+      announceWalkRecording(WALK_RECORDING_FINISH_FAILED);
       return;
     }
     walkRecording.problem = null;
@@ -182,7 +190,8 @@ function finishWalkRecording() {
 // The last check-in finishes the recording of the walk it completes.
 function settleWalkRecording(walk, screen) {
   const { status } = walkRecording;
-  if (screen.complete && status.state === "recording" && status.walkId === walk.id && walkProgressOf(walk).status === "complete") finishWalkRecording();
+  // Not again after a failure: the render that shows it comes back here.
+  if (screen.complete && !screen.finishFailed && status.state === "recording" && status.walkId === walk.id && walkProgressOf(walk).status === "complete") finishWalkRecording();
 }
 
 function saveWalkRecording() {

@@ -1149,7 +1149,7 @@ function walkStopPanelMarkup({ walk, progress, stopIndex, distanceMetres = null,
 }
 
 /** The walk-complete screen: the verified-tree checkpoint coins (if any), what comes next, Share and Next walk. */
-function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0, recorded = null }, escape) {
+function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextIconHtml, iconHtml, checkpointCoins = 0, recorded = null, recordingHtml = "" }, escape) {
   // The only coins a walk gives are the checkpoint trees verified along the way.
   const checkpointTile = checkpointCoins > 0 ? `<div class="walk-complete-tile"><strong>+${checkpointCoins}</strong><span>checkpoint coins</span></div>` : "";
   const tiles = checkpointTile ? `<div class="walk-complete-tiles">${checkpointTile}</div>` : "";
@@ -1170,7 +1170,7 @@ function walkCompleteMarkup({ walk, progress, summary, next, nextProgress, nextI
   }
   return `<article class="walk-complete">${iconHtml ? `<div class="walk-complete-icon">${iconHtml}</div>` : ""}` +
     `<h3 class="walk-complete-title">Walk complete</h3><p class="walk-complete-sub">${escape(walk.title)} · ${escape(summary)}</p>` +
-    `${tiles}${nextCard}${actions}</article>`;
+    `${recordingHtml}${tiles}${nextCard}${actions}</article>`;
 }
 
 /** "Walk progress": coins earned and walks done, shown above the walks list once any walk is started (never before). */
