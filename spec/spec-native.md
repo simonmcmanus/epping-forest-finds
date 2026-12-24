@@ -25,7 +25,7 @@ This spec owns everything inside `native/`, the `js/native.js` capability layer,
 | 5. Data delta updates | **Built** |
 | 6. Submission | Privacy manifest, permission strings, versioning **built**; signing, store listings, screenshots, data-safety form and review notes are follow-on work |
 
-`.github/workflows/native-build.yml` builds the apps only when run by hand from the Actions tab (Run workflow, with a platform choice of both, Android or iOS), never on pull requests or merges, and keeps the results as downloadable artifacts for testing: `android-debug-apk` (installs on any Android phone with "install unknown apps" allowed) and `ios-simulator-app` (unzip, then `xcrun simctl install booted App.app`, or drag it onto a running Simulator). Builds are unsigned; installing on a physical iPhone needs signing, which is part of the submission work.
+`.github/workflows/native-build.yml` builds the apps only when run by hand from the Actions tab (Run workflow, with a platform choice of both, Android or iOS), never on pull requests or merges, and keeps the results as downloadable artifacts for testing: `android-debug-apk` (installs on any Android phone with "install unknown apps" allowed) and `ios-simulator-app` (unzip, then `xcrun simctl install booted App.app`, or drag it onto a running Simulator). Those builds are unsigned; a signed iOS build is made only by running `.github/workflows/testflight.yml` by hand, which uploads it to TestFlight (no App Store review submission), and that is how it gets onto a physical iPhone.
 
 ## Chosen Approach: Capacitor
 
