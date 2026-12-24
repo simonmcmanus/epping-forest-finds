@@ -2168,7 +2168,7 @@ The full routing model — the URL for each screen, history entries, back/forwar
     never shifts the strip.
   - **Saving.** A chip toggles that one subcategory (`railNextFilters()`). It saves through
     `saveFilterSet(next, { railTap: true })`, so a reload keeps the set, with an 8ms vibration where
-    `navigator.vibrate` exists. A result with no category selects Everything, never an empty set.
+    `navigator.vibrate` exists (a light impact in the native shell). A result with no category selects Everything, never an empty set.
   - **Everything.** Everything is a state, with no control of its own. When `railSelection()` is empty (every category
     shown, whether by switching the last chip off or by every chip being on) icons render unpressed with no badge,
     chips unpressed and the card count reads "Everything shown · tap one to narrow". From there a chip narrows to just
