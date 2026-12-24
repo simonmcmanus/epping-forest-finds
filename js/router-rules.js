@@ -31,6 +31,11 @@ function walkIdFromPath(pathname) {
   if (!match) return null;
   try { return decodeURIComponent(match[1]); } catch { return null; }
 }
+// A trail sign's QR code is a walk's address with ?from=sign: the walk id it arrives at, else null.
+function signArrivalWalkId(pathname, search) {
+  return new URLSearchParams(String(search || "")).get("from") === "sign" ? walkIdFromPath(pathname) : null;
+}
+
 const NAV_DEPTH_KEY = "forestNavDepth";
 const NEARBY_ANCHOR_KEY = "forestNearbyAnchor";
 const NEARBY_ANCHOR_PARAM = "near";

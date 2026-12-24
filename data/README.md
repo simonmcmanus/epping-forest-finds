@@ -56,6 +56,9 @@ A curated plaque may link to an OSM point with `osm_id` and a stable `id`. Add a
   - Reuse terms: UNCONFIRMED. Whether the COMPASS_Epping geometry and the publishers' start markers may be reused in this app has not been confirmed with the publishers; the owner needs to confirm the terms before the beta opens to everyone. Until then treat the data as link-and-credit only and keep the attribution on every walk.
   - Not reproducible from this repo alone: `scripts/import-osm-walk-routes.js` takes its inputs (the OSM routes GeoJSON and the source-assets file) from the owner's walk-data branch, so the file cannot be regenerated from what is committed. Edit `data/walks-trails.json` directly for small corrections and keep the import inputs with the owner.
 
+- `station-lines.json`
+  - Source: hand-kept. Station place ids (as in `boot-places.json`) by line. Read only by the iPhone widget build (`native/scripts/build-widget-data.js`); a station not listed has no line claimed.
+
 - `walk-checkpoints.json`
   - Source: hand-reviewed checkpoint candidates (2026-12-15), then generated: `node scripts/name-walk-checkpoints.js` adds register trees within 40 m of a route where checkpoints are more than 1500 m apart (route lines and existing checkpoints are never changed), renumbers in walking order and names the corners from the register trees (`data/trees`, `named-trees.json`), `local-landmarks-*.geojson`, `local-roads.geojson` and `local-paths.geojson` (`--check` reports whether they are current). A tree checkpoint always stands at a register tree with a real tag number (not 0, empty or "No Tag"): the script moves an untagged one to the tagged tree nearest where it was (within 40 m of the route) and leaves it when none fits (warlies-park-trail 1, hornbeam-trail 1 and epping-forest-big-walk 2 and 3 have no tagged tree within 40 m of the route).
 

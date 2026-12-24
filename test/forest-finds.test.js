@@ -1296,7 +1296,7 @@ globalThis.__forestFindsTest = {
   vm.createContext(context);
 
   const rootDir = path.join(__dirname, "..");
-  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-screen.js", "js/walk-share.js"];
+  const externalScripts = ["js/native.js", "js/app-cache-version.js", "js/data-cache-version.js", "js/shared.js", "js/ui.js", "js/categories.js", "js/normalize.js", "js/router-rules.js", "js/section-tabs.js", "js/towns.js", "js/walks.js", "js/walk-progress.js", "js/visit-log.js", "js/walk-checkpoints.js", "js/dom-elements.js", "js/filter-state.js", "js/tracker.js", "js/outbox.js", "js/points-currency.js", "js/haptics.js", "js/community.js", "js/points-hud.js", "js/collections.js", "js/badge-moment.js", "js/arrival.js", "js/sunset.js", "js/christmas-robin.js", "js/onboarding.js", "js/permission-asks.js", "js/map-search.js", "js/router.js", "js/location-smoothing.js", "js/tilt.js", "js/event-alert.js", "js/heads-up.js", "js/settings.js", "js/tree-alerts.js", "js/beta-notices.js", "js/report.js", "js/map-gestures.js", "js/nav.js", "js/routing.js", "js/loader.js", "js/icon-motion.js", "js/renderer.js", "js/tree-guide.js", "js/inspector.js", "js/town-trees.js", "js/town-sheet.js", "js/town-entrance.js", "js/walk-confetti.js", "js/walk-recording.js", "js/walk-screen.js", "js/walk-share.js", "js/walk-snapshot.js", "js/walk-lockscreen.js", "js/nearby-lockscreen.js", "js/native-index.js"];
   for (const externalSrc of externalScripts) {
     const externalPath = path.join(rootDir, externalSrc);
     if (fs.existsSync(externalPath)) {
@@ -26008,7 +26008,20 @@ test("arrival sync: a coarse fix shows the line but does not celebrate, and an u
   } finally { rig2.restore(); }
 });
 
-test("haptics: in the native shell a tick with no native mapping falls through to vibrate", () => {
+test("haptics: on the web the walk checkpoint tick does nothing, even where the browser can vibrate", () => {
+  const nav = app.navigator;
+  const realVibrate = nav.vibrate;
+  const calls = [];
+  try {
+    nav.vibrate = (pattern) => { calls.push(pattern); return true; };
+    assert.equal(app.appHaptic("checkpoint"), false);
+    assert.deepEqual(calls, []);
+  } finally {
+    if (realVibrate) nav.vibrate = realVibrate; else delete nav.vibrate;
+  }
+});
+
+test("haptics: in the native shell every tick is felt natively, and one the plugin wrapper cannot play falls back to vibrate", () => {
   const nav = app.navigator;
   const realVibrate = nav.vibrate;
   const realMatch = app.windowStub.matchMedia;
@@ -26019,14 +26032,20 @@ test("haptics: in the native shell a tick with no native mapping falls through t
     nav.vibrate = (pattern) => { calls.push(pattern); return true; };
     app.windowStub.matchMedia = () => ({ matches: false });
     app.Native.isNative = true;
-    app.Native.haptics = { select: () => native.push("select"), arrive: () => native.push("arrive") };
-    app.appHaptic("select");
-    app.appHaptic("arrive");
-    assert.deepEqual(native, ["select", "arrive"], "mapped ticks use the native impact");
-    assert.equal(calls.length, 0, "and do not also vibrate");
+    // The wrapper without its methods first: a celebration, once felt, silences the ticks that follow it.
+    app.Native.haptics = {};
     app.appHaptic("rail");
     app.appHaptic("reward");
-    assert.equal(calls.length, 2, "rail and reward have no native impact, so they vibrate");
+    assert.deepEqual(calls, [8, 12], "a missing method leaves the web vibration");
+    assert.equal(app.appHaptic("checkpoint"), false, "checkpoint has no web vibration to fall back to");
+    assert.equal(calls.length, 2);
+    calls.length = 0;
+    app.Native.haptics = Object.fromEntries(["rail", "select", "arrive", "reward", "tap", "celebrate"].map((name) => [name, () => native.push(name)]));
+    for (const name of ["rail", "select", "arrive", "reward", "tap", "checkpoint"]) assert.equal(app.appHaptic(name), true);
+    assert.deepEqual(native, ["rail", "select", "arrive", "reward", "tap", "celebrate"], "every tick uses its native feedback");
+    assert.equal(calls.length, 0, "and does not also vibrate");
+    for (const name of ["reward", "tap"]) assert.equal(app.appHaptic(name), false, `${name} stays quiet under the celebration`);
+    assert.equal(native.length, 6);
   } finally {
     app.Native.isNative = realNative.isNative;
     app.Native.haptics = realNative.haptics;
