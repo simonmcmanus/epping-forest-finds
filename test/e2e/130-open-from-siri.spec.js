@@ -400,8 +400,15 @@ test.describe("opening the iPhone app from Siri, Shortcuts and Spotlight", () =>
     // Siri's category list answers to the same words.
     for (const word of ["oak", "oak tree"]) expect(categories.filter((entry) => entry.synonyms.includes(word)).map((entry) => entry.title)).toEqual(["Oak trees"]);
     expect(categories.filter((entry) => entry.synonyms.includes("beech tree")).map((entry) => entry.title)).toEqual(["Beech trees"]);
-    // Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift).
-    expect(Math.max(...categories.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
+    // Siri allows about 1000 phrases, one for each name of each entry in each phrase (ForestAppIntents.swift): a category
+    // or species is in 8 phrases, a walk in 2, and 8 phrases name nothing.
+    const species = categories.filter((entry) => entry.id.includes("species="));
+    expect(species.find((entry) => entry.title === "Oak trees").synonyms).toEqual(["oak tree", "oak"]);
+    expect(Math.max(...species.map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(2);
+    expect(Math.max(...categories.filter((entry) => !species.includes(entry)).map((entry) => entry.synonyms.length))).toBeLessThanOrEqual(1);
+    const walks = await page.evaluate(() => window.__native.walks);
+    const names = (list) => list.reduce((total, entry) => total + 1 + entry.synonyms.length, 0);
+    expect(names(categories) * 8 + names(walks) * 2 + 8).toBeLessThan(950);
   });
 
   test("\"nearest walk\" opens the walk that starts nearest", async ({ page }) => {

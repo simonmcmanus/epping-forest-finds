@@ -240,8 +240,9 @@ struct SearchForestIntent: AppIntent {
 /// "Epping Forest Finds".
 ///
 /// Siri allows about 1000 phrases, counting each parameterised phrase once per app name and per name (title and synonyms)
-/// of each value, so there is one app name and the rest are kept few: at most 41 categories and species x 3 names x
-/// 5 phrases = 615, 55 walks (30 with a short form) = 85 names x 2 phrases = 170, and 8 phrases with no value: 793.
+/// of each value, so there is one app name, and js/native-index.js gives a category one synonym and a tree species two.
+/// At most 34 categories x 2 names + 7 species x 3 names = 89 names x 8 phrases (3 Show, 5 nearest) = 712; 55 walks
+/// (30 with a short form) = 85 names x 2 phrases = 170; and 8 phrases with no value: 890.
 @available(iOS 16.0, *)
 struct ForestShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -257,6 +258,7 @@ struct ForestShortcuts: AppShortcutsProvider {
             intent: NearestFindIntent(),
             phrases: [
                 "Nearest find in \(.applicationName)",
+                "Show me the nearest find in \(.applicationName)",
             ],
             shortTitle: "Nearest find",
             systemImageName: "location"
@@ -284,7 +286,9 @@ struct ForestShortcuts: AppShortcutsProvider {
             intent: ShowCategoryIntent(),
             phrases: [
                 "Show \(\.$category) in \(.applicationName)",
+                "Show me \(\.$category) in \(.applicationName)",
                 "Find \(\.$category) in \(.applicationName)",
+                "Show a category in \(.applicationName)",
             ],
             shortTitle: "Show a category",
             systemImageName: "square.grid.2x2"
@@ -293,8 +297,11 @@ struct ForestShortcuts: AppShortcutsProvider {
             intent: NearestCategoryIntent(),
             phrases: [
                 "Nearest \(\.$category) in \(.applicationName)",
+                "Show me the nearest \(\.$category) in \(.applicationName)",
+                "Show nearest \(\.$category) in \(.applicationName)",
                 "Find the nearest \(\.$category) in \(.applicationName)",
                 "Where's the nearest \(\.$category) in \(.applicationName)",
+                "Find the nearest in \(.applicationName)",
             ],
             shortTitle: "Find the nearest",
             systemImageName: "location.magnifyingglass"
