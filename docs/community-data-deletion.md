@@ -8,6 +8,8 @@ A signed-in person can delete their own account in Settings → Your account →
 - **Function log line `[account-delete] Auth0 logins to check by hand: <n>`:** that many merged sign-ins had no stored identifier, so their Auth0 records remain. The line names nobody; find them only if the person asks.
 - **Function log lines `[account-delete] check by hand`:** issue numbers that could not be tied to them, or that linked a photo with no stored id. Handle them as in section 4. Netlify keeps function logs only briefly.
 
+Unhashed sign-in identifiers: a merge record (`accountmerged/`) has no expiry and goes when the account is deleted. A deletion that did not finish can leave `account-leaving/` with the identifiers of the login that asked and any merged ones, merged or not; the daily prune removes it about 31 days after the last attempt.
+
 On the live site it needs `GITHUB_TOKEN`: without it, anyone who has filed a place change or feedback is told the deletion could not finish.
 
 ### Setting up Auth0 removal (once)

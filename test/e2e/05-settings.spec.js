@@ -1444,6 +1444,13 @@ test.describe("Settings Your account", () => {
     await expect(page.getByRole("listitem").filter({ hasText: "Something whose sending was never confirmed, or that you sent while deleting your account, may already be public. Email us and we will remove it." })).toBeVisible();
   });
 
+  test("the privacy page says how long sign-in identifiers are kept, merged or not", async ({ page }) => {
+    await page.goto("/terms.html");
+    await expect(page.getByRole("listitem").filter({ hasText: "Merging sign-ins" })).toContainText("This record has no time limit: we keep it until your account has been deleted.");
+    await expect(page.locator("p").filter({ hasText: "If a deletion cannot finish" })).toContainText("whether or not you have merged sign-ins");
+    await expect(page.locator("p").filter({ hasText: "If a deletion cannot finish" })).toContainText("for up to about 31 days after your last attempt");
+  });
+
   async function snapshotDelete(page, name) {
     await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
     await snapshotAccess(page, name);

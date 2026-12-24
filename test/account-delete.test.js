@@ -8,7 +8,7 @@ const test = require("node:test");
 const assert = require("node:assert");
 
 const auth = require("../netlify/functions/lib/auth-session.js");
-const { accountKey, linkDevice, mergeAccounts } = require("../netlify/functions/lib/community-account.js");
+const { accountKey, accountOf, linkDevice, mergeAccounts } = require("../netlify/functions/lib/community-account.js");
 const beta = require("../netlify/functions/lib/beta-access.js");
 const endpoint = require("../netlify/functions/auth-delete-account.js");
 const me = require("../netlify/functions/auth-me.js");
@@ -549,7 +549,7 @@ async function mergeByCallback(store, keep, second) {
   const real = global.fetch;
   global.fetch = async (url) => ({ ok: true, status: 200, json: async () => (String(url).endsWith("/userinfo") ? { sub: second, name: "Sam" } : { access_token: "t" }) });
   try {
-    const state = auth.stateCookie({ state: "s1", ret: "/settings", merge: accountKey(keep) }, KEY).split(";")[0];
+    const state = auth.stateCookie({ state: "s1", ret: "/settings", merge: await accountOf(store, { sub: keep }) }, KEY).split(";")[0];
     const response = await callback.handler({ headers: { ...HOST, cookie: `${state}; ${cookieFor(keep)}` }, queryStringParameters: { code: "c", state: "s1" } });
     assert.match(response.multiValueHeaders["Set-Cookie"].join(), /ff_merge_result=(merged|same)/);
   } finally {
@@ -650,6 +650,19 @@ test("merging the same sign-ins again records the ids an older merge did not kee
     await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0) => {
       assert.strictEqual(parsed(await endpoint.handler(request())).deleted, true);
       assert.strictEqual(auth0.users.size, 0);
+    });
+  });
+});
+
+test("merging again while signed in as the merged-away sign-in still deletes both at Auth0", async (t) => {
+  await withStore(async (store) => {
+    await seed(store);
+    await mergeByCallback(store, "auth0|me", "google-oauth2|2");
+    await mergeByCallback(store, "google-oauth2|2", "google-oauth2|2");
+    await withAuth0(t, { users: ["auth0|me", "google-oauth2|2"] }, async (auth0, logged) => {
+      assert.strictEqual(parsed(await endpoint.handler(request({ sub: "google-oauth2|2" }))).deleted, true);
+      assert.deepStrictEqual([...auth0.users], []);
+      assert.deepStrictEqual(logged, []);
     });
   });
 });

@@ -46,6 +46,9 @@ exports.handler = async (event) => {
   // ?switch=1 is the beta page's "Switch account": the provider asks who is signing in even though it still
   // has a session. Nobody is signed out first; the callback replaces the session cookie. Ordinary sign-in only.
   const switching = query.switch === "1" && !admin && query.merge === undefined && !native;
+  // A merge asks too: the provider's remembered session must not choose the second login, which deleting the account
+  // later removes at Auth0 (on a shared browser it can be someone else's).
+  const merging = query.merge === "1" && !admin;
   const url = new URL(`https://${config.domain}/authorize`);
   url.search = new URLSearchParams({
     response_type: "code",
@@ -54,7 +57,7 @@ exports.handler = async (event) => {
     scope: "openid profile",
     state,
     ...(admin ? { prompt: "login", max_age: "0" } : {}),
-    ...(switching ? { prompt: "login" } : {}),
+    ...(switching || merging ? { prompt: "login" } : {}),
   }).toString();
   return {
     statusCode: 302,
