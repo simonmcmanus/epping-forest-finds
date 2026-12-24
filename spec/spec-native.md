@@ -239,7 +239,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a feature the person turned on and can see working (tree alerts, a walk recording, and the lock screen's walk and nearby cards); usage analytics stays a separate, independently revocable, foreground-only consent.
 
-**Nothing from background location leaves the phone.** The background mode can keep the page running while it is hidden, so inside the app, while `document.visibilityState` is `hidden`: no Capacitor location watch is started, no visit is recorded (`js/app.js`), and the usage tracker reads no position (`trackedLocation()`, `js/tracker.js`). Events queued while the app was on screen may still be sent. `ForestAlerts` itself stores and sends no positions.
+**Nothing from background location leaves the phone**, with one exception: when the person presses Verify on the lock screen card, the fix at that moment is sent with the report. The background mode can keep the page running while it is hidden, so inside the app, while `document.visibilityState` is `hidden`: no Capacitor location watch is started, no visit is recorded (`js/app.js`), and the usage tracker reads no position (`trackedLocation()`, `js/tracker.js`). Events queued while the app was on screen may still be sent. `ForestAlerts` itself stores and sends no positions.
 
 ## Tree alerts (iPhone only)
 
