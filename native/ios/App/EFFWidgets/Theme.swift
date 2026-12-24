@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The design tokens of css/base.css, light and dark.
-enum Palette {
+enum Theme {
     static let ink = token(0x1f2226, 0xe9ecef)
     static let muted = token(0x62666d, 0xa9b0b8)
     static let line = token(0xcdcac4, 0x3b434c)

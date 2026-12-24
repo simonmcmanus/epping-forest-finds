@@ -12,7 +12,7 @@ struct AroundYouView: View {
             // Widgets cannot scroll, so text stops growing where it would start to be cut off.
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .containerBackground(for: .widget) {
-                if family == .accessoryRectangular { Color.clear } else { Palette.panel }
+                if family == .accessoryRectangular { Color.clear } else { Theme.panel }
             }
     }
 
@@ -106,14 +106,14 @@ struct SmallView: View {
             Spacer(minLength: Space.s1)
             Text(small.title)
                 .font(Fonts.heading(15, relativeTo: .subheadline))
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
             if let subtitle = small.subtitle {
                 HStack(spacing: Space.s1) {
                     Text(subtitle)
                         .font(Fonts.small)
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                     if small.walker { Walker() }

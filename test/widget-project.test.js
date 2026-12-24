@@ -99,10 +99,13 @@ test("every file the iOS project lists exists (generated ones aside)", () => {
   }
 });
 
-test("each target compiles exactly its own folder's Swift files", () => {
-  for (const [name, dir] of [["App", "App"], ["EFFWidgets", "EFFWidgets"]]) {
-    assert.deepEqual(phaseFiles(name, "PBXSourcesBuildPhase").sort(), swiftUnder(dir).sort(), name);
-  }
+test("each target compiles its own folder's Swift files, and the extension no one else's but the app's shared ones", () => {
+  const compiled = (name) => phaseFiles(name, "PBXSourcesBuildPhase").sort();
+  assert.deepEqual(compiled("App"), swiftUnder("App").sort());
+  // A type both sides need (a Live Activity's attributes) lives in App/ and is compiled into both.
+  const shared = compiled("EFFWidgets").filter((file) => file.startsWith("App/"));
+  assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);
+  assert.deepEqual(compiled("EFFWidgets").filter((file) => !shared.includes(file)), swiftUnder("EFFWidgets").sort());
 });
 
 test("the widget bundles its data folder whole, its font and its privacy manifest", () => {

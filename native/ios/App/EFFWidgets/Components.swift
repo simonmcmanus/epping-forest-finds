@@ -43,7 +43,7 @@ struct Walker: View {
                 .renderingMode(scheme == .dark ? .template : .original)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .foregroundStyle(Palette.ink)
+                .foregroundStyle(Theme.ink)
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         }
@@ -54,14 +54,14 @@ struct Chevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
             .font(Fonts.rowTitle)
-            .foregroundStyle(Palette.muted)
+            .foregroundStyle(Theme.muted)
             .accessibilityHidden(true)
     }
 }
 
 struct Hairline: View {
     var body: some View {
-        Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true)
+        Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true)
     }
 }
 
@@ -74,11 +74,11 @@ struct CoinChip: View {
     var body: some View {
         HStack(spacing: Space.s1) {
             Picture(path: "icons/coin.png").frame(width: size, height: size)
-            Text("+\(coins)").font(Fonts.strong).foregroundStyle(Palette.rewardInk)
+            Text("+\(coins)").font(Fonts.strong).foregroundStyle(Theme.rewardInk)
         }
         .padding(.horizontal, Space.s2)
-        .background(RoundedRectangle(cornerRadius: Space.s2).fill(mode == .fullColor ? Palette.rewardTint : .clear))
-        .overlay(RoundedRectangle(cornerRadius: Space.s2).strokeBorder(Palette.amberLine.opacity(0.6), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Space.s2).fill(mode == .fullColor ? Theme.rewardTint : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Space.s2).strokeBorder(Theme.amberLine.opacity(0.6), lineWidth: 1))
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(coins == 1 ? "plus 1 coin" : "plus \(coins) coins")
@@ -95,8 +95,8 @@ struct PillLink: View {
 
     var body: some View {
         let filled = style == .solid && mode == .fullColor
-        let ink = style == .verify ? Palette.rewardInk : filled ? Palette.onForest : Palette.ink
-        let edge = style == .verify ? Palette.amberLine : filled ? Color.clear : Palette.ink
+        let ink = style == .verify ? Theme.rewardInk : filled ? Theme.onForest : Theme.ink
+        let edge = style == .verify ? Theme.amberLine : filled ? Color.clear : Theme.ink
         Link(destination: link(button.url)) {
             Text(button.title)
                 .font(Fonts.strong)
@@ -104,7 +104,7 @@ struct PillLink: View {
                 .lineLimit(1)
                 .padding(.horizontal, Space.s4)
                 .padding(.vertical, Space.s1)
-                .background(Capsule().fill(filled ? Palette.forestInk : .clear))
+                .background(Capsule().fill(filled ? Theme.forestInk : .clear))
                 .overlay(Capsule().strokeBorder(edge, lineWidth: 1.5))
                 .fixedSize()
         }
@@ -124,9 +124,9 @@ struct VisitStamp: View {
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .rotationEffect(.degrees(-8))
-        .foregroundStyle(Palette.forestInk)
+        .foregroundStyle(Theme.forestInk)
         .frame(width: diameter, height: diameter)
-        .overlay(Circle().strokeBorder(Palette.forestInk, lineWidth: 2))
+        .overlay(Circle().strokeBorder(Theme.forestInk, lineWidth: 2))
         .widgetAccentable()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(stamp.count) \(stamp.label.lowercased())")
@@ -144,19 +144,19 @@ struct HeaderView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(header.title)
                         .font(Fonts.heading(compact ? 16 : 19))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                     if let subtitle = header.subtitle {
                         Text(subtitle)
                             .font(header.subtitleStrong ? Fonts.strong : Fonts.detail)
-                            .foregroundStyle(header.subtitleStrong ? Palette.forestInk : Palette.muted)
+                            .foregroundStyle(header.subtitleStrong ? Theme.forestInk : Theme.muted)
                             .lineLimit(compact ? 1 : 2)
                     }
                     if let asOf = header.asOf {
                         Text(asOf)
                             .font(Fonts.detail)
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(Theme.muted)
                             .lineLimit(compact ? 1 : 2)
                     }
                 }
@@ -184,14 +184,14 @@ struct RowView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.title)
                             .font(Fonts.rowTitle)
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(Theme.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                         HStack(spacing: Space.s1) {
                             // A story runs to two lines; a distance stays on one.
                             Text(row.detail)
                                 .font(Fonts.detail)
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(Theme.muted)
                                 .lineLimit(row.walker ? 1 : 2)
                                 .accessibilityLabel(row.walker ? "\(row.detail) walk" : row.detail)
                             if row.walker { Walker() }
@@ -214,10 +214,10 @@ struct CardView: View {
 
     var body: some View {
         VStack(spacing: Space.s1) {
-            Text(card.title).font(Fonts.rowTitle).foregroundStyle(Palette.ink)
+            Text(card.title).font(Fonts.rowTitle).foregroundStyle(Theme.ink)
             Text(card.text)
                 .font(Fonts.detail)
-                .foregroundStyle(Palette.muted)
+                .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
             if let button = card.button { PillLink(button: button) }
@@ -226,7 +226,7 @@ struct CardView: View {
         .padding(.horizontal, Space.s3)
         .padding(.vertical, Space.s2)
         .overlay(RoundedRectangle(cornerRadius: Space.s4)
-            .strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+            .strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
         .accessibilityElement(children: .contain)
     }
 }
@@ -244,13 +244,13 @@ struct WalkCardView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(walk.title)
                                 .font(Fonts.heading(15, relativeTo: .subheadline))
-                                .foregroundStyle(Palette.ink)
+                                .foregroundStyle(Theme.ink)
                                 .lineLimit(2)
                                 .minimumScaleFactor(0.8)
                             HStack(spacing: Space.s1) {
                                 Text(walk.detail)
                                     .font(Fonts.detail)
-                                    .foregroundStyle(Palette.muted)
+                                    .foregroundStyle(Theme.muted)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.8)
                                 if walk.walker { Walker() }
@@ -268,7 +268,7 @@ struct WalkCardView: View {
             }
         }
         .padding(Space.s3)
-        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Palette.walkCard).widgetAccentedFill())
+        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Theme.walkCard).widgetAccentedFill())
     }
 }
 
@@ -297,13 +297,13 @@ struct StopsView: View {
                 VStack(spacing: Space.s1) {
                     Text(stop.mark)
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(mode == .fullColor ? Palette.onForest : Palette.ink)
+                        .foregroundStyle(mode == .fullColor ? Theme.onForest : Theme.ink)
                         .frame(width: dot, height: dot)
-                        .background(Circle().fill(mode == .fullColor ? Palette.forestInk : .clear))
-                        .overlay(Circle().strokeBorder(Palette.forestInk, lineWidth: 1))
+                        .background(Circle().fill(mode == .fullColor ? Theme.forestInk : .clear))
+                        .overlay(Circle().strokeBorder(Theme.forestInk, lineWidth: 1))
                     Text(stop.name)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -318,7 +318,7 @@ struct StopsView: View {
                     path.move(to: CGPoint(x: column / 2 + dot / 2, y: dot / 2))
                     path.addLine(to: CGPoint(x: max(space.size.width - column / 2 - dot / 2, column / 2 + dot / 2), y: dot / 2))
                 }
-                .stroke(Palette.forestInk, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
+                .stroke(Theme.forestInk, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
             }
         }
         .accessibilityElement(children: .ignore)
@@ -341,11 +341,11 @@ struct BadgesView: View {
                 Text(badges.caption)
             }
             .font(Fonts.small)
-            .foregroundStyle(Palette.muted)
+            .foregroundStyle(Theme.muted)
             .fixedSize()
         }
         .padding(Space.s2)
-        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Palette.accentSoft.opacity(mode == .fullColor ? 1 : 0.15)))
+        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Theme.accentSoft.opacity(mode == .fullColor ? 1 : 0.15)))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
     }

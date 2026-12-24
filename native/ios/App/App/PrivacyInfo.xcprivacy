@@ -51,7 +51,6 @@
 			</array>
 		</dict>
 	</array>
-	<!-- UserDefaults shared with the widget through the App Group. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>

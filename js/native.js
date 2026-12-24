@@ -242,6 +242,18 @@
     events.forEach((type) => window.addEventListener(type, unlock, true));
   }
 
+  // The home/lock screen widget (spec/spec-native.md "iPhone widgets"): the iPhone app's own ForestWidget plugin, else null.
+  function widgetBridge(ForestWidget) {
+    return {
+      // Resolves to whether the widget took it. Never throws: a widget problem is not the reader's.
+      setState(state) {
+        return Promise.resolve()
+          .then(() => ForestWidget.setState({ json: JSON.stringify(state) }))
+          .then(() => true, () => false);
+      },
+    };
+  }
+
   // --- True-north heading (native/ios/App/App/ForestHeadingPlugin.swift, ForestHeadingPlugin.java) ---
   // Readings are { trueHeading, magneticHeading, accuracy, timestamp }; trueHeading is negative
   // until the plugin knows where it is, and accuracy (degrees) is negative when unreliable.
@@ -293,18 +305,6 @@
       select() { run(() => Haptics.impact({ style: "LIGHT" })); },
       // Arriving at the find you were walking to.
       arrive() { run(() => Haptics.notification({ type: "SUCCESS" })); },
-    };
-  }
-
-  // The home/lock screen widget (spec/spec-native.md "iPhone widgets"): the iPhone app's own ForestWidget plugin, else null.
-  function widgetBridge(ForestWidget) {
-    return {
-      // Resolves to whether the widget took it. Never throws: a widget problem is not the reader's.
-      setState(state) {
-        return Promise.resolve()
-          .then(() => ForestWidget.setState({ json: JSON.stringify(state) }))
-          .then(() => true, () => false);
-      },
     };
   }
 
@@ -752,11 +752,11 @@
     // False inside the shell: there is no in-app or system compass ask to make there.
     compassNeedsPrompt: !isNative,
     unlockMotionOnFirstGesture,
+    widget: platform === "ios" && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
     // null on the web, where the browser's own deviceorientation events are the only source.
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
-    widget: platform === "ios" && plugins.ForestWidget ? widgetBridge(plugins.ForestWidget) : null,
     share,
     canShare,
     websiteUrl,
