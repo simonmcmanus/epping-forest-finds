@@ -54,6 +54,7 @@
 	<!-- UserDefaults holds the Apple Watch's check-ins until the client has them (ForestWatchPlugin.swift). -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
+		<!-- ForestAlertsPlugin.swift remembers which trees it has already alerted about, on this device. -->
 		<dict>
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>

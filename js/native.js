@@ -19,7 +19,7 @@
     || Boolean(capacitor && typeof capacitor.isNativePlatform === "function" && capacitor.isNativePlatform());
   const platform = !isNative ? "web" : (shim ? shim.platform || "ios" : capacitor.getPlatform());
   const plugins = (shim && shim.plugins) || (capacitor && capacitor.Plugins) || {};
-  if (platform === "android" && document.documentElement) document.documentElement.classList.add("native-android");
+  if (platform === "android" && typeof document !== "undefined" && document.documentElement) document.documentElement.classList.add("native-android");
   const apiBase = isNative ? (window.__FOREST_FINDS_API_BASE__ || PRODUCTION_ORIGIN) : "";
 
   function remoteUrl(url) {
@@ -407,6 +407,22 @@
     } catch {
       return "failed";
     }
+  }
+
+  // --- Locked-phone tree alerts (native/ios/App/App/ForestAlertsPlugin.swift; iPhone only) ---
+  // status() and requestPermission() answer { notifications, location: "granted" | "denied" | "prompt", precise }.
+  function treeAlertsControl(ForestAlerts) {
+    const ask = (method, fallback) => Promise.resolve().then(method).catch(() => fallback);
+    const unknown = { notifications: "prompt", location: "prompt", precise: false };
+    return {
+      status: () => ask(() => ForestAlerts.status(), unknown),
+      requestPermission: () => ask(() => ForestAlerts.requestPermission(), unknown),
+      start: (session) => ask(() => ForestAlerts.start(session), null).then((result) => Boolean(result && result.started)),
+      stop: () => ask(() => ForestAlerts.stop()),
+      openSettings: () => ask(() => ForestAlerts.openSettings()),
+      // A tap made before the page was listening (a cold start) is held by the plugin and delivered now.
+      onOpenTree(fn) { ask(() => ForestAlerts.addListener("openTree", (event) => fn(event && event.id))); },
+    };
   }
 
   // Pages that exist only on the website (the weekly ledger, the contribute page) and links that
@@ -917,6 +933,7 @@
     heading: isNative && plugins.ForestHeading ? nativeHeading(plugins.ForestHeading) : null,
     // null on the web and on Android.
     watch: platform === "ios" && plugins.ForestWatch ? watchLink(plugins.ForestWatch) : null,
+    treeAlerts: isNative && platform === "ios" && plugins.ForestAlerts ? treeAlertsControl(plugins.ForestAlerts) : null,
     keepAwake: keepAwakeControl(isNative ? plugins.KeepAwake : null),
     haptics: hapticsControl(isNative ? plugins.Haptics : null),
     // No-op on the web, on Android and in a build without the plugin.

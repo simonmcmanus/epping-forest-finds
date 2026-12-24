@@ -193,7 +193,8 @@ let locationInviteTeardown = null;
 // is about the fix itself and is left to its own rules.
 function dismissLocationInviteForRealFix() {
   const banner = els.locationInviteBanner;
-  if (!banner || banner.hidden || state.farNoticeOpen) return;
+  // Another ask sharing this card (tree alerts) is not answered by a fix.
+  if (!banner || banner.hidden || state.farNoticeOpen || banner.dataset.ask) return;
   if (locationInviteTeardown) locationInviteTeardown();
   // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
   hideNoticeCard(banner);
@@ -223,21 +224,31 @@ function whenCardSlotFree(then, { invite = false, over3dOffer = false } = {}) {
 }
 
 function showLocationInviteBanner(message, options = {}) {
-  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null } = options;
+  // onAccept, acceptLabel and messageHtml let another of the app's own asks use this card (`ask` names it);
+  // without them it is the location invite.
+  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
   const banner = els.locationInviteBanner;
   if (!banner) return;
   // The invite to try again waits for the card ahead of it, unless that has been answered for it meanwhile.
   // One that can only explain is dropped instead: the card ahead says why.
   if (canRequest && whenCardSlotFree(() => {
-    if (!hasRealLocation() && storedLocationChoice() !== "declined") showLocationInviteBanner(message, options);
+    if (acceptAsk || (!hasRealLocation() && storedLocationChoice() !== "declined")) showLocationInviteBanner(message, options);
   })) return;
   if (els.consentBanner && !els.consentBanner.hidden) return;
   // The first-run card waiting behind the beta welcome asks the same thing.
   if (typeof betaFirstRunCardHeld === "function" && betaFirstRunCardHeld()) return;
 
   if (els.locationInviteTitle) els.locationInviteTitle.textContent = title;
-  if (els.locationInviteMessage) els.locationInviteMessage.textContent = message;
-  if (els.locationInviteButton) els.locationInviteButton.hidden = !canRequest;
+  if (els.locationInviteMessage) {
+    if (messageHtml) els.locationInviteMessage.innerHTML = messageHtml;
+    else els.locationInviteMessage.textContent = message;
+  }
+  banner.dataset.ask = ask;
+  banner.setAttribute("aria-label", ask ? title : "Location access");
+  if (els.locationInviteButton) {
+    els.locationInviteButton.hidden = !canRequest;
+    els.locationInviteButton.textContent = acceptLabel;
+  }
   if (els.locationInviteDismiss) els.locationInviteDismiss.textContent = canRequest ? "Not now" : "OK";
 
   if (locationInviteTeardown) locationInviteTeardown();
@@ -251,6 +262,10 @@ function showLocationInviteBanner(message, options = {}) {
   function onAccept() {
     cleanup();
     hideNoticeCard(banner);
+    if (acceptAsk) {
+      acceptAsk();
+      return;
+    }
     rememberLocationChoice("granted");
     locateUser({ initial: false, preserveSelection: true });
   }
@@ -260,7 +275,7 @@ function showLocationInviteBanner(message, options = {}) {
     if (recordsChoice) rememberLocationChoice("declined");
     hideNoticeCard(banner);
     if (onClose) onClose();
-    if (canRequest) showHighBeachNotice();
+    if (canRequest && !acceptAsk) showHighBeachNotice();
   }
 
   els.locationInviteButton?.addEventListener("click", onAccept);

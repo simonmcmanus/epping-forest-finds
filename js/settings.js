@@ -141,6 +141,8 @@ function setupSettingsMotionRow() {
 // refusal (locationRequestRefusal, js/permission-asks.js) is said on the row: a denied permission
 // takes the button away, since asking again cannot succeed, and a failed request keeps it.
 function syncSettingsLocationRow() {
+  // A location answer also changes what the tree alerts row can say.
+  if (typeof treeAlertsReadStatus === "function") treeAlertsReadStatus();
   const status = document.getElementById("locationStatus");
   if (status) status.textContent = locationStatusLabel();
   const button = document.getElementById("settingsLocateButton");
@@ -277,7 +279,8 @@ function settingsFormHtml() {
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Reminders</h3>
-      <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">A gentle nudge to check trees you’re standing next to.</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>
+      <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">${treeCheckDescriptionHtml()}</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>${Native.treeAlerts ? `
+      <div id="treeAlertsRow" class="tree-alerts-row">${treeAlertsRowHtml()}</div>` : ""}
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Privacy</h3>
@@ -629,6 +632,7 @@ function bindSettingsHandlers() {
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();
+  treeAlertsReadStatus();
   // Settings HTML is rebuilt fresh every time the screen opens (see openSettings above),
   // so remove before re-adding — otherwise every open leaks another window-level listener.
   window.removeEventListener("online", updateRefreshButtonsOnlineState);

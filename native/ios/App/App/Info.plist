@@ -88,6 +88,10 @@
 	<string>Epping Forest Finds only uses your location while you are using the app, to show you on the forest map and point you toward trees and places nearby.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UIViewControllerBasedStatusBarAppearance</key>

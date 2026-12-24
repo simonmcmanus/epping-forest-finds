@@ -1574,3 +1574,17 @@ test("the snapshot lists a walk's tree checkpoints among its stops", () => {
   assert.deepEqual(snapshot.coins, { earned: 1, total: 2 });
   assert.equal(snapshot.updatedAt, 5);
 });
+
+test("locked-phone tree alerts exist only in the iPhone app that has the plugin", async () => {
+  const started = [];
+  const ForestAlerts = { start: async (session) => { started.push(session); return { started: true }; }, status: async () => { throw new Error("no answer"); } };
+  const ios = loadNative({ capacitor: withPlugins({ ForestAlerts }) }).Native;
+  assert.equal(await ios.treeAlerts.start({ targets: [] }), true);
+  assert.equal(started.length, 1);
+  assert.equal((await ios.treeAlerts.status()).notifications, "prompt", "a failed answer is never read as granted");
+  const android = withPlugins({ ForestAlerts });
+  android.getPlatform = () => "android";
+  assert.equal(loadNative({ capacitor: android }).Native.treeAlerts, null);
+  assert.equal(loadNative({ capacitor: withPlugins({}) }).Native.treeAlerts, null);
+  assert.equal(loadNative().Native.treeAlerts, null);
+});

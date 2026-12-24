@@ -667,6 +667,7 @@ async function loadMapData() {
     refreshOpenSearchResults();
     // A fix that arrived before the trees did (the phone is already at one) is checked against them now.
     if (typeof recordVisitsForFix === "function" && state.rawUserLocation) recordVisitsForFix(state.rawUserLocation);
+    if (typeof treeAlertsTreesLoaded === "function") treeAlertsTreesLoaded();
     refreshOpenCommunityLog();
     // A checkpoint panel on screen shows its tree's facts from these trees, so it is redrawn now they are here.
     if (typeof walkScreen === "function" && walkScreen() && typeof renderWalkScreen === "function") renderWalkScreen({ inPlace: true });
