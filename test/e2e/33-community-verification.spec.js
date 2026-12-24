@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require("@playwright/test");
-const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY } = require("./helpers");
+const { setup, FIXTURE_TREE, skipOnboarding, mockCowApi, denyGeolocationUnlessGranted, gotoAndWaitForMap, waitForFrames, waitForUiToSettle, waitForNearbyListStable, tapCanvasPoint, renderedColor, token, transparent, RING_RESTING_OPACITY } = require("./helpers");
 const businessIndex = require("../../data/business-slugs.json");
 
 const PLACE = businessIndex.entries.find((e) => e.key === "pubs" && e.lat != null);
@@ -1929,6 +1929,8 @@ test.describe("Reported clue on Nearby list rows", () => {
     await standAtTree(page);
     const row = treeRow(page);
     await expect(row).toHaveClass(/is-reported/);
+    // A late dataset redraws the list, and a row taken out and put back loses its pressed state under a held pointer.
+    await waitForNearbyListStable(page);
     const look = () => row.evaluate((el) => ({ border: getComputedStyle(el).borderTopColor, background: getComputedStyle(el).backgroundColor }));
     const NO_BORDER = await renderedColor(page, "transparent");
     await page.mouse.move(1, 1);
@@ -2382,36 +2384,66 @@ test.describe("Reward on Nearby after a tree check", () => {
     await waitForUiToSettle(page);
   }
 
+  // The reward plays for about a second under reduced motion and the thanks for a few more, which a busy machine can
+  // spend between two calls from the test. So the page itself notes, frame by frame, how the row looked and what the
+  // thanks said, and the test reads those notes. Start it before the tap that earns the reward.
+  async function noteReward(page) {
+    await page.evaluate((selector) => {
+      window.__reward = { row: null, thanks: "" };
+      const note = () => {
+        const row = document.querySelector(selector);
+        const kind = row && ["is-just-verified", "is-just-reported"].find((name) => row.classList.contains(name));
+        const badge = row && row.querySelector(".nearest-community-clue");
+        if (kind && badge) {
+          const ring = getComputedStyle(row, "::before");
+          window.__reward.row = {
+            kind,
+            rowMotion: getComputedStyle(row).animationName,
+            ringMotion: ring.animationName,
+            badgeMotion: getComputedStyle(badge).animationName,
+            badgeRingMotion: getComputedStyle(badge, "::after").animationName,
+            opacity: Number(ring.opacity),
+            color: ring.borderTopColor,
+            width: ring.borderTopWidth,
+            rowWidth: getComputedStyle(row).borderTopWidth,
+            bg: ring.backgroundColor,
+          };
+        }
+        const thanks = document.getElementById("communityThanks");
+        const box = thanks && thanks.getBoundingClientRect();
+        if (box && box.width > 0 && box.height > 0 && thanks.checkVisibility({ visibilityProperty: true })) window.__reward.thanks = thanks.textContent;
+        requestAnimationFrame(note);
+      };
+      note();
+    }, ROW);
+  }
+  const rewardSeen = async (page, kind) => {
+    await expect.poll(() => page.evaluate(() => window.__reward.row?.kind), "the row is rewarded").toBe(kind);
+    return page.evaluate(() => window.__reward.row);
+  };
+
   test("verifying a tree returns to Nearby, rewards that tree's row, shows and announces the thanks, and settles on a quiet green ring", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openTreeAtTree(page);
     await openCheck(page);
+    await noteReward(page);
     await page.click("[data-action='community-report'][data-status='VERIFIED']");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(page.locator("#inspectorBody .nearest-list")).toBeVisible();
-    await expect(page.locator(ROW)).toHaveClass(/is-just-verified/);
     // while it plays: a full-strength green border, and no scale or badge animation under reduced motion
-    const motion = await page.locator(ROW).evaluate((el) => {
-      const names = (node, pseudo) => getComputedStyle(node, pseudo).animationName;
-      return {
-        row: names(el),
-        badge: names(el.querySelector(".nearest-community-clue")),
-        ring: names(el.querySelector(".nearest-community-clue"), "::after"),
-      };
-    });
-    expect(motion.row).toBe("none");
-    expect(motion.badge).toBe("none");
-    expect(motion.ring).toBe("none");
-    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border.color).toBe(await renderedColor(page, "var(--verified-green)"));
-    expect(border.width, "as thick as the row's own border").toBe(await page.locator(ROW).evaluate((el) => getComputedStyle(el).borderTopWidth));
-    expect(border.bg).toBe(await renderedColor(page, "transparent"));
+    const reward = await rewardSeen(page, "is-just-verified");
+    expect(reward.rowMotion).toBe("none");
+    expect(reward.badgeMotion).toBe("none");
+    expect(reward.badgeRingMotion).toBe("none");
+    expect(reward.opacity, "full strength").toBe(1);
+    expect(reward.color).toBe(await renderedColor(page, "var(--verified-green)"));
+    expect(reward.width, "as thick as the row's own border").toBe(reward.rowWidth);
+    expect(reward.bg).toBe(await renderedColor(page, "transparent"));
     await expect(page.locator(ROW)).toHaveClass(/is-verified/);
     await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Verified by you");
     await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
     // the thanks is also visible text, and a pointer tap does not move focus onto the row
-    await expect(page.locator("#communityThanks")).toBeVisible();
-    await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect.poll(() => page.evaluate(() => window.__reward.thanks)).toBe("Verified. Thanks, that's one more checked.");
     expect(await page.evaluate(() => document.activeElement && document.activeElement.classList.contains("nearest-item"))).toBe(false);
     // The celebration ends on its own; the tint stays.
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/);
@@ -2465,30 +2497,48 @@ test.describe("Reward on Nearby after a tree check", () => {
     await openTreeAtTree(page);
     await openCheck(page);
     await page.click(".community-or");
+    await noteReward(page);
     await page.click("[data-action='community-report'][data-status='NOT_HERE']");
-    await expect(page.locator(ROW)).toHaveClass(/is-just-reported/);
+    const reward = await rewardSeen(page, "is-just-reported");
     await expect(page.locator("#inspectorBody .tree-detail")).toHaveCount(0);
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified|is-just-verified/);
     await expect(page.locator(`${ROW} .nearest-community-slot`)).toContainText("Problem reported by you");
     await expect(page.locator("#communityAnnounce")).toHaveText("Thanks, reported.");
     // as heavy as the verified row's green one
-    const border = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { color: cs.borderTopColor, width: cs.borderTopWidth, bg: cs.backgroundColor }; });
-    expect(border.color).toBe(await renderedColor(page, "var(--reported-amber)"));
-    expect(border.width, "as heavy as the verified row's green one").toBe(await page.locator(ROW).evaluate((el) => getComputedStyle(el).borderTopWidth));
-    expect(border.bg).toBe(await renderedColor(page, "transparent"));
-    const motion = await page.locator(ROW).evaluate((el) => {
-      const cs = getComputedStyle(el, "::before");
-      return { row: getComputedStyle(el).animationName, ring: cs.animationName, opacity: Number(cs.opacity), border: cs.borderTopColor };
-    });
-    expect(motion).toMatchObject({ row: "none", ring: "none", opacity: 1 });
-    expect(motion.border).toBe(await renderedColor(page, "var(--reported-amber)"));
+    expect(reward.color).toBe(await renderedColor(page, "var(--reported-amber)"));
+    expect(reward.width, "as heavy as the verified row's green one").toBe(reward.rowWidth);
+    expect(reward.bg).toBe(await renderedColor(page, "transparent"));
+    expect(reward).toMatchObject({ rowMotion: "none", ringMotion: "none", opacity: 1 });
     await expect(page.locator(ROW)).not.toHaveClass(/is-just-reported/, { timeout: 5000 });
     await expect(page.locator(ROW)).toHaveClass(/is-reported/);
     const resting = await page.locator(ROW).evaluate((el) => { const cs = getComputedStyle(el, "::before"); return { opacity: Number(cs.opacity), border: cs.borderTopColor }; });
     expect(resting.border).toBe(await renderedColor(page, "var(--reported-amber)"));
     expect(resting.opacity, "the static border settles to the quiet resting strength, quieter than it was shown").toBe(RING_RESTING_OPACITY);
-    expect(resting.opacity).toBeLessThan(motion.opacity);
+    expect(resting.opacity).toBeLessThan(reward.opacity);
     await expect(page.locator(ROW)).not.toHaveClass(/is-verified/);
+  });
+
+  test("the reward still ends when something else on the row is moving", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Town trees load when Nearby first shows, and their redraw would tidy the row by chance: hold them back.
+    await page.route("**/data/town-trees/**", () => {});
+    await openTreeAtTree(page);
+    await openCheck(page);
+    // Start the unrelated movement the moment the reward shows, from inside the page so it cannot be missed.
+    await page.evaluate((selector) => {
+      const observer = new MutationObserver(() => {
+        const row = document.querySelector(selector);
+        if (!row || !row.classList.contains("is-just-verified")) return;
+        observer.disconnect();
+        window.__busy = { row, animation: row.animate({ opacity: [0.9, 1] }, 60000) };
+      });
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+    }, ROW);
+    await page.click("[data-action='community-report'][data-status='VERIFIED']");
+    await expect.poll(() => page.evaluate(() => Boolean(window.__busy)), "the row is rewarded").toBe(true);
+    await expect(page.locator(ROW)).not.toHaveClass(/is-just-verified/, { timeout: 5000 });
+    await expect(page.locator(ROW)).toHaveClass(/is-verified/);
+    expect(await page.evaluate(() => window.__busy.row.isConnected && window.__busy.animation.playState), "the same row was still moving").toBe("running");
   });
 
   test.describe("with motion allowed", () => {
