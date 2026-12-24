@@ -9619,7 +9619,8 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   const outright = Boolean(options.force) || Boolean(aheadChange);
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
-    : resolveHeadingUpTargetScale(maxScale, options.landSlide && maxScale > 0 ? 0 : previousScale, outright);
+    // Easing out to the ring heads for its exact fit: no scale to hold (0), or the target becomes the drawn zoom once near it.
+    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright);
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
