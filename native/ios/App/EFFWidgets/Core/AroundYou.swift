@@ -28,6 +28,8 @@ public enum AroundYou {
     static let nothingRadius = 500.0
     /// Rows never list things further than this (stations excepted).
     static let listRadius = 3_000.0
+    /// A station in the reader's filters is listed, and counts as something nearby, this far off.
+    static let stationRadius = 5_000.0
     /// A place named in the header ("Lopping Hall is 90 m away").
     static let headlineRadius = 500.0
     /// "Right here" stories.

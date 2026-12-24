@@ -93,13 +93,20 @@ add("walk25h", HALL, { state: walking(NOW - 25 * HOUR) });
 const stories = (filters) => ({ showNearby: true, showStories: true, showWalks: false, showGettingHome: false, useAppFilters: false, filters });
 add("storyAlreadyListed", north(HALL, 30), { settings: stories(["plaques", "pubs"]) });
 // The Hall's story sits above the list when nothing matches: the station is just over 500 m off, and there is no shop at all.
-add("nothingWithStory", HALL, { settings: stories(["underground"]) });
+add("nothingWithStory", HALL, { settings: stories(["ponds_streams"]) });
 add("nothingAtAllWithStory", HALL, { settings: stories(["shops"]) });
 // "Nothing within 500 m" is only said of what the widget knows about.
 const STATION = { lat: 51.6412266, lon: 0.0553234 };
 const EMPTY = { lat: 51.668, lon: 0.03 };
 add("besideStation", STATION, { state: member({ filters: ["underground"] }) });
 add("besideStationNoGettingHome", STATION, { settings: { ...stories(["underground"]), showStories: false } });
+// A trains-only filter: the station is about 1.2 km off, or past the 5 km a station is looked for.
+const trains = (extra = {}) => member({ filters: ["underground"], ...extra });
+add("trainsOnly", north(HALL, 700), { state: trains() });
+add("trainsOnlyNoGettingHome", north(HALL, 700), { settings: { showNearby: true, showStories: false, showWalks: true, showGettingHome: false, useAppFilters: true, filters: [] }, state: trains() });
+add("trainsOutOfReach", { lat: 51.69, lon: 0.03 }, { state: trains() });
+add("noFilters", north(HALL, 90), { state: member({ filters: [] }) });
+add("walksSwitchedOff", north(HALL, 700), { settings: { showNearby: true, showStories: false, showWalks: false, showGettingHome: true, useAppFilters: true, filters: [] }, state: trains() });
 add("stationFurther", EMPTY, { state: member({ filters: ["underground"] }) });
 add("liveOnly", EMPTY, { state: member({ filters: ["cows", "events"] }) });
 add("liveAndPubs", EMPTY, { state: member({ filters: ["cows", "pubs"] }) });
@@ -405,9 +412,9 @@ check("a plaque already listed gets its story row, not two rows", () => {
 check("nothing matches beside a story: the story leads the list, the small and lock screen sizes still say what is nearest", () => {
   const m = models.nothingWithStory;
   assert.equal(m.kind, "nothingMatches");
-  assert.deepEqual(m.large.rows.map((r) => r.title), ["Lopping Hall", "Nearest station: Loughton station"]);
-  assert.equal(m.small.subtitle, "Nearest station 502 m");
-  assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Nearest station: Loughton station", detail: "502 m · 6 min" });
+  assert.deepEqual(m.large.rows.map((r) => r.title), ["Lopping Hall", "Nearest pond or stream: Lost Pond"]);
+  assert.equal(m.small.subtitle, "Nearest pond or stream 1.5 km");
+  assert.deepEqual(m.lockScreen, { caption: "Loughton", headline: "Nearest pond or stream: Lost Pond", detail: "1.5 km · 18 min" });
 
   const none = models.nothingAtAllWithStory;
   assert.equal(none.kind, "nothingMatches");
@@ -422,10 +429,39 @@ check("nothing within 500 m is never claimed of a station beside you, or of cows
     assert.notEqual(models[name].kind, "nothingMatches", name);
     assert.doesNotMatch(JSON.stringify(models[name]), /within 500 m|Nothing matches/, name);
   }
-  assert.equal(models.stationFurther.kind, "nothingMatches");
-  assert.match(models.stationFurther.large.rows[0].title, /Loughton station$/);
+  // A selected station within 5 km is listed, not called missing.
+  assert.notEqual(models.stationFurther.kind, "nothingMatches");
+  assert.equal(models.stationFurther.large.rows[0].title, "Loughton station");
   assert.equal(models.liveAndPubs.large.header.subtitle, "No pubs within 500 m");
   assert.equal(models.liveAndMany.large.header.subtitle, "No places in your filters within 500 m");
+});
+
+check("with only trains on, the widget lists the station, once", () => {
+  for (const name of ["trainsOnly", "trainsOnlyNoGettingHome"]) {
+    const m = models[name];
+    assert.notEqual(m.kind, "nothingMatches", name);
+    assert.deepEqual(m.large.rows.map((r) => r.title), ["Loughton station"], name);
+    assert.equal(m.medium.row.title, "Loughton station", name);
+  }
+  assert.equal(models.trainsOutOfReach.kind, "nothingMatches");
+});
+
+check("medium: the nearest match, then the nearest walk, each on one line", () => {
+  const { header, label, row, walkRow } = models.trainsOnly.medium;
+  assert.deepEqual([header.title, label], ["Loughton", "Around you"]);
+  assert.deepEqual([row.title, row.detail, row.walker], ["Loughton station", "14 min", true]);
+  assert.deepEqual([walkRow.title, walkRow.detail, walkRow.icon, walkRow.url], ["Save the forest walk", "8 min", "icons/walk-start.png", open("/walks/save-the-forest")]);
+  // Trees and pubs on: the tree at your feet is the match, with its Verify and coins.
+  assert.deepEqual([models.atTree.medium.row.button.title, models.atTree.medium.walkRow.title], ["Verify", "Boudica and the hillforts walk"]);
+  assert.equal(models.nothing.medium.row.title, "Nearest café: Kings Oak Cafe");
+  assert.equal(models.nothing.medium.walkRow.title, "Boudica and the hillforts walk");
+});
+
+check("walks stay on the widget whatever the filters, and only for those who see walks", () => {
+  assert.equal(models.noFilters.medium.walkRow.title, "Save the forest walk");
+  assert.ok(models.noFilters.large.walk && models.trainsOnly.large.walk);
+  for (const name of ["notMember", "walksSwitchedOff", "noState"]) assert.equal(models[name].medium.walkRow ?? null, null, name);
+  assert.equal(models.notMember.medium.label ?? null, null);
 });
 
 check("the generator's real output decodes and draws", () => {

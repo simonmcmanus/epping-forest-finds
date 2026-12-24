@@ -141,7 +141,7 @@ struct Builder {
     }
 
     /// The nearest tree and then the nearest of each other filter the person has, nearest first. A tree keeps its place
-    /// in the list however many shops are nearer.
+    /// in the list however many shops are nearer. Stations are looked for further than anything else.
     private func listed(_ near: [Near], excluding: Set<String>, limit: Int) -> [Near] {
         guard settings.showNearby else { return [] }
         let wanted = filters
@@ -149,8 +149,9 @@ struct Builder {
         var picks: [Near] = []
         var tree: Near?
         for entry in near {
-            if entry.metres > AroundYou.listRadius || (tree != nil && picks.count >= limit) { break }
-            guard entry.item.station != true, wanted.contains(entry.item.filter), !excluding.contains(entry.item.key),
+            if entry.metres > AroundYou.stationRadius || (tree != nil && picks.count >= limit) { break }
+            guard entry.item.station == true || entry.metres <= AroundYou.listRadius,
+                  wanted.contains(entry.item.filter), !excluding.contains(entry.item.key),
                   seen.insert(entry.item.filter).inserted else { continue }
             if entry.item.kind == "tree" { tree = entry } else { picks.append(entry) }
             if !wanted.contains("trees") && picks.count >= limit { break }
@@ -186,6 +187,15 @@ struct Builder {
         .min { ($0.metres, $0.walk.id) < ($1.metres, $1.walk.id) }?.walk
     }
 
+    /// The medium widget's second line: the nearest walk, whatever the filters.
+    private func walkRow(_ lat: Double, _ lon: Double) -> Model.Row? {
+        guard walksShown, let walk = nearestWalk(lat, lon), let start = walk.stops.first else { return nil }
+        let metres = Geo.metres(lat, lon, start.lat, start.lon)
+        return Model.Row(icon: Icon.walkStart, title: Format.walkTitle(walk.title),
+                         detail: metres <= AroundYou.visitRadius ? "Here" : Format.walkingTime(metres),
+                         walker: true, coins: nil, button: nil, url: AroundYou.url(walk.path))
+    }
+
     // MARK: In a town or the Forest
 
     private func around(_ fix: LocationFix, town: WidgetData.Town?, toForest: Double, near: [Near]) -> AroundYouModel {
@@ -195,7 +205,12 @@ struct Builder {
 
         var excluded = Set<String>()
         if let checked = checked { excluded.insert(checked.item.key) }
-        let picks = listed(near, excluding: excluded, limit: settings.showGettingHome ? 2 : 3)
+        // "Getting home" takes one of the three rows, unless the filters already list its station.
+        let home = stationRow(near)
+        var picks = listed(near, excluding: excluded, limit: 3)
+        if settings.showGettingHome, !picks.contains(where: { AroundYou.url($0.item.path) == home?.url }) {
+            picks = listed(near, excluding: excluded, limit: 2)
+        }
 
         // The header's place: a landmark, or failing that any place, that the list does not already show.
         let listedKeys = Set(picks.map { $0.item.key })
@@ -205,8 +220,9 @@ struct Builder {
 
         // With only live filters on there is nothing the widget could truthfully call missing.
         let known = filters.subtracting(liveFilters)
-        let noneClose = settings.showNearby && (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.nothingRadius }
-            .contains { filters.contains($0.item.filter) && !excluded.contains($0.item.key) }
+        let noneClose = settings.showNearby && (filters.isEmpty || !known.isEmpty) && !near.prefix { $0.metres <= AroundYou.stationRadius }
+            .contains { filters.contains($0.item.filter) && !excluded.contains($0.item.key)
+                && ($0.item.station == true || $0.metres <= AroundYou.nothingRadius) }
         let nothing = checked == nil && noneClose
 
         let title = placeTitle(town: town, toForest: toForest, checked: checked != nil)
@@ -220,6 +236,8 @@ struct Builder {
         var atTree: Near?
         // Kept apart from `rows`, where a story can sit above it.
         var nearestRow: Model.Row?
+        // The first of the listed matches, for the medium size.
+        var matchRow: Model.Row?
 
         if nothing {
             let wanted = nouns.filter { known.contains($0.key) }
@@ -262,8 +280,9 @@ struct Builder {
                 // An imprecise or stale fix cannot say "Here".
                 if pick.metres <= AroundYou.visitRadius, !canVerify { line.detail = "< 1 min" }
                 rows.append(line)
+                if matchRow == nil { matchRow = line }
             }
-            if let station = stationRow(near) { rows.append(station) }
+            if let station = home, !rows.contains(where: { $0.url == station.url }) { rows.append(station) }
         }
 
         if settings.showStories, let story = near.prefix(while: { $0.metres <= AroundYou.storyRadius }).first(where: { $0.item.story != nil }) {
@@ -305,9 +324,20 @@ struct Builder {
             lock = Model.LockScreen(caption: "You're at a tree", headline: verify, detail: "+\(AroundYou.treeCoins) coins")
         }
 
+        var medium = Model.Medium(header: head, row: mediumRow)
+        if let walking = walkRow(fix.lat, fix.lon) {
+            // A tree to verify or earn from first, as without a walk row, then the nearest of what the filters list.
+            var match = rows.first { $0.button != nil } ?? rows.first { $0.coins != nil } ?? matchRow ?? nearestRow ?? home
+            if let time = match?.detail.components(separatedBy: " · ").last { match?.detail = time }
+            medium.header.title = town?.name ?? "Epping Forest"
+            medium.row = match
+            medium.walkRow = walking
+            medium.label = checked != nil ? "✓ Checked in" : "Around you"
+        }
+
         let expiries = [fix.timestamp + AroundYou.oldFixAge] + (atTree != nil ? [fix.timestamp + AroundYou.verifyFixAge] : [])
         return model(kind, large: Model.Large(header: head, rows: rows, card: card, cardFirst: false, walk: walk, badges: nil),
-                     medium: Model.Medium(header: head, row: mediumRow), small: small, lock: lock,
+                     medium: medium, small: small, lock: lock,
                      refreshAfter: 15, notLaterThan: expiries)
     }
 

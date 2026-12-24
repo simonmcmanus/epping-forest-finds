@@ -222,6 +222,40 @@ struct RowView: View {
     }
 }
 
+/// A row on one line: picture, name, walking time, then its coin chip or Verify.
+struct LineRow: View {
+    @ScaledMetric(relativeTo: .subheadline) var iconSize: CGFloat = 24
+    let row: AroundYouModel.Row
+
+    var body: some View {
+        HStack(spacing: Space.s2) {
+            Link(destination: link(row.url)) {
+                HStack(spacing: Space.s2) {
+                    Picture(path: row.icon).frame(width: iconSize, height: iconSize)
+                    Text(row.title)
+                        .font(Fonts.rowTitle)
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Spacer(minLength: 0)
+                    HStack(spacing: Space.s1) {
+                        Text(row.detail)
+                            .font(Fonts.detail)
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(1)
+                            .accessibilityLabel(row.walker ? "\(row.detail) walk" : row.detail)
+                        if row.walker { Walker() }
+                    }
+                    .fixedSize()
+                    if let coins = row.coins, row.button == nil { CoinChip(coins: coins) }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let button = row.button { PillLink(button: button, style: .verify) }
+        }
+    }
+}
+
 /// The dashed card.
 struct CardView: View {
     let card: AroundYouModel.Card

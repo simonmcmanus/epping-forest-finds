@@ -77,11 +77,35 @@ struct MediumView: View {
 
     var body: some View {
         VStack(spacing: Space.s2) {
-            HeaderView(header: medium.header, compact: true)
-            Spacer(minLength: 0)
-            if let row = medium.row {
+            if let walk = medium.walkRow {
+                // The nearest match and the nearest walk.
+                Link(destination: link(medium.header.url)) {
+                    HStack(alignment: .firstTextBaseline, spacing: Space.s2) {
+                        Text(medium.header.title)
+                            .font(Fonts.heading(16))
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                        if let label = medium.label { Text(label).font(Fonts.small).foregroundStyle(Theme.muted).lineLimit(1) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Spacer(minLength: 0)
+                if let row = medium.row {
+                    Hairline()
+                    LineRow(row: row)
+                    Spacer(minLength: 0)
+                }
                 Hairline()
-                RowView(row: row)
+                LineRow(row: walk)
+            } else {
+                HeaderView(header: medium.header, compact: true)
+                Spacer(minLength: 0)
+                if let row = medium.row {
+                    Hairline()
+                    RowView(row: row)
+                }
             }
         }
         .padding(.horizontal, Space.s4)

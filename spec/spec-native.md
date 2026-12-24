@@ -175,10 +175,12 @@ A WidgetKit extension (`uk.eppingforestfinds.app.widgets`, iOS 17; the app stays
 - Location: the widget never asks for permission; it reads a position only where iOS allows the app's widgets to (`NSWidgetWantsLocation`). It keeps its last fix in the App Group as `aroundYouLastFix`, so an old position can be shown as "Last seen", and deletes it when location is no longer allowed. The position is used on the device only: it is not sent to Apple's geocoder or anywhere else, so the away header names no area.
 - Privacy manifests: the app's and the extension's both declare `UserDefaults` with reason `1C8F.1` (shared through the App Group). The extension declares no collected data.
 
+Rows list the nearest tree and the nearest of each other filter, within 3 km, or 5 km for a station when the station filters are on (the "Getting home" station is not listed twice). The medium size, for someone who sees walks with the Walks switch on, is the town's name (or "Epping Forest") with "Around you" ("✓ Checked in" at a check-in), then two one-line rows: the nearest match (a tree to verify or earning coins first) and the nearest walk offered, whatever the filters, each with its walking time. Without a walk to offer it keeps the fuller header and one row. The large size's walk card does not depend on the filters.
+
 What the widget says, where the app can differ:
 
 - A tree shows a flat "+2" (verify plus first check or confirmation, [docs/community-points.md](../docs/community-points.md)). This can overstate: the app may pay only 1 (for example a tree whose first checker changed their mind and nobody else has checked). A walk card counts its coin trees less those in `verifiedTrees`.
-- Cows and events are live data the widget does not have, so with only those filters on it never says nothing is nearby, and beside other filters its "within 500 m" line speaks of places only. A selected station within 500 m counts as something nearby.
+- Cows and events are live data the widget does not have, so with only those filters on it never says nothing is nearby, and beside other filters its "within 500 m" line speaks of places only. A selected station within 5 km counts as something nearby.
 
 Widget links are `eppingforestfinds://open/<path>`. `js/native.js` opens them.
 
