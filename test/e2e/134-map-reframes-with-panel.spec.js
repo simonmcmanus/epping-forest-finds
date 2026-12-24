@@ -125,6 +125,8 @@ test.describe("phone", () => {
       await expectFramed(page, "dragged tall", { centred: false });
       await dragSheetTo(page, 0.9);
       await expectFramed(page, "dragged short", { centred: false });
+      await page.locator("#inspectorDragHandle").press("End");
+      await expectFramed(page, "keyboard tallest", { centred: false });
     });
   }
 
@@ -141,6 +143,38 @@ test.describe("phone", () => {
     await expectFramed(page, "at a stop", { centred: false });
     // The stop's pin stands above its point: leave room for it under the top of the screen.
     expect((await geometry(page)).top).toBeGreaterThan(28);
+  });
+
+  test("a walk stop without location keeps every stop in the strip of map below the status bar", async ({ page }) => {
+    await page.context().clearPermissions();
+    await page.addInitScript(() => {
+      localStorage.setItem("ff-location-v1", "declined");
+      localStorage.setItem("ff-track-v1", "0");
+      localStorage.setItem("ff-motion-v1", "declined");
+      document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px"));
+    });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/walks/turpins-trail");
+    await page.evaluate(() => walkSelectStop(0));
+    await expect(page.locator(".walk-stop-panel")).toBeVisible();
+    await expectFramed(page, "at a stop", { centred: false });
+    expect((await geometry(page)).view.bottom, "the taller walk stop sheet is up").toBeLessThan(100);
+    expect((await geometry(page)).top, "below the status bar").toBeGreaterThan(47);
+  });
+
+  test("a town without location stays in view as the panel is dragged", async ({ page }) => {
+    await page.context().clearPermissions();
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "declined"));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/places/loughton/");
+    await page.waitForFunction(() => Boolean(townFrameScope()));
+    await settle(page);
+    await dragSheetTo(page, 0.12);
+    await expectFramed(page, "dragged tall", { centred: false });
+    await dragSheetTo(page, 0.9);
+    await expectFramed(page, "dragged short", { centred: false });
   });
 
   test("a map moved by hand keeps its zoom and its middle when the panel is resized", async ({ page }) => {
