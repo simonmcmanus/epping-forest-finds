@@ -65,7 +65,7 @@ function setupSettingsLocationRow() {
     locationRequestRefusal = null;
     // The request's start hides this button (syncSettingsLocationRow), which also moves focus to the
     // status line so a keyboard or screen-reader user is not dropped onto the page body.
-    locateUser({ initial: false });
+    locateUser({ initial: false, preserveSelection: true });
   });
 }
 
@@ -141,6 +141,8 @@ function setupSettingsMotionRow() {
 // refusal (locationRequestRefusal, js/permission-asks.js) is said on the row: a denied permission
 // takes the button away, since asking again cannot succeed, and a failed request keeps it.
 function syncSettingsLocationRow() {
+  // A location answer also changes what the tree alerts row can say.
+  if (typeof treeAlertsReadStatus === "function") treeAlertsReadStatus();
   const status = document.getElementById("locationStatus");
   if (status) status.textContent = locationStatusLabel();
   const button = document.getElementById("settingsLocateButton");
@@ -196,6 +198,121 @@ function settingsFloorMinutes() {
   return _settingsFloorMemo.value;
 }
 
+// The walk phrase is offered only to someone who has walks.
+function siriPhrasesText() {
+  const nearest = "“Nearest find in Epping Forest Finds”";
+  return walksEnabled() ? `Say “Start the Golden Hill walk in Epping Forest Finds”, or ${nearest}.` : `Say ${nearest}.`;
+}
+
+// The walks beta can change while Settings is open (applyFeatureGates, js/app.js).
+function syncSettingsSiriPhrases() {
+  const phrases = document.getElementById("settingsSiriPhrases");
+  if (phrases) phrases.textContent = siriPhrasesText();
+}
+
+// The iPhone app's Siri and Action button section, hidden until the shell says this iOS has App Shortcuts (iOS 16).
+function siriSettingsHtml() {
+  return `<section class="settings-section" id="settingsSiri" hidden>
+      <h3 class="settings-section-title">Siri and Action button</h3>
+      <p class="settings-description" id="settingsSiriPhrases">${siriPhrasesText()}</p>
+      <p class="settings-description">To use the Action button, open iPhone Settings, choose Action Button, then Shortcut, and pick Nearest find.</p>
+      <button id="settingsShortcutsButton" class="button button-ghost button-small settings-btn" type="button">Open in Shortcuts</button>
+    </section>`;
+}
+
+function setupSettingsSiriRow() {
+  const section = document.getElementById("settingsSiri");
+  if (!section || !Native.siri) return;
+  document.getElementById("settingsShortcutsButton").addEventListener("click", () => Native.siri.openShortcuts());
+  Native.siri.available().then((available) => { section.hidden = !available; });
+}
+
+// --- Keep screen on (spec/spec-native.md "Walking aids") ----------------------------------------------------------------
+// The whole app holds the screen awake while it is in front, unless the Settings switch is off. The app holds it through
+// Native.keepAwake; the website through the Screen Wake Lock API.
+const KEEP_SCREEN_ON_KEY = "ff-keep-screen-on-v1";
+let keepScreenOnChoice = null; // read once; kept here so the switch still works when storage refuses
+let wakeLock = null;
+let wakeLockPending = false;
+let wakeLockWanted = false;
+let wakeLockRefused = false; // not asked again until a new moment: the want lapsing, or a walk screen being drawn
+let wakeLockDroppedWhilePending = false;
+
+function keepScreenOnEnabled() {
+  if (keepScreenOnChoice === null) {
+    try { keepScreenOnChoice = localStorage.getItem(KEEP_SCREEN_ON_KEY) !== "0"; } catch { keepScreenOnChoice = true; }
+  }
+  return keepScreenOnChoice;
+}
+
+function setKeepScreenOn(on) {
+  keepScreenOnChoice = Boolean(on);
+  try { localStorage.setItem(KEEP_SCREEN_ON_KEY, on ? "1" : "0"); } catch {}
+  wakeLockRefused = false;
+  syncScreenAwake();
+}
+
+function webWakeLockSupported() {
+  return typeof navigator !== "undefined" && Boolean(navigator.wakeLock) && typeof navigator.wakeLock.request === "function";
+}
+
+function keepScreenOnSupported() {
+  return Native.keepAwake.supported || webWakeLockSupported();
+}
+
+function syncScreenAwake({ retry = false } = {}) {
+  if (retry) wakeLockRefused = false;
+  const wanted = (typeof document === "undefined" || document.visibilityState !== "hidden") && keepScreenOnEnabled();
+  if (Native.keepAwake.supported) Native.keepAwake.set(wanted);
+  else if (webWakeLockSupported()) setWakeLock(wanted);
+}
+
+// Everything is let go while the app is in the background.
+function releaseScreenAwake() {
+  Native.keepAwake.set(false);
+  setWakeLock(false);
+}
+
+// Wired by js/app.js: holds the screen from boot, and again on each return to the app.
+function wireKeepScreenOn() {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") releaseScreenAwake();
+    else syncScreenAwake({ retry: true });
+  });
+  syncScreenAwake();
+}
+
+function setWakeLock(wanted) {
+  wakeLockWanted = wanted;
+  if (!wanted) {
+    wakeLockRefused = false;
+    if (wakeLockPending) wakeLockDroppedWhilePending = true;
+    const held = wakeLock;
+    wakeLock = null;
+    if (held) held.release().catch(() => {});
+    return;
+  }
+  if ((wakeLock && !wakeLock.released) || wakeLockPending || wakeLockRefused) return;
+  wakeLockPending = true;
+  wakeLockDroppedWhilePending = false;
+  navigator.wakeLock.request("screen").then((lock) => {
+    wakeLockPending = false;
+    if (!wakeLockWanted) { lock.release().catch(() => {}); return; }
+    wakeLock = lock;
+    lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+  }, () => {
+    wakeLockPending = false;
+    // A request the page hid or switched off under is not a refusal of the one wanted now.
+    if (wakeLockDroppedWhilePending) { if (wakeLockWanted) setWakeLock(true); }
+    else wakeLockRefused = true;
+  });
+}
+
+function keepScreenOnRowHtml() {
+  if (!keepScreenOnSupported()) return "";
+  return `<label class="settings-switch"><span><strong>Keep screen on</strong><span class="settings-description">Stays awake while the app is open. Uses more battery.</span></span><input type="checkbox" id="settingsKeepScreenOnToggle"${keepScreenOnEnabled() ? " checked" : ""}></label>`;
+}
+
 function settingsFormHtml() {
   const minutes = state.walkingDistanceMinutes;
   const online = navigator.onLine;
@@ -210,7 +327,7 @@ function settingsFormHtml() {
   const stepMinutes = floorMinutes < 1 ? WALKING_RADIUS_FINE_STEP_MINUTES : WALKING_RADIUS_STEP_MINUTES;
   const sliderValue = clamp(minutes, floorMinutes, WALKING_RADIUS_MAX_MINUTES);
   return `<div class="settings-form">
-    <p class="settings-intro">A little more you. Make Forest Finds fit the way you explore.</p>
+    <p class="settings-intro">A little more you. Make ${Native.isNative ? "Epping Forest Finds" : "Forest Finds"} fit the way you explore.</p>
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
@@ -236,6 +353,7 @@ function settingsFormHtml() {
       <p class="settings-description">Choose which categories show in Nearby and on the map.</p>
       <button id="settingsMapSetupButton" class="button button-ghost button-small settings-btn" type="button">Map setup</button>
     </section>
+    ${Native.siri ? siriSettingsHtml() : ""}
     <section class="settings-section settings-appearance">
       <h3 class="settings-section-title">Appearance</h3>
       <fieldset class="settings-segmented" aria-describedby="settingsAppearanceHelp">
@@ -244,10 +362,12 @@ function settingsFormHtml() {
       </fieldset>
       <p id="settingsAppearanceHelp" class="settings-description">Auto follows your phone’s light or dark setting.</p>
       <label class="settings-switch"><span><strong>3D view</strong><span class="settings-description">Tilt your phone up to see the forest in 3D.</span></span><input type="checkbox" id="settingsMap3dToggle"${map3dPreferenceOn() ? " checked" : ""}></label>
+      ${keepScreenOnRowHtml()}
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Reminders</h3>
-      <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">A gentle nudge to check trees you’re standing next to.</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>
+      <label class="community-nudge-setting settings-switch"><span><strong>Tree check reminders</strong><span class="settings-description">${treeCheckDescriptionHtml()}</span></span><input type="checkbox" id="communityNudgeToggle"${communityNudgesOn() ? " checked" : ""}></label>${Native.treeAlerts ? `
+      <div id="treeAlertsRow" class="tree-alerts-row">${treeAlertsRowHtml()}</div>` : ""}
     </section>
     <section class="settings-section">
       <h3 class="settings-section-title">Privacy</h3>
@@ -533,6 +653,8 @@ function bindSettingsHandlers() {
       if (motionRow) motionRow.hidden = !map3dToggle.checked;
     });
   }
+  const screenToggle = document.getElementById("settingsKeepScreenOnToggle");
+  if (screenToggle) screenToggle.addEventListener("change", () => setKeepScreenOn(screenToggle.checked));
   const mapSetupButton = document.getElementById("settingsMapSetupButton");
   if (mapSetupButton) mapSetupButton.addEventListener("click", () => openFiltersScreen());
   const range = document.getElementById("settingsWalkMins");
@@ -543,7 +665,7 @@ function bindSettingsHandlers() {
     // camera fit all agree with what's actually shown.
     const floorMinutes = Number(range.min);
     if (state.walkingDistanceMinutes < floorMinutes) {
-      applyWalkingRadiusChange(floorMinutes, { animate: false });
+      applyWalkingRadiusChange(floorMinutes, { animate: !prefersReducedMotion() });
     }
 
     const valueLabel = document.getElementById("settingsWalkMinsValue");
@@ -595,9 +717,11 @@ function bindSettingsHandlers() {
   setupSettingsAccountRow();
   setupSettingsVisitLogRow();
   setupSettingsAppearanceRow();
+  setupSettingsSiriRow();
   setupSettingsLocationRow();
   setupSettingsMotionRow();
   setupNativeDataRow();
+  treeAlertsReadStatus();
   // Settings HTML is rebuilt fresh every time the screen opens (see openSettings above),
   // so remove before re-adding — otherwise every open leaks another window-level listener.
   window.removeEventListener("online", updateRefreshButtonsOnlineState);

@@ -16,6 +16,7 @@ async function enter3d(page, { heading = 0 } = {}) {
     state.compassHeadingTarget = h;
     state.compassHeading = h;
     state.renderedNavigationHeading = h;
+    state.aheadHeldUp = true; // what a reading at this pitch sets (noteAheadPitch)
     state.tiltBetaTarget = 60;
     state.tiltBetaSmoothed = 60;
     window.__keepCompassFresh = setInterval(() => { state.compassLastEventAt = performance.now(); }, 50);
@@ -186,12 +187,23 @@ test("the first compass heading of the session turns the map in smoothly instead
   for (let i = 1; i < shown.length; i += 1) expect(shown[i], "the turn never doubles back").toBeGreaterThanOrEqual(shown[i - 1] - 0.01);
   expect(Math.abs(shown[shown.length - 1] - 130), "lands on the live heading").toBeLessThan(1);
   expect(moves, "at most one camera move").toBeLessThanOrEqual(1);
+  // The heading takes the map from the ring in to the finds ahead: one geometric zoom on the smootherstep, whose quickest
+  // moment covers 1.875 of its way per duration. A frame may carry that much and a tenth more, never the whole zoom.
+  const easeMs = await page.evaluate(() => AHEAD_VIEW_EASE_MS);
+  const travel = Math.abs(Math.log(frames[frames.length - 1].scale / frames[0].scale));
+  const from = frames[0].origin;
+  const to = frames[frames.length - 1].origin;
+  const slide = Math.hypot(to.x - from.x, to.y - from.y);
+  expect(travel, "the map closes in on the finds ahead").toBeGreaterThan(0.2);
   for (let i = 1; i < frames.length; i += 1) {
     const gap = frames[i].t - frames[i - 1].t;
-    // The zoom the new heading asks for eases in with the turn: no frame carries more than 0.1% per ms of it.
-    expect(Math.abs(frames[i].scale / frames[i - 1].scale - 1), "the zoom does not jump as the heading arrives").toBeLessThan(Math.max(0.03, 0.001 * gap));
+    // The sample may be taken before or after its frame's draw, so a step can span the frame before as well.
+    const spans = gap + (i > 1 ? frames[i - 1].t - frames[i - 2].t : gap);
+    const share = Math.min(0.9, 1.1 * 1.875 * spans / easeMs);
+    expect(Math.abs(Math.log(frames[i].scale / frames[i - 1].scale)), `the zoom does not jump as the heading arrives (${gap.toFixed(0)}ms frame)`)
+      .toBeLessThan(travel * share + 0.001);
     expect(Math.hypot(frames[i].origin.x - frames[i - 1].origin.x, frames[i].origin.y - frames[i - 1].origin.y),
-      "the You marker's pivot does not jump as the heading arrives").toBeLessThan(Math.max(12, 0.1 * gap));
+      "the You marker's pivot does not jump as the heading arrives").toBeLessThan(slide * share + 1);
   }
 });
 
@@ -232,15 +244,75 @@ function useFrameClock(page) {
  * not at all between them. useFrameClock still moves with the browser's animation frames, so a starved 3D draw
  * that lands several browser frames after the heading was lost finds the ease already well under way (the cone
  * nearly faded before its second sampled frame). Here the first frames drawn after the loss are always the first
- * 64 ms steps of the ease, however slow the machine.
+ * 64 ms steps of the ease, however slow the machine. expectSmoothTurn allows a turn in proportion to the time between
+ * frames, and expectAlphaSteps a fade, so a test that judges the moment a heading returns asks for `fine` steps there:
+ * from the share `fineFrom` of the ease out until five frames into the ease back. The rest keeps the longer step, because
+ * every step is a whole map draw.
  */
-function useDrawClock(page) {
-  return page.evaluate(() => {
+function useDrawClock(page, { fine = 64, fineFrom = 0 } = {}) {
+  return page.evaluate((opts) => {
     let now = performance.now();
     performance.now = () => now;
+    const step = () => {
+      const anim = state.headingUpEntryAnim;
+      if (!anim) return 64;
+      const elapsed = now - anim.startTime;
+      const judged = anim.exit ? elapsed >= opts.fineFrom * anim.duration : elapsed < 5 * opts.fine;
+      return judged ? opts.fine : 64;
+    };
     const drawn = window.draw;
-    window.draw = function (...args) { now += 64; return drawn.apply(this, args); };
+    window.draw = function (...args) { now += step(); return drawn.apply(this, args); };
+  }, { fine, fineFrom });
+}
+
+/**
+ * Counts time in animation frames for a camera move: performance.now() and the timestamp each frame callback gets (what
+ * moveCamera eases by) both advance 32 ms per frame, and only while there are frames left to run (runMoveFrames). With
+ * none left the move holds where it is, so what the test does "mid-move" is mid-move however long its message takes.
+ * releaseMove hands both back to the real clock, from where they stand.
+ */
+function useMoveClock(page) {
+  return page.evaluate(() => {
+    const realNow = performance.now.bind(performance);
+    const realFrame = window.requestAnimationFrame.bind(window);
+    let now = realNow();
+    let behind = null; // once released: how far this clock trails the real one
+    window.__moveFramesLeft = 0;
+    performance.now = () => (behind == null ? now : Math.max(now, realNow() - behind));
+    window.requestAnimationFrame = (callback) => realFrame((timestamp) => callback(behind == null ? now : Math.max(now, timestamp - behind)));
+    window.__releaseMove = () => { behind = realNow() - now; };
+    const tick = () => {
+      if (behind != null) return;
+      if (window.__moveFramesLeft > 0) { now += 32; window.__moveFramesLeft -= 1; }
+      realFrame(tick);
+    };
+    realFrame(tick);
   });
+}
+
+/** Lets the held move run `count` more frames, then holds it again. */
+async function runMoveFrames(page, count) {
+  await page.evaluate((n) => { window.__moveFramesLeft = n; }, count);
+  await page.waitForFunction(() => window.__moveFramesLeft === 0, null, { polling: "raf" });
+}
+
+const releaseMove = (page) => page.evaluate(() => window.__releaseMove());
+
+/** Starts a 1200 ms move onto the Nearby framing `target` from a wider one, as a returning refit does. Under useMoveClock it waits there for runMoveFrames. */
+function startHeldMove(page, target) {
+  return page.evaluate((t) => {
+    state.viewport.scale = t.scale * 0.6;
+    state.viewport.tx = t.tx + 120;
+    state.viewport.ty = t.ty + 90;
+    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
+  }, target);
+}
+
+/** A GPS fix `north` degrees of latitude up from the start, resolved once the app has taken it in. */
+async function deliverFix(page, context, north) {
+  const latitude = FOREST_LOCATION.latitude + north;
+  await context.setGeolocation({ latitude, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await page.waitForFunction((lat) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - lat) < 1e-7, latitude, { polling: "raf" });
 }
 
 const backToNorthUp = (page) => page.waitForFunction(
@@ -295,6 +367,7 @@ test("with reduced motion losing the compass heading turns the map north-up with
 test("a heading returning while the map eases back to north-up carries on from the drawn heading to the new one", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 130 });
+  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await startTrace(page);
   const returned = await armInPage(page, [losingHeadingBelow100, [compassCalibrates, 40]]);
   await loseHeading(page);
@@ -837,7 +910,7 @@ test("selecting a place with the compass live is one camera move that lands on t
   expectSame(landed, await directFraming(page), "lands on the direct selected framing");
 });
 
-test("resizing the window in 3D refits at once with no animation and does not fall back to the whole-forest fit", async ({ page }) => {
+test("resizing the window in 3D refits in one eased move and does not fall back to the whole-forest fit", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await startTrace(page);
@@ -845,7 +918,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { frames, moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   const base = await page.evaluate(() => state.baseFitScale);
@@ -854,7 +927,7 @@ test("resizing the window in 3D refits at once with no animation and does not fa
   expect(frames.length).toBeGreaterThan(0);
 });
 
-test("resizing with a place selected in 3D refits at once with no animation", async ({ page }) => {
+test("resizing with a place selected in 3D refits in one eased move", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page, { heading: 20 });
   await selectPlace(page);
@@ -866,7 +939,7 @@ test("resizing with a place selected in 3D refits at once with no animation", as
   await waitForFrames(page, 4);
   await waitForCameraStill(page);
   const { moves } = await stopTrace(page);
-  expect(moves, "a resize starts no tween").toBe(0);
+  expect(moves, "one eased move to the new size").toBe(1);
   expect(await page.evaluate(() => state.viewportAnimationTo != null), "no animation running").toBe(false);
   const landed = await view(page);
   expectSame(landed, await directFraming(page), "matches the framing fitted directly at the new size");
@@ -877,23 +950,17 @@ test("a GPS fix arriving mid-move neither restarts nor snaps the move, and the c
   await enter3d(page, { heading: 20 });
   await waitForUiToSettle(page);
   const target = await directFraming(page);
-  // Start a move from a wider framing, as a returning refit does.
-  await page.evaluate((t) => {
-    state.viewport.scale = t.scale * 0.6;
-    state.viewport.tx = t.tx + 120;
-    state.viewport.ty = t.ty + 90;
-    window.__tweens = [];
-    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
-    window.__firstTo = state.viewportAnimationTo;
-  }, target);
+  await useMoveClock(page);
+  await startHeldMove(page, target);
   await startTrace(page);
-  await waitForFrames(page, 12);
+  await runMoveFrames(page, 12);
   const flightBefore = await page.evaluate(() => state.viewportAnimationTo);
-  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.0004, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
-  await waitForFrames(page, 3);
+  await deliverFix(page, context, 0.0004);
+  await runMoveFrames(page, 3);
   const flightAfter = await page.evaluate(() => state.viewportAnimationTo);
   expect(flightAfter, "the move was still in flight when the fix landed").not.toBeNull();
   expect(flightAfter, "the fix does not restart the move").toEqual(flightBefore);
+  await releaseMove(page);
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
   const { frames, moves } = await stopTrace(page);
@@ -915,15 +982,13 @@ test("in 3D, after a GPS glide that lands during a camera move, the camera match
   await enter3d(page, { heading: 20 });
   await waitForUiToSettle(page);
   const target = await directFraming(page);
-  await page.evaluate((t) => {
-    state.viewport.scale = t.scale * 0.6;
-    state.viewport.tx = t.tx + 120;
-    state.viewport.ty = t.ty + 90;
-    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
-  }, target);
-  await waitForFrames(page, 12);
+  await useMoveClock(page);
+  await startHeldMove(page, target);
+  await runMoveFrames(page, 12);
   // About 12 m due north, delivered while the move is in flight.
-  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.00011, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
+  await deliverFix(page, context, 0.00011);
+  expect(await page.evaluate(() => state.viewportAnimationTo != null), "the move was still in flight when the fix landed").toBe(true);
+  await releaseMove(page);
   await page.waitForFunction((lat) => state.rawUserLocation && Math.abs(state.rawUserLocation.latitude - lat) < 1e-7
     && state.locationGlide == null && state.viewportAnimationTo == null
     && Math.abs(state.userLocation.latitude - lat) < 1e-6, FOREST_LOCATION.latitude + 0.00011, { timeout: 15000 });
@@ -941,17 +1006,16 @@ test("a GPS fix mid-move then Settings opening before the move lands leaves the 
   await enter3d(page, { heading: 20 });
   await waitForUiToSettle(page);
   const target = await directFraming(page);
-  await page.evaluate((t) => {
-    state.viewport.scale = t.scale * 0.6;
-    state.viewport.tx = t.tx + 120;
-    state.viewport.ty = t.ty + 90;
-    ensureOverviewTargetsVisible({ animate: true, durationMs: 1200, force: true });
-  }, target);
-  await waitForFrames(page, 8);
+  await useMoveClock(page);
+  await startHeldMove(page, target);
+  await runMoveFrames(page, 8);
   const fixBefore = await page.evaluate(() => state.userLocation.latitude);
-  await context.setGeolocation({ latitude: FOREST_LOCATION.latitude + 0.0004, longitude: FOREST_LOCATION.longitude, accuracy: 10 });
-  await page.waitForFunction((was) => state.userLocation.latitude !== was, fixBefore, { polling: "raf" });
+  await deliverFix(page, context, 0.0004);
+  await runMoveFrames(page, 3);
+  expect(await page.evaluate(() => state.userLocation.latitude), "the walker has moved").not.toBe(fixBefore);
+  expect(await page.evaluate(() => state.viewportAnimationTo != null), "the move is still in flight as Settings opens").toBe(true);
   await page.evaluate(() => { state.selected = { type: "settings" }; });
+  await releaseMove(page);
   await waitForCameraStill(page);
   const landed = await view(page);
   await startTrace(page);
@@ -1100,6 +1164,7 @@ function expectArrowFollowsMap(frames, key, label) {
 
 test("when the heading is lost the Nearby list arrows turn with the map back to north-up instead of snapping", async ({ page }) => {
   await flatHeadingUp(page);
+  await useDrawClock(page);
   await startChromeTrace(page);
   await loseHeading(page);
   await backToNorthUp(page);
@@ -1112,6 +1177,7 @@ test("when the heading is lost the Nearby list arrows turn with the map back to 
 
 test("when the heading is lost the selected place's compass arrow turns with the map back to north-up instead of snapping", async ({ page }) => {
   await flatHeadingUp(page, { selected: true });
+  await useDrawClock(page);
   await startChromeTrace(page);
   await loseHeading(page);
   await backToNorthUp(page);
@@ -1225,6 +1291,7 @@ for (const selected of [false, true]) {
 
 test("a heading returning while the chrome eases back to north-up carries the arrows and the cone on without a step", async ({ page }) => {
   await flatHeadingUp(page);
+  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1272,6 +1339,7 @@ async function tiltedChromeTrace(page, heading) {
 
 test("in 3D losing the heading turns the radar cone with the map and fades it out, gone once north-up", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
+  await useDrawClock(page);
   await loseHeading(page);
   await backToNorthUp(page);
   await waitForFrames(page, 6);
@@ -1312,6 +1380,7 @@ test("in 3D a heading returning mid-exit carries the radar cone on without a ste
 
 test("a heading returning within half a degree of the drawn one still brings the cone back without a step", async ({ page }) => {
   await flatHeadingUp(page);
+  await useDrawClock(page, { fine: 16, fineFrom: 0.4 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1333,6 +1402,7 @@ test("a heading returning within half a degree of the drawn one still brings the
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
   const cones = frames.filter((f) => f.cone);
+  expect(Math.min(...cones.map((f) => f.cone.alpha)), "the cone had half faded when the heading returned").toBeLessThan(0.6);
   expectAlphaSteps(cones.map((f) => ({ ...f, a: f.cone.alpha, at: f.cone.at })), "cone after a near-exact return");
   expect(cones[cones.length - 1].cone.alpha, "back at full strength").toBeGreaterThan(0.99);
 });
@@ -1390,6 +1460,8 @@ test("losing the heading right after a fast turn starts the cone where it was sh
 
 test("turning 3D off during the ease back to north-up swaps the cone to the flat one without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
+  // The ease moves on per frame drawn, and 3D is turned off in the page on the frame that finds the map part-way round.
+  await useDrawClock(page);
   const flattened = await armInPage(page, [
     losingHeadingBelow100,
     [() => { state.map3dEnabled = false; state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); }],
@@ -1401,8 +1473,7 @@ test("turning 3D off during the ease back to north-up swaps the cone to the flat
   const frames = await stopChromeTrace(page);
   const painted = frames.filter((f) => f.easing && (f.cone || f.cone3d)).map((f) => ({ ...f, a: (f.cone || f.cone3d).alpha, at: (f.cone || f.cone3d).at }));
   expect(painted.some((f) => f.cone3d) && painted.some((f) => f.cone), "both painters showed the cone during the ease").toBe(true);
-  // The frame that swaps painters redraws the whole map, so it can run long: allow it a few frames of slack.
-  expectAlphaSteps(painted, "cone swapping painters", 100);
+  expectAlphaSteps(painted, "cone swapping painters");
   for (let i = 1; i < painted.length; i += 1) expect(painted[i].a, "it only fades").toBeLessThanOrEqual(painted[i - 1].a + 0.001);
   expect(frames[frames.length - 1].cone, "gone once north-up").toBeNull();
   expect(frames[frames.length - 1].cone3d, "gone once north-up").toBeNull();
@@ -1410,6 +1481,7 @@ test("turning 3D off during the ease back to north-up swaps the cone to the flat
 
 test("selecting a place during the ease back to north-up settles the arrows and the cone cleanly", async ({ page }) => {
   await flatHeadingUp(page);
+  await useDrawClock(page);
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1432,6 +1504,7 @@ test("selecting a place during the ease back to north-up settles the arrows and 
 
 test("losing the heading, regaining it and losing it again keeps the cone and arrows continuous", async ({ page }) => {
   await flatHeadingUp(page);
+  await useDrawClock(page, { fine: 32 });
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
@@ -1443,6 +1516,7 @@ test("losing the heading, regaining it and losing it again keeps the cone and ar
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
+  expect(frames.some((f) => f.easing && f.live === 40), "the heading came back part-way before it was lost again").toBe(true);
   const turning = frames.filter((f) => f.list != null && Number.isFinite(f.heading));
   for (let i = 1; i < turning.length; i += 1) {
     expect(Math.abs(wrap180(turning[i].list - turning[i - 1].list)), "the list arrow never steps ahead of the map")

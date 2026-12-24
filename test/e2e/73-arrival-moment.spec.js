@@ -38,7 +38,7 @@ async function walkTo(page, context, metres, accuracy = 5) {
 }
 
 // Snapshot preconditions: a fixed clock, and nothing on the map still moving. These specs run with reduced motion
-// (playwright.config.js contextOptions), so the 700ms settle ring is never started; the state is asserted, not waited out.
+// (playwright.config.js contextOptions), so the arrival celebration is never started; the state is asserted, not waited out.
 async function freezeForSnapshot(page) {
   await page.clock.setFixedTime(SNAPSHOT_NOW);
 }

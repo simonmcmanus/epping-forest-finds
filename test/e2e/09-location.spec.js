@@ -506,7 +506,7 @@ test.describe("Location and GPS — happy path", () => {
     test("says the visitor is too far away to use the app fully, in a notice rather than a blocking dialog", async ({ page }) => {
       await expect(notice(page)).toBeVisible();
       await expect(notice(page)).toContainText("You're too far away to use the app fully");
-      await expect(notice(page)).toContainText("High Beach");
+      await expect(notice(page)).toContainText("the forest town nearest you");
       await expect(page.getByRole("dialog")).toHaveCount(0);
     });
 
@@ -716,7 +716,7 @@ expect(pin, "a tree is drawn where it can be tapped (the trees nearest High Beac
     });
 
     test("snapshot: far from the forest notice", async ({ page }) => {
-      await expect(notice(page)).toBeVisible();
+      await expect(notice(page)).toContainText("the forest town nearest you");
       await waitForUiToSettle(page);
       await settleMapIconsAndDraw(page);
       await expect(page).toHaveScreenshot("distance-warning.png", { fullPage: false });
@@ -1904,6 +1904,27 @@ test.describe("A location request that nothing answers", () => {
     await page.evaluate(() => window.__answers[0].fail({ code: 2, message: "unavailable" }));
     await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
   });
+
+  for (const [from, ask] of [
+    ["Try again", (page) => page.getByRole("button", { name: "Try again" }).click()],
+    ["Settings", async (page) => {
+      await page.locator("#settingsToggle").click();
+      await page.locator("#settingsLocateButton").click();
+      await page.locator("#nearbyToggle").click();
+    }],
+  ]) {
+    test(`a place opened while the request from ${from} is out stays open when the fix lands`, async ({ page }) => {
+      await slowOwnRequest(page);
+      await ask(page);
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect.poll(() => page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(true);
+      const title = await page.locator("#inspectorTitle").innerText();
+      await page.evaluate((fix) => window.__answers.at(-1).ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+      await expect.poll(() => page.evaluate(() => hasRealLocation())).toBe(true);
+      await expect(page.locator("#inspectorTitle")).toHaveText(title);
+      expect(await page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(true);
+    });
+  }
 
   test("the finding-your-location line goes instead of waiting for ever", async ({ page }) => {
     await page.clock.install();

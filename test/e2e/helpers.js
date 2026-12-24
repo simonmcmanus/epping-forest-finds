@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
+const { gotoWithStallReport } = require("./goto-stall-report");
 
 // A real tree from the dataset used across selection tests
 const FIXTURE_TREE = {
@@ -232,7 +233,7 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
   if (suppressAdventure) {
     await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
   }
-  await page.goto(path);
+  await gotoWithStallReport(page, path);
   await waitForMapData(page, { timeout });
   if (/[#&]tree=/.test(path)) {
     await page.waitForFunction(() => state.selected?.type === "tree", { timeout });
@@ -373,6 +374,8 @@ async function waitForViewportToSettle(page) {
 async function waitForUiToSettle(page) {
   await waitForViewportToSettle(page);
   await page.waitForFunction(() => typeof nearbyOriginTransitionActive !== "function" || !nearbyOriginTransitionActive());
+  // Nearby closing in on the finds ahead (js/nearby-ahead.js) is driven by the draw loop, not by a camera tween.
+  await page.waitForFunction(() => state.freePan || (!state.aheadTransition && !(state.aheadView && state.headingUpScaleEasing)));
   await page.waitForFunction(() => {
     const running = document.getAnimations().some((a) => a.effect && a.effect.getComputedTiming().iterations !== Infinity && a.playState === "running");
     window.__uiCalmFrames = running ? 0 : (window.__uiCalmFrames || 0) + 1;
@@ -626,7 +629,22 @@ async function installPhoneMotion(page) {
   });
 }
 
+/**
+ * Browses a spot a few steps from the reader, as a tap on open ground there does. With a live compass plain Nearby shows only
+ * the finds ahead (js/nearby-ahead.js); a browsed spot still has the walking ring, with all its pins and clusters, and still
+ * turns with the phone. For tests about the ring or its clusters on a turned or tilted map.
+ */
+async function browseBesideReader(page) {
+  await page.evaluate(() => {
+    const { point } = state.userLocation;
+    const world = { x: point.x + 25 / metresPerWorldUnit(state.userLocation.latitude), y: point.y };
+    focusNearbyOnMapPoint(unprojectPoint(world), world);
+  });
+  await waitForUiToSettle(page);
+}
+
 module.exports = {
+  browseBesideReader,
   installPhoneMotion,
   useSourcePlaces,
   waitForMapData,

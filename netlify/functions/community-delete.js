@@ -11,6 +11,7 @@ const { isPasswordRequest } = require("./lib/admin-auth");
 const { deleteCommunityData } = require("./lib/community-delete");
 const { deletePhoto } = require("./lib/report-photo");
 const { makeFetchJson, makeGithubIssueEditor } = require("./lib/community-fetch");
+const { isProductionDeploy } = require("./lib/deploy-context");
 
 function respond(statusCode, body) {
   return { statusCode, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify(body) };
@@ -23,7 +24,7 @@ exports.handler = async (event) => {
   try { input = JSON.parse(event.body || "{}"); } catch { return respond(400, { error: "Invalid JSON" }); }
   if (!input || typeof input !== "object") return respond(400, { error: "Invalid request" });
   if (input.confirm !== "delete") return respond(400, { error: 'Send "confirm": "delete" to confirm: this cannot be undone.' });
-  const redact = input.redactIssues === true && process.env.CONTEXT === "production";
+  const redact = input.redactIssues === true && isProductionDeploy();
   try {
     const photos = { delete: (photoId) => deletePhoto(event, photoId) };
     const summary = await deleteCommunityData(openStore(event), {

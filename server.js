@@ -318,6 +318,14 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Mirrors netlify.toml's /sign/:id redirects: a trail sign's address leads to its walk as a sign arrival.
+  const sign = /^\/sign\/([a-z0-9-]+)\/?$/.exec(url.pathname);
+  if (sign) {
+    res.writeHead(302, { Location: `/walks/${sign[1]}?from=sign`, "Cache-Control": "no-store" });
+    res.end();
+    return;
+  }
+
   // Mirrors netlify.toml's /walks/:id rewrites: a walk's generated page is served as the file; a walk with no page is the app shell.
   if (/^\/walks\/[^/]+\/?$/.test(url.pathname)) {
     const walkFile = path.join(ROOT, "walks", url.pathname.split("/")[2], "index.html");

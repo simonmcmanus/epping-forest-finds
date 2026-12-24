@@ -1,0 +1,334 @@
+import CoreLocation
+import SwiftUI
+import WatchConnectivity
+import WatchKit
+
+/// What is on screen.
+enum WalkScreen: Equatable {
+    case noWalk
+    case locationOff
+    case preciseLocationOff
+    case healthOff
+    case finished(title: String, stops: Int, story: String?)
+    case checkedIn(number: Int, total: Int, next: String, story: String?)
+    case weakSignal(name: String)
+    case arrived(number: Int, name: String)
+    /// `arrow` is degrees from straight ahead, nil when there is no heading to point from.
+    case following(metres: Double, arrow: Double?, name: String)
+}
+
+/// Joins the walk (WalkLogic.swift) to the Watch's location, compass, workout session and the iPhone. Main queue only.
+final class WalkModel: NSObject, ObservableObject, CLLocationManagerDelegate, WCSessionDelegate {
+    private static let storageKey = "ff-watch-walk-v1"
+
+    @Published private(set) var screen: WalkScreen = .noWalk
+    @Published private(set) var walk = WalkState()
+
+    private let location = CLLocationManager()
+    private let workout = WorkoutKeeper()
+    private var fix: Fix?
+    private var course: Double?
+    private var heading: Double?
+    private var arrowAngle = 0.0
+    private var isActive = false
+    private var isUpdating = false
+    private var inRange = false
+    private var target: String?
+    private var buzzed: Set<String> = []
+    private var healthNoticeSeen = false
+    private var timer: Timer?
+    private var taps = ApproachTaps()
+    private var tapTimer: Timer?
+    private var speed: Double?
+
+    override init() {
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: WalkModel.storageKey),
+           let saved = try? JSONDecoder().decode(WalkState.self, from: data) {
+            walk = saved
+        }
+        location.delegate = self
+        location.desiredAccuracy = kCLLocationAccuracyBest
+        location.activityType = .fitness
+        location.headingFilter = 3
+        workout.onChange = { [weak self] in self?.refresh() }
+        if WCSession.isSupported() {
+            WCSession.default.delegate = self
+            WCSession.default.activate()
+        }
+        // A fix goes stale with no new one arriving.
+        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in self?.refresh() }
+        refresh()
+    }
+
+    func setActive(_ active: Bool) {
+        isActive = active
+        refresh()
+    }
+
+    // MARK: Actions
+
+    func checkIn() {
+        guard case .arrived = screen, let position = walk.nextStop else { return }
+        guard walk.checkIn(position, fix: fix, nowMs: nowMs) else { return }
+        didCheckIn()
+        refresh()
+    }
+
+    func showNextStop() {
+        walk.justCheckedIn = nil
+        save()
+        refresh()
+    }
+
+    /// "End walk": the sensors and the workout stop, until the iPhone opens or restarts a walk.
+    func endWalk() {
+        walk.end()
+        taps.reset()
+        save()
+        refresh()
+    }
+
+    func dismissHealthNotice() {
+        healthNoticeSeen = true
+        refresh()
+    }
+
+    // MARK: State
+
+    private var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
+
+    private var locationAllowed: Bool {
+        location.authorizationStatus == .authorizedWhenInUse || location.authorizationStatus == .authorizedAlways
+    }
+
+    /// One tap of the wrist, and the check-in goes to the iPhone.
+    private func didCheckIn() {
+        alert(.success)
+        sendPending()
+        save()
+    }
+
+    /// The arrival and check-in haptics, held clear of any approach tap.
+    private func alert(_ type: WKHapticType) {
+        let wait = taps.alert(at: Date())
+        guard wait > 0 else {
+            WKInterfaceDevice.current().play(type)
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { WKInterfaceDevice.current().play(type) }
+    }
+
+    /// The once-a-second timer behind the warmer and colder taps, only while the workout keeps the walk going.
+    private func setTapping(_ wanted: Bool) {
+        if !wanted {
+            tapTimer?.invalidate()
+            tapTimer = nil
+        } else if tapTimer == nil {
+            tapTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tapOnApproach() }
+        }
+    }
+
+    private func tapOnApproach() {
+        switch screen {
+        case .following, .arrived: break
+        default: return
+        }
+        guard workout.isRunning, let snapshot = walk.snapshot, let fix = fix, let position = walk.nextStop else { return }
+        let stop = walk.stops[position]
+        let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
+        switch taps.tap(target: "\(snapshot.walkId)#\(stop.stopIndex!)", metres: metres, fix: fix, speed: speed, now: Date()) {
+        case .closer?: WKInterfaceDevice.current().play(.click)
+        case .colder?: WKInterfaceDevice.current().play(.directionDown)
+        case nil: break
+        }
+    }
+
+    /// Checks in by itself on reaching a stop, unless a screen about a missing permission is in the way.
+    private func autoCheckIn() {
+        guard walk.snapshot != nil, !walk.isStale(nowMs: nowMs), !walk.isFinished,
+              locationAllowed, location.accuracyAuthorization != .reducedAccuracy,
+              !(workout.isRefused && !healthNoticeSeen) else { return }
+        // On a copy, so the view is only told when something changed.
+        var next = walk
+        let checked = next.autoCheckIn(fix, now: Date())
+        guard next != walk else { return }
+        walk = next
+        if checked { didCheckIn() } else { save() }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(walk) {
+            UserDefaults.standard.set(data, forKey: WalkModel.storageKey)
+        }
+    }
+
+    /// Starts and stops the sensors and the workout session to suit the walk, then works out the screen.
+    private func refresh() {
+        // First, so that finishing the walk here also ends the sensors and the workout below.
+        autoCheckIn()
+        let following = walk.snapshot != nil && !walk.stops.isEmpty && !walk.isEnded && !walk.isStale(nowMs: nowMs)
+            && !walk.isFinished
+
+        if following && isActive && location.authorizationStatus == .notDetermined {
+            location.requestWhenInUseAuthorization()
+        }
+        if following && locationAllowed {
+            // Only a session already running, or one started on screen, keeps the walk going with the wrist down.
+            if isActive { workout.start() }
+        } else {
+            workout.stop()
+        }
+        setUpdating(following && locationAllowed && (isActive || workout.isRunning))
+        setTapping(following && workout.isRunning)
+
+        let next = makeScreen(following: following)
+        if next != screen { screen = next }
+    }
+
+    private func setUpdating(_ wanted: Bool) {
+        location.allowsBackgroundLocationUpdates = wanted && workout.isRunning
+        guard wanted != isUpdating else { return }
+        isUpdating = wanted
+        if wanted {
+            location.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+        } else {
+            location.stopUpdatingLocation()
+            location.stopUpdatingHeading()
+            fix = nil
+            heading = nil
+            course = nil
+            speed = nil
+        }
+    }
+
+    private func makeScreen(following: Bool) -> WalkScreen {
+        guard let snapshot = walk.snapshot, !walk.stops.isEmpty, !walk.isEnded, !walk.isStale(nowMs: nowMs) else { return .noWalk }
+        let total = walk.stops.count
+        if walk.isFinished {
+            // The last stop has no "checked in" screen, so its story is told here.
+            let story = walk.justCheckedIn.flatMap { walk.stops.indices.contains($0) ? walk.stops[$0].story : nil }
+            return .finished(title: snapshot.title, stops: total, story: story)
+        }
+        if let done = walk.justCheckedIn, walk.stops.indices.contains(done), let next = walk.nextStop {
+            return .checkedIn(number: done + 1, total: total, next: walk.stops[next].name, story: walk.stops[done].story)
+        }
+        guard following, let position = walk.nextStop else { return .noWalk }
+        if location.authorizationStatus == .denied || location.authorizationStatus == .restricted { return .locationOff }
+        if locationAllowed && location.accuracyAuthorization == .reducedAccuracy { return .preciseLocationOff }
+        if workout.isRefused && !healthNoticeSeen { return .healthOff }
+
+        let stop = walk.stops[position]
+        let key = "\(snapshot.walkId)#\(stop.stopIndex!)"
+        if key != target {
+            target = key
+            inRange = false
+        }
+        guard let fix = fix else { return .weakSignal(name: stop.name) }
+        let metres = Geo.distanceMetres(fix.latitude, fix.longitude, stop.lat, stop.lon)
+        // A poor fix neither gains nor loses the stop.
+        guard Reach.isTrusted(fix, now: Date()) else { return .weakSignal(name: stop.name) }
+        inRange = Reach.inRange(metres: metres, wasInRange: inRange)
+        if inRange {
+            if !buzzed.contains(key) {
+                buzzed.insert(key)
+                alert(.notification)
+            }
+            return .arrived(number: position + 1, name: stop.name)
+        }
+        // The compass; on a Watch without one, the direction of travel while moving.
+        var arrow: Double?
+        if let facing = heading ?? course {
+            let bearing = Geo.bearing(fix.latitude, fix.longitude, stop.lat, stop.lon)
+            arrowAngle = Geo.unwrapped(bearing - facing, near: arrowAngle)
+            arrow = arrowAngle
+        }
+        return .following(metres: metres, arrow: arrow, name: stop.name)
+    }
+
+    private func receive(context: [String: Any]) {
+        guard let json = context["snapshot"] as? String,
+              let snapshot = try? JSONDecoder().decode(WalkSnapshot.self, from: Data(json.utf8)) else { return }
+        DispatchQueue.main.async {
+            if self.walk.snapshot?.walkId != snapshot.walkId { self.taps.reset() }
+            if self.walk.receive(snapshot) {
+                self.taps.reset()
+                self.buzzed = self.buzzed.filter { !$0.hasPrefix("\(snapshot.walkId)#") }
+                self.target = nil
+            }
+            self.save()
+            self.refresh()
+        }
+    }
+
+    /// Queued by the system, so it arrives even if the iPhone app is not running.
+    private func sendPending() {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        for index in walk.pending.indices where !walk.pending[index].sent {
+            let entry = walk.pending[index]
+            WCSession.default.transferUserInfo(["walkId": entry.walkId, "stopIndex": entry.stopIndex, "checkedAt": entry.checkedAt.rounded()])
+            walk.pending[index].sent = true
+        }
+    }
+
+    // MARK: CLLocationManagerDelegate
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        refresh()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let latest = locations.last else { return }
+        fix = Fix(latitude: latest.coordinate.latitude, longitude: latest.coordinate.longitude,
+                  accuracy: latest.horizontalAccuracy, time: latest.timestamp)
+        course = latest.speed > 0.5 && latest.course >= 0 ? latest.course : nil
+        speed = latest.speed >= 0 ? latest.speed : nil
+        refresh()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        if newHeading.headingAccuracy < 0 {
+            heading = nil
+        } else {
+            heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        }
+        refresh()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        refresh()
+    }
+
+    // MARK: WCSessionDelegate
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        receive(context: session.receivedApplicationContext)
+        DispatchQueue.main.async {
+            self.sendPending()
+            self.save()
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        receive(context: applicationContext)
+    }
+
+    func session(_ session: WCSession, didFinish userInfoTransfer: WCSessionUserInfoTransfer, error: Error?) {
+        let info = userInfoTransfer.userInfo
+        guard let walkId = info["walkId"] as? String, let stopIndex = info["stopIndex"] as? Int else { return }
+        DispatchQueue.main.async {
+            for index in self.walk.pending.indices
+            where self.walk.pending[index].walkId == walkId && self.walk.pending[index].stopIndex == stopIndex {
+                if error == nil {
+                    self.walk.pending[index].deliveredAt = self.nowMs
+                } else {
+                    // Try again at the next activation.
+                    self.walk.pending[index].sent = false
+                }
+            }
+            self.save()
+        }
+    }
+}

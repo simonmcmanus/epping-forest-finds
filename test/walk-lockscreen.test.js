@@ -1,0 +1,118 @@
+// The walk snapshot the lock screen reads, and the card's link back into the app (spec/spec-native.md "Walk on the lock screen").
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const walks = require("../js/walks.js");
+globalThis.checkpointTitleText = walks.checkpointTitleText;
+globalThis.checkpointEarnsCoin = walks.checkpointEarnsCoin;
+const { buildWalkSnapshot } = require("../js/walk-snapshot.js");
+
+const walk = {
+  id: "w", title: "A walk",
+  stops: [{ name: "Gate", lat: 51.6, lon: 0.01 }, { name: "Pond", lat: 51.61, lon: 0.02 }],
+};
+const tree = { walk: "w", order: 1, lat: 51.605, lon: 0.015, feature: { type: "veteran-tree", name: "English Oak", recordNumber: 7 } };
+const journey = [{ kind: "stop", stopIndex: 0 }, { kind: "checkpoint", cp: tree }, { kind: "stop", stopIndex: 1 }];
+
+test("the walk snapshot lists stops and trees in journey order with what is reached and the coins", () => {
+  const snapshot = buildWalkSnapshot(walk, {
+    journey, progress: { reached: [0], completedAt: null }, reachedIds: ["w#1"], earnedIds: [], coins: { earned: 0, total: 1 }, now: 123,
+  });
+  assert.deepEqual(snapshot, {
+    v: 1, walkId: "w", title: "A walk", coins: { earned: 0, total: 1 }, completedAt: null, updatedAt: 123,
+    items: [
+      { kind: "stop", name: "Gate", lat: 51.6, lon: 0.01, reached: true, stopIndex: 0 },
+      { kind: "checkpoint", name: "English Oak", lat: 51.605, lon: 0.015, reached: true, order: 1, coin: true, verified: false },
+      { kind: "stop", name: "Pond", lat: 51.61, lon: 0.02, reached: false, stopIndex: 1 },
+    ],
+  });
+});
+
+test("a walk with no tree checkpoints is its stops", () => {
+  const snapshot = buildWalkSnapshot(walk, { progress: { reached: [], completedAt: 9 } });
+  assert.deepEqual(snapshot.items.map((item) => [item.kind, item.name, item.reached]), [["stop", "Gate", false], ["stop", "Pond", false]]);
+  assert.equal(snapshot.completedAt, 9);
+});
+
+// js/native.js in a page-like context: what the client can reach of the plugin, per platform.
+function nativeFor({ platform = "ios", plugin = true, launchUrl = null, clock = { now: 0 } } = {}) {
+  const listeners = {};
+  const App = {
+    addListener: (event, handler) => { listeners[event] = handler; },
+    getLaunchUrl: async () => (launchUrl ? { url: launchUrl } : undefined),
+  };
+  const window = {
+    location: new URL("capacitor://localhost/"),
+    addEventListener() {},
+    Capacitor: platform === "web" ? undefined : {
+      isNativePlatform: () => true, getPlatform: () => platform,
+      Plugins: { App, ...(plugin ? { ForestWalkActivity: { addListener() {}, isSupported: async () => ({ supported: true }) } } : {}) },
+    },
+  };
+  const context = { window, document: { documentElement: { classList: { add() {} } }, addEventListener() {} }, navigator: {}, localStorage: { getItem: () => null }, URL, Promise, setTimeout, clearTimeout, Date: { now: () => clock.now } };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "js", "native.js"), "utf8"), context);
+  return { Native: context.Native, listeners };
+}
+
+test("the lock-screen walk exists only in the iOS app with its plugin", () => {
+  assert.ok(nativeFor().Native.walkActivity);
+  assert.equal(nativeFor({ platform: "web" }).Native.walkActivity, null);
+  assert.equal(nativeFor({ platform: "android" }).Native.walkActivity, null);
+  assert.equal(nativeFor({ plugin: false }).Native.walkActivity, null);
+});
+
+test("tapping the card opens the walk at that stop or tree, launching the app once or while it runs", async () => {
+  const { Native, listeners } = nativeFor({ launchUrl: "eppingforestfinds://walk/save-the-forest?checkpoint=2" });
+  const opened = [];
+  Native.walkActivity.onOpen((link) => opened.push({ ...link }));
+  await new Promise((resolve) => setImmediate(resolve));
+  // iOS also replays the launch address as an event: opened once.
+  listeners.appUrlOpen({ url: "eppingforestfinds://walk/save-the-forest?checkpoint=2" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://walk/save-the-forest?stop=0" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://auth?code=x&state=y" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://walk/" });
+  assert.deepEqual(opened, [
+    { walkId: "save-the-forest", stopIndex: null, checkpoint: 2 },
+    { walkId: "save-the-forest", stopIndex: 0, checkpoint: null },
+  ]);
+});
+
+const CARD = "eppingforestfinds://walk/w?stop=1";
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+test("the link that launched the app opens once when the event arrives first", async () => {
+  const { Native, listeners } = nativeFor({ launchUrl: CARD });
+  let opened = 0;
+  Native.walkActivity.onOpen(() => { opened += 1; });
+  listeners.appUrlOpen({ url: CARD });
+  await settled();
+  assert.equal(opened, 1);
+});
+
+test("tapping the same card again later opens the walk again, replayed launch event or not", async () => {
+  const clock = { now: 0 };
+  const { Native, listeners } = nativeFor({ launchUrl: CARD, clock });
+  let opened = 0;
+  Native.walkActivity.onOpen(() => { opened += 1; });
+  await settled();
+  clock.now = 60_000;
+  listeners.appUrlOpen({ url: CARD });
+  assert.equal(opened, 2);
+});
+
+test("tapping the nearby-trees card opens the app at that tree", async () => {
+  const { Native, listeners } = nativeFor();
+  const opened = [];
+  Native.walkActivity.onOpen((link) => opened.push({ ...link }));
+  await settled();
+  listeners.appUrlOpen({ url: "eppingforestfinds://tree/r123" });
+  listeners.appUrlOpen({ url: "eppingforestfinds://tree/" });
+  assert.deepEqual(opened, [{ treeKey: "r123" }]);
+});

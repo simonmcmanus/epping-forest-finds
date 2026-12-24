@@ -104,7 +104,8 @@ function floatConsentPrompts() {
   }
 }
 
-// The first-run ask has ended (answered, declined or dismissed): a beta welcome held back until now may show.
+// The first-run ask or Map setup has ended (answered, declined or dismissed): a beta welcome held by Map setup
+// may show, and the card slot is handed on.
 function betaWelcomeAfterFirstRun() {
   // The card slot is free again, so the 3D offer that waited for it may take it (it guards its own
   // preconditions). It goes after the beta welcome has decided whether to show, so the two never overlap.
@@ -192,7 +193,8 @@ let locationInviteTeardown = null;
 // is about the fix itself and is left to its own rules.
 function dismissLocationInviteForRealFix() {
   const banner = els.locationInviteBanner;
-  if (!banner || banner.hidden || state.farNoticeOpen) return;
+  // Another ask sharing this card (tree alerts) is not answered by a fix.
+  if (!banner || banner.hidden || state.farNoticeOpen || banner.dataset.ask) return;
   if (locationInviteTeardown) locationInviteTeardown();
   // Closed at once (no fade): the 3D card is raised straight after and is held back while this shows.
   hideNoticeCard(banner);
@@ -200,14 +202,53 @@ function dismissLocationInviteForRealFix() {
   showMotionPrompt();
 }
 
-function showLocationInviteBanner(message, { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null } = {}) {
+// The first-run card's slot: true while a card is in it or held behind the beta welcome, and `then` runs once
+// it is free. False when it is free now. `invite` counts the location invite as holding the slot too (not for the
+// invite itself), and `over3dOffer` lets the optional 3D offer be replaced rather than waited for.
+function whenCardSlotFree(then, { invite = false, over3dOffer = false } = {}) {
+  const banner = els.consentBanner;
+  const inviteBanner = invite ? els.locationInviteBanner : null;
+  const questionUp = () => !banner.hidden && !(over3dOffer && banner.getAttribute("aria-label") === "Turn on 3D view");
+  const taken = () => questionUp() || Boolean(inviteBanner && !inviteBanner.hidden)
+    || (typeof betaFirstRunCardHeld === "function" && betaFirstRunCardHeld());
+  if (!banner || !taken()) return false;
+  if (typeof MutationObserver === "function") {
+    const observer = new MutationObserver(() => {
+      if (taken()) return;
+      observer.disconnect();
+      then();
+    });
+    for (const el of [banner, inviteBanner]) if (el) observer.observe(el, { attributes: true, attributeFilter: ["hidden"] });
+  }
+  return true;
+}
+
+function showLocationInviteBanner(message, options = {}) {
+  // onAccept, acceptLabel and messageHtml let another of the app's own asks use this card (`ask` names it);
+  // without them it is the location invite.
+  const { canRequest = true, title = "Get a more custom experience", recordsChoice = true, onClose = null, ask = "", acceptLabel = "Enable location", messageHtml = "", onAccept: acceptAsk = null } = options;
   const banner = els.locationInviteBanner;
   if (!banner) return;
+  // The invite to try again waits for the card ahead of it, unless that has been answered for it meanwhile.
+  // One that can only explain is dropped instead: the card ahead says why.
+  if (canRequest && whenCardSlotFree(() => {
+    if (acceptAsk || (!hasRealLocation() && storedLocationChoice() !== "declined")) showLocationInviteBanner(message, options);
+  })) return;
   if (els.consentBanner && !els.consentBanner.hidden) return;
+  // The first-run card waiting behind the beta welcome asks the same thing.
+  if (typeof betaFirstRunCardHeld === "function" && betaFirstRunCardHeld()) return;
 
   if (els.locationInviteTitle) els.locationInviteTitle.textContent = title;
-  if (els.locationInviteMessage) els.locationInviteMessage.textContent = message;
-  if (els.locationInviteButton) els.locationInviteButton.hidden = !canRequest;
+  if (els.locationInviteMessage) {
+    if (messageHtml) els.locationInviteMessage.innerHTML = messageHtml;
+    else els.locationInviteMessage.textContent = message;
+  }
+  banner.dataset.ask = ask;
+  banner.setAttribute("aria-label", ask ? title : "Location access");
+  if (els.locationInviteButton) {
+    els.locationInviteButton.hidden = !canRequest;
+    els.locationInviteButton.textContent = acceptLabel;
+  }
   if (els.locationInviteDismiss) els.locationInviteDismiss.textContent = canRequest ? "Not now" : "OK";
 
   if (locationInviteTeardown) locationInviteTeardown();
@@ -221,6 +262,10 @@ function showLocationInviteBanner(message, { canRequest = true, title = "Get a m
   function onAccept() {
     cleanup();
     hideNoticeCard(banner);
+    if (acceptAsk) {
+      acceptAsk();
+      return;
+    }
     rememberLocationChoice("granted");
     locateUser({ initial: false, preserveSelection: true });
   }
@@ -230,7 +275,7 @@ function showLocationInviteBanner(message, { canRequest = true, title = "Get a m
     if (recordsChoice) rememberLocationChoice("declined");
     hideNoticeCard(banner);
     if (onClose) onClose();
-    if (canRequest) showHighBeachNotice();
+    if (canRequest && !acceptAsk) showHighBeachNotice();
   }
 
   els.locationInviteButton?.addEventListener("click", onAccept);
@@ -332,6 +377,30 @@ async function answerMotionRequest(request) {
   }
 }
 
+// The 3D offer would cover the first-load entrance (js/entrance.js), so while one is running it is held back and
+// raised once <html data-entrance> says "done", however it ended. The pause lets a tap that finished the entrance end
+// before the card can appear under it.
+const MOTION_PROMPT_AFTER_ENTRANCE_MS = 400;
+let motionPromptHeld = false;
+function holdMotionPromptForEntrance() {
+  const html = document.documentElement;
+  const entrance = html.dataset?.entrance;
+  if (!entrance || entrance === "done") return false;
+  if (!motionPromptHeld) {
+    motionPromptHeld = true;
+    const observer = new MutationObserver(() => {
+      if (html.dataset.entrance !== "done") return;
+      observer.disconnect();
+      setTimeout(() => {
+        motionPromptHeld = false;
+        showMotionPrompt();
+      }, MOTION_PROMPT_AFTER_ENTRANCE_MS);
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ["data-entrance"] });
+  }
+  return true;
+}
+
 // iPhone's motion access (needed for the 3D tilt and the compass) can only be requested from a tap.
 // A returning visitor whose location is already allowed never meets the first card's tap, so once a
 // real fix exists the same floating card offers one tap that turns 3D on. Nothing is asked by itself.
@@ -340,6 +409,9 @@ async function answerMotionRequest(request) {
 function showMotionPrompt() {
   const banner = els.consentBanner;
   if (!banner || !banner.hidden) return;
+  // Someone who scanned a trail sign is not offered the 3D view on that visit (js/walk-screen.js).
+  if (typeof signArrivalActive === "function" && signArrivalActive()) return;
+  if (holdMotionPromptForEntrance()) return;
   if (!compassPermissionCanBeRequested() || state.compassPermission !== "unknown") return;
   if (compassRequestInFlight) return;
   // Someone who switched the Settings "3D view" off is not offered it again.
@@ -387,6 +459,15 @@ function showMotionPrompt() {
   banner.hidden = false;
 }
 
+// Takes the 3D offer off screen without recording an answer, for a sign arrival that found it already up.
+function dismissMotionPrompt() {
+  const banner = els.consentBanner;
+  if (!banner || banner.hidden || els.consentBannerAccept?.textContent !== "Turn on 3D view" || els.consentBannerAccept.hidden) return;
+  tearDownConsentCard();
+  hideNoticeCard(banner);
+  banner.cancelPendingHide();
+}
+
 // The first ask for anyone onboarding did not reach -- a first visit, a landing-page arrival, or a
 // returning visitor with a question still unanswered. One non-blocking card in the inspector
 // chrome (#consentBanner, app.html, css/loading.css) leaves the map fully usable underneath. On a
@@ -404,6 +485,17 @@ function showConsentBanner({ askLocation = false, askAnalytics = false, offerOnb
       betaWelcomeAfterFirstRun();
     }
     return false;
+  }
+  // A due beta welcome goes first; the card asks when it closes, for whatever is still unanswered then.
+  const again = () => showConsentBanner({
+    askLocation: askLocation && storedLocationChoice() === null,
+    askAnalytics: askAnalytics && analyticsChoice() === "undecided",
+    offerOnboarding,
+    locationBlocked,
+  });
+  if (typeof betaWelcomeHoldCard === "function" && betaWelcomeHoldCard(again)) {
+    banner.hidden = true;
+    return true;
   }
   tearDownConsentCard();
   let stage = askLocation && askAnalytics ? "permissions" : askLocation ? "location" : "analytics";

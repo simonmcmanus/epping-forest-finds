@@ -476,14 +476,17 @@ function searchSpeciesHtml(key) {
   const guide = treeGuideByKey(key);
   const loading = treesOrPlacesLoading();
   const loadingHtml = loading ? `<p class="empty">Still loading trees, results may be incomplete</p>` : "";
+  // A failed tree download is not "none found" (mapDataNoticeHtml, js/loader.js).
+  const failed = mapDataMissingFor(["trees"]);
+  const noticeHtml = failed ? mapDataNoticeHtml() : "";
   const all = searchSpeciesResults(key);
   const results = all.slice(0, SEARCH_RESULT_LIMIT);
   updateSearchHighlight(results);
   const name = searchSpeciesName(guide);
   const heading = `<div class="nearby-heading search-species-heading"><strong>${escapeHtml(name)} trees near you</strong><button type="button" class="search-species-clear" data-search-species-clear>Search everything</button></div>`;
-  if (!results.length) return `${loadingHtml}${heading}${loading ? "" : `<p class="empty">No ${escapeHtml(name.toLowerCase())} trees found.</p>`}`;
+  if (!results.length) return `${noticeHtml}${loadingHtml}${heading}${loading || failed ? "" : `<p class="empty">No ${escapeHtml(name.toLowerCase())} trees found.</p>`}`;
   const count = all.length > results.length ? `Closest ${results.length} of ${all.length.toLocaleString("en-GB")}` : `${results.length} tree${results.length === 1 ? "" : "s"}`;
-  return `${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
+  return `${noticeHtml}${loadingHtml}${heading}<p class="search-species-count">${count}</p><ul class="nearest-list">${searchResultItemsHtml(results)}</ul>`;
 }
 
 function setSearchSpecies(key) {
@@ -504,22 +507,25 @@ function searchResultsHtml(query) {
   // Roads and trails arrive after the places too, so a road or trail name can miss for the same reason.
   const loading = treesOrPlacesLoading() || pathsOrRoadsLoading();
   const loadingHtml = loading ? `<p class="empty">${treesOrPlacesLoading() ? "Still loading trees" : "Still loading paths and roads"}, results may be incomplete</p>` : "";
+  // A failed tree or place download is said, with Retry, and a miss is then not reported as "No matches".
+  const failed = mapDataMissingFor();
+  const noticeHtml = mapDataNoticeHtml();
   const needle = normalizeSearchText(query);
   if (!needle) {
     updateSearchHighlight([]);
-    return `${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
+    return `${noticeHtml}${loadingHtml}<div class="empty"><p>Search for a tree tag or species, a shop, pub or café, a road, a trail, or anywhere else on the map.</p>${searchExamplesHtml()}</div>`;
   }
   if (needle.length < SEARCH_MIN_QUERY_LENGTH) {
     updateSearchHighlight([]);
-    return `${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
+    return `${noticeHtml}${loadingHtml}<p class="empty">Keep typing — search needs at least ${SEARCH_MIN_QUERY_LENGTH} characters.</p>`;
   }
 
   const results = searchMapFeatures(query);
   updateSearchHighlight(results);
   const townsHtml = searchTownsHtml(needle) + searchWalksHtml(needle);
-  if (!results.length && townsHtml) return `${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
+  if (!results.length && townsHtml) return `${noticeHtml}${loadingHtml}<div class="nearby-heading"><strong>Places</strong></div>${townsHtml}`;
   if (!results.length) {
-    if (loading) return loadingHtml;
+    if (loading || failed) return `${noticeHtml}${loadingHtml}`;
     return uiEmptyStateHtml({ title: "No matches", hintHtml: `Nothing on the map matches “${escapeHtml(query.trim())}”.`, actionsClass: "search-browse-towns", actionsHtml: '<a href="/places/" data-explore-forest data-browse-towns>Browse by town</a>' });
   }
 
@@ -528,7 +534,7 @@ function searchResultsHtml(query) {
   const countLabel = results.length >= SEARCH_RESULT_LIMIT
     ? `Closest ${SEARCH_RESULT_LIMIT} matches`
     : `${results.length} match${results.length === 1 ? "" : "es"}`;
-  return `${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
+  return `${noticeHtml}${loadingHtml}${townsHtml}<div class="nearby-heading"><strong>${escapeHtml(countLabel)}</strong></div><ul class="nearest-list">${itemsHtml}</ul>`;
 }
 
 // Towns whose name contains the query (partial match), each a link to its town page with the sign-post icon and a "Town"
@@ -602,7 +608,7 @@ function renderSearchResults() {
   if (clearButton) clearButton.hidden = !state.searchQuery;
   updateOverviewDirectionArrows();
   // Say the outcome once typing pauses, rather than re-reading the list on every keystroke.
-  const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty");
+  const summary = container.querySelector(".nearby-heading strong, .empty-state-hint, p.empty") || container.querySelector(".town-notice p");
   announceInspectorStatus(summary ? summary.textContent.trim() : "", 700);
 }
 

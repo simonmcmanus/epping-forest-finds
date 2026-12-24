@@ -20,6 +20,8 @@ NATIVE = os.path.join(os.path.dirname(__file__), "../native")
 RESOURCES = os.path.join(NATIVE, "resources")
 IOS_ICON = os.path.join(
     NATIVE, "ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")
+IOS_CLIP_ICON = os.path.join(
+    NATIVE, "ios/App/Clip/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png")
 ANDROID_RES = os.path.join(NATIVE, "android/app/src/main/res")
 # Legacy launcher icons are 48dp based, adaptive layers 108dp based.
 ANDROID_DENSITIES = {
@@ -183,6 +185,7 @@ def make_native_icons():
          os.path.join(RESOURCES, "icon-foreground.png"))
 
     make_icon(1024, IOS_ICON, shape="square")
+    make_icon(1024, IOS_CLIP_ICON, shape="square")
 
     for density, (legacy, layer) in ANDROID_DENSITIES.items():
         folder = os.path.join(ANDROID_RES, f"mipmap-{density}")

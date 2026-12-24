@@ -227,6 +227,9 @@
     { id: "visit-stamp-ink-mask", name: "Visit stamp ink-impression mask (CSS texture, not an icon)", group: glyph, size: "48 x 48", source: "css/inspector.css", marker: "feTurbulence",
       where: "Ink-impression mask for the visit stamp ring, .visit-stamp-ring::before. A fixed-seed noise texture that makes the ring look pressed rather than perfect; it is a mask, so the sample here is shown as the raw noise.",
       svg: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><filter id="ds-visit-stamp-noise" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.4" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 7 0 0 0 -1.6"/></filter><rect width="48" height="48" filter="url(#ds-visit-stamp-noise)"/></svg>' },
+    { id: "christmas-robin", name: "Christmas robin", group: glyph, size: "44 x 40", source: "js/christmas-robin.js", marker: "const CHRISTMAS_ROBIN_SVG =",
+      where: "The robin button that flies about the screen in the Christmas season (js/christmas-robin.js). Shown facing left, as on screen; the artwork keeps its own fixed colours.",
+      svg: '<svg viewBox="0 0 44 40" width="44" height="40" aria-hidden="true" focusable="false"><g transform="matrix(-1 0 0 1 44 0)"><g stroke="#4a3422" stroke-width="1.6" stroke-linecap="round" fill="none"><path d="M19 33v6m-3 0h6M27 33v6m-3 0h6"/></g><g class="christmas-robin-body"><path fill="#6b4a2f" d="M14 24 2 17c-1 4 2 10 11 13z"/><path fill="#7d5636" d="M11 24c0-8 7-13 14-13 1-5 5-8 9-7 4 1 6 5 5 9 0 12-6 21-16 21-7 0-12-4-12-10z"/><path fill="#d9482f" d="M39 12c0 12-5 20-14 21-4-3-4-10 1-14 3-2 6-3 6-7 1-3 7-3 7 0z"/><path fill="#e9ddc8" d="M25 33c-6 1-11-2-12-6 5 0 9 1 12 6z"/><path class="christmas-robin-wing" fill="#5c3f28" d="M14 21c6-4 13-2 14 3-4 5-12 4-14-3z"/><path class="christmas-robin-beak" fill="#e0a526" d="m38 10 6 2-6 3z"/><circle cx="33" cy="10" r="2" fill="#1d1712"/><circle cx="33.6" cy="9.4" r=".7" fill="#fff"/></g></g></svg>' },
   ];
 
   // The community glyph set (js/community.js COMMUNITY_ICONS): 24px grid, 2px round stroke, currentColor. One entry per key.
@@ -322,7 +325,6 @@
     { id: "emoji-dry-cleaning", name: "Dry cleaning", glyph: "\u{1F454}", group: "emoji", source: "js/app.js", marker: "\u{1F454}", where: "Pin for dry cleaners (landmarkTypeEmoji)." },
     { id: "emoji-cafe", name: "Cafe and tea", glyph: "☕", group: "emoji", source: "js/app.js", marker: "☕", where: "Pin for cafes and tea rooms without art (landmarkTypeEmoji); also the Cafes line in the map legend (app.html)." },
     { id: "emoji-walking", name: "Walking time", glyph: "\u{1F6B6}", group: "emoji", source: "js/inspector.js", marker: "\u{1F6B6}", where: "Before the walking time and distance on a place (inspector.js), for example the walk from you." },
-    { id: "emoji-report-location", name: "Report location", glyph: "\u{1F4CD}", group: "emoji", source: "js/report.js", marker: "\u{1F4CD}", where: "Before the coordinates in the report form's location line (report.js)." },
     { id: "emoji-legend-hydrology", name: "Legend: hydrology", glyph: "\u{1F4A7}", group: "emoji", source: "app.html", marker: "\u{1F4A7} Hydrology", where: "Map legend (app.html): water." },
     { id: "emoji-legend-nature", name: "Legend: nature designations", glyph: "\u{1F33F}", group: "emoji", source: "app.html", marker: "\u{1F33F} Nature designations", where: "Map legend (app.html): nature designations." },
     { id: "emoji-legend-gardens", name: "Legend: gardens and parks", glyph: "\u{1F33B}", group: "emoji", source: "app.html", marker: "\u{1F33B} Gardens", where: "Map legend (app.html): gardens and parks." },
@@ -340,7 +342,7 @@
     { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
-  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/report.js": 1, "app.html": 16 };
+  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "app.html": 16 };
 
   return { groups, rules, extraFiles, families, needles, inlineSvgs, excluded, emoji, emojiBudget };
 });
