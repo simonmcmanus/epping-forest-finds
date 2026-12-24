@@ -182,10 +182,12 @@ function walkRoutePiecesUncached(walk) {
  */
 function walkSnapshotOf(walk, progress, { journey = null, checkpoints = [], reachedIds = [], coins = { earned: 0, total: 0 }, now = Date.now() } = {}) {
   const entries = journey || walk.stops.map((stop, stopIndex) => ({ kind: "stop", stopIndex })).concat(checkpoints.map((cp) => ({ kind: "checkpoint", cp })));
+  const storyOf = typeof walkStopArrivalStory === "function" ? walkStopArrivalStory : require("./arrival-story.js").walkStopArrivalStory;
   const items = entries.map((entry) => {
     if (entry.kind === "stop") {
       const stop = walk.stops[entry.stopIndex];
-      return { kind: "stop", stopIndex: entry.stopIndex, name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(entry.stopIndex) };
+      const story = storyOf(stop);
+      return { kind: "stop", stopIndex: entry.stopIndex, name: stop.name, lat: stop.lat, lon: stop.lon, reached: progress.reached.includes(entry.stopIndex), ...(story ? { story } : {}) };
     }
     return { kind: "checkpoint", name: checkpointTitleText(entry.cp), lat: entry.cp.lat, lon: entry.cp.lon, reached: reachedIds.includes(`${walk.id}#${entry.cp.order}`) };
   });
