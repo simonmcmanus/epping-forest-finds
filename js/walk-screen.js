@@ -528,6 +528,8 @@ function markWalkMapExplored() {
 // The welcome card shows once, on the walk itself, and goes for good when the reader closes it, leaves the walk or opens a
 // stop. It waits (hidden) while another card holds the screen.
 let signArrived = false;
+// A card still waiting to show survives a reload (the "Update ready" restart): the address has already dropped from=sign.
+const SIGN_WELCOME_PENDING_KEY = "ff-sign-welcome-pending";
 let signWelcome = null; // { walkId, card, observer }
 
 // True for a visit that came from a sign, with walks on: the 3D view is not offered to someone reading a sign (permission-asks.js).
@@ -536,7 +538,9 @@ function signArrivalActive() {
 }
 
 function showSignWelcome(walk) {
-  if (!walksEnabled() || signArrivalWalkId(window.location.pathname, window.location.search) !== walk.id) return;
+  let pending = null;
+  try { pending = sessionStorage.getItem(SIGN_WELCOME_PENDING_KEY); } catch {}
+  if (!walksEnabled() || (pending !== walk.id && signArrivalWalkId(window.location.pathname, window.location.search) !== walk.id)) return;
   signArrived = true;
   // The address drops from=sign, so a reload or a shared copy of it is the plain walk.
   const params = new URLSearchParams(window.location.search);
@@ -545,6 +549,7 @@ function showSignWelcome(walk) {
   writeHistoryEntry("replaceState", history.state, `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
   dismissMotionPrompt();
   endSignWelcome();
+  try { sessionStorage.setItem(SIGN_WELCOME_PENDING_KEY, walk.id); } catch {}
   const card = signWelcomeBannerEl(walk.start.name);
   card.querySelector("button").addEventListener("click", endSignWelcome);
   document.body.appendChild(card);
@@ -561,13 +566,20 @@ function syncSignWelcome() {
     && !state.searchScreenOpen && walksEnabled();
   if (!onWalk) { endSignWelcome(); return; }
   const taken = [els.consentBanner, els.locationInviteBanner].some((banner) => banner && !banner.hidden)
-    || Boolean(document.querySelector("#updateBanner.is-visible, #offlineSavedBanner, .onboarding-overlay:not([hidden])"));
+    // The update banner counts even while it is sliding away: the restart that follows would take the card with it.
+    || Boolean(document.querySelector("#updateBanner, #offlineSavedBanner, .onboarding-overlay:not([hidden])"));
   // Written only on a change: a class write is itself a mutation this observer would hear.
   if (signWelcome.card.classList.contains("is-visible") === taken) signWelcome.card.classList.toggle("is-visible", !taken);
+  if (!taken) forgetPendingSignWelcome();
+}
+
+function forgetPendingSignWelcome() {
+  try { sessionStorage.removeItem(SIGN_WELCOME_PENDING_KEY); } catch {}
 }
 
 function endSignWelcome() {
   if (!signWelcome) return;
+  forgetPendingSignWelcome();
   const { card, observer } = signWelcome;
   signWelcome = null;
   observer.disconnect();

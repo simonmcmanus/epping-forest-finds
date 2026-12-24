@@ -77,6 +77,24 @@ test.describe("arriving from a trail sign", () => {
     await expect(card(page)).toBeVisible();
   });
 
+  test("restarting for an update before the card could show does not lose it", async ({ page }) => {
+    // A "New map data" banner already up when the sign's walk opens, on the first load only.
+    await page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+      if (sessionStorage.getItem("test-banner-shown")) return;
+      sessionStorage.setItem("test-banner-shown", "1");
+      showUpdateBanner();
+    }));
+    await openSign(page, { beta: true });
+    await expect(card(page)).not.toBeVisible();
+    await page.locator("#updateBannerButton").click();
+    await expect(card(page)).toBeVisible();
+    // Shown now, so it does not come back again.
+    await page.reload();
+    await expect(page.locator("#inspectorBody [data-walk-start]")).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(card(page)).toHaveCount(0);
+  });
+
   test("no 3D view offer on a sign arrival, though the same walk opened normally offers it", async ({ page }) => {
     await openSign(page, { beta: true, motion: true });
     await expect(card(page)).toBeVisible();
