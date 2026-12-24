@@ -26,16 +26,19 @@ test("nearly straight ahead reads as ahead, and does not flip at the edge", () =
 });
 
 test("the find named stays until another is clearly nearer or it comes into view", () => {
-  const beech = { item: "beech", metres: 40, offAxis: 170 };
-  assert.equal(keepAsideFind(beech, { item: "oak", metres: 37, offAxis: 100 }), beech);
-  assert.equal(keepAsideFind(beech, { item: "oak", metres: 25, offAxis: 100 }).item, "oak");
-  assert.equal(keepAsideFind({ ...beech, offAxis: 30 }, { item: "oak", metres: 60, offAxis: 100 }).item, "oak");
+  const beech = { key: "beech", metres: 40, offAxis: 170 };
+  assert.equal(keepAsideFind(beech, { key: "oak", metres: 37, offAxis: 100 }), beech);
+  assert.equal(keepAsideFind(beech, { key: "oak", metres: 25, offAxis: 100 }).key, "oak");
+  assert.equal(keepAsideFind({ ...beech, offAxis: 30 }, { key: "oak", metres: 60, offAxis: 100 }).key, "oak");
   assert.equal(keepAsideFind(beech, null), null);
-  // In front, crowded off the map by five others: it is held like any other.
-  const front = { item: "beech", metres: 20, offAxis: 20 };
+  // In front, crowded off the map by five others: held against another in front, never against one behind or beside.
+  const front = { key: "beech", metres: 20, offAxis: 20 };
   assert.equal(keepAsideFind(null, front), front);
-  assert.equal(keepAsideFind(front, { item: "oak", metres: 19, offAxis: 170 }), front);
-  assert.equal(keepAsideFind(front, { item: "oak", metres: 12, offAxis: 170 }).item, "oak");
+  assert.equal(keepAsideFind(front, { key: "oak", metres: 19, offAxis: 40 }), front);
+  assert.equal(keepAsideFind(front, { key: "oak", metres: 12, offAxis: 40 }).key, "oak");
+  assert.equal(keepAsideFind(front, { key: "oak", metres: 19, offAxis: 170 }).key, "oak");
+  assert.equal(keepAsideFind({ key: "beech", metres: 30, offAxis: 70 }, { key: "oak", metres: 39, offAxis: 170 }).key, "oak");
+  assert.equal(keepAsideFind(beech, { key: "oak", metres: 15, offAxis: 20 }), beech);
 });
 
 test("the filters are only mentioned when what they hide is much closer", () => {
