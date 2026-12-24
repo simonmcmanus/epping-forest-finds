@@ -330,6 +330,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
     // MARK: The card
 
     /// A tree or place that could be shown.
+    @available(iOS 16.1, *)
     private struct Find {
         var item: ForestWalkActivityAttributes.NearbyItem
         var kind: String
@@ -341,6 +342,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         var tree: String? = nil
     }
 
+    @available(iOS 16.1, *)
     private func finds(from here: CLLocation, in list: ForestNearbyList) -> [Find] {
         let done = Set(records.filter { $0.confirmed && $0.deviceId == list.verify?.deviceId }.map { $0.target })
         let trees = (list.trees ?? []).filter { !done.contains($0.target ?? "") }.map { tree -> Find in
@@ -364,6 +366,7 @@ final class ForestNearbyController: NSObject, ForestWalkLocationListener {
         return (trees + places).sorted { $0.metres < $1.metres }
     }
 
+    @available(iOS 16.1, *)
     private func nearestWalk(from here: CLLocation, in list: ForestNearbyList) -> ForestWalkActivityAttributes.NearbyItem? {
         (list.walks ?? [])
             .map { (walk: $0, metres: here.distance(from: CLLocation(latitude: $0.lat, longitude: $0.lon))) }
