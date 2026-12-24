@@ -25,6 +25,9 @@ const AHEAD_HELD_RATIO = 1.15;
 // Choosing again before that is walked away (aheadChoiceStale) keeps its pointer on the map.
 const AHEAD_BEHIND_ROOM_METRES = 1;
 const AHEAD_HELD_BEHIND_ROOM_METRES = 0.5;
+// What is left off the map and still worth a mention (asideWorthSaying), here and in the pill beside the dot (js/ahead-hint.js).
+const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past the farthest one ahead
+const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahead (ASIDE_SHOWN_RATIO further to stay)
 // When to choose again. Between two choices the finds and the scale are held.
 const AHEAD_TURN_DEG = 10;
 const AHEAD_MOVE_METRES = 4;
@@ -44,8 +47,9 @@ const AHEAD_HELD_SECTOR_TAN = Math.tan((AHEAD_SECTOR_DEG + AHEAD_HELD_SECTOR_DEG
 //             belowUnits: how far behind the reader the map still shows at its tightest,
 //             held: Set of points' `item`s on the map now, keep, straggler, minScale }
 // Returns { finds, scale, elsewhere, roomMetres }: scale is what the finds need (never tighter than AHEAD_MIN_METRES of ground
-// ahead), null with none; elsewhere is the nearest point left off the map: one that is not ahead, whatever was chosen, or one
-// that is ahead and lost its place to five others though nearer than the farthest of them (it stands too far to the side);
+// ahead), null with none; elsewhere is what to say is off the map: the nearest point that is not ahead, whatever was chosen. Only
+// when that one is too far off to be worth saying (asideWorthSaying), or there is none, can it be one that is ahead and lost
+// its place to five others though nearer than the farthest of them (it stands too far to the side);
 // roomMetres is how far the reader can move before a close find behind them reaches the bottom of the map.
 function chooseAheadFinds(points, view) {
   const radians = view.rotationDeg * Math.PI / 180;
@@ -115,11 +119,18 @@ function chooseAheadFinds(points, view) {
     scale = scale == null ? find.scale : Math.min(scale, find.scale);
   }
   const passedOver = nearestAhead.find((near) => !finds.some((find) => find.point.item === near.point.item));
-  if (passedOver && passedOver.metres < farthest && passedOver.metres < elsewhereMetres) {
+  if (passedOver && passedOver.metres < farthest && !asideWorthSaying(elsewhereMetres, finds.map((find) => find.metres), false)) {
     elsewhere = passedOver.point;
     elsewhereMetres = passedOver.metres;
   }
   return { finds, scale, elsewhere: elsewhere && { point: elsewhere, metres: elsewhereMetres }, roomMetres };
+}
+
+// Something aside is worth saying when it is close by, or nearer than the farthest find ahead, or nothing is ahead.
+function asideWorthSaying(metres, aheadMetres, shown) {
+  if (!Number.isFinite(metres)) return false;
+  if (!aheadMetres.length) return true;
+  return metres <= Math.max(ASIDE_ALWAYS_METRES, ...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
 }
 
 // The most scale any bearing ahead allows a find one unit away. A find twice as far allows half of it, so this bounds what
@@ -542,4 +553,4 @@ function aheadPinGroups(tips, held = new Map()) {
   return groups;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, aheadHeldScale, aheadChoiceStale, aheadPinGroups };
+if (typeof module !== "undefined" && module.exports) module.exports = { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadChoiceStale, aheadPinGroups };

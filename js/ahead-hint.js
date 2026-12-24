@@ -2,12 +2,10 @@
 // something close is behind or beside the reader (#aheadHint), and the line at the top of the Nearby list that says the
 // filters are hiding something a lot closer.
 //
-// keepAsideFind, asideDirection, asideWorthSaying and hiddenWorthSaying are pure; the rest reads the app's state.
+// keepAsideFind, asideDirection and hiddenWorthSaying are pure; the rest reads the app's state.
 // A classic script loaded after js/nearby-ahead.js and before js/app.js.
 
 const ASIDE_HELD_RATIO = 1.15; // how much nearer another find must be to take over a pill already up
-const ASIDE_SHOWN_RATIO = 1.1; // a pill already up stays until its find is this much past the farthest one ahead
-const ASIDE_ALWAYS_METRES = 40; // something this close is said whatever is ahead (ASIDE_SHOWN_RATIO further to stay)
 const ASIDE_BEHIND_DEG = 135; // from here round is "behind you"; less is "to your left" or "to your right"
 const ASIDE_AHEAD_DEG = 30; // within this is "ahead": a find that lost its place on the map to five others
 const ASIDE_WORD_HOLD_DEG = 12; // how far past a line the phone must turn before the words change
@@ -45,13 +43,6 @@ function asideDirection(relative, was) {
   if (Math.abs(angle) >= ASIDE_BEHIND_DEG - hold("behind")) return "behind";
   if (Math.abs(angle) <= ASIDE_AHEAD_DEG + hold("ahead")) return "ahead";
   return angle < 0 ? "left" : "right";
-}
-
-// Something aside is worth saying when it is close by, or nearer than the farthest find ahead, or nothing is ahead.
-function asideWorthSaying(metres, aheadMetres, shown) {
-  if (!Number.isFinite(metres)) return false;
-  if (!aheadMetres.length) return true;
-  return metres <= Math.max(ASIDE_ALWAYS_METRES, ...aheadMetres) * (shown ? ASIDE_SHOWN_RATIO : 1);
 }
 
 // The filters are hiding something a lot closer than anything they let through (listedMetres null: they let nothing through).
@@ -451,4 +442,4 @@ function holdListPlaceForNudge() {
   };
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { keepAsideFind, asideDirection, asideWorthSaying, hiddenWorthSaying };
+if (typeof module !== "undefined" && module.exports) module.exports = { keepAsideFind, asideDirection, hiddenWorthSaying };

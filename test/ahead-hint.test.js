@@ -1,7 +1,7 @@
 // When the pill beside the blue dot and the line about the filters speak up, and what they say (js/ahead-hint.js), as pure rules.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { keepAsideFind, asideDirection, asideWorthSaying, hiddenWorthSaying } = require("../js/ahead-hint.js");
+const { keepAsideFind, asideDirection, hiddenWorthSaying } = require("../js/ahead-hint.js");
 
 test("the words say behind, left or right of where the phone points", () => {
   assert.deepEqual([180, -170, 90, -90, 270, 190].map((angle) => asideDirection(angle, null)),
@@ -36,22 +36,6 @@ test("the find named stays until another is clearly nearer or it comes into view
   assert.equal(keepAsideFind(null, front), front);
   assert.equal(keepAsideFind(front, { item: "oak", metres: 19, offAxis: 170 }), front);
   assert.equal(keepAsideFind(front, { item: "oak", metres: 12, offAxis: 170 }).item, "oak");
-});
-
-test("something aside is said when it is nearer than the farthest find ahead, or nothing is ahead", () => {
-  assert.equal(asideWorthSaying(60, [20, 80], false), true);
-  assert.equal(asideWorthSaying(85, [20, 80], false), false);
-  assert.equal(asideWorthSaying(85, [20, 80], true), true, "a pill already up does not blink at the edge");
-  assert.equal(asideWorthSaying(900, [], false), true);
-  assert.equal(asideWorthSaying(undefined, [], false), false);
-});
-
-test("something within 40 m is said even when everything ahead is closer, and does not blink at that line", () => {
-  assert.equal(asideWorthSaying(20, [4, 12], false), true);
-  assert.equal(asideWorthSaying(39, [4, 12], false), true);
-  assert.equal(asideWorthSaying(42, [4, 12], false), false);
-  assert.equal(asideWorthSaying(42, [4, 12], true), true);
-  assert.equal(asideWorthSaying(46, [4, 12], true), false);
 });
 
 test("the filters are only mentioned when what they hide is much closer", () => {

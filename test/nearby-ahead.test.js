@@ -1,7 +1,7 @@
 // Which finds the ahead view shows (js/nearby-ahead.js), as pure rules. Offsets are metres: `at(metres, bearing)` from the reader.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseAheadFinds, aheadHeldScale, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
+const { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
 
 const at = (name, metres, bearing) => {
   const r = bearing * Math.PI / 180;
@@ -77,13 +77,40 @@ test("the same place listed under two filters is one find", () => {
 
 test("a find ahead that loses its place to five others though nearer than one of them is named, not forgotten", () => {
   // 74 degrees round, 72 m away: the map would have to be wider for it than for a find 90 m straight ahead.
-  const points = [50, 60, 70, 80, 90].map((metres) => at(`m${metres}`, metres, 0)).concat(at("aside", 72, 74), at("behind", 75, 180));
+  const points = [50, 60, 70, 80, 90].map((metres) => at(`m${metres}`, metres, 0)).concat(at("aside", 72, 74), at("behind", 95, 180));
   const { names, elsewhere } = choose(points);
   assert.deepEqual(names, ["m50", "m60", "m70", "m80", "m90"]);
   assert.equal(elsewhere.point.item, "aside");
   assert.equal(Math.round(elsewhere.metres), 72);
-  assert.equal(choose([...points, at("closer", 40, 180)]).elsewhere.point.item, "closer", "whatever is nearest is named");
+  assert.equal(choose([...points, at("closer", 40, 180)]).elsewhere.point.item, "closer", "what is behind comes first");
   assert.equal(choose([...points.slice(0, 5), at("sixth", 95, 0)]).elsewhere, null, "a find past the ones shown is not");
+});
+
+test("a find ahead that lost its place never hides one behind that is worth mentioning", () => {
+  const ahead = (list) => list.map((metres) => at(`m${metres}`, metres, 0));
+  const close = [...ahead([9, 9.5, 10, 10.5, 11]), at("aside", 8, 74)];
+  assert.equal(choose(close).elsewhere.point.item, "aside");
+  assert.equal(choose([...close, at("behind", 20, 180)]).elsewhere.point.item, "behind", "within 40 m, though past every find ahead");
+  const farther = [...ahead([50, 60, 70, 80, 90]), at("aside", 72, 74)];
+  assert.equal(choose([...farther, at("behind", 85, 180)]).elsewhere.point.item, "behind", "nearer than the farthest find ahead");
+  const near = [...ahead([25, 30, 35, 40, 42]), at("aside", 30, 74)];
+  assert.equal(choose([...near, at("behind", 300, 180)]).elsewhere.point.item, "aside", "too far behind to mention");
+});
+
+test("something aside is said when it is nearer than the farthest find ahead, or nothing is ahead", () => {
+  assert.equal(asideWorthSaying(60, [20, 80], false), true);
+  assert.equal(asideWorthSaying(85, [20, 80], false), false);
+  assert.equal(asideWorthSaying(85, [20, 80], true), true, "a pill already up does not blink at the edge");
+  assert.equal(asideWorthSaying(900, [], false), true);
+  assert.equal(asideWorthSaying(undefined, [], false), false);
+});
+
+test("something within 40 m is said even when everything ahead is closer, and does not blink at that line", () => {
+  assert.equal(asideWorthSaying(20, [4, 12], false), true);
+  assert.equal(asideWorthSaying(39, [4, 12], false), true);
+  assert.equal(asideWorthSaying(42, [4, 12], false), false);
+  assert.equal(asideWorthSaying(42, [4, 12], true), true);
+  assert.equal(asideWorthSaying(46, [4, 12], true), false);
 });
 
 test("a whole forest of finds is gone through without working out the fit of each, and none that belongs is missed", () => {
