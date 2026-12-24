@@ -1004,6 +1004,7 @@
       "height": 256,
       "usedIn": [
         "js/inspector.js",
+        "js/ui.js",
         "scripts/generate-find-pages.js"
       ]
     },
@@ -1914,7 +1915,9 @@
       "usedIn": [
         "js/app.js",
         "js/inspector.js",
+        "js/town-sheet.js",
         "js/towns.js",
+        "js/walk-screen.js",
         "scripts/generate-find-pages.js"
       ]
     },
@@ -5414,8 +5417,8 @@
       "width": 256,
       "height": 256,
       "usedIn": [
-        "js/app.js",
-        "js/inspector.js"
+        "js/inspector.js",
+        "js/walk-share.js"
       ]
     },
     {
@@ -5724,7 +5727,8 @@
       "usedIn": [
         "js/app.js",
         "js/categories.js",
-        "js/towns.js"
+        "js/towns.js",
+        "js/walk-screen.js"
       ]
     },
     {

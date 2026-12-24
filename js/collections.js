@@ -101,7 +101,7 @@ function patchClearedDecision({ tree, trees, local, celebrated = [], radius = PA
     const rn = recordOf(other);
     if (rn === null) continue;
     const entry = local && local[`tree:${rn}`];
-    if (!entry || entry.status !== "VERIFIED" || entry.far) return none;
+    if (!entry || (entry.status !== "VERIFIED" && entry.status !== "VERIFIED_OFFSET") || entry.far) return none;
     records.push(rn);
   }
   if (!records.includes(here)) return none;
@@ -175,7 +175,7 @@ const collectionsPatchPending = [];
 // Called after a report is saved on the device. When it is a tree verified from nearby that clears its patch, queues the card.
 function collectionsNoteReport(target, entry) {
   try {
-    if (!entry || entry.status !== "VERIFIED" || entry.far || !/^tree:/.test(String(target))) return;
+    if (!entry || (entry.status !== "VERIFIED" && entry.status !== "VERIFIED_OFFSET") || entry.far || !/^tree:/.test(String(target))) return;
     if (typeof badgeMomentAllowed === "function" && !badgeMomentAllowed()) return;
     const trees = typeof state !== "undefined" && Array.isArray(state.trees) ? state.trees : [];
     const rn = String(target).slice(5);

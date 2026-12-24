@@ -33,6 +33,7 @@ const COMMUNITY_ICONS = {
   upload: '<path d="M17.5 18a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.4 9.04 4.5 4.5 0 0 0 7 18"/><path d="M12 12v7m0-7-2.5 2.5M12 12l2.5 2.5"/>',
   sprout: '<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 4 6c0 4 3 6 8 6Z"/><path d="M12 14c0-3 2.5-5 8-5 0 3.5-3 5-8 5Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  pinOff: '<path d="M10 20s-5-4.6-5-8.5a5 5 0 0 1 10 0C15 15.4 10 20 10 20Z"/><circle cx="10" cy="11.5" r="1.6"/><circle cx="19" cy="19" r="2" stroke-dasharray="2 2"/>',
   arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   leaf: '<path d="M5 19C5 10 10 5 20 4c0 10-5 15-14 15Z"/><path d="M5 19c2-5 5-8 9-10"/>',
@@ -85,6 +86,7 @@ function communityEarnInlineHtml(n, { upTo = false, prefix = false } = {}) {
 // `needsPosition` reports use the reporter's own GPS as the corrected / new spot.
 const COMMUNITY_TREE_CHOICES = [
   { status: "VERIFIED", label: "Verify", hint: "The tree and tag match", icon: "check" },
+  { status: "VERIFIED_OFFSET", label: "Pin a bit off", hint: "Tree is here", icon: "pinOff", needsPosition: true },
   { status: "NO_TAG_LIKELY_SAME", label: "No tag", hint: "Looks right", icon: "tag" },
   { status: "NO_TAG_UNSURE", label: "No tag", hint: "Looks wrong", icon: "help" },
   { status: "DIFFERENT_TREE", label: "Different tree", hint: "Not the one shown", icon: "swap" },
@@ -95,6 +97,7 @@ const COMMUNITY_TREE_CHOICES = [
 const COMMUNITY_MOVED_CHOICE = { status: "MOVED", label: "I'm standing next to this tree (log my position)", hint: "Use this if the map has it in the wrong place", icon: "locate", needsPosition: true };
 const COMMUNITY_STATUS_TEXT = {
   VERIFIED: "Verified here",
+  VERIFIED_OFFSET: "Verified here, pin a bit off",
   NO_TAG_LIKELY_SAME: "No tag found (looks right)",
   NO_TAG_UNSURE: "No tag found (doubtful)",
   DIFFERENT_TREE: "A different tree is here",
@@ -112,6 +115,7 @@ const COMMUNITY_STATUS_TEXT = {
 };
 const COMMUNITY_STATUS_ICON = {
   VERIFIED: "check",
+  VERIFIED_OFFSET: "pinOff",
   NO_TAG_LIKELY_SAME: "tag",
   NO_TAG_UNSURE: "help",
   DIFFERENT_TREE: "swap",
@@ -127,6 +131,11 @@ const COMMUNITY_STATUS_ICON = {
   WRONG_CATEGORY: "swap",
   NEW_PLACE: "plus",
 };
+
+// A verify: the tree is there, whether or not its pin is a little off.
+function communityIsVerifyStatus(status) {
+  return status === "VERIFIED" || status === "VERIFIED_OFFSET";
+}
 
 const COMMUNITY_RANKS = [
   { min: 0, name: "Seedling", coin: "seedling" },
@@ -415,7 +424,7 @@ function communityPendingScore(local, generatedAt = 0, waitingIds = new Set(), o
     // says whether a snapshot already includes it. Until then (unsent, or an older record) the phone's times are used.
     const madeAt = Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0);
     if (!(madeAt > generatedAt || waitingIds.has(entry.id))) continue;
-    if (entry.status === "VERIFIED") {
+    if (communityIsVerifyStatus(entry.status)) {
       // Only the server knows whether an adventure check was an eligible report (+10) or a plain verify (+1),
       // so the provisional figure counts the verify point and never overstates.
       pending.points += COMMUNITY_POINTS.verify;
@@ -781,7 +790,8 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   const real = typeof hasRealLocation === "function" && hasRealLocation();
   // A confirmation at a moved tree's reported spot is judged on where the walker truly is (the same fix whose
   // accuracy is sent), not on the You marker, which is still gliding toward it.
-  const here = real ? (kind === "tree" && status === "MOVED_CONFIRMED" ? communityFixLatLon() : state.userLocation) : null;
+  // A pin-off report's position and reported spot must be one fix (the server checks), so it too takes the raw one.
+  const here = real ? (kind === "tree" && (status === "MOVED_CONFIRMED" || status === "VERIFIED_OFFSET") ? communityFixLatLon() : state.userLocation) : null;
   const id = communityRandomId();
   const payload = {
     id,
@@ -818,12 +828,12 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     ? !(Number.isFinite(Number(accuracy)) && Number(accuracy) <= COMMUNITY_MAX_ACCURACY_METRES && payload.lat !== undefined && payload.lon !== undefined
         && Number.isFinite(Number(newLat)) && Number.isFinite(Number(newLon))
         && distanceMetres(payload.lat, payload.lon, Number(newLat), Number(newLon)) <= COMMUNITY_MOVED_REACH_METRES)
-    : Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
+    : status !== "VERIFIED_OFFSET" && Number.isFinite(Number(targetLat)) && Number.isFinite(Number(targetLon)) && communityRange(Number(targetLat), Number(targetLon)).state !== "near");
   // A verify of a tree the shared overlay already shows as verified by someone else, or as disputed (someone confirmed it), pays the confirmation point
   // straight away on the server (a different person's near verify exists), so remember that for the optimistic
   // score. Not for a repeat report on a tree this device already reported (it earns nothing more).
   const priorEntry = communityOverlay.entries && communityOverlay.entries[target || key];
-  const others = kind === "tree" && status === "VERIFIED" && !far && !local[key] && communityOverlay.generatedAt > 0
+  const others = kind === "tree" && communityIsVerifyStatus(status) && !far && !local[key] && communityOverlay.generatedAt > 0
     && (communityIsConflicted(target) || (Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed")));
   // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
@@ -832,7 +842,7 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
   if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
   communityRefreshStatusSlots();
   // A verified checkpoint tree turns its walk coin from available to earned on the open walk screen.
-  if (kind === "tree" && status === "VERIFIED" && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified();
+  if (kind === "tree" && communityIsVerifyStatus(status) && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified();
   if (typeof pointsHudReported === "function") pointsHudReported({ before: pointsBefore, id, sourceEl });
   // The local record above is what the screen shows; queueing (an IndexedDB write) can be slow, so it
   // never holds the optimistic state back.
@@ -1290,7 +1300,7 @@ function communityVerifiedEntry(target) {
   // A recognised questioned entry is rendered by communityProblemEntry() first. For any other
   // stale or unfamiliar entry, keep the reporter's own optimistic confirmation visible.
   if (entry && !shared && entry.s === "questioned") return null;
-  if (!mine || mine.status !== "VERIFIED") return shared;
+  if (!mine || !communityIsVerifyStatus(mine.status)) return shared;
   if (!shared) return { s: "verified", n: 1, optimistic: true };
   const pending = mine.ts > (communityOverlay.generatedAt || 0);
   return pending ? { ...shared, n: shared.n + 1, optimistic: true } : shared;
@@ -1305,7 +1315,7 @@ function communityProblemEntry(target) {
   // A recognised verified entry is rendered by communityVerifiedEntry() after this check. For
   // any other stale or unfamiliar entry, keep the reporter's own optimistic problem visible.
   if (entry && !shared && (entry.s === "verified" || entry.s === "confirmed")) return null;
-  if (!shared && mine && mine.status && mine.status !== "VERIFIED") {
+  if (!shared && mine && mine.status && !communityIsVerifyStatus(mine.status)) {
     return { s: "questioned", st: mine.status, n: 1, optimistic: true };
   }
   return shared;
@@ -1655,7 +1665,7 @@ function communityStatusRowState(status) {
 
 // A report that says "yes, this is right": a verify, a place confirmation, or a confirmation at a moved tree's reported spot.
 function communityStatusIsPositive(status) {
-  return status === "VERIFIED" || status === "OPEN_CONFIRMED" || status === "MOVED_CONFIRMED";
+  return communityIsVerifyStatus(status) || status === "OPEN_CONFIRMED" || status === "MOVED_CONFIRMED";
 }
 
 function communityRefreshStatusSlots() {
@@ -1776,6 +1786,7 @@ function communityToggleMore(button) {
 // reporting from anywhere is allowed.
 const COMMUNITY_NEAR_METRES = 10;
 const COMMUNITY_MOVED_REACH_METRES = 30; // the server's MOVED_TO_REPORTED_METRES: the fix must be this close to the claimed spot
+const COMMUNITY_OFFSET_TOO_FAR = `You're more than ${COMMUNITY_MOVED_REACH_METRES}m from the listed spot. Use “I'm standing next to this tree” instead.`;
 
 function communityRange(lat, lon) {
   if (!(typeof hasRealLocation === "function" && hasRealLocation()) || !Number.isFinite(lat) || !Number.isFinite(lon)) return { state: "none" };
@@ -1852,8 +1863,8 @@ function communityCardNoteKind(target, adventure, local, highValue) {
 // `payout` is what communityPayoutKind says the verify earns; it defaults to the high-value kind, which agrees with it
 // except for a tree others have already confirmed (it pays two but carries no cue).
 function communityPointsText(status, rangeState, adventure = false, highValue = "", payout = highValue) {
-  const paysAdventure = adventure && (!status || status === "VERIFIED");
-  const paysVerify = !status || status === "VERIFIED";
+  const paysAdventure = adventure && (!status || communityIsVerifyStatus(status));
+  const paysVerify = !status || communityIsVerifyStatus(status);
   if (rangeState !== "near") {
     // Out of range a check earns nothing yet, which reads as a put-down; say what arriving is worth instead.
     const worth = paysAdventure ? communityPointsPhrase(COMMUNITY_POINTS.adventure + (payout === "first" || payout === "unchecked" ? COMMUNITY_POINTS.firstCheck : 0))
@@ -1869,13 +1880,13 @@ function communityPointsText(status, rangeState, adventure = false, highValue = 
 // The "+N" chip that goes with communityPointsText: what the check earns right now.
 function communityPointsChipFor(status, rangeState, highValue = "", payout = highValue) {
   if (rangeState !== "near") return communityPointsChipHtml(0);
-  return !status || status === "VERIFIED" ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
+  return !status || communityIsVerifyStatus(status) ? communityPointsChipHtml(communityVerifyPoints(payout)) : communityPointsChipHtml(COMMUNITY_POINTS.correction, { upTo: true });
 }
 
 // On a high-value tree the card's own sentence carries the points, so a near verify's note only says where the
 // walker is; everything else (far, a problem report, the adventure) keeps its points line.
 function communityRangeNoteText(status, rangeState, adventure, highValue, payout = highValue) {
-  if (highValue && !adventure && (!status || status === "VERIFIED")) {
+  if (highValue && !adventure && (!status || communityIsVerifyStatus(status))) {
     if (rangeState === "near") return `You're within ${COMMUNITY_NEAR_METRES}m of this tree`;
     if (rangeState === "far") return ""; // the distance and the walking instruction carry it (communityDistanceHtml)
     if (rangeState === "none") return `Turn on location. Walk within ${COMMUNITY_NEAR_METRES}m to earn ${POINTS_CURRENCY.plural}.`;
@@ -1886,7 +1897,9 @@ function communityRangeNoteText(status, rangeState, adventure, highValue, payout
 // A MOVED correction counts from wherever the walker stands (their accurate fix is the evidence), so it
 // is never "outside the zone".
 function communityRangeFor(lat, lon, status) {
-  return status === "MOVED" ? { state: "near" } : communityRange(lat, lon);
+  if (status === "MOVED") return { state: "near" };
+  const range = communityRange(lat, lon);
+  return status === "VERIFIED_OFFSET" && range.metres <= COMMUNITY_MOVED_REACH_METRES ? { ...range, state: "near" } : range;
 }
 
 // True while the selected tree's arrival line (js/arrival.js) is on screen and the walker is within range.
@@ -1899,7 +1912,7 @@ function communityRangeNoteHtml(lat, lon, status, adventure = false, highValue =
   const arrived = communityArrivalLineShowing(range.state);
   const key = `${range.state}|${status || ""}|${highValue}|${payout}|${arrived ? "arrived" : ""}`;
   // The arrival line already says "You've arrived": the card does not repeat "you're within 10m" under it.
-  const text = arrived && highValue && !adventure && (!status || status === "VERIFIED") && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
+  const text = arrived && highValue && !adventure && (!status || communityIsVerifyStatus(status)) && range.state === "near" ? "" : communityRangeNoteText(status, range.state, adventure, highValue, payout);
   // Outside the zone the note also carries the live distance. It is shown while approaching (the card
   // header says it already when the card is quiet) and patched in place on every fix.
   const showsDistance = range.state === "far" || (range.state === "near" && !highValue && !arrived && Number.isFinite(range.metres));
@@ -3052,17 +3065,22 @@ async function communityHandleChoiceNow(button, event) {
       return;
     }
     const here = communityFixLatLon();
+    // A pin that is only a little off: further than this it is the "I'm standing next to this tree" correction.
+    if (status === "VERIFIED_OFFSET" && distanceMetres(here.latitude, here.longitude, targetLat, targetLon) > COMMUNITY_MOVED_REACH_METRES) {
+      if (statusEl) statusEl.textContent = COMMUNITY_OFFSET_TOO_FAR;
+      return;
+    }
     newLat = Number(here.latitude.toFixed(6));
     newLon = Number(here.longitude.toFixed(6));
     accuracy = fix.accuracy;
   }
-  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && status === "VERIFIED", sourceEl: button });
+  await communitySubmitReport({ kind: "tree", target, status, targetLat, targetLon, newLat, newLon, accuracy, adventure: section.dataset.adventure === "1" && communityIsVerifyStatus(status), sourceEl: button });
   delete section.dataset.editing;
   communityRefreshSections();
   communityRefreshStatusSlots();
   // The first-location adventure keeps its own +10 card on this screen, so that check stays put.
   if (section.dataset.adventure !== "1" && communityTreeDetailIsOpen(target)) {
-    communityReturnToNearbyWithReward(target, status === "VERIFIED", keyboard);
+    communityReturnToNearbyWithReward(target, communityIsVerifyStatus(status), keyboard);
     return;
   }
   communityAnswered(section, hadFocus);
@@ -4503,7 +4521,7 @@ function communityRelativeDay(ts, now = Date.now()) {
 // What one Your Finds row earned, worked out from the local record and its outcome with the same rules as the
 // server (COMMUNITY_POINTS). `earned` lines add up to `total`; `later` lines are points that can still arrive and
 // are never counted. A rule the device cannot know is listed in `unknown`, never guessed.
-const COMMUNITY_REGISTER_STATUSES = ["NEW_TREE", "NOT_HERE", "MOVED"];
+const COMMUNITY_REGISTER_STATUSES = ["NEW_TREE", "NOT_HERE", "MOVED", "VERIFIED_OFFSET"];
 const COMMUNITY_CORRECTION_NAMES = { NOT_HERE: "not here", MOVED: "moved", DIFFERENT_TREE: "different tree", NO_TAG_UNSURE: "no tag", NO_TAG_LIKELY_SAME: "no tag" };
 // `known` is false when no outcome has come from the server for this find (outcome is then only a default).
 // `final` marks a find that can never earn (the panel says "+0 points", not "so far"); `atLeast` marks a total that
@@ -4562,11 +4580,11 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
       final = true;
     } else if (outcome === "confirmed") earned.push(["Confirmed a moved tree at its reported spot", P.movedConfirm]);
     else { none = `Confirming at the reported spot earns ${communityPointsPhrase(P.movedConfirm)} once it is checked.`; later.push(["Confirmed at the reported spot", P.movedConfirm]); }
-  } else if (entry.status === "VERIFIED" && entry.adventure && !known && !adventurePaid) {
+  } else if (communityIsVerifyStatus(entry.status) && entry.adventure && !known && !adventurePaid) {
     // The server pays +10 for an eligible adventure check and +1 otherwise, and has not listed this report yet: the
     // device cannot tell which, so no number is shown until it answers.
     unknown.push(`${POINTS_CURRENCY.plural[0].toUpperCase()}${POINTS_CURRENCY.plural.slice(1)} for this find`);
-  } else if (entry.status === "VERIFIED") {
+  } else if (communityIsVerifyStatus(entry.status)) {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
     earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`, paid ? P.adventure : P.verify]);

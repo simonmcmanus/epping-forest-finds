@@ -78,6 +78,7 @@ const mobileTestMatch = [
   "**/64-town-category-pages.spec.js",
   "**/64-town-category-pub-clusters.spec.js",
   "**/68-town-sheet-walks.spec.js",
+  "**/102-pin-a-bit-off.spec.js",
   "**/45-camera-origin-ease.spec.js",
   "**/41-nearby-reselect.spec.js",
   "**/43-plaque-sources.spec.js",

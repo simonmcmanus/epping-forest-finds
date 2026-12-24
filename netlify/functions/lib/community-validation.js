@@ -8,9 +8,10 @@ const { readStrict } = require("./community-store");
 const { rebuildComputed } = require("./community-computed");
 const { loadLedger } = require("./community-ledger");
 
-const { MOVED_TO_REPORTED_METRES } = require("./community-points"); // ...and now be this close to where the reporter stood
+const { MOVED_TO_REPORTED_METRES, NEAR_METRES } = require("./community-points"); // ...and now be this close to where the reporter stood
 const POINTS = REWARD_POINTS;
 const MOVED_FROM_LISTED_METRES = 10; // the register's position must have changed by at least this...
+const OFFSET_SHIFT_METRES = 3; // a pin-off report asks for a small change, so a smaller shift counts
 
 const recordOf = (target) => String(target || "").replace(/^tree:/, "");
 
@@ -48,6 +49,17 @@ function validateAgainstRegister(reports, register, cutoff, previous = null) {
         && distanceMetres(now.lat, now.lon, r.targetLat, r.targetLon) >= MOVED_FROM_LISTED_METRES
         && distanceMetres(now.lat, now.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES) {
         reason = "the register now places it where the reporter found it";
+      }
+    }
+    else if (r.status === "VERIFIED_OFFSET") {
+      // The pin moved towards where the reporter stood, and now sits within the check zone of it.
+      const now = register.record(recordOf(r.target));
+      const before = previous.record(recordOf(r.target));
+      if (now && before && [now.lat, now.lon, before.lat, before.lon].every(Number.isFinite)
+        && distanceMetres(now.lat, now.lon, before.lat, before.lon) >= OFFSET_SHIFT_METRES
+        && distanceMetres(now.lat, now.lon, r.newLat, r.newLon) < distanceMetres(before.lat, before.lon, r.newLat, r.newLon)
+        && distanceMetres(now.lat, now.lon, r.newLat, r.newLon) <= NEAR_METRES) {
+        reason = "the register pin moved to where the reporter found it";
       }
     }
     if (!reason) continue;

@@ -2,6 +2,7 @@
 // ground, built from the daily community snapshot (community-computed.js). Written to be handed to
 // the City of London: plain tables, no device ids, and CSV / GeoJSON so it can be loaded into
 // their own tools. Pure functions only (rendering, shaping, tree lookup via an injected fetcher).
+const { distanceMetres } = require("./community-consensus");
 
 const FINDING_TEXT = {
   NOT_HERE: "No tree found at the listed location",
@@ -10,6 +11,8 @@ const FINDING_TEXT = {
   NO_TAG_LIKELY_SAME: "No tag found, but it looks like the listed tree",
   MOVED: "Tag found at a different position from the listed one",
 };
+
+const OFFSET_FINDING = "Verified, listed position slightly off";
 
 const isoDay = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : "");
 const recordOf = (target) => String(target || "").replace(/^tree:/, "");
@@ -46,6 +49,18 @@ function buildReportData(computed, lookup = {}, origin = "") {
       movedVerified: e.st === "MOVED" ? e.mv || 0 : 0,
     }))
     .sort((a, b) => b.reporters - a.reporters || a.recordNumber.localeCompare(b.recordNumber, "en", { numeric: true }));
+  const offsets = entries
+    .filter(([key, e]) => key.startsWith("tree:") && e.off)
+    .map(([key, e]) => treeRow(key, {
+      reporters: e.off.n,
+      lastReported: isoDay(e.off.t),
+      listedLat: e.off.tlat,
+      listedLon: e.off.tlon,
+      reportedLat: e.off.lat,
+      reportedLon: e.off.lon,
+      distanceMetres: Math.round(distanceMetres(e.off.tlat, e.off.tlon, e.off.lat, e.off.lon)),
+    }))
+    .sort((a, b) => b.reporters - a.reporters || a.recordNumber.localeCompare(b.recordNumber, "en", { numeric: true }));
   const newTrees = entries
     .filter(([key, e]) => key.startsWith("new:tree") && (e.s === "new" || e.s === "new-confirmed"))
     .map(([, e]) => ({
@@ -70,6 +85,7 @@ function buildReportData(computed, lookup = {}, origin = "") {
     reportCount: computed.reportCount || 0,
     verifiedTrees: verified,
     questioned,
+    offsets,
     newTrees,
     conflicts,
   };
@@ -89,6 +105,9 @@ function reportToCsv(report) {
   for (const t of report.questioned) {
     rows.push(["questioned", t.recordNumber, t.tagNumber, t.commonName, t.latinName, t.finding, t.reporters, t.lastReported, t.listedLat, t.listedLon, t.reportedLat, t.reportedLon, t.movedVerified, t.mapUrl]);
   }
+  for (const t of report.offsets) {
+    rows.push(["pin_offset", t.recordNumber, t.tagNumber, t.commonName, t.latinName, OFFSET_FINDING, t.reporters, t.lastReported, t.listedLat, t.listedLon, t.reportedLat, t.reportedLon, "", t.mapUrl]);
+  }
   for (const t of report.newTrees) {
     rows.push(["new_tree", "", t.tagNumber, "", "", t.confirmed ? "Found by two or more people" : "Found by one person", t.reporters, t.lastReported, "", "", t.lat, t.lon, "", ""]);
   }
@@ -105,6 +124,9 @@ function reportToGeoJson(report) {
   for (const t of report.questioned) {
     if (t.listedLat === "" || t.listedLon === "") continue;
     features.push({ type: "Feature", geometry: point(t.listedLon, t.listedLat), properties: { section: "questioned", recordNumber: t.recordNumber, tagNumber: t.tagNumber, commonName: t.commonName, finding: t.finding, reporters: t.reporters, lastReported: t.lastReported, reportedLat: t.reportedLat, reportedLon: t.reportedLon, movedVerified: t.movedVerified } });
+  }
+  for (const t of report.offsets) {
+    features.push({ type: "Feature", geometry: point(t.listedLon, t.listedLat), properties: { section: "pin_offset", recordNumber: t.recordNumber, tagNumber: t.tagNumber, commonName: t.commonName, finding: OFFSET_FINDING, reporters: t.reporters, lastReported: t.lastReported, reportedLat: t.reportedLat, reportedLon: t.reportedLon, distanceMetres: t.distanceMetres } });
   }
   for (const t of report.newTrees) {
     if (!Number.isFinite(t.lat) || !Number.isFinite(t.lon)) continue;
@@ -127,6 +149,9 @@ function renderReportHtml(report, { csvUrl = "?format=csv", geoJsonUrl = "?forma
   const questioned = table(["Tree", "Record no.", "Finding", "People", "Last reported", "Listed position", "Reported position", "Verified at reported position"], report.questioned.map((t) =>
     `<tr>${cell("Tree", treeLink(t))}${cell("Record no.", esc(t.recordNumber), "mono")}${cell("Finding", esc(t.finding))}${cell("People", esc(t.reporters), "mono")}${cell("Last reported", esc(t.lastReported), "mono")}${cell("Listed position", place(t.listedLat, t.listedLon), "mono")}${cell("Reported position", place(t.reportedLat, t.reportedLon), "mono")}${cell("Verified at reported position", t.status === "MOVED" ? esc(t.movedVerified) : "", "mono")}</tr>`),
     "No trees have been questioned by two or more people yet.");
+  const offPin = table(["Tree", "Record no.", "People", "Last reported", "Listed position", "Reported position", "Distance apart"], report.offsets.map((t) =>
+    `<tr>${cell("Tree", treeLink(t))}${cell("Record no.", esc(t.recordNumber), "mono")}${cell("People", esc(t.reporters), "mono")}${cell("Last reported", esc(t.lastReported), "mono")}${cell("Listed position", place(t.listedLat, t.listedLon), "mono")}${cell("Reported position", place(t.reportedLat, t.reportedLon), "mono")}${cell("Distance apart", `${esc(t.distanceMetres)} m`, "mono")}</tr>`),
+    "No listed positions have been reported as slightly off.");
   const added = table(["Tag number", "Position", "People", "Status", "Last reported"], report.newTrees.map((t) =>
     `<tr>${cell("Tag number", esc(t.tagNumber), "mono")}${cell("Position", place(t.lat, t.lon), "mono")}${cell("People", esc(t.reporters), "mono")}${cell("Status", t.confirmed ? "Found by two or more people" : "Found by one person, awaiting a second")}${cell("Last reported", esc(t.lastReported), "mono")}</tr>`),
     "No missing trees have been reported yet.");
@@ -186,6 +211,11 @@ function renderReportHtml(report, { csvUrl = "?format=csv", geoJsonUrl = "?forma
     <section aria-labelledby="questioned-heading">
       <h2 id="questioned-heading">Questioned trees</h2>
       ${questioned}
+    </section>
+    <section aria-labelledby="offset-heading">
+      <h2 id="offset-heading">${OFFSET_FINDING}</h2>
+      <p class="section-lede">Walkers found these trees, but a little way from the listed pin. The reported position is where they stood, with GPS accurate to 30 metres or better.</p>
+      ${offPin}
     </section>
     <section aria-labelledby="new-heading">
       <h2 id="new-heading">Possible new trees</h2>

@@ -2,11 +2,12 @@
 // same code runs in the Netlify functions and in the unit tests.
 //
 // A report: { id, deviceId, kind: "tree"|"place", target, status, targetLat, targetLon,
-//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED), ts }
+//             lat, lon (reporter's GPS, optional), newLat, newLon (MOVED, VERIFIED_OFFSET), ts }
 
 const STATUSES = {
   tree: {
     VERIFIED: "confirm",
+    VERIFIED_OFFSET: "confirm", // there, but the listed pin is a little off; newLat/newLon is the reporter's fix
     NO_TAG_LIKELY_SAME: "question",
     NO_TAG_UNSURE: "question",
     DIFFERENT_TREE: "question",
@@ -37,6 +38,17 @@ const REWARD_POINTS = { register: POINTS.register, fix: POINTS.fix, placeConfirm
 
 const NEW_MATCH_DECIMALS = 4; // ~11 m grid for "the same new place"
 const NEW_TREE_MAX_ACCURACY_METRES = 30; // a new tree is only as good as the GPS fix it was reported from
+const OFFSET_MAX_METRES = MOVED_TO_REPORTED_METRES; // further than this from the listed pin is not "a little off"
+
+// A pin-off report: a fix accurate to 30 m, standing at the spot it reports, which is close to the listed pin.
+function offsetProblem(r) {
+  if (![r.lat, r.lon].every(Number.isFinite)) return "VERIFIED_OFFSET needs your position";
+  if (![r.newLat, r.newLon].every(Number.isFinite)) return "VERIFIED_OFFSET needs newLat/newLon";
+  if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return "location is not accurate enough";
+  if (distanceMetres(r.lat, r.lon, r.newLat, r.newLon) > NEAR_METRES) return "newLat/newLon must be where you are";
+  if (distanceMetres(r.targetLat, r.targetLon, r.newLat, r.newLon) > OFFSET_MAX_METRES) return "too far from the listed position";
+  return null;
+}
 
 // Own properties only: kind and status come from the caller, and "__proto__" or "constructor"
 // must not resolve to something inherited.
@@ -100,6 +112,7 @@ function validateReport(r) {
   } else if (r.status === "MOVED" && (!Number.isFinite(r.newLat) || !Number.isFinite(r.newLon))) {
     return "MOVED needs newLat/newLon";
   }
+  if (r.kind === "tree" && r.status === "VERIFIED_OFFSET") return offsetProblem(r);
   return null;
 }
 
@@ -124,6 +137,8 @@ function isNear(r) {
     if (!(Number.isFinite(r.accuracy) && r.accuracy <= NEW_TREE_MAX_ACCURACY_METRES)) return false;
     return distanceMetres(r.lat, r.lon, r.newLat, r.newLon) <= MOVED_TO_REPORTED_METRES;
   }
+  // The walker is at the true spot, which may be further than 10 m from the listed pin.
+  if (r.kind === "tree" && r.status === "VERIFIED_OFFSET") return !offsetProblem(r);
   if (!Number.isFinite(r.targetLat) || !Number.isFinite(r.targetLon)) return true;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   return distanceMetres(r.lat, r.lon, r.targetLat, r.targetLon) <= (r.kind === "place" ? PLACE_NEAR_METRES : NEAR_METRES);
@@ -133,7 +148,7 @@ function isNear(r) {
 // the tree register, and always requires a real nearby GPS report. If the register is unavailable,
 // fail closed: report coordinates are never a substitute for register-backed target data.
 function isAdventureEligibleReport(r, adventureTargets = null) {
-  if (!r || r.kind !== "tree" || r.status !== "VERIFIED" || r.adventure !== true) return false;
+  if (!r || r.kind !== "tree" || (r.status !== "VERIFIED" && r.status !== "VERIFIED_OFFSET") || r.adventure !== true) return false;
   if (!/^tree:\d+$/.test(String(r.target || ""))) return false;
   if (!Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return false;
   if (!(adventureTargets instanceof Map)) return false;
@@ -289,6 +304,27 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
       overlay[target] = { s: confirms.length >= 2 ? "confirmed" : "verified", n: confirms.length, t };
       resolved.set(target, { s: "verified" });
     }
+  }
+
+  // Pin-off reports, averaged per verified tree (one per voice). Measured from the register's position when known;
+  // a spot further than OFFSET_MAX_METRES from it is left out.
+  for (const [target, list] of byTarget) {
+    const entry = overlay[target];
+    if (!entry || !target.startsWith("tree:") || (entry.s !== "verified" && entry.s !== "confirmed")) continue;
+    const listed = registerTargets instanceof Map ? registerTargets.get(target) : null;
+    const offsets = list.filter((r) => r.status === "VERIFIED_OFFSET" && counts(r)
+      && (!listed || distanceMetres(listed.lat, listed.lon, r.newLat, r.newLon) <= OFFSET_MAX_METRES))
+      .sort((a, b) => (a.ts || 0) - (b.ts || 0) || String(a.id).localeCompare(String(b.id)));
+    if (!offsets.length) continue;
+    const average = (field) => Number((offsets.reduce((sum, r) => sum + r[field], 0) / offsets.length).toFixed(6));
+    entry.off = {
+      n: offsets.length,
+      lat: average("newLat"),
+      lon: average("newLon"),
+      tlat: Number((listed ? listed.lat : offsets[0].targetLat).toFixed(6)),
+      tlon: Number((listed ? listed.lon : offsets[0].targetLon).toFixed(6)),
+      t: Math.max(...offsets.map((r) => r.ts || 0)),
+    };
   }
 
   // Confirmations of a moved tree. They count only against a MOVED entry that exists now: the walker is
@@ -491,6 +527,7 @@ function computeCommunityState(reports, validations = [], owners = null, { adven
     if (item.kind === "register") {
       const entry = overlay[target];
       if (entry && (entry.s === "new" || entry.s === "new-confirmed" || entry.st === item.status)) delete overlay[target];
+      else if (entry && item.status === "VERIFIED_OFFSET") delete entry.off; // the register has moved the pin
     }
     const key = item.kind === "register" ? `register|${target}|${item.status}` : `${item.kind}|${item.issue}`;
     const who = `${voterOf(item.deviceId)}|${key}`;

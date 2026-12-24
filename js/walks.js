@@ -847,7 +847,7 @@ function checkpointEarnedIds(checkpoints, local) {
   return checkpoints.filter((cp) => {
     if (!checkpointEarnsCoin(cp)) return false;
     const entry = local[`tree:${cp.feature.recordNumber}`];
-    return !!entry && entry.status === "VERIFIED" && !entry.far && !entry.failed;
+    return !!entry && (entry.status === "VERIFIED" || entry.status === "VERIFIED_OFFSET") && !entry.far && !entry.failed;
   }).map((cp) => `${cp.walk}#${cp.order}`);
 }
 

@@ -128,10 +128,11 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const owners = await loadDeviceOwners(store, { strict: true });
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
+  const offsetClaims = reports.some((report) => report && report.status === "VERIFIED_OFFSET");
   let adventureTargets = null;
   let adventureReportIds = null;
   let registerTargets = null; // the register's own tree positions, for the MOVED reach check
-  if (adventureClaims || movedClaims) {
+  if (adventureClaims || movedClaims || offsetClaims) {
     adventureTargets = await loadAdventureTargets(fetchJson);
     registerTargets = adventureTargets;
     if (adventureClaims && adventureTargets === null) {
