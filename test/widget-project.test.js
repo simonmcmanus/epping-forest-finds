@@ -1,0 +1,157 @@
+"use strict";
+// The iPhone widget extension's project wiring (spec/spec-native.md "iPhone widgets"). Nothing here can build for iOS, so
+// these are cross-file invariants: what Xcode and iOS need to agree on for the widget to build, install and read the app's state.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.join(__dirname, "..");
+const IOS = path.join(ROOT, "native", "ios", "App");
+const read = (...parts) => fs.readFileSync(path.join(IOS, ...parts), "utf8");
+
+// The old-style property list Xcode writes. A repeated key is an error: Xcode would silently keep one of the two objects.
+function parsePbxproj(text) {
+  const source = text.replace(/^\/\/.*\n/, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const tokens = source.match(/"(?:\\.|[^"\\])*"|[{}()=;,]|[^\s{}()=;,"]+/g);
+  let at = 0;
+  const next = () => tokens[at++];
+  const expect = (token) => assert.equal(next(), token, `pbxproj syntax near token ${at}`);
+  const unquote = (token) => (token.startsWith('"') ? token.slice(1, -1).replace(/\\(.)/g, "$1") : token);
+  const value = () => {
+    const token = next();
+    if (token === "{") {
+      const out = {};
+      while (tokens[at] !== "}") {
+        const key = unquote(next());
+        assert.ok(!Object.hasOwn(out, key), `duplicate key ${key}`);
+        expect("=");
+        out[key] = value();
+        expect(";");
+      }
+      at += 1;
+      return out;
+    }
+    if (token === "(") {
+      const out = [];
+      while (tokens[at] !== ")") {
+        out.push(value());
+        if (tokens[at] === ",") at += 1;
+      }
+      at += 1;
+      return out;
+    }
+    return unquote(token);
+  };
+  const parsed = value();
+  assert.equal(at, tokens.length, "pbxproj has trailing text");
+  return parsed;
+}
+
+const project = parsePbxproj(read("App.xcodeproj", "project.pbxproj"));
+const objects = project.objects;
+const root = objects[project.rootObject];
+const get = (id) => {
+  assert.ok(objects[id], `missing object ${id}`);
+  return objects[id];
+};
+const target = (name) => root.targets.map(get).find((t) => t.name === name);
+const settings = (name) => get(target(name).buildConfigurationList).buildConfigurations.map((id) => get(id).buildSettings);
+
+// Every file reference's path under native/ios/App, following the group tree.
+const filePaths = new Map();
+(function walk(id, dir) {
+  const node = get(id);
+  if (node.sourceTree === "BUILT_PRODUCTS_DIR") return;
+  const here = node.sourceTree === "SOURCE_ROOT" ? node.path : path.posix.join(dir, node.path || "");
+  if (node.isa === "PBXFileReference") filePaths.set(id, here);
+  for (const child of node.children || []) walk(child, here);
+})(root.mainGroup, "");
+
+const phaseFiles = (name, isa) =>
+  target(name).buildPhases.map(get).filter((phase) => phase.isa === isa).flatMap((phase) => phase.files)
+    .map((id) => get(id).fileRef).filter(Boolean).map((ref) => filePaths.get(ref) || get(ref).path);
+
+const swiftUnder = (dir) =>
+  fs.readdirSync(path.join(IOS, dir), { withFileTypes: true }).flatMap((entry) => {
+    const file = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) return entry.name === "public" || entry.name === "Generated" ? [] : swiftUnder(file);
+    return entry.name.endsWith(".swift") ? [file] : [];
+  });
+
+test("every object the iOS project points at exists", () => {
+  const idLike = /^(?:[0-9A-F]{24})$/;
+  const visit = (value) => {
+    if (typeof value === "string") {
+      if (idLike.test(value)) get(value);
+    } else if (value) Object.values(value).forEach(visit);
+  };
+  visit(objects);
+});
+
+test("every file the iOS project lists exists (generated ones aside)", () => {
+  // Written by `npm run sync:www` and `cap sync`, all gitignored.
+  const generated = new Set(["App/public", "App/capacitor.config.json", "App/config.xml", "EFFWidgets/Generated"]);
+  for (const file of filePaths.values()) {
+    if (!generated.has(file)) assert.ok(fs.existsSync(path.join(IOS, file)), `${file} is missing`);
+  }
+});
+
+test("each target compiles its own folder's Swift files, and the extension no one else's but the app's shared ones", () => {
+  const compiled = (name) => phaseFiles(name, "PBXSourcesBuildPhase").sort();
+  assert.deepEqual(compiled("App"), swiftUnder("App").sort());
+  // A type both sides need (a Live Activity's attributes) lives in App/ and is compiled into both.
+  const shared = compiled("EFFWidgets").filter((file) => file.startsWith("App/"));
+  assert.deepEqual(shared.filter((file) => !compiled("App").includes(file)), []);
+  assert.deepEqual(compiled("EFFWidgets").filter((file) => !shared.includes(file)), swiftUnder("EFFWidgets").sort());
+});
+
+test("the widget bundles its data folder whole, its font and its privacy manifest", () => {
+  const resources = phaseFiles("EFFWidgets", "PBXResourcesBuildPhase");
+  for (const file of ["EFFWidgets/Generated", "EFFWidgets/PrivacyInfo.xcprivacy", "EFFWidgets/Fonts/RobotoSlab-Bold.ttf"]) {
+    assert.ok(resources.includes(file), `${file} is bundled`);
+  }
+  // A folder reference keeps trees/ and icons/ as folders inside the extension.
+  const [folder] = [...filePaths].find(([, file]) => file === "EFFWidgets/Generated");
+  assert.equal(get(folder).lastKnownFileType, "folder");
+  assert.match(read("EFFWidgets", "Info.plist"), /<string>RobotoSlab-Bold\.ttf<\/string>/);
+});
+
+test("the app embeds the widget extension and builds it first", () => {
+  const app = target("App");
+  const extension = target("EFFWidgets");
+  assert.equal(extension.productType, "com.apple.product-type.app-extension");
+  const embed = app.buildPhases.map(get).find((phase) => phase.isa === "PBXCopyFilesBuildPhase" && phase.dstSubfolderSpec === "13");
+  assert.deepEqual(embed.files.map((id) => get(id).fileRef), [extension.productReference]);
+  assert.deepEqual(app.dependencies.map((id) => get(get(id).target).name).sort(), ["Clip", "EFFWidgets", "ForestWatch"]);
+});
+
+test("the widget's identifiers and versions follow the app's", () => {
+  const [appSettings] = settings("App");
+  for (const extension of settings("EFFWidgets")) {
+    assert.equal(extension.PRODUCT_BUNDLE_IDENTIFIER, `${appSettings.PRODUCT_BUNDLE_IDENTIFIER}.widgets`);
+    assert.equal(extension.IPHONEOS_DEPLOYMENT_TARGET, "17.0");
+    assert.equal(extension.MARKETING_VERSION, appSettings.MARKETING_VERSION);
+    assert.equal(extension.CURRENT_PROJECT_VERSION, appSettings.CURRENT_PROJECT_VERSION);
+    assert.equal(extension.SKIP_INSTALL, "YES");
+  }
+  for (const app of settings("App")) assert.equal(app.IPHONEOS_DEPLOYMENT_TARGET, "15.0");
+  const info = read("EFFWidgets", "Info.plist");
+  assert.match(info, /<string>\$\(MARKETING_VERSION\)<\/string>/);
+  assert.match(info, /<string>\$\(CURRENT_PROJECT_VERSION\)<\/string>/);
+  assert.match(info, /<string>com\.apple\.widgetkit-extension<\/string>/);
+  assert.match(info, /<key>NSWidgetWantsLocation<\/key>\s*<true\/>/);
+});
+
+// An App Group the App IDs do not have fails the signed archive, so it is left out until the account has it. The widget
+// reads the app's state through that group, so the two go together.
+test("the Around you widget is offered only when both targets are signed into its App Group", () => {
+  const offered = /^\s*AroundYouWidget\(\)/m.test(read("EFFWidgets", "EFFWidgetBundle.swift"));
+  for (const name of ["App", "EFFWidgets"]) {
+    const [file, ...others] = [...new Set(settings(name).map((s) => s.CODE_SIGN_ENTITLEMENTS))];
+    assert.equal(others.length, 0);
+    const groups = [...read(file).matchAll(/<string>(group\.[^<]+)<\/string>/g)].map((m) => m[1]);
+    assert.deepEqual(groups, offered ? ["group.uk.eppingforestfinds.app"] : []);
+  }
+});

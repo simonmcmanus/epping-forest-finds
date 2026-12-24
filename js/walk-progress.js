@@ -55,6 +55,7 @@ function writeWalkProgress(all, storage) {
   if (!store) return false;
   try {
     store.setItem(WALK_PROGRESS_KEY, JSON.stringify(all));
+    if (typeof widgetStateChanged === "function") widgetStateChanged();
     return true;
   } catch {
     return false;
