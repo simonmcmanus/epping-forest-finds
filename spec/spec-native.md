@@ -541,7 +541,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 
 A WebView wrapper with no native value is rejected under 4.2. The review notes must say concretely what the app does natively: fully offline datasets updated in the background without a network requirement, OS-remembered while-in-use location, a walk or the nearby trees shown as a Live Activity with its location background mode, `CLLocationManager` true heading driving a live heading-up map, wake lock during navigation, haptics and native share.
 
-Built: `ios/App/App/PrivacyInfo.xcprivacy` declares precise location, product interaction, a device id and error diagnostics (analytics, only after the in-app usage-analytics consent) and name, user id, photos, other user content and report location (app functionality: signing in and sending a report). All are linked to the person or device and none is used for tracking. The App Store Connect privacy answers must match. Outstanding: App Store screenshots at every required size, age rating, and the privacy policy URL (`/terms.html`).
+Built: `ios/App/App/PrivacyInfo.xcprivacy` declares precise location, product interaction, a device id and error diagnostics (analytics, only after the in-app usage-analytics consent; the device id also goes with reports and community requests as app functionality) and name, user id, photos, other user content and report location (app functionality: signing in and sending a report). All are linked to the person or device and none is used for tracking. The App Store Connect privacy answers must match. Outstanding: App Store screenshots at every required size, age rating, and the privacy policy URL (`/terms.html`).
 
 ### Google Play
 

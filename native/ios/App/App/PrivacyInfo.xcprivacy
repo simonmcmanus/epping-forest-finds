@@ -5,7 +5,8 @@
   functions, and spec/spec-native.md "Store submission requirements". Usage analytics (product interaction,
   device id, location with them, error diagnostics) is collected only after the person agrees to it in the
   app. Name and user id come with signing in (the email address is never read); photos, report text and a
-  report's location come with a report the person sends. Location used to draw the map, and by the home
+  report's location come with a report the person sends. The random device id also goes with reports and community
+  requests without that consent. Location used to draw the map, and by the home
   screen widget, never leaves the device.
 -->
 <plist version="1.0">
@@ -51,6 +52,7 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
 		<dict>
