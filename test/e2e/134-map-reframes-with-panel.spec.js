@@ -297,7 +297,41 @@ test.describe("phone", () => {
     });
   }
 
-  test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
+  for (const { name, reframe } of [
+    { name: "opened again", reframe: (page) => page.evaluate(() => openWalksPage()) },
+    { name: "framed again by a rotation", reframe: (page) => page.setViewportSize({ width: 430, height: 844 }) },
+  ]) {
+    for (const located of [true, false]) {
+      test(`the all-walks map moved by hand, then ${name}, follows the panel again, ${located ? "with" : "without"} location`, async ({ page }) => {
+        if (located) {
+          await open(page, "/walks", { walks: true });
+        } else {
+          await declineLocation(page);
+          await skipOnboarding(page);
+          await mockCowApi(page);
+          await enableWalks(page);
+          await gotoAndWaitForMap(page, "/walks");
+          await page.waitForFunction(() => walksPageSurvey() && Boolean(loadedTowns()));
+          await settle(page);
+        }
+        await page.mouse.move(195, 160);
+        await page.mouse.down();
+        await page.mouse.move(235, 190, { steps: 4 });
+        await page.mouse.up();
+        await settle(page);
+        await reframe(page);
+        await settle(page);
+        for (const fraction of [0.3, 0.9]) {
+          const before = await page.evaluate(() => ({ ...state.viewport }));
+          await dragSheetTo(page, fraction);
+          await settle(page);
+          await expect.poll(async () => page.evaluate((was) => Math.hypot(state.viewport.tx - was.tx, state.viewport.ty - was.ty), before), { message: "the map follows the panel" }).toBeGreaterThan(4);
+        }
+      });
+    }
+  }
+
+  test("the walk is reframed in one eased move when the drag is released",async ({ page }) => {
     await open(page, "/walks/turpins-trail", { motion: "no-preference" });
     await page.clock.install();
     await page.evaluate(() => {

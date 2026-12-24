@@ -1476,6 +1476,8 @@ function refitStageCamera(widthChanged) {
     // An animated fit moves a secondary screen's held camera, so it is asked for only where a forced one is.
     ensureOverviewTargetsVisible({ animate: eased && (refitRing || !secondaryScreenActive()), force: refitRing });
   } else {
+    // With no fix this frames the whole extent, so a survey moved by hand is no longer where the reader put it.
+    state.surveyCameraMovedFor = null;
     fitToBounds(false, eased ? { animate: true } : {});
   }
 }

@@ -11069,6 +11069,8 @@ function ensureOverviewTargetsVisible(options = {}) {
 
   if (points.length) {
     if (townFrameScope() && !townFocusLive) scheduleTownFrameCheck();
+    // A survey framed again is no longer where the reader put it, so a later panel resize may move it.
+    if (radiusOffSurvey()) state.surveyCameraMovedFor = null;
     fitToPoints(points, false, {
       focusVisibleArea: true,
       assumeInspectorOpen: true,
