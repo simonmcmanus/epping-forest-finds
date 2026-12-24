@@ -92,7 +92,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     expect(list).toMatchObject({ v: 1, coins: true });
     expect(list.withinMetres).toBeGreaterThan(0);
     expect(list.trees).toHaveLength(300);
-    expect(Object.keys(list.trees[0]).sort()).toEqual(["key", "lat", "lon", "name", "tag"]);
+    expect(Object.keys(list.trees[0]).sort()).toEqual(["coins", "key", "lat", "lon", "name", "tag"]);
     const metres = await page.evaluate(([trees, here]) => trees.map((tree) => distanceMetres(here.latitude, here.longitude, tree.lat, tree.lon)), [list.trees, HERE]);
     expect(metres).toEqual([...metres].sort((a, b) => a - b));
     // Tree data only: nothing kept on the phone says where the person is.
@@ -135,7 +135,9 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     const outside = await context.newPage();
     await openNearby(outside, { community: false });
     await accept(outside);
-    expect((await lastList(outside)).coins).toBe(false);
+    const uncoined = await lastList(outside);
+    expect(uncoined.coins).toBe(false);
+    expect(uncoined.trees.filter((tree) => "coins" in tree)).toEqual([]);
     await context.close();
   });
 

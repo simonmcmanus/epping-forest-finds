@@ -50,6 +50,12 @@ struct ForestGlance: Codable, Hashable {
         return (degrees + 0, !moving)
     }
 
+    /// The nearby-trees card's coin line: what a verify of the tree pays, and none where it pays nothing (nil or 0).
+    static func earnNote(pays: Int?, atTree: Bool) -> String? {
+        guard let coins = pays, coins > 0 else { return nil }
+        return "Verify \(atTree ? "the tree " : "")to earn \(coins == 1 ? "a coin" : "\(coins) coins")"
+    }
+
     /// What VoiceOver says for the arrow.
     static func direction(_ degrees: Double, northUp: Bool) -> String {
         let compass = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]

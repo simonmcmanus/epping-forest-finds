@@ -128,8 +128,6 @@ iPhone app only; website and Android users see no change. No entitlement or sign
 
 ## iPhone widgets
 
-**Not offered at present.** The signed build fails while the App IDs lack the App Group, so `EFFWidgetBundle` leaves `AroundYouWidget` out and neither entitlements file names the group. To offer it: register `group.uk.eppingforestfinds.app`, add it to `uk.eppingforestfinds.app` and `.widgets`, then restore both entitlements and the bundle line. The lock screen cards use the same extension and need no group. The rest of this section describes the widget.
-
 The "Around you" home and lock screen widget (iPhone only). The widget has two inputs, both on the device: a data file built into the app, and the reader's state, which the app hands over. The widget extension draws it.
 
 ### Widget data (built)
@@ -223,7 +221,7 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 - `NSLocationAlwaysAndWhenInUseUsageDescription` — "Epping Forest Finds uses your location to show you on the forest map and point you toward trees and places nearby. It follows you with your phone locked only while you record a walk, have a walk or nearby trees on your lock screen, or have tree alerts on." App Store Connect asks for it (ITMS-90683); the app never asks for Always.
 - `NSHealthUpdateUsageDescription` — "Saves walks you record to Apple Health, with their distance, time and route. Epping Forest Finds does not read your Health data."
 - `UIBackgroundModes` `location` (tree alerts, walk recording and the lock-screen cards). Permission stays "While Using".
-- `App/App.entitlements`: `com.apple.developer.healthkit` (walk recording), the website's associated domains (universal links and the App Clip) and the App Clip identifier.
+- `App/App.entitlements`: `com.apple.developer.healthkit` (walk recording), the website's associated domains (universal links and the App Clip), the App Clip identifier and the App Group shared with the widgets.
 - `NSHealthShareUsageDescription` is present only because App Store processing asks for it of any app with HealthKit; Health is never read. No `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 - `NSSupportsLiveActivities` true (lock-screen walk and nearby trees).
 
@@ -307,12 +305,12 @@ A round dial, the distance (unit smaller) and the place's name; below, a segment
 | At a coin tree just checked in, not yet verified | The coin on a gold card, distance, tree name, "Verify the tree to earn a coin" |
 | Checked in within the last minute, or that tree just verified | Tick, "Checked in", "Next: <distance>" |
 | Walk finished | Walker, "Walk complete", "All stops reached" |
-| Nearby trees | Same layout for the closest tree; "Verify to earn a coin" only where coins are on offer. Within 10 m with coins: as the coin tree |
+| Nearby trees | Same layout for the closest tree; "Verify to earn a coin" ("earn N coins" above one) only where a verify of that tree pays, by the same rule as [its lock screen card](#nearby-trees-on-the-lock-screen): none for a tree this device has reported on, or without the community beta. Within 10 m of a tree that pays: as the coin tree, "Verify the tree to earn a coin" (or "N coins") |
 | No fix, stale, or no trees close by | Walker (leaf for nearby trees) and the card's own words; no distance or arrow |
 
 **The arrow** points straight at the place (bearing, not a route), from the iPhone's GPS; the compass is never used. Travel-up needs a speed of 0.5 m/s or more and a course accurate to 45° or better. It moves in 15° steps, so small GPS jitter seldom sends a new card; a bearing near a step boundary, or a speed or accuracy near those limits, can still flip it. It needs the same fix as the distance (20 m or better, at most 20 s old). VoiceOver reads it as "north-west" (north-up) or "ahead", "to the right" and so on (travel-up).
 
-The app decides all of this and sends it as the content's optional `glance` (`App/ForestGlance.swift`, compiled into both; `test/forest-glance.test.js` runs its arrow rules). The lock screen and Dynamic Island ignore it.
+The app decides all of this and sends it as the content's optional `glance` (`App/ForestGlance.swift`, compiled into both; `test/forest-glance.test.js` runs its arrow and coin-line rules). The lock screen and Dynamic Island ignore it.
 
 ## Nearby trees on the lock screen
 
@@ -320,9 +318,9 @@ iPhone app only (iOS 17 or later), for when no walk is on the lock screen. The w
 
 **Asking.** Once, the first time plain Nearby shows with a real position, trees in the reader's filters, no walk followed and no other dialog open (a new badge or rank card included): "Show nearby trees on your lock screen?", "See the closest trees that match your filters, and get asked to verify one when you are within 10 m.", "Location stays on for up to 3 hours and is used only on your phone.", **Show on lock screen** and **Not now** (closing it is Not now). The answer is remembered. After it, Nearby has a row under the filter rail, "Trees on your lock screen" / "Location stays on for up to 3 hours", with **Turn off** or **Turn on** (which does not ask again). Keyboard and VoiceOver focus stays on that button when the row is redrawn. It is not on town or category pages, or while a walk is followed. Refused location, or an activity that cannot start, is said in the row in the walk's words, and it stays off.
 
-**The card.** "Trees near you" and "Stops at HH:MM". The closest tree ("<species> · tag N", distance), then the next two with their distances, of those within the reader's walking radius. Within 10 m: "You're at an <species>", "Look for tag N" and a **Verify this tree for coins** link; without the community beta there is no link and no coin wording. Nothing within the radius, or trees filtered off: "No trees close by" / "We'll show one when you get near". No fix from the last 20 s with accuracy of 20 m or better (or no list yet): "Looking for your location". The link, and tapping the card, open the app at that tree (`eppingforestfinds://tree/<key>`, the `#tree=` key). Dynamic Island: a leaf, the closest distance, and expanded the tree and its distance.
+**The card.** (On the iPhone; the Watch has [its own layout](#the-card-on-apple-watch).) "Trees near you" and "Stops at HH:MM". The closest tree (the app's tree icon, "<species>, tag N" in the Roboto Slab heading face, "40 m · < 1 min" bold in forest green with the walking figure, and its "+N" coin chip), then the next two as ruled rows with their walking time, the figure and their chips, of those within the reader's walking radius. Within 10 m: the tree icon, "You're at an <species>", "Look for tag N", the chip and a full-width capsule link "Verify the tree to earn a coin" ("earn N coins" when the tree pays more than one). "+N" is what a verify of that tree pays now, by the check card's rule; for a tree this device has already reported on, the card offers no coins (no chip or link), matching the Nearby list. Without the community beta there are no chips, no link and no coin wording. Nothing within the radius, or trees filtered off: a greyed tree icon, "No trees close by" / "We'll show one when you get near". No fix from the last 20 s with accuracy of 20 m or better (or no list yet): the greyed icon, "Looking for your location" / "Trees show once your phone knows where you are", also once the card has gone stale. The card uses the design's light and dark panel colours and keeps within iOS's 160 pt: one line per tree and heading, and Dynamic Type stops at Large with rows of further trees, xLarge without. Its tree, walking figure and coin are small copies in the widget extension's asset catalog (132, 48 and 64 px at 3x), because iOS can refuse to start a Live Activity whose images are larger than the space it is shown in. The link, and tapping the card, open the app at that tree (`eppingforestfinds://tree/<key>`, the `#tree=` key). Dynamic Island: a leaf, the closest distance, and expanded the tree ("<species> · tag N"), its distance, and within 10 m "You're at an <species>" with a "Verify this tree for coins" link.
 
-**Which trees.** Register trees with a tag, follow the saved Nearby filters, without those this person has verified on this device. The app hands the native side the nearest 300 within 5 km, and a new list whenever the position (about 100 m), filters, walking radius, verifications or beta access change while the app is visible. While locked the phone chooses from the last list.
+**Which trees.** Register trees with a tag, follow the saved Nearby filters, without those this person has verified on this device. The app hands the native side the nearest 300 within 5 km with what each pays, and a new list whenever the position (about 100 m), filters, walking radius, reports, the community's checks, the first adventure or beta access change while the app is visible. While locked the phone chooses from the last list.
 
 **Ending.** **Turn off**, three hours, the card being swiped away or the app being closed (reopening within the three hours resumes it). Following a walk on the lock screen replaces it (one card at a time); it does not come back by itself when the walk ends. No position is saved or sent.
 
@@ -510,7 +508,8 @@ The Watch app's Swift has no automated tests, and the Linux dev environment cann
 
 For the [Smart Stack card](#the-card-on-apple-watch) (iPhone on iOS 18 or later):
 
-- The custom layout appears, not the compact one, with nothing clipped at 41 mm; the lock screen and Dynamic Island look as before.
+- The custom layout appears, not the compact one, with nothing clipped at 41 mm; the lock screen and Dynamic Island are unaffected.
+- Nearby trees: the coin line matches the iPhone card's "+N", and there is none for a tree already reported on.
 - Walking, the arrow points the right way relative to travel; standing still it shows **N** and points correctly.
 - The coin picture, the Roboto Slab distance and the gold background render on the Watch.
 - VoiceOver reads the arrow's direction; with the iPhone app stopped, the card drops its distance and arrow.

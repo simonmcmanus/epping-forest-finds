@@ -1140,6 +1140,7 @@ globalThis.__forestFindsTest = {
   communityRefreshFeatures,
   settingsNotInBeta,
   communityNudgeCueText,
+  nearbyLockList,
   communityProximityTier,
   communityQuietSub,
   communityPendingScore,
@@ -21760,6 +21761,26 @@ function setCommunityOverlayRaw(generatedAt, entries) {
   app.communityHighValueChanged();
   app.communityRefreshStatusSlots();
 }
+
+test("each tree on the lock screen carries the coins a verify of it pays", () => {
+  resetData(app);
+  const here = makePoint(app, 51.6612, 0.0431);
+  app.state.trees = [1, 2, 3].map((n) => ({ id: n, tagNumber: 1000 + n, commonName: "Oak", ...makePoint(app, 51.6612 + n / 10000, 0.0431) }));
+  const stored = app.localStorage.getItem("ff-community-local-v1");
+  setCommunityOverlay(5, { "tree:2": { s: "verified", n: 1 } });
+  app.communityWriteLocal({ "tree:3": { status: "NOT_HERE" } });
+  const inputs = { here, treesOn: true, withinMetres: 500, verified: new Set() };
+  const coins = (list) => Array.from(list.trees, (tree) => tree.coins);
+  // Nobody has checked the first (verify and first check), one person the second (verify and confirmation), and for
+  // the third, already reported here, the card offers no coins, matching the Nearby list.
+  assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: true })), [2, 2, undefined]);
+  assert.deepEqual(coins(app.nearbyLockList({ ...inputs, coins: false })), [undefined, undefined, undefined]);
+  setCommunityOverlay(6, { "tree:1": { s: "questioned", st: "NOT_HERE", n: 1 } });
+  app.communityWriteLocal({});
+  assert.equal(app.nearbyLockList({ ...inputs, coins: true }).trees[0].coins, 1);
+  if (stored === null) app.localStorage.removeItem("ff-community-local-v1"); else app.localStorage.setItem("ff-community-local-v1", stored);
+  setCommunityOverlay(0, {});
+});
 
 test("a tree is high value only while checking it could still earn this walker something", () => {
   const base = { enabled: true, target: "tree:1", loaded: true, entry: undefined, reported: false };

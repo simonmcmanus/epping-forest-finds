@@ -1,5 +1,5 @@
 "use strict";
-// The arrow on the Apple Watch walk card (spec/spec-native.md "The card on Apple Watch"): native/ios/App/App/ForestGlance.swift,
+// The arrow and coin line on the Apple Watch card (spec/spec-native.md "The card on Apple Watch"): native/ios/App/App/ForestGlance.swift,
 // compiled with swiftc and run through native/test-glance/main.swift. Set SWIFTC to a compiler that is not on PATH.
 
 const test = require("node:test");
@@ -46,6 +46,9 @@ const heading = (degrees, northUp) => ({ degrees, northUp });
 const directions = [heading(-45, true), heading(180, true), heading(0, false), heading(45, false), heading(90, false), heading(-90, false), heading(180, false), heading(-15, false)];
 const cards = [{ face: "way", distance: "1.4km", name: "Hunting Lodge", arrow: -45, northUp: true }, { face: "finished" }];
 
+// Each nearby tree as the controller asks about it: what a verify pays (absent for none) and whether it is within 10 m.
+const earns = [{ atTree: false }, { atTree: true }, { pays: 0, atTree: false }, { pays: 1, atTree: false }, { pays: 1, atTree: true }, { pays: 2, atTree: false }, { pays: 2, atTree: true }];
+
 let out;
 if (!skip) {
   test.before(() => {
@@ -53,7 +56,7 @@ if (!skip) {
     const driver = path.join(dir, "driver");
     const sources = [path.join(ROOT, "native", "ios", "App", "App", "ForestGlance.swift"), path.join(ROOT, "native", "test-glance", "main.swift")];
     execFileSync(SWIFTC, ["-swift-version", "5", "-o", driver, ...sources], { stdio: ["ignore", "pipe", "pipe"] });
-    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ arrows, directions, cards }) }));
+    out = JSON.parse(execFileSync(driver, { input: JSON.stringify({ arrows, directions, cards, earns }) }));
     fs.rmSync(dir, { recursive: true, force: true });
   });
 }
@@ -88,4 +91,12 @@ check("VoiceOver names the arrow's direction", () => {
 
 check("a card with only some of its fields is read", () => {
   assert.deepEqual(out.cards, cards);
+});
+
+check("a nearby tree's coin line names what a verify pays, and there is none where it pays nothing", () => {
+  assert.deepEqual(out.notes, [
+    null, null, null,
+    "Verify to earn a coin", "Verify the tree to earn a coin",
+    "Verify to earn 2 coins", "Verify the tree to earn 2 coins",
+  ]);
 });
