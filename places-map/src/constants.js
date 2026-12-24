@@ -16,5 +16,5 @@ export const SPUR = 6;
 export const PAD = [-46, -76, 62, 102],
   GW = PAD[2] - PAD[0],
   GH = PAD[3] - PAD[1];
-/* the size of a tree atlas cell holds one tree of each kind, in this order */
+/* the kinds of tree in the picture of trees (trees.webp), in the order they are painted there */
 export const KINDS = ['beech', 'oak', 'hornbeam', 'holly', 'birch', 'lime', 'plane'];

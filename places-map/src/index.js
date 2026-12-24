@@ -42,6 +42,7 @@ export async function create(host) {
   const missing = pictures.findIndex((p) => p.status === 'rejected');
   if (missing >= 0) {
     free();
+    canvas.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext();
     throw new Error(`A picture for the 3D map did not load: ${PICTURES[missing]}`);
   }
 
@@ -71,14 +72,6 @@ export async function create(host) {
 
   const make = () => start({ host, R, canvas, over, tex, size: () => box });
   let map;
-  try {
-    map = make();
-    /* the shaders are built now rather than on the first frame someone sees */
-    map.warm?.();
-  } catch (error) {
-    destroy();
-    throw error;
-  }
 
   /* ---------- frames: none at all while nothing is showing ---------- */
   let frame = 0;
@@ -138,19 +131,29 @@ export async function create(host) {
     map?.destroy();
     free();
     R.dispose();
-    R.forceContextLoss();
+    if (!R.getContext().isContextLost()) R.forceContextLoss();
     canvas.remove();
     over.remove();
+  }
+
+  /* the herds have moved since the map was laid out: lay it out again round them */
+  function relay() {
+    if (herdsNow(host, buildWorld([])) === map.layout) return;
+    map.destroy();
+    map = make();
+  }
+
+  try {
+    map = make();
+  } catch (error) {
+    destroy();
+    throw error;
   }
 
   return {
     open(options) {
       measure();
-      /* the herds have moved since the map was laid out: lay it out again round them */
-      if (herdsNow(host, buildWorld([])) !== map.layout) {
-        map.destroy();
-        map = make();
-      }
+      relay();
       const done = map.open(options);
       now();
       return done;
@@ -167,6 +170,7 @@ export async function create(host) {
     },
     companion(slug) {
       measure();
+      if (slug && !map.visible) relay();
       map.companion(slug);
       run();
     },

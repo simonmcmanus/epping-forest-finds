@@ -12,7 +12,7 @@ import { trains } from './trains.js';
 import { youMarker } from './you.js';
 import { dives } from './dive.js';
 import { font, inside, names } from './names.js';
-import { clamp, distLine, inPoly, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
+import { clamp, distLine, lerp, noise, rnd, shift, smooth, texture, xy } from './util.js';
 
 /* the fade on and off where there is no move to carry the change, in seconds */
 const FADE = 0.3;
@@ -125,15 +125,16 @@ export function start({ host, R, canvas, over, tex, size }) {
     }
     return v;
   }
-  const edges = [
+  /* with a mouse there is room for a building to rise and grow when it is pointed at */
+  const edges = () => [
     ...W.towns.flatMap((t) => t.poly.filter((_, i) => i % 6 === 0).map((p) => [p[0], 0, p[1]])),
-    ...W.marks.map((m) => [m.stand[0], m.H, m.stand[1]]),
+    ...W.marks.map((m) => [m.stand[0], phone() ? m.H : S.hoverLift + m.H * S.hoverOne, m.stand[1]]),
     ...ends.filter((e) => !e.small).map((e) => [e.p[0], 0, e.p[1] + 2]),
   ];
   let room = 300;
   /* on a wide map the names need room at the sides; on a narrow one the land comes first */
   function frame(yaw = YAW) {
-    Object.assign(to, fit(edges, yaw, S.tilt + (phone() ? 0.08 : 0), area().w < 560 ? [0.98, 0.97] : [0.62, 0.94]));
+    Object.assign(to, fit(edges(), yaw, S.tilt + (phone() ? 0.08 : 0), area().w < 560 ? [0.98, 0.97] : [0.62, 0.94]));
     room = to.dist;
     label.forget();
   }
@@ -454,6 +455,7 @@ export function start({ host, R, canvas, over, tex, size }) {
     if (Math.abs(fade - shown) < 0.001) fade = shown;
     if (!fade && !shown) {
       dive.stop();
+      finish(true);
       return false;
     }
     canvas.style.opacity = fade;
@@ -491,8 +493,12 @@ export function start({ host, R, canvas, over, tex, size }) {
     shoot(x, y);
     return ray.intersectObject(t.mesh)[0]?.point || null;
   };
+  /* In the forest the building in front wins. Over the app's map each has a finger-sized area, which can overlap
+     another's, so there the nearest wins */
   function markAt(x, y) {
     const on = dive.on;
+    let best = null;
+    let near = 1e9;
     for (const m of [...W.marks].sort((a, b) => b.v.Y - a.v.Y)) {
       const H = m.H * Math.min(m.pop, 1.08);
       if (H < 0.01 || (on && m.t !== dive.slug)) continue;
@@ -501,9 +507,15 @@ export function start({ host, R, canvas, over, tex, size }) {
       const raw = (a[1] - b[1]) * 1.02;
       const hh = on ? Math.max(raw, phone() ? 44 : 32) : raw;
       const ww = Math.max((hh * m.W) / m.H, on ? (phone() ? 40 : 28) : 0);
-      if (inside(x, y, [a[0] - ww / 2, a[1] - hh, ww, hh])) return m;
+      if (!inside(x, y, [a[0] - ww / 2, a[1] - hh, ww, hh])) continue;
+      if (!on) return m;
+      const d = Math.hypot(x - a[0], y - a[1] + raw / 2);
+      if (d < near) {
+        near = d;
+        best = m;
+      }
     }
-    return null;
+    return best;
   }
   /* a cow from a real collar can be pointed at and opened, like a building. The rest are only scenery */
   function cowAt(x, y) {
@@ -775,7 +787,7 @@ export function start({ host, R, canvas, over, tex, size }) {
         return done;
       }
       if (dive.back) dive.stop();
-      if (x === undefined && asked?.slug === slug) ({ x, y } = asked);
+      if (x === undefined && asked && asked.slug === slug) ({ x, y } = asked);
       asked = null;
       glass(true);
       if (!shown) {

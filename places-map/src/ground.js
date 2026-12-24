@@ -2,7 +2,7 @@
 import ROADS from '../data/roads.json';
 import WATER from '../data/water.json';
 import { PAD, GW, GH } from './constants.js';
-import { rnd, lerp, box, cnv, trace, soft, noise } from './util.js';
+import { rnd, box, cnv, trace, soft, noise } from './util.js';
 export function ground(W, trees, houses, scale) {
   const c = cnv(Math.round(GW * scale), Math.round(GH * scale)),
     g = c.getContext('2d');
