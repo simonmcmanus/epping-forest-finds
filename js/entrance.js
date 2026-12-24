@@ -76,7 +76,8 @@
   // `at` is the earliest moment (ms from the start) a piece may begin; one that appears later begins at once.
   // The panel is already on screen in the page as served, so it only moves, never fades.
   const PIECES = [
-    { selector: "#inspector", at: 0, duration: screen, frames: [{ translate: "0 var(--space-5)" }, { translate: "0 0" }] },
+    // The Christmas robin perched on it rises with it: one piece, so a robin added part-way joins at the same height.
+    { selector: "#inspector, .map-stage > .christmas-robin", at: 0, duration: screen, max: 2, frames: [{ translate: "0 var(--space-5)" }, { translate: "0 0" }] },
     ...(mode !== "full" ? [] : [
       // The sign swings on its top edge and settles.
       {

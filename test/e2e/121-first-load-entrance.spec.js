@@ -48,8 +48,9 @@ const highestDrop = (during, rest) => {
   const settled = new Map(rest.pins.map((pin) => [pin.key, pin.y]));
   return Math.max(0, ...during.pins.filter((pin) => settled.has(pin.key)).map((pin) => settled.get(pin.key) - pin.y));
 };
+// Waits for the group markers: the settled map is made of them, and they can paint after the first landmark pins.
 const painted = async (page) => {
-  await expect.poll(() => page.evaluate(() => window.__map.pins.length), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__map.pins.some((pin) => pin.key.startsWith("group of"))), { timeout: 20_000 }).toBe(true);
   return page.evaluate(() => window.__map);
 };
 // The widest circle painted round the reader's dot, in dot radii (the halo at rest is 2.8).
@@ -135,6 +136,35 @@ async function slowLocation(page, delay) {
   }, delay);
 }
 const frames = (page) => page.evaluate(() => window.__frames);
+// Watches the map's wait for the location from inside the page (window.__hold), so nothing depends on how fast the page
+// loads. `deadline`: notes whether the map can be seen that long after the wait began (timers fire in order of expiry, so
+// the app's own shorter give-up has always run first). `keepOpen`: the wait no longer gives up by itself.
+async function watchHold(page, { deadline = 0, keepOpen = false }) {
+  await page.addInitScript(({ deadline: after, keepOpen: keep }) => {
+    let hold;
+    let release;
+    const seen = () => getComputedStyle(document.getElementById("mapCanvas")).opacity !== "0";
+    Object.defineProperty(window, "entranceMapHold", {
+      configurable: true,
+      set(real) { hold = real; },
+      get: () => hold && ((canvases) => {
+        hold(canvases);
+        window.__hold = { seenAtStart: seen() };
+        if (after) setTimeout(() => { window.__hold.seenByDeadline = seen(); }, after);
+        if (keep) document.getElementById("mapCanvas").getAnimations().filter((a) => a.id === "entrance").forEach((a) => a.pause());
+      }),
+    });
+    Object.defineProperty(window, "entranceMapRelease", {
+      configurable: true,
+      set(real) { release = real; },
+      get: () => (keep ? () => {} : release),
+    });
+    // The first listener to hear the tap notes the map before the entrance hears it, the last one after.
+    window.addEventListener("pointerdown", () => { if (window.__hold) window.__hold.seenBeforeTap = seen(); }, true);
+    window.addEventListener("pointerdown", () => { if (window.__hold) window.__hold.seenAfterTap = seen(); });
+  }, { deadline, keepOpen });
+}
+const holdNotes = (page) => page.evaluate(() => window.__hold);
 // A short walk from High Beach, so the reader's own map is plainly not the stand-in.
 const AWAY = { latitude: 51.6470, longitude: 0.0500, accuracy: 8 };
 
@@ -186,21 +216,23 @@ test.describe("First-load entrance", () => {
 
   test("a location that does not come only holds the map for a few seconds", async ({ page }) => {
     await slowLocation(page, null);
+    await watchHold(page, { deadline: 6_000 });
     await open(page);
-    await expect.poll(async () => (await frames(page)).some((frame) => frame.loaded && frame.seen), { timeout: 8_000 }).toBe(true);
-    const seen = await frames(page);
-    const shown = seen.find((frame) => frame.loaded && frame.seen);
-    expect(shown.fixed).toBe(false);
-    expect(shown.at).toBeLessThan(6_000);
+    await page.waitForFunction(() => window.__hold && "seenByDeadline" in window.__hold, null, { timeout: 20_000 });
+    expect(await holdNotes(page)).toMatchObject({ seenAtStart: false, seenByDeadline: true });
+    expect(await page.evaluate(() => hasRealLocation())).toBe(false);
     await expectNormalState(page);
   });
 
   test("a tap while the map waits for the location shows it at once", async ({ page }) => {
     await slowLocation(page, null);
-    await open(page);
-    await expect(page.locator("#mapCanvas")).toHaveCSS("opacity", "0");
+    await watchHold(page, { keepOpen: true });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.goto("/nearby");
+    await page.waitForFunction(() => window.__hold);
     await page.locator("#inspectorTitle").click();
-    await expect(page.locator("#mapCanvas")).toHaveCSS("opacity", "1", { timeout: 500 });
+    expect(await holdNotes(page)).toMatchObject({ seenAtStart: false, seenBeforeTap: false, seenAfterTap: true });
   });
 
   test("the 3D view offer waits for the entrance to finish, then appears", async ({ page }) => {

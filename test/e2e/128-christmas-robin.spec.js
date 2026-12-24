@@ -57,6 +57,36 @@ test.describe("with motion", () => {
     await expect(snow(page)).toHaveCount(0);
   });
 
+  test("on a later open the perched robin rises with the panel, with no gap under it", async ({ page }) => {
+    await open(page);
+    // The first open's arrival has played once the session is marked (the snow itself may already be gone).
+    await expect.poll(() => page.evaluate(() => sessionStorage.getItem("ff-christmas-robin-seen"))).toBe("1");
+    // The rise is slowed, so the robin is certainly measured while the panel is still on its way up.
+    await page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        if (!document.head) return;
+        const style = document.createElement("style");
+        style.textContent = ":root{--motion-screen:20000ms !important}";
+        document.head.prepend(style);
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    const sample = await page.waitForFunction(() => {
+      const bird = document.querySelector(".christmas-robin");
+      const panel = document.getElementById("inspector");
+      if (!bird || getComputedStyle(bird).visibility !== "visible") return null;
+      const birdBox = bird.getBoundingClientRect();
+      const panelBox = panel.getBoundingClientRect();
+      // Feet on the bottom sheet's top edge, or tucked into the side panel's top corner.
+      const gap = window.innerWidth <= 760 ? panelBox.top - birdBox.bottom : birdBox.top - panelBox.top - 4;
+      return { gap, rising: panel.getAnimations().some((a) => a.id === "entrance" && a.playState === "running") };
+    });
+    const { gap, rising } = await sample.jsonValue();
+    expect(rising).toBe(true);
+    expect(Math.abs(gap)).toBeLessThanOrEqual(2);
+  });
+
   test("the flight and snow wait until the Map setup card is closed", async ({ page }) => {
     await open(page, { path: "/nearby/filter" });
     const card = page.locator("#onboardingOverlay");
