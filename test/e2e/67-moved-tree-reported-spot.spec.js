@@ -209,13 +209,20 @@ test.describe("A moved tree: more states", () => {
   });
 
   test("snapshot: nearby, after confirming a moved tree", async ({ page, context }) => {
+    // Hold the thank-you line's 7 s removal timer, so the frame cannot be taken after it has gone.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => (ms === 7000 ? 0 : real(fn, ms, ...args));
+    });
     await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
     await openMovedTree(page, context, "reported");
     await page.locator(".community-moved-verify-btn").click();
-    await expect(page.locator("#communityThanks, .community-thanks, #communityAnnounce").first()).toBeAttached();
+    await expect(page.locator("#communityThanks")).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect(page.locator("#communityAnnounce")).toHaveText("Verified. Thanks, that's one more checked.");
     await expect(page.locator(".nearest-item").first()).toBeVisible();
     await expect(page.locator(".nearest-item.is-moved-offer")).toHaveCount(0);
     await settle(page);
+    await expect(page.locator("#communityThanks")).toBeVisible();
     await expect(page).toHaveScreenshot("nearby-after-moved-confirm.png", { fullPage: false });
   });
 

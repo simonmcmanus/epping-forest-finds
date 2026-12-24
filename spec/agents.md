@@ -147,7 +147,7 @@ UI is built only from the design system: the `/design-system/` page (`design-sys
 - `js/tree-guide.js` — the tree "How to identify" card: the `TREE_GUIDES` species data (names, cues, photos and credits, links), the photo viewer, the open/close and scroll-hold animation, and the species lens helpers (`treeGuideFor`, `treeGuideSpeciesTrees`). Loaded before `app.js`
 - `js/map-search.js` — map search: the search index, ranking and results. Loaded before `app.js`
 - `js/router.js` — URL routing: screen routes, hash and history entries, query-string arrivals. Loaded before `app.js`
-- `js/location-smoothing.js` — GPS fix ingestion, the glide that eases the You marker to each fix, and the camera that follows it while travelling. Loaded before `app.js`
+- `js/location-smoothing.js` — GPS smoothing: fix ingestion, the glide that eases the You marker toward the newest fix, and the heading-up camera that follows it while it glides. Loaded before `app.js`
 - `js/tilt.js` — tilt camera state and geometry, and the 3D ground projection. Loaded before `app.js`
 - `js/event-alert.js` — nearby-event proximity check and banner. Loaded before `app.js`
 - `js/heads-up.js` — heads-up ordering of the nearby list (skipped while a town category is showing). Loaded before `app.js`

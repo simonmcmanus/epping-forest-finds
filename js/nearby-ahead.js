@@ -321,6 +321,21 @@ function startAheadTransition() {
   transition.startedAt = performance.now();
 }
 
+// Recentre while the dot is still gliding to a fix (walking back on, above all). A camera tween aims where the dot was as
+// it set off, so the map would land behind it and then jump: the view's own ease makes the move instead, and follows it.
+// False when there is no such glide or nothing to ease from, and the usual tween makes the move.
+function easeBackToAheadView() {
+  if (!state.locationGlide || !aheadViewActive() || prefersReducedMotion()) return false;
+  const pose = aheadPoseDrawn();
+  if (!pose) return false;
+  state.aheadTransition = {
+    ...pose, fromAnchor: drawnNearbyAnchor(), inFlight: false, withSlide: false, startedAt: null,
+    durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
+  };
+  requestDraw();
+  return true;
+}
+
 // An animated refit is waiting for the camera move just landed (deferAnimatedNearbyRefit): it makes the change of view, as
 // one move.
 function aheadChangeLeftToQueuedRefit() {

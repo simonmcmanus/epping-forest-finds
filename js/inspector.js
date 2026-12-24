@@ -673,7 +673,10 @@ function treeCheckpointDetailsHtml(tree) {
 }
 
 function showTreeDetails(tree, distance, label) {
-  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true });
+  // The same tree drawn again (its pin tapped twice) is a redraw, not a navigation: nothing slides.
+  const treeKey = `tree:${treeHashKey(tree)}`;
+  const redrawOfShownTree = _lastPlaceDrawnKey === treeKey;
+  setInspectorSelectionChrome({ emoji: treeSpeciesIconHtml(tree.commonName, tree.latinName, "app-icon title-icon") || appIconHtml("tree", "app-icon title-icon"), showBack: true, keepSlide: redrawOfShownTree });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = treeDisplayName(tree);
   const form = treeFormLabel(tree.treeForm);
@@ -694,7 +697,8 @@ function showTreeDetails(tree, distance, label) {
   const treeVisitStamp = treeVisitEntry ? visitStampHtml(treeVisitEntry.count, treeVisitEntry.firstAt) : "";
   const visitLogHtml = `<div class="visit-stamp-slot" data-live-field="visit-log" data-visit-count="${treeVisitStamp ? treeVisitEntry.count : 0}"${treeVisitStamp ? "" : " hidden"}>${treeVisitStamp}</div><span class="sr-only" role="status" data-visit-announce></span>`;
   const factsHtml = `<section class="tree-facts" aria-label="Tree facts">${parts.summaryHtml}${topRow}${arrivalSlotHtml()}${verified.detail}${verified.moved}${communityTopSlotHtml(tree)}${parts.storyHtml}</section>`;
-  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, routeScreenDirection());
+  transitionInspectorBody(`<article class="tree-detail">${factsHtml}${placePartOfHtml(tree)}${namedTreeHtml}${communitySectionHtml(tree)}${visitLogHtml}${typeof treeGuideHtml === "function" ? treeGuideHtml(tree) : ""}<div data-live-nearby>${nearbySectionHtml}</div>${issueHtml}${parts.technicalHtml}${namedTreeSources}</article>`, redrawOfShownTree ? null : routeScreenDirection());
+  _lastPlaceDrawnKey = treeKey;
 }
 
 function placeDetailTitle(place) {
@@ -738,7 +742,10 @@ function historyClaimLabel(place) {
 
 function showLandmarkDetails(place, distance) {
   const emoji = landmarkEmoji(place);
-  setInspectorSelectionChrome({ emoji, showBack: true });
+  // A redraw of the place already on screen (fresh data arriving) is no navigation: it neither slides nor cuts a slide short.
+  const placeKey = placeHashKey(place);
+  const redrawOfShownPlace = _lastPlaceDrawnKey === placeKey;
+  setInspectorSelectionChrome({ emoji, showBack: true, keepSlide: redrawOfShownPlace });
   els.inspectorTools.hidden = true;
   els.inspectorTitle.textContent = placeDetailTitle(place);
   const isEvent = isEventCategory(place);
@@ -815,9 +822,6 @@ function showLandmarkDetails(place, distance) {
   const landmarkHtml = `<article class="place-detail place-detail--${isEvent ? "event" : "landmark"}">${topRow}${descriptionHtml}${visitLogHtml}${communityPlaceTopSlot}${detailsHtml(rows, { labels: isEvent })}${confidenceNoteHtml}${communityPlaceStatus.detail}${communityPlaceMarker}${communityPlaceSection}${isFolklorePlace(place) ? folkloreNote(place, { includeSummary: false, includeSources: false }) : ""}${royalFactHtml}${townPartOf}${townWalkRows}<div data-live-nearby>${relatedLinksHtml}</div>${issueHtml}${ledgerHtml}${folkloreSourcesHtml}${royalSourcesHtml}</article>`;
   // A /find/ landing's place replaces its server-rendered panel in place: no slide-in from the side. Only the first place
   // drawn is that landing: every place opened later has a /find/ address too, and slides in like any other.
-  // A redraw of the place already on screen (fresh data arriving) is no navigation either: any other screen drawn since clears it.
-  const placeKey = placeHashKey(place);
-  const redrawOfShownPlace = _lastPlaceDrawnKey === placeKey;
   const landingPlace = _openedOnFindLanding && Boolean(findLandingSlug()) && !_placeScreenDrawn;
   _placeScreenDrawn = true;
   transitionInspectorBody(landmarkHtml, landingPlace || redrawOfShownPlace ? null : routeScreenDirection());
@@ -1436,7 +1440,7 @@ function markBootFailureShown() {
   _bootFailureShown = true;
 }
 function bootFailureStillShowing() {
-  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.textContent.includes("Could not fully load map data")) return true;
+  if (_bootFailureShown && els.inspectorBody && els.inspectorBody.querySelector("[data-boot-failed]")) return true;
   _bootFailureShown = false;
   return false;
 }
@@ -1557,7 +1561,7 @@ function selectOverview(animate = false) {
   const headerIcon = headerTown
     ? appIconHtml(townButtonIconName(headerTown.signpost) || headerTown.icon || "nearby", "app-icon title-icon title-sign")
     : appIconHtml("epping-forest-sign", "app-icon title-icon title-sign");
-  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, preserveNavHighlight: true, preserveHeaderAction: true });
+  setInspectorSelectionChrome({ emoji: townSheet ? townSheetIconHtml(townSheet) : headerIcon, titleLink: townSheet ? null : NEARBY_PATH, showBack: Boolean(state.nearbyAnchor) || canGoBackInApp(), captureSnapshot: animate, keepSlide: preserveScroll, preserveNavHighlight: true, preserveHeaderAction: true });
   els.inspector.classList.add("nearby-overview");
   setNavScreenActive(els.nearbyToggle);
   els.inspectorTools.hidden = false;
@@ -1646,17 +1650,21 @@ function selectOverview(animate = false) {
 }
 
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
-// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived. A Show everything
+// the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+// The footer's "Something missing from here?" control is rebuilt each time, so its focus goes to the new one. A Show everything
 // button that went (the line about the filters and the count at the foot stand in for each other) passes it to the other one, else
 // to the first row, else to the category rail, and brings it into view: it is not where the reader was.
 function holdNearbyListFocus() {
-  const focused = document.activeElement;
-  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
-  const focusVisible = focused.matches(":focus-visible");
-  const wasShowEverything = focused.matches("[data-nearby-show-everything]");
+  const held = document.activeElement;
+  const footer = "#inspectorBody [data-action='nearby-missing']";
+  const inFooter = Boolean(held && held.matches?.(footer));
+  if (!inFooter && !held?.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = held.matches(":focus-visible");
+  const wasShowEverything = held.matches("[data-nearby-show-everything]");
   return () => {
     if (document.activeElement !== document.body) return;
-    const target = focused.isConnected ? focused : wasShowEverything ? showEverythingFocusFallback() : null;
+    const focused = inFooter ? document.querySelector(footer) : held;
+    const target = focused?.isConnected ? focused : wasShowEverything ? showEverythingFocusFallback() : null;
     if (!target) return;
     // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
@@ -1779,12 +1787,16 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
   // never after it.
-  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  // The thank-you line after a check (communityShowThanks) is not in the new markup and has its own timer: it stays with the
+  // list it sits above, and goes with it when the new markup has no list.
+  const thanks = tpl.content.querySelector(".nearest-list") ? body.querySelector("#communityThanks") : null;
+  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep && node !== thanks) node.remove(); });
   let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node === newRail) { beforeRail = false; return; }
     body.insertBefore(node, beforeRail ? oldRail : keep);
   });
+  if (thanks) body.querySelector(".nearest-list").before(thanks);
   // A card or fold move still running carries the new nodes along from where it has got to.
   const running = _railMotion.get(oldRail);
   if (running) running.rehome();
@@ -2683,7 +2695,7 @@ let _transitionSnapshot = null;
 // Whether the page itself was opened on a /find/<slug>/ or /plaques/<slug>/ address (a shared link, a search result): its server-rendered panel is on screen.
 const _openedOnFindLanding = /^\/(?:find\/(?!events\/?$)|plaques\/)[a-z0-9-]+\/?$/.test(window.location.pathname);
 let _placeScreenDrawn = false;
-// The place the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
+// The place or tree the panel shows right now; any other screen drawn clears it (transitionInspectorBody).
 let _lastPlaceDrawnKey = null;
 // The header title when the snapshot was taken: the title sits in the panel header, outside the screen markup, so the ghost does not carry it.
 let _transitionSnapshotTitle = "";
@@ -2972,14 +2984,18 @@ function materializeScreenSnapshot(newHtml) {
 // The walk whose header is on screen (js/walk-screen.js renderWalkScreen). Any other screen's chrome replaces it, so this is cleared here.
 let walkChromeId = null;
 
-function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, preserveNavHighlight = false, preserveHeaderAction = false }) {
+function setInspectorSelectionChrome({ emoji, titleLink = null, showBack, captureSnapshot = true, keepSlide = false, preserveNavHighlight = false, preserveHeaderAction = false }) {
   // Any screen that is not the Nearby list ends a Nearby cue (Search, Settings, Report, a selected place).
   if (nearbyCue && !isOverviewScreenActive()) nearbyCueClear();
   walkChromeId = null;
   // The Nearby list taking the panel again (selectOverview, the one caller with preserveHeaderAction) is not leaving it.
   if (!preserveHeaderAction) _overviewScreenLeft = true;
-  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes
-  if (captureSnapshot) captureScreenSnapshot();
+  // Cancel any in-flight transition and capture a fresh snapshot before DOM changes. keepSlide: the screen already
+  // shown is being refreshed in place (a location fix, fresh data), so a slide still bringing it in runs on.
+  if (keepSlide) {
+    _transitionSnapshot = null;
+    _pendingSnapshotScreen = null;
+  } else if (captureSnapshot) captureScreenSnapshot();
   else {
     if (_transitionAnimation) {
       _transitionAnimation.cancel();

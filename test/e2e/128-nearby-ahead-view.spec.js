@@ -358,6 +358,37 @@ test("a wheel or drag looks around freely, leaves the walking radius alone, and 
   expect(Math.abs(back.scale / home.scale - 1)).toBeLessThan(0.02);
 });
 
+test("after a look around, walking on brings the map back to the finds ahead by itself, in one eased move", async ({ page, context }) => {
+  // The quiet spell is waited out by moving the page's clock on, not by waiting.
+  await page.addInitScript(() => {
+    const now = performance.now.bind(performance);
+    let skipped = 0;
+    performance.now = () => now() + skipped;
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => nextFrame((stamp) => callback(stamp + skipped));
+    window.__passTime = (ms) => { skipped += ms; state.compassLastEventAt = performance.now(); };
+  });
+  await openAhead(page, 90, 0);
+  const home = await look(page);
+  const box = await page.locator("#mapCanvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 120);
+  for (let i = 0; i < 4; i += 1) await page.mouse.wheel(0, 300);
+  const recentre = page.getByRole("button", { name: "Recentre map" });
+  await expect(recentre).toBeVisible();
+  await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeLessThan(home.scale * 0.5);
+  await page.evaluate(() => window.__passTime(11_000));
+  await record(page);
+  for (const metres of [30, 32]) {
+    const latitude = FOREST.latitude + metres / 111320;
+    await context.setGeolocation({ ...FOREST, latitude });
+    await page.waitForFunction((lat) => Math.abs(state.rawUserLocation.latitude - lat) < 1e-9, latitude);
+  }
+  await expect(recentre).toBeHidden();
+  await settled(page);
+  expectEased(await recorded(page), "walking on after a look around");
+  expectAheadView(await look(page));
+});
+
 test("taking hold of the map while it is still closing in keeps the 3D horizon still under the finger", async ({ page }) => {
   await open(page);
   await page.evaluate(() => { state.map3dEnabled = true; });
