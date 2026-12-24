@@ -55,6 +55,25 @@ async function holdRadiusLabel(page) {
   await page.evaluate(() => { clearTimeout(radiusGestureLabelTimer); radiusGestureLabelTimer = null; });
 }
 
+// Stops the label's linger timer before a gesture, so it cannot go while a busy machine is still easing the map.
+async function keepRadiusLabel(page) {
+  await page.evaluate(() => { window.scheduleRadiusGestureLabelHide = () => {}; });
+}
+
+// The map at rest with the label on it: the pinch's glide, the camera fit and the tilt have landed and the label has stopped moving.
+async function waitForRadiusLabelAtRest(page) {
+  let lastHeight = 0;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => ({
+      landed: !zoomGestureLive() && !state.viewportAnimationFrame && state.tiltBetaSmoothed === state.tiltBetaTarget,
+      height: els.radiusGestureLabel.getBoundingClientRect().height,
+    }));
+    const stable = now.landed && now.height > 0 && Math.abs(now.height - lastHeight) < 0.1;
+    lastHeight = now.height;
+    return stable;
+  }, { intervals: [100] }).toBe(true);
+}
+
 // A pinch leaves the radius between the slider's steps; the thumb sits on the nearest one.
 async function markHintSeen(page) {
   await page.addInitScript(() => localStorage.setItem("ff-radius-pinch-hint-seen-v1", "1"));
@@ -266,22 +285,12 @@ test.describe("Radius gesture with a location fix", () => {
     await page.waitForFunction(() => state.dataLoaded === true);
     await tiltMap(page);
     expect(await page.evaluate(() => tiltActive())).toBe(true);
+    await keepRadiusLabel(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
-    await holdRadiusLabel(page);
     await page.evaluate(() => showRadiusGestureLabel(100));
     // The pitch and the camera fit are still easing after the pinch: read the label once they have landed.
-    let lastHeight = 0;
-    await expect.poll(async () => {
-      await holdRadiusLabel(page);
-      const now = await page.evaluate(() => ({
-        landed: !zoomGestureLive() && !state.viewportAnimationFrame && state.tiltBetaSmoothed === state.tiltBetaTarget,
-        height: els.radiusGestureLabel.getBoundingClientRect().height,
-      }));
-      const stable = now.landed && now.height > 0 && Math.abs(now.height - lastHeight) < 0.1;
-      lastHeight = now.height;
-      return stable;
-    }, { intervals: [100] }).toBe(true);
+    await waitForRadiusLabelAtRest(page);
     const seen = await labelOnScreen(page);
     // Lying down: its far edge is drawn narrower than its near edge, as the ground behind the ring is.
     expect(seen.topEdge).toBeLessThan(seen.bottomEdge);
@@ -313,16 +322,15 @@ test.describe("Radius gesture with a location fix", () => {
     // The 3D ask is not what this shows.
     const notNow = page.getByRole("button", { name: "Not now" });
     if (await notNow.isVisible()) await notNow.click();
+    await keepRadiusLabel(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
     // The glide has landed, so the ring (and the places inside it) is the same every run.
-    await expect.poll(() => page.evaluate(() => !zoomGestureLive())).toBe(true);
-    await expect(radiusLabel(page)).toBeVisible();
-    await holdRadiusLabel(page);
+    await waitForRadiusLabelAtRest(page);
     await page.evaluate(() => { applyWalkingRadiusGesture(10); refreshNearbyRadiusView(); });
     await waitForUiToSettle(page);
+    await waitForRadiusLabelAtRest(page);
     await settleMapIconsAndDraw(page);
-    await holdRadiusLabel(page);
     await expect(radiusLabel(page)).toBeVisible();
     await expect(page).toHaveScreenshot("radius-label-3d.png", { fullPage: false });
   });
