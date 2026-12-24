@@ -272,7 +272,12 @@ async function communityFetchFeatures() {
     const response = await fetch("/api/features", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     if (!response.ok) return false;
     const data = await response.json();
+    // The server could not check membership: a sure answer already on the device stands, at its own age.
+    const kept = communityFeatureCache();
+    if (data && data.unsure && kept && !kept.unsure) return true;
     communityFeaturesMemory = { community: Boolean(data && data.community), at: Date.now(), v: 2 };
+    // With no sure answer to keep, the "no" keeps Community off but is not one to tell the person.
+    if (data && data.unsure) communityFeaturesMemory.unsure = true;
     try { localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory)); } catch {}
     if (typeof applyFeatureGates === "function") applyFeatureGates();
     communityAddCheckToOpenTreeDetail();
@@ -4954,6 +4959,7 @@ function communityAccountHtml() {
   return `<section class="community-account" id="communityAccount" aria-live="polite">
       <p class="community-account-line is-loading" data-account="line"><span class="community-skel-text" aria-hidden="true"></span></p>
       <div data-account="note"></div>
+      <div data-account="offline" role="status"></div>
       <div data-account="recover" hidden>${communityRecoveryHtml()}</div>
     </section>`;
 }
@@ -5012,6 +5018,7 @@ function communityNativeAuthChanged(event) {
     };
     Promise.resolve(communityAccountInflight).catch(() => {}).then(refresh).catch(() => {}).then(() => {
       if (typeof settingsRepaintAccount === "function") settingsRepaintAccount();
+      if (Native.auth.account && typeof settingsRecheckBeta === "function") return settingsRecheckBeta();
     });
     return;
   }
@@ -5030,6 +5037,27 @@ if (typeof Native !== "undefined" && Native.auth && typeof document !== "undefin
     else if (hit("[data-action='native-signin-cancel']")) { event.preventDefault(); Native.auth.cancel(); }
     else if (hit("[data-action='native-signout'], #communitySignOut")) { event.preventDefault(); Native.auth.signOut(); }
   });
+}
+
+// On the web Sign in and Sign out leave the app, which offline would end on a browser error page (the same
+// rule as Settings, setupSettingsAccountRow). Sign out sits in the title panel, so this listens on the document.
+function communitySetOfflineNote(text) {
+  const note = document.querySelector('#communityAccount [data-account="offline"]');
+  if (!note) return;
+  note.innerHTML = text ? `<p class="community-account-note">${escapeHtml(text)}</p>` : "";
+  if (text) note.scrollIntoView({ block: "nearest" });
+}
+if (typeof Native !== "undefined" && !Native.isNative && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("click", (event) => {
+    const link = !navigator.onLine && event.target && event.target.closest
+      && event.target.closest("#communitySignOut, #communityAccount a[href^='/api/auth/login']");
+    if (!link) return;
+    event.preventDefault();
+    communitySetOfflineNote(link.id === "communitySignOut"
+      ? "You're offline. Signing out needs an internet connection."
+      : "You're offline. Signing in needs an internet connection.");
+  });
+  window.addEventListener("online", () => communitySetOfflineNote(""));
 }
 
 const COMMUNITY_SIGNIN_DISMISSED_KEY = "ff-community-signin-dismissed-v1";
@@ -5144,6 +5172,7 @@ function communityResetAccount() {
   line.classList.remove("community-account-quiet", "is-identity-failed");
   line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
   host.querySelector('[data-account="note"]').innerHTML = "";
+  communitySetOfflineNote("");
   host.querySelector('[data-account="recover"]').hidden = true;
 }
 
