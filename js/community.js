@@ -5144,9 +5144,12 @@ const COMMUNITY_IDENTITY_FAILED_NOTE = "Couldn't check your sign-in just now.";
 
 function communityShowIdentityFailed() {
   communityResetHosts(COMMUNITY_IDENTITY_FAILED_NOTE);
-  communityResetAccount();
+  // A background redraw of a line that already shows this state leaves it alone, so keyboard focus stays on its control.
+  const drawn = document.querySelector('#communityAccount [data-account="line"]');
+  const shown = Boolean(drawn && !drawn.hidden && drawn.classList.contains("is-identity-failed"));
+  communityResetAccount(shown);
   const host = document.getElementById("communityAccount");
-  if (!host) return;
+  if (!host || shown) return;
   const line = host.querySelector('[data-account="line"]');
   line.hidden = false;
   line.classList.remove("is-loading");
@@ -5162,15 +5165,17 @@ async function communityIdentityRetry() {
   if (again) again.focus();
 }
 
-function communityResetAccount() {
+function communityResetAccount(keepLine = false) {
   communityApplyHeader(null);
   const host = document.getElementById("communityAccount");
   if (!host) return;
   const line = host.querySelector('[data-account="line"]');
-  line.hidden = false;
-  line.classList.add("is-loading");
-  line.classList.remove("community-account-quiet", "is-identity-failed");
-  line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
+  if (!keepLine) {
+    line.hidden = false;
+    line.classList.add("is-loading");
+    line.classList.remove("community-account-quiet", "is-identity-failed");
+    line.innerHTML = `<span class="community-skel-text" aria-hidden="true"></span>`;
+  }
   host.querySelector('[data-account="note"]').innerHTML = "";
   communitySetOfflineNote("");
   host.querySelector('[data-account="recover"]').hidden = true;
