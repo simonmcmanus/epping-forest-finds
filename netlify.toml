@@ -437,6 +437,13 @@
   [headers.values]
     Cache-Control = "no-cache"
 
+# Apple reads this to let a trail sign's QR code open the App Clip (spec/spec-native.md "App Clip"). It has no extension,
+# so its type has to be named.
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
+
 # The walks list, a walk's own URL and a town's walks tab are the app shell: never indexed, in step with robots.txt's Disallow lines.
 [[headers]]
   for = "/walks"

@@ -93,6 +93,9 @@ A hand-edited route of stops in `data/walks.json`, starting in one town. A walk 
 **Trail sign**
 A physical sign at a walk's start carrying a QR code for `/walks/<id>?from=sign`. See "Arriving from a trail sign" in spec.md.
 
+**App Clip**
+The small iOS app a trail sign's code can open without installing the full app (`native/ios/App/Clip/`). See "App Clip" in spec-native.md.
+
 **Walk progress**
 Which stops of a walk this device has reached, kept only on the device (`ff-walk-progress-v1`); shown on a walk card as "Not started", a ring such as 1/4, or Done.
 

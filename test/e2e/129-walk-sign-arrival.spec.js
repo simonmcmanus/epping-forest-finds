@@ -112,3 +112,20 @@ test.describe("arriving from a trail sign", () => {
     await expect(page).toHaveScreenshot("walk-sign-arrival-welcome.png");
   });
 });
+
+// The iOS App Clip's web view has no sign-in of its own: the server answers it "not a member", and the script the Clip
+// injects (after its native check) is what keeps the walk open. native/ios/App/Clip/beta-gate.js.
+test.describe("the App Clip's web view", () => {
+  test("the sign's walk and welcome card stay open although the page itself has no sign-in", async ({ page }) => {
+    await page.addInitScript({ path: require("node:path").join(__dirname, "..", "..", "native", "ios", "App", "Clip", "beta-gate.js") });
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "declined"));
+    await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: false }) }));
+    await gotoAndWaitForMap(page, SIGN_URL);
+    await expect(page.locator("#inspectorBody [data-walk-start]")).toBeVisible();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
+  });
+});

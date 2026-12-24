@@ -630,7 +630,8 @@ top-left to #e2a13c bottom-right) and writes:
   `native/resources/icon-only.png` (1024, opaque, full bleed, leaf 62%),
   `icon-background.png` (1024 gold gradient) and `icon-foreground.png` (1024
   transparent, leaf 50% to stay in Android's safe zone); the iOS
-  `AppIcon-512@2x.png` (1024, opaque); and per density (mdpi to xxxhdpi) the
+  `AppIcon-512@2x.png` (1024, opaque), and the same file again for the App Clip
+  (`native/ios/App/Clip/Assets.xcassets`); and per density (mdpi to xxxhdpi) the
   Android `ic_launcher.png` (48dp-based, rounded gold tile), `ic_launcher_round.png`
   (circle-cropped) and the 108dp-based adaptive `ic_launcher_background.png` /
   `ic_launcher_foreground.png`. The old tree-mark SVG sources are gone. The
