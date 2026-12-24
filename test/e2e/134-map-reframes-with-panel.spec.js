@@ -246,23 +246,20 @@ test.describe("phone", () => {
     await expectFramed(page, "dragged short", { centred: false });
   });
 
-  test("a map moved by hand keeps its zoom and its middle when the panel is resized", async ({ page }) => {
+  test("a map moved by hand stays where it was put when the panel is resized", async ({ page }) => {
     await open(page, "/walks/turpins-trail");
     await page.mouse.move(195, 160);
     await page.mouse.down();
     await page.mouse.move(225, 180, { steps: 4 });
     await page.mouse.up();
     await settle(page);
-    const middle = () => page.evaluate(() => {
-      const view = bestVisibleCanvasRect();
-      return { x: (view.x + view.width / 2 - state.viewport.tx) / state.viewport.scale, y: (view.y + view.height / 2 - state.viewport.ty) / state.viewport.scale, scale: state.viewport.scale };
-    });
-    const before = await middle();
+    const camera = () => page.evaluate(() => ({ ...state.viewport }));
+    const before = await camera();
     await dragSheetTo(page, 0.3);
     await settle(page);
-    const after = await middle();
+    const after = await camera();
     expect(after.scale).toBeCloseTo(before.scale, 6);
-    expect(Math.hypot(after.x - before.x, after.y - before.y) * after.scale).toBeLessThan(4);
+    expect(Math.hypot(after.tx - before.tx, after.ty - before.ty)).toBeLessThan(4);
   });
 
   test("the walk is reframed in one eased move when the drag is released", async ({ page }) => {
