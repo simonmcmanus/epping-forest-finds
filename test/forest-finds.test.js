@@ -17216,6 +17216,37 @@ test("a fix is never ignored at travelling speed, or after a quiet spell", () =>
   assert.deepEqual(feedFixes([A, B, A, B], { at: (i) => [1000, 2000, 3000, 9000][i] }), [A, B, A, B]);
 });
 
+test("a fix is never ignored because of the High Beach stand-in, and nor is the stand-in", () => {
+  const fixAt = (latitude) => app.applyLocationFix({ coords: { latitude, longitude: 0.045, accuracy: 5 } });
+  const start = () => {
+    resetData(app);
+    resetLocationSmoothing(app);
+    app.state.userLocation = null;
+  };
+
+  // Stand-in, real position, stand-in, then the same real position again: not an echo.
+  start();
+  app.applyDefaultLocation();
+  fixAt(ECHO_A);
+  app.applyDefaultLocation();
+  fixAt(ECHO_A);
+  assert.equal(app.state.userLocation.latitude, ECHO_A);
+  assert.ok(!app.state.userLocation.isDefault, "the real fix replaces the stand-in");
+
+  // The stand-in applies even where it looks like the echo being ignored.
+  start();
+  app.applyDefaultLocation();
+  const { latitude, longitude } = app.state.userLocation;
+  resetLocationSmoothing(app);
+  app.state.userLocation = null;
+  for (const lat of [latitude + 33 / 111320, latitude, latitude + 33 / 111320]) {
+    app.state.userLocation = app.ingestLocationFix(lat, longitude, 5);
+  }
+  app.applyDefaultLocation();
+  assert.equal(app.state.userLocation.isDefault, true);
+  assert.equal(app.state.rawUserLocation.latitude, latitude);
+});
+
 test("a large jump in position lands at once rather than crawling there", () => {
   resetData(app);
   resetLocationSmoothing(app);

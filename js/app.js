@@ -1460,7 +1460,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
   const enteringTilt = !hasRealLocation();
   const previousPoint = state.userLocation && state.userLocation.point;
   const lastAccepted = state.rawUserLocation;
-  state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed);
+  state.userLocation = ingestLocationFix(latitude, longitude, accuracy, performance.now(), speed, position.standIn);
   // An echo fix (ignored) drives nothing: the reader is still where the last accepted fix put them.
   if (lastAccepted && state.rawUserLocation === lastAccepted) {
     return { latitude: lastAccepted.latitude, longitude: lastAccepted.longitude, previousPoint, ignored: true };
@@ -1506,7 +1506,7 @@ function applyLocationFix(position, { preserveSelection = false } = {}) {
 // one thing that pipeline never sets on its own, and is what hasRealLocation() (js/nav.js) reads
 // to tell this apart from an actual GPS fix.
 function applyDefaultLocation() {
-  applyLocationFix({ coords: { latitude: DEFAULT_LOCATION.latitude, longitude: DEFAULT_LOCATION.longitude, accuracy: null } });
+  applyLocationFix({ coords: { latitude: DEFAULT_LOCATION.latitude, longitude: DEFAULT_LOCATION.longitude, accuracy: null }, standIn: true });
   state.userLocation.isDefault = true;
   if (state.walkingDistanceMinutes === DEFAULT_WALKING_DISTANCE_MINUTES) {
     state.walkingDistanceMinutes = DEFAULT_LOCATION_WALKING_DISTANCE_MINUTES;
