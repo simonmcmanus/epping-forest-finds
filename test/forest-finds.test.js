@@ -1225,7 +1225,6 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
   communityPublicNoticeHtml,
-  communityAddPlaceFormHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -12226,7 +12225,7 @@ test("feedback is sent with no position, even with a real fix, and a page addres
 
 test("only the forms that send a position say so in their public notice", () => {
   assert.ok(!app.reportFormHtml().includes("a map position"), "the Feedback form sends no position");
-  assert.ok(app.communityAddPlaceFormHtml().includes("a map position"), "a new place still sends one");
+  assert.ok(app.nearbyMissingFormHtml(false, "", { kind: "place" }).includes("a map position"), "a place the walker is at still sends one");
 });
 
 test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
