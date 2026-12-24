@@ -910,6 +910,9 @@ test.describe("Settings Your account", () => {
       const note = access.getByRole("status").filter({ hasText: noteText });
       await expect(note).toBeVisible();
       await expect(note).toBeInViewport({ ratio: 1 });
+      // The message stays beside the control pressed, not below the Delete account block.
+      const remove = access.getByRole("button", { name: "Delete account" });
+      if (signedIn) expect((await note.boundingBox()).y).toBeLessThan((await remove.boundingBox()).y);
       expect(new URL(page.url()).pathname).toBe("/settings");
       await expect(link).toBeVisible();
       expect(logins).toEqual([]);

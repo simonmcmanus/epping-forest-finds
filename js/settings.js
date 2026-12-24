@@ -214,8 +214,8 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
-      ${settingsDeleteHtml()}
       <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
+      ${settingsDeleteHtml()}
     </section>
     <section class="settings-section settings-walking">
       <h3 class="settings-section-title">Walking radius</h3>
