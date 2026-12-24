@@ -353,9 +353,7 @@ test("every v1 town has a landmark icon and a text-free signpost, a signpost reg
   const paths = RULES.ICON_PATHS;
   assert.equal(towns.length, V1_TOWN_SLUGS.length);
   for (const town of towns) {
-    // These towns have a signpost but no landmark picture.
-    const noLandmark = ["forest-gate"].includes(town.slug);
-    assert.equal(town.icon, noLandmark ? null : `town-${town.slug}`, `${town.slug} landmark icon`);
+    assert.equal(town.icon, `town-${town.slug}`, `${town.slug} landmark icon`);
     assert.equal(town.signpost, `town-${town.slug}-sign`, `${town.slug} signpost`);
     for (const name of [town.icon, town.signpost].filter(Boolean)) {
       assert.ok(paths[name], `${name} is in the icon registry`);

@@ -83,7 +83,7 @@ Inside the native app (`spec-native.md`) the offline files load from the app bun
 | `icon`, `signpost` | Icon registry names (`js/categories.js` `ICON_PATHS`) or `null`; the generator falls back to a generic icon for `null` |
 | `story` | `null`, or `{text, sources: [{label, url}]}`: only text that cites a source |
 
-Forest Gate & Manor Park (`forest-gate`) is the union of the Forest Gate North, Forest Gate South, Manor Park and Little Ilford wards, the ground south of Wanstead Flats (the Flats stay in Wanstead); it has no landmark picture (`icon` is `null`).
+Forest Gate & Manor Park (`forest-gate`) is the union of the Forest Gate North, Forest Gate South, Manor Park and Little Ilford wards, the ground south of Wanstead Flats (the Flats stay in Wanstead).
 
 `loadTowns()` throws on an unknown or duplicate slug, a ring that is not closed or has too few vertices, a centre outside the bounds or border, a vertex outside the bounds, a bad `borderQuality`, an `osm_polygon` whose `borderSource` does not name ODbL, an `ons_ward_union` whose `borderSource` does not name ONS and the Open Government Licence, an `icon` with no registry entry or file, and a story without sources. Counts are never stored: `placesByTown()` places each place by its coordinates and classifies it with `placeLabelFilterKey`, the same rule the map inventory (`scripts/report/map-inventory.js`) uses, so a town's categories are exactly the filter chips it has places for, with the same numbers. Trees, ponds and cows are separate datasets and are not part of a town's place counts. Towns planned for later (the next two) are not in the file until they launch.
 
