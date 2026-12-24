@@ -3,7 +3,7 @@
 // its icon. Tapping an icon only opens the card; the card's chips save the filter set.
 // See spec-data-rendering.md "Nearby filter rail".
 const { test, expect } = require("@playwright/test");
-const { setup, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames, waitForStableBoundingBox, waitForNearbyListStable } = require("./helpers");
 
 // A GPS fix inside Epping Forest, with trees, ponds and pubs around it.
 const FOREST_LOCATION = { latitude: 51.6650, longitude: 0.0450, accuracy: 10 };
@@ -2286,6 +2286,20 @@ test.describe("Nearby category rail fold", () => {
         await waitForUiToSettle(page);
       }
     });
+  });
+});
+
+test.describe("Nearby summary for a returning visitor without location", () => {
+  test.use({ permissions: [] });
+
+  test("with cached cow data and a folded rail, the bar says the walk from High Beach", async ({ page }) => {
+    await page.route("**/api/community/overlay", (route) => route.abort("failed"));
+    await seedFolded(page);
+    await page.addInitScript(() => localStorage.setItem("forest-finds-cow-data-v1", JSON.stringify({ cows: [], pastures: [], updatedAt: Date.now() })));
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await gotoAndWaitForMap(page, "/nearby");
+    await expect(page.locator("#inspectorBody .rail-summary-text")).toContainText("within a 5 min walk of High Beach", { ignoreCase: true });
   });
 });
 

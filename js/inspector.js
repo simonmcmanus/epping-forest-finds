@@ -1422,13 +1422,16 @@ function releaseNearbySkeleton({ timedOut = false } = {}) {
 // The server-rendered /nearby/<slug>/ page keeps its anchor chips for crawlers and no-JS visitors.
 // Once JS is running they become the live filter rail, so the first tap already works in place.
 function swapStaticChipsForRail() {
-  const nav = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
+  const chips = els.inspectorBody && els.inspectorBody.querySelector("nav.nearby-category-nav");
+  const nav = chips || (els.inspectorBody && railNavElement());
   if (!nav || typeof filterRailHtml !== "function") return;
   const line = nav.nextElementSibling;
-  nav.outerHTML = filterRailHtml();
+  // A rail already swapped is repainted: it may have been drawn before there was a location to measure from.
+  if (chips) chips.outerHTML = filterRailHtml();
+  else repaintRail({ animate: false });
   // The static page's summary line was written for the default origin and radius: say what the app now reads.
   if (line && line.matches(".nearby-summary") && nearbySentenceActive()) line.outerHTML = overviewSummaryHtml(false);
-  railAfterInsert();
+  if (chips) railAfterInsert();
 }
 
 // A failed boot with nothing server-rendered to keep writes its error into the panel. Later arrivals
