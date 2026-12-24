@@ -70,7 +70,7 @@ test.describe("Admin beta page", () => {
     await expect(panel.locator("#adminBetaOpen li").first()).toContainText("z999q");
     await expect(panel.locator("#adminBetaOpen li").first()).toContainText("For Bob");
     await expect(panel.locator("#adminBetaStatus")).toContainText("/beta/z999q");
-    expect(calls.find((c) => c.method === "POST").body).toEqual({ action: "create", note: "For Bob" });
+    expect(calls.find((c) => c.method === "POST").body).toEqual({ action: "create", note: "For Bob", greeting: "" });
   });
 
   test("Copy link copies the beta link for that code", async ({ page, context }) => {
@@ -393,4 +393,78 @@ test.describe("Admin beta page", () => {
     expect(shares[0].url).toMatch(/\/beta\/z999q$/);
     expect(JSON.stringify(shares[0])).not.toContain("Zoe");
   });
+
+  const made = (body) => ({ code: "z999q", note: body.note, createdAt: "2026-11-22T10:00:00.000Z", status: "open", ...(body.greeting ? { greeting: body.greeting.trim() } : {}) });
+  const recordShares = (page) => page.addInitScript(() => {
+    window.__shares = [];
+    window.__copies = [];
+    Object.defineProperty(navigator, "share", { value: (data) => { window.__shares.push(data); return Promise.resolve(); }, configurable: true });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (t) => { window.__copies.push(t); return Promise.resolve(); } }, configurable: true });
+  });
+
+  test("Greet them as is sent with the note, and the new link carries the name, not the note", async ({ page }) => {
+    await recordShares(page);
+    const calls = await openBeta(page, okHandler((route, body) => {
+      if (body.action === "create") return json(route, 200, made(body));
+    }));
+    const panel = page.locator("#adminBeta");
+    await expect(panel.locator("li")).toHaveCount(3);
+    const greet = panel.getByLabel("Greet them as");
+    await expect(greet).toHaveAccessibleDescription("Shown on their invite and in their welcome. Leave it blank for no name.");
+    await expect(panel.getByLabel("Name")).toHaveAccessibleDescription("Private. Only you see this.");
+    await panel.getByLabel("Name").fill("Sam from work, owes me a pint");
+    await greet.fill("Mary Jane");
+    await panel.getByRole("button", { name: "Create code" }).click();
+    await expect(panel.locator("li")).toHaveCount(4);
+    expect(calls.find((c) => c.method === "POST").body).toEqual({ action: "create", note: "Sam from work, owes me a pint", greeting: "Mary Jane" });
+    const link = await page.evaluate(() => `${location.origin}/beta/z999q#Mary%20Jane`);
+    await expect(panel.locator("#adminBetaStatus")).toContainText(link);
+    await expect(greet).toHaveValue("");
+    await panel.getByRole("button", { name: "Copy link for z999q" }).click();
+    await expect(panel.locator("#adminBetaStatus")).toContainText(`Copied ${link}`);
+    await panel.getByRole("button", { name: "Share link for z999q" }).click();
+    await expect.poll(() => page.evaluate(() => window.__shares.length)).toBe(1);
+    expect(await page.evaluate(() => window.__copies)).toEqual([link]);
+    const shares = await page.evaluate(() => window.__shares);
+    expect(shares[0].url).toBe(link);
+    expect(JSON.stringify(shares)).not.toContain("pint");
+  });
+
+  test("links for listed codes carry the greeting only when there is one", async ({ page }) => {
+    await recordShares(page);
+    await openBeta(page, (route) => json(route, 200, { codes: [{ ...CODES[0], greeting: "Zoë" }, CODES[1]] }));
+    const panel = page.locator("#adminBeta");
+    await panel.getByRole("button", { name: "Copy link for a234e" }).click();
+    await expect(panel.locator("#adminBetaStatus")).toContainText("Copied");
+    await panel.getByRole("button", { name: "Share link for b345f" }).click();
+    const origin = await page.evaluate(() => location.origin);
+    expect(await page.evaluate(() => window.__copies)).toEqual([`${origin}/beta/a234e#Zo%C3%AB`]);
+    expect((await page.evaluate(() => window.__shares))[0].url).toBe(`${origin}/beta/b345f`);
+  });
+
+  test("each code with a greeting says who it greets, as plain text", async ({ page }) => {
+    await openBeta(page, (route) => json(route, 200, { codes: [{ ...CODES[0], greeting: "<i>Sam</i>" }, CODES[1]] }));
+    const rows = page.locator("#adminBeta li");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: "a234e" })).toContainText("Greets them as <i>Sam</i>");
+    await expect(rows.filter({ hasText: "b345f" })).not.toContainText("Greets them as");
+  });
+
+  test("a refused greeting shows why, keeps what was typed and returns to that field", async ({ page }) => {
+    const error = "Use up to 30 letters, with spaces, apostrophes, hyphens or full stops (like J. R.). Or leave it blank.";
+    await openBeta(page, okHandler((route, body) => {
+      if (body.action === "create") return json(route, 400, { error, field: "greeting" });
+    }));
+    const panel = page.locator("#adminBeta");
+    await expect(panel.locator("li")).toHaveCount(3);
+    await panel.getByLabel("Name").fill("Sam");
+    await panel.getByLabel("Greet them as").fill("Sam 2");
+    await panel.getByRole("button", { name: "Create code" }).click();
+    await expect(panel.locator("#adminBetaStatus")).toHaveText(error);
+    await expect(panel.getByLabel("Greet them as")).toBeFocused();
+    await expect(panel.getByLabel("Greet them as")).toHaveValue("Sam 2");
+    await expect(panel.getByLabel("Name")).toHaveValue("Sam");
+    await expect(panel.locator("li")).toHaveCount(3);
+  });
+
 });
