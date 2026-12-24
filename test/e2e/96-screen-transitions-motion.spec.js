@@ -734,6 +734,9 @@ test.describe("town About tab entrance", () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await openLoughtonFromPlaces(page);
       await waitForUiToSettle(page);
+      // The reader has scrolled to the monarch and seen it play.
+      await page.locator("#inspectorBody .town-royal").evaluate((card) => card.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector("#inspectorBody .tree-history-badge")).opacity === "1");
       await page.waitForFunction(() => !document.getAnimations().some((a) => /^(town-|tree-history-)/.test(a.animationName || "") && a.playState !== "finished"));
       await watchOutgoingCopy(page, ABOUT_PARTS);
       await leave(page);
