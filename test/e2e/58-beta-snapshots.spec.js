@@ -300,6 +300,13 @@ test.describe("Admin beta page snapshots", () => {
     await expect(panel).toHaveScreenshot("admin-beta-list.png");
   });
 
+  test("snapshot: admin beta codes, row greeting the tester by name", async ({ page }) => {
+    const panel = await openBeta(page, (route) => json(route, 200, { codes: [{ ...CODES[1], greeting: "Annie" }] }));
+    const row = panel.locator("li");
+    await expect(row.getByText("Greets them as Annie")).toBeVisible();
+    await expect(row).toHaveScreenshot("admin-beta-row-greeting.png");
+  });
+
   test("snapshot: admin beta codes, empty list", async ({ page }) => {
     const panel = await openBeta(page, (route) => json(route, 200, { codes: [] }));
     await expect(panel.locator("#adminBetaNote")).toBeEnabled();
