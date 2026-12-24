@@ -56,8 +56,33 @@ function tiltActive() {
   // A walk and the forest-wide towns map are always flat: the pitch eases down to it, so the map is drawn tilted until it has
   // (no snap on opening), but a fit solved meanwhile (fitToPoints) is for the flat map.
   if (tiltFlatFitting) return false;
-  // A radius-off survey (category landing, Nearby All) frames the whole forest north-up and flat.
-  return Boolean(hasRealLocation()) && !radiusOffSurvey() && !(typeof townFrameScope === "function" && townFrameScope() && !selectedCompassTarget()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+  // A radius-off survey (category landing, Nearby All) and a town's page are flat too, and ease down to it the same way;
+  // with reduced motion they are flat at once.
+  if (prefersReducedMotion() && (radiusOffSurvey()
+    || (typeof townFrameScope === "function" && townFrameScope() && !selectedCompassTarget()))) return false;
+  return Boolean(hasRealLocation()) && state.tiltBetaSmoothed > TILT_BETA_THRESHOLD;
+}
+
+// Solves a fit for the pitch the map is heading for while it is still well short of it: coming back from a flat screen
+// (a town, a walk) with the phone raised, a fit for the pitch drawn now lands far too wide and the camera then chases it.
+const TILT_LANDING_FIT_GAP_DEG = 5;
+
+function tiltLandingFitDue() {
+  return !prefersReducedMotion() && Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > TILT_LANDING_FIT_GAP_DEG;
+}
+
+function atLandingTilt(solve) {
+  const drawn = { beta: state.tiltBetaSmoothed, bounce: state.tiltLimitBounceSeconds, frame: _tiltActiveFrame };
+  state.tiltBetaSmoothed = tiltBetaTargetNow();
+  state.tiltLimitBounceSeconds = null;
+  _tiltActiveFrame = undefined;
+  _tiltProjectionCache = undefined;
+  try { return solve(); } finally {
+    state.tiltBetaSmoothed = drawn.beta;
+    state.tiltLimitBounceSeconds = drawn.bounce;
+    _tiltActiveFrame = drawn.frame;
+    _tiltProjectionCache = undefined;
+  }
 }
 
 // Developer tuning (`?tilt=ease:0.25,rate:3.2,cap:70,beta:66,blend:14`, read once at boot into state.tiltTuning; see

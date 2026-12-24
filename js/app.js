@@ -502,6 +502,7 @@ const state = {
   chromeDrivenLastFrame: false, // the last drawn frame wrote the arrows from the drawn heading (prepareCanvasForDraw)
   radarConeAlpha: 1, // strength it was last painted at (1 live; fading while the map eases to north-up)
   headingUpEntryAnim: null,
+  landingTiltFit: null, // the framing solved for the pitch the map is still easing to (holdingLandingTiltFit)
   headingUpEntryFitPending: false, // the first heading arrived mid camera move: the first fit after it lands animates once
   selectedBasisPhase: null, // 0..1 progress of the selected camera basis toward its target (selectedBasisWeight)
   selectedBasisAt: null,
@@ -2447,7 +2448,9 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   // single place, so the centre of keepOnScreenPoints stands in for it. See the tick below.
   const finitePoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y);
   const keepPoints = Array.isArray(options.keepOnScreenPoints) ? options.keepOnScreenPoints.filter(finitePoint) : [];
-  const keepAnchor = pivot && options.keepOnScreenRect
+  // Not while the map is also turning to a heading: the place swings round the user with the turn, so its straight path
+  // is not where the map draws it, and pulling toward it would throw the user's marker across the screen.
+  const keepAnchor = pivot && options.keepOnScreenRect && state.headingUpEntryAnim == null
     ? (finitePoint(options.keepOnScreenPrimary) ? options.keepOnScreenPrimary
       : keepPoints.length ? { x: keepPoints.reduce((n, p) => n + p.x, 0) / keepPoints.length,
         y: keepPoints.reduce((n, p) => n + p.y, 0) / keepPoints.length } : null)
@@ -2459,7 +2462,6 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
   const pivotToScreen = pivot
     ? headingUpScreenPointAt(targetViewport, pivot, pivotRotation, cameraOriginPoint(true)) : null;
   const keepFrom = keepAnchor ? worldToScreen(keepAnchor) : null;
-  const keepTo = keepAnchor ? headingUpScreenPointAt(targetViewport, keepAnchor, pivotRotation, cameraOriginPoint(true)) : null;
   const cinematicScaleFloor = cinematic && state.baseFitScale > 0
     ? state.baseFitScale * 0.92
     : deliberateArc ? Math.min(from.scale, targetViewport.scale) * 0.8 : 0;
@@ -2553,6 +2555,9 @@ function moveCamera(targetViewport, durationMs, onComplete, options = {}) {
           const strayed = clamp(Math.hypot(outX, outY) / (80 * pixelRatio()), 0, 1);
           keepGuide = Math.max(keepGuide, strayed * strayed * (3 - 2 * strayed));
           if (keepGuide > 0) {
+            // The landing spot is read at the pitch drawn now: the map may still be tilting up, and a spot read before
+            // it did would leave the pull part-applied on the last frame.
+            const keepTo = headingUpScreenPointAt(targetViewport, keepAnchor, pivotRotation, cameraOriginPoint(true));
             state.viewport.tx += (keepFrom.x + (keepTo.x - keepFrom.x) * eased - drawn.x) * keepGuide;
             state.viewport.ty += (keepFrom.y + (keepTo.y - keepFrom.y) * eased - drawn.y) * keepGuide;
           }
@@ -5265,7 +5270,7 @@ function walkStopNavigable(screen) {
 function tiltFlatScreenActive() {
   // A place the reader has opened (inside a town too) is a location like any other: it follows the phone's pitch, as
   // tiltActive() does. Only the screens that frame many places (a town's own page, its lists) stay flat.
-  if (state.townChoosing || walksPageShowing()) return true;
+  if (state.townChoosing || walksPageShowing() || radiusOffSurvey()) return true;
   // A walk screen is flat (route page, list of stops, reached stop, finish card) except an unreached stop with a location: the
   // reader is being navigated to it, so it follows the phone's pitch. Mirrors selectedCompassTarget's navTarget condition without creating it.
   const walkOpen = walkScreen();
@@ -9316,7 +9321,19 @@ function beginSelectedHeadingUpEntry(options = {}) {
 // (options.ringOnly). Set for the synchronous span of one fit; see nearbyCameraFitPoints.
 let _ringOnlyFit = false;
 
+let _solvingLandingTilt = false;
+
 function alignHeadingUpNavigationViewport(options = {}) {
+  // An animated move while the map is still tilting up (Back from a town with the phone raised) is fitted for the pitch
+  // it will reach, so the zoom lands once rather than starting again when the move ends.
+  if (options.animate && !_solvingLandingTilt && !selectionCameraTransitionActive() && tiltLandingFitDue()) {
+    _solvingLandingTilt = true;
+    try {
+      const moved = atLandingTilt(() => alignHeadingUpNavigationViewport(options));
+      state.landingTiltFit = state.viewportAnimationTo != null ? { target: state.selected, until: performance.now() + LANDING_TILT_HOLD_MS } : null;
+      return moved;
+    } finally { _solvingLandingTilt = false; }
+  }
   if (!options.ringOnly || _ringOnlyFit) return alignHeadingUpNavigationViewportNow(options);
   _ringOnlyFit = true;
   try { return alignHeadingUpNavigationViewportNow(options); } finally { _ringOnlyFit = false; }
@@ -9353,6 +9370,7 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
     else if (options.gpsFollow && !pendingNearbyRefitOptions) deferAnimatedNearbyRefit({ animate: true, durationMs: 300, queuedGpsFollow: true });
     return false;
   }
+  if (!options.force && !options.animate && holdingLandingTiltFit()) return false;
   if (state.clusterZoomed) return false;
   // The first heading arrived while the selection's camera move was in flight and that move has now landed:
   // animate the fit once. Never from the smoothing loop's settle call (see the REVERTED note in the compass tick).
@@ -9623,6 +9641,20 @@ function clearHeadingUpCanvasTransform() {
   }
 }
 
+// How long the compass follow may wait, at most, for the pitch to reach the one the camera move was fitted for.
+const LANDING_TILT_HOLD_MS = 2500;
+
+// The camera has landed on the framing for the pitch the map is still easing to (atLandingTilt): the compass follow
+// leaves it there, or it would zoom out for the pitch drawn now and back in as the map finishes tilting.
+function holdingLandingTiltFit() {
+  const fit = state.landingTiltFit;
+  if (!fit) return false;
+  if (fit.target === state.selected && performance.now() < fit.until && !prefersReducedMotion()
+    && Math.abs(tiltBetaTargetNow() - state.tiltBetaSmoothed) > 0.5) return true;
+  state.landingTiltFit = null;
+  return false;
+}
+
 function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMATION_MS, options = {}) {
   if (!selectedNavigationHeadingUpActive()) return;
   clearHeadingUpCanvasTransform();
@@ -9644,12 +9676,15 @@ function animateToHeadingUpNavigationViewport(durationMs = HEADING_UP_NAV_ANIMAT
   // assumeInspectorOpen: a caller that has just expanded the panel (a followed link) fits against its
   // full footprint, as the flat fit does; measuring now would report the panel mid-transition.
   const focusRect = bestVisibleCanvasRect({ assumeInspectorOpen: Boolean(options.assumeInspectorOpen) });
-  const focus = navigationFocusPoint(focusRect);
-  const maxScale = maxHeadingUpNavigationScale(focus, focusRect);
+  const landingTilt = tiltLandingFitDue();
+  const atFitTilt = landingTilt ? atLandingTilt : (solve) => solve();
+  state.landingTiltFit = landingTilt ? { target: state.selected, until: performance.now() + LANDING_TILT_HOLD_MS } : null;
+  const focus = atFitTilt(() => navigationFocusPoint(focusRect));
+  const maxScale = atFitTilt(() => maxHeadingUpNavigationScale(focus, focusRect));
   // Fit the selected target even when coming from a wider zoom (e.g. walking-radius overview), at the
   // same buffered scale every other route to this state lands on (alignHeadingUpNavigationViewport with
   // force), so the compass follow that comes next finds nothing left to correct.
-  const targetScale = resolveHeadingUpTargetScale(maxScale, state.viewport.scale, true);
+  const targetScale = atFitTilt(() => resolveHeadingUpTargetScale(maxScale, state.viewport.scale, true));
   // force: true, matching maxScale being used directly above rather than through
   // resolveHeadingUpTargetScale -- this is a fresh selection, not the compass follow, so
   // the camera's own placement should not ease from wherever a previous selection last
@@ -9771,10 +9806,15 @@ function selectedBasisRemainingMs(now) {
   }
   if (state.viewportAnimationTo != null) {
     moving = true;
-    const started = state.viewportAnimationStartTime;
-    remaining = Math.max(remaining, started == null ? state.viewportAnimationDuration : started + state.viewportAnimationDuration - now);
+    remaining = Math.max(remaining, cameraTweenRemainingMs(now));
   }
   return moving ? remaining : null;
+}
+
+// Time the camera tween in flight has left (all of it before its first frame).
+function cameraTweenRemainingMs(now) {
+  const started = state.viewportAnimationStartTime;
+  return started == null ? state.viewportAnimationDuration : started + state.viewportAnimationDuration - now;
 }
 
 function advanceSelectedBasis() {
@@ -9869,6 +9909,15 @@ function beginHeadingUpExit(shownHeading, spunByCss) {
     duration: headingUpEntryDurationMs(delta),
   };
   requestDraw();
+}
+
+// Runs the turn back to north-up on the clock of the camera move already under way, so the two land together (never
+// quicker than the shortest turn). With no camera move it keeps its own duration.
+function landHeadingUpExitWithCamera() {
+  if (state.viewportAnimationTo == null) return;
+  const anim = state.headingUpEntryAnim;
+  const landsIn = cameraTweenRemainingMs(anim.startTime);
+  anim.duration = Math.max(HEADING_UP_ENTRY_MIN_ANIMATION_MS, landsIn);
 }
 
 // Gentle at both ends (smootherstep): a cinematic start and landing rather than cubic's abrupt peak.
@@ -10017,12 +10066,13 @@ function prepareCanvasForDraw() {
     }
     state.headingUpEntryFitPending = false;
   } else if (Number.isFinite(state.renderedNavigationHeading) && Number.isFinite(state.compassHeading)
-    && visitorOffMap() && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
-    // The compass is still live but the map stopped following it because the visitor is off the map (a place
-    // was picked from a heading-up Nearby map, or the fix crossed the map edge): ease back to north-up like a lost
-    // heading does, rather than turning in one frame. Any other cause (the location going away) keeps its snap.
-    const spunByCss = tiltRotateXDeg() <= 0 && state.headingUpEntryAnim == null;
+    && state.userLocation && !state.freePan && !prefersReducedMotion() && (typeof document === "undefined" || document.visibilityState !== "hidden")) {
+    // The compass is still live but the screen that opened does not follow it (a town, the all-places map, a walk, a
+    // forest-wide survey, or the visitor is off the map): ease back to north-up like a lost heading does, landing with
+    // the camera move that opens it, rather than turning in one frame. The location going away keeps its snap.
+    const spunByCss = !(state.renderedTiltRotateXDeg > 0) && state.headingUpEntryAnim == null;
     beginHeadingUpExit(spunByCss ? state.compassHeading : state.renderedNavigationHeading, spunByCss);
+    landHeadingUpExitWithCamera();
     state.headingUpEntryFitPending = false;
   } else {
     state.renderedNavigationHeading = null;

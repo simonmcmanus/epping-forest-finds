@@ -159,8 +159,8 @@ function syncAheadView() {
     // A move to or from a browsed spot runs on that slide's clock, so the map makes one move.
     withSlide: nearbyOriginTransitionActive(), startedAt: null, durationMs: AHEAD_VIEW_EASE_MS, anchorOnly: false,
   };
-  // A selected place has its own camera move: only the 3D camera distance is left to ease here.
-  if (state.aheadTransition && hasRealSelection()) {
+  // A selected place, a town, a walk and a forest-wide map have their own camera move: only the 3D camera distance is left to ease here.
+  if (state.aheadTransition && (hasRealSelection() || !nearbyNavigationAnchorActive())) {
     state.aheadTransition = { fromAnchor: anchor, anchorOnly: true, withSlide: false, startedAt: performance.now(), durationMs: AHEAD_VIEW_EASE_MS };
   }
   // A selection fades its own outgoing pins (drawSelectionExitMarkers).
