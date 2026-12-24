@@ -93,13 +93,13 @@ esac
 `;
 
 const ok = name => ({name, app: {slug: 'github-actions'}, status: 'completed', conclusion: 'success'});
-const E2E = ['desktop', 'mobile'].flatMap(p => [1, 2, 3, 4, 5].map(s => `E2E tests (${p}, shard ${s})`));
+const E2E = [['desktop', 3], ['mobile', 11]].flatMap(([p, n]) => Array.from({length: n}, (_, i) => `E2E tests (${p}, shard ${i + 1} of ${n})`));
 const GREEN = ['Unit tests', 'Visual snapshots (desktop + mobile)', ...E2E].map(ok);
 // The gate is open: one required check missing, one E2E shard red.
 const OPEN = GREEN
   .filter(run => run.name !== 'Visual snapshots (desktop + mobile)')
-  .map(run => run.name === 'E2E tests (mobile, shard 1)' ? {...run, conclusion: 'failure'} : run);
-const OPEN_BLOCKERS = ['Visual snapshots (desktop + mobile) is missing', 'E2E tests (mobile, shard 1) concluded failure'];
+  .map(run => run.name === 'E2E tests (mobile, shard 1 of 11)' ? {...run, conclusion: 'failure'} : run);
+const OPEN_BLOCKERS = ['Visual snapshots (desktop + mobile) is missing', 'E2E tests (mobile, shard 1 of 11) concluded failure'];
 
 function runStep({runs = OPEN, pr = {}, failComment = false, runHeadSha} = {}) {
   const {env, script} = loadStep();
@@ -215,7 +215,7 @@ test('the guard reads every check-run attempt (filter=all) so a pending re-run i
 const pending = name => ({name, app: {slug: 'github-actions'}, status: 'queued', conclusion: null});
 
 test('a check still queued leaves the ready PR alone after one read, without waiting', () => {
-  const runs = GREEN.map(run => run.name === 'E2E tests (desktop, shard 2)' ? pending(run.name) : run);
+  const runs = GREEN.map(run => run.name === 'E2E tests (desktop, shard 2 of 3)' ? pending(run.name) : run);
   const res = runStep({runs});
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.checkRunReads.length, 1);
@@ -247,7 +247,7 @@ test('a missing check after an older head\'s run waits for the live head\'s run'
 
 test('a failed check with another still queued waits for that run, which judges both', () => {
   const runs = GREEN.map(run => run.name === 'Unit tests' ? {...run, conclusion: 'failure'}
-    : run.name === 'E2E tests (mobile, shard 3)' ? pending(run.name) : run);
+    : run.name === 'E2E tests (mobile, shard 3 of 11)' ? pending(run.name) : run);
   const res = runStep({runs});
   assert.equal(res.status, 0, res.stderr);
   assert.equal(res.graphql.length, 0);

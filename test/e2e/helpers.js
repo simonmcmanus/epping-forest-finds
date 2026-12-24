@@ -382,6 +382,14 @@ async function waitForUiToSettle(page) {
   }, null, { polling: "raf" });
 }
 
+// The loader gives up on walks.json and towns.json after a real 4s (fetchWalks / fetchTowns, js/loader.js), and a slow machine
+// can spend that booting and settling while a test holds one of them. Where the give-up is not what a test covers, its timer is
+// stretched past the test's own timeout. Call before page.goto.
+const holdBootReadsOpen = (page) => page.addInitScript(() => {
+  const real = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 4000 ? 60000 : ms, ...rest);
+});
+
 /**
  * Wait until every dataset has arrived and the Nearby list is no longer going to be rebuilt by a late data refresh
  * (the debounced overview refresh in js/loader.js), so what is found in the list stays attached.
@@ -651,6 +659,7 @@ module.exports = {
   waitForStableBoundingBox,
   gotoAndWaitForMap,
   settleMapIconsAndDraw,
+  holdBootReadsOpen,
   tapCanvasPoint,
   FIXTURE_TREE,
 };

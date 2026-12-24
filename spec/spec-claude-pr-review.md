@@ -32,8 +32,8 @@ workflow merges a PR. The owner merges by hand.
 
 - `Unit tests`
 - `Visual snapshots (desktop + mobile)`
-- the `E2E tests (<project>, shard <n>)` checks, named from the `ci.yml` e2e job and its matrix
-  (currently desktop and mobile, shards 1..5)
+- the `E2E tests (<project>, shard <n> of <total>)` checks, named from the `ci.yml` e2e job and its matrix
+  (currently 3 desktop and 11 mobile shards)
 
 The guard reads every check run on the head with `filter=all`. The commit's check runs already span every
 workflow run (check suite) on the head, including the skipped draft run; `filter=all` also keeps re-run

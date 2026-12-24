@@ -43,6 +43,9 @@ exports.handler = async (event) => {
     const session = auth.sessionFrom(event);
     if (session) { try { merge = await accountOf(getStore(event), session); } catch { merge = undefined; } }
   }
+  // ?switch=1 is the beta page's "Switch account": the provider asks who is signing in even though it still
+  // has a session. Nobody is signed out first; the callback replaces the session cookie. Ordinary sign-in only.
+  const switching = query.switch === "1" && !admin && query.merge === undefined && !native;
   const url = new URL(`https://${config.domain}/authorize`);
   url.search = new URLSearchParams({
     response_type: "code",
@@ -51,6 +54,7 @@ exports.handler = async (event) => {
     scope: "openid profile",
     state,
     ...(admin ? { prompt: "login", max_age: "0" } : {}),
+    ...(switching ? { prompt: "login" } : {}),
   }).toString();
   return {
     statusCode: 302,

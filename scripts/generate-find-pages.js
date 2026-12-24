@@ -88,8 +88,6 @@ const APP_CANONICAL = '<link rel="canonical" href="https://www.eppingforestfinds
 const APP_OG_TITLE = '<meta property="og:title" content="Epping Forest Finds — offline map of Epping Forest">';
 const APP_OG_DESCRIPTION =
   '<meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest\'s grazing cattle — working with no phone signal.">';
-const APP_OG_IMAGE = '<meta property="og:image" content="https://www.eppingforestfinds.uk/data/icons/icon-512.png">';
-const TOWN_OG_IMAGE_ALT = "The Epping Forest Finds app icon: a green oak leaf on a gold tile";
 const APP_OG_URL = '<meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">';
 const APP_EMPTY_STATE =
   '<p class="empty" hidden>All veteran trees are shown. Use your location to mark yourself on the map and select the nearest tree, cow, or place.</p>';
@@ -625,7 +623,7 @@ function renderPage(page, appHtml, enrichment = {}) {
     "og:description"
   );
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  // app.html's own og:image (a brand icon) is left as-is rather than duplicated here -- two
+  // app.html's own og:image (the longhorn social card) is left as-is rather than duplicated here -- two
   // og:image tags would conflict, and most consumers only read the first one anyway.
   html = replaceOnce(
     html,
@@ -835,11 +833,6 @@ function townCategoryEntries(town, category, towns, places, rules) {
     .sort((a, b) => a.metres - b.metres || townPlaceName(a.place).localeCompare(townPlaceName(b.place)));
 }
 
-/** Town pages share app.html's og:image (the app icon): this adds the alt text spec-marketing section 10 requires beside it. */
-function withOgImageAlt(html) {
-  return replaceOnce(html, APP_OG_IMAGE, `${APP_OG_IMAGE}\n  <meta property="og:image:alt" content="${escapeHtml(TOWN_OG_IMAGE_ALT)}">`, "og:image");
-}
-
 /** One town category page. `context` is { town, category, links, entries, rules, businessesById }. */
 function renderTownCategoryPage(appHtml, context) {
   const { town, category, links, entries, rules, businessesById = new Map(), nearby = false, totalCount = null } = context;
@@ -894,7 +887,6 @@ function renderTownCategoryPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = withOgImageAlt(html);
   // With no card open the booted rail starts folded to its slim bar unless the reader unfolded it, as on bare /nearby.
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
@@ -1060,7 +1052,6 @@ function renderTownHubPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, seoContent, "initial inspector empty-state paragraph");
   // The line under the name is the live town sheet's: the town's one-line tagline (the way out to the towns map is at the foot of the About tab).
@@ -1119,7 +1110,6 @@ function renderTownsIndexPage(appHtml, context) {
   html = replaceOnce(html, APP_OG_TITLE, `<meta property="og:title" content="${escapeHtml(titleTag)}">`, "og:title");
   html = replaceOnce(html, APP_OG_DESCRIPTION, `<meta property="og:description" content="${escapeHtml(description)}">`, "og:description");
   html = replaceOnce(html, APP_OG_URL, `<meta property="og:url" content="${canonical}">`, "og:url");
-  html = withOgImageAlt(html);
   html = replaceOnce(html, "</head>", `  <script type="application/ld+json">${jsonLdText(jsonLd)}</script>\n  ${RAIL_START_FOLDED_SCRIPT}\n</head>`, "</head>");
   html = replaceOnce(html, APP_EMPTY_STATE, list, "initial inspector empty-state paragraph");
   html = forestHeadingHtml(html, rules, "Places");

@@ -2863,7 +2863,7 @@ const RADIUS_LABEL_LEAVE_MS = 260;
 // How far past the ring's far edge a label lying on the ground starts (CSS px on the ground plane).
 const RADIUS_LABEL_GROUND_GAP = 10;
 // The most the label's ground is lengthened by to keep it as tall on screen as it is upright.
-const RADIUS_LABEL_GROUND_MAX_STRETCH = 3;
+const RADIUS_LABEL_GROUND_MAX_STRETCH = 4;
 const RADIUS_PINCH_HINT_SEEN_KEY = "ff-radius-pinch-hint-seen-v1";
 let radiusPinchHintSeenThisPage = false;
 let radiusGestureLabelTimer = null;
