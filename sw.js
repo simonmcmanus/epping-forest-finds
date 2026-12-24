@@ -206,7 +206,7 @@ const WALK_BADGE_SIZES = [96, 192, 384];
 const INSTALL_DEFAULT_BADGE_SIZES = [96, 192];
 const TOWN_BADGE_IDS = [
   "buckhurst-hill", "chingford", "epping", "forest-gate", "high-beach", "leytonstone",
-  "leyton", "loughton", "theydon-bois", "walthamstow", "wanstead", "woodford",
+  "leyton", "loughton", "theydon-bois", "waltham-abbey", "walthamstow", "wanstead", "woodford",
 ];
 // Smallest size first: the install fetch and the data sync work through this list in order.
 const RESPONSIVE_BADGE_URLS = WALK_BADGE_SIZES.flatMap((size) =>
@@ -509,10 +509,14 @@ const DATA_CACHE_OPPORTUNISTIC = [
   "./data/icons/town-high-beach-sign-no-post.png",
   "./data/icons/town-high-beach-badge.png",
   "./data/icons/town-high-beach.png",
+  "./data/icons/town-waltham-abbey-sign.png",
+  "./data/icons/town-waltham-abbey-sign-no-post.png",
+  "./data/icons/town-waltham-abbey-badge.png",
   "./data/icons/town-walthamstow-sign.png",
   "./data/icons/town-walthamstow-sign-no-post.png",
   "./data/icons/town-walthamstow-badge.png",
   "./data/icons/town-walthamstow.png",
+  "./data/icons/town-waltham-abbey.png",
   "./data/icons/town-leytonstone-sign.png",
   "./data/icons/town-leytonstone-sign-no-post.png",
   "./data/icons/town-leytonstone-badge.png",

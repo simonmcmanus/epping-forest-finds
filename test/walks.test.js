@@ -104,7 +104,7 @@ test("a walk whose start lies in two borders belongs to the first town, and is r
   };
   assert.throws(() => validateWalks(mutated("loughton-pub-crawl", move("high-beach")), OPTIONS), /starts in loughton, not high-beach/);
   assert.doesNotThrow(() => validateWalks(mutated("loughton-pub-crawl", move("loughton")), OPTIONS));
-  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", (walk) => { Object.assign(walk.start, { lon: 0.0, lat: 51.74 }); Object.assign(walk.stops[0], { lon: 0.0, lat: 51.74 }); }), OPTIONS), /starts in epping, not loughton/);
+  assert.throws(() => validateWalks(mutated("loughton-pub-crawl", (walk) => { Object.assign(walk.start, { lon: 0.0, lat: 51.74 }); Object.assign(walk.stops[0], { lon: 0.0, lat: 51.74 }); }), OPTIONS), /starts in waltham-abbey, not loughton/);
 });
 
 test("validation rejects a duplicate walk id", () => {
