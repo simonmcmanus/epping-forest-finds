@@ -930,6 +930,7 @@ function applyWatchCheckIn(walk, stopIndex) {
     } else renderWalkScreen({ inPlace: true });
   } else if (document.querySelector(".walk-card")) refreshAfterLateData();
   else if (typeof communityScreenOpen === "function" && communityScreenOpen() && typeof communityRenderContributions === "function") communityRenderContributions();
+  if (result.finished && typeof finishCompletedWalkRecording === "function") finishCompletedWalkRecording(walk);
   requestDraw();
   // The Watch hears back, unless the phone has since moved it on to another walk.
   if (!Native.watch.walkId || Native.watch.walkId === walk.id) publishWalkSnapshot(walk);

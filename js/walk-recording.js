@@ -153,7 +153,7 @@ function startWalkRecording() {
       delete screen.recordMessage;
       setWalkRecordingStatus({ state: "recording", walkId: walk.id, title: walk.title, distanceMetres: 0, durationSeconds: 0 });
       // Then exactly what "Start the walk" does, unless the reader has left this screen meanwhile.
-      if (walkScreen() === screen && !Number.isInteger(screen.stopIndex)) walkNextStop({ startDirections: true });
+      if (walkScreen() === screen && !Number.isInteger(screen.stopIndex)) walkLockStartWalk(() => walkNextStop({ startDirections: true }));
       else if (walkScreen()) renderWalkScreen({ inPlace: true });
       announceWalkRecording("Recording started.");
       return;
@@ -193,6 +193,21 @@ function settleWalkRecording(walk, screen) {
   const { status } = walkRecording;
   // Not again after a failure: the render that shows it comes back here.
   if (screen.complete && !screen.finishFailed && status.state === "recording" && status.walkId === walk.id && walkProgressOf(walk).status === "complete") finishWalkRecording();
+}
+
+// A walk completed by a check-in (lock screen or Watch) while another screen is open: no render of it will come to settle it.
+function finishCompletedWalkRecording(walk) {
+  const { status } = walkRecording;
+  const screen = walkScreen();
+  if (status.state !== "recording" || status.walkId !== walk.id || walkProgressOf(walk).status !== "complete") return;
+  if (screen && screen.walkId === walk.id && screen.complete) return;
+  withWalkRecorder(async (recorder) => {
+    const result = await recorder.finish();
+    if (result.state !== "finished") return;
+    walkRecording.problem = null;
+    setWalkRecordingStatus(result);
+    if (walkScreen()) renderWalkScreen({ inPlace: true });
+  });
 }
 
 function saveWalkRecording() {

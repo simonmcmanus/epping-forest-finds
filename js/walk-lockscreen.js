@@ -270,6 +270,7 @@ async function walkLockMergeOnce() {
   const screen = walkScreen();
   if (finished && screen && screen.walkId === walk.id) setWalkView({ complete: true });
   else if (changed || !active) walkLockRedraw();
+  if (finished) finishCompletedWalkRecording(walk);
   if (active) walkLockSync();
 }
 

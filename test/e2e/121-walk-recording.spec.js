@@ -68,6 +68,17 @@ async function runAsIosApp(page, fake) {
           },
           discard: async () => { calls.push("discard"); write(idle); return idle; },
         },
+        ForestWatch: { send: async () => {}, addListener: async () => {}, pending: async () => ({ checkIns: [] }), ack: async () => {} },
+        ...(fake.lockScreen ? {
+          ForestWalkActivity: {
+            isSupported: async () => ({ supported: true }),
+            start: async () => {},
+            update: async () => {},
+            stop: async () => {},
+            getState: async () => ({ active: false, running: false, checkIns: [] }),
+            addListener: () => {},
+          },
+        } : {}),
       },
     };
     window.__forestFindsGeolocationStubbed = true;
@@ -301,6 +312,21 @@ test.describe("recording a walk for Apple Health", () => {
     expect((await recorderCalls(page)).filter((call) => call === "finish")).toHaveLength(1);
     await button(page, "Finish").click();
     await expect(heading(page, "Walk recorded")).toBeVisible();
+  });
+
+  test("Start and record offers the lock screen, as Start the walk does", async ({ page }) => {
+    await open(page, { lockScreen: true });
+    await expect(page.locator(".walk-lock-row")).toBeVisible();
+    await recordButton(page).click();
+    await expect(page.getByRole("dialog", { name: "Follow this walk on your lock screen?" })).toBeVisible();
+  });
+
+  test("a walk completed by a check-in while another screen is open finishes its recording", async ({ page }) => {
+    await open(page, { progress: { [FOREST]: allButLast(FOREST) } });
+    await recordButton(page).click();
+    await openWalkScreen(page, PUB_CRAWL);
+    await page.evaluate(([id, index]) => applyWatchCheckIn(loadedWalkById(id), index), [FOREST, stopCount(FOREST) - 1]);
+    await expect.poll(async () => (await recorderCalls(page)).filter((call) => call === "finish").length).toBe(1);
   });
 
   test("a Finish that fails says so on screen and keeps the recording", async ({ page }) => {

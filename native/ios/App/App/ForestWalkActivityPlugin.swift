@@ -34,7 +34,8 @@ public class ForestWalkActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // True where Live Activities exist. One the person has switched off in Settings is reported when start fails.
     @objc func isSupported(_ call: CAPPluginCall) {
-        if #available(iOS 16.1, *) {
+        // The widget extension that draws the card needs iOS 17.
+        if #available(iOS 17.0, *) {
             call.resolve(["supported": UIDevice.current.userInterfaceIdiom == .phone])
         } else {
             call.resolve(["supported": false])
