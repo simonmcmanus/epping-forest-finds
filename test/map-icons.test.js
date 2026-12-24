@@ -40,7 +40,28 @@ test("town badges keep their canonical source and render three responsive image 
   const html = renderIcon("town-loughton-badge", "app-icon");
   assert.match(html, /src="data\/icons\/town-loughton-badge\.png"/);
   assert.match(html, /srcset="[^"]*town-loughton-badge-96\.png 96w[^"]*town-loughton-badge-192\.png 192w[^"]*town-loughton-badge-384\.png 384w/);
-  assert.match(html, /sizes="48px"/);
+  assert.match(html, /sizes="60px"/);
+});
+
+test("a town badge's declared size is the width its art is drawn at on each surface", () => {
+  const sizes = (className) => renderIcon("town-loughton-badge", className).match(/sizes="([^"]+)"/)[1];
+  assert.equal(sizes("app-icon title-icon"), "60px");
+  assert.equal(sizes("app-icon walk-place-shield-icon"), "48px");
+  assert.equal(sizes("app-icon town-link-badge"), "18px");
+});
+
+test("each town badge file is as many pixels wide as its srcset says, so rows are not blurry", () => {
+  const slugs = Object.keys(iconRegistry).filter((slug) => /^town-[a-z-]+-badge$/.test(slug));
+  assert.equal(slugs.length, 9);
+  const wrong = [];
+  for (const slug of slugs) {
+    const candidates = renderIcon(slug, "app-icon").match(/srcset="([^"]+)"/)[1].split(",").map((c) => c.trim().split(" "));
+    for (const [file, descriptor] of candidates) {
+      const width = fs.readFileSync(path.join(APP_ROOT, file)).readUInt32BE(16);
+      if (width !== parseInt(descriptor, 10)) wrong.push(`${file} is ${width}px wide, declared ${descriptor}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("every registered app icon has a transparent background around its artwork", () => {
@@ -97,3 +118,44 @@ test("the map icons are drawn at one consistent weight", () => {
   const spread = Math.max(...radii) - Math.min(...radii);
   assert.ok(spread <= 0.1, `map icon sizes span ${spread.toFixed(3)}, which reads as inconsistent artwork`);
 });
+
+// A palette PNG built by hand: the optimiser ships these (scripts/optimise_images.py), at any of the four index depths.
+function palettePng({ width, height, depth, palette, alpha, rows }) {
+  const zlib = require("node:zlib");
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, "ascii");
+    return Buffer.concat([head, data, Buffer.alloc(4)]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = depth;
+  header[9] = 3;
+  const lines = rows.map((indexes, y) => {
+    const line = Buffer.alloc(Math.ceil((width * depth) / 8));
+    indexes.forEach((index, x) => { line[Math.floor((x * depth) / 8)] |= index << (8 - depth - ((x * depth) % 8)); });
+    // Every second row uses the "up" filter, so filtering is undone on the packed bytes.
+    if (!(y % 2)) return Buffer.concat([Buffer.from([0]), line]);
+    const above = Buffer.alloc(line.length);
+    rows[y - 1].forEach((index, x) => { above[Math.floor((x * depth) / 8)] |= index << (8 - depth - ((x * depth) % 8)); });
+    return Buffer.concat([Buffer.from([2]), Buffer.from(line.map((byte, i) => (byte - above[i]) & 255))]);
+  });
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("PLTE", Buffer.from(palette.flat())),
+    chunk("tRNS", Buffer.from(alpha)), chunk("IDAT", zlib.deflateSync(Buffer.concat(lines))), chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+for (const depth of [1, 2, 4, 8]) {
+  test(`the map-icon fit check reads a ${depth}-bit palette PNG with transparency`, () => {
+    const rows = [[0, 1, 1, 0, 1], [1, 0, 0, 1, 1]];
+    const png = palettePng({ width: 5, height: 2, depth, palette: [[10, 20, 30], [200, 150, 100]], alpha: [0], rows });
+    const { width, height, data } = pngPixels(png);
+    assert.deepEqual([width, height], [5, 2]);
+    // Entry 1 has no tRNS byte, so it is opaque.
+    const expected = rows.flat().flatMap((index) => (index ? [200, 150, 100, 255] : [10, 20, 30, 0]));
+    assert.deepEqual([...data], expected);
+  });
+}

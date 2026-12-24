@@ -535,6 +535,30 @@ test.describe("a town's camera frame", () => {
       await waitForUiToSettle(page);
       expect(await frame(), "the town stays framed; the fixes do not pull the camera to the reader").toEqual(before);
     });
+
+    test(`${urlPath}: the map stays on the town while the reader travels past on a train`, async ({ page, context }) => {
+      await open(page, urlPath);
+      await settleCamera(page);
+      const frame = () => page.evaluate(() => {
+        const town = loadedTownBySlug("loughton");
+        const at = worldToScreen(projectLonLat(town.centre.lon, town.centre.lat));
+        return { scale: Math.round(state.viewport.scale), x: Math.round(at.x), y: Math.round(at.y) };
+      });
+      const before = await frame();
+      // The page's clock is handed over and stepped a frame at a time, so the fixes are about a second apart however slow the machine is.
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
+      let carried = 0;
+      for (let fix = 1; fix <= 14; fix += 1) {
+        const latitude = 51.6415 + 0.00015 * fix;
+        await context.setGeolocation({ latitude, longitude: 0.0780 + 0.00015 * fix, accuracy: 10 });
+        await expect.poll(() => page.evaluate((lat) => Math.abs(state.rawUserLocation.latitude - lat) < 1e-6, latitude), { message: "the fix arrived" }).toBe(true);
+        for (let tick = 0; tick < 60; tick += 1) await page.clock.runFor(16);
+        if (await page.evaluate(() => Boolean(state.locationGlide && state.locationGlide.track))) carried += 1;
+      }
+      expect(carried, "the reader was being carried along between fixes, as on a train").toBeGreaterThan(3);
+      expect(await frame(), "the town stays framed; the map does not slide along with the reader").toEqual(before);
+    });
   }
 });
 
@@ -1010,15 +1034,20 @@ test.describe("town page tabs", () => {
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     expect(await animationOf(".town-tabs")).toBe("none");
-    expect(await animationOf(".walk-card-map > svg")).toBe("walk-map-in");
-    expect(await animationOf(".walk-card-icon")).toBe("walk-icon-pop");
-    expect(await animationOf(".walk-card-foot")).toBe("walk-text-in");
-    await expect.poll(() => page.evaluate(() => window.__played.includes("walk-text-in"))).toBe(true);
+    // The first card's entrance starts once it is seen. Read from what has played, not from the card: a busy machine can
+    // take longer between two reads than the entrance lasts.
+    const entrance = ["walk-icon-pop", "walk-map-in", "walk-text-in"];
+    const played = () => page.evaluate((names) => names.filter((name) => window.__played.includes(name)), entrance);
+    await expect.poll(played).toEqual(entrance);
+    await waitForUiToSettle(page);
+    await page.evaluate(() => { window.__played = []; });
 
     await tabs(page).getByRole("link", { name: "Nearby" }).click();
     await expect(page.locator("#inspectorBody .nearest-list .nearest-item").first()).toBeVisible();
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
+    await waitForUiToSettle(page);
+    expect(await played(), "a later visit to the tab plays none of it").toEqual([]);
     expect(await animationOf(".walk-card-icon")).toBe("none");
     expect(await animationOf(".town-tabs")).toBe("none");
   });
@@ -1426,10 +1455,10 @@ test.describe("the town About tab's content", () => {
     }
   });
 
-  test("every town's tagline sits on one line under its name, whole and unclipped, on a 360px phone", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 });
-    const slugs = ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"];
-    for (const slug of slugs) {
+  // One test per town: each boots the app, and nine boots in one test ran past its time on a busy machine.
+  for (const slug of ["loughton", "epping", "buckhurst-hill", "theydon-bois", "chingford", "woodford", "wanstead", "leytonstone", "high-beach"]) {
+    test(`a town's tagline sits on one line under its name, whole and unclipped, on a 360px phone: ${slug}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 740 });
       await open(page, `/places/${slug}/`);
       const m = await page.evaluate(() => {
         const tag = document.querySelector("#inspectorType .town-sheet-tagline"), name = document.querySelector("#inspectorTitle .town-sheet-name"), header = document.querySelector(".inspector-title-section");
@@ -1438,8 +1467,8 @@ test.describe("the town About tab's content", () => {
       });
       expect(m.text, `${slug}: has a tagline`).not.toBe("");
       expect(m, `${slug}: one whole line under the name`).toMatchObject({ lines: 1, clipped: false, belowName: true, inHeader: true });
-    }
-  });
+    });
+  }
 
   test("a town row's tagline is one line, in the Places list and Neighbouring places", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });

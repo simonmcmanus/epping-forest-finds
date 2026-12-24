@@ -1676,12 +1676,16 @@ function selectOverview(animate = false) {
 
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
 // the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
+// The footer's "Something missing from here?" control is rebuilt each time, so its focus goes to the new one.
 function holdNearbyListFocus() {
-  const focused = document.activeElement;
-  if (!focused || !focused.closest?.("#inspectorBody .nearest-list")) return null;
-  const focusVisible = focused.matches(":focus-visible");
+  const held = document.activeElement;
+  const footer = "#inspectorBody [data-action='nearby-missing']";
+  const inFooter = Boolean(held && held.matches?.(footer));
+  if (!inFooter && !held?.closest?.("#inspectorBody .nearest-list")) return null;
+  const focusVisible = held.matches(":focus-visible");
   return () => {
-    if (!focused.isConnected || document.activeElement !== document.body) return;
+    const focused = inFooter ? document.querySelector(footer) : held;
+    if (!focused?.isConnected || document.activeElement !== document.body) return;
     // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const at = scroller ? scroller.scrollTop : 0;
@@ -1797,12 +1801,16 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   // Everything around the rail (a note above it, the results heading, notices, list) is replaced; the rows are carried
   // across by place below so they are not rebuilt. What the new markup puts before its rail goes before the kept rail,
   // never after it.
-  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep) node.remove(); });
+  // The thank-you line after a check (communityShowThanks) is not in the new markup and has its own timer: it stays with the
+  // list it sits above, and goes with it when the new markup has no list.
+  const thanks = tpl.content.querySelector(".nearest-list") ? body.querySelector("#communityThanks") : null;
+  Array.from(body.children).forEach((node) => { if (node !== oldRail && node !== keep && node !== thanks) node.remove(); });
   let beforeRail = true;
   Array.from(tpl.content.childNodes).forEach((node) => {
     if (node === newRail) { beforeRail = false; return; }
     body.insertBefore(node, beforeRail ? oldRail : keep);
   });
+  if (thanks) body.querySelector(".nearest-list").before(thanks);
   // A card or fold move still running carries the new nodes along from where it has got to.
   const running = _railMotion.get(oldRail);
   if (running) running.rehome();
@@ -2966,6 +2974,7 @@ function materializeScreenSnapshot(newHtml) {
   if (sameTabbedPlace) return;
   // Web Animations are not cloned: settle a running "How to identify" move first so the ghost shows the card's end state.
   if (typeof treeGuideSettle === "function") treeGuideSettle(screen);
+  if (typeof settleWalkEntrances === "function") settleWalkEntrances(screen);
   _transitionSnapshot = screen.cloneNode(true);
   // The outgoing screen is cloned wholesale, ids and all -- and #inspectorTitle,
   // #inspectorBody and friends live inside it. Leaving those on the ghost put duplicate ids

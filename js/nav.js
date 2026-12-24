@@ -865,11 +865,11 @@ function requestBackgroundDataSync(options) {
 
 // "Saved for offline": the worker counts what its own caches hold against what this device needs (SAVE_STATUS in
 // sw.js), so the answer never depends on what this page happened to load. The badge sizes this screen can select
-// are the only thing the page contributes. A walk or town badge is drawn from 28 up to 88 CSS px wide
+// are the only thing the page contributes. A walk or town badge is drawn from 18 up to 88 CSS px wide
 // (badgeImageAttributes, js/categories.js), and the browser picks the smallest generated size that covers the
 // drawn width at this screen's density. The display widths are read from badgeImageAttributes itself, so this list
 // cannot drift from what the screens render.
-const BADGE_DISPLAY_CLASSES = ["walk-card-app-icon", "walk-title-icon", "walk-panel-icon", "walk-next-icon", "walk-share-icon", "title-icon", "walk-place-shield-icon", ""];
+const BADGE_DISPLAY_CLASSES = ["walk-card-app-icon", "walk-title-icon", "walk-panel-icon", "walk-next-icon", "walk-share-icon", "title-icon", "walk-place-shield-icon", "town-link-badge", ""];
 function badgeDisplayWidths() {
   const widths = new Set();
   for (const className of BADGE_DISPLAY_CLASSES) {
@@ -2873,7 +2873,7 @@ const RADIUS_LABEL_LEAVE_MS = 260;
 // How far past the ring's far edge a label lying on the ground starts (CSS px on the ground plane).
 const RADIUS_LABEL_GROUND_GAP = 10;
 // The most the label's ground is lengthened by to keep it as tall on screen as it is upright.
-const RADIUS_LABEL_GROUND_MAX_STRETCH = 3;
+const RADIUS_LABEL_GROUND_MAX_STRETCH = 4;
 const RADIUS_PINCH_HINT_SEEN_KEY = "ff-radius-pinch-hint-seen-v1";
 let radiusPinchHintSeenThisPage = false;
 let radiusGestureLabelTimer = null;
@@ -3779,7 +3779,7 @@ function returnAnchoredMapAfterDrag({ recentre = false } = {}) {
 // navigation, pans it freely and it
 // stays where the finger left it, north-up and heading-up alike. While it is free-panned
 // (state.freePan) the passive camera follow stands down (alignHeadingUpNavigationViewport,
-// keepOverviewCenteredOnUser, the resize refit), the map keeps the heading it was explored at, and
+// the resize refit), the map keeps the heading it was explored at, and
 // the recentre button is shown. A deliberate move (a refit with force/animate, a selection, a
 // screen, a tap that relocates) ends it. The pins are paused while the map is dragged and for
 // PAN_SETTLE_MS after it stops, then scanned once around what is on screen (panReachFromViewport).
@@ -3865,6 +3865,7 @@ function beginFreePan() {
     state.headingUpEntryAnim = null;
     setRecentreMapButtonLabel(recentreShowsRoute());
     if (els.recentreMapButton) els.recentreMapButton.hidden = false;
+    if (followsWalkerHeadingUp()) _walkOnNudge = newWalkOnNudge();
     _freePanFadedRing = !selectedCompassTarget();
     if (_freePanFadedRing) fadeWalkingRingTo(0);
   }
@@ -4034,6 +4035,7 @@ function endFreePan({ fade = false, durationMs = ANCHORED_DRAG_RETURN_MS } = {})
   const heldHeading = state.freePanHeading;
   const heldPivot = state.freePanPivot;
   state.freePan = false;
+  cancelWalkOnRecentre();
   state.freePanPivot = null;
   state.freePanPivotRelease = heldPivot && !prefersReducedMotion() && durationMs > 0
     ? { from: heldPivot, startedAt: performance.now(), durationMs }
@@ -4105,6 +4107,71 @@ function recentreMap() {
   });
 }
 
+// -- Going back to the walker by itself ------------------------------------------------------------
+//
+// A nudge while the map follows the walker heading-up stops the following, and the You dot walks off the map. Once
+// they have left the screen alone (WALK_ON_QUIET_MS) and walked on (walkedOnSinceNudge, js/map-gestures.js), the map
+// recentres as if they had tapped Recentre. It is judged only as a GPS fix arrives: there is no timer to leave running,
+// and nobody standing still is pulled away. Held from the nudge until the pan ends or it is cancelled, never re-armed
+// within the same pan.
+let _walkOnNudge = null;
+let _touchesDown = 0;
+
+// The map is following the walker, heading-up, on a screen whose Recentre returns to them: their own real position
+// near the forest, not the High Beach stand-in or a spot they are browsing.
+function followsWalkerHeadingUp() {
+  return Boolean(mapGesturePolicyNow().resumes && nearbyHeadingUpActive()
+    && hasRealLocation() && !isFarFromForest() && !state.nearbyAnchor);
+}
+
+// Measured from the drawn position, which GPS wander is already smoothed out of.
+function newWalkOnNudge() {
+  const { latitude, longitude, accuracy } = state.userLocation;
+  return { at: performance.now(), latitude, longitude, accuracy, fixes: 0 };
+}
+
+function cancelWalkOnRecentre() {
+  _walkOnNudge = null;
+}
+
+// Any touch, wheel or key, on the map or the sheet: the reader is using the screen, so the wait and the walk start again.
+function restartWalkOnWait(event) {
+  if (event.touches) {
+    _touchesDown = event.touches.length;
+    // A row rebuilt under the finger leaves the page, and the end of the touch then reaches that row alone: hear it there.
+    const heard = event.type === "touchstart" ? "addEventListener" : event.targetTouches.length ? null : "removeEventListener";
+    if (heard) for (const type of ["touchend", "touchcancel"]) event.target[heard](type, restartWalkOnWait);
+  }
+  if (!_walkOnNudge || (event.type === "pointermove" && !event.buttons)) return;
+  _walkOnNudge = state.userLocation ? newWalkOnNudge() : null;
+}
+
+// Called with each fix the location watch delivers, after the fix has moved the You dot.
+function recentreIfWalkedOn({ latitude, longitude, accuracy }) {
+  const nudge = _walkOnNudge;
+  if (!nudge) return;
+  if (!followsWalkerHeadingUp() || !freePanEligible() || state.freePanScreen !== freePanScreenKey()) {
+    cancelWalkOnRecentre();
+    return;
+  }
+  const metres = distanceMetres(nudge.latitude, nudge.longitude, latitude, longitude);
+  nudge.fixes = walkedOnSinceNudge(metres, Math.max(Number(nudge.accuracy) || 0, Number(accuracy) || 0)) ? nudge.fixes + 1 : 0;
+  if (nudge.fixes < WALK_ON_FIXES || performance.now() - nudge.at < WALK_ON_QUIET_MS) return;
+  // A finger resting on the map or the sheet has moved nothing lately but is still a touch.
+  if (_touchesDown || state.inspectorDragging) return;
+  recentreMap();
+}
+
+function setupWalkOnRecentre() {
+  const types = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "touchcancel", "wheel", "gesturechange", "keydown"];
+  for (const type of types) document.addEventListener(type, restartWalkOnWait, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    cancelWalkOnRecentre();
+    _touchesDown = 0; // a finger lifted while the page is away is never heard
+  });
+}
+
 // The rows of the gesture table that take every map gesture (wheel, trackpad pinch, two fingers) as free pan without a
 // drag first, so zooming never refits the map back and the way back (Recentre) is offered: a selected place and Community,
 // while the camera is anchored on the reader.
@@ -4139,44 +4206,6 @@ function renderRecentreMapIcon() {
   const button = els.recentreMapButton;
   if (!button || button.querySelector("svg")) return;
   button.insertAdjacentHTML("afterbegin", communityIcon("recentre", "recentre-map-icon"));
-}
-
-// The keyboard's drag and wheel for the focused map. An arrow looks that way (the map slides the other), as a
-// finger drag would, leaving the map where it is put until Recentre. Plus and minus are one wheel notch at the
-// middle of the map: the search area on Nearby, the map itself once it has been moved or a place is open.
-const MAP_KEY_PAN_PX = 80;
-const MAP_KEY_PANS = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-const MAP_KEY_ZOOMS = { "+": -100, "=": -100, "-": 100, "_": 100 };
-
-function onMapKeydown(event, wheel) {
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
-  const pan = MAP_KEY_PANS[event.key];
-  const notch = MAP_KEY_ZOOMS[event.key];
-  if (!pan && !notch) return;
-  event.preventDefault();
-  if (notch) {
-    const rect = els.canvas.getBoundingClientRect();
-    wheel({ deltaY: notch, deltaMode: 0, ctrlKey: false, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, preventDefault() {} });
-    return;
-  }
-  if (state.anchoredDragHold || state.dragging) return;
-  // As a press does: a radius glide from plus or minus ends here, or it would pull the panned map back.
-  if (state.wheelRadiusTargetMinutes != null || state.wheelRadiusSettleTimer != null) {
-    clearTimeout(state.wheelRadiusSettleTimer);
-    endNearbyRadiusWheel();
-  }
-  stopViewportAnimation();
-  markMapMovedAway();
-  state.clusterZoomed = false;
-  exitClusterExpansion({ forgetInHistory: true });
-  if (freePanEligible()) beginFreePan();
-  const step = MAP_KEY_PAN_PX * pixelRatio();
-  beginPanLimitGesture();
-  state.viewport.tx += pan[0] * step;
-  state.viewport.ty += pan[1] * step;
-  clampViewportToPanBounds();
-  if (state.freePan) schedulePanSettle();
-  requestDraw();
 }
 
 function setupMapCanvasHandlers() {
@@ -4458,7 +4487,6 @@ function setupMapCanvasHandlers() {
     zoomAt(Math.exp(-pixels * rate), canvasPoint(event));
   };
   els.canvas.addEventListener("wheel", onMapWheel, { passive: false });
-  els.canvas.addEventListener("keydown", (event) => onMapKeydown(event, onMapWheel));
 
   // Safari's trackpad pinch (see startNearbyRadiusGesture). setupUiZoomLock already stops these
   // from zooming the page itself; here they resize the ring instead, on the same screens the
@@ -4526,6 +4554,7 @@ function setupMapCanvasHandlers() {
   window.addEventListener("blur", () => endAllZoomGestures({ dropPointers: true }));
   window.addEventListener("pagehide", () => endAllZoomGestures({ dropPointers: true }));
 
+  setupWalkOnRecentre();
   setupMapHoverHandlers();
   if (typeof setupTownHoverRows === "function") setupTownHoverRows();
 }

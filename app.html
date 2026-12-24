@@ -38,8 +38,13 @@
   <meta property="og:title" content="Epping Forest Finds — offline map of Epping Forest">
   <meta property="og:description" content="A free offline map of Epping Forest: veteran trees, pubs and cafés, paths, car parks and the forest's grazing cattle — working with no phone signal.">
   <meta property="og:url" content="https://www.eppingforestfinds.uk/nearby">
-  <meta property="og:image" content="https://www.eppingforestfinds.uk/data/icons/icon-512.png">
+  <meta property="og:image" content="https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="GPS-collared English Longhorn cattle grazing in Epping Forest.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://www.eppingforestfinds.uk/assets/home/epping-longhorns-social.jpg">
+  <meta name="twitter:image:alt" content="GPS-collared English Longhorn cattle grazing in Epping Forest.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="data/icons/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="data/icons/apple-touch-icon.png">
@@ -86,7 +91,7 @@
   </div>
   <div class="app">
     <main class="map-stage">
-      <canvas id="mapCanvas" role="application" tabindex="0" aria-label="Interactive map of veteran trees and local landmarks. Arrow keys move it, plus and minus zoom."></canvas>
+      <canvas id="mapCanvas" role="img" tabindex="-1" aria-label="Interactive map of veteran trees and local landmarks"></canvas>
       <canvas id="overlayCanvas" aria-hidden="true"></canvas>
       <!-- On a town whose frame leaves the reader outside it: points from the town towards where they are (js/app.js updateTownUserArrow). -->
       <div id="townUserArrow" class="town-user-arrow" role="img" aria-label="" hidden><img src="data/icons/map-you-are-here.png" width="28" height="28" alt="" aria-hidden="true"></div>
@@ -237,7 +242,7 @@
             <p id="consentBannerText">Shows nearby finds and their distance from you, and helps us understand how people use this site — enabling covers both. <a href="/terms.html" target="_blank" rel="noopener">Privacy Policy</a></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="consentBannerDecline" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="consentBannerAccept" class="button" type="button">Enable location &amp; cookies</button>
           </div>
         </div>
@@ -250,7 +255,7 @@
             <p id="locationInviteMessage"></p>
           </div>
           <div class="consent-banner-actions">
-            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Maybe later</button>
+            <button id="locationInviteDismiss" class="onboarding-skip-btn" type="button">Not now</button>
             <button id="locationInviteButton" class="button" type="button">Enable location</button>
           </div>
         </div>

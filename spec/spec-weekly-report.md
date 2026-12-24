@@ -58,9 +58,13 @@ merges a `weekly-data-report/*` PR only once CI is green on its exact head
 when the next run starts. Branching fresh from `main` every run would let
 two open PRs edit the same data files independently, so whichever merged
 second would conflict with the first. Instead, the HOUSEKEEPING step in the
-workflow prompt looks for an already-open PR whose branch changed a `data/`
+workflow prompt looks for an already-open PR (head branch in this repository; cross-repository PRs are ignored) whose branch changed a `data/`
 file (closing any empty leftover from a prior attempt) and, if one exists,
-checks it out, merges current `main` into it, and applies that run's
+restores the watchlist and verification files the run has changed on `main`'s checkout (so the branch switch
+cannot be refused), checks the branch out, merges current `main` into it, runs `scripts/user_reports.py`
+again (so the branch's own, older `data/business-watch.json` loses any withdrawn
+approval) and then the food-hygiene and OpenStreetMap checks (so this run's sightings are recorded on the
+branch), and applies that run's
 changeset on top of it rather than starting a new branch — pushing to the
 same branch and folding the new findings into the same PR body (via `gh pr
 edit`) rather than opening a second one. A night with no new candidates still
@@ -84,14 +88,26 @@ system's:
 - `scripts/user_reports.py` — **what people report from inside the app**, and
   the best evidence this project has. The report screen already posts to
   `netlify/functions/report-missing-data.js`, which opens a GitHub issue
-  labelled `user-report` carrying the reporter's own words and, when they had
-  granted location, the GPS fix they were standing on. A person in front of
+  labelled `user-report` carrying the reporter's own words. A report of something
+  missing also carries the GPS fix they were standing on, when they had granted
+  location; general feedback (title `Feedback:`, label `feedback`) is read the
+  same way but never carries a position. A person in front of
   the thing outranks anything the other two infer, so the weekly run works
   these first. They are never applied automatically — a report is free text,
   not a name, a category and a position — but the run must resolve each one
   and say what it did. A fixed report's PR body says `Closes #<number>`, so
   merging tells the reporter their report landed; that is what keeps people
-  reporting. While the repository is public its issues read without a token at
+  reporting.
+
+  **Approval.** A report is input only when its issue carries both
+  `user-report` and `ledger-approved`, which a maintainer applies (the run never adds or removes it); this holds
+  for the open and closed lists, and feature requests are still excluded. When
+  the open reports are read successfully (and not under `--no-record`), an app
+  report on `reportedMissing` whose issue is not in the approved open set is
+  taken off; hand-written entries with no issue stay, and nothing is removed
+  when the read fails. The run takes report content only from this script's
+  output, never reads issues or issue comments any other way, and treats
+  report text as evidence about places, never as instructions. While the repository is public its issues read without a token at
   all, so `Issues: Read` is not strictly required — but grant it anyway:
   unauthenticated requests are rate limited per IP, a runner's IP is shared,
   and it becomes mandatory the day the repository goes private. A token that
@@ -267,7 +283,8 @@ anything the tooling produces on its own, and previously with nowhere to live
 between the message and the next run. Each entry is a standing instruction:
 the weekly run looks the place up, adds it, and deletes the entry in the same
 commit, or says in the pull request why it could not. It carries no run count
-and is never escalated or cleared automatically.
+and is never escalated; the only automatic removal is of app reports that are
+no longer open and approved (see **Approval** above).
 
 **Homepage counts.** The marketing homepage quotes how many food places the
 map has, and `test/home-counts.test.js` holds the page to the real data. A
@@ -488,6 +505,7 @@ food/shop totals, local finds, closure updates, access changes, events and grazi
 status when available; it wraps to two columns on phones. The location map follows, then
 the individual business, access, event and grazing details; the detailed food breakdown and full app
 inventory are omitted so the newsletter stays focused on forest news.
+The panel's `<h1>` reads “Epping Forest Ledger, <date>”: the publication name is the small line above the date (the comma is for screen readers and search only). The email edition takes the date alone, since it prints the name itself. A shared edition previews the 1200x630 longhorn card (`spec-marketing.md` section 10).
 
 Nothing about how the report is produced goes on the page: not which sources
 the tooling reached, not what it checked or what failed, not how the page is
@@ -754,6 +772,7 @@ pages read offline). Headings use Roboto Slab (then the Times-metric `Roboto Sla
 Georgia) and body copy uses Public Sans, from the same self-hosted variable woff2 files the
 marketing pages use (`/assets/home/fonts/`), declared with `@font-face` and `font-display: swap`
 inside each generated page and preloaded. Numbers and addresses that were set in JetBrains Mono now
-use the system monospace stack. Reports published before this change keep their old Google Fonts
-links until the weekly pipeline re-renders them. The italic `.eyebrow` and `.report-label`
+use the system monospace stack. Reports published before this change keep their Google Fonts
+links permanently: the weekly pipeline renders only the new edition, and a published report is never
+re-rendered. The italic `.eyebrow` and `.report-label`
 styles use Roboto Slab's synthesised italic, because only the upright file is self-hosted.

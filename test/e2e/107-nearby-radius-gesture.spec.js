@@ -3,7 +3,7 @@
 // them, with or without a location fix, showing the minutes as they go (and a one-time hint the first time).
 // The Nearby panel also carries the Settings slider as another way to set it.
 const { test, expect } = require("@playwright/test");
-const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle } = require("./helpers");
+const { setup, skipOnboarding, mockCowApi, gotoAndWaitForMap, settleMapIconsAndDraw, waitForUiToSettle, waitForMapData } = require("./helpers");
 
 const FOREST_LOCATION = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 const HINT_TEXT = "Pinch to change how far you're searching";
@@ -50,9 +50,23 @@ async function touchCanvas(page, action, { startHalfGap = 0, endHalfGap = 0 } = 
 const radiusLabel = (page) => page.locator("#radiusGestureLabel");
 const minutes = (page) => page.evaluate(() => state.walkingDistanceMinutes);
 
-// Holds the label on screen (a test cannot race its short linger) once a gesture has put it there.
-async function holdRadiusLabel(page) {
-  await page.evaluate(() => { clearTimeout(radiusGestureLabelTimer); radiusGestureLabelTimer = null; });
+// Stops the label's linger timer before a gesture, so it cannot go while a busy machine is still easing the map.
+async function keepRadiusLabel(page) {
+  await page.evaluate(() => { window.scheduleRadiusGestureLabelHide = () => {}; });
+}
+
+// The map at rest with the label on it: the pinch's glide, the camera fit and the tilt have landed and the label has stopped moving.
+async function waitForRadiusLabelAtRest(page) {
+  let lastHeight = 0;
+  await expect.poll(async () => {
+    const now = await page.evaluate(() => ({
+      landed: !zoomGestureLive() && !state.viewportAnimationFrame && state.tiltBetaSmoothed === state.tiltBetaTarget,
+      height: els.radiusGestureLabel.getBoundingClientRect().height,
+    }));
+    const stable = now.landed && now.height > 0 && Math.abs(now.height - lastHeight) < 0.1;
+    lastHeight = now.height;
+    return stable;
+  }, { intervals: [100] }).toBe(true);
 }
 
 // A pinch leaves the radius between the slider's steps; the thumb sits on the nearest one.
@@ -143,6 +157,7 @@ test.describe("Radius gesture with a location fix", () => {
   });
 
   test("the radius label stays on one line, with the walking figure beside the minutes, even at three digits", async ({ page }) => {
+    await keepRadiusLabel(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
     await page.evaluate(() => showRadiusGestureLabel(100));
@@ -220,6 +235,56 @@ test.describe("Radius gesture with a location fix", () => {
     expect(perFrame, "layouts per pinch frame").toBeLessThan(1.6);
   });
 
+  test("a two-finger pinch keeps its pins painted without searching the places again on every frame", async ({ page }) => {
+    // Late data still owes the list one rebuild of its own just after boot: let that pass first.
+    await expect.poll(() => page.evaluate(() => overviewRefreshPending())).toBe(false);
+    // The radius changes on every frame of a pinch, and painting the held pins used to look up what lies inside the new
+    // radius each time: every tree and place in the forest measured again, over half of the frame's script time.
+    await expect.poll(() => page.evaluate(() => _drawnMarkerSpecs.length), { message: "pins on the map before the pinch" }).toBeGreaterThan(0);
+    await touchCanvas(page, "down", { startHalfGap: 40 });
+    const seen = await page.evaluate((frames) => new Promise((resolve) => {
+      const canvas = els.canvas;
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + 120;
+      const fire = (id, x) => canvas.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: id, clientX: x, clientY: cy, bubbles: true, cancelable: true, pointerType: "touch",
+      }));
+      // The community prompt for a tree nearby draws the list once for itself if a fix brings it up just now.
+      communityNudgeCheck = () => {};
+      const realScan = scanOverviewItemsAround;
+      let scans = 0;
+      scanOverviewItemsAround = (...args) => { scans += 1; return realScan(...args); };
+      const radii = new Set();
+      let framesWithPins = 0;
+      let frame = 0;
+      const tick = () => {
+        if (frame > 0) {
+          radii.add(state.walkingDistanceMinutes);
+          if (_drawnMarkerSpecs.length > 0) framesWithPins += 1;
+        }
+        if (frame === frames) {
+          scanOverviewItemsAround = realScan;
+          resolve({ scans, radii: radii.size, framesWithPins });
+          return;
+        }
+        frame += 1;
+        fire(1001, cx - 40 - frame);
+        fire(1002, cx + 40 + frame);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }), 30);
+    await touchCanvas(page, "up", { endHalfGap: 70 });
+    expect(seen.radii, "the radius follows the fingers frame by frame").toBeGreaterThan(20);
+    expect(seen.framesWithPins, "the pins stay painted throughout").toBeGreaterThanOrEqual(29);
+    expect(seen.scans, "searches of the places during the pinch").toBe(0);
+    // Letting go does search once more, so the pins and the list are the ones for the new radius.
+    await expect.poll(() => page.evaluate(() => zoomGestureLive())).toBe(false);
+    await expect.poll(() => page.evaluate(() => activeIconLookup() === _nearbyIconLookupCache.result
+      && _nearbyIconLookupCache.key.includes(`|${state.walkingDistanceMinutes}|`))).toBe(true);
+  });
+
   async function tiltMap(page) {
     await page.evaluate(() => {
       state.tiltBetaTarget = 55;
@@ -266,15 +331,17 @@ test.describe("Radius gesture with a location fix", () => {
     await page.waitForFunction(() => state.dataLoaded === true);
     await tiltMap(page);
     expect(await page.evaluate(() => tiltActive())).toBe(true);
+    await keepRadiusLabel(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
-    await holdRadiusLabel(page);
     await page.evaluate(() => showRadiusGestureLabel(100));
+    // The pitch and the camera fit are still easing after the pinch: read the label once they have landed.
+    await waitForRadiusLabelAtRest(page);
     const seen = await labelOnScreen(page);
     // Lying down: its far edge is drawn narrower than its near edge, as the ground behind the ring is.
     expect(seen.topEdge).toBeLessThan(seen.bottomEdge);
     // Readable: lengthened on the ground so it is drawn about as tall as the upright label, not squashed flat.
-    expect(seen.box.bottom - seen.box.top).toBeGreaterThan(seen.layoutHeight * 0.7);
+    expect(seen.box.bottom - seen.box.top).toBeGreaterThan(seen.layoutHeight * 0.8);
     // Above the ring, attached to it (a ring whose far edge is off the screen keeps its label on the screen edge).
     if (seen.ringTop > 120) {
       expect(seen.box.bottom).toBeLessThanOrEqual(seen.ringTop + 1);
@@ -293,47 +360,57 @@ test.describe("Radius gesture with a location fix", () => {
     expect(await page.evaluate(() => els.radiusGestureLabel.classList.contains("is-on-ground"))).toBe(true);
   });
 
+  // A glide ends a hair away from its last run's radius, so the ring is set to a round one before the picture.
+  async function settleOnTenMinutes(page) {
+    await waitForRadiusLabelAtRest(page);
+    await page.evaluate(() => { applyWalkingRadiusGesture(10); refreshNearbyRadiusView(); });
+    await waitForUiToSettle(page);
+    await waitForRadiusLabelAtRest(page);
+    await settleMapIconsAndDraw(page);
+  }
+
   test("snapshot: radius label lying on the ground in 3D", async ({ page }) => {
     await markHintSeen(page);
     await page.reload();
-    await page.waitForFunction(() => state.dataLoaded === true);
+    // The terrain and forest arrive after dataLoaded: without them the picture is of a half-drawn map.
+    await waitForMapData(page);
     await tiltMap(page);
     // The 3D ask is not what this shows.
     const notNow = page.getByRole("button", { name: "Not now" });
     if (await notNow.isVisible()) await notNow.click();
+    await keepRadiusLabel(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
-    // The glide has landed, so the ring (and the places inside it) is the same every run.
-    await expect.poll(() => page.evaluate(() => !zoomGestureLive())).toBe(true);
-    await expect(radiusLabel(page)).toBeVisible();
-    await holdRadiusLabel(page);
-    await page.evaluate(() => { applyWalkingRadiusGesture(10); refreshNearbyRadiusView(); });
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
-    await holdRadiusLabel(page);
+    await settleOnTenMinutes(page);
     await expect(radiusLabel(page)).toBeVisible();
     await expect(page).toHaveScreenshot("radius-label-3d.png", { fullPage: false });
   });
 
+  // A fresh boot with every map layer in and the 3D card already declined, so neither can change the picture late.
+  async function bootForLabelPicture(page) {
+    await page.addInitScript(() => localStorage.setItem("ff-motion-v1", "declined"));
+    await page.reload();
+    await waitForMapData(page);
+    await keepRadiusLabel(page);
+  }
+
   test("snapshot: radius label while pinching", async ({ page }) => {
     await markHintSeen(page);
-    await page.reload();
-    await page.waitForFunction(() => state.dataLoaded === true);
+    await bootForLabelPicture(page);
     await trackpadPinch(page);
     await expect(radiusLabel(page)).toBeVisible();
     await expect(page.locator("#radiusGestureHint")).toBeHidden();
-    await holdRadiusLabel(page);
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await settleOnTenMinutes(page);
+    await expect(radiusLabel(page)).toBeVisible();
     await expect(page).toHaveScreenshot("radius-label-while-pinching.png", { fullPage: false });
   });
 
   test("snapshot: radius pinch hint on first pinch", async ({ page }) => {
+    await bootForLabelPicture(page);
     await trackpadPinch(page);
     await expect(page.locator("#radiusGestureHint")).toBeVisible();
-    await holdRadiusLabel(page);
-    await waitForUiToSettle(page);
-    await settleMapIconsAndDraw(page);
+    await settleOnTenMinutes(page);
+    await expect(page.locator("#radiusGestureHint")).toBeVisible();
     await expect(page).toHaveScreenshot("radius-pinch-hint.png", { fullPage: false });
   });
 });

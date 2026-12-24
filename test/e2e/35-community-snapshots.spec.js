@@ -583,6 +583,32 @@ test.describe("Community screen snapshots", () => {
     await expect(page).toHaveScreenshot("community-signed-in-check-failed.png", { fullPage: false, animations: "disabled" });
   });
 
+  test("snapshot: community screen, offline sign out", async ({ page, context }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: true, name: "Sam Walker", account: "acct-snapshot" } });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    await context.setOffline(true);
+    await page.locator("#communitySignOut").click();
+    await expect(page.locator("#communityAccount")).toContainText("You're offline. Signing out needs an internet connection.");
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-offline-sign-out.png", { fullPage: false });
+  });
+
+  test("snapshot: community screen, offline sign in", async ({ page, context }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await expect(page.locator("#communityContributions")).not.toHaveClass(/is-loading/);
+    const signIn = page.locator("#communityAccount").getByRole("link", { name: "Sign in" });
+    await expect(signIn).toBeVisible();
+    await context.setOffline(true);
+    await signIn.click();
+    await expect(page.locator("#communityAccount").getByText("Signing in needs an internet connection")).toBeVisible();
+    await settle(page);
+    await expect(page).toHaveScreenshot("community-offline-sign-in.png", { fullPage: false });
+  });
+
   test("snapshot: community account, identity check failed", async ({ page }) => {
     await page.clock.setFixedTime(FROZEN_NOW);
     await page.addInitScript(() => localStorage.setItem("ff-community-account-v1", JSON.stringify({ signedIn: true, name: "Sam Walker", account: "acct-snapshot" })));
@@ -998,6 +1024,23 @@ test.describe("Nearby row reward snapshots", () => {
   test("snapshot: Nearby row just verified", async ({ page }) => {
     const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 700 });
     await expect(row).toHaveScreenshot("nearby-row-just-verified.png", { animations: "allow" });
+  });
+
+  test("snapshot: Nearby, thank-you line after verifying a tree", async ({ page }) => {
+    // Hold the line's 7 s removal timer, so the frame cannot be taken after it has gone.
+    await page.addInitScript(() => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = (fn, ms, ...args) => (ms === 7000 ? 0 : real(fn, ms, ...args));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const row = await rewardRow(page, { status: "VERIFIED", state: "is-just-verified", at: 0 });
+    const thanks = page.locator("#inspectorBody #communityThanks");
+    await expect(thanks).toHaveText("Verified. Thanks, that's one more checked.");
+    await expect(row).not.toHaveClass(/is-just-verified/);
+    await settle(page);
+    await thanks.scrollIntoViewIfNeeded();
+    await expect(thanks).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("nearby-thanks-after-tree-check.png", { fullPage: false });
   });
 
   test("snapshot: Nearby row just reported", async ({ page }) => {
@@ -1558,4 +1601,125 @@ test.describe("Community hero spacing", () => {
       expect(Math.abs(gap.right - gap.left)).toBeLessThanOrEqual(1);
     });
   }
+});
+
+// The tree page's verified chip.
+test.describe("Tree verified chip snapshots", () => {
+  async function openConfirmedTree(page) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript(() => localStorage.setItem("ff-community-nudges-off-v1", "1"));
+    await mockCommunity(page, { me: { signedIn: false } });
+    // Registered after mockCommunity, so this overlay wins over its empty one.
+    await page.route(OVERLAY_ENTRIES, (route) =>
+      route.fulfill(json({ generatedAt: 1, entries: { [`tree:${FIXTURE_TREE.recordNumber}`]: { s: "confirmed", n: 3, t: 1 } } })));
+    await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
+    const chip = page.locator(".detail-top-row .community-verified-chip");
+    await expect(chip).toHaveAttribute("aria-label", "Verified by 3 people");
+    await expect(chip).toContainText("3");
+    await settle(page);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    return chip;
+  }
+
+  test("snapshot: tree detail, verified chip", async ({ page }) => {
+    await openConfirmedTree(page);
+    await expect(page).toHaveScreenshot("tree-detail-verified-chip.png", { fullPage: false });
+  });
+
+  test("snapshot: tree detail, verified chip opened", async ({ page }) => {
+    const chip = await openConfirmedTree(page);
+    await chip.click();
+    await expect(chip).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("#communityVerifiedDetail")).toBeVisible();
+    await expect(page.locator("#communityVerifiedDetail")).toContainText("3 people have confirmed");
+    await settle(page);
+    await expect(page).toHaveScreenshot("tree-detail-verified-chip-opened.png", { fullPage: false });
+  });
+});
+
+test.describe("Missing place sent snapshot", () => {
+  test.use({ geolocation: { latitude: 51.665, longitude: 0.045, accuracy: 10 }, permissions: ["geolocation"] });
+
+  test("snapshot: add a missing place, sent for review", async ({ page }) => {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await page.route(REPORT_URL, (route) => route.fulfill(json({ ok: true })));
+    await page.route("**/.netlify/functions/report-missing-data", (route) => route.fulfill(json({ ok: true })));
+    await setup(page, "/feedback");
+    await page.selectOption("#reportType", "place");
+    await page.fill("#communityPlaceName", "The Test Tavern");
+    await page.selectOption("#communityPlaceType", "Pub");
+    await expect(page.locator("#communityAddPlaceSubmit")).toBeEnabled();
+    await page.click("#communityAddPlaceSubmit");
+    const sent = page.locator(".community-add-place .community-mine");
+    await expect(sent).toContainText("The Test Tavern sent for review");
+    await settle(page);
+    await sent.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await expect(sent).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot("feedback-add-place-sent.png", { fullPage: false });
+  });
+});
+
+// What "Restore" answers under "Back up with a code" (js/community.js communityRestore).
+test.describe("Recovery code restore result snapshots", () => {
+  const OWN_ID = "owndevice0000000000000ab";
+  const CODE = "restoredid1234567890abcd";
+  const RESTORE_URL = new RegExp(`/api/community/overlay\\?me=${CODE}`);
+
+  async function openBackup(page) {
+    await page.clock.setFixedTime(FROZEN_NOW);
+    await page.addInitScript((id) => localStorage.setItem("ff-community-device-v1", id), OWN_ID);
+    await mockCommunity(page, { me: { signedIn: false } });
+    await setup(page, "/community");
+    await page.locator(".community-recover summary").click();
+    await expect(page.locator("#communityRestoreInput")).toBeVisible();
+  }
+
+  async function restore(page, code, message, file) {
+    await page.fill("#communityRestoreInput", code);
+    await page.click("[data-action='community-restore']");
+    const status = page.locator("#communityRecoveryStatus");
+    await expect(status).toHaveText(message);
+    await page.locator("#communityRestoreInput").blur();
+    await settle(page);
+    await status.scrollIntoViewIfNeeded();
+    await expect(status).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  async function mockRestored(page, reports) {
+    await page.route(RESTORE_URL, (route) => route.fulfill(json(new URL(route.request().url()).searchParams.get("list")
+      ? { generatedAt: 1, reports }
+      : { ...SCORE, points: reports.length ? 12 : 0, reports: reports.length, verified: reports.length })));
+  }
+
+  test("snapshot: community screen, recovery code restored", async ({ page }) => {
+    await openBackup(page);
+    await mockRestored(page, [{ id: "r-old-1", kind: "tree", target: "tree:77", status: "VERIFIED", ts: FROZEN_NOW.getTime() - 86_400_000, outcome: "confirmed" }]);
+    await restore(page, CODE, "Restored. 1 report found.", "community-restore-success.png");
+  });
+
+  test("snapshot: community screen, recovery code restored with no reports", async ({ page }) => {
+    await openBackup(page);
+    await mockRestored(page, []);
+    await restore(page, CODE, "Restored. This code has no reports yet.", "community-restore-no-reports.png");
+  });
+
+  test("snapshot: community screen, recovery code not recognised", async ({ page }) => {
+    await openBackup(page);
+    await restore(page, "nonsense!", /doesn't look like a recovery code/, "community-restore-bad-code.png");
+  });
+
+  test("snapshot: community screen, recovery code restore offline", async ({ page, context }) => {
+    await openBackup(page);
+    await context.setOffline(true);
+    await restore(page, CODE, "Connect to the internet to restore your progress.", "community-restore-offline.png");
+  });
+
+  test("snapshot: community screen, recovery code restore failed", async ({ page }) => {
+    await openBackup(page);
+    // The request never reaching the server; an error status is not reported as a failure today.
+    await page.route(RESTORE_URL, (route) => route.abort());
+    await restore(page, CODE, "Couldn't restore right now. Please try again.", "community-restore-failed.png");
+  });
 });

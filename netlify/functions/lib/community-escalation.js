@@ -2,7 +2,17 @@
 // cannot be settled by counting, so each is filed once as a GitHub issue for a person to look at.
 // The ledger of what has been filed lives in the store (`escalations`), so a rebuild never files the
 // same tree twice, and a tree whose conflict later clears and returns is not re-filed either.
+//
+// Off unless switched on (COMMUNITY_CONFLICT_ISSUES=1, production only): the tree and its reports come from anonymous
+// callers and are not checked against the register, so nothing a caller wrote freely may reach the issue.
+const { isProductionDeploy } = require("./deploy-context");
+const { makeGithubIssuePoster } = require("./community-fetch");
+
 const MAX_PER_RUN = 10;
+const RECORD_TARGET = /^tree:[A-Za-z0-9_-]{1,40}$/;
+
+// Trees only: a place conflict is for the admin map, not a GitHub issue.
+const treeConflicts = (computed) => ((computed && computed.conflictDetails) || []).filter((d) => RECORD_TARGET.test(String(d.target)));
 
 const STATUS_TEXT = {
   VERIFIED: "verified it is right",
@@ -26,7 +36,6 @@ function conflictIssue(detail, siteUrl) {
     "## Metadata",
     `- Record number: ${record}`,
     ...(siteUrl ? [`- Tree page: ${siteUrl}/nearby#tree=r${record}`] : []),
-    ...(Number.isFinite(detail.tlat) && Number.isFinite(detail.tlon) ? [`- Listed position: ${detail.tlat}, ${detail.tlon}`, `- Google Maps: https://maps.google.com/?q=${detail.tlat},${detail.tlon}`] : []),
     `- Conflict key: community-conflict-key:${detail.target}`,
   ];
   return {
@@ -38,8 +47,7 @@ function conflictIssue(detail, siteUrl) {
 
 // `post(issue)` files one issue and resolves { number, html_url }. Nothing is filed without it.
 async function escalateConflicts(store, computed, { post, siteUrl = "", max = MAX_PER_RUN } = {}) {
-  // Trees only: a place conflict is for the admin map, not a GitHub issue.
-  const details = ((computed && computed.conflictDetails) || []).filter((d) => /^tree:/.test(String(d.target)));
+  const details = treeConflicts(computed);
   if (!post) return { filed: 0, pending: details.length, skipped: "no-github" };
   const ledger = (await store.get("escalations")) || {};
   let filed = 0;
@@ -60,4 +68,10 @@ async function escalateConflicts(store, computed, { post, siteUrl = "", max = MA
   return { filed, failed, pending };
 }
 
-module.exports = { escalateConflicts, conflictIssue, MAX_PER_RUN };
+// What both rebuild jobs call.
+async function escalateIfEnabled(store, computed, { siteUrl = "" } = {}) {
+  if (!isProductionDeploy() || process.env.COMMUNITY_CONFLICT_ISSUES !== "1") return { filed: 0, pending: treeConflicts(computed).length, skipped: "off" };
+  return escalateConflicts(store, computed, { post: makeGithubIssuePoster(), siteUrl });
+}
+
+module.exports = { escalateConflicts, escalateIfEnabled, conflictIssue, MAX_PER_RUN };

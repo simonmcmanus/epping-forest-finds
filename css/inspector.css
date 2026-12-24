@@ -1160,6 +1160,11 @@ button.settings-toggle.has-update::after {
   line-height: 1.6;
 }
 
+/* A short screen drops the welcome line, so Sign in in the first card is in view without scrolling. */
+@media (max-height: 700px) {
+  .settings-intro { display: none; }
+}
+
 .settings-form > .settings-section {
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -1213,8 +1218,6 @@ button.settings-toggle.has-update::after {
 }
 .settings-form .settings-refresh { border-top: 1px solid var(--line); padding-top: var(--space-3); gap: 12px; }
 .settings-form #settingsAccountBody { display: grid; gap: var(--list-gap); }
-.settings-form .settings-signin-hint { margin: 0; }
-.settings-form .settings-inline-link { font: inherit; font-weight: 700; color: var(--nav); text-decoration: underline; }
 .settings-troubleshooting { border-top: 1px solid var(--line); padding-top: 4px; }
 .settings-troubleshooting summary {
   display: flex; align-items: center; gap: var(--space-2); min-height: 44px;
@@ -5302,30 +5305,31 @@ a.walk-place-item:focus-visible { outline: 2px solid var(--tree); }
 .walk-place-static { cursor: default; }
 /* Every difficulty tag has the same small icon (.walk-difficulty-icon) before its label. */
 .walk-difficulty-icon { flex: none; width: 28px; height: 28px; display: block; }
-/* A walk list's first render only (.walk-list--enter, added once per list by walkCardsHtml): the map fades in, then the badge pops out
-   with a small overshoot, then the text fades up out of a slight blur, ~140ms apart (under ~700ms in all). Later renders (a GPS
-   fix, a refresh) draw the settled list. */
+/* "The walk draws itself": a card's entrance, played once when it is first seen (js/app.js armWalkEntrances sets .is-waiting until
+   then, .is-entering while it plays): the map fades in as the route draws from its start to its end, then the badge pops out with a
+   small overshoot and the text fades up out of a slight blur (about a second in all). --walk-order staggers cards seen together;
+   --walk-elapsed carries an entrance on across a re-render. Without the classes a card is simply complete. */
 @keyframes walk-map-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes walk-route-draw { from { stroke-dashoffset: 1.05; } to { stroke-dashoffset: 0; } }
 @keyframes walk-icon-pop { 0% { opacity: 0; transform: scale(0.9); } 60% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
 @keyframes walk-text-in { from { opacity: 0; filter: blur(4px); } to { opacity: 1; filter: blur(0); } }
-.walk-list--enter > li { --walk-seq: 0ms; }
-.walk-list--enter > li:nth-child(2) { --walk-seq: 40ms; }
-.walk-list--enter > li:nth-child(3) { --walk-seq: 80ms; }
-.walk-list--enter > li:nth-child(n+4) { --walk-seq: 100ms; }
-.walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
-.walk-list--enter .walk-card-icon { --walk-pop: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + 140ms) both; animation: var(--walk-pop); }
-.walk-list--enter .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + 280ms) both; }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-list > li.is-waiting :is(.walk-card-map > svg, .walk-card-progress, .walk-card-icon, .walk-card-foot) { opacity: 0; }
+  .walk-list > li:is(.is-waiting, .is-entering) .walk-map-draw { stroke-dasharray: 1 2; stroke-dashoffset: 1.05; }
+  .walk-list > li.is-entering { --walk-seq: calc(min(var(--walk-order, 0), 3) * var(--motion-fast) / 3 - var(--walk-elapsed, 0ms)); }
+  .walk-list > li.is-entering :is(.walk-card-map > svg, .walk-card-progress) { animation: walk-map-in var(--motion-slow) var(--ease-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering .walk-map-draw { animation: walk-route-draw calc(var(--motion-slow) * 2) var(--ease-in-out) var(--walk-seq) both; }
+  .walk-list > li.is-entering .walk-card-icon { --walk-pop: walk-icon-pop var(--motion-slow) cubic-bezier(0.3, 1.4, 0.5, 1) calc(var(--walk-seq) + var(--motion-slow) * 2) both; animation: var(--walk-pop); }
+  .walk-list > li.is-entering .walk-card-foot { animation: walk-text-in var(--motion-slow) var(--ease-out) calc(var(--walk-seq) + var(--motion-slow) * 2 + var(--motion-fast)) both; }
+}
 /* The Walks page, on each open: every badge swells a little and settles, one after another down the page (--walk-pulse, a step of
    --motion-fast each), after the entrance has finished. No fill, so it never overrides the entrance before it starts. */
 @keyframes walk-icon-pulse { 0%, 100% { transform: none; } 50% { transform: scale(1.08); } }
 @media (prefers-reduced-motion: no-preference) {
   .walk-list--pulse .walk-card-icon { animation: walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
-  .walk-list--enter.walk-list--pulse .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
+  .walk-list--pulse > li.is-entering .walk-card-icon { animation: var(--walk-pop), walk-icon-pulse calc(var(--motion-slow) * 2) var(--ease-in-out) calc(var(--motion-slow) * 3 + var(--walk-pulse, 0) * var(--motion-fast)); }
 }
-@media (prefers-reduced-motion: reduce) {
-  .walk-list--enter .walk-card-map > svg, .walk-list--enter .walk-card-map > .walk-card-progress, .walk-list--enter .walk-card-icon, .walk-list--enter .walk-card-foot { animation: none; }
-}
-/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. */
+/* Each tile also rises in, one after another: --walk-index (set in the markup) times a third of --motion-fast, capped at 8 steps. js/app.js takes .walk-list--enter off once they have risen, so showing them again replays nothing. */
 @media (prefers-reduced-motion: no-preference) {
   .walk-list--enter > li { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(min(var(--walk-index, 0), 8) * var(--motion-fast) / 3) both; }
   /* An open walk's stops slide up into place the same way. */
@@ -5744,6 +5748,12 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
 .town-sheet-icon.town-enter { animation: town-sign-in var(--motion-screen) cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 .town-tabs.town-enter { animation: town-tabs-in var(--motion-screen) ease-out 80ms both; }
 @media (prefers-reduced-motion: reduce) { .town-sheet-icon.town-enter, .town-tabs.town-enter { animation: none; } }
+/* The outgoing copy of a tab (js/section-tabs.js) or a screen (js/inspector.js) is a picture of what the reader is leaving. Putting the nodes
+   there would start their CSS animations again from the first, often hidden, frame: in the copy everything rests where its entrance ends. The
+   slide itself is a Web Animation, so it still runs. The stamp's old count is only drawn to roll away, so at rest it is gone. */
+:is([data-tab-slide-layer], .inspector-screen-ghost) *, :is([data-tab-slide-layer], .inspector-screen-ghost) *::before,
+:is([data-tab-slide-layer], .inspector-screen-ghost) *::after { animation: none !important; }
+:is([data-tab-slide-layer], .inspector-screen-ghost) .visit-stamp-old { display: none; }
 /* About tab entrance (same once-per-town mechanism): the stat tiles stagger in, then the story and the monarch card rise. Transform and
    opacity only; it starts after the screen slide and rests within ~600ms. The section's own town-about-timer ends last, which is what
    marks it played (js/app.js). */
@@ -5768,10 +5778,13 @@ body.town-choosing #consentBanner, body.town-choosing #locationInviteBanner { di
   .town-about.town-enter .free-text { animation: town-about-rise var(--motion-slow) var(--ease-out) var(--motion-base) both; }
   .town-about.town-enter .town-royal { animation: town-about-rise var(--motion-slow) var(--ease-out) calc(var(--motion-base) * 3 / 2) both; }
 }
-/* js/app.js adds .town-royal--replay for one frame the first time the monarch card is scrolled into view (once per town): it switches the
-   badge's existing load animations off, and removing it after a reflow restarts them, so the portrait pops and shines again. No new keyframes. */
+/* js/app.js (armTownRoyal) switches the monarch badge's load animations off with these. .town-royal--waiting puts a badge whose animations
+   finished off screen back to their hidden start until it is scrolled to: taking it off starts them again. .town-royal--played stays on a card
+   drawn after the reader has seen them play, so the badge rests finished. No new keyframes. */
 @media (prefers-reduced-motion: no-preference) {
-  .town-royal--replay .tree-history-badge, .town-royal--replay .tree-history-badge *, .town-royal--replay .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge, .town-royal--waiting .tree-history-badge *, .town-royal--waiting .tree-history-shine::before,
+  .town-royal--played .tree-history-badge, .town-royal--played .tree-history-badge *, .town-royal--played .tree-history-shine::before { animation: none; }
+  .town-royal--waiting .tree-history-badge { opacity: 0; }
 }
 /* A notice above the strip (mapDataNoticeHtml, townNoticeHtml) already takes the body's top padding: nothing to cancel. */
 .town-notice + .town-tabs, #placeDataNote + .town-tabs { margin-top: 0; }
@@ -5882,11 +5895,22 @@ a.sources-row:hover .sources-row-arrow { color: var(--nav); }
 .walks-town-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
 /* Loading: two card-shaped placeholders (the walk card's map and foot). */
 .walk-skel-card { overflow: hidden; border: 1px solid var(--tile-border); border-radius: var(--tile-radius); background: var(--surface-soft); box-shadow: var(--walk-card-shadow); }
-.walk-skel-map { aspect-ratio: 320 / 150; border-radius: 0; }
+/* height: auto undoes .nearby-skel-line's text-line height, so the block is the real card's map shape. */
+.walk-skel-map { position: relative; height: auto; aspect-ratio: 320 / 150; border-radius: 0; }
+/* The loading trail: a faint walk drawing itself over the map block, round and round; still (drawn whole) under reduced motion. */
+.walk-skel-trail { position: absolute; inset: 0; width: 100%; height: 100%; }
+.walk-skel-trail path { stroke: var(--walk-route); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+:root[data-theme="dark"] .walk-skel-trail path { stroke: var(--walk-route-dark); }
+@keyframes walk-skel-draw { 0% { stroke-dashoffset: 1.05; opacity: 0.35; } 70% { stroke-dashoffset: 0; opacity: 0.35; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .walk-skel-trail path { stroke-dasharray: 1 2; animation: walk-skel-draw var(--motion-attention) var(--ease-in-out) infinite; }
+}
 .walk-skel-foot { display: flex; align-items: center; gap: 12px; padding: 12px var(--space-3) var(--space-3); }
 .walk-skel-icon { flex: none; width: 44px; height: 44px; border-radius: 12px; }
 .walk-skel-lines { flex: 1; display: grid; gap: 8px; }
 .walks-skeleton .walk-list > li { animation: none; }
+/* The /walks town heading's place: one line of the heading's own height. */
+.walk-skel-heading { width: 30%; height: 1.2em; }
 /* The "next walk" offer on the finish screen is a compact row, not the full-width card. */
 .walk-card.walk-complete-next { flex-direction: row; align-items: center; gap: 12px; padding: var(--space-2) var(--space-3); }
 /* Start-point-only walks as compact rows. */
@@ -5910,7 +5934,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so the card stays compact while its crest can
    read like a loose paper badge layered over the edge. */
-/* Badge art is 84px on a 38px well, so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
+/* Badge art is 84px on a 40px well (--town-badge-well), so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
    Only the gap needs :has(); the badge lift has a fallback on the transform, so it still applies without :has() support. */
 .nearest-list:has(> li > .town-row) { gap: calc(var(--space-5) + var(--space-2)); }
 /* The first badge rises ~15px above its tile with nothing above it to share a gap with, so the list gets the same clearance the rows give
@@ -5921,12 +5945,14 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
-.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
+.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-2); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
    edges. The art is shifted up and left so it bleeds about 12-15px above the tile's top and 4-6px below its bottom, and off its left edge,
-   without touching the tile above (the gap of --space-5 plus --space-2 leaves at least 12px clear; z-index 1 keeps it over its own tile). */
-.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
-.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-28px, var(--town-badge-y, -27px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 50% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
+   without touching the tile above (the gap of --space-5 plus --space-2 leaves at least 12px clear; z-index 1 keeps it over its own tile).
+   Badges differ in width, so the art is pushed to the right of its 84px box and that edge sits on the well's right edge: every name then
+   starts one column-gap after its badge, and the wider badges hang further off the left. It turns about the art, not the box. */
+.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; --town-badge-well: 40px; width: var(--town-badge-well); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
+.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; object-position: 100% 50%; transform: translate(calc(var(--town-badge-well) - 84px), var(--town-badge-y, -27px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 66% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
 .nearest-list > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
 .nearest-list > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }

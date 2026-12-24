@@ -9,7 +9,7 @@ for (const width of [390, 1280]) {
   test(`individual editions lead with their date and a small cattle photograph at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/reports/epping-forest-ledger-2026-10-16.html");
-    await expect(page.locator(".masthead h1")).toHaveText("Friday, 16 October 2026");
+    await expect(page.locator(".masthead h1")).toHaveText("Epping Forest Ledger, Friday, 16 October 2026");
     await expect(page.locator(".ledger-name")).toHaveText("Epping Forest Ledger");
     const photo = await page.locator(".hero-photo img").boundingBox();
     expect(photo.width).toBeLessThanOrEqual(152);

@@ -1157,17 +1157,7 @@ test("snapshot: station departures with a long line name and a Due row", async (
   await page.locator(".departures-section").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(page.locator(".departure-time.due")).toBeInViewport();
   await waitForUiToSettle(page);
-  await expect(page).toHaveScreenshot("station-departures.png", { fullPage: false });
-});
-
-test("snapshot: map focused from the keyboard, showing its focus ring", async ({ page }) => {
-  await setup(page, "/nearby");
-  await settle(page);
-  await page.keyboard.press("Shift"); // keyboard modality, so :focus-visible applies to a scripted focus
-  await page.locator("#mapCanvas").focus();
-  expect(await page.locator("#mapCanvas").evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-  await settle(page);
-  await expect(page).toHaveScreenshot("map-keyboard-focus.png", { fullPage: false });
+  await expect(page).toHaveScreenshot("station-departures-long-line.png", { fullPage: false });
 });
 
 test.describe("offline, with the service worker", () => {
@@ -1199,5 +1189,71 @@ test.describe("offline, with the service worker", () => {
     await expect(badge).toBeInViewport({ ratio: 1 });
     await settle(page);
     await expect(page).toHaveScreenshot("walks-offline-plain-badges.png", { fullPage: false });
+  });
+});
+
+// A station's own screen ends with its live departures (js/app.js loadTransportDepartures): loading, the list, none due
+// and unavailable. The departures endpoint is mocked, so nothing depends on TfL or the time of day.
+test.describe("Station departures snapshots", () => {
+  const STATION = "/nearby#place=id:node/3076573914";
+  const DEPARTURES = {
+    stopName: "Buckhurst Hill Underground Station",
+    departures: [
+      { line: "Central", direction: "West Ruislip", minutesAway: 0, due: true },
+      { line: "Central", direction: "Epping", minutesAway: 4, due: false },
+      { line: "Central", direction: "Ealing Broadway", minutesAway: 11, due: false },
+    ],
+  };
+
+  async function openStation(page, respond) {
+    await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+    await page.route("https://api.github.com/search/issues**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ total_count: 0, items: [] }) }));
+    await page.route("**/.netlify/functions/transport-departures?**", respond);
+    await setup(page, STATION);
+    await expect(page.locator("#inspectorTitle")).toContainText("Buckhurst Hill");
+  }
+
+  async function shoot(page, state, file) {
+    await expect(state).toBeVisible();
+    // Scroll the panel to its very end, so the section (the last thing on the page) is clear of the panel's edge.
+    await page.locator("#inspectorBody .departures-section").evaluate((el) => {
+      for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = node.scrollHeight;
+    });
+    await settle(page);
+    await expect(state).toBeInViewport();
+    await expect(page).toHaveScreenshot(file, { fullPage: false });
+  }
+
+  const answer = (body, status = 200) => (route) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+  test("snapshot: station page, next departures", async ({ page }) => {
+    await openStation(page, answer(DEPARTURES));
+    await expect(page.locator(".departure-item")).toHaveCount(3);
+    await shoot(page, page.locator(".departures-list"), "station-departures.png");
+  });
+
+  test("snapshot: station page, no departures due", async ({ page }) => {
+    await openStation(page, answer({ stopName: null, departures: [] }));
+    await shoot(page, page.locator(".departures-empty"), "station-departures-empty.png");
+  });
+
+  test("snapshot: station page, departures unavailable", async ({ page }) => {
+    await openStation(page, answer({ error: "Departures lookup failed" }, 502));
+    await shoot(page, page.locator(".departures-error"), "station-departures-unavailable.png");
+  });
+
+  test("snapshot: station page, departures loading", async ({ page }) => {
+    let release;
+    const released = new Promise((resolve) => { release = resolve; });
+    try {
+      await openStation(page, async (route) => {
+        await released;
+        await answer(DEPARTURES)(route);
+      });
+      await shoot(page, page.locator(".departures-loading"), "station-departures-loading.png");
+    } finally {
+      release();
+    }
   });
 });

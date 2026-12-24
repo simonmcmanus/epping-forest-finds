@@ -4,9 +4,10 @@
 //  - placeConfirmed: a report that a business is wrong is closed as completed after review -> 3 points
 // Pure checks live here; runValidation() wires them to the register, the report ledger and GitHub.
 const { validateReport, isNear, normalizeTag, distanceMetres, REWARD_POINTS, registerTargetOf } = require("./community-consensus");
-const { readStrict } = require("./community-store");
+const { readStrict, updateKey } = require("./community-store");
 const { rebuildComputed } = require("./community-computed");
 const { loadLedger } = require("./community-ledger");
+const { loadIgnoredDevices } = require("./community-coins");
 
 const { MOVED_TO_REPORTED_METRES, NEAR_METRES } = require("./community-points"); // ...and now be this close to where the reporter stood
 const POINTS = REWARD_POINTS;
@@ -224,7 +225,7 @@ async function runValidation(deps) {
     try {
       const rewards = await rewardsFromIssues(state, github, async (ref) => {
         const record = await store.get(`refs/${ref}`);
-        return record && record.deviceId;
+        return record && !record.erased && record.deviceId; // `erased`: awaiting an unfinished data deletion
       }, now);
       for (const item of rewards) if (!has(item)) { state.items.push(item); summary.issueRewards += 1; }
     } catch (error) {
@@ -233,10 +234,15 @@ async function runValidation(deps) {
   }
 
   state.lastRunAt = now;
-  // Another run may have saved while this one was reading the register. Merge with what is stored now rather
-  // than overwrite it, so no reward either run found is lost.
-  const latest = (await readStrict(store, "validations")) || {};
-  await store.put("validations", mergeValidationStates(latest, state));
+  // Another run or a data deletion may have saved while this one was reading the register. Merge with what is stored
+  // now, with the store's compare-and-set (the merge re-runs on the fresh value), so no reward either run found is lost.
+  await updateKey(store, "validations", async (latest) => {
+    const merged = mergeValidationStates(latest || {}, state);
+    // This run's copy may predate a data deletion, so a device deleted since it began is left out.
+    const deleted = await loadIgnoredDevices(store, now);
+    merged.items = merged.items.filter((item) => !deleted.has(item.deviceId));
+    return merged;
+  });
   // The register copy is saved after the rewards it produced are kept. The copy is the "before" for the next
   // update, so a crash between the two saves leaves the old copy, so the next run finds the change again; the
   // validations have already saved, so its signature matches and the reward derivation is skipped, and only the snapshot

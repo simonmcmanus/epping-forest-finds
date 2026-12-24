@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Unit tests for scripts/user_reports.py. Run: python3 scripts/test_user_reports.py"""
+import contextlib
+import io
+import json
 import os
 import sys
+import tempfile
 import unittest
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts import business_watch as bw  # noqa: E402
@@ -12,7 +18,7 @@ from scripts import user_reports as ur  # noqa: E402
 
 
 def issue(number=77, title="Missing map data: Tree 04406 is missing", body=None,
-          labels=("missing-data", "user-report"), created="2026-09-18T07:52:06Z",
+          labels=("missing-data", "user-report", "ledger-approved"), created="2026-09-18T07:52:06Z",
           closed=None):
     # The shape netlify/functions/report-missing-data.js actually writes.
     if body is None:
@@ -59,7 +65,11 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(ur.is_map_data_report(pr))
 
     def test_labels_given_as_plain_strings_still_work(self):
-        self.assertTrue(ur.is_map_data_report(issue(labels=("missing-data", "user-report"))))
+        self.assertTrue(ur.is_map_data_report(issue(labels=("missing-data", "user-report", "ledger-approved"))))
+
+    def test_a_report_needs_both_the_report_label_and_the_approval_label(self):
+        self.assertFalse(ur.is_map_data_report(issue(labels=("missing-data", "user-report"))))
+        self.assertFalse(ur.is_map_data_report(issue(labels=("ledger-approved",))))
 
 
 class ParseTests(unittest.TestCase):
@@ -72,6 +82,11 @@ class ParseTests(unittest.TestCase):
 
     def test_the_title_keeps_the_report_not_the_prefix(self):
         self.assertEqual(ur.parse_report(issue())["name"], "Tree 04406 is missing")
+
+    def test_general_feedback_is_still_read_and_named_without_its_prefix(self):
+        feedback = issue(title="Feedback: The Bell has closed", labels=("feedback", "user-report", "ledger-approved"))
+        self.assertTrue(ur.is_map_data_report(feedback))
+        self.assertEqual(ur.parse_report(feedback)["name"], "The Bell has closed")
 
     def test_the_reporters_own_words_are_kept_and_the_plumbing_is_not(self):
         parsed = ur.parse_report(issue())
@@ -169,6 +184,74 @@ class MergeTests(unittest.TestCase):
         ur.merge_into_ledger(ledger, [ur.parse_report(issue(number=77))])
         bw.record_run(ledger, [], "2026-09-21", sources={"osm"})
         self.assertEqual(len(bw.reported_missing(ledger)), 1)
+
+
+class RunTests(unittest.TestCase):
+    """One whole run, with GitHub's answers faked."""
+
+    def run_script(self, open_issues=None, closed_issues=(), ledger_entries=(), extra=(), error=None):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "watch.json"
+            ledger = bw.empty_ledger()
+            ledger["reportedMissing"] = list(ledger_entries)
+            bw.save_ledger(ledger, str(path))
+            out = io.StringIO()
+            argv = ["user_reports.py", "--ledger", str(path), *extra]
+            open_fetch = mock.Mock(return_value=list(open_issues or []), side_effect=error)
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.object(ur, "fetch_open_reports", open_fetch), \
+                    mock.patch.object(ur, "fetch_closed_reports", return_value=list(closed_issues)), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                if error:
+                    with self.assertRaises(SystemExit):
+                        ur.main()
+                else:
+                    ur.main()
+            result = json.loads(out.getvalue()) if out.getvalue() else None
+            return result, bw.reported_missing(bw.load_ledger(str(path)))
+
+    def entry(self, number):
+        return ur.parse_report(issue(number=number))
+
+    def test_only_approved_reports_are_output_open_and_closed(self):
+        unapproved = ("missing-data", "user-report")
+        closed = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        result, entries = self.run_script(
+            open_issues=[issue(number=1), issue(number=2, labels=unapproved)],
+            closed_issues=[issue(number=3, closed=closed), issue(number=4, closed=closed, labels=unapproved)],
+            extra=["--closed-since-days", "7"],
+        )
+        self.assertEqual([r["issue"] for r in result["open_reports"]], [1])
+        self.assertEqual([r["issue"] for r in result["closed_reports"]], [3])
+        self.assertEqual([e["issue"] for e in entries], [1])
+
+    def test_listed_app_reports_without_current_approval_are_dropped(self):
+        by_hand = {"name": "Lopping Hall", "settlement": "Loughton"}
+        _, entries = self.run_script(
+            open_issues=[issue(number=1), issue(number=2, labels=("user-report",))],
+            ledger_entries=[by_hand, self.entry(1), self.entry(2), self.entry(3)],
+        )
+        self.assertEqual([e.get("issue") for e in entries], [None, 1])
+
+    def test_nothing_is_dropped_when_the_open_reports_cannot_be_read(self):
+        _, entries = self.run_script(ledger_entries=[self.entry(3)], error=urllib.error.URLError("down"))
+        self.assertEqual([e["issue"] for e in entries], [3])
+
+    def test_no_record_leaves_the_list_as_it_was(self):
+        _, entries = self.run_script(open_issues=[], ledger_entries=[self.entry(3)], extra=["--no-record"])
+        self.assertEqual([e["issue"] for e in entries], [3])
+
+
+class PaginationTests(unittest.TestCase):
+    def test_every_page_of_open_reports_is_read(self):
+        pages = [[issue(number=n) for n in range(100)], [issue(number=100)]]
+
+        def answer(request, timeout):
+            page = int(request.full_url.rsplit("&page=", 1)[1])
+            return contextlib.closing(io.BytesIO(json.dumps(pages[page - 1]).encode()))
+
+        with mock.patch.object(ur.urllib.request, "urlopen", answer):
+            self.assertEqual(len(ur.fetch_open_reports("o/r")), 101)
 
 
 class ClosedReportTests(unittest.TestCase):

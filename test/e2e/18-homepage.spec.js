@@ -399,7 +399,7 @@ test.describe("the marketing homepage", () => {
     const visibleShots = trees.locator(".app-shot img:visible");
     await expect(visibleShots).toHaveCount(3);
     const shots = await visibleShots.evaluateAll(images => images.map(img => img.getAttribute("src")));
-    expect(shots).toEqual(["assets/home/app-search.jpg", "assets/home/app-nearby-route.png", "assets/home/app-tree-age.png"]);
+    expect(shots).toEqual(["assets/home/app-search-720.webp", "assets/home/app-nearby-route-720.webp", "assets/home/app-tree-age-720.webp"]);
     for (const figure of await trees.locator(".app-shot").all()) {
       const tucked = await figure.evaluate(el => {
         const phone = [...el.querySelectorAll("img")].find(img => img.getClientRects().length).getBoundingClientRect();
@@ -413,8 +413,8 @@ test.describe("the marketing homepage", () => {
   });
 
   for (const [scheme, files] of [
-    ["light", ["app-search.jpg", "app-nearby-route.png", "app-tree-age.png"]],
-    ["dark", ["app-search-dark.jpg", "app-nearby-route-dark.png", "app-tree-age-dark.png"]],
+    ["light", ["app-search-720.webp", "app-nearby-route-720.webp", "app-tree-age-720.webp"]],
+    ["dark", ["app-search-dark-720.webp", "app-nearby-route-dark-720.webp", "app-tree-age-dark-720.webp"]],
   ]) {
     test(`shows the ${scheme} app screenshots to a visitor whose colour scheme is ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
@@ -502,7 +502,7 @@ test.describe("the marketing homepage", () => {
     await story.scrollIntoViewIfNeeded();
     const shots = story.locator(".app-shot img:visible");
     await expect(shots).toHaveCount(3);
-    await expect(shots.first()).toHaveAttribute("src", "assets/home/app-search-dark.jpg");
+    await expect(shots.first()).toHaveAttribute("src", "assets/home/app-search-dark-720.webp");
     await expect.poll(() => shots.evaluateAll(images => images.every(i => i.complete && i.naturalWidth > 0))).toBe(true);
     await expect(story).toHaveScreenshot("homepage-tag-story-dark.png");
   });
@@ -518,7 +518,7 @@ test.describe("the marketing homepage", () => {
     await expect(photo).toHaveCSS("border-radius", "50%");
     const geometry = await photo.evaluate(img => {
       const box = img.getBoundingClientRect();
-      const section = img.parentElement.getBoundingClientRect();
+      const section = img.closest(".tag-feature").getBoundingClientRect();
       return {
         square: Math.abs(box.width - box.height) < 1,
         centred: Math.abs(box.x + box.width / 2 - section.x - section.width / 2) < 1
@@ -535,6 +535,14 @@ test.describe("the marketing homepage", () => {
     });
     expect(layout).toBe(true);
     await expect(page.locator("#find-trees > .tag-intro + .tag-story")).toHaveCount(1);
+  });
+
+  test("downloads a small copy of the tree tag photo, not the full-size original", async ({ page }) => {
+    await page.goto("/");
+    const photo = page.locator(".tag-feature img");
+    await photo.scrollIntoViewIfNeeded();
+    await expect.poll(() => photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).complete && /** @type {HTMLImageElement} */ (img).naturalWidth > 0)).toBe(true);
+    expect(await photo.evaluate((img) => /** @type {HTMLImageElement} */ (img).currentSrc)).toMatch(/tree-tag-example-(560|813)\.webp$/);
   });
 
   test("hero offers everyone a way to open the map", async ({ page }) => {
@@ -1108,3 +1116,37 @@ test.describe("contribute and community icons", () => {
     }
   });
 });
+
+// The form posted by the browser itself (no script): the page it lands on is the endpoint's own HTML.
+for (const [state, status, answer, colorScheme] of [
+  ["signed up", 200, { ok: true }, "light"],
+  ["signed up", 200, { ok: true }, "dark"],
+  ["refused", 400, { error: "Please enter a valid email address." }, "light"],
+]) {
+  const dark = colorScheme === "dark";
+  test(`snapshot: homepage sign-up without JavaScript, ${state}${dark ? " (dark)" : ""}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false, baseURL, colorScheme });
+    const page = await context.newPage();
+    try {
+      // The dev server does not run the sign-up function, so the real handler answers in its place.
+      await page.route("**/api/subscribe", async (route) => {
+        const request = route.request();
+        const { handler } = require("../../netlify/functions/subscribe.js");
+        const event = { httpMethod: "POST", headers: await request.allHeaders(), body: request.postData() };
+        // Signed up: the honeypot path answers as a success without any mail service.
+        if (status === 200) event.body = event.body.replace("website=", "website=filled");
+        const result = await handler(event, {});
+        await route.fulfill({ status: result.statusCode, headers: result.headers, body: result.body });
+      });
+      await page.goto("/");
+      await page.fill("#email", status === 200 ? "walker@example.com" : "not-an-email");
+      await page.getByRole("button", { name: "Sign up for updates" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(answer.ok ? "You’re signed up" : "Be in the know");
+      if (answer.error) await expect(page.getByRole("alert")).toHaveText(answer.error);
+      await expect(page.getByRole("link", { name: "Back to the homepage" })).toBeVisible();
+      await expect(page).toHaveScreenshot(`homepage-signup-nojs-${state.replace(" ", "-")}${dark ? "-dark" : ""}.png`, { fullPage: true });
+    } finally {
+      await context.close();
+    }
+  });
+}

@@ -262,7 +262,7 @@ function assertShowsImage(html, fileName, message) {
   assert.ok(sources.some((src) => src.endsWith(fileName)), message ?? `expected an image ending ${fileName}, got ${JSON.stringify(sources)}`);
 }
 
-function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null } = {}) {
+function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = null, served = null, fetchImpl = null } = {}) {
   // The app script lives in js/app.js; app.html only <script src>es it.
   const appPath = path.join(__dirname, "..", "js", "app.js");
   const appSource = fs.readFileSync(appPath, "utf8");
@@ -394,7 +394,7 @@ function loadAppForTests({ localStorage: initialLocalStorage = {}, dateClass = n
     // history.state carrying the depth, and on back() delivering a popstate, so a stub that
     // only rewrote the hash could not exercise any of it.
     history,
-    fetch: async () => { throw new Error("fetch should not run in tests"); },
+    fetch: fetchImpl || (async () => { throw new Error("fetch should not run in tests"); }),
     setTimeout,
     clearTimeout,
     setInterval,
@@ -708,7 +708,6 @@ globalThis.__forestFindsTest = {
   WALKING_RADIUS_MIN_MINUTES,
   WALKING_RADIUS_TIGHT_MIN_MINUTES,
   WALKING_RADIUS_MAX_MINUTES,
-  keepOverviewCenteredOnUser,
   centerOverviewOnUserLocation,
   setInspectorMinimized,
   maxScaleForRadiusVisible,
@@ -1011,6 +1010,7 @@ globalThis.__forestFindsTest = {
   settingsFormHtml,
   settingsAccountHtml,
   submitReportForm,
+  sendOrQueueReport,
   reportContentSignature,
   getOrCreateReportRequestId,
   submitLocationIssueReport,
@@ -1135,6 +1135,8 @@ globalThis.__forestFindsTest = {
   communityPointsPhrase,
   communityEnabled,
   communityFeaturesKnown,
+  communityRefreshFeatures,
+  settingsNotInBeta,
   communityNudgeCueText,
   communityProximityTier,
   communityQuietSub,
@@ -1222,6 +1224,7 @@ globalThis.__forestFindsTest = {
   communityPlaceStatusDetailHtml,
   communityPlaceIssueStatusHtml,
   communityPublicNoticeHtml,
+  communityAddPlaceFormHtml,
   communityOverlay,
   communityWriteLocal,
   communityIsMovedEntry,
@@ -1242,6 +1245,7 @@ globalThis.__forestFindsTest = {
   communityReportedHereEntries,
   communityMapMarks,
   communityMarkLocation,
+  communityFindAddedTree,
   COMMUNITY_MOVED_COPY,
   communityHighValueKind,
   communityHighValueNote,
@@ -7224,18 +7228,62 @@ test("the nearby list only re-sorts once you have actually turned", () => {
   assert.equal(app.nearbyListHeading(), 40 + app.HEADS_UP_REORDER_DEGREES + 1);
 });
 
-test("the outside-your-search-area state names the closest match and offers the radius that reaches it", () => {
+test("the outside-your-search-area state offers the radius that reaches the closest match", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);
   app.state.overviewFilters = ["trees"];
   app.state.walkingDistanceMinutes = 10;
-  addFixtureData(app);
+  app.state.trees.push({ id: "tree-1", commonName: "Tree", ...makePoint(app, 0.01, 0) });
 
   const html = app.overviewNearestHtml();
 
   assertShowsText(html, "No trees found nearby.");
   assertShowsText(html, "outside your search area");
-  assert.match(html, /data-nearby-widen-radius="\d+"/, "a button widens the radius");
+  const [, minutes] = /data-nearby-widen-radius="([\d.]+)"/.exec(html) || [];
+  app.state.walkingDistanceMinutes = Number(minutes);
+  assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 1, "the button's radius brings it in");
+});
+
+// Matches lie north of the reader; at 5 km/h one walking minute is about 83 m.
+function outsideAreaText(filters, { cows = [], pubs = [], trees = [] }, minutes = 10) {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 0, 0);
+  app.state.overviewFilters = filters;
+  app.state.walkingDistanceMinutes = minutes;
+  cows.forEach((lat, i) => app.state.cows.push({ serialNo: `cow-${i}`, ...makePoint(app, lat, 0) }));
+  trees.forEach((lat, i) => app.state.trees.push({ id: `tree-${i}`, commonName: `Tree ${i}`, ...makePoint(app, lat, 0) }));
+  pubs.forEach((lat, i) => app.state.landmarks.push({ id: `pub-${i}`, name: `Pub ${i}`, category: "pub", ...makePoint(app, lat, 0) }));
+  const html = app.overviewNearestHtml();
+  const block = /<div class="nearby-outside-area">.*?<\/div>/.exec(html)[0];
+  return { text: block.replace(/<button.*/, "").replace(/<[^>]+>/g, ""), minutes: Number((/data-nearby-widen-radius="([\d.]+)"/.exec(block) || [])[1]) };
+}
+
+test("a type with matches only outside the search area says how many the Search button would bring in", () => {
+  // 0.01 degrees is about 1.1 km: the button reaches 15% past it, so the cow twice as far is not counted.
+  const three = outsideAreaText(["cows"], { cows: [0.01, 0.0102, 0.0105, 0.02] });
+  assert.equal(three.text, "No cows found nearby. 3 cows are outside your search area.");
+  app.state.walkingDistanceMinutes = three.minutes;
+  assert.equal(app.overviewItemsForActiveFilter().filter((entry) => !entry.outOfRadius).length, 3, "the button's radius shows that many");
+
+  assert.equal(outsideAreaText(["cows"], { cows: [0.01] }).text, "No cows found nearby. 1 cow is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01] }).text, "No pubs and bars found nearby. 1 pub or bar is outside your search area.");
+  assert.equal(outsideAreaText(["pubs"], { pubs: [0.01, 0.0101] }).text, "No pubs and bars found nearby. 2 pubs and bars are outside your search area.");
+});
+
+test("several filters with matches only outside the search area are counted together as matches", () => {
+  const near = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.0101] });
+  assert.equal(near.text, "No matches found nearby. 2 matches are outside your search area.");
+  // The tree is far past the button's reach: it is listed, but not counted.
+  const one = outsideAreaText(["trees", "cows"], { cows: [0.01], trees: [0.03] });
+  assert.equal(one.text, "No matches found nearby. 1 match is outside your search area.");
+});
+
+test("a closest match past the widest radius is given by its distance, with no Search button that would find nothing", () => {
+  for (const minutes of [10, 60]) {
+    const far = outsideAreaText(["cows"], { cows: [0.1] }, minutes);
+    assert.match(far.text, /^No cows found nearby\. The closest is 11(\.\d)?\s?km away, outside your search area\.$/);
+    assert.ok(Number.isNaN(far.minutes), "no radius that reaches it to offer");
+  }
 });
 
 test("out-of-radius rows in a mixed list sit below a label that names the walking radius", () => {
@@ -7867,21 +7915,15 @@ test("a blue plaque draws as a plaque rather than whatever topic it is also tagg
 
 test("overview GPS updates keep the user centered even before a compass heading arrives", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
   app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
   app.state.compassHeading = null; // no compass fix yet -- must not block re-centering
 
-  // Mirrors ensureLocationWatch()'s watchPosition callback: the anchored fit runs first,
-  // and keepOverviewCenteredOnUser is a no-op companion call once it has -- it now defers
-  // to alignHeadingUpNavigationViewport (via nearbyNavigationAnchorActive) as soon as a
+  // What ensureLocationWatch()'s watchPosition callback does: the anchored fit runs as soon as a
   // location fix exists, not only once a compass heading is also known.
   const changed = app.alignHeadingUpNavigationViewport();
-  const afterAlign = { ...app.state.viewport };
-  app.keepOverviewCenteredOnUser(previous);
 
   assert.equal(changed, true, "moving 0.2 degrees should update the viewport");
-  assert.deepEqual(app.state.viewport, afterAlign, "keepOverviewCenteredOnUser should not fight the anchored fit");
   const userScreen = app.worldToScreen(app.state.userLocation.point);
   const focus = app.nearbyNavigationFocusPoint();
   assert.equal(Math.round(userScreen.x), Math.round(focus.x), "user should land horizontally centred on the nearby framing");
@@ -7898,7 +7940,6 @@ test("first location fix immediately scales and centers nearby map icons", () =>
   app.selectOverview();
   app.ensureOverviewTargetsVisible({ animate: false });
   const fittedScale = app.state.viewport.scale;
-  app.keepOverviewCenteredOnUser(null);
   const lookup = app.buildNearbyIconLookup();
   const treePoint = app.worldToScreen(app.state.trees[0].point);
 
@@ -8031,16 +8072,13 @@ test("GPS updates leave the map where it was on the settings and report screens"
   // to re-fit to the ring and pull the map out from wherever the user had it.
   for (const type of ["settings", "report"]) {
     resetData(app);
-    const previous = makePoint(app, 0, 0).point;
     app.state.dataLoaded = true;
     app.state.userLocation = makePoint(app, 0.2, 0.2);
     app.state.viewport = { scale: 1000, tx: 500, ty: 400 };
     app.state.selected = { type, item: null };
 
-    // Same call pattern as ensureLocationWatch()'s watchPosition callback (see the overview
-    // version of this test above for why keepOverviewCenteredOnUser alone no longer re-fits).
+    // Same call as ensureLocationWatch()'s watchPosition callback.
     const changed = app.alignHeadingUpNavigationViewport();
-    app.keepOverviewCenteredOnUser(previous);
 
     assert.equal(changed, false, `${type}: a large movement must not re-fit the screen`);
     assert.deepEqual({ ...app.state.viewport }, { scale: 1000, tx: 500, ty: 400 },
@@ -8083,14 +8121,16 @@ test("nothing draws a route line until a destination is actually selected", () =
   assert.equal(typeof app.overviewRouteTargets, "undefined", "and so is the target list that fed them");
 });
 
-test("minimized inspector preserves user-controlled map position on GPS updates", () => {
+test("a place's minimized inspector preserves user-controlled map position on GPS updates", () => {
   resetData(app);
-  const previous = makePoint(app, 0, 0).point;
+  app.state.dataLoaded = true;
   app.state.userLocation = makePoint(app, 0.2, 0.2);
+  app.state.selected = { type: "tree", item: { id: "oak", ...makePoint(app, 0.21, 0.2) } };
   app.state.viewport = { scale: 1000, tx: 123, ty: 456 };
   app.els.inspector.classList.add("minimized");
 
-  app.keepOverviewCenteredOnUser(previous);
+  // What each location fix does on a selected place with no compass heading.
+  app.ensureUserAndSelectionVisible({ animate: true, durationMs: 200 });
 
   assert.equal(app.state.viewportAnimationTo, null);
   assert.deepEqual(app.state.viewport, { scale: 1000, tx: 123, ty: 456 });
@@ -10441,7 +10481,7 @@ test("bus stop titles keep explicit directional wording", () => {
 
 test("settings form lists its sections in order, with About and its refresh buttons last", () => {
   const titles = [...app.settingsFormHtml().matchAll(/<h3 class="settings-section-title">([^<]*)<\/h3>/g)].map((match) => match[1]);
-  assert.deepEqual(titles, ["Walking radius", "Map setup", "Your access", "Appearance", "Reminders", "Privacy", "About"]);
+  assert.deepEqual(titles, ["Your account", "Walking radius", "Map setup", "Appearance", "Reminders", "Privacy", "About"]);
 });
 
 test("settings form falls back to the built-in cache version before the live worker version is known", () => {
@@ -10496,15 +10536,42 @@ test("a Community answer cached before the empty-list rule changed is ignored un
   }
 });
 
-test("settings Your access offers email updates only to someone who is not invited", () => {
+for (const [answer, told] of [[{ community: false }, true], [{ community: false, unsure: true }, false]]) {
+  test(`a signed-in person ${told ? "is" : "is not"} told they are outside the beta when the server answers ${JSON.stringify(answer)}`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => answer }) });
+    own.navigator.onLine = true;
+    own.localStorage.removeItem("ff-features-v1"); // no stored answer
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), false);
+    assert.equal(own.settingsNotInBeta(since), told);
+  });
+}
+
+for (const member of [true, false]) {
+  test(`an unsure feature answer leaves ${member ? "Community on for a member" : "Community off"} as the last sure answer had it`, async () => {
+    const own = loadAppForTests({ fetchImpl: async () => ({ ok: true, json: async () => ({ community: false, unsure: true }) }) });
+    own.navigator.onLine = true;
+    const stored = JSON.stringify({ community: member, at: Date.now() - 60000, v: 2 });
+    own.localStorage.setItem("ff-features-v1", stored);
+    const since = Date.now();
+    await own.communityRefreshFeatures();
+    assert.equal(own.communityEnabled(), member);
+    assert.equal(own.localStorage.getItem("ff-features-v1"), stored, "the stored answer and its age are unchanged");
+    assert.equal(own.settingsNotInBeta(since), false, "an unsure check never calls anyone outside the beta");
+  });
+}
+
+test("settings Your account offers email updates only to someone who is not invited", () => {
   const saved = app.localStorage.getItem("ff-features-v1");
   try {
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: false }));
     let html = app.settingsAccountHtml({ signedIn: false });
     assertHasElement(html, 'a#settingsSignup[href="/#signup"]', "not invited: the sign-up link is offered");
     assertHasElement(html, "a#settingsSignIn", "not invited: already-invited people can still sign in");
-    assertShowsText(html, "Already have access?");
-    assertShowsText(html, "Sign up to get news and weekly Ledger updates by email.");
+    assertShowsText(html, "Already in the beta? Sign in with the same account you used to join.");
+    assertShowsText(html, "Not in the beta yet? Get news and weekly Ledger updates by email.");
+    assert.ok(html.indexOf("settingsSignIn") < html.indexOf("settingsSignup"), "Sign in comes before the sign-up offer");
 
     app.localStorage.setItem("ff-features-v1", JSON.stringify({ community: true }));
     html = app.settingsAccountHtml({ signedIn: false });
@@ -12197,6 +12264,31 @@ test("report submission includes the app version", async () => {
     await app.submitReportForm();
     assert.ok(sent[1].body.appVersion, "falls back to the built-in version before the worker has reported one");
   });
+});
+
+test("feedback is sent with no position, even with a real fix, and a page address without its query or hash", async () => {
+  resetData(app);
+  app.state.userLocation = makePoint(app, 51.66, 0.04);
+  const details = app.documentStub.getElementById("reportDetails");
+  const href = app.windowStub.location.href;
+  app.windowStub.location.href = "https://forest.example/feedback?show=pubs#near=51.660000,0.040000";
+  try {
+    await withReportNetwork(app, okResponse, async (sent) => {
+      details.value = "The gate is broken";
+      await app.submitReportForm();
+      assert.equal(sent.length, 1);
+      assert.equal("location" in sent[0].body, false, "a public issue must not say where the person is");
+      assert.equal(sent[0].body.pageUrl, "https://forest.example/feedback");
+    });
+  } finally {
+    app.windowStub.location.href = href;
+    app.state.userLocation = null;
+  }
+});
+
+test("only the forms that send a position say so in their public notice", () => {
+  assert.ok(!app.reportFormHtml().includes("a map position"), "the Feedback form sends no position");
+  assert.ok(app.communityAddPlaceFormHtml().includes("a map position"), "a new place still sends one");
 });
 
 test("an edited feedback resubmission goes out under a new request id; an identical retry keeps the old one", async () => {
@@ -14184,6 +14276,222 @@ test("the Gardeners Arms on York Hill has a walking route from the nearby road",
   } finally {
     app.state.buildingFeatures = [];
   }
+});
+
+// Buildings (ids) the straight leg from -> to runs through, apart from any the walker is standing in. Worked out here
+// by sampling points every ~10cm, independently of the app's own building guard.
+function buildingsOnLeg(features, from, to) {
+  const inside = (ring, p) => {
+    let within = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [a, b] = [ring[i], ring[j]];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) within = !within;
+    }
+    return within;
+  };
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 69000 / 0.1);
+  return features.filter((feature) => {
+    const ring = feature.geometry.coordinates[0].map(([lon, lat]) => app.projectLonLat(lon, lat));
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    if (Math.max(...xs) < Math.min(from.x, to.x) || Math.min(...xs) > Math.max(from.x, to.x)) return false;
+    if (Math.max(...ys) < Math.min(from.y, to.y) || Math.min(...ys) > Math.max(from.y, to.y)) return false;
+    if (inside(ring, from)) return false;
+    for (let i = 1; i < steps; i += 1) {
+      if (inside(ring, { x: from.x + (to.x - from.x) * i / steps, y: from.y + (to.y - from.y) * i / steps })) return true;
+    }
+    return false;
+  }).map((feature) => feature.id);
+}
+
+test("the walking route from a garden never runs through a house on its first leg, also after the walker has moved a few metres", () => {
+  // Real roads, paths and outlines: gardens off Sedley Rise, Loughton, walking to the Gardeners Arms (#1389).
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const readJson = (file) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", file), "utf8"));
+  const roads = readJson("local-roads.geojson").features.map((f) => app.toRoadFeature(f)).filter(Boolean);
+  const paths = readJson("local-paths.geojson").features.map((f) => app.toPathFeature(f)).filter(Boolean);
+  const buildings = readJson("local-environment-buildings.geojson").features;
+  const pub = { name: "Gardeners Arms", ...makePoint(app, 51.654488, 0.060058) };
+  const firstLegHouses = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    const [walker, join] = app.selectedRoutePoints(pub);
+    assert.equal(walker, app.state.userLocation.point, "the line starts where the walker is");
+    assert.equal(app.state.selectedRouteCache.routed, true, `a walk from ${latitude},${longitude} is found`);
+    return buildingsOnLeg(buildings, walker, join);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = buildings;
+    for (const [start, moved] of [
+      [[51.658035, 0.063226], [51.658003, 0.063341]],
+      [[51.658031, 0.063417], [51.657989, 0.063232]],
+      [[51.658200, 0.063070], [51.658147, 0.063219]],
+    ]) {
+      app.state.selectedRouteCache = null;
+      withAppClock(({ at }) => {
+        assert.deepEqual(firstLegHouses(...start), [], `standing at ${start}`);
+        at(5000); // the few seconds the walk there takes
+        assert.deepEqual(firstLegHouses(...moved), [], `after moving a few metres to ${moved}`);
+      });
+    }
+    // A walker 16cm from the wall of a house is beside it, not in it.
+    app.state.selectedRouteCache = null;
+    assert.deepEqual(firstLegHouses(51.656474, 0.061773), [], "standing right against a wall");
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
+test("a walk lost for a moment in a closed-in spot is found again a few metres on", () => {
+  // The walker drifts into a gap closed off by buildings on every side, then out of it again.
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0050) };
+  const block = (south, west, north, east) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
+    [[west, south], [east, south], [east, north], [west, north], [west, south]]] } });
+  const routedAt = (latitude, longitude) => {
+    app.state.userLocation = makePoint(app, latitude, longitude);
+    return !app.selectedRouteIsFallback(target);
+  };
+  try {
+    app.state.routingGraph = app.buildRoutingGraph([footway], [], app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = [
+      block(51.65010, 0.00190, 51.65012, 0.00210), // the four sides of the gap
+      block(51.65020, 0.00190, 51.65022, 0.00210),
+      block(51.65010, 0.00190, 51.65022, 0.00192),
+      block(51.65010, 0.00208, 51.65022, 0.00210),
+    ];
+    app.state.selectedRouteCache = null;
+    withAppClock(({ at }) => {
+      assert.equal(routedAt(51.65016, 0.00218), true, "beside the gap");
+      at(5000); // the few seconds each eight metres takes
+      assert.equal(routedAt(51.65016, 0.00206), false, "inside it there is no way out");
+      at(10000);
+      assert.equal(routedAt(51.65016, 0.00218), true, "back out, eight metres on");
+    });
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+});
+
+// Walks the drawn route's walker from one spot to another in glide-frame steps on a moving clock, handing each frame's
+// line to `eachFrame`, and returns how many times the network was searched.
+function countRouteSearches({ target, from, to, metresPerSecond }, eachFrame = () => {}) {
+  let searches = 0;
+  const findRoutePoints = app.swapGlobalFunction("findRoutePoints", (...args) => { searches += 1; return findRoutePoints(...args); });
+  try {
+    withAppClock(({ at }) => {
+      const metres = app.distanceMetres(...from, ...to);
+      const frames = Math.ceil((metres / metresPerSecond) * 30);
+      for (let i = 0; i <= frames; i += 1) {
+        at((i / 30) * 1000);
+        app.state.userLocation = makePoint(app, from[0] + (to[0] - from[0]) * i / (frames || 1), from[1] + (to[1] - from[1]) * i / (frames || 1));
+        eachFrame(app.selectedRoutePoints(target), i / 30);
+      }
+    });
+  } finally {
+    app.swapGlobalFunction("findRoutePoints", findRoutePoints);
+  }
+  return searches;
+}
+
+// Runs `run` with the given ways and buildings as the whole map, and puts everything back.
+function withRoutingMap({ roads = [], paths = [], buildings = [] }, run) {
+  resetData(app);
+  const previousUserLocation = app.state.userLocation;
+  try {
+    app.state.routingGraph = app.buildRoutingGraph(roads, paths, app.unprojectPoint, app.distanceMetres);
+    app.state.routingGraphReady = true;
+    app.state.buildingFeatures = buildings;
+    app.state.selectedRouteCache = null;
+    run();
+  } finally {
+    resetData(app);
+    app.state.buildingFeatures = [];
+    app.state.routingGraph = null;
+    app.state.routingGraphReady = false;
+    app.state.selectedRouteCache = null;
+    app.state.userLocation = previousUserLocation;
+  }
+}
+
+test("a place with no walking route costs few searches however the reader travels", () => {
+  // The footway runs beside the reader; the place is far from any path. One house stands by the start of it.
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0300]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6600, 0.0100) };
+  const house = buildingFeatureAround(51.6501, 0.0002, 4);
+  withRoutingMap({ paths: [footway], buildings: [house] }, () => {
+    const start = [51.6502, 0.0000];
+    const east = (metres) => [51.6502, metres / 69100];
+    const walked = countRouteSearches({ target, from: start, to: east(100), metresPerSecond: 1.4 });
+    assert.ok(walked >= 2 && walked <= 7, `100m on foot took ${walked} searches`);
+    app.state.selectedRouteCache = null;
+    const driven = countRouteSearches({ target, from: start, to: east(450), metresPerSecond: 15 });
+    assert.ok(driven >= 2 && driven <= 12, `30 seconds in a vehicle took ${driven} searches`);
+  });
+});
+
+test("walking past a row of houses searches at most once a second, and the line neither crosses a house nor drops out", () => {
+  // Sheds stand every 2m between the reader's garden and the footway, so one after another cuts the first leg.
+  const footway = routingFeature("footway", Array.from({ length: 200 }, (_, i) => [51.6500, -0.0010 + (i * 1.5) / 69100]));
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0030) };
+  const sheds = Array.from({ length: 12 }, (_, i) => ({ id: `shed-${i}`, ...buildingFeatureAround(51.65010, (i * 2) / 69100, 0.5) }));
+  withRoutingMap({ paths: [footway], buildings: sheds }, () => {
+    let lastSearch = null;
+    let previous = null;
+    const searches = countRouteSearches({ target, from: [51.65018, 0.0000], to: [51.65018, 19 / 69100], metresPerSecond: 5 }, (points, seconds) => {
+      assert.deepEqual(buildingsOnLeg(sheds, points[0], points[1]), [], `the first leg at ${seconds.toFixed(2)}s`);
+      assert.equal(app.state.selectedRouteCache.routed, true, "the route is never lost");
+      assert.ok(Math.hypot(points[0].x - app.state.userLocation.point.x, 0) * 69100 < 6, "the line starts within a second's travel of the reader");
+      if (app.state.selectedRouteCache.tail !== previous) {
+        if (lastSearch != null) assert.ok(seconds - lastSearch > 0.99, `searches ${(seconds - lastSearch).toFixed(2)}s apart`);
+        lastSearch = seconds;
+        previous = app.state.selectedRouteCache.tail;
+      }
+    });
+    assert.ok(searches >= 2 && searches <= 5, `19m past the sheds in under 4 seconds took ${searches} searches`);
+  });
+});
+
+test("a route lost to one stray fix in a garden is back as soon as the way to it is clear again", () => {
+  // A gap closed on every side, 4m across: the marker glides a couple of metres into it and straight back.
+  const footway = routingFeature("footway", [[51.6500, 0.0000], [51.6500, 0.0050]]);
+  const target = { commonName: "Test tree", ...makePoint(app, 51.6500, 0.0050) };
+  const lon = (metres) => 0.0020 + metres / 69100;
+  const wall = (south, west, north, east) => ({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [
+    [[west, south], [east, south], [east, north], [west, north], [west, south]]] } });
+  const buildings = [
+    wall(51.65010, lon(0), 51.65011, lon(20)),
+    wall(51.65021, lon(0), 51.65022, lon(20)),
+    wall(51.65010, lon(0), 51.65022, lon(1)),
+    wall(51.65010, lon(19.5), 51.65022, lon(20)),
+  ];
+  withRoutingMap({ paths: [footway], buildings }, () => {
+    const outside = [51.65016, lon(21)];
+    const inside = [51.65016, lon(17)];
+    const routed = () => app.state.selectedRouteCache.routed;
+    countRouteSearches({ target, from: outside, to: outside, metresPerSecond: 2 });
+    assert.equal(routed(), true, "beside the garden");
+    countRouteSearches({ target, from: outside, to: inside, metresPerSecond: 2 });
+    assert.equal(routed(), false, "in it there is no way out");
+    const back = countRouteSearches({ target, from: inside, to: [51.65016, lon(22)], metresPerSecond: 2 });
+    assert.equal(routed(), true, "back out, 5m on");
+    assert.ok(back <= 3, `coming back took ${back} searches`);
+  });
 });
 
 test("a routing request leaves the graph exactly as it found it", () => {
@@ -20696,7 +21004,14 @@ test("two people reporting the same new tag number are the same new tree, wherev
   const entries = Object.values(overlay);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].s, "new-confirmed");
-  assert.equal(entries[0].tag, "t 7001");
+  assert.equal(entries[0].tag, "t7001");
+});
+
+test("a new tree's published tag is its letters and digits only, lower case", () => {
+  const found = (tagNumber) => communityReport({ kind: "tree", status: "NEW_TREE", target: undefined, lat: 51.65, lon: 0.02, targetLat: undefined, targetLon: undefined, tagNumber, accuracy: 10 });
+  const tagFor = (tagNumber) => Object.values(communityConsensus.computeCommunityState([found(tagNumber)]).overlay)[0].tag;
+  assert.equal(tagFor(" AB-12/3 "), "ab123");
+  assert.equal(tagFor("<7001>"), "7001");
 });
 
 test("business reports use their own status set", () => {
@@ -22044,6 +22359,58 @@ test("a place check is filed as a labelled GitHub issue for manual review, with 
   );
 });
 
+test("a position an older app still sends with feedback never reaches the public issue", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 8, html_url: "https://github.com/x/y/issues/8" })),
+    async (handler, calls) => {
+      const result = await handler(feedbackEvent({ pageUrl: "https://forest.example/feedback#near=51.660000,0.040000" }));
+      assert.equal(result.statusCode, 200);
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.doesNotMatch(created.body.body, /Reported location|maps\.google|51\.66/);
+      assert.match(created.body.body, /Page URL: https:\/\/forest\.example\/feedback$/m);
+    }
+  );
+});
+
+test("feedback is filed as a feedback issue, not as missing map data", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 10, html_url: "https://github.com/x/y/issues/10" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ requestId: "req-label" }));
+      const posts = calls.filter((c) => c.method === "POST");
+      const created = posts.find((c) => c.url.endsWith("/issues"));
+      assert.equal(created.body.title, "Feedback: The tag is hard to read");
+      assert.deepEqual(created.body.labels, ["feedback", "user-report"]);
+      const label = posts.findIndex((c) => c.url.endsWith("/labels") && c.body.name === "feedback");
+      assert.ok(label >= 0 && label < posts.indexOf(created), "the label exists before the issue names it");
+    }
+  );
+});
+
+test("something reported missing nearby is still filed as missing map data", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 11, html_url: "https://github.com/x/y/issues/11" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ reportType: "missing-from-nearby", requestId: "req-missing" }));
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.match(created.body.title, /^Missing map data: /);
+      assert.deepEqual(created.body.labels, ["missing-data", "user-report"]);
+      assert.match(created.body.body, /Reported location: 51\.66, 0\.04/);
+    }
+  );
+});
+
+test("a location issue keeps the position of the place it is about", async () => {
+  await withStubbedGithub(
+    (url) => (url.includes("/search/issues") ? jsonResponse(200, { items: [] }) : jsonResponse(201, { number: 9, html_url: "https://github.com/x/y/issues/9" })),
+    async (handler, calls) => {
+      await handler(feedbackEvent({ reportType: "location-issue", requestId: "req-loc" }));
+      const created = calls.find((c) => c.method === "POST" && c.url.endsWith("/issues"));
+      assert.match(created.body.body, /Reported location: 51\.66, 0\.04/);
+    }
+  );
+});
+
 test("a second report about the same place is added to its open issue instead of a new one", async () => {
   await withStubbedGithub(
     (url, method) => {
@@ -22085,7 +22452,7 @@ test("a report whose GitHub filing failed can be sent again and is filed", async
   await withStubbedGithub(
     (url) => {
       if (url.includes("/search/issues")) return jsonResponse(200, { items: [] });
-      if (fail) { fail = false; return jsonResponse(500, { message: "boom" }); }
+      if (fail && url.endsWith("/issues")) { fail = false; return jsonResponse(500, { message: "boom" }); }
       return jsonResponse(201, { number: 22, html_url: "https://github.com/x/y/issues/22" });
     },
     async (handler, calls) => {
@@ -22587,6 +22954,74 @@ test("a tag photo a tree report keeps is stored in a private namespace, not besi
   }
 });
 
+test("a tree report whose create is answered as already there, though it was this request's own write, keeps its tag photo", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = memoryStore();
+  // The store client retries a write whose answer was lost, and the retry finds the key it just created.
+  store.putIfNew = async (key, value) => { await store.put(key, value); return false; };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-ownretry-1", deviceId: "device-ownretry-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.42" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 200);
+    const saved = await store.get("reports/report-ownretry-1");
+    assert.ok(photos.data.has(saved.photoId), "the stored report still has its photo");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
+test("a tree report whose create fails is answered as a retryable error and leaves no unused tag photo", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = memoryStore();
+  store.putIfNew = async () => { throw new Error("store down"); };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-failcreate-1", deviceId: "device-failcreate-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.43" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 503);
+    assert.equal(await store.get("reports/report-failcreate-1"), null);
+    assert.equal(photos.data.size, 0, "the photo saved for the failed report is removed");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
+test("a tree report that did land keeps its tag photo when the create fails and the store still remembers it as missing", async () => {
+  const reportEndpoint = require("../netlify/functions/community-report");
+  const photoStore = require("../netlify/functions/lib/report-photo");
+  const store = require("./helpers/stale-store.js").staleStore({}, { cachedMisses: ["reports/"] });
+  const create = store.putIfNew;
+  store.putIfNew = async (key, value) => { await create(key, value); throw new Error("answer lost"); };
+  const photos = memoryStore();
+  photos.set = (key, bytes) => photos.put(key, Buffer.from(bytes).toString("base64"));
+  reportEndpoint.setStore(store);
+  photoStore.setPhotoStore(photos);
+  try {
+    const body = { id: "report-landed-0001", deviceId: "device-landed-1_padpadpadpadpadpadpadpad", kind: "tree", status: "NEW_TREE", targetLat: 51.64, targetLon: 0.01, lat: 51.64, lon: 0.01, accuracy: 5, tagNumber: "11383",
+      photo: { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` } };
+    const result = await reportEndpoint.handler({ httpMethod: "POST", headers: { "x-nf-client-connection-ip": "198.51.100.44" }, body: JSON.stringify(body) });
+    assert.equal(result.statusCode, 503);
+    const stored = await store.getLatest("reports/report-landed-0001");
+    assert.ok(photos.data.has(stored.photoId), "the stored report still has its photo");
+  } finally {
+    reportEndpoint.setStore(null);
+    photoStore.setPhotoStore(null);
+  }
+});
+
 test("a report photo is stored without its EXIF location, JPEG and WebP alike, and the picture itself is untouched", () => {
   const { parsePhoto } = require("../netlify/functions/lib/report-photo");
   const seg = (marker, payload) => { const b = Buffer.alloc(4 + payload.length); b[0] = 0xff; b[1] = marker; b.writeUInt16BE(payload.length + 2, 2); payload.copy(b, 4); return b; };
@@ -22652,6 +23087,235 @@ async function deletionFixture() {
 }
 
 const keysWith = (store, prefix) => [...store.data.keys()].filter((k) => k.startsWith(prefix)).sort();
+
+const { reporterRef, refSecret } = require("../netlify/functions/lib/reporter-ref");
+const ERASED_A1 = "phone-device-a1_padpadpadpadpadpadpadpad";
+const ERASED_A2 = "laptop-device-a2_padpadpadpadpadpadpadpad";
+const OTHER_B1 = "other-device-b1_padpadpadpadpadpadpadpad";
+const refLine = (deviceId) => `- Reporter ref: reporter-ref:${reporterRef(deviceId, refSecret())}`;
+const filedBy = (deviceId, text = "What I saw") => `## Report\n${text}\n\n## Metadata\n${refLine(deviceId)}`;
+const photoTrailer = (id) => `\n\n## Photo\n![Photo attached to report](https://site.test/.netlify/functions/report-missing-data?photo=${id})`;
+
+// A stand-in for GitHub: by default the fixture's issues 41 (a1), 42 (a2) and 43 (b1). `fail(call, id)` breaks one call.
+function fakeGithub(issues = { 41: { body: filedBy(ERASED_A1) }, 42: { body: filedBy(ERASED_A2) }, 43: { body: filedBy(OTHER_B1) } }, fail = () => false) {
+  const edits = [];
+  const guard = (call, id) => { if (fail(call, id)) throw new Error(`github ${call} ${id}`); };
+  return {
+    issues,
+    edits,
+    async getIssue(number) {
+      guard("getIssue", number);
+      if (!issues[number]) throw Object.assign(new Error("not found"), { status: 404 });
+      return { number, title: "Feedback: what I saw", state: "open", ...issues[number] };
+    },
+    async listComments(number) { guard("listComments", number); return (issues[number].comments || []).map((c) => ({ ...c })); },
+    async editIssue(number, changes) { guard("editIssue", number); edits.push({ number, changes }); Object.assign(issues[number], changes); },
+    async editComment(id, changes) {
+      guard("editComment", id);
+      edits.push({ comment: id, changes });
+      Object.assign(Object.values(issues).flatMap((i) => i.comments || []).find((c) => c.id === id), changes);
+    },
+  };
+}
+
+const eraseA1 = (store, github, extra = {}) => communityDelete.deleteCommunityData(store, { deviceId: ERASED_A1, github, redactIssues: true, ...extra });
+
+test("erasing a person whose report was added to someone else's issue redacts only their comment", async () => {
+  const theirs = `Another report: **It's closed** (CLOSED)\n${refLine(ERASED_A1)}`;
+  const store = await deletionFixture();
+  const github = fakeGithub({ 41: { body: filedBy(OTHER_B1), comments: [{ id: 1, body: theirs }, { id: 2, body: `Another report\n${refLine(OTHER_B1)}` }, { id: 3, body: "A maintainer's note" }] } });
+  const summary = await eraseA1(store, github);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.equal(github.issues[41].body, filedBy(OTHER_B1), "someone else's issue is not overwritten");
+  assert.notEqual(github.issues[41].state, "closed");
+  assert.deepEqual(github.issues[41].comments.map((c) => c.body === communityDelete.REDACTED_BODY), [true, false, false]);
+});
+
+test("erasing a person redacts their own issue and keeps other people's comments on it", async () => {
+  const store = await deletionFixture();
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1).replace(/\n/g, "\r\n"), comments: [{ id: 1, body: `Me too\n${refLine(OTHER_B1)}` }] } });
+  const summary = await eraseA1(store, github);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY);
+  assert.equal(github.issues[41].state, "closed");
+  assert.equal(github.issues[41].comments[0].body, `Me too\n${refLine(OTHER_B1)}`);
+});
+
+test("an issue that carries no reference of theirs, or cannot be found, is left for a person", async () => {
+  for (const issues of [{ 41: { body: "An old report with no reference" } }, { 41: { body: `${refLine(ERASED_A1)}\n${refLine(OTHER_B1)}` } }, {}]) {
+    const store = await deletionFixture();
+    const github = fakeGithub(issues);
+    const summary = await eraseA1(store, github);
+    assert.deepEqual(summary.issues.pending, [41]);
+    assert.deepEqual(github.edits, []);
+  }
+});
+
+const filedWithPhoto = async (store, number, photoId) => store.put(`issues/${ERASED_A1}/${number}`, { ts: 1, photos: [photoId] });
+
+test("erasing a person deletes the photo the server stored for their issue, never one named in the issue text", async () => {
+  const store = await deletionFixture();
+  await filedWithPhoto(store, 41, "bbbb-2222.jpg");
+  const removed = [];
+  const typed = `look at ${photoTrailer("aaaa-1111.jpg")}`;
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1, typed) + photoTrailer("bbbb-2222.jpg") } });
+  const summary = await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
+  assert.deepEqual(removed, ["bbbb-2222.jpg"]);
+  assert.deepEqual(summary.issues.photosToCheck, [41], "a link with no stored id is left for a person");
+});
+
+test("an old issue with a photo and no stored id deletes nothing and asks a person to check it", async () => {
+  const store = await deletionFixture();
+  const removed = [];
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) + photoTrailer("cccc-3333.jpg") } });
+  const summary = await eraseA1(store, github, { photos: { delete: async (id) => removed.push(id) } });
+  assert.deepEqual(removed, []);
+  assert.deepEqual(summary.issues.redacted, [41]);
+  assert.deepEqual(summary.issues.photosToCheck, [41]);
+});
+
+test("an issue whose photo cannot be deleted is failed and left intact, and a retry finishes it", async () => {
+  const store = await deletionFixture();
+  await filedWithPhoto(store, 41, "bbbb-2222.jpg");
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) + photoTrailer("bbbb-2222.jpg") } });
+  const first = await eraseA1(store, github, { photos: { delete: async () => { throw new Error("photo store down"); } } });
+  assert.deepEqual(first.issues.failed, [41]);
+  assert.deepEqual(github.edits, []);
+  const retry = await eraseA1(store, github, { photos: { delete: async () => {} } });
+  assert.deepEqual(retry.issues.redacted, [41], "the reference is still recognised");
+  assert.deepEqual(retry.issues.photosToCheck, []);
+});
+
+test("an erasure retry after the GitHub token was replaced still redacts the person's issues", async () => {
+  const saved = { token: process.env.GITHUB_TOKEN, secret: process.env.COMMUNITY_REF_SECRET };
+  delete process.env.COMMUNITY_REF_SECRET;
+  process.env.GITHUB_TOKEN = "old-token";
+  try {
+    const store = await deletionFixture();
+    const oldRef = reporterRef(ERASED_A1, refSecret());
+    await store.put(`refs/${oldRef}`, { deviceId: ERASED_A1 });
+    let broken = true;
+    const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) } }, () => broken);
+    const first = await eraseA1(store, github);
+    assert.deepEqual(first.issues.failed, [41]);
+    process.env.GITHUB_TOKEN = "new-token";
+    broken = false;
+    const retry = await eraseA1(store, github);
+    assert.deepEqual(retry.issues.redacted, [41]);
+    assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY);
+    assert.deepEqual(keysWith(store, "refs/"), ["refs/ref-of-a2", "refs/ref-of-b1"], "the person's references go once it is finished");
+  } finally {
+    if (saved.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = saved.token;
+    if (saved.secret !== undefined) process.env.COMMUNITY_REF_SECRET = saved.secret;
+  }
+});
+
+test("an issue closed after an unfinished erasure pays the erased person nothing", async () => {
+  const communityValidation = require("../netlify/functions/lib/community-validation");
+  const store = await deletionFixture();
+  const ref = reporterRef(ERASED_A1, refSecret()).padEnd(24, "0");
+  await store.put(`refs/${ref}`, { deviceId: ERASED_A1 });
+  await eraseA1(store, fakeGithub({}, () => true));
+  assert.ok(store.data.has(`refs/${ref}`), "kept for the retry");
+  const github = async (path) => (path.startsWith("/issues?") ? [{ number: 41, state_reason: "completed", labels: ["user-report"], comments: 0, body: `- Reporter ref: reporter-ref:${ref}` }] : []);
+  await communityValidation.runValidation({ store, github, fetchJson: async () => { throw new Error("no register"); } });
+  assert.deepEqual((await store.get("validations")).items.filter((item) => item.deviceId === ERASED_A1), []);
+});
+
+test("an erasure that runs out of time finishes on later requests without redoing issues", async () => {
+  const store = await deletionFixture();
+  for (const number of [50, 51, 52]) await store.put(`issues/${ERASED_A1}/${number}`, { ts: 1 });
+  await store.put(`mine/${ERASED_A1}`, []);
+  const theirs = `Another report\n${refLine(ERASED_A1)}`;
+  const github = fakeGithub({ 50: { body: filedBy(OTHER_B1), comments: [{ id: 1, body: theirs }] }, 51: { body: filedBy(ERASED_A1) }, 52: { body: filedBy(ERASED_A1) } });
+  const read = [];
+  const getIssue = github.getIssue;
+  let now = 0;
+  github.getIssue = async (number) => { read.push(number); now += 10000; return getIssue(number); };
+  const erase = () => eraseA1(store, github, { clock: () => now });
+  const first = await erase();
+  assert.deepEqual(first.issues.redacted, [50, 51]);
+  assert.deepEqual(first.issues.failed, [52]);
+  assert.equal(first.complete, false);
+  const second = await erase();
+  assert.deepEqual(second.issues.redacted, [50, 51, 52]);
+  assert.deepEqual(second.issues.pending, []);
+  assert.deepEqual(read, [50, 51, 52], "a finished issue is not read again");
+  assert.equal(second.complete, true);
+  assert.deepEqual(keysWith(store, `issues/${ERASED_A1}/`), []);
+});
+
+test("a failure on any GitHub call fails the issue, and sending the request again finishes it", async () => {
+  for (const failing of ["getIssue", "listComments", "editComment", "editIssue"]) {
+    const store = await deletionFixture();
+    let broken = true;
+    const github = fakeGithub({ 41: { body: filedBy(ERASED_A1), comments: [{ id: 1, body: `More\n${refLine(ERASED_A1)}` }] } }, (call) => broken && call === failing);
+    const first = await eraseA1(store, github);
+    assert.deepEqual(first.issues.failed, [41], failing);
+    broken = false;
+    const retry = await eraseA1(store, github);
+    assert.deepEqual(retry.issues.redacted, [41], failing);
+    assert.equal(github.issues[41].body, communityDelete.REDACTED_BODY, failing);
+    assert.equal(github.issues[41].comments[0].body, communityDelete.REDACTED_BODY, failing);
+  }
+});
+
+test("the GitHub client used for erasure reads every page of comments and edits issues and comments", async () => {
+  const { makeGithubIssueEditor } = require("../netlify/functions/lib/community-fetch");
+  const realFetch = global.fetch;
+  const token = process.env.GITHUB_TOKEN;
+  const calls = [];
+  process.env.GITHUB_TOKEN = "test-token";
+  global.fetch = async (url, options) => {
+    calls.push(`${options.method} ${url.split("/issues/")[1]}`);
+    const page = /page=(\d+)$/.exec(url);
+    return { ok: true, status: 200, json: async () => (page ? Array.from({ length: page[1] === "1" ? 100 : 2 }, (_, i) => ({ id: i })) : {}) };
+  };
+  try {
+    const github = makeGithubIssueEditor();
+    assert.equal((await github.listComments(7)).length, 102);
+    await github.editIssue(7, { body: "x" });
+    await github.editComment(9, { body: "x" });
+    assert.deepEqual(calls.slice(-2), ["PATCH 7", "PATCH comments/9"]);
+  } finally {
+    global.fetch = realFetch;
+    if (token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = token;
+  }
+});
+
+test("a report photo is cached for a day, so a removed one stops being served", async () => {
+  const reportPhoto = require("../netlify/functions/lib/report-photo");
+  reportPhoto.setPhotoStore({ get: async () => Buffer.from("picture") });
+  try {
+    const { handler } = require("../netlify/functions/report-missing-data");
+    const result = await handler({ httpMethod: "GET", queryStringParameters: { photo: "abcd-1234.jpg" }, headers: {} });
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.headers["Cache-Control"], "public, max-age=86400");
+  } finally {
+    reportPhoto.setPhotoStore(null);
+  }
+});
+
+test("feedback the server refuses outright leaves Your Finds; feedback saved to send later stays", async () => {
+  const sender = loadAppForTests();
+  sender.navigator.onLine = true;
+  const realFetch = sender.swapGlobalFunction("fetch", async () => ({ ok: false, status: 400, json: async () => ({ error: "Your message is too long." }) }));
+  const realAdd = sender.swapGlobalFunction("outboxAdd", async () => ({}));
+  const realFlush = sender.swapGlobalFunction("outboxFlush", async () => {});
+  const finds = () => Object.keys(sender.communityReadLocal()).filter((k) => k.startsWith("feedback:"));
+  try {
+    const refused = await sender.sendOrQueueReport({ reportType: "feedback", details: "No", requestId: "refused-1" });
+    assert.equal(refused.response.status, 400);
+    assert.deepEqual(finds(), []);
+    sender.swapGlobalFunction("fetch", async () => ({ ok: false, status: 502, json: async () => ({}) }));
+    await sender.sendOrQueueReport({ reportType: "feedback", details: "Later", requestId: "queued-1" });
+    assert.deepEqual(finds(), ["feedback:queued-1"]);
+  } finally {
+    sender.swapGlobalFunction("fetch", realFetch);
+    sender.swapGlobalFunction("outboxAdd", realAdd);
+    sender.swapGlobalFunction("outboxFlush", realFlush);
+  }
+});
 
 test("a storage failure while listing stops a deletion instead of reporting it done", async () => {
   const store = await deletionFixture();
@@ -22817,10 +23481,10 @@ test("a deletion that fails after the counters can be sent again and still redac
     const flaky = { ...store, get: store.get, list: store.list,
       put: async (key, v) => { if (hit(key)) throw new Error("blobs hiccup"); return store.put(key, v); },
       delete: async (key) => { if (hit(key)) throw new Error("blobs hiccup"); return store.delete(key); } };
-    const edits = [];
-    const editor = async (number) => { edits.push(number); };
+    const editor = fakeGithub();
     try { await communityDelete.deleteCommunityData(flaky, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true }); } catch { /* the first attempt may fail */ }
     const retry = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
+    const edits = editor.edits.map((e) => e.number);
     assert.ok([41, 42].every((n) => edits.includes(n)), `${failing}: both issues reached (${edits})`);
     assert.deepEqual(retry.issues.failed, [], failing);
     assert.deepEqual(keysWith(store, "mine/"), ["mine/other-device-b1_padpadpadpadpadpadpadpad"], failing);
@@ -22830,7 +23494,7 @@ test("a deletion that fails after the counters can be sent again and still redac
 test("a retry after a failed issue edit still lists the issue instead of losing it", async () => {
   const store = await deletionFixture();
   let broken = true;
-  const editor = async (number) => { if (broken && number === 41) throw new Error("github down"); };
+  const editor = fakeGithub(undefined, (call, number) => broken && number === 41);
   const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [41]);
   broken = false;
@@ -22853,7 +23517,7 @@ test("an account deletion whose redaction failed on another device keeps that de
   const store = await deletionFixture();
   await store.put("accountalias/google-old", { to: "acct-a", at: 1 });
   let broken = true;
-  const editor = async (number) => { if (broken && number === 42) throw new Error("github down"); };
+  const editor = fakeGithub(undefined, (call, number) => broken && number === 42);
   const first = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.deepEqual(first.issues.failed, [42]);
   assert.equal(first.complete, false, "the response does not claim it is finished");
@@ -22874,8 +23538,8 @@ test("an account deletion whose redaction failed on another device keeps that de
 });
 
 test("public issues are redacted and closed only when an editor is supplied and asked for, and a failure is reported not hidden", async () => {
-  const edits = [];
-  const editor = async (number, changes) => { if (number === 42) throw new Error("boom"); edits.push({ number, changes }); };
+  const editor = fakeGithub(undefined, (call, number) => number === 42);
+  const edits = editor.edits;
   const store = await deletionFixture();
   const asked = await communityDelete.deleteCommunityData(store, { deviceId: "phone-device-a1_padpadpadpadpadpadpadpad", includeAccount: true, github: editor, redactIssues: true });
   assert.equal(JSON.stringify(asked.issues.redacted), JSON.stringify([41]));
@@ -22932,7 +23596,7 @@ test("the discrepancy report lists questioned trees, possible new trees and conf
   assert.equal(report.questioned[0].lastReported, "2026-10-02");
   assert.equal(report.questioned[0].mapUrl, "https://example.test/nearby#tree=r77");
   assert.equal(report.newTrees.length, 1);
-  assert.equal(report.newTrees[0].tagNumber, "T-5");
+  assert.equal(report.newTrees[0].tagNumber, "t5");
   assert.equal(report.newTrees[0].confirmed, false);
   assert.equal(report.conflicts.length, 1);
   assert.equal(report.verifiedTrees, 1);
@@ -22946,7 +23610,7 @@ test("the report downloads as CSV and GeoJSON, quoting what needs quoting", () =
   const lines = csv.trim().split("\r\n");
   assert.match(lines[0], /^section,record_number,tag_number/);
   assert.ok(lines.some((line) => line.startsWith('questioned,77,"11,383","Oak ""Old"""')));
-  assert.ok(lines.some((line) => line.startsWith("new_tree,,T-5")));
+  assert.ok(lines.some((line) => line.startsWith("new_tree,,t5")));
   const geo = communityReportData.reportToGeoJson(report);
   assert.equal(geo.type, "FeatureCollection");
   assert.ok(geo.features.some((f) => f.properties.section === "new_tree" && f.geometry.coordinates[0] === 0.03));
@@ -25306,6 +25970,14 @@ test("a plaque belongs to Loughton or Epping by the town its address ends in, an
   assert.equal(app.collectionAreaOf(null), null);
 });
 
+test("every plaque in the data whose address names Loughton, with or without a postcode, counts towards the Loughton set", () => {
+  const { places } = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/boot-places.json"), "utf8"));
+  const loughton = places.filter((p) => p.folklorePlaque && /\bLoughton(?:\s+IG10\s*\d[A-Z]{2}\b|\s*,|\s*$)/i.test(p.address || ""));
+  assert.ok(loughton.length > 0, "the data has Loughton plaques");
+  const counted = new Set(app.collectionSets(places, plaqueKeyOf)["loughton-plaque-hunter"].flat());
+  assert.deepEqual(loughton.filter((p) => !counted.has(plaqueKeyOf(p))).map((p) => `${p.id}: ${p.address}`), [], "text after the town or its postcode drops a plaque from the set");
+});
+
 test("collection progress counts only plaques this walker verified near, and the sets come from the places given", () => {
   const places = [plaquePlace("a", "1 High Rd, Loughton IG10 4JB"), plaquePlace("b", "2 High Rd, Loughton IG10 4JB"), plaquePlace("c", "High Street, Epping"), plaquePlace("d", "Waltham Forest"), { id: "pub", address: "Loughton" }];
   const sets = app.collectionSets(places, plaqueKeyOf);
@@ -25710,6 +26382,7 @@ test("a conflicting tree is filed once as a labelled issue, with the counts and 
   assert.match(posted[0].body, /2 × found no tree/);
   assert.match(posted[0].body, /https:\/\/example\.test\/nearby#tree=r7/);
   assert.match(posted[0].body, /community-conflict-key:tree:7/);
+  assert.doesNotMatch(posted[0].body, /Listed position|maps\.google|51\.66/);
   const again = await communityEscalation.escalateConflicts(store, conflictComputed(7), { post });
   assert.equal(again.filed, 0);
   assert.equal(posted.length, 1, "a rebuild never files the same tree twice");
@@ -25733,6 +26406,14 @@ test("conflict escalation files only new trees, caps each run, retries failures,
   assert.equal(none.filed, 0);
   assert.equal(none.skipped, "no-github");
   assert.equal((await communityEscalation.escalateConflicts(escalationStore(), { conflictDetails: [] }, { post })).filed, 0);
+});
+
+test("a conflict whose tree name is not a plain record number is never published", async () => {
+  const posted = [];
+  const post = async (issue) => { posted.push(issue); return { number: 1, html_url: "u" }; };
+  const run = await communityEscalation.escalateConflicts(escalationStore(), conflictComputed("see [this](https://spam.test)", "a".repeat(41), "8"), { post });
+  assert.equal(run.filed, 1);
+  assert.deepEqual(posted.map((issue) => issue.title), ["Community conflict: tree 8"]);
 });
 
 test("reports the server holds for an account are merged into the log without overwriting unsent or newer local entries", () => {
@@ -25777,6 +26458,18 @@ test("merging remote reports ignores malformed entries and a newer server report
   const newer = app.communityMergeRemoteReports({ "tree:7": { id: "local-old-0007", status: "VERIFIED", ts: 10 } }, [{ id: "remote-kkkk-0011", kind: "tree", target: "tree:7", status: "NOT_HERE", ts: 20 }], new Set());
   assert.equal(newer.local["tree:7"].id, "remote-kkkk-0011", "the account's newer report on another device wins");
   assert.equal(app.communityMergeRemoteReports({}, undefined, new Set()).changed, false);
+});
+
+test("a walker-added tree opens from a tag written with dashes or capitals", () => {
+  setCommunityOverlay(1, { "new:tree:tag:t9001": { s: "new", st: "NEW_TREE", tag: "t9001", lat: 51.66, lon: 0.04, n: 1 } });
+  try {
+    assert.equal(app.communityFindAddedTree("T-9001")?.tag, "t9001", "a shared #addedtree=T-9001 link resolves");
+    const own = app.communityMarkLocation({ key: "new:T-9001", latitude: 51.66, longitude: 0.04 });
+    assert.equal(own?.item.tag, "t9001", "the device's own mark opens the published tree");
+    assert.equal(own.item.people, 1);
+    assert.equal(app.communityFindAddedTree("T-9002"), null);
+    assert.equal(app.communityFindAddedTree(""), null);
+  } finally { setCommunityOverlay(0, {}); }
 });
 
 test("reports merged from the server never add optimistic points or extend the streak", () => {
@@ -25940,8 +26633,38 @@ function loadOutboxForTests({ noIndexedDB = false, device = {} } = {}) {
     seedLocalStorage(rows) { storage.set("ff-outbox-fallback-v1", JSON.stringify(rows)); },
     settle,
     eventsOfType(type) { return events.filter((event) => event.type === type).length; },
+    lastSentDetail() { return JSON.parse(JSON.stringify(events.filter((event) => event.type === "outbox:sent").at(-1).detail)); },
   };
 }
+
+test("a report the server has saved but never managed to list is treated as received, not as failed, and keeps its coins", async () => {
+  const outbox = loadOutboxForTests();
+  const unlisted = () => outbox.reply(503, { error: "Your report is saved, but it isn't in your list yet.", saved: true, ts: 1500 });
+  let calls = 0;
+  // The last refusal is an unrelated outage: what the server said earlier still stands.
+  outbox.answerWith(() => ((calls += 1) < 10 ? unlisted() : outbox.reply(503, { error: "Could not save the report. Please try again." })));
+  const id = "r-saved-unlisted";
+  await outbox.queue(id, "/api/community/report", {});
+  await outbox.advance(24 * OUTBOX_TEST_HOUR_MS);
+  assert.deepEqual(await outbox.queuedIds(), [], "given up after its usual limit");
+  const sent = outbox.eventsOfType("outbox:sent");
+  assert.equal(sent, 1);
+
+  const storage = app.localStorage;
+  const key = "ff-community-local-v1";
+  const before = storage.getItem(key);
+  try {
+    storage.setItem(key, JSON.stringify({ "tree:1": { id, status: "VERIFIED", ts: 1000 } }));
+    app.windowStub.dispatchEvent("outbox:sent", outbox.lastSentDetail());
+    const entry = JSON.parse(storage.getItem(key))["tree:1"];
+    assert.equal(entry.failed, undefined, "not marked Couldn't send");
+    assert.equal(entry.retry, undefined);
+    assert.equal(entry.serverTs, 1500, "dated by the server, so a score that already has it does not count it twice");
+    assert.equal(app.communityPendingScore({ "tree:1": entry }, 1000).points, 1, "still counted until a score includes it");
+  } finally {
+    if (before === null) storage.removeItem(key); else storage.setItem(key, before);
+  }
+});
 
 test("Outbox gives up on a queued item after its retry ceiling", async () => {
   const outbox = loadOutboxForTests();
@@ -28002,10 +28725,18 @@ test("the marketing inventory shows the app's Plaques, Stories, Legends (ghost) 
     assert.ok(src.startsWith("assets/home/map-icons/"), `${label} uses marketing's own copy, not an app asset (${src})`);
     const file = path.join(root, src);
     assert.ok(fs.existsSync(file), `${label} image ${src} exists`);
+    // Each surface serves its own size (scripts/optimise_images.py), so the served files differ. The
+    // full-size artwork (image-originals/, or the served file if it was never resized) must be the same,
+    // and the served marketing icon must be the one the optimiser wrote from that artwork.
+    const original = (rel) => path.join(root, fs.existsSync(path.join(root, "image-originals", rel)) ? "image-originals" : "", rel);
     assert.ok(
-      fs.readFileSync(file).equals(fs.readFileSync(path.join(root, "data/icons", appArt))),
+      fs.readFileSync(original(src)).equals(fs.readFileSync(original(`data/icons/${appArt}`))),
       `${label} image matches the app art data/icons/${appArt}`
     );
+    if (fs.existsSync(path.join(root, "image-originals", src))) {
+      const written = require("../scripts/image-manifest.json")[src];
+      assert.equal(require("node:crypto").createHash("sha256").update(fs.readFileSync(file)).digest("hex"), written, `${label} serves what the optimiser made from that art`);
+    }
   }
 });
 
@@ -29207,10 +29938,10 @@ test("a town's button and list-row icon is its sign without the post, falling ba
 });
 
 // "Saved for offline" must count every badge size the screens can ask the browser for. A walk or town badge is
-// drawn from 28 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
+// drawn from 18 up to 88 CSS px, and the browser picks the smallest srcset width covering width x density.
 test("the badge sizes a device reports are every size its screens can select at its density", () => {
   const { deviceBadgeSizes, RESPONSIVE_BADGE_SIZES, windowStub } = app;
-  const widths = [28, 40, 48, 56, 64, 80, 84, 88];
+  const widths = [18, 28, 40, 48, 56, 60, 64, 80, 84, 88];
   for (const density of [1, 2, 2.625, 3]) {
     windowStub.devicePixelRatio = density;
     const wanted = new Set(widths.map((css) => RESPONSIVE_BADGE_SIZES.find((size) => size >= css * density) || RESPONSIVE_BADGE_SIZES.at(-1)));
@@ -30193,7 +30924,160 @@ test("a recovery code that holds reports restores it", async () => {
   assert.equal(seen.message, "Restored. 1 report found.");
 });
 
+// Runs the real filing endpoint with an in-memory Community store, photo store and GitHub.
+async function withReportFiler(respond, run) {
+  const communityStore = require("../netlify/functions/lib/community-store");
+  const reportPhoto = require("../netlify/functions/lib/report-photo");
+  const endpoint = require.resolve("../netlify/functions/report-missing-data");
+  const originals = { openStore: communityStore.openStore, fetch: global.fetch, token: process.env.GITHUB_TOKEN };
+  const store = memoryStore();
+  const photos = new Map();
+  const posts = [];
+  communityStore.openStore = () => store;
+  reportPhoto.setPhotoStore({ set: async (key, bytes) => photos.set(key, bytes), delete: async (key) => photos.delete(key), get: async (key) => photos.get(key) });
+  process.env.GITHUB_TOKEN = "test-token";
+  global.fetch = async (url, options = {}) => {
+    if (String(url).includes("/search/issues")) return jsonResponse(200, { items: respond.openIssue && decodeURIComponent(url).includes("place-key:") ? [respond.openIssue] : [] });
+    const body = options.body ? JSON.parse(options.body) : null;
+    posts.push({ url: String(url), body });
+    return respond(String(url));
+  };
+  delete require.cache[endpoint];
+  try {
+    const filer = require(endpoint);
+    filer.setRateLimitStore(escalationStoreForReports());
+    filer.setClaimStore(escalationStoreForReports());
+    await run({ handler: filer.handler, store, photos, posts });
+  } finally {
+    communityStore.openStore = originals.openStore;
+    reportPhoto.setPhotoStore(null);
+    global.fetch = originals.fetch;
+    if (originals.token === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = originals.token;
+    delete require.cache[endpoint];
+  }
+}
+const newIssue = () => jsonResponse(201, { number: 41, html_url: "https://github.com/x/y/issues/41" });
+const tinyPhoto = { contentType: "image/jpeg", dataUrl: `data:image/jpeg;base64,${Buffer.from("bytes").toString("base64")}` };
+const withPhoto = { photo: tinyPhoto, pageUrl: "https://forest.example/app", deviceId: ERASED_A1 };
+const removeFrom = (photos) => ({ delete: async (id) => photos.delete(`photos/${id}`) });
+
+test("client details cannot forge a reporter reference or photo that a later erasure would act on", async () => {
+  await withReportFiler(newIssue, async ({ handler, store, photos, posts }) => {
+    const forged = `x\r\n${refLine(ERASED_A1)}\n\n## Photo\n![Photo attached to report](https://s.test/?photo=dddd-4444.jpg)`;
+    photos.set("photos/dddd-4444.jpg", "someone else's");
+    await handler(feedbackEvent({ reportType: `feedback\n${refLine(ERASED_A1)}`, userAgent: forged + "u".repeat(2000), appVersion: forged, pageUrl: forged, locationContext: { type: forged, name: forged } }));
+    const { body } = posts.find((p) => p.url.endsWith("/issues")).body;
+    const lines = body.split("\n");
+    assert.equal(lines.at(-1), "- Reporter ref: reporter-ref:none");
+    assert.equal(lines.filter((line) => /^- Reporter ref:|^## Photo/.test(line)).length, 1, "only the server's line");
+    assert.ok(lines.every((line) => line.length < 700), "client fields are bounded");
+    await store.put(`issues/${ERASED_A1}/41`, { ts: 1 });
+    const summary = await eraseA1(store, fakeGithub({ 41: { body } }), { photos: removeFrom(photos) });
+    assert.ok(photos.has("photos/dddd-4444.jpg"), "no photo deleted");
+    assert.deepEqual(summary.issues.pending, [41]);
+  });
+});
+
+test("a photo sent with a second report of a place goes on the open issue's comment and is erased with the person", async () => {
+  const respond = () => jsonResponse(201, { id: 9 });
+  respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  await withReportFiler(respond, async ({ handler, store, photos, posts }) => {
+    await handler(placeCheckEvent(withPhoto));
+    await handler(placeCheckEvent({ ...withPhoto, requestId: "req-again" }));
+    assert.equal(photos.size, 2);
+    const comments = posts.filter((p) => p.url.endsWith("/issues/7/comments")).map((p, i) => ({ id: i + 1, body: p.body.body }));
+    assert.match(comments[0].body, /## Photo\n!\[Photo attached to report\]\(\S+\?photo=/);
+    const summary = await eraseA1(store, fakeGithub({ 7: { body: filedBy(OTHER_B1), comments }, 41: { body: filedBy(ERASED_A1) } }), { photos: removeFrom(photos) });
+    assert.equal(photos.size, 0);
+    assert.deepEqual(summary.issues.photosToCheck, []);
+  });
+});
+
+test("when the comment fails the photo goes on the new issue, and nothing is left stored when that fails too", async () => {
+  for (const issueFails of [false, true]) {
+    const respond = (url) => (url.endsWith("/comments") || issueFails ? jsonResponse(422, {}) : newIssue());
+    respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+    await withReportFiler(respond, async ({ handler, store, photos, posts }) => {
+      await handler(placeCheckEvent(withPhoto));
+      assert.equal(photos.size, issueFails ? 0 : 1);
+      if (issueFails) return;
+      const { body } = posts.find((p) => p.url.endsWith("/issues")).body;
+      assert.equal(body.match(/\?photo=/g).length, 1);
+      assert.equal((await store.get(`issues/${ERASED_A1}/41`)).photos.length, 1);
+    });
+  }
+});
+
+test("an erasure retry redacts another device's comment on an issue already finished for the first device", async () => {
+  const store = await deletionFixture();
+  await store.put("mine/phone-device-a1_padpadpadpadpadpadpadpad", [{ id: "f1", kind: "feedback", issue: 41, ts: 1 }, { id: "f2", kind: "feedback", issue: 44, ts: 2 }]);
+  await store.put(`issues/${ERASED_A1}/41`, { ts: 1 });
+  let broken = true;
+  const comment = `Another report\n${refLine(ERASED_A2)}`;
+  const github = fakeGithub({ 41: { body: filedBy(ERASED_A1) }, 42: { body: filedBy(ERASED_A2) }, 44: { body: filedBy(ERASED_A1) } }, (call, id) => broken && id === 44);
+  const first = await eraseA1(store, github, { includeAccount: true });
+  assert.deepEqual(first.issues.failed, [44]);
+  broken = false;
+  // Device B then adds a comment with a photo to the finished issue.
+  github.issues[41].comments = [{ id: 5, body: comment }];
+  await store.put(`issues/${ERASED_A2}/41`, { ts: 2, photos: ["eeee-5555.jpg"] });
+  await store.put(`devicelink/${ERASED_A2}`, { account: "acct-a" });
+  await store.put(`accountdevices/acct-a/${ERASED_A2}`, {});
+  const removed = [];
+  const retry = await eraseA1(store, github, { includeAccount: true, photos: { delete: async (id) => removed.push(id) } });
+  assert.equal(github.issues[41].comments[0].body, communityDelete.REDACTED_BODY);
+  assert.deepEqual(removed, ["eeee-5555.jpg"]);
+  assert.ok(retry.issues.redacted.includes(41));
+  assert.deepEqual(retry.issues.pending, []);
+});
+
+test("an issue finished for one device stays redacted when the other device left nothing on it", async () => {
+  const store = await deletionFixture();
+  await store.put(`issues/${ERASED_A1}/41`, { ts: 1, done: "redacted" });
+  await store.put(`issues/${ERASED_A2}/41`, { ts: 2 });
+  const github = fakeGithub({ 41: { body: filedBy(OTHER_B1) }, 42: { body: filedBy(ERASED_A2) } });
+  const summary = await eraseA1(store, github, { includeAccount: true });
+  assert.ok(summary.issues.redacted.includes(41));
+  assert.ok(!summary.issues.pending.includes(41));
+});
+
+const lostPost = () => { throw new Error("socket hang up"); };
+
+test("a photo is kept when GitHub may have accepted the report, and erased with the person later", async () => {
+  const accepted = [
+    ["lost issue reply", lostPost, null],
+    ["gateway error", () => jsonResponse(502, {}), null],
+    ["lost comment reply", lostPost, { number: 7, html_url: "https://github.com/x/y/issues/7" }],
+  ];
+  for (const [name, respond, openIssue] of accepted) {
+    const reply = (url) => respond(url);
+    reply.openIssue = openIssue;
+    await withReportFiler(reply, async ({ handler, store, photos }) => {
+      const result = await handler(placeCheckEvent(withPhoto));
+      assert.equal(result.statusCode, 502, name);
+      assert.equal(photos.size, 1, name);
+      await communityDelete.deleteCommunityData(store, { deviceId: ERASED_A1, photos: removeFrom(photos) });
+      assert.equal(photos.size, 0, name);
+      assert.deepEqual(keysWith(store, "photo-unfiled/"), [], name);
+    });
+  }
+});
+
+test("a photo is not left stored when the report was definitely refused or never sent", async () => {
+  await withReportFiler(() => jsonResponse(422, {}), async ({ handler, photos }) => {
+    await handler(feedbackEvent(withPhoto));
+    assert.equal(photos.size, 0);
+  });
+  await withReportFiler(newIssue, async ({ handler, photos }) => {
+    const stubbed = global.fetch;
+    global.fetch = async (url, options) => (String(url).includes("place-key") ? lostPost() : stubbed(url, options));
+    await handler(placeCheckEvent(withPhoto));
+    assert.equal(photos.size, 0);
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });
+

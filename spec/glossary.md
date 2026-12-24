@@ -190,7 +190,7 @@ The canonical hash payload for a screen, without the leading `#`: `""` (Nearby),
 The Netlify Blobs store holding tracking events for one deploy context, named `tracking` (production) or `tracking-<branch>` (deploy preview / branch deploy). Falls back to local NDJSON files (`data/tracking/`) when no Netlify Blobs context is available (e.g. plain `node server.js`).
 
 **Environment isolation**
-The rule that the tracking store name is derived entirely from the Netlify `CONTEXT`/`BRANCH` env vars, never from a client- or user-controlled value, so preview/branch traffic can never read or write the production store (and vice versa).
+The rule that the tracking store name is derived entirely from the deploy (the production build stamp, `isProductionDeploy()`, else the `BRANCH` env var), never from a client- or user-controlled value, so preview/branch traffic can never read or write the production store (and vice versa).
 
 **Explicit click / derived navigation-click**
 The two sources of click-detail records in admin. An explicit click is a `click` event sent directly by the client. A derived navigation-click is synthesised by admin from a `location` event's `navTarget` field. Admin suppresses a derived event when a matching explicit click exists for the same user/target near the same time.

@@ -43,6 +43,17 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-signed-out.png");
   });
 
+  test.describe("in-app browser", () => {
+    test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 340.0.0.0" });
+
+    test("snapshot: beta page, invite in an in-app browser", async ({ page }) => {
+      await mockMe(page, false);
+      await page.goto("/beta/a234e");
+      await expect(page.getByText("Signing in with Google? Open this page in Safari first.", { exact: true })).toBeVisible();
+      await capture(page, "beta-signed-out-in-app.png");
+    });
+  });
+
   test("snapshot: beta page, joining", async ({ page }) => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", NEVER);
@@ -102,12 +113,40 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-signin-unavailable.png");
   });
 
+  // Back from "Switch account" without a new sign-in (the flag the page leaves when that link is followed).
+  for (const [result, button, shot] of [["failed", "Try signing in again", "beta-switch-failed.png"], ["unavailable", "Try again", "beta-switch-unavailable.png"]]) {
+    test(`snapshot: beta page, account switch, sign-in ${result}`, async ({ page }) => {
+      await page.addInitScript(() => sessionStorage.setItem("ff-beta-switching", "1"));
+      await mockMe(page, true);
+      await page.goto(`/beta/a234e?signin=${result}`);
+      await expect(page.locator("#message")).toContainText("switch");
+      await expect(page.getByRole("link", { name: button })).toHaveAttribute("href", /&switch=1$/);
+      await capture(page, shot);
+    });
+  }
+
   test("snapshot: beta page, server error with Retry", async ({ page }) => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));
     await page.goto("/beta/a234e");
     await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
     await capture(page, "beta-server-error.png");
+  });
+
+  test("snapshot: beta page, too many tries", async ({ page }) => {
+    await mockMe(page, true);
+    await mockRedeem(page, 429, { error: "Too many tries. Try again in an hour." });
+    await page.goto("/beta/a234e");
+    await expect(page.locator("#message")).toHaveText("Too many tries. Try again in an hour.");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await capture(page, "beta-too-many-tries.png");
+  });
+
+  test("snapshot: beta page, sign-in check failed", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) => route.abort());
+    await page.goto("/beta/a234e");
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await capture(page, "beta-check-failed.png");
   });
 
   test("snapshot: beta page, storage error", async ({ page }) => {

@@ -1,7 +1,7 @@
 // @ts-check
 // Behaviour a phone tester meets: no location prompt on return, a way out of a half-loaded app, honest far-away
 // wording, Back after Map setup and from a place, a still compass that stops painting, page zoom off the map, and a
-// map that can be driven from the keyboard.
+// direction arrow that is read out.
 const { test, expect } = require("@playwright/test");
 const { skipOnboarding, mockCowApi, setup, gotoAndWaitForMap, openMapSetup, waitForUiToSettle, waitForFrames, FIXTURE_TREE } = require("./helpers");
 
@@ -207,7 +207,7 @@ test.describe("a phone lying still", () => {
   });
 });
 
-test.describe("pinch and keys @desktop", () => {
+test.describe("pinch and screen reader @desktop", () => {
   test.use({ hasTouch: true });
 
   // Whether the app cancels the browser's own page zoom for this gesture on this element.
@@ -231,32 +231,6 @@ test.describe("pinch and keys @desktop", () => {
     await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
     await page.evaluate(() => { els.compassArrow.hidden = false; });
     await expect(page.getByRole("img", { name: "Direction to selected location" })).toBeVisible();
-  });
-
-  test("arrow keys move the map and plus and minus resize the search area", async ({ page }) => {
-    await skipOnboarding(page);
-    await mockCowApi(page);
-    await gotoAndWaitForMap(page);
-    const map = page.getByRole("application", { name: /map of veteran trees/i });
-    await map.focus();
-    await expect(map).toBeFocused();
-    const radius = () => page.evaluate(() => state.walkingDistanceMinutes);
-    const before = await radius();
-    await page.keyboard.press("-");
-    await expect.poll(radius).toBeGreaterThan(before);
-    const widened = await radius();
-    await page.keyboard.press("+");
-    await expect.poll(radius).toBeLessThan(widened);
-    await waitForUiToSettle(page);
-    const tx = () => page.evaluate(() => state.viewport.tx);
-    const from = await tx();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(tx).toBeLessThan(from);
-    await expect(page.getByRole("button", { name: "Recentre map" })).toBeVisible();
-    // Once panned, plus zooms the map itself rather than the search area.
-    const scale = await page.evaluate(() => state.viewport.scale);
-    await page.keyboard.press("+");
-    await expect.poll(() => page.evaluate(() => state.viewport.scale)).toBeGreaterThan(scale);
   });
 });
 

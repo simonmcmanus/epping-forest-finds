@@ -215,6 +215,9 @@
     { id: "walk-map-preview", sample: true, wide: true, name: "Walk map preview", group: "walks", size: "320 x 150", source: "js/walks.js", marker: 'class="walk-map-svg"',
       where: "The large offline map on a walk card: the route over forest, water and roads from our own data. Shown with a sample route.",
       svg: '<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="320" height="150" class="walk-map-ground"/><path d="M40 120L110 80L170 96L230 50L290 34" class="walk-map-route-casing" fill="none"/><path d="M40 120L110 80L170 96L230 50L290 34" class="walk-map-route" fill="none"/><circle cx="290" cy="34" r="4" class="walk-map-end"/><circle cx="40" cy="120" r="4" class="walk-map-start"/></svg>' },
+    { id: "walk-skel-trail", sample: true, wide: true, name: "Walk loading trail", group: "walks", size: "320 x 150", source: "js/walks.js", marker: 'class="walk-skel-trail"',
+      where: "The faint route that draws itself over each placeholder card while walks are loading.",
+      svg: '<svg viewBox="0 0 320 150" aria-hidden="true"><path d="M36 112C78 118 92 62 134 66S178 118 218 96S244 34 284 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
     { id: "moved-figure", wide: true, name: "Moved diagram", group: glyph, size: "variable", source: "js/community.js", marker: 'class="community-moved-fig"',
       where: "The small diagram in Community that shows where a tree was listed against where it was reported (a line between two dots). Shown with sample points.",
       svg: '<svg viewBox="0 0 120 60" width="120" height="60" aria-hidden="true"><line x1="24" y1="40" x2="92" y2="20" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/><circle cx="24" cy="40" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="92" cy="20" r="8" fill="currentColor"/></svg>' },
@@ -321,7 +324,6 @@
     { id: "emoji-dry-cleaning", name: "Dry cleaning", glyph: "\u{1F454}", group: "emoji", source: "js/app.js", marker: "\u{1F454}", where: "Pin for dry cleaners (landmarkTypeEmoji)." },
     { id: "emoji-cafe", name: "Cafe and tea", glyph: "☕", group: "emoji", source: "js/app.js", marker: "☕", where: "Pin for cafes and tea rooms without art (landmarkTypeEmoji); also the Cafes line in the map legend (app.html)." },
     { id: "emoji-walking", name: "Walking time", glyph: "\u{1F6B6}", group: "emoji", source: "js/inspector.js", marker: "\u{1F6B6}", where: "Before the walking time and distance on a place (inspector.js), for example the walk from you." },
-    { id: "emoji-report-location", name: "Report location", glyph: "\u{1F4CD}", group: "emoji", source: "js/report.js", marker: "\u{1F4CD}", where: "Before the coordinates in the report form's location line (report.js)." },
     { id: "emoji-legend-hydrology", name: "Legend: hydrology", glyph: "\u{1F4A7}", group: "emoji", source: "app.html", marker: "\u{1F4A7} Hydrology", where: "Map legend (app.html): water." },
     { id: "emoji-legend-nature", name: "Legend: nature designations", glyph: "\u{1F33F}", group: "emoji", source: "app.html", marker: "\u{1F33F} Nature designations", where: "Map legend (app.html): nature designations." },
     { id: "emoji-legend-gardens", name: "Legend: gardens and parks", glyph: "\u{1F33B}", group: "emoji", source: "app.html", marker: "\u{1F33B} Gardens", where: "Map legend (app.html): gardens and parks." },
@@ -339,7 +341,7 @@
     { id: "emoji-tick", name: "Tick", glyph: "✓", group: "emoji", source: "js/walks.js", marker: "walk-stop-check", where: "The check on a reached walk stop (walks.js), and the stop numeral drawn on the map (renderer.js). A text mark, not counted by the ratchet." },
     { id: "emoji-close", name: "Close and clear", glyph: "✕", group: "emoji", source: "js/map-search.js", marker: "search-clear", where: "The clear button in the search field (map-search.js) and the dismiss buttons on the compass banner (app.html). The multiplication sign is used for close in onboarding, beta notices and the badge moment. A text mark, not counted by the ratchet." },
   ];
-  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "js/report.js": 1, "app.html": 16 };
+  const emojiBudget = { "js/app.js": 26, "js/categories.js": 1, "js/inspector.js": 1, "js/renderer.js": 2, "app.html": 16 };
 
   return { groups, rules, extraFiles, families, needles, inlineSvgs, excluded, emoji, emojiBudget };
 });

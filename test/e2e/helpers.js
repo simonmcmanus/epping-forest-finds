@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const cowFixture = require("./fixtures/cows.json");
+const { gotoWithStallReport } = require("./goto-stall-report");
 
 // A real tree from the dataset used across selection tests
 const FIXTURE_TREE = {
@@ -232,7 +233,7 @@ async function gotoAndWaitForMap(page, path = "/nearby", { timeout = 30_000, sup
   if (suppressAdventure) {
     await page.addInitScript(() => localStorage.setItem("ff-tree-adventure-seen-v1", "1"));
   }
-  await page.goto(path);
+  await gotoWithStallReport(page, path);
   await waitForMapData(page, { timeout });
   if (/[#&]tree=/.test(path)) {
     await page.waitForFunction(() => state.selected?.type === "tree", { timeout });
@@ -379,6 +380,14 @@ async function waitForUiToSettle(page) {
     return window.__uiCalmFrames >= 3;
   }, null, { polling: "raf" });
 }
+
+// The loader gives up on walks.json and towns.json after a real 4s (fetchWalks / fetchTowns, js/loader.js), and a slow machine
+// can spend that booting and settling while a test holds one of them. Where the give-up is not what a test covers, its timer is
+// stretched past the test's own timeout. Call before page.goto.
+const holdBootReadsOpen = (page) => page.addInitScript(() => {
+  const real = window.setTimeout;
+  window.setTimeout = (fn, ms, ...rest) => real.call(window, fn, ms === 4000 ? 60000 : ms, ...rest);
+});
 
 /**
  * Wait until every dataset has arrived and the Nearby list is no longer going to be rebuilt by a late data refresh
@@ -536,6 +545,23 @@ async function dimmedPinHeadPixels(page) {
     return n;
   });
 }
+
+/**
+ * `upper` sits higher on the screen than `lower`. Both are read in one page step and retried, because a list that is
+ * being redrawn between two boundingBox() calls has no box.
+ */
+async function expectAbove(upper, lower, message = "in order down the screen") {
+  await expect(async () => {
+    const below = await lower.elementHandle({ timeout: 1000 });
+    const tops = await upper.evaluate((a, b) => {
+      const drawn = (el) => el.isConnected && el.getClientRects().length > 0;
+      return drawn(a) && drawn(b) ? [a.getBoundingClientRect().top, b.getBoundingClientRect().top] : null;
+    }, below, { timeout: 1000 });
+    expect(tops, `${message}: both are drawn`).not.toBeNull();
+    expect(tops[0], message).toBeLessThan(tops[1]);
+  }).toPass({ timeout: 10000 });
+}
+
 async function expectDimmedPinHeads(page, message, floor = DIMMED_HEAD_PIXEL_FLOOR) {
   const count = await dimmedPinHeadPixels(page);
   test.info().annotations.push({ type: "dimmed-head-pixels", description: `${test.info().title}: ${count}` });
@@ -609,6 +635,7 @@ module.exports = {
   startCameraTrace,
   cameraMoves,
   dimmedPinHeadPixels,
+  expectAbove,
   expectDimmedPinHeads,
   DIMMED_HEAD_PIXEL_FLOOR,
   openMapSetup,
@@ -634,6 +661,7 @@ module.exports = {
   waitForStableBoundingBox,
   gotoAndWaitForMap,
   settleMapIconsAndDraw,
+  holdBootReadsOpen,
   tapCanvasPoint,
   FIXTURE_TREE,
 };

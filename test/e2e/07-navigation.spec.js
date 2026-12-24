@@ -190,8 +190,7 @@ test.describe("URL navigation", () => {
       // second inspector button ahead of the Nearby controls.
       await setup(page);
       await page.locator("body").evaluate((el) => el.focus());
-      // The map comes first: focused, the arrow keys and plus and minus drive it.
-      for (const id of ["mapCanvas", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
+      for (const id of ["nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"]) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();
       }
@@ -215,7 +214,7 @@ test.describe("URL navigation", () => {
       // skipped by Tab -- whenever a place is selected.
       await setup(page, `/nearby#tree=${FIXTURE_TREE.hashKey}`);
       await page.locator("body").evaluate((el) => el.focus());
-      const order = ["mapCanvas", "inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"];
+      const order = ["inspectorBack", "nearbyToggle", "searchToggle", "settingsToggle", "reportToggle"];
       for (const id of order) {
         await page.keyboard.press("Tab");
         await expect(page.locator(`#${id}`)).toBeFocused();

@@ -261,8 +261,9 @@ Sections, in order:
    row. Load these supporting images lazily. The navigation caption explains
    that routes try to favour scenic forest paths and alleyways, without
    guaranteeing them. The screenshots are interim real captures from the app
-   (`app-search.jpg`, `app-nearby-route.png`, `app-tree-age.png`), at
-   iPhone 18 Pro Max screen size (1320x2868 px) and scaled down by CSS. Each has a dark twin (`app-search-dark.jpg`, `app-nearby-route-dark.png`, `app-tree-age-dark.png`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
+   (`app-search`, `app-nearby-route`, `app-tree-age`), captured at
+   iPhone 18 Pro Max screen size (1320x2868 px) and served as WebP at 480, 720 and 960px wide with `srcset`/`sizes`
+   matching the phone's rendered width. Each has a dark twin (`app-search-dark`, `app-nearby-route-dark`, `app-tree-age-dark`); both themes are captured from the current app by `scripts/capture-home-dark-app-shots.js [baseURL] [light|dark]` in the same figure: visitors whose `prefers-color-scheme` is dark see the dark file, everyone else the light one (the other is `display:none`, so one named image per phone; the hidden twin gets no reveal animation). The page follows the same preference (§11) and does not read the app's theme. Each is framed as a
    phone with a 4px dark-green rounded border and no card around it; its white
    caption card, exactly the phone's width, tucks behind the bottom of the
    phone, and the three caption cards stretch to a common height on wide
@@ -274,7 +275,9 @@ Sections, in order:
    The introduction pairs its heading and text with the circular tree-tag photo
    (27400) on the right on screens at least 640px wide. On smaller screens, centre
    the photo below the text. Keep its descriptive alt text and lazy loading, with
-   no caption or separate section divider. The three app screenshots sit below
+   no caption or separate section divider. It is served as a square WebP copy
+   (560px or 813px, chosen by the circle's width and screen density), with the
+   JPG as the fallback. The three app screenshots sit below
    this introduction at the full section width.
 5. **Sign-up** — the mailing-list form (§9), boxed in warm cream with a gold
    left border accent using the app icon's gold (`#f3d36b`), matching the
@@ -360,7 +363,8 @@ The `/contribute` explainer's two-people, register, reviewed place, tag number a
 standing-by-a-tree card icons and the homepage community section's three points (check a tree,
 add a missing tree, flag a place) use the same illustrated style. Each is a
 192px transparent PNG rendered by `node scripts/render-home-icons.js` from an
-SVG master in `assets/home/icon-sources/`; the tag-number card reuses
+SVG master in `assets/home/icon-sources/` (then shrunk to its display size by
+`scripts/optimise_images.py`); the tag-number card reuses
 `tree-tag.png`. They sit in the existing tiles (48px on `/contribute`, 40px in
 the community panel) with the `.icon-art` class giving the artwork less padding,
 and carry empty alt text because the card or point heading already names them.
@@ -445,7 +449,7 @@ Inline JSON-LD:
 
 - `WebSite` — name, URL, publisher.
 - `SoftwareApplication` — name, `applicationCategory: TravelApplication`,
-  `operatingSystem`, `offers` priced 0 GBP.
+  `operatingSystem`, `offers` priced 0 GBP. Its `url` is the homepage, not the gated app.
 - `FAQPage` — the §5 FAQ entries. This is the cheapest available route to a
   rich result on the long-tail queries above.
 
@@ -472,6 +476,7 @@ The homepage also ends its `<main>` with a "Browse places" block (`.town-links`,
   403 is a soft-404 signal with no upside. `/app` itself is a bare redirect
   with no content, so it needs no entry either way.
 - `/reports/` and `/terms.html` are unchanged.
+- The private tool pages (`admin.html`, `nuke.html`, `dev/palette-lab.html`) carry `<meta name="robots" content="noindex">`.
 
 `test/sitemap.test.js` updates alongside.
 
@@ -544,8 +549,8 @@ it.** The generator templates its output directly off `app.html` — same DOM
 writing a standalone page. Only two things are swapped:
 
 - The `<head>`'s SEO tags: `<title>`, meta description, canonical URL (see
-  below), Open Graph `title`/`description`/`url` (app.html's own `og:image`
-  is left as-is), and an inserted `CollectionPage`/`ItemList` JSON-LD block
+  below), Open Graph `title`/`description`/`url` (app.html's own `og:image`,
+  the card of section 10, is left as-is), and an inserted `CollectionPage`/`ItemList` JSON-LD block
   with `numberOfItems` set to the live count.
 - The static `<title>` remains specific to the category or business for crawlers and no-JS
   visitors. After the shared app shell boots, `document.title` is updated for the live screen
@@ -1135,7 +1140,7 @@ gitignored and the e2e `global-setup.js` generates it once) writes each one with
 the inspector for search engines and the moment before boot, and the live app takes over at boot (the town panel, which
 reads the town from the path). The hub's static markup is the live About tab, built by the same `townAboutMarkup` (`js/towns.js`): the shared tab strip (Places current, Nearby; the beta's Walks tab and walk count are live-only), "About <Town>", the sourced story, the facts line (the town's count per category) the neighbouring places, an "Explore the forest" link to `/places/` and, last of all, the story's sources. The header matches the live town sheet too (the town's icon, its name and the tagline; no Explore button there, no "Places in <Town>" category list), so the handoff to the booted app changes nothing on screen (`test/e2e/64-town-category-pages.spec.js`). The category pages, transport lists and other towns are reached from Nearby, the sitemap and `/places/`, not from the hub. Every link stays inside the app. The pages are public and indexable
 (`alpha-gate.js` guards exact app paths only) with a unique title of at most 60 characters ("<Town>: places and history | Epping Forest Finds"; a category page title reads "15 history sites in Epping | Epping Forest Finds"), exactly one `<h1>` (the panel title `#inspectorTitle`, which the live app keeps), a description built from the page's own counts (a town with many categories names the first few and "more", so Buckhurst Hill and Leytonstone read differently from every other page; the generic wording is only a last resort), a
-canonical, Open Graph tags (`og:image` is the 512px app icon for now, with `og:image:alt` set on every `/places/**` page; the dedicated 1200x630 town card of section 10 still needs an asset and is a follow-up) and a `WebPage` JSON-LD block with every `<` escaped. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
+canonical, Open Graph tags (`og:image` is the shared 1200x630 card of section 10) and a `WebPage` JSON-LD block with every `<` escaped. The reusable build libraries stay (`scripts/lib/town-categories.js`, `town-map.js`,
 `town-transport.js`, `category-slug.js`).
 
 Tests: `test/town-category-pages.test.js` (the category pages: which pairs exist, who is listed, order and distance
@@ -1222,11 +1227,21 @@ which addresses are on the list is an enumeration oracle.
   Only submitting the form sends the affirmative consent flag to the endpoint.
 - Single opt-in. A visitor who submits the form is added to the list straight
   away; no confirmation email is sent. The endpoint calls Brevo create-contact
-  with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
-  sign-up can never overwrite an existing contact's consent record. A created
+  with `listIds`, the consent attributes and `updateEnabled: false`, so the
+  create call never overwrites an existing contact's consent record (a contact
+  it then adds to the list has consent recorded again, below). A created
   contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) gets the same neutral 200, so the response does not
-  reveal whether the address is already listed. **UNVERIFIED:** Brevo's real
+  code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
+  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
+  400 (Brevo's answer when the contact is already on the list), gets the same neutral
+  200, so the response does not reveal whether the address is already listed; any
+  other status or a network failure gets the "temporarily unavailable" 502. When the
+  add succeeds, the endpoint records this sign-up's consent wording and time on the
+  contact (`PUT /v3/contacts/{email}`, those two attributes only, given up after 3
+  seconds); if only that call fails or times out the person is on the list, so the
+  answer is still the neutral 200 and only the failure is logged (the status, or a
+  fixed message). When the add answers 400 the stored consent attributes are left as
+  they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
   response for an existing contact, and its behaviour with `updateEnabled: false`,
   are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy
@@ -1238,9 +1253,16 @@ which addresses are on the list is an enumeration oracle.
   (a rate limit, a service fault) gets the "temporarily unavailable" message
   as a 502. A missing or invalid server configuration (key or list id) is our
   fault rather than an upstream one, so it gets the same message as a 500.
-- On success, the entire signup introduction and form are hidden and replaced by
-  a dedicated panel: an envelope illustration, the heading **“You’re on the
-  list”**, and a line saying they are subscribed to emails from Epping Forest
+- A browser that posts the form itself (JavaScript off, or not yet run) sends
+  `application/x-www-form-urlencoded`; the button's `name="consent" value="yes"`
+  carries the consent and every check above applies. The answer is a small
+  `noindex` HTML page with the same status code: **“You’re signed up”** and the
+  confirmation text, or “Be in the know” with the same error message, each with a
+  “Back to the homepage” link (to `/#signup` after an error). The address is not
+  repeated. JSON requests are answered with JSON; base64-encoded bodies are decoded.
+- On success with JavaScript, the entire signup introduction and form are hidden and replaced by
+  a dedicated panel: an envelope illustration, the heading **“You’re signed
+  up”**, and a line saying they are subscribed to emails from Epping Forest
   Finds and can unsubscribe from any email. There are no further steps and no
   confirm link. The heading receives keyboard focus; the panel scrolls into view
   only if needed. Reloading restores the form.
@@ -1282,7 +1304,16 @@ A public POST endpoint will be abused. Mitigations, in preference order:
 - Hidden honeypot field, rejected silently if filled.
 - Submission speed is not treated as a bot signal: browser autofill can produce
   a legitimate immediate submission.
-- Per-IP rate limiting in the function.
+- Per-IP rate limiting in the function: 20 sign-ups per network in a clock hour. Only a request that would reach
+  Brevo counts (not a validation failure or a honeypot submission). Over it the answer is `429` "Too many tries. Try
+  again in an hour.", as JSON to the script and as the readable page to a posted form. The check has two seconds. If it
+  is still running then and one of the network's slots has already come back taken (a burst trying one after another),
+  the answer is the same `429`, even if a slot may still have been free, and that try takes no further slot. Otherwise
+  it fails open: with no client address, or a store that cannot be opened, listed or written or does not answer within
+  the two seconds, the sign-up goes through. The cap holds for requests sent together: each sign-up takes one of the network's 20 create-only keys for
+  the hour (`ips/subscribe-try-…`, named with an HMAC of the address, the hour and the day, holding only the time) in
+  the community store, which is branch-scoped so deploy previews never share production's. The daily counter tidy-up
+  deletes them once their day is before yesterday (UTC), so within about two days.
 
 The function logs privacy-safe processing stages with the Netlify invocation
 ID, including validation failures, honeypot acceptance, configuration presence
@@ -1315,6 +1346,10 @@ Graph and Twitter image fields at the dedicated 1200×630 longhorn crop.
   phrase bank (§3.3, §3.5).
 - `og:type: website`, `og:site_name`, `og:locale: en_GB` — as `index.html`
   already does correctly.
+
+The same card, with its width, height, alt and `twitter:image` fields, is the share image of the app page and every page
+templated from it (place, town, plaque and Nearby pages), the Ledger index and editions, the terms and contribute pages.
+The square app icon is not a share image; it remains the Ledger's JSON-LD publisher logo.
 
 ### 10.4 Crawler access
 

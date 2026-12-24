@@ -9,8 +9,8 @@
       "group": "brand",
       "file": "assets/home/add-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -35,8 +35,8 @@
       "group": "brand",
       "file": "assets/home/check-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -61,8 +61,8 @@
       "group": "brand",
       "file": "assets/home/flag-place.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "index.html"
       ]
@@ -107,8 +107,8 @@
       "group": "brand",
       "file": "assets/home/next-to-tree.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -118,8 +118,8 @@
       "group": "brand",
       "file": "assets/home/register.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -129,8 +129,8 @@
       "group": "brand",
       "file": "assets/home/review-place.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -140,8 +140,8 @@
       "group": "brand",
       "file": "assets/home/two-people.png",
       "slugs": [],
-      "width": 192,
-      "height": 192,
+      "width": 144,
+      "height": 144,
       "usedIn": []
     },
     {
@@ -745,8 +745,8 @@
       "group": "status",
       "file": "data/icons/community/warning-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": [
         "js/community.js"
       ]
@@ -760,8 +760,8 @@
       "slugs": [
         "compass"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "app.html"
       ]
@@ -807,8 +807,8 @@
       "group": "detail",
       "file": "data/icons/detail/access-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -818,8 +818,8 @@
       "group": "detail",
       "file": "data/icons/detail/address-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -829,8 +829,8 @@
       "group": "detail",
       "file": "data/icons/detail/distance-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -840,8 +840,8 @@
       "group": "detail",
       "file": "data/icons/detail/hours-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -851,8 +851,8 @@
       "group": "detail",
       "file": "data/icons/detail/phone-professional.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -862,8 +862,8 @@
       "group": "detail",
       "file": "data/icons/detail/railway-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -873,8 +873,8 @@
       "group": "detail",
       "file": "data/icons/detail/record-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -884,8 +884,8 @@
       "group": "detail",
       "file": "data/icons/detail/register-match-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -895,8 +895,8 @@
       "group": "detail",
       "file": "data/icons/detail/source-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -906,8 +906,8 @@
       "group": "detail",
       "file": "data/icons/detail/surface-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -917,8 +917,8 @@
       "group": "detail",
       "file": "data/icons/detail/type-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -928,8 +928,8 @@
       "group": "detail",
       "file": "data/icons/detail/website-v1.png",
       "slugs": [],
-      "width": 256,
-      "height": 256,
+      "width": 108,
+      "height": 108,
       "usedIn": []
     },
     {
@@ -941,8 +941,8 @@
       "slugs": [
         "did-you-know"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 120,
+      "height": 120,
       "usedIn": [
         "js/walks.js"
       ]
@@ -956,8 +956,8 @@
       "slugs": [
         "difficulty-mountain"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -1524,8 +1524,8 @@
       "slugs": [
         "loading"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -1539,8 +1539,8 @@
       "slugs": [
         "map-you-are-here"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "app.html"
       ]
@@ -2180,6 +2180,7 @@
         "384x357",
         "384x374",
         "384x384",
+        "512x768",
         "536x1024",
         "604x1024",
         "620x1024",
@@ -2204,7 +2205,7 @@
         "1536x1536",
         "svg"
       ],
-      "count": 186,
+      "count": 195,
       "gallery": false,
       "preview": "data/icons/src/town-theydon-bois.png",
       "usedIn": []
@@ -2248,8 +2249,8 @@
       "slugs": [
         "tick"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "css/loading.css"
       ]
@@ -2261,8 +2262,8 @@
       "group": "towns",
       "file": "data/icons/town-buckhurst-hill-badge-192.png",
       "slugs": [],
-      "width": 136,
-      "height": 192,
+      "width": 192,
+      "height": 299,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2276,8 +2277,8 @@
       "group": "towns",
       "file": "data/icons/town-buckhurst-hill-badge-384.png",
       "slugs": [],
-      "width": 272,
-      "height": 384,
+      "width": 384,
+      "height": 598,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2291,8 +2292,8 @@
       "group": "towns",
       "file": "data/icons/town-buckhurst-hill-badge-96.png",
       "slugs": [],
-      "width": 68,
-      "height": 96,
+      "width": 96,
+      "height": 150,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2309,7 +2310,7 @@
         "town-buckhurst-hill-badge"
       ],
       "width": 160,
-      "height": 226,
+      "height": 249,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2371,8 +2372,8 @@
       "group": "towns",
       "file": "data/icons/town-chingford-badge-192.png",
       "slugs": [],
-      "width": 139,
-      "height": 192,
+      "width": 192,
+      "height": 287,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2386,8 +2387,8 @@
       "group": "towns",
       "file": "data/icons/town-chingford-badge-384.png",
       "slugs": [],
-      "width": 278,
-      "height": 384,
+      "width": 384,
+      "height": 573,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2401,8 +2402,8 @@
       "group": "towns",
       "file": "data/icons/town-chingford-badge-96.png",
       "slugs": [],
-      "width": 70,
-      "height": 96,
+      "width": 96,
+      "height": 144,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2419,7 +2420,7 @@
         "town-chingford-badge"
       ],
       "width": 160,
-      "height": 221,
+      "height": 239,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2481,8 +2482,8 @@
       "group": "towns",
       "file": "data/icons/town-epping-badge-192.png",
       "slugs": [],
-      "width": 138,
-      "height": 192,
+      "width": 192,
+      "height": 285,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2496,8 +2497,8 @@
       "group": "towns",
       "file": "data/icons/town-epping-badge-384.png",
       "slugs": [],
-      "width": 275,
-      "height": 384,
+      "width": 384,
+      "height": 570,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2511,8 +2512,8 @@
       "group": "towns",
       "file": "data/icons/town-epping-badge-96.png",
       "slugs": [],
-      "width": 69,
-      "height": 96,
+      "width": 96,
+      "height": 143,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2529,7 +2530,7 @@
         "town-epping-badge"
       ],
       "width": 160,
-      "height": 223,
+      "height": 238,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2608,8 +2609,8 @@
       "group": "towns",
       "file": "data/icons/town-high-beach-badge-192.png",
       "slugs": [],
-      "width": 126,
-      "height": 192,
+      "width": 192,
+      "height": 311,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2623,8 +2624,8 @@
       "group": "towns",
       "file": "data/icons/town-high-beach-badge-384.png",
       "slugs": [],
-      "width": 253,
-      "height": 384,
+      "width": 384,
+      "height": 622,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2638,8 +2639,8 @@
       "group": "towns",
       "file": "data/icons/town-high-beach-badge-96.png",
       "slugs": [],
-      "width": 63,
-      "height": 96,
+      "width": 96,
+      "height": 156,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2656,7 +2657,7 @@
         "town-high-beach-badge"
       ],
       "width": 160,
-      "height": 243,
+      "height": 260,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2718,8 +2719,8 @@
       "group": "towns",
       "file": "data/icons/town-leytonstone-badge-192.png",
       "slugs": [],
-      "width": 122,
-      "height": 192,
+      "width": 192,
+      "height": 316,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2733,8 +2734,8 @@
       "group": "towns",
       "file": "data/icons/town-leytonstone-badge-384.png",
       "slugs": [],
-      "width": 244,
-      "height": 384,
+      "width": 384,
+      "height": 632,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2748,8 +2749,8 @@
       "group": "towns",
       "file": "data/icons/town-leytonstone-badge-96.png",
       "slugs": [],
-      "width": 61,
-      "height": 96,
+      "width": 96,
+      "height": 158,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2766,7 +2767,7 @@
         "town-leytonstone-badge"
       ],
       "width": 160,
-      "height": 252,
+      "height": 264,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2828,8 +2829,8 @@
       "group": "towns",
       "file": "data/icons/town-loughton-badge-192.png",
       "slugs": [],
-      "width": 126,
-      "height": 192,
+      "width": 192,
+      "height": 272,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2843,8 +2844,8 @@
       "group": "towns",
       "file": "data/icons/town-loughton-badge-384.png",
       "slugs": [],
-      "width": 253,
-      "height": 384,
+      "width": 384,
+      "height": 544,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2858,8 +2859,8 @@
       "group": "towns",
       "file": "data/icons/town-loughton-badge-96.png",
       "slugs": [],
-      "width": 63,
-      "height": 96,
+      "width": 96,
+      "height": 136,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2876,7 +2877,7 @@
         "town-loughton-badge"
       ],
       "width": 160,
-      "height": 243,
+      "height": 227,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2938,8 +2939,8 @@
       "group": "towns",
       "file": "data/icons/town-theydon-bois-badge-192.png",
       "slugs": [],
-      "width": 135,
-      "height": 192,
+      "width": 192,
+      "height": 330,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2953,8 +2954,8 @@
       "group": "towns",
       "file": "data/icons/town-theydon-bois-badge-384.png",
       "slugs": [],
-      "width": 269,
-      "height": 384,
+      "width": 384,
+      "height": 660,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2968,8 +2969,8 @@
       "group": "towns",
       "file": "data/icons/town-theydon-bois-badge-96.png",
       "slugs": [],
-      "width": 67,
-      "height": 96,
+      "width": 96,
+      "height": 165,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -2986,7 +2987,7 @@
         "town-theydon-bois-badge"
       ],
       "width": 160,
-      "height": 228,
+      "height": 275,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3048,8 +3049,8 @@
       "group": "towns",
       "file": "data/icons/town-wanstead-badge-192.png",
       "slugs": [],
-      "width": 148,
-      "height": 192,
+      "width": 192,
+      "height": 269,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3063,8 +3064,8 @@
       "group": "towns",
       "file": "data/icons/town-wanstead-badge-384.png",
       "slugs": [],
-      "width": 295,
-      "height": 384,
+      "width": 384,
+      "height": 537,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3078,8 +3079,8 @@
       "group": "towns",
       "file": "data/icons/town-wanstead-badge-96.png",
       "slugs": [],
-      "width": 74,
-      "height": 96,
+      "width": 96,
+      "height": 135,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3096,7 +3097,7 @@
         "town-wanstead-badge"
       ],
       "width": 160,
-      "height": 208,
+      "height": 224,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3158,8 +3159,8 @@
       "group": "towns",
       "file": "data/icons/town-woodford-badge-192.png",
       "slugs": [],
-      "width": 126,
-      "height": 192,
+      "width": 192,
+      "height": 283,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3173,8 +3174,8 @@
       "group": "towns",
       "file": "data/icons/town-woodford-badge-384.png",
       "slugs": [],
-      "width": 251,
-      "height": 384,
+      "width": 384,
+      "height": 565,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3188,8 +3189,8 @@
       "group": "towns",
       "file": "data/icons/town-woodford-badge-96.png",
       "slugs": [],
-      "width": 63,
-      "height": 96,
+      "width": 96,
+      "height": 142,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -3206,7 +3207,7 @@
         "town-woodford-badge"
       ],
       "width": 160,
-      "height": 244,
+      "height": 236,
       "usedIn": [],
       "usedInBuilt": [
         "js/renderer.js",
@@ -5399,8 +5400,8 @@
       "slugs": [
         "walk-open-in-maps"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/inspector.js"
       ]
@@ -5414,8 +5415,8 @@
       "slugs": [
         "walk-share"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/inspector.js",
         "js/walk-share.js"
@@ -5430,8 +5431,8 @@
       "slugs": [
         "walk-start-large"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 96,
+      "height": 96,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5458,8 +5459,8 @@
       "slugs": [
         "walk-stat-distance"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5473,8 +5474,8 @@
       "slugs": [
         "walk-stat-stops"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5488,8 +5489,8 @@
       "slugs": [
         "walk-stat-time"
       ],
-      "width": 256,
-      "height": 256,
+      "width": 84,
+      "height": 84,
       "usedIn": [
         "js/walks.js"
       ]
@@ -5503,8 +5504,8 @@
       "slugs": [],
       "sizes": [
         "48x48",
-        "256x256",
-        "512x171"
+        "240x80",
+        "256x256"
       ],
       "count": 23,
       "gallery": true,
@@ -5649,8 +5650,8 @@
         {
           "file": "data/icons/walk-stops/waymark-ground-grass.png",
           "slug": null,
-          "width": 512,
-          "height": 171
+          "width": 240,
+          "height": 80
         }
       ]
     },

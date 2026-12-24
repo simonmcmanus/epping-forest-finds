@@ -1,4 +1,4 @@
-// POST /api/track  — store a batch of location, click, navigation & walk events.
+// POST /api/track  — store a batch of location, click, navigation, walk & app error events.
 // GET  /api/admin/tracks?days=N — the events in the last N days, packed (admin only).
 //
 // Storage strategy:
@@ -14,6 +14,7 @@ const path = require("path");
 const { createHash } = require("crypto");
 const { connectLambda, getStore } = require("@netlify/blobs");
 const tracking = require("./lib/tracking-store");
+const { isProductionDeploy } = require("./lib/deploy-context");
 const { checkRateLimit, clientIp } = require("./lib/report-rate-limit");
 const { isAdminRequest } = require("./lib/admin-auth");
 
@@ -69,10 +70,10 @@ function eventWithinWindow(storedEvent, sinceMs) {
 
 // ---- Environment-scoped blob store ----
 // Production uses "tracking"; preview/branch deploys use "tracking-<branch>" so
-// test data never appears in the production admin dashboard.
+// test data never appears in the production admin dashboard. Production is recognised by
+// isProductionDeploy() (the build stamp): live functions cannot see CONTEXT.
 function getTrackingStoreName() {
-  const context = process.env.CONTEXT;
-  if (context === "production") return "tracking";
+  if (isProductionDeploy()) return "tracking";
   const branch = (process.env.BRANCH || "dev")
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, "-")
@@ -80,11 +81,16 @@ function getTrackingStoreName() {
   return `tracking-${branch}`;
 }
 
-// Tests swap the store so nothing lands on disk or in Blobs.
+// Tests swap the store so nothing lands on disk or in Blobs: the current deploy's store, or one by name.
 let storeOverride = null;
-function setStore(store) { storeOverride = store; }
+const namedStoreOverrides = new Map();
+function setStore(store, name) {
+  if (name) namedStoreOverrides.set(name, store);
+  else storeOverride = store;
+}
 
-function openAdapter() {
+function openAdapter(name) {
+  if (name) return namedStoreOverrides.get(name) || tracking.blobAdapter(getStore(name));
   return storeOverride || tracking.blobAdapter(getStore(getTrackingStoreName()));
 }
 
@@ -178,13 +184,14 @@ function checkAuth(event) {
 
 // The admin response packs locations and clicks (lib/tracking-store.js packEvents); js/admin.js
 // unpacks them back into the event objects the dashboard draws.
-function adminBody(locations, clicks, navigation, walks, meta) {
+function adminBody(locations, clicks, navigation, walks, errors, meta) {
   return {
     format: 2,
     locations: tracking.packEvents("location", locations),
     clicks: tracking.packEvents("click", clicks),
     navigation: tracking.packEvents("navigation", navigation),
     walks: tracking.packEvents("walk", walks),
+    errors: tracking.packEvents("error", errors),
     meta,
   };
 }
@@ -254,12 +261,12 @@ exports.handler = async (event) => {
     if (!checkAuth(event)) return response(401, { error: "Unauthorized" });
     const windowDays = parseWindowDays(event);
     const days = effectiveWindowDays(windowDays);
-    const baseMeta = { storeName: getTrackingStoreName(), context: process.env.CONTEXT || "local", windowDays };
+    const baseMeta = { storeName: getTrackingStoreName(), context: isProductionDeploy() ? "production" : process.env.CONTEXT || "local", windowDays };
 
     try {
       const result = await tracking.readWindow(openAdapter(), { windowDays: days, calendar: windowDays == null });
-      logTrack("read-ok", { windowDays, locations: result.locations.length, clicks: result.clicks.length, navigation: result.navigation.length, walks: result.walks.length, partial: result.partial, oldestDay: result.oldestDay });
-      return response(200, adminBody(result.locations, result.clicks, result.navigation, result.walks, {
+      logTrack("read-ok", { windowDays, locations: result.locations.length, clicks: result.clicks.length, navigation: result.navigation.length, walks: result.walks.length, errors: result.errors.length, partial: result.partial, oldestDay: result.oldestDay });
+      return response(200, adminBody(result.locations, result.clicks, result.navigation, result.walks, result.errors, {
         ...baseMeta,
         ...(result.partial ? { partial: true, oldestDay: result.oldestDay, oldestDayIncomplete: result.oldestDayIncomplete } : {}),
       }));
@@ -276,7 +283,8 @@ exports.handler = async (event) => {
         const clicks = fileRead("click.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
         const navigation = fileRead("navigation.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
         const walks = fileRead("walk.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
-        return response(200, adminBody(locations, clicks, navigation, walks, baseMeta));
+        const errors = fileRead("error.ndjson").filter((e) => eventWithinWindow(e, sinceMs));
+        return response(200, adminBody(locations, clicks, navigation, walks, errors, baseMeta));
       } catch (fileErr) {
         return response(500, { error: String(fileErr.message) });
       }
@@ -334,6 +342,8 @@ exports.handler = async (event) => {
         if (navigationEvents.length) fileAppend("navigation.ndjson", navigationEvents);
         const walkEvents = events.filter((e) => tracking.storageType(e) === "walk");
         if (walkEvents.length) fileAppend("walk.ndjson", walkEvents);
+        const errorEvents = events.filter((e) => tracking.storageType(e) === "error");
+        if (errorEvents.length) fileAppend("error.ndjson", errorEvents);
         return response(200, { ok: true, received: incoming.length, stored: events.length, storage: "file-fallback" });
       } catch (fileErr) {
         return response(500, { error: String(fileErr.message) });

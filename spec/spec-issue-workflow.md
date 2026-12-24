@@ -7,7 +7,7 @@ It reads trusted default-branch tooling, uses a compact input packet and Haiku w
 
 ## Deterministic preflight
 
-- Skip pull requests, closed issues, bot/service events and comments, and `place-check` issues.
+- Skip pull requests, closed issues, bot/service events and comments, `place-check` issues and `user-report` issues (see App reports).
 - Filter skipped bot/service events before entering the job-level per-issue cancellation group,
   so their summary/status events cannot cancel human clarification. Coalesce eligible events with
   cancellation of obsolete runs. Fetch the current issue and
@@ -59,12 +59,13 @@ sources remain questions. New entries require a source URL and source evidence i
 result; existing-place corrections require concrete data evidence. No category, copy or recurrence
 decision may remain before automatic handoff.
 
-Only these verified, simple data changes on issues authored by a verified repository writer
-(receiving write, maintain or admin permission from GitHub’s collaborator-permission API) receive
-an automatic `claude` label and implementation handoff. Read/triage/external authors and unavailable
-permission evidence require a maintainer’s explicit human-applied label. Both initial publication
-and pending recovery recheck author authority; a bot implementation dispatch independently rejects
-external-author issues even if a label exists. A human label or explicit human dispatch remains the
+Only these verified, simple data changes, on issues where the author and every person who commented
+is a verified repository writer (receiving write, maintain or admin permission from GitHub’s
+collaborator-permission API), receive an automatic `claude` label and implementation handoff. Bot
+comments are not counted. If any of those people has read/triage/external access, or their permission
+cannot be read, the issue is still clarified, but implementation waits for a maintainer’s explicit
+human-applied label. Both initial publication and pending recovery recheck this; a bot
+implementation dispatch independently rejects external-author issues even if a label exists. A human label or explicit human dispatch remains the
 authorization path for an external report. No model-supplied assertion grants repository authority. Other clarified issues await a human's label or implementation decision. Pure place/event
 facts never go in specs. Actual behavior/UX/architecture gaps get a short suggested requirement and
 relevant spec reference in the summary; this workflow never edits code/spec files or opens a PR.
@@ -73,12 +74,29 @@ The deterministic publisher uses `GITHUB_TOKEN`. GitHub does not start another w
 label event created by that token, so it explicitly dispatches `claude-issue-agent.yml` with the
 validated issue number after labelling. No PAT or ruleset-bypass App credential is introduced.
 
+## App reports
+
+`netlify/functions/report-missing-data.js` files every app report with `user-report` plus a label
+for its kind, which also picks the title prefix: general feedback is `feedback` ("Feedback:"),
+a problem with a listed item `location-issue` ("Location issue:"), something missing from the map
+`missing-data` ("Missing map data:"), and a place check `place-check` ("Place check:"). The
+`feedback` and per-place labels are created before the issue, since GitHub drops unknown ones.
+Feedback, like the others that are not place checks, goes through clarification as before, and
+closing it as completed still credits its reporter.
+
 ## Place checks
 
 Issues labelled `place-check` are structured community reports from
 `netlify/functions/report-missing-data.js` (see `spec-community.md`). They remain manual review
 items, including on later comments; clarification does not ask their reporters questions or label
 them `claude`. A repeat report is added to the existing issue matched by its `place-key:` marker.
+
+## App reports
+
+Issues labelled `user-report` (sent from inside the app) are never clarified or handed off
+automatically: the job condition, preflight, pending-handoff recovery and publisher all skip them,
+and the issue agent refuses a bot-sent dispatch for one, whoever its author is. A person applying
+the `claude` label, or dispatching manually, starts implementation as usual.
 
 ## PR Assistant Workflow
 

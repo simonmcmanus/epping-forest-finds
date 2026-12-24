@@ -14,6 +14,7 @@ const { readStrict } = require("./community-store");
 const { loadPaidCoins, mergePaidCoins, pointsByDevice, updateLedger, loadIgnoredDevices } = require("./community-coins");
 const { mapLimit } = require("./map-limit");
 const { MOVED_TO_REPORTED_METRES } = require("./community-points");
+const { isProductionDeploy } = require("./deploy-context");
 
 const DEFAULT_TTL_MINUTES = 60;
 const SCORE_SHARDS = 256;
@@ -121,10 +122,14 @@ async function rebuildComputed(store, { strict = false, fetchJson = null } = {})
   const get = strict && store.getStrict ? (k) => store.getStrict(k) : (k) => store.get(k);
   const previous = await get("computed");
   const ledgerStats = {};
-  const reports = await loadLedger(store, { strict, stats: ledgerStats });
+  const loaded = await loadLedger(store, { strict, stats: ledgerStats });
   // What decides a person's rewards is always read strictly: a failed read ends the rebuild, leaving the last
   // snapshot and the stored rewards as they were, instead of reading as "no rewards yet".
-  const validations = ((await readStrict(store, "validations")) || {}).items || [];
+  const rewardRecords = ((await readStrict(store, "validations")) || {}).items || [];
+  // A read can lag a data deletion, so nothing of a device just deleted goes into the outputs.
+  const deleted = await loadIgnoredDevices(store, generatedAt);
+  const reports = loaded.filter((report) => !deleted.has(report?.deviceId));
+  const validations = rewardRecords.filter((item) => !deleted.has(item.deviceId));
   const owners = await loadDeviceOwners(store, { strict: true });
   const adventureClaims = reports.some((report) => report && report.adventure === true);
   const movedClaims = reports.some((report) => report && report.kind === "tree" && report.status === "MOVED");
@@ -186,7 +191,7 @@ async function loadComputed(store, { forceRebuild = false, fetchJson = null } = 
     // The scheduled job keeps this fresh in production, and a request never rebuilds it there: if the
     // job is failing because the ledger outgrew it, every visitor's request would fail the same way,
     // so an old snapshot is served (and logged) rather than none.
-    if (process.env.CONTEXT === "production") {
+    if (isProductionDeploy()) {
       console.warn(`[community] serving a snapshot ${Math.round(age / 60000)} minutes old; check community-rebuild-scheduled`);
       return cached;
     }
