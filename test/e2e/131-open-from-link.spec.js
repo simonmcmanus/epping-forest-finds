@@ -135,4 +135,26 @@ test.describe("opening the iPhone app from a link", () => {
       await app.close();
     }
   });
+
+  // The app's cold launch starts on the bare Nearby screen, so the first-load entrance has begun by the time the link is handed over.
+  test.describe("with motion allowed", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("a link on a cold launch shows its target without the first-load entrance over it", async ({ page }) => {
+      await runAsIPhoneApp(page, { launchUrl: `${WEB}/walks/${GOLDEN}` });
+      // Long enough that the entrance could not have ended by itself.
+      await page.addInitScript(() => {
+        new MutationObserver((_, observer) => {
+          if (!document.head) return;
+          const style = document.createElement("style");
+          style.textContent = ":root{--motion-entrance:60000ms !important;--motion-screen:20000ms !important}";
+          document.head.prepend(style);
+          observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+      });
+      await page.goto("/nearby");
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.dataset.entrance)).toBe("done");
+    });
+  });
 });

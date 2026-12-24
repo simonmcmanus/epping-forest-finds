@@ -236,7 +236,7 @@ that draws the map moved as a result, and were regenerated on CI.
 **Tree identity (`treeHashKey`, js/app.js).** Derived from `recordNumber` and nothing else — the
 one field the register guarantees unique (verified: 24,906 records, 24,906 distinct
 `recordNumber`s). It is what the `#tree=` deep link carries, what the Nearby list de-duplicates on
-(`overviewEntryKey` → `uniqueSortedOverviewEntries`) and what resolves a tapped list row back to a
+(`overviewDedupeKey` → `uniqueSortedOverviewEntries`) and what resolves a tapped list row back to a
 tree (`findTreeByHashKey`). It previously preferred `tree.id`, which is the string `"0"` on all
 6,504 untagged records, so every one of them hashed to the same key: the list collapsed them to a
 single row (hiding every untagged tree closer than the one that survived the de-dupe) and tapping

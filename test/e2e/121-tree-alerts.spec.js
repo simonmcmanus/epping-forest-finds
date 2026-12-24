@@ -237,6 +237,33 @@ test.describe("tree alerts for a locked iPhone", () => {
     await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
   });
 
+  test.describe("with motion allowed", () => {
+    test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+    test("a tap that launches the app shows the tree without the first-load entrance over it", async ({ page }) => {
+      await setup(page, { permissions: GRANTED, optedIn: true });
+      await gotoAndWaitForMap(page);
+      await starts(page).toBeGreaterThan(0);
+      const id = (await lastTargets(page))[0];
+
+      await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
+      // Long enough that the entrance could not have ended by itself.
+      await page.addInitScript(() => {
+        new MutationObserver((_, observer) => {
+          if (!document.head) return;
+          const style = document.createElement("style");
+          style.textContent = ":root{--motion-entrance:60000ms !important;--motion-screen:20000ms !important}";
+          document.head.prepend(style);
+          observer.disconnect();
+        }).observe(document, { childList: true, subtree: true });
+        sessionStorage.removeItem("ff-entrance-seen-v1");
+      });
+      await page.goto("/nearby");
+      await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+      expect(await page.evaluate(() => document.documentElement.dataset.entrance)).toBe("done");
+    });
+  });
+
   test("in the background no position is watched, recorded or sent", async ({ page }) => {
     await setup(page, { analytics: "1", slowFix: true });
     await page.goto("/nearby");

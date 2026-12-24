@@ -805,6 +805,7 @@ async function revealMapCenteredOnUser() {
       centerOverviewOnUserLocation({ scale: targetScale * 0.82, focusVisibleArea: true });
     }
   }
+  cueEntranceMap();
   draw();
 
   // Brief pause so the user sees the completed step list.
@@ -838,6 +839,14 @@ async function revealMapCenteredOnUser() {
     && serverRenderedNearbyListStillValid();
 }
 
+
+// Before the map's first framed paint: the entrance spreads it out from the reader (js/entrance.js). While it is
+// waiting for the reader's fix this only notes where from.
+function cueEntranceMap() {
+  if (typeof entranceMapCue !== "function") return;
+  entranceMapCue([els.canvas, els.overlayCanvas], walkingRadiusScreenGeometry()?.center, state.canvasLogicalWidth, state.canvasLogicalHeight,
+    bestVisibleCanvasRect({ assumeInspectorOpen: true }));
+}
 
 // ?nuke=all clears exactly what Settings' "Refresh both" clears (plus storage); ?nuke=true only
 // refreshes the app code and keeps data and storage. Both then return to the same URL
@@ -890,11 +899,14 @@ async function boot() {
     && !document.querySelector("#inspectorBody .nearest-list li");
   findLandingSelectionPending = Boolean(findLandingSlug());
   initSelectedIconMotion();
+  syncChristmasRobin(els.inspector);
   arrivalAnnouncer(); // in the accessibility tree, empty, long before the first arrival writes to it
   watchInspectorHeadingForStatus();
   showRefreshNotice();
   // Before initRouter(), so the landing history entry already carries the place's URL.
   const restoredLastPlace = restoreLastPlaceUrl();
+  // Reopening the last place is a link to that place: no entrance.
+  if (restoredLastPlace && typeof entranceFinish === "function") entranceFinish();
   initRouter();
   // A plain Nearby launch holds its list until position and data settle (see beginNearbySkeleton): a skeleton
   // over app.html's placeholder, or bare /nearby's own static list kept as drawn. Launches whose own content is
@@ -1011,6 +1023,8 @@ async function boot() {
   } else if (Native.geolocation && bootMayRequestLocation(permission, locationChoice)) {
     setLoadStep("location", "loading");
     setLocationRequestPending(true);
+    // A position is on its way: the first-load entrance keeps the map back for it, briefly.
+    if (typeof entranceMapHold === "function") entranceMapHold([els.canvas, els.overlayCanvas]);
     locationPromise = new Promise((resolve) => {
       Native.geolocation.getCurrentPosition(
         (pos) => {
@@ -1200,22 +1214,31 @@ async function boot() {
         // to hand the camera to the real-location fly-to now. A walk holds its own frame and has no
         // fly-to, so its move to the route is left to finish.
         if (!cameraHeldOffReader()) stopViewportAnimation();
+        // A map the entrance is still holding back has not been seen: it goes straight to the reader, no fly-to.
+        const unseen = typeof entranceMapHolding === "function" && entranceMapHolding();
+        // The drawn origin is frozen until the next frame and still High Beach: fitted against it, the camera would stay there.
+        if (unseen) nearbyRenderOriginPointNow();
         // The Community screen has no map target for the selection fit, so it takes the overview fit,
         // which frames the user's own marks when they are away from the forest.
         if (state.selected && !communityScreenOpen() && !ringAloneScreenOpen()) {
           ensureUserAndSelectionVisible({
-            animate: true,
-            cinematic: true,
+            animate: !unseen,
+            cinematic: !unseen,
             force: true,
             durationMs: FIRST_LOCATION_FLY_TO_ANIMATION_MS,
           });
         } else {
           ensureOverviewTargetsVisible({
-            animate: true,
-            cinematic: true,
+            animate: !unseen,
+            cinematic: !unseen,
             force: true,
             durationMs: FIRST_LOCATION_FLY_TO_ANIMATION_MS,
           });
+        }
+        if (unseen) {
+          cueEntranceMap();
+          entranceMapRelease();
+          draw();
         }
         requestDraw();
       } else if (locResult.code === 1) {
@@ -1244,6 +1267,8 @@ async function boot() {
       await revealNoRealLocation({ locationAlreadyAsked, locationBlocked });
       if (_landingStaticListEmpty) releaseNearbySkeleton();
     }
+    // No fix to wait for any more (refused, failed or never asked): the entrance's map part plays where the map is.
+    if (typeof entranceMapRelease === "function") entranceMapRelease();
     // Position is settled (a fix, a refusal or no request). The places decide which rows exist, so the hold waits for
     // them; the nearest trees arrive in chunks that reorder the list, so they get a short bound after that.
     // The 8 s hold bound (NEARBY_SKELETON_MAX_MS) is the backstop.
@@ -1289,7 +1314,11 @@ async function boot() {
     settleLaunchUrlAfterBoot(restoredLastPlace);
     routerBootFinished();
     // Links from outside (Siri, Shortcuts, Spotlight) wait until here: the screen they ask for replaces the launch one.
-    if (Native.openLinks) Native.openLinks.subscribe(handleOpenPath);
+    if (Native.openLinks) Native.openLinks.subscribe((path) => {
+      // A cold launch starts on bare Nearby, so its first-load entrance must not play over the linked screen.
+      if (typeof entranceFinish === "function") entranceFinish();
+      handleOpenPath(path);
+    });
     scheduleNativeIndex();
     prepareNavScreensWhenIdle();
   }
@@ -1927,7 +1956,9 @@ function syncCanvasMotionResolution() {
     clearTimeout(m.stillTimer);
     m.stillTimer = setTimeout(() => { m.stillTimer = null; requestDraw(); }, MOTION_STILL_MS);
   }
-  const moving = now - m.lastMotionAt < MOTION_STILL_MS;
+  // The first-load entrance repaints the whole map every frame, so it gets the moving resolution too.
+  const moving = now - m.lastMotionAt < MOTION_STILL_MS
+    || (typeof entranceMapRunning === "function" && entranceMapRunning());
   if (moving !== m.capped) {
     m.capped = moving;
     m.scale = moving ? Math.min(1, MOTION_CANVAS_PIXEL_RATIO / Number(els.canvas.dataset.dpr || 1)) : 1;
@@ -3977,7 +4008,8 @@ function resolvePlaceKind(place) {
   return placeLabelFilterKey(place) || "landmark";
 }
 
-function overviewEntryKey(entry) {
+// Identifies an entry across every type, for de-duplication. The row's own key (overviewEntryKey) is only unique within its type.
+function overviewDedupeKey(entry) {
   if (!entry || !entry.item) return "";
   if (entry.type === "tree") return `tree:${treeHashKey(entry.item)}`;
   if (entry.type === "town-tree") return `towntree:${entry.item.id}`;
@@ -3990,7 +4022,7 @@ function overviewEntryKey(entry) {
 function uniqueSortedOverviewEntries(entries) {
   const unique = new Map();
   for (const entry of entries) {
-    const key = overviewEntryKey(entry);
+    const key = overviewDedupeKey(entry);
     if (!key) continue;
     const existing = unique.get(key);
     if (!existing || entry.metres < existing.metres) unique.set(key, entry);
@@ -4977,6 +5009,7 @@ function townAboutHtml() {
   const html = townAboutMarkup(town, parts, walks, escapeHtml, (name, className) => appIconHtml(name, className), { neighbours, stats, townTrees, treeCountsMissing: Boolean(countsStatus), treeCountsNote: townTreesNoteHtml(countsStatus, "counts") });
   const enter = townEntranceAttrs("about", town.slug);
   armTownRoyal(town.slug);
+  if (enter.cls && typeof startTownCountUp === "function") startTownCountUp(town.slug);
   return enter.cls ? html.replace('<section class="town-about"', `<section class="town-about ${enter.cls}"${enter.attr}`) : html;
 }
 
@@ -7100,6 +7133,7 @@ function setupVisibilityRecovery() {
       return;
     }
     syncNearbySunsetLine();
+    syncChristmasRobin(els.inspector);
     handleForegroundResume();
     if (typeof treeAlertsResume === "function") treeAlertsResume();
   });
