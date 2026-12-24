@@ -5911,7 +5911,7 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 
 /* The town row (towns.js townRowMarkup) is the ordinary Nearby tile, so the card stays compact while its crest can
    read like a loose paper badge layered over the edge. */
-/* Badge art is 84px on a 38px well, so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
+/* Badge art is 84px on a 40px well (--town-badge-well), so it rises past the tile; towns get a wider gap so it never overlaps the tile above.
    Only the gap needs :has(); the badge lift has a fallback on the transform, so it still applies without :has() support. */
 .nearest-list:has(> li > .town-row) { gap: calc(var(--space-5) + var(--space-2)); }
 /* The first badge rises ~15px above its tile with nothing above it to share a gap with, so the list gets the same clearance the rows give
@@ -5922,12 +5922,14 @@ a.walk-row-source { display: inline-flex; align-items: center; gap: 4px; min-hei
 .town-row .nearest-meta { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* map-ui.css (loaded later) and the Nearby panel's compact-row rules out-rank a bare .town-row, so these are scoped to win. */
 .nearest-item.town-row { cursor: pointer; text-align: left; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; overflow: visible; }
-.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-3); }
+.inspector .nearest-item.town-row, .nearest-list .nearest-item.town-row { padding: var(--panel-row-padding); column-gap: var(--space-2); }
 /* The well is the ordinary row icon height (so the card matches other tiles) while the 84px artwork deliberately bursts through its top and left
    edges. The art is shifted up and left so it bleeds about 12-15px above the tile's top and 4-6px below its bottom, and off its left edge,
-   without touching the tile above (the gap of --space-5 plus --space-2 leaves at least 12px clear; z-index 1 keeps it over its own tile). */
-.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; width: var(--town-badge-w); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
-.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; transform: translate(-28px, var(--town-badge-y, -27px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 50% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
+   without touching the tile above (the gap of --space-5 plus --space-2 leaves at least 12px clear; z-index 1 keeps it over its own tile).
+   Badges differ in width, so the art is pushed to the right of its 84px box and that edge sits on the well's right edge: every name then
+   starts one column-gap after its badge, and the wider badges hang further off the left. It turns about the art, not the box. */
+.inspector .nearest-item.town-row .nearest-icon, .nearest-list .nearest-item.town-row .nearest-icon { position: relative; z-index: 1; flex: none; --town-badge-well: 40px; width: var(--town-badge-well); height: var(--panel-row-icon); overflow: visible; display: grid; place-items: center; border-radius: calc(var(--tile-radius) - 4px); background: radial-gradient(circle at 50% 60%, var(--gold-tint), transparent 70%); }
+.inspector .nearest-item.town-row .nearest-icon .app-icon, .nearest-list .nearest-item.town-row .nearest-icon .app-icon { width: 84px !important; height: 84px !important; max-width: none; object-fit: contain; object-position: 100% 50%; transform: translate(calc(var(--town-badge-well) - 84px), var(--town-badge-y, -27px)) rotate(var(--town-badge-tilt, 0deg)); transform-origin: 66% 50%; will-change: transform; transition: transform var(--motion-slow) var(--ease-in-out); }
 /* A stable sequence gives stacked badges the requested hand-placed variation without making them jump on every render. */
 .nearest-list > li:nth-child(6n + 1) .town-row { --town-badge-tilt: -4.5deg; }
 .nearest-list > li:nth-child(6n + 2) .town-row { --town-badge-tilt: -1.5deg; }
