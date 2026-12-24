@@ -184,6 +184,16 @@ test.describe("nearby trees on the iPhone lock screen", () => {
     await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
   });
 
+  test("Nearby refreshing by itself leaves keyboard focus on the row's button", async ({ page }) => {
+    await openNearby(page);
+    await accept(page);
+    await row(page).getByRole("button", { name: "Turn off" }).focus();
+    // The session ends behind the row's back, and an ordinary refresh of Nearby (not the row's own) redraws it.
+    await page.waitForFunction(() => !overviewListIsScrolling());
+    await page.evaluate(() => { nearbyLockStore({ since: null }); selectOverview(); });
+    await expect(row(page).getByRole("button", { name: "Turn on" })).toBeFocused();
+  });
+
   test("starting a walk on the lock screen replaces it", async ({ page }) => {
     await openNearby(page);
     await accept(page);
@@ -250,7 +260,7 @@ test.describe("nearby trees on the iPhone lock screen", () => {
 
 const PROBLEMS = {
   denied: "Location is turned off for Epping Forest Finds. Turn it on in your phone's Settings.",
-  disabled: "Couldn't start. Check that Live Activities are on for Forest Finds in your phone's Settings.",
+  disabled: "Couldn't start. Check that Live Activities are on for Epping Forest Finds in your phone's Settings.",
 };
 
 test.describe("lock-screen nearby trees snapshots", () => {
