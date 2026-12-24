@@ -10887,8 +10887,7 @@ function walkingRadiusCirclePoints(count = 64, useFinalBrowseState = false) {
 }
 
 function centerOverviewOnUserLocation(options = {}) {
-  // A town and the all-walks page are framed by their own bounds, with or without a location.
-  if (!state.userLocation && !townFrameScope() && !walksPageSurvey()) return;
+  if (!state.userLocation) return;
   if (state.selected && !secondaryScreenActive()) return;
   const requestedScale = Number.isFinite(options.scale) ? options.scale : state.viewport.scale;
 

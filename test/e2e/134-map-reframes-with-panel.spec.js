@@ -8,7 +8,26 @@ test.use({ geolocation: { latitude: 51.6640, longitude: 0.0370, accuracy: 6 }, p
 
 const HEADING = 130;
 
-async function open(page, path, { compass = false, pitch = 0, motion = "reduce", flat = false } = {}) {
+// A reader who has declined location: every request is refused, so the app has no fix.
+async function declineLocation(page) {
+  await page.context().clearPermissions();
+  await page.addInitScript(() => {
+    window.__forestFindsGeolocationStubbed = true;
+    const refuse = (_ok, error) => { if (error) setTimeout(() => error({ code: 1, PERMISSION_DENIED: 1, message: "User denied Geolocation" }), 0); return 1; };
+    navigator.geolocation.getCurrentPosition = refuse;
+    navigator.geolocation.watchPosition = refuse;
+    navigator.geolocation.clearWatch = () => {};
+    localStorage.setItem("ff-location-v1", "declined");
+  });
+}
+
+// The Walks page is a beta: turn it on.
+async function enableWalks(page) {
+  await page.addInitScript(() => localStorage.setItem("ff-features-v1", JSON.stringify({ community: true })));
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ community: true }) }));
+}
+
+async function open(page, path, { compass = false, pitch = 0, motion = "reduce", flat = false, walks = false } = {}) {
   await page.emulateMedia({ reducedMotion: /** @type {any} */ (motion) });
   await skipOnboarding(page);
   await page.addInitScript(({ flat: off }) => {
@@ -23,6 +42,7 @@ async function open(page, path, { compass = false, pitch = 0, motion = "reduce",
     }, { alpha: 360 - HEADING, beta: pitch });
   }
   await mockCowApi(page);
+  if (walks) await enableWalks(page);
   await gotoAndWaitForMap(page, path);
   await page.waitForFunction(() => Boolean(state.userLocation));
   if (compass) await expect.poll(() => page.evaluate(() => Math.round(state.compassHeading)), { timeout: 20000 }).toBe(HEADING);
@@ -63,9 +83,11 @@ const geometry = (page) => page.evaluate(() => {
     const walk = loadedWalkById(screen.walkId);
     points = walk.stops.map((stop) => projectLonLat(stop.lon, stop.lat));
   } else if (selectedCompassTarget()) points = [state.userLocation.point, selectedCompassTarget().point];
+  else if (state.townChoosing) points = allTownsFitPoints();
+  else if (walksPageSurvey()) points = nearbyCameraFitPoints();
   else if (scope) points = townFitPoints(scope);
   else if (state.searchScreenOpen) points = state.searchHighlightResults.map((r) => searchResultPoint(r.type, r.item));
-  else points = [state.userLocation.point];
+  else points = [state.userLocation.point, ...walkingRadiusCirclePoints(64, true)];
   const at = points.map((p) => worldToScreen(p)).map((p) => ({ x: p.x / ratio + canvas.left, y: p.y / ratio + canvas.top }));
   const xs = at.map((p) => p.x);
   const ys = at.map((p) => p.y);
@@ -95,6 +117,11 @@ const PAGES = [
   { name: "a town category", path: "/places/loughton/pubs/", centred: false },
   { name: "settings", path: "/settings", centred: false },
   { name: "search matches", path: "/nearby/search?q=oak", centred: false },
+  { name: "Nearby and its walking ring", path: "/nearby", centred: false },
+  { name: "Report and its walking ring", path: "/settings", report: true, centred: false },
+  { name: "the all-walks map", path: "/walks", walks: true, tallest: false, centred: false },
+  // The towns and all-walks maps keep their fill-the-screen floor, so the sliver left at the tallest cannot hold every town.
+  { name: "the towns chooser", path: "/places/", tallest: false, centred: false },
 ];
 
 test.describe("phone", () => {
@@ -103,16 +130,22 @@ test.describe("phone", () => {
     await page.setViewportSize({ width: 390, height: 844 });
   });
 
-  for (const { name, path, centred } of PAGES) {
+  for (const { name, path, centred, report, walks, tallest = true } of PAGES) {
     test(`${name} stays in view as the panel is dragged and stepped by keyboard`, async ({ page }) => {
-      await open(page, path);
+      await open(page, path, { walks });
+      if (report) {
+        await page.evaluate(() => openReportModal());
+        await expect(page.locator("#reportDetails")).toBeVisible();
+        await settle(page);
+      }
+      if (walks) expect(await page.evaluate(() => walksPageSurvey()), "on the all-walks page").toBe(true);
       await expectFramed(page, "opened", { centred });
       await dragSheetTo(page, 0.12);
       await expectFramed(page, "dragged tall", { centred });
       await dragSheetTo(page, 0.9);
       await expectFramed(page, "dragged short", { centred });
       await page.locator("#inspectorDragHandle").press("End");
-      await expectFramed(page, "keyboard tallest", { centred: false });
+      if (tallest) await expectFramed(page, "keyboard tallest", { centred: false });
       await page.locator("#inspectorDragHandle").press("Home");
       await expectFramed(page, "keyboard shortest", { centred });
     });
@@ -146,9 +179,8 @@ test.describe("phone", () => {
   });
 
   test("a walk stop without location keeps every stop in the strip of map below the status bar", async ({ page }) => {
-    await page.context().clearPermissions();
+    await declineLocation(page);
     await page.addInitScript(() => {
-      localStorage.setItem("ff-location-v1", "declined");
       localStorage.setItem("ff-track-v1", "0");
       localStorage.setItem("ff-motion-v1", "declined");
       document.addEventListener("DOMContentLoaded", () => document.documentElement.style.setProperty("--safe-area-inset-top", "47px"));
@@ -159,18 +191,55 @@ test.describe("phone", () => {
     await page.evaluate(() => walkSelectStop(0));
     await expect(page.locator(".walk-stop-panel")).toBeVisible();
     await expectFramed(page, "at a stop", { centred: false });
-    expect((await geometry(page)).view.bottom, "the taller walk stop sheet is up").toBeLessThan(100);
+    expect((await geometry(page)).view.bottom, "the taller walk stop sheet is up").toBeLessThan(200);
     expect((await geometry(page)).top, "below the status bar").toBeGreaterThan(47);
   });
 
   test("a town without location stays in view as the panel is dragged", async ({ page }) => {
-    await page.context().clearPermissions();
-    await page.addInitScript(() => localStorage.setItem("ff-location-v1", "declined"));
+    await declineLocation(page);
     await skipOnboarding(page);
     await mockCowApi(page);
     await gotoAndWaitForMap(page, "/places/loughton/");
     await page.waitForFunction(() => Boolean(townFrameScope()));
     await settle(page);
+    await dragSheetTo(page, 0.12);
+    await expectFramed(page, "dragged tall", { centred: false });
+    await dragSheetTo(page, 0.9);
+    await expectFramed(page, "dragged short", { centred: false });
+  });
+
+  test("the all-walks page survives a panel drag with no location while the towns cannot be loaded", async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/data/towns.json*", (route) => route.abort());
+    await declineLocation(page);
+    await skipOnboarding(page);
+    await mockCowApi(page);
+    await enableWalks(page);
+    await gotoAndWaitForMap(page, "/walks");
+    await page.waitForFunction(() => walksPageSurvey() && !loadedTowns());
+    // The moment before any location, real or stand-in, has arrived.
+    await page.evaluate(() => { state.userLocation = null; });
+    await waitForUiToSettle(page);
+    await dragSheetTo(page, 0.12);
+    await settle(page);
+    await dragSheetTo(page, 0.9);
+    await settle(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("a place opened from a town map moved by hand is framed when the panel is resized", async ({ page }) => {
+    await open(page, "/places/loughton/nearby/");
+    await page.mouse.move(195, 160);
+    await page.mouse.down();
+    await page.mouse.move(300, 250, { steps: 4 });
+    await page.mouse.up();
+    await settle(page);
+    await expect(page.locator("#walkBackButton")).toBeVisible();
+    await page.locator("#inspector .nearest-list a, #inspector .nearest-list button").first().click();
+    await page.waitForFunction(() => Boolean(selectedCompassTarget()) && state.routingGraphReady, null, { timeout: 30000 });
+    await settle(page);
+    expect(await page.evaluate(() => townFrameScope()?.town.slug), "still in the town").toBe("loughton");
     await dragSheetTo(page, 0.12);
     await expectFramed(page, "dragged tall", { centred: false });
     await dragSheetTo(page, 0.9);

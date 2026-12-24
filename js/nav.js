@@ -1490,7 +1490,8 @@ function reframeForSheet(fromRect, { animate, durationMs }) {
     return;
   }
   const scope = townFrameScope();
-  if (state.freePan || manualCameraOverrideActive() || (scope && scope.town && state.townCameraMovedFor === scope.town.slug)) {
+  if (state.freePan || manualCameraOverrideActive() || (!state.selected && scope && scope.town && state.townCameraMovedFor === scope.town.slug)) {
+    // A moved town map holds only while the town is what is shown: an opened place has its own framing.
     keepMapCentred(fromRect, move);
   } else if (state.searchScreenOpen && state.searchHighlightResults.length) {
     fitCameraToSearchHighlights();
