@@ -328,7 +328,7 @@ iPhone app only (iOS 17 or later), for when no walk is on the lock screen. The w
 
 **Ending.** **Turn off**, three hours, the card being swiped away or the app being closed (reopening within the three hours resumes it). Following a walk on the lock screen replaces it (one card at a time); it comes back, if it was on, when the walk is ended with the walk card's **End walk**, not when the walk ends any other way. No position is saved or sent.
 
-**Contract.** `js/nearby-lockscreen.js` (`nearbyLockStart()` and `nearbyLockStop()` are the one place it starts and stops) calls `startNearby({ list, session })`, `updateNearby({ list, session })`, `stopNearby()` and `getNearbyState()` → `{ active, running, session }`; `list` is `{ v: 1, coins, withinMetres, trees: [{ key, name, tag, lat, lon }] | null }`, null meaning not known yet. `App/ForestNearbyController.swift` chooses and writes the card's words.
+**Contract.** `js/nearby-lockscreen.js` (`nearbyLockStart()` and `nearbyLockStop()` are the one place it starts and stops) calls `startNearby({ list, session })`, `updateNearby({ list, session })`, `stopNearby()` and `getNearbyState()` → `{ active, running, session }`; `list` is `{ v: 1, coins, withinMetres, trees: [{ key, name, tag, lat, lon, coins? }] | null }`, null meaning not known yet. A tree's `coins` is what a verify of it pays now; it is left out when that is nothing (no community beta, or a tree this device has already reported on). `App/ForestNearbyController.swift` chooses and writes the card's words.
 
 ## Native Heading Plugin (`forest-heading`)
 

@@ -24,8 +24,8 @@ concurrency:
 jobs:
   upload:
     name: Archive, sign and upload
-    # The arm64 queue has left uploads without a runner, and macos-15-intel runners look like one machine to Apple, so
-    # automatic signing fails there once an earlier run has made a development certificate ("Revoke certificate").
+    # Runs on macos-26-intel. The arm64 queue (macos-26) has left uploads without a runner, and macos-15-intel runners
+    # look like one machine to Apple, so automatic signing fails there once an earlier run has made a development certificate ("Revoke certificate").
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
