@@ -191,8 +191,14 @@ test.describe("keep the screen on during a walk (website)", () => {
   });
 
   test("heading to a find outside a walk never holds the screen, even with the switch on", async ({ page }) => {
-    await page.addInitScript((key) => localStorage.setItem(key, "1"), KEY);
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, "1");
+      localStorage.setItem("ff-location-v1", "granted");
+    }, KEY);
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 51.66, longitude: 0.05, accuracy: 5 });
     await gotoAndWaitForMap(page, "/nearby#tree=r17338");
+    await expect.poll(() => page.evaluate(() => Boolean(selectedCompassTarget()) && canGuideToPlaces()), "the reader is being guided to the find").toBe(true);
     await page.evaluate(() => updateCompassOverlay());
     expect((await locks(page)).requests).toBe(0);
   });
