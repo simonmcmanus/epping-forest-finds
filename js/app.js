@@ -789,8 +789,10 @@ async function revealMapCenteredOnUser() {
   }
   draw();
 
-  // Brief pause so the user sees the completed step list.
-  await new Promise((resolve) => setTimeout(resolve, 320));
+  // Brief pause so the user sees the completed step list. Under reduced motion there is no pause and the
+  // camera lands at once; the await stays (a microtask) so callers resume in the same order.
+  const reduced = prefersReducedMotion();
+  await (reduced ? null : new Promise((resolve) => setTimeout(resolve, 320)));
 
   // Apply the launch URL's own screen after the wait so it overrides the overview snap. A /find/
   // landing the loader has already selected keeps its panel rather than re-rendering the same one.
@@ -801,10 +803,10 @@ async function revealMapCenteredOnUser() {
   // to a wider viewport if a GPS update arrived during the 320 ms wait.
   // Settings and Feedback are pseudo-selections with nothing to frame but the ring.
   if (state.selected && !ringAloneScreenOpen()) {
-    ensureUserAndSelectionVisible({ animate: true, force: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
+    ensureUserAndSelectionVisible({ animate: true, deliberate: reduced, force: true, durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   } else {
     // force on Settings and Feedback: the hold band would otherwise keep part of the opening snapshot's zoom.
-    ensureOverviewTargetsVisible({ animate: true, force: ringAloneScreenOpen(), durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
+    ensureOverviewTargetsVisible({ animate: true, deliberate: reduced, force: ringAloneScreenOpen(), durationMs: FIRST_LOAD_REVEAL_ANIMATION_MS });
   }
   // Fades away the pre-reveal veil over the canvas (css/base.css, .map-stage::after) in the
   // same beat as the inspector's own entrance and the camera's animated pan/zoom above, so the
@@ -10618,7 +10620,8 @@ function centerViewportOnPointsKeepScale(points, options = {}) {
   };
 
   if (options.animate) {
-    moveCamera(targetViewport, options.durationMs || 420);
+    // deliberate only so that it snaps under reduced motion; this pan never takes the deliberate arc.
+    moveCamera(targetViewport, options.durationMs || 420, undefined, { deliberate: Boolean(options.deliberate) && prefersReducedMotion() });
     return;
   }
 
