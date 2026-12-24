@@ -113,6 +113,18 @@ test.describe("Beta sign-in page snapshots", () => {
     await capture(page, "beta-signin-unavailable.png");
   });
 
+  // Back from "Switch account" without a new sign-in (the flag the page leaves when that link is followed).
+  for (const [result, button, shot] of [["failed", "Try signing in again", "beta-switch-failed.png"], ["unavailable", "Try again", "beta-switch-unavailable.png"]]) {
+    test(`snapshot: beta page, account switch, sign-in ${result}`, async ({ page }) => {
+      await page.addInitScript(() => sessionStorage.setItem("ff-beta-switching", "1"));
+      await mockMe(page, true);
+      await page.goto(`/beta/a234e?signin=${result}`);
+      await expect(page.locator("#message")).toContainText("switch");
+      await expect(page.getByRole("link", { name: button })).toHaveAttribute("href", /&switch=1$/);
+      await capture(page, shot);
+    });
+  }
+
   test("snapshot: beta page, server error with Retry", async ({ page }) => {
     await mockMe(page, true);
     await page.route("**/api/beta/redeem", (route) => route.fulfill({ status: 500, contentType: "text/html", body: "<h1>Bad gateway</h1>" }));

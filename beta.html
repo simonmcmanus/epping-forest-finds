@@ -240,6 +240,20 @@ h1 {
     a.textContent = text;
     actionsEl.appendChild(a);
   }
+  // Set while "Switch account" is away at the provider, so a sign-in that does not finish still switches on the next go.
+  // Kept for this tab only, and forgotten on any ordinary visit. No invite code is stored.
+  var SWITCHING = "ff-beta-switching";
+  function switching(on) {
+    try {
+      if (on === true) sessionStorage.setItem(SWITCHING, "1");
+      if (on === false) sessionStorage.removeItem(SWITCHING);
+      return sessionStorage.getItem(SWITCHING) === "1";
+    } catch (e) { return false; }
+  }
+  function addSwitchLink(text) {
+    addLink(LOGIN + "&switch=1", text);
+    actionsEl.lastChild.addEventListener("click", function () { switching(true); });
+  }
   function showSignIn() {
     clearActions();
     say("Your invite is ready. Sign in to claim it.", false);
@@ -248,16 +262,27 @@ h1 {
     if (platform && inAppBrowser()) {
       inAppEl.textContent = "Signing in with Google? Open this page in " + (platform === "ios" ? "Safari" : "Chrome") + " first.";
       inAppEl.hidden = false;
+      actionsEl.lastChild.setAttribute("aria-describedby", "inApp");
     }
     aboutEl.hidden = false;
   }
   function showSignInFailed() {
     clearActions();
+    if (switching()) {
+      say("Sign-in didn’t finish, so you haven’t switched account. This invite has already been used, so sign in with the account you used first. If this keeps happening, ask whoever sent you the link.", true);
+      addSwitchLink("Try signing in again");
+      return;
+    }
     say("Sign-in didn’t finish, so you haven’t joined yet. Your invite is still waiting. If this keeps happening, ask whoever sent you the link.", true);
     addLink(LOGIN, "Try signing in again");
   }
   function showSignInUnavailable() {
     clearActions();
+    if (switching()) {
+      say("Sign-in isn’t available right now, so you can’t switch account yet. Try again soon. If this keeps happening, ask whoever sent you the link.", true);
+      addSwitchLink("Try again");
+      return;
+    }
     say("Sign-in isn’t available right now, so you can’t join yet. Your invite will still work later, so try again soon. If this keeps happening, ask whoever sent you the link.", true);
     addLink(LOGIN, "Try again");
   }
@@ -362,7 +387,7 @@ h1 {
         }
         if (res.status === 409) {
           say((text || "That beta link has already been used.") + NEXT_USED, true);
-          addLink(LOGIN + "&switch=1", "Switch account");
+          addSwitchLink("Switch account");
           return;
         }
         if (res.status === 410) { say((text || "That beta link has been withdrawn.") + NEXT_NEW, true); return; }
@@ -399,6 +424,7 @@ h1 {
   if (signin) history.replaceState(null, "", location.pathname);
   if (signin === "failed") { showSignInFailed(); return; }
   if (signin === "unavailable") { showSignInUnavailable(); return; }
+  switching(false);
   start();
 })();
 </script>

@@ -304,6 +304,44 @@ test.describe("Beta sign-in page", () => {
     expect(new URL(page.url()).search).toBe("");
   });
 
+  // "Switch account" on a used invite, then the provider sends the person back without a new sign-in.
+  async function switchThatComesBack(page, result) {
+    await mockMe(page, true);
+    trackRedeem(page, 409, { error: "That beta link has already been used." });
+    const logins = [];
+    await page.route("**/api/auth/login**", (route) => {
+      logins.push(new URL(route.request().url()).search);
+      return route.fulfill({ status: 302, headers: { location: `/beta/a234e?signin=${result}` } });
+    });
+    await page.goto("/beta/a234e");
+    await page.getByRole("link", { name: "Switch account" }).click();
+    return logins;
+  }
+  const SWITCH_HREF = "/api/auth/login?return=%2Fbeta%2Fa234e&switch=1";
+
+  test("a switch of account that did not finish says so, and the next go still switches", async ({ page }) => {
+    const logins = await switchThatComesBack(page, "failed");
+    const status = page.getByRole("status");
+    await expect(status).toHaveText("Sign-in didn’t finish, so you haven’t switched account. This invite has already been used, so sign in with the account you used first. If this keeps happening, ask whoever sent you the link.");
+    const again = page.getByRole("link", { name: "Try signing in again" });
+    await expect(again).toHaveAttribute("href", SWITCH_HREF);
+    await again.click();
+    await expect(again).toHaveAttribute("href", SWITCH_HREF);
+    await expect.poll(() => logins).toEqual(["?return=%2Fbeta%2Fa234e&switch=1", "?return=%2Fbeta%2Fa234e&switch=1"]);
+    // Opening the invite itself again starts over: an ordinary sign-in that did not finish is not a switch.
+    await page.goto("/beta/a234e");
+    await expect(status).toContainText("already been used");
+    await page.goto("/beta/a234e?signin=failed");
+    await expect(status).toContainText("you haven’t joined yet");
+    await expect(page.getByRole("link", { name: "Try signing in again" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
+  });
+
+  test("a switch of account while sign-in is unavailable says so, and the next go still switches", async ({ page }) => {
+    await switchThatComesBack(page, "unavailable");
+    await expect(page.getByRole("status")).toHaveText("Sign-in isn’t available right now, so you can’t switch account yet. Try again soon. If this keeps happening, ask whoever sent you the link.");
+    await expect(page.getByRole("link", { name: "Try again" })).toHaveAttribute("href", SWITCH_HREF);
+  });
+
   test("when sign-in is not set up the invite's sign-in link lands back on a clear message with another go", async ({ page }) => {
     // The real /api/auth/login route answers here: with no Auth0 settings it sends the person back to the beta page.
     await mockMe(page, false);
@@ -512,6 +550,12 @@ test.describe("Beta page: opened inside another app", () => {
         await expect(page.getByText(`Signing in with Google? Open this page in ${browser} first.`, { exact: true })).toBeVisible();
         await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
       });
+
+      test("the sign-in link carries that advice as its description", async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAccessibleDescription(`Signing in with Google? Open this page in ${browser} first.`);
+      });
     });
   }
 
@@ -535,6 +579,7 @@ test.describe("Beta page: opened inside another app", () => {
         await mockMe(page, false);
         await page.goto("/beta/a234e");
         await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toHaveAccessibleDescription("");
         await expect(page.getByText("Signing in with Google?")).toBeHidden();
       });
     });
