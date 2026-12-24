@@ -2,8 +2,9 @@
 // outside the app.
 //
 //  1. "You're in the beta": shown once after /beta/<code> redeems an invite. beta.html leaves
-//     localStorage "ff-beta-welcome-v1" = "pending" just before it sends the person to /nearby; the
-//     next boot shows the welcome and sets the key to "shown", so it never comes back.
+//     localStorage "ff-beta-welcome-v1" = "pending" (and "ff-beta-name-v1" when it has a name) just before it
+//     sends the person to /nearby; the next boot shows the welcome and sets the key to "shown", so it never
+//     comes back. It shows before the first-run location and cookies card, which waits for it to close.
 //  2. "Sign-in didn't work": /api/auth/callback sets the short-lived cookie ff_signin_result=failed and
 //     redirects back to the screen the person was on; the app reads and clears it on boot and says so.
 //
@@ -12,11 +13,22 @@
 // app.js boot() calls betaNoticesBoot(). See spec/spec-community.md "Beta hand-off notices".
 
 const BETA_WELCOME_KEY = "ff-beta-welcome-v1";
-// Just longer than the feature request's own 6 s timeout: giving up sooner would leave Community out of the welcome on a slow signal.
+const BETA_NAME_KEY = "ff-beta-name-v1";
+const BETA_NAME_MAX = 30;
+// Both waits are bounded: the first-run card is held behind the welcome, so the welcome must never hang.
+const BETA_WELCOME_MAP_WAIT_MS = 2500;
+// Just longer than the feature request's own 6 s timeout: giving up sooner would leave Community out of the welcome
+// on a slow signal. Counted from the start, alongside the map wait, not after it.
 const BETA_WELCOME_FEATURES_WAIT_MS = 6500;
+// "Find my nearest tree": how often it looks. It waits for a fix as long as a location request does
+// (LOCATION_REQUEST_ABANDON_MS, js/app.js).
+const BETA_TREE_POLL_MS = 200;
 const SIGNIN_FAILED_COPY = "Sign-in didn’t work. Please try again.";
 let betaMapReady = null;
 let betaOnboardingPending = false; // first-run onboarding is still to finish on this page (in memory, never storage)
+let betaWelcomeDone = false; // shown (or could not be) on this page, whatever storage accepted
+let betaHeldCard = null; // the first-run card waiting for the welcome to close
+let betaTreeWish = null; // "Find my nearest tree", waiting for a position and the trees (in memory only)
 
 function betaWelcomeState() {
   try { return localStorage.getItem(BETA_WELCOME_KEY); } catch { return null; }
@@ -66,90 +78,240 @@ function showSigninFailedNotice() {
   document.body.append(notice);
 }
 
-function showBetaWelcome({ community }) {
+// The invite's name, from storage anyone could have written: only a short run of letters and the punctuation
+// names use, and nothing that reads as a web address, else nothing. Same rule as cleanGreeting (beta-access.js).
+function betaWelcomeName() {
+  try {
+    const name = String(localStorage.getItem(BETA_NAME_KEY) || "").trim();
+    if ([...name].length > BETA_NAME_MAX || !/^[\p{L}\p{M} '’.\-\u2010\u2011]+$/u.test(name) || !/\p{L}/u.test(name) || /\.\p{L}\p{M}*\p{L}/u.test(name) || /[\u115F\u1160\u3164\uFFA0]/.test(name)) return "";
+    return name;
+  } catch { return ""; }
+}
+
+// Holds the first-run card back while the welcome is due or up. True when held; `show` runs when it closes.
+function betaWelcomeHoldCard(show) {
+  if (!betaWelcomeBlocksCards()) return false;
+  betaHeldCard = show;
+  return true;
+}
+
+function betaFirstRunCardHeld() {
+  return betaHeldCard !== null;
+}
+
+function betaWelcomeReleaseCard() {
+  const show = betaHeldCard;
+  betaHeldCard = null;
+  if (show) show();
+}
+
+function showBetaWelcome({ community, name = "" }) {
   if (document.getElementById("betaWelcomeOverlay")) return;
   const opener = document.activeElement;
   const { overlay, card, close } = uiModalCard({ id: "betaWelcomeOverlay", overlayClass: "beta-welcome-overlay", cardClass: "beta-welcome-card", labelledBy: "betaWelcomeTitle", describedBy: "betaWelcomeBody" });
   const title = uiEl("h2", "beta-welcome-title", { id: "betaWelcomeTitle" });
-  title.textContent = "You’re in the beta";
+  title.textContent = name ? `You’re in the beta, ${name}` : "You’re in the beta";
   const body = uiEl("p", "beta-welcome-body", { id: "betaWelcomeBody" });
   body.textContent = community
-    ? "Community is now in your menu: check the trees and places you come across, add anything that’s missing and earn coins as you explore."
+    ? "Check trees and places, follow walks and earn coins as you explore. Start with the tree closest to you."
     : "Thanks for helping test Epping Forest Finds. New features will turn on for you as they are ready.";
   const actions = uiEl("div", "beta-welcome-actions");
-  const gotIt = uiEl("button", community ? "onboarding-skip-btn" : "button", { id: "betaWelcomeGotIt", type: "button" });
-  gotIt.textContent = "Got it";
-  let primary = gotIt;
-  let openCommunityButton = null;
-  if (community) {
-    openCommunityButton = uiEl("button", "button", { id: "betaWelcomeOpenCommunity", type: "button" });
-    openCommunityButton.textContent = "Open Community";
-    primary = openCommunityButton;
-    actions.append(openCommunityButton, gotIt);
-  } else {
-    actions.append(gotIt);
-  }
+  const find = uiEl("button", "button", { id: "betaWelcomeFindTree", type: "button" });
+  find.textContent = "Find my nearest tree";
+  const second = uiEl("button", "onboarding-skip-btn", { id: community ? "betaWelcomeOpenCommunity" : "betaWelcomeGotIt", type: "button" });
+  second.textContent = community ? "Open Community" : "Got it";
+  actions.append(find, second);
   card.append(close, title, body, actions);
   overlay.append(card);
 
   // Escape, the backdrop, the Tab loop, and focus brought back if something outside took it (js/ui.js).
-  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => primary });
-  const teardown = () => {
+  const modal = uiModalBehaviour(overlay, { dismiss: () => dismiss(), home: () => find });
+  // Closes the welcome, then hands the card slot on: the held first-run card first, then the sign-in card and
+  // the 3D offer. `before` changes screen first, so the card arrives on the screen the person chose.
+  const teardown = (before = null) => {
     modal.close();
-    // The sign-in card and the 3D offer were held back while the welcome was up; the slot is free now (sign-in first).
+    try { if (before) before(); } catch (error) { console.error(error); }
+    betaWelcomeReleaseCard();
     nativeSigninCardOffer(() => { if (typeof showMotionPrompt === "function") showMotionPrompt(); });
   };
-  const dismiss = () => {
-    teardown();
+  const restoreFocus = () => {
     // At boot the opener is usually <body>: land on the current nav tab, a stable place to Tab on from.
     const usable = opener && opener !== document.body && typeof opener.focus === "function" && document.contains(opener);
     const target = usable ? opener : document.querySelector('.inspector-actions [aria-current="page"]') || document.getElementById("nearbyToggle");
     if (target && typeof target.focus === "function") target.focus();
   };
+  const dismiss = () => {
+    teardown();
+    restoreFocus();
+  };
   close.addEventListener("click", dismiss);
-  gotIt.addEventListener("click", dismiss);
-  if (openCommunityButton) {
-    openCommunityButton.addEventListener("click", () => {
-      teardown();
-      if (typeof openCommunityOrFeedback === "function") openCommunityOrFeedback();
-    });
-  }
+  find.addEventListener("click", () => {
+    teardown();
+    restoreFocus();
+    betaFindNearestTree();
+  });
+  second.addEventListener("click", community
+    ? () => teardown(() => { if (typeof openCommunityOrFeedback === "function") openCommunityOrFeedback(); })
+    : dismiss);
   modal.open();
-  primary.focus();
+  find.focus();
 }
 
 // True while the beta welcome is on screen or still due on this boot, so a floating card holds back.
 function betaWelcomeBlocksCards() {
   if (document.getElementById("betaWelcomeOverlay")) return true;
-  return betaMapReady !== null && betaWelcomeState() === "pending";
+  return betaMapReady !== null && !betaWelcomeDone && betaWelcomeState() === "pending";
 }
 
-// The first-run ask has ended (answered, declined or dismissed), so the held welcome may show.
-// Called from betaWelcomeAfterFirstRun() in permission-asks.js; clears the in-memory hold.
+// The first-run ask or Map setup has ended. Called from betaWelcomeAfterFirstRun() in permission-asks.js;
+// clears the in-memory first-run flag and shows a welcome that Map setup was holding.
 function betaWelcomeAfterOnboarding() {
   betaOnboardingPending = false;
   return betaWelcomeMaybeShow();
 }
 
-// Shows the welcome once the map is usable. While first-run setup is unfinished it waits (the in-memory
-// flag betaOnboardingPending, set by betaNoticesBoot) and the stored key stays "pending";
-// betaWelcomeAfterOnboarding() clears the flag and calls this again when the first-run ask ends.
+// Shows the welcome once the map is usable or a short wait is over. If it is not due, or cannot be built, the
+// held first-run card is let go: nobody is left without the ask.
 async function betaWelcomeMaybeShow(mapReady = betaMapReady) {
-  if (betaWelcomeState() !== "pending") return false;
   if (betaMapReady === null) return false; // boot has not started; its own call follows
-  if (betaOnboardingPending) return false;
-  try { await mapReady; } catch {}
-  // Whether Community is on decides the copy and the action: ask, rather than guess. A stored "off" may be from
-  // before this device redeemed its invite (beta.html has only just done that), so it is asked again too.
-  if (!communityEnabled()) {
-    await Promise.race([communityRefreshFeatures(), new Promise((resolve) => setTimeout(resolve, BETA_WELCOME_FEATURES_WAIT_MS))]);
+  const notDue = () => betaWelcomeDone || betaWelcomeState() !== "pending";
+  const letGo = () => { if (!document.getElementById("betaWelcomeOverlay")) betaWelcomeReleaseCard(); };
+  if (notDue()) { letGo(); return false; }
+  try {
+    const after = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    // Whether Community is on decides the copy and the action: ask, rather than guess. A stored "off" may be from
+    // before this device redeemed its invite (beta.html has only just done that), so it is asked again too.
+    const features = communityEnabled() ? null
+      : Promise.race([communityRefreshFeatures(), after(BETA_WELCOME_FEATURES_WAIT_MS)]);
+    await Promise.race([Promise.resolve(mapReady).catch(() => {}), after(BETA_WELCOME_MAP_WAIT_MS)]);
+    await features;
+    if (notDue()) { letGo(); return false; }
+    // Map setup is a dialog of its own: closing it calls back here.
+    const setup = document.getElementById("onboardingOverlay");
+    if (setup && setup._onboardingActive) return false;
+    showBetaWelcome({ community: communityEnabled(), name: betaWelcomeName() });
+    betaWelcomeDone = true;
+    betaWelcomeSetState("shown");
+    try { localStorage.removeItem(BETA_NAME_KEY); } catch {}
+    return true;
+  } catch (error) {
+    console.error(error);
+    betaWelcomeDone = true;
+    document.getElementById("betaWelcomeOverlay")?.remove();
+    betaWelcomeReleaseCard();
+    return false;
   }
-  if (betaWelcomeState() !== "pending") return false;
-  const overlay = document.getElementById("onboardingOverlay");
-  if (overlay && overlay._onboardingActive) return false;
-  betaWelcomeSetState("shown");
-  showBetaWelcome({ community: communityEnabled() });
-  return true;
+}
+
+// --- "Find my nearest tree" ----------------------------------------------------------------------------
+// The wish lives only in memory. It waits for the location answer, a fix and the trees, then opens the tree as
+// a tapped Nearby row would. It is dropped as soon as the person goes anywhere else.
+
+// The person has left the Nearby view they made the wish on.
+function betaTreeWishLeft(wish) {
+  const setup = document.getElementById("onboardingOverlay");
+  return window.location.pathname !== wish.path || window.location.hash !== wish.hash
+    || String(state.overviewFilters) !== wish.filters || !isOverviewScreenActive() || Boolean(state.selected) || state.freePan || Boolean(state.nearbyAnchor)
+    || Boolean(state.townSlug) || state.townChoosing || Boolean(state.clusterExpanded)
+    || Boolean(setup && setup._onboardingActive);
+}
+
+// A real fix as Nearby measures it: High Beach when it is far from the forest, else the fix, or null until that
+// is known. "Far" is certain at once for a distant fix; a nearer one needs the forest outline, unless a tree is
+// close enough to settle it. The outline layer always lands (empty if its download failed).
+function betaTreeWishFromFix() {
+  const { latitude, longitude } = state.userLocation;
+  if (isFarFromForestFix(latitude, longitude)) return DEFAULT_LOCATION;
+  if (distanceToForestMetres(latitude, longitude) !== null) return state.userLocation;
+  const nearest = nearestTreeTo(latitude, longitude);
+  return nearest && nearest.metres <= FAR_FROM_FOREST_METRES ? state.userLocation : null;
+}
+
+// Where to measure from: the real fix (or High Beach when it is far off), High Beach once no fix is coming, or
+// null while the answer is still to come.
+function betaTreeWishOrigin(wish) {
+  if (hasRealLocation()) return betaTreeWishFromFix();
+  if (!Native.geolocation || wish.permission === "denied" || locationRequestRefusal
+    || (wish.permission !== "granted" && storedLocationChoice() === "declined")) return DEFAULT_LOCATION;
+  if (wish.permission === null) return null;
+  // The clock starts once the location question is answered, however long that takes.
+  const banner = els.consentBanner;
+  const asking = wish.permission !== "granted" && storedLocationChoice() === null
+    && (betaFirstRunCardHeld() || Boolean(banner && !banner.hidden));
+  if (asking) return null;
+  wish.deadline = wish.deadline || Date.now() + LOCATION_REQUEST_ABANDON_MS;
+  return Date.now() >= wish.deadline ? DEFAULT_LOCATION : null;
+}
+
+function betaTreeWishTick(wish) {
+  if (betaTreeWish !== wish) return;
+  if (betaTreeWishLeft(wish)) { betaTreeWish = null; return; }
+  const origin = betaTreeWishOrigin(wish);
+  if (!origin || !wish.treesSettled || !state.dataLoaded || !state.userLocation) {
+    setTimeout(betaTreeWishTick, BETA_TREE_POLL_MS, wish);
+    return;
+  }
+  betaTreeWish = null;
+  // No trees (the download failed) leaves the person on Nearby and says why.
+  const nearest = nearestTreeTo(origin.latitude, origin.longitude);
+  if (!nearest) {
+    betaTreeNotice({ title: "Trees couldn’t load", text: "Check your connection, then open the app again." });
+    return;
+  }
+  focusOverviewItem("tree", treeHashKey(nearest.tree));
+  betaTreeNotice(
+    { title: "Showing a tree near High Beach", text: "We don't have your location, so this isn't the tree closest to you.", untilFix: true },
+    () => hasRealLocation() || state.selected?.item !== nearest.tree || betaLocationNoticeUp(),
+  );
+}
+
+// A card already saying why there is no location.
+function betaLocationNoticeUp() {
+  if (els.locationInviteBanner && !els.locationInviteBanner.hidden) return true;
+  return Boolean(els.consentBanner && !els.consentBanner.hidden
+    && ["Location is off", "Can't find your location"].includes(els.consentBannerTitle?.textContent));
+}
+
+// One of the wish's OK notices: not at all when `skip` says so, else as soon as no question or location invite holds
+// the card slot. The optional 3D offer makes way: it is offered again after OK.
+function betaTreeNotice(notice, skip = () => false) {
+  if (skip()) return;
+  if (whenCardSlotFree(() => betaTreeNotice(notice, skip), { invite: true, over3dOffer: true })) return;
+  showOkNotice(notice);
+  if (notice.untilFix) betaClearNoticeOnFix(notice.title);
+}
+
+// Takes a notice that says there is no location away once a real fix lands. Stops looking when the notice has
+// been answered or another card has its place.
+function betaClearNoticeOnFix(title) {
+  const banner = els.consentBanner;
+  if (banner.hidden || banner.classList.contains("fading-out") || els.consentBannerTitle?.textContent !== title) return;
+  if (!hasRealLocation()) { setTimeout(betaClearNoticeOnFix, BETA_TREE_POLL_MS, title); return; }
+  tearDownConsentCard();
+  hideNoticeCard(banner);
+}
+
+// "Continue without location" on Nearby: the person has chosen to stay on the list.
+function betaTreeWishDrop() {
+  betaTreeWish = null;
+}
+
+// "Try again" on Nearby: the wait starts over with the new request.
+function betaTreeWishRestart() {
+  if (betaTreeWish) betaTreeWish.deadline = 0;
+}
+
+function betaFindNearestTree() {
+  // A far tester may already have been moved to the nearest town's page: the wish is made on Nearby.
+  if (state.townSlug) chooseTown("");
+  else if (!isOverviewScreenActive()) goToInitialView();
+  const wish = { path: window.location.pathname, hash: window.location.hash, filters: String(state.overviewFilters), permission: null, deadline: 0, treesSettled: false };
+  betaTreeWish = wish;
+  Promise.resolve(Native.geolocation ? Native.locationPermissionState() : "unsupported")
+    .catch(() => "unknown").then((permission) => { wish.permission = permission; });
+  Promise.resolve(betaMapReady).then((data) => data && data.treePromise)
+    .catch(() => {}).then(() => { wish.treesSettled = true; });
+  betaTreeWishTick(wish);
 }
 
 // --- First-launch sign-in card (native app only) -------------------------------------------------------
