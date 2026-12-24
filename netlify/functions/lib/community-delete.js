@@ -7,7 +7,8 @@
 // What is removed from the store: the reports, the per-device index (`mine/`), the device's link and the
 // account's membership markers, the per-day counters, the reporter-ref records that credit rewards to the
 // device, the reward records (`validations`), its paid-coin ledger entries (and a `deleted-coins/<device>` tombstone that stops a rebuild under way, or started moments later, from paying it again), and the device's entry in its score shard. The snapshot is then
-// rebuilt, so the overlay and scores no longer include it.
+// rebuilt, so the overlay and scores no longer include it. With `includeAccount`, the name on each beta invite the account
+// used is removed too; the invite stays used and access is unchanged.
 //
 // What is only *reported*: the public GitHub issues filed from the person's place changes and feedback. They
 // hold no device id (only an opaque reporter reference, which is deleted above), but their text is the
@@ -19,6 +20,7 @@ const { isDeviceId } = require("./device-id");
 const { dailyKeyHash } = require("./report-rate-limit");
 const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
 const { updateKey } = require("./community-store");
+const { eraseBetaNames } = require("./beta-access");
 
 const READ_CONCURRENCY = 25;
 
@@ -35,7 +37,7 @@ const strict = (store, key) => (store.getStrict ? store.getStrict(key) : store.g
 // report is kept and the request can be sent again, the same as any other storage failure here.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, github = null, redactIssues = false, photos = null, fetchJson = null } = {}) {
   if (!isDeviceId(deviceId)) throw new Error("a device id is required");
-  const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, coins: 0, counters: 0, issues: { redacted: [], pending: [], failed: [] } };
+  const summary = { complete: true, retained: [], devices: 0, reports: 0, links: 0, refs: 0, rewards: 0, coins: 0, counters: 0, invites: 0, issues: { redacted: [], pending: [], failed: [] } };
 
   // 1. Which devices: the one asked about, and (if asked) every device on its account.
   const devices = new Set([deviceId]);
@@ -187,6 +189,8 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, gi
         if (aliases[i] && merged.has(aliases[i].to) && !merged.has(from)) { merged.add(from); grew = true; }
       }
     }
+    // The names on their beta invites, while the aliases still say which logins were theirs.
+    summary.invites = await eraseBetaNames(store, merged);
     if (!holdOwn) {
       for (const [i, key] of aliasKeys.entries()) if (aliases[i] && merged.has(aliases[i].to)) await store.delete(key);
       // The records of which logins were merged into the account (or into any login merged into it) go with it.
