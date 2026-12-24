@@ -554,6 +554,8 @@ globalThis.__forestFindsTest = {
   searchResultKey,
   openSearchScreen,
   openSearchResult,
+  normalizeCowApiData,
+  applyCowData,
   setSearchQuery,
   SEARCH_RESULT_LIMIT,
   SEARCH_MIN_QUERY_LENGTH,
@@ -851,6 +853,7 @@ globalThis.__forestFindsTest = {
   canGuideToPlaces,
   updateFarFromForest,
   isFarFromForestFix,
+  settleFarFromForestForTowns: (...args) => settleFarFromForestForTowns(...args),
   distanceToForestMetres,
   FAR_FROM_FOREST_METRES,
   FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES,
@@ -31527,6 +31530,124 @@ test("an account deleted just as a lost report's photo is noted leaves neither t
     assert.equal(filer.photos.size, 0);
     assert.deepEqual(namesDevice(filer.store), []);
   });
+});
+
+// The live Nofence feed gives each collar a position and a type, and no serial number.
+const LIVE_COWS_FEED = {
+  collars: [
+    { type: "cattle", position: { type: "Point", coordinates: [0.07701, 51.6393] } },
+    { type: "cattle", position: { type: "Point", coordinates: [0.07500, 51.6405] } },
+  ],
+  pastures: [],
+};
+
+function loadLiveCows(payload = LIVE_COWS_FEED) {
+  const { cows, pastures } = app.normalizeCowApiData(payload);
+  app.applyCowData(cows, pastures, Date.now(), { persist: false });
+}
+
+function stopCowTicker() {
+  if (app.state.cowDetailTimerId != null) clearInterval(app.state.cowDetailTimerId);
+  app.state.cowDetailTimerId = null;
+}
+
+test("a live cow with no serial number is called 'Cow' in search and on its own screen, and the one picked is the one opened", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const results = app.searchMapFeatures("cow").filter((result) => result.type === "cow");
+  assert.equal(results.length, 2);
+  for (const result of results) assert.equal(app.searchResultName("cow", result.item), "Cow");
+  assert.notEqual(results[0].key, results[1].key, "the two cows are told apart");
+  for (const result of results) {
+    app.openSearchResult("cow", result.key);
+    stopCowTicker();
+    assert.equal(app.state.selected.item.longitude, result.item.longitude, "the picked cow is the one opened");
+    assert.equal(app.els.inspectorTitle.textContent, "Cow");
+    assert.doesNotMatch(app.els.inspectorBody.innerHTML, /Not recorded|undefined/);
+  }
+  app.state.selected = null;
+  app.state.cows = [];
+});
+
+test("the open cow stays the same animal when the live positions refresh", () => {
+  resetData(app);
+  resetRouter(app);
+  app.state.layers = [];
+  app.state.userLocation = null;
+  loadLiveCows();
+  const second = app.state.cows[1];
+  app.openSearchResult("cow", app.searchResultKey("cow", second));
+  stopCowTicker();
+  // It has wandered a few metres, and the feed lists the herd in another order.
+  loadLiveCows({ collars: [
+    LIVE_COWS_FEED.collars[0],
+    { type: "cattle", position: { type: "Point", coordinates: [0.07505, 51.64052] } },
+  ] });
+  stopCowTicker();
+  assert.equal(app.state.selected.item.longitude, 0.07505);
+  app.state.selected = null;
+  app.state.cows = [];
+});
+
+// Beside the cattle in Loughton's eastern meadows: about 1,400 m from the forest land, inside the town.
+const LOUGHTON_MEADOWS = [51.639, 0.074];
+// West of the forest, further than the walking limit and inside no forest town.
+const OUTSIDE_EVERY_TOWN = [51.66, -0.07];
+const readData = (file) => JSON.parse(fs.readFileSync(path.join(__dirname, "..", "data", file), "utf8"));
+
+function visitorWithRealForest(app, [latitude, longitude], { towns = true } = {}) {
+  resetData(app);
+  app.state.layers = [{ key: "forest", data: readData("epping-forest-land.geojson") }];
+  if (towns) app.setLoadedTowns(readData("towns.json"));
+  app.windowStub.location.pathname = "/nearby";
+  app.state.townSlug = null;
+  app.state.farNoticeShown = false;
+  app.state.farNoticeOpen = false;
+  app.state.farTownPending = false;
+  if (app.els.consentBanner) app.els.consentBanner.hidden = true;
+  withRealFix(app, latitude, longitude);
+}
+
+test("a visitor beside the cattle in Loughton is not told they are too far away, and Nearby stays on them", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, LOUGHTON_MEADOWS);
+  assert.ok(app.distanceToForestMetres(...LOUGHTON_MEADOWS) > app.FAR_FROM_FOREST_METRES, "beyond the walk from the forest land");
+  assert.equal(app.isFarFromForest(), false);
+  assert.equal(app.state.farNoticeShown, false, "no notice");
+  assert.equal(app.state.townSlug, null, "not moved to another screen");
+  assert.equal(app.nearbyOrigin(), app.state.userLocation);
+  assert.equal(app.canGuideToPlaces(), true);
+});
+
+test("outside every forest town and beyond the walk from the forest is still too far", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, OUTSIDE_EVERY_TOWN);
+  assert.equal(app.isFarFromForest(), true);
+  assert.equal(app.state.farNoticeShown, true);
+});
+
+test("the too-far notice waits for the towns, so it is never shown to someone who turns out to be in one", () => {
+  const app = loadAppForTests();
+  visitorWithRealForest(app, LOUGHTON_MEADOWS, { towns: false });
+  assert.equal(app.state.farNoticeShown, false, "not said while it could be wrong");
+  app.setLoadedTowns(readData("towns.json"));
+  app.settleFarFromForestForTowns();
+  assert.equal(app.isFarFromForest(), false);
+  assert.equal(app.state.farNoticeShown, false);
+});
+
+test("the too-far notice is still shown when the towns arrive or fail and the visitor is in none", () => {
+  for (const doc of [readData("towns.json"), null]) {
+    const app = loadAppForTests();
+    visitorWithRealForest(app, OUTSIDE_EVERY_TOWN, { towns: false });
+    assert.equal(app.state.farNoticeShown, false);
+    app.setLoadedTowns(doc);
+    app.settleFarFromForestForTowns();
+    assert.equal(app.state.farNoticeShown, true);
+  }
 });
 
 runRegisteredTests().catch((error) => {

@@ -483,7 +483,7 @@ Stored as raw GeoJSON features (no further normalization at fetch time).
 Source: Nofence API response (via same-origin proxy).
 
 Normalized via `normalizeCowApiData(payload)` into:
-- `cows`: Array of cow objects with `latitude`, `longitude`, `point`, `serial`, `type`, etc.
+- `cows`: Array of cow objects with `latitude`, `longitude`, `point`, `type` and `serialNo` (often absent from the live feed, so nothing may depend on it: see "Cow Details" in `spec-data-rendering.md`), etc.
 - `pastures`: Array of pasture polygon definitions.
 
 Caching:
