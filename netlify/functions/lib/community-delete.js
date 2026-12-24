@@ -26,7 +26,8 @@ const { PAID_COINS_KEY, writeTombstones } = require("./community-coins");
 const { updateKey } = require("./community-store");
 const { reporterRef, refSecret, lastReporterRef } = require("./reporter-ref");
 const { eraseBetaNames } = require("./beta-access");
-const { writeDeviceTombstones } = require("./deleted-devices");
+const { writeDeviceTombstones, deviceHash } = require("./deleted-devices");
+const { SESSION_MS } = require("./auth-session");
 
 const READ_CONCURRENCY = 25;
 
@@ -72,10 +73,10 @@ async function redactIssue(github, number, refs, stored, flagPhoto) {
 }
 
 // The account and every login merged into it, following the alias records.
-async function mergedAccounts(store, account) {
+async function mergedAccounts(store, account, known = []) {
   const aliasKeys = await listAll(store, "accountalias/");
   const aliases = await mapLimit(aliasKeys, READ_CONCURRENCY, (key) => strict(store, key));
-  const merged = new Set([account]);
+  const merged = new Set([account, ...known]);
   let grew = true;
   while (grew) {
     grew = false;
@@ -92,17 +93,20 @@ async function mergedAccounts(store, account) {
 // merged into it, so a stray membership marker never takes someone else's device. An account with no device still
 // loses its beta membership and invite name.
 async function deleteAccountData(store, account, options = {}) {
-  const { merged } = await mergedAccounts(store, account);
+  // What an earlier attempt listed: it may have removed the aliases and links that said so.
+  const earlier = (await strict(store, `account-leaving/${account}`)) || {};
+  const { merged } = await mergedAccounts(store, account, earlier.accounts);
   const keys = await listAll(store, "devicelink/");
   const owners = await mapLimit(keys, READ_CONCURRENCY, (key) => strict(store, key));
   const devices = keys.filter((key, i) => owners[i] && merged.has(owners[i].account)).map((key) => key.slice("devicelink/".length));
-  return deleteCommunityData(store, { ...options, self: { account, devices } });
+  return deleteCommunityData(store, { ...options, self: { account, devices, logins: [...merged], hashes: earlier.devices || [] } });
 }
 
 // `photos` (optional) removes a stored photo: { delete(photoId) }. A report's photo that cannot be removed throws,
 // and an issue's marks that issue failed; either way the record naming it stays and the request is sent again.
 // `self` (deleteAccountData only) replaces `deviceId`: the account and its proven devices. It also ends the account's
-// beta membership, and `afterRemoved(logins, devices)` runs once everything else is gone.
+// beta membership, and `afterRemoved(logins, deviceHashes)` runs once everything else is gone. Both lists are first
+// kept under every login (`account-leaving/<login>`), so a repeat from any of them still has them.
 async function deleteCommunityData(store, { deviceId, includeAccount = false, self = null, github = null, redactIssues = false, photos = null, fetchJson = null, clock = Date.now, issueBudgetMs = ISSUE_BUDGET_MS, afterRemoved = null } = {}) {
   if (!self && !isDeviceId(deviceId)) throw new Error("a device id is required");
   if (self) includeAccount = true;
@@ -170,7 +174,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   // The account's daily report counters (keyed by an HMAC of the account id) go with the account's data.
   // Its beta code tries are under the same HMAC, behind a `beta-try-` prefix (lib/beta-access.js, takeTry).
   if (includeAccount && account) {
-    for (const login of self ? (await mergedAccounts(store, account)).merged : [account]) {
+    for (const login of self ? (await mergedAccounts(store, account, self.logins)).merged : [account]) {
       const hash = dailyKeyHash(login);
       for (const prefix of [`accounts/${hash}-`, `accounts/beta-try-${hash}-`]) {
         for (const key of await listAll(store, prefix)) { await store.delete(key); summary.counters += 1; }
@@ -292,8 +296,12 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   // records, and the account's aliases stay, so a retry from any device on the account still reaches the kept index.
   // A device linked from another phone while this request ran has not had its reports removed: nothing of the account
   // is forgotten, and the next attempt includes it.
+  let hashes = [];
   if (self) {
-    for (const login of (await mergedAccounts(store, account)).merged) {
+    hashes = [...new Set([...self.hashes, ...[...devices].map(deviceHash)])];
+    const { merged } = await mergedAccounts(store, account, self.logins);
+    for (const login of merged) await store.put(`account-leaving/${login}`, { accounts: [...merged], devices: hashes, exp: Date.now() + SESSION_MS });
+    for (const login of merged) {
       for (const key of await listAll(store, `accountdevices/${login}/`)) {
         const device = key.slice(`accountdevices/${login}/`.length);
         const now = devices.has(device) ? null : await strict(store, `devicelink/${device}`);
@@ -312,7 +320,7 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
   let leftLogins = null;
   if (includeAccount && account) {
     for (const key of await listAll(store, `accountdevices/${account}/`)) if (!keepRecord(key.slice(`accountdevices/${account}/`.length))) await store.delete(key);
-    const { merged, aliasKeys, aliases } = await mergedAccounts(store, account);
+    const { merged, aliasKeys, aliases } = await mergedAccounts(store, account, self ? self.logins : []);
     // The names on their beta invites, while the aliases still say which logins were theirs.
     const leaving = Boolean(self) && !holdOwn;
     summary.invites = await eraseBetaNames(store, merged, { release: leaving });
@@ -335,8 +343,11 @@ async function deleteCommunityData(store, { deviceId, includeAccount = false, se
     summary.links += 1;
   }
   // Last, so that a request that fails on the way here is never answered "done" when it is sent again.
-  if (leftLogins && afterRemoved) await afterRemoved(leftLogins, [...devices]);
+  if (leftLogins && afterRemoved) {
+    await afterRemoved(leftLogins, hashes);
+    for (const login of leftLogins) await store.delete(`account-leaving/${login}`).catch(() => {});
+  }
   return summary;
 }
 
-module.exports = { deleteCommunityData, deleteAccountData, REDACTED_BODY };
+module.exports = { deleteCommunityData, deleteAccountData, redactIssue, REDACTED_BODY };

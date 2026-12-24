@@ -7,7 +7,6 @@
 const auth = require("./lib/auth-session");
 const { openStore } = require("./lib/community-store");
 const { accountKey, accountOf } = require("./lib/community-account");
-const { deviceHash } = require("./lib/deleted-devices");
 const { deleteAccountData } = require("./lib/community-delete");
 const { deletePhoto } = require("./lib/report-photo");
 const { makeFetchJson, makeGithubIssueEditor } = require("./lib/community-fetch");
@@ -73,7 +72,7 @@ exports.handler = async (event) => {
       // Ends every sign-in of each login, this one included. An account key is the hash the marker is named by.
       // This request's own login is marked last: once it is, sending the request again answers "done".
       afterRemoved: async (logins, devices) => {
-        gone = { accounts: logins, devices: devices.map(deviceHash) };
+        gone = { accounts: logins, devices };
         const own = accountKey(session.sub);
         for (const login of [...logins.filter((l) => l !== own), own]) await store.put(`account-deleted/${login}`, { at, exp: at + auth.SESSION_MS, ...gone });
       },

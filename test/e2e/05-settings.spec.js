@@ -1334,6 +1334,61 @@ test.describe("Settings Your account", () => {
     await expect.poll(() => sent).toEqual(["waiting"]);
   });
 
+  test("a deleted account elsewhere leaves this browser's own anonymous reports when the server names other devices", async ({ page }) => {
+    await openSignedIn(page);
+    await page.route("**/api/community/report", (route) => route.abort());
+    const own = await page.evaluate(() => {
+      localStorage.removeItem("ff-community-account-devices-v1");
+      return communityPrimaryDeviceId();
+    });
+    await holdReport(page, "anonymous-report", own);
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json({ signedIn: false, accountDeleted: true, accounts: ["acct-aaaa"], devices: ["0".repeat(32)] })));
+    await page.evaluate(() => communityRefreshAccount());
+    expect(await page.evaluate(() => communityDeviceId())).toBe(own);
+    expect(await stillHeld(page, "anonymous-report")).toBe(true);
+    expect(await page.evaluate(async () => (await outboxList()).map((item) => item.id))).toEqual(["anonymous-report"]);
+  });
+
+  // Someone else's account made this browser's first id; the signed-in person has their own. Their report is refused
+  // because that id was deleted, and they press Send again.
+  for (const [name, afterwards] of [
+    ["their account has gone", (route) => route.fulfill(json({ signedIn: false, accountDeleted: true, accounts: ["acct-aaaa"], devices: [] }))],
+    ["they are still signed in", (route) => route.fulfill(json({ signedIn: true, name: "Sam", account: "acct-aaaa" }))],
+    ["the account check cannot be reached", (route) => route.abort()],
+  ]) {
+    test(`on a shared browser a report sent again after a deleted-device refusal is not filed as someone else, when ${name}`, async ({ page }) => {
+      await openSignedIn(page);
+      const ids = await page.evaluate(() => {
+        const primary = communityPrimaryDeviceId();
+        const own = communityRandomId();
+        localStorage.setItem("ff-community-account-devices-v1", JSON.stringify({ "acct-someone-else": primary, "acct-aaaa": own }));
+        localStorage.setItem("ff-community-linked-v1", `${own}|acct-aaaa`);
+        return { primary, own };
+      });
+      await page.route("**/api/auth/me", afterwards);
+      await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+      const filed = [];
+      await page.route("**/report-missing-data", (route) => {
+        filed.push(route.request().postDataJSON().deviceId);
+        return filed.length === 1
+          ? route.fulfill({ status: 410, contentType: "application/json", body: JSON.stringify({ deviceDeleted: true }) })
+          : route.fulfill(json({ ok: true }));
+      });
+      const send = (requestId) => page.evaluate((requestId) => sendOrQueueReport({ requestId, reportType: "feedback", details: "Hello" }).then(() => true), requestId);
+      await send("first-try");
+      await send("second-try");
+      expect(filed[0]).toBe(ids.own);
+      expect(filed).toHaveLength(2);
+      expect([ids.primary, ids.own]).not.toContain(filed[1]);
+    });
+  }
+
+  test("the privacy page says a report sent while deleting may already be public and how to have it removed", async ({ page }) => {
+    await page.goto("/terms.html");
+    await expect(page.getByRole("listitem").filter({ hasText: "Something whose sending was never confirmed, or that you sent while deleting your account, may already be public. Email us and we will remove it." })).toBeVisible();
+  });
+
   async function snapshotDelete(page, name) {
     await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
     await snapshotAccess(page, name);

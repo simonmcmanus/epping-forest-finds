@@ -4,6 +4,8 @@
 // server update (/api/community/overlay). Reports travel through the offline outbox (js/outbox.js).
 const COMMUNITY_DEVICE_KEY = "ff-community-device-v1";
 const COMMUNITY_LOCAL_KEY = "ff-community-local-v1";
+// Not under `ff-community-`: the sweep of a deleted id's records must not take it.
+const COMMUNITY_SPARE_DEVICE_KEY = "ff-spare-device-v1";
 const COMMUNITY_SCORE_KEY = "ff-community-score-v1";
 const COMMUNITY_LOG_KEY = "ff-community-log-v1";
 const COMMUNITY_ADVENTURE_PAID_KEY = "ff-community-adventure-paid-v1";
@@ -234,10 +236,22 @@ function communitySaveAccountDevice(account, deviceId) {
   communityMarksInvalidate();
 }
 
+// The id this browser uses when no account has its own: the first one it made, or the spare it took when a deletion
+// left that one to another account (communityForgetDevices).
+let communitySpareDeviceMemory = "";
+
+function communityBrowserDeviceId() {
+  try {
+    const spare = localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY);
+    if (spare) return spare;
+  } catch {}
+  return communitySpareDeviceMemory || communityPrimaryDeviceId();
+}
+
 // The id reports and score requests use right now: the signed-in account's own device id on this browser,
-// otherwise the browser's primary one.
+// otherwise the browser's own.
 function communityDeviceId() {
-  const primary = communityPrimaryDeviceId();
+  const primary = communityBrowserDeviceId();
   const account = communityReadAccount();
   if (account && account.signedIn && account.account) {
     const own = communityAccountDevices()[account.account];
@@ -383,7 +397,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     const key = event && event.key;
     // key is null when another tab cleared storage.
     if (key != null && !String(key).startsWith(COMMUNITY_LOCAL_KEY)
-      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
+      && key !== COMMUNITY_DEVICE_KEY && key !== COMMUNITY_SPARE_DEVICE_KEY && key !== COMMUNITY_ACCOUNT_KEY && key !== COMMUNITY_ACCOUNT_DEVICES_KEY) return;
     communityMarksInvalidate();
     if (typeof communityMarksChanged === "function") communityMarksChanged();
   });
@@ -3296,6 +3310,8 @@ async function communityRestore() {
     // A code nothing was ever reported under is most likely mistyped: switching to it would leave the coins behind.
     if (!adopted) return say("No reports found for that code. Check it and try again. Nothing on this device has changed.");
     localStorage.setItem(COMMUNITY_DEVICE_KEY, code);
+    localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY);
+    communitySpareDeviceMemory = "";
     communityMarksInvalidate();
     localStorage.removeItem(COMMUNITY_SCORE_KEY);
     localStorage.removeItem(COMMUNITY_LOG_KEY);
@@ -5197,6 +5213,13 @@ async function communityForgetDevices(gone) {
     localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices));
   } catch {}
   if (gone.has(communityVolatileDeviceId)) communityVolatileDeviceId = null;
+  if (gone.has(communitySpareDeviceMemory)) communitySpareDeviceMemory = "";
+  try { if (gone.has(localStorage.getItem(COMMUNITY_SPARE_DEVICE_KEY))) localStorage.removeItem(COMMUNITY_SPARE_DEVICE_KEY); } catch {}
+  // Someone else's account holds the id this browser would fall back to: nothing more is sent under it.
+  if (Object.values(communityAccountDevices()).includes(communityBrowserDeviceId())) {
+    communitySpareDeviceMemory = communityRandomId();
+    try { localStorage.setItem(COMMUNITY_SPARE_DEVICE_KEY, communitySpareDeviceMemory); } catch {}
+  }
   communityPreviousVisits.clear();
   communityOutboxIds = new Set();
   communityMarksInvalidate();
@@ -5206,9 +5229,13 @@ async function communityForgetDevices(gone) {
 
 // The server refused this id as deleted. Only an id this browser still uses needs forgetting.
 async function communityForgetDeletedDevice(deviceId) {
-  if (deviceId !== communityPrimaryDeviceId() && !Object.values(communityAccountDevices()).includes(deviceId)) return;
+  if (![communityPrimaryDeviceId(), communityBrowserDeviceId(), ...Object.values(communityAccountDevices())].includes(deviceId)) return;
   await communityForgetDevices(new Set([deviceId]));
   communityRefreshStatusSlots();
+  // Signed in: the account may be what was deleted. Not awaited (the account check itself calls this), but a report
+  // sent next waits for it (communityWhenDeviceDecided).
+  const account = communityReadAccount();
+  if (account && account.signedIn) communityRefreshAccount().catch(() => {});
 }
 
 // The account is gone. `answer` names the sign-ins (`accounts`, merged ones included) and device-id hashes (`devices`)
@@ -5223,9 +5250,12 @@ async function communityForgetDeletedAccount(account, answer = {}) {
   const gone = new Set([...accounts].map((key) => devices[key]).filter(Boolean));
   // An account with no device record here acts as the browser's own id.
   if (account && accounts.has(account) && !devices[account] && !others.has(primary)) gone.add(primary);
-  for (const id of new Set([primary, ...Object.values(devices)])) {
+  for (const id of new Set([primary, communityBrowserDeviceId(), ...Object.values(devices)])) {
     if (hashes.has(await communityDeviceHash(id))) gone.add(id);
   }
+  // The server named the devices that went, so the browser's first id stays unless it is one of them.
+  const primaryHash = hashes.size ? await communityDeviceHash(primary) : "";
+  if (primaryHash && !hashes.has(primaryHash)) gone.delete(primary);
   for (const key of accounts) { delete devices[key]; delete communityAccountDevicesMemory[key]; }
   try { localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices)); } catch {}
   await communityForgetDevices(gone);
@@ -5373,12 +5403,12 @@ async function communityRefreshAccountOnce() {
       // An account that already has a device record here acts as its own device, so it never raises the flag.
       const takesOver = Boolean(switched && previous.account && previous.account !== account.account && !devices[account.account]);
       if (takesOver) communityScopeForeign = true;
-      let deviceId = devices[account.account] || communityPrimaryDeviceId();
+      let deviceId = devices[account.account] || communityBrowserDeviceId();
       if (localStorage.getItem(COMMUNITY_LINKED_KEY) !== `${deviceId}|${account.account}`) {
         let linked = await communityPostLink(deviceId);
         if (linked.deviceDeleted) {
           await communityForgetDeletedDevice(deviceId);
-          deviceId = communityPrimaryDeviceId();
+          deviceId = communityAccountDevices()[account.account] || communityBrowserDeviceId();
           linked = await communityPostLink(deviceId);
         }
         if (!linked.ok && linked.status === 409 && !devices[account.account]) {

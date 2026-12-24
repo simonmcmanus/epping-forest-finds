@@ -442,3 +442,45 @@ test("issue numbers to check by hand are logged even when the deletion has not f
     }
   });
 });
+
+// A marker is the last thing written, after the aliases that said which sign-ins were one person's are gone.
+for (const failing of ["second", "me"]) {
+  test(`a failed sign-out marker (${failing}) is retried for every merged sign-in, naming the same accounts and devices`, async () => {
+    await withStore(async (store) => {
+      const { mine } = await seed(store);
+      const second = accountKey("auth0|second");
+      await mergeAccounts(store, second, mine);
+      const put = store.put;
+      let failed = false;
+      store.put = async (key, value) => {
+        if (!failed && key === `account-deleted/${accountKey(`auth0|${failing}`)}`) { failed = true; throw new Error("store down"); }
+        return put(key, value);
+      };
+      const asMe = () => endpoint.handler(request());
+      assert.strictEqual((await asMe()).statusCode, 503);
+      const done = parsed(await asMe());
+      assert.strictEqual(done.deleted, true);
+      assert.deepStrictEqual([...done.accounts].sort(), [mine, second].sort());
+      assert.deepStrictEqual([...done.devices].sort(), [deviceHash(MINE), deviceHash(LAPTOP)].sort());
+      for (const sub of ["auth0|me", "auth0|second"]) {
+        const who = parsed(await me.handler({ headers: { ...HOST, cookie: cookieFor(sub, Date.now() + auth.SESSION_MS - 60000) } }));
+        assert.deepStrictEqual([who.signedIn, who.accountDeleted], [false, true], sub);
+        assert.deepStrictEqual([...who.devices].sort(), [...done.devices].sort(), sub);
+      }
+      assert.deepStrictEqual(await store.list("account-leaving/"), []);
+    });
+  });
+}
+
+test("a deletion that was never finished leaves no list behind once every old sign-in has expired", async () => {
+  await withStore(async (store) => {
+    await seed(store);
+    const put = store.put;
+    store.put = async (key, value) => { if (key.startsWith("account-deleted/")) throw new Error("store down"); return put(key, value); };
+    await endpoint.handler(request());
+    store.put = put;
+    assert.strictEqual((await store.list("account-leaving/")).length, 1);
+    await pruneNativeRecords(store, Date.now() + auth.SESSION_MS + 1000);
+    assert.deepStrictEqual(await store.list("account-leaving/"), []);
+  });
+});

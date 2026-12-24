@@ -31261,6 +31261,98 @@ test("a device deleted while GitHub loses or fails its report leaves no record o
   }
 });
 
+// A report GitHub accepts while its account is being deleted: records are written first and the deletion checked
+// afterwards, so either the deletion finds them or the report takes itself back out.
+const { setDeployStamp: stampDeploy } = require("../netlify/functions/lib/deploy-context");
+
+// Runs `run` with GitHub answering for one new issue (#41) and an open place issue (#7) that is someone else's.
+// `tombstoneOn` says when the deletion lands: "github" (during the POST) or "records" (as the records are written).
+async function withReportDuringDeletion({ tombstoneOn, comment = null, production = true }, run) {
+  let filer;
+  let commented = "";
+  const respond = async (url) => {
+    const post = filer.posts.at(-1);
+    const creating = post.body && (url.endsWith("/issues") || url.endsWith("/comments"));
+    if (creating && tombstoneOn === "github") await tombstoneDevices(filer.store, [ERASED_A1]);
+    if (url.endsWith("/comments") && post.body) { commented = post.body.body; return comment ? comment() : jsonResponse(201, { id: 9 }); }
+    if (url.endsWith("/issues")) return newIssue();
+    if (url.includes("/comments?")) return jsonResponse(200, commented ? [{ id: 9, body: commented }] : []);
+    if (url.endsWith("/issues/41")) return jsonResponse(200, { number: 41, body: filer.posts.find((p) => p.url.endsWith("/issues")).body.body });
+    if (url.endsWith("/issues/7")) return jsonResponse(200, { number: 7, body: filedBy(OTHER_B1) });
+    return jsonResponse(200, {});
+  };
+  if (comment !== null) respond.openIssue = { number: 7, html_url: "https://github.com/x/y/issues/7" };
+  const warnings = [];
+  const warn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  stampDeploy(production ? { production: true } : null);
+  try {
+    await withReportFiler(respond, async (loaded) => {
+      filer = loaded;
+      if (tombstoneOn === "records") {
+        const put = filer.store.put;
+        filer.store.put = async (key, value) => {
+          if (key.startsWith("refs/") || key.startsWith("photo-unfiled/")) await tombstoneDevices(filer.store, [ERASED_A1]);
+          return put.call(filer.store, key, value);
+        };
+      }
+      await run(filer, warnings);
+    });
+  } finally {
+    console.warn = warn;
+    stampDeploy(null);
+  }
+}
+
+for (const tombstoneOn of ["github", "records"]) {
+  test(`a report filed while its account is deleted (${tombstoneOn}) is redacted, keeps no photo or record, and says it was not sent`, async () => {
+    await withReportDuringDeletion({ tombstoneOn }, async ({ handler, store, photos, posts }) => {
+      const answer = await handler(feedbackEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      assert.equal(JSON.parse(answer.body).deviceDeleted, true);
+      const edit = posts.find((p) => p.url.endsWith("/issues/41") && p.body);
+      assert.equal(edit.body.state, "closed");
+      assert.doesNotMatch(edit.body.body, /tag is hard to read/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  });
+}
+
+test("a comment filed while its account is deleted is redacted, or left for a person where it cannot be edited", async () => {
+  for (const production of [true, false]) {
+    await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(201, { id: 9 }), production }, async ({ handler, store, photos, posts }, warnings) => {
+      const answer = await handler(placeCheckEvent(withPhoto));
+      assert.equal(answer.statusCode, 410);
+      const edit = posts.find((p) => p.url.endsWith("/issues/comments/9"));
+      assert.equal(Boolean(edit), production);
+      if (!production) assert.match(warnings.join("\n"), /\[account-delete\] check by hand.*"pending":\[7\]/);
+      assert.equal(photos.size, 0);
+      assert.deepEqual(namesDevice(store), []);
+    });
+  }
+});
+
+test("a comment answered with a server error while its account is deleted files no second, new issue", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "github", comment: () => jsonResponse(502, {}), production: false }, async ({ handler, store, photos, posts }, warnings) => {
+    assert.equal((await handler(placeCheckEvent(withPhoto))).statusCode, 410);
+    assert.equal(posts.filter((p) => p.url.endsWith("/issues") && p.body).length, 0);
+    assert.match(warnings.join("\n"), /check by hand.*"pending":\[7\]/);
+    assert.equal(photos.size, 0);
+    assert.deepEqual(namesDevice(store), []);
+  });
+});
+
+test("an account deleted just as a lost report's photo is noted leaves neither the photo nor the note", async () => {
+  await withReportDuringDeletion({ tombstoneOn: "records" }, async (filer) => {
+    const reach = global.fetch;
+    global.fetch = async (url, options) => { if (String(url).endsWith("/issues")) throw new Error("socket hang up"); return reach(url, options); };
+    await filer.handler(feedbackEvent(withPhoto));
+    assert.equal(filer.photos.size, 0);
+    assert.deepEqual(namesDevice(filer.store), []);
+  });
+});
+
 runRegisteredTests().catch((error) => {
   console.error(error);
   process.exitCode = 1;
