@@ -1174,3 +1174,97 @@ test.describe("Level coin snapshots", () => {
     });
   }
 });
+
+// History brought over from another device (sign-in, account link, recovery code, any server sync) is not earned here:
+// only what an action on this device earns gets a card.
+test.describe("New badge moment, history brought over from another device", () => {
+  const CODE = "abcd1234abcd1234abcd1234";
+  const HISTORY = scoreOf(120, { verified: 60, confirmed: 2, keptRank: 0, generatedAt: FROZEN_NOW.getTime() - 1000 });
+  const HISTORY_REPORTS = [1, 2, 3, 4, 5, 6].map((i) => ({ id: `history-report-${i}`, kind: "place", target: `place:id:h${i}`, status: "CLOSED", ts: WALKED(i), outcome: "pending" }));
+  const DEVICE = { record: { badges: [], rank: 0 } }; // a device that has been opened once and holds nothing yet
+
+  /** Answers this walker's score and report list from `account`, which the test can change. */
+  async function mockHistory(page, account) {
+    await page.route("**/api/community/overlay**", (route) => {
+      const url = new URL(route.request().url());
+      if (!url.searchParams.get("me")) return route.fulfill(json({ generatedAt: 1, entries: {} }));
+      if (url.searchParams.get("list")) return route.fulfill(json({ generatedAt: 1, reports: account.reports }));
+      return route.fulfill(json(account.score));
+    });
+  }
+
+  /** Waits past the point where a card would have been drawn (the scheduled look), then expects none. */
+  async function expectNoCard(page) {
+    await page.waitForFunction(() => !badgeMomentState.timer);
+    await page.evaluate(() => badgeMomentCheck());
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  }
+
+  test("restoring a recovery code with coins and badges on it shows no celebration", async ({ page }) => {
+    await openApp(page, { path: "/community", points: 0, ...DEVICE });
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.locator(".community-recover summary").click();
+    await page.locator("#communityRestoreInput").fill(CODE);
+    await page.locator("[data-action='community-restore']").click();
+    await expect(page.locator("#communityRecoveryStatus")).toContainText("Restored. 6 reports found.");
+    await expect(page.locator("[data-hero='rank-points']")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
+    await expectNoCard(page);
+    expect(await page.evaluate(() => badgeMomentCurrent().earned.length)).toBeGreaterThan(2);
+  });
+
+  test("signing in on a new device brings the account's points and badges without a celebration", async ({ page }) => {
+    await openApp(page, { path: "/nearby", points: 0, ...DEVICE });
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: true, account: "alice@example.com", name: "Alice" })));
+    await page.route("**/api/auth/link", (route) => route.fulfill(json({ ok: true })));
+    await page.goto("/community");
+    await expect.poll(() => page.evaluate(() => communityReadScore() && communityReadScore().points)).toBe(120);
+    await expect.poll(() => page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(6);
+    await expectNoCard(page);
+  });
+
+  test("coins and badges another device earns while the app is open arrive without a celebration", async ({ page }) => {
+    await openApp(page, { points: 3, record: { badges: ["first-check"], rank: 0 } });
+    const account = { score: HISTORY, reports: HISTORY_REPORTS };
+    await mockHistory(page, account);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+    await page.evaluate(() => communityRefreshLog());
+    await expectNoCard(page);
+  });
+
+  test("after history is brought over, a badge this device's own check earns still shows, and only that one", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0, ...DEVICE });
+    const account = { score: scoreOf(9, { generatedAt: FROZEN_NOW.getTime() - 1000 }), reports: [] };
+    await mockHistory(page, account);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "Ten checks" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+  });
+
+  test("a check made before a slow first sync is celebrated, and the history arriving after it is not", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: null });
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await mockHistory(page, { score: HISTORY, reports: HISTORY_REPORTS });
+    await page.evaluate(() => communityRefreshLog());
+    await expectNoCard(page);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expectNoCard(page);
+  });
+
+  test("the coin the server adds for this device's own check can still earn a rank", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 23, record: { badges: ["first-check", "ten-checks"], rank: 0 } });
+    await (await readyToVerify(page)).click();
+    await mockHistory(page, { score: scoreOf(25, { verified: 24, generatedAt: FROZEN_NOW.getTime() + 1000 }), reports: [] });
+    // The report has been delivered, so the next snapshot is the first to include it.
+    await expect.poll(() => page.evaluate(() => outboxList().then((items) => items.length))).toBe(0);
+    await page.evaluate(() => communityRefreshScore(true));
+    await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
+  });
+});

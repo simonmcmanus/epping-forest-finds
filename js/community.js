@@ -856,9 +856,10 @@ async function communitySubmitReport({ kind = "tree", target, status, targetLat,
     && (communityIsConflicted(target) || (Boolean(priorEntry) && (priorEntry.s === "verified" || priorEntry.s === "confirmed")));
   // A confirmation at a reported spot whose paid places are taken is saved but promises no coins.
   const unpaid = kind === "tree" && status === "MOVED_CONFIRMED" && !communityMovedPaysCoins(priorEntry);
+  const replaced = local[key];
   local[key] = { id, status, ts: Date.now(), lat: markLat, lon: markLon, ...(unpaid ? { unpaid: true } : {}), ...(others ? { others: true } : {}), ...(adventure ? { adventure: true } : {}), ...(far ? { far: true } : {}), ...(tagNumber ? { name: `Tree ${tagNumber}` } : {}) };
   communityWriteLocal(local);
-  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key]);
+  if (typeof collectionsNoteReport === "function") collectionsNoteReport(target, local[key], replaced);
   communityRefreshStatusSlots();
   // A verified checkpoint tree turns its walk coin from available to earned on the open walk screen.
   if (kind === "tree" && communityIsVerifyStatus(status) && !far && typeof walkCheckpointVerified === "function") walkCheckpointVerified();
@@ -3327,8 +3328,10 @@ async function communityRefreshScore(force = true) {
       localStorage.removeItem(atKey); // and that scope was never refreshed, so it is not fresh
       return;
     }
+    const previous = communityReadScore();
     // Always stored with `keptRank`, so it is never mistaken for a score stored before the targets were raised.
     localStorage.setItem(communityScoped(COMMUNITY_SCORE_KEY), JSON.stringify({ ...score, keptRank: Number(score.keptRank) || 0 }));
+    if (typeof badgeMomentScoreSynced === "function") badgeMomentScoreSynced(previous);
     communityHighValueChanged();
     communityPointsHudSync();
   } catch {}
@@ -3396,7 +3399,9 @@ async function communityAdoptServerReports(deviceId) {
   }
   await communityWhenDeviceDecided();
   if (communityRequestScope() !== scope) return null; // the scope changed while the reports were being fetched
-  communityWriteLocal({ ...local, ...communityReadLocal() });
+  const adopt = () => communityWriteLocal({ ...local, ...communityReadLocal() });
+  if (typeof badgeMomentSyncLog === "function") badgeMomentSyncLog(adopt);
+  else adopt();
   communityRefreshStatusSlots();
   return Object.keys(local).length;
 }
@@ -5121,7 +5126,8 @@ async function communityRefreshLog() {
     const merged = communityMergeRemoteReports(communityReadLocal(), data.reports, waiting);
     const olderChanged = communityStoreOlderPaid(merged.local, data.reports);
     if (merged.changed || olderChanged) {
-      if (merged.changed) communityWriteLocal(merged.local);
+      if (merged.changed && typeof badgeMomentSyncLog === "function") badgeMomentSyncLog(() => communityWriteLocal(merged.local));
+      else if (merged.changed) communityWriteLocal(merged.local);
       communityRefreshStatusSlots();
       communityPointsHudSync();
       communityMarksChanged();

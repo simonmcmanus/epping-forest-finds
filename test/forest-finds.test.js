@@ -1185,6 +1185,7 @@ globalThis.__forestFindsTest = {
   pointsHudResolveIdentity,
   pointsHudRingScale,
   badgeMomentStep,
+  badgeMomentCheck,
   badgeMomentRankIndex,
   badgeMomentList,
   badgeMomentContent,
@@ -24427,6 +24428,7 @@ test("under reduced motion a coin earned draws no coin, glint, flip or spark, an
 
 test("a score the server moves by 10 because it paid a new adventure reward arrives with the big burst, six coins and a count up to the confirmed total", async () => {
   await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "r1", status: "VERIFIED", ts: 1, adventure: true } })); // made on this device
     app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([])); // the list has been fetched: nothing paid yet
     fx.setScore(3);
     app.pointsHudSync();
@@ -24438,6 +24440,21 @@ test("a score the server moves by 10 because it paid a new adventure reward arri
     fx.animations.find((a) => (a.node.parent === fx.layer && a.node.className !== "points-hud-coin")).finish();
     assert.equal(fx.pieces().length, 60);
     fx.settle();
+    assert.equal(fx.shown(), "13");
+  });
+});
+
+test("an adventure reward another device earned arrives quietly, with no chip or burst", async () => {
+  await withPointsHud(async (fx) => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify({ "tree:1": { id: "r1", status: "VERIFIED", ts: 1, counted: true, remote: true } }));
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify([]));
+    fx.setScore(3);
+    app.pointsHudSync();
+    app.localStorage.setItem("ff-community-adventure-paid-v1", JSON.stringify(["r1"]));
+    fx.setScore(13, Date.now() + 1e9);
+    app.pointsHudSync();
+    assert.deepEqual(chipTexts(fx), []);
+    assert.equal(fx.coins().length, 0);
     assert.equal(fx.shown(), "13");
   });
 });
@@ -26083,6 +26100,27 @@ test("a partial plaque set does not complete a collection, and a complete one is
     assert.deepEqual(plain(app.collectionsRead()), { earned: ["loughton-plaque-hunter", "plaque-completist"] });
     assert.deepEqual(plain(app.badgeMomentRead().badges), ["loughton-plaque-hunter", "plaque-completist"], "marked celebrated");
   }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+});
+
+test("plaques checked on another device complete a collection without a card, even when the places load later", () => {
+  const log = { "place:id:pq0": { id: "a", status: "OPEN_CONFIRMED", ts: 1, kind: "place", counted: true }, "place:id:pq1": { id: "b", status: "OPEN_CONFIRMED", ts: 1, kind: "place", counted: true, remote: true } };
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(log));
+    app.localStorage.setItem("ff-community-collections-v1", JSON.stringify({ earned: [] }));
+    app.badgeMomentWrite({ badges: [], rank: 0 });
+    app.badgeMomentCheck();
+    assert.deepEqual(plain(app.badgeMomentRead().badges), ["loughton-plaque-hunter", "plaque-completist"]);
+  }, { landmarks: plaqueLandmarks("Loughton", "Loughton") });
+});
+
+test("re-checking a tree in a patch another device already cleared shows no patch card", () => {
+  const trees = patchTrees();
+  withCollectionData(() => {
+    app.localStorage.setItem("ff-community-local-v1", JSON.stringify(verifiedLog(trees)));
+    app.collectionsNoteReport("tree:102", { id: "n", status: "VERIFIED", ts: 2 }, { id: "r102", status: "VERIFIED", ts: 1, counted: true, remote: true });
+    assert.deepEqual(plain(app.collectionsPendingPatches()), []);
+    assert.equal(app.collectionPatchesRead().length, 5, "recorded as already cleared");
+  }, { trees });
 });
 
 test("a storage that refuses writes does not throw during the seed or a patch celebration, and the card is not repeated in the page", () => {

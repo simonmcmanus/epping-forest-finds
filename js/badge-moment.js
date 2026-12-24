@@ -5,7 +5,8 @@
 //
 // What has been celebrated is a per-account record on this device (ff-community-celebrated-v1, through
 // communityScoped). Nothing is sent anywhere. A device with no record yet is seeded silently with whatever is already
-// earned, so only things earned afterwards are ever celebrated.
+// earned. Only what an action on this device earns is celebrated: whatever a server sync brings over (another device's
+// reports and score) is recorded silently as it lands.
 const BADGE_MOMENT_KEY = "ff-community-celebrated-v1";
 const BADGE_MOMENT_ID = "badgeMomentOverlay";
 const BADGE_MOMENT_DELAY_MS = 700;
@@ -118,6 +119,73 @@ function badgeMomentWrite(record) {
   try { localStorage.setItem(communityScoped(BADGE_MOMENT_KEY), JSON.stringify(record)); } catch {}
 }
 
+// --- History brought over from elsewhere ---
+
+// A report made on this device; every other log entry came from the server.
+const badgeMomentOwn = (entry) => Boolean(entry) && !entry.counted && !entry.remote;
+
+// Badges the log earns without any report made here (another device's reports, a restore).
+function badgeMomentBroughtByLog(local) {
+  const brought = Object.fromEntries(Object.entries(local || {}).filter(([, entry]) => entry && !badgeMomentOwn(entry)));
+  const ids = communityBadges(null, brought).earned.map((b) => b.id);
+  if (typeof collectionsLoaded !== "function") return ids;
+  const { ready, sets } = collectionsLoaded();
+  return ready ? [...ids, ...collectionsComplete(collectionProgress(sets, brought))] : ids;
+}
+
+// Marks as already celebrated what a sync added: everything in `after` that was not earned `before` it. What this
+// device had earned already stays due its card. With no record yet there is nothing to do (the first look seeds it).
+function badgeMomentAbsorb(before, after) {
+  const record = badgeMomentRead();
+  if (!record) return;
+  const badges = [...new Set([...record.badges, ...after.earned.filter((id) => !before.earned.includes(id))])];
+  const rank = after.rank > before.rank ? Math.max(Number(record.rank) || 0, after.rank) : Number(record.rank) || 0;
+  if (badges.length !== record.badges.length || rank !== (Number(record.rank) || 0)) badgeMomentWrite({ ...record, badges, rank });
+}
+
+// Wraps a write of synced log entries.
+function badgeMomentSyncLog(write) {
+  let before = null;
+  try { before = badgeMomentCurrent(); } catch {}
+  write();
+  try { if (before) badgeMomentAbsorb(before, badgeMomentCurrent()); } catch {}
+}
+
+// The most one report made here can add to the score at the next snapshot (verify, first check, confirmation, adventure).
+const badgeMomentReportMax = () => COMMUNITY_POINTS.verify + COMMUNITY_POINTS.firstCheck + COMMUNITY_POINTS.verifyConfirmed + COMMUNITY_POINTS.adventure;
+
+// True when the rise from `previous` to `next` can be this device's own doing: `next` is the first snapshot to include
+// a report made here, and it rose by no more than such reports can pay (the server's first-check coin, say).
+function badgeMomentOwnRise(previous, next, local) {
+  if (!previous || !next) return false;
+  const own = Object.values(local || {}).filter((entry) => {
+    if (!badgeMomentOwn(entry) || entry.far || entry.failed) return false;
+    const madeAt = Number(entry.serverTs) > 0 ? Number(entry.serverTs) : Math.max(Number(entry.ts) || 0, Number(entry.sentAt) || 0);
+    return madeAt > previous.generatedAt && madeAt <= next.generatedAt;
+  });
+  return own.length > 0
+    && next.points - previous.points <= own.length * badgeMomentReportMax()
+    && next.verified - previous.verified <= own.filter((entry) => communityIsVerifyStatus(entry.status)).length
+    && next.confirmed - previous.confirmed <= own.length;
+}
+
+// Called when a new server score has replaced `previous`: unless the rise is this device's own, what the server's score
+// alone implies is history, recorded silently.
+function badgeMomentScoreSynced(previous) {
+  try {
+    const next = communityReadScore();
+    const local = communityReadLocal();
+    if (!next || badgeMomentOwnRise(previous, next, local)) return;
+    // Before: what the old score and this device's own reports showed.
+    const waiting = typeof pointsHudState !== "undefined" && pointsHudState.waiting ? pointsHudState.waiting : new Set();
+    const shown = communityDisplayScore(previous, local, waiting);
+    badgeMomentAbsorb(
+      { earned: communityBadges(shown, local).earned.map((b) => b.id), rank: badgeMomentRankIndex(shown.points, shown.keptRank) },
+      { earned: communityBadges(next, {}).earned.map((b) => b.id), rank: badgeMomentRankIndex(next.points, next.keptRank) },
+    );
+  } catch {}
+}
+
 // What is earned now, as the Community screen computes it (the server's score plus what this device has earned and
 // the score does not include yet).
 function badgeMomentCurrent() {
@@ -218,7 +286,12 @@ function badgeMomentCheck() {
   try {
     if (state.open || !badgeMomentAllowed()) return;
     if (typeof collectionsSeed === "function") collectionsSeed();
-    const known = badgeMomentRead();
+    let known = badgeMomentRead();
+    // A collection brought over can only be seen once the plaque data has loaded.
+    if (known) {
+      const brought = badgeMomentBroughtByLog(communityReadLocal()).filter((id) => !known.badges.includes(id));
+      if (brought.length) { known = { ...known, badges: [...known.badges, ...brought] }; badgeMomentWrite(known); }
+    }
     // Until a score has arrived, "earned already" cannot be told from "earned just now": wait (a first check seeds
     // earlier, in badgeMomentSeed).
     if (!known && communityReadScore() === null) return;

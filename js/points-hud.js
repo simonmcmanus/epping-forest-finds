@@ -569,7 +569,9 @@ function pointsHudSync() {
     // The first list stored on a scope is the baseline (history), never a new reward; until one exists there is none.
     if (typeof communityAdventurePaidKnown === "function" && communityAdventurePaidKnown()) {
       const paid = communityReadAdventurePaid();
-      if (state.paidIds && [...paid].some((id) => !state.paidIds.has(id))) state.paidNew = true;
+      // Only a reward for a report made on this device: one brought over from another device updates quietly.
+      const own = new Set(Object.values(communityReadLocal()).filter((entry) => entry && !entry.counted && !entry.remote).map((entry) => entry.id));
+      if (state.paidIds && [...paid].some((id) => !state.paidIds.has(id) && own.has(id))) state.paidNew = true;
       state.paidIds = paid;
     }
     if (serverRise >= POINTS_HUD_BIG_DELTA && state.paidNew && state.shown !== null && total > state.total) {
