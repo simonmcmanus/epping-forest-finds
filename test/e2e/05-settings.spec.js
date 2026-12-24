@@ -1376,10 +1376,10 @@ test.describe("Settings Your account", () => {
     const spare = await page.evaluate(() => communityDeviceId());
     expect(spare).not.toBe(await page.evaluate(() => communityPrimaryDeviceId()));
     const other = await context.newPage();
-    await openSignedIn(other);
+    await openAccess(other, { community: true });
     const code = "restoredid1234567890abcd";
     await other.route("**/api/community/**", (route) =>
-      route.fulfill(json({ mine: [{ id: "r1", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }] })));
+      route.fulfill(json({ reports: [{ id: "r1", kind: "tree", target: "tree:1", status: "VERIFIED", ts: 1 }] })));
     await other.evaluate(async (code) => {
       const input = document.createElement("input");
       input.id = "communityRestoreInput";
