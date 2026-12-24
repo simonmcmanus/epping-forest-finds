@@ -445,6 +445,26 @@ test.describe("signing in from the native app", () => {
     await expect(page.locator("#settingsSignIn")).toBeVisible();
   });
 
+  test("signing in from Settings with an account outside the beta says so, from an answer asked for with that sign-in", async ({ page }) => {
+    const asked = [];
+    await page.route("**/api/features**", (route) => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
+      asked.push(route.request().headers().authorization || "");
+      return route.fulfill({ status: 200, contentType: "application/json", headers: CORS, body: JSON.stringify({ community: false }) });
+    });
+    await open(page, "/settings");
+    const body = page.locator("#settingsAccountBody");
+    await page.locator("#settingsSignIn").click();
+    await expect(body).toContainText("Signing in…");
+    await expect(body).not.toContainText("This account is not in the beta.");
+    await page.evaluate((state) => window.__deepLink(`eppingforestfinds://auth?code=ONE&state=${state}`), await stateOf(page));
+    await expect(body).toContainText("This account is not in the beta. If you joined with a different one, sign out and sign in with that one.");
+    expect(asked.at(-1)).toBe(`Bearer ${ACCOUNT.token}`);
+    await page.locator("#settingsSignOut").click();
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await expect(body).not.toContainText("This account is not in the beta.");
+  });
+
   test("the signed-in app's community overlay request carries the bearer token", async ({ page }) => {
     const seen = await open(page, "/community", { stored: ACCOUNT });
     await expect(page.locator("#inspectorType")).toContainText("Signed in as Sam Walker");
