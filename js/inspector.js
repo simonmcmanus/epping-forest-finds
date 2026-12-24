@@ -1623,6 +1623,7 @@ function selectOverview(animate = false) {
   const patchInPlace = railPatchPending && !animate;
   railPatchPending = false;
   const restoreListFocus = animate ? null : holdNearbyListFocus();
+  const keepPlace = preserveScroll ? holdListPlaceForNudge() : null;
   if (patchInPlace && patchOverviewBody(nearestSummary)) {
     _serverRenderedNearbyList = false;
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
@@ -1637,9 +1638,10 @@ function selectOverview(animate = false) {
       hydrateOverviewBusStopDirections();
       armTownListMore();
       animateNearestItemReorder(previousNearestPositions);
-    }, { preserveScroll });
+    }, { preserveScroll, keepPlace });
   }
   restoreListFocus?.();
+  announceFilterNudge();
   // A category landing path is already the user's navigation target.  Nearby is re-rendered
   // by location/radius updates after boot, but those incidental renders must not canonicalise
   // /nearby/<slug>/ to /nearby?radius=30 and lose the category lens from the address bar.
@@ -1650,22 +1652,33 @@ function selectOverview(animate = false) {
 
 // A refresh in place takes the list's rows out of the page and puts the same nodes back, which drops keyboard focus to
 // the page. Call before the swap; the returned function gives the focus back (without scrolling) if the node survived.
-// The footer's "Something missing from here?" control is rebuilt each time, so its focus goes to the new one.
+// The footer's "Something missing from here?" control is rebuilt each time, so its focus goes to the new one. A Show everything
+// button that went (the line about the filters and the count at the foot stand in for each other) passes it to the other one, else
+// to the first row, else to the category rail, and brings it into view: it is not where the reader was.
 function holdNearbyListFocus() {
   const held = document.activeElement;
   const footer = "#inspectorBody [data-action='nearby-missing']";
   const inFooter = Boolean(held && held.matches?.(footer));
   if (!inFooter && !held?.closest?.("#inspectorBody .nearest-list")) return null;
   const focusVisible = held.matches(":focus-visible");
+  const wasShowEverything = held.matches("[data-nearby-show-everything]");
   return () => {
+    if (document.activeElement !== document.body) return;
     const focused = inFooter ? document.querySelector(footer) : held;
-    if (!focused?.isConnected || document.activeElement !== document.body) return;
+    const target = focused?.isConnected ? focused : wasShowEverything ? showEverythingFocusFallback() : null;
+    if (!target) return;
     // The list's own focusin handler brings a focused row fully into view (js/nav.js); giving focus back is not the reader moving.
     const scroller = els.inspector && els.inspector.querySelector(".inspector-scroll");
     const at = scroller ? scroller.scrollTop : 0;
-    focused.focus({ preventScroll: true, focusVisible });
-    if (scroller) scroller.scrollTop = at;
+    target.focus({ preventScroll: true, focusVisible });
+    if (target !== focused) target.scrollIntoView({ block: "nearest" });
+    else if (scroller) scroller.scrollTop = at;
   };
+}
+
+function showEverythingFocusFallback() {
+  const find = (selector) => els.inspectorBody.querySelector(selector);
+  return find("[data-nearby-show-everything]") || find(".nearest-list > li:not(.nearest-more):not([aria-hidden]) :is(button, a)") || find(".filter-rail button");
 }
 
 // One quiet line at the foot of the Nearby list in the last two hours of light (js/sunset.js), or "".
@@ -1758,7 +1771,7 @@ function patchOverviewBody(html, keep = null, { motion = true } = {}) {
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
   const scrollTop = scroll ? scroll.scrollTop : 0;
   // The excluded-results line is kept like a row, so a data refresh rewords it in place instead of replacing it.
-  const keyOf = (li) => li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
+  const keyOf = (li) => li.classList.contains("nearest-hidden-near") ? "hidden-near" : li.classList.contains("nearest-excluded") ? "excluded" : nearestItemDomKey(li.querySelector("[data-overview-type][data-overview-key]"));
   const oldItems = new Map();
   // Kept in every mode: rows that stay keep their node (and icon <img>) even when nothing animates.
   body.querySelectorAll('.nearest-list > li:not([aria-hidden="true"])').forEach((li) => {
@@ -2843,10 +2856,16 @@ function restoreStashedOverviewRows() {
   mergeNearestList(list, _stashedOverviewRows, overviewRowKey, { animate: false });
 }
 
-function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false } = {}) {
+function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = false, keepPlace = null } = {}) {
   _lastPlaceDrawnKey = null;
   const scroll = els.inspector && els.inspector.querySelector(".inspector-scroll");
-  const scrollTop = scroll ? scroll.scrollTop : 0;
+  let scrollTop = scroll ? scroll.scrollTop : 0;
+  // Before onDone, which measures where the rows are to animate them from where they were.
+  const settleScroll = () => {
+    if (!keepPlace) return;
+    scrollTop += keepPlace();
+    if (scroll) scroll.scrollTop = scrollTop;
+  };
   // A refresh in place replaces the lock-screen row (js/nearby-lockscreen.js), whoever asked for it (a later fix, a
   // held-over redraw): a reader whose focus was on its button keeps it on the new one.
   const onLockToggle = preserveScroll && Boolean(document.activeElement?.closest?.("[data-nearby-lock-toggle]"));
@@ -2859,6 +2878,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
     if (typeof updateDocumentTitle === "function") updateDocumentTitle();
     _transitionSnapshot = null;
     _pendingSnapshotScreen = null;
+    settleScroll();
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
     keepLockFocus();
@@ -2880,6 +2900,7 @@ function transitionInspectorBody(newHtml, direction, onDone, { preserveScroll = 
   if (preserveScroll) {
     // Restore after hydration/reordering too, since replacing rows can clamp the offset.
     _transitionSnapshot = null;
+    settleScroll();
     if (onDone) onDone();
     if (scroll) scroll.scrollTop = scrollTop;
   } else {
