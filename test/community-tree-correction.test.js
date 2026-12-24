@@ -48,7 +48,7 @@ function loadCommunity({ fix, at = WALKER }) {
   for (const file of ["js/shared.js", "js/normalize.js", "js/points-currency.js", "js/community.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communitySubmitReport, communityRangeNoteHtml, COMMUNITY_STATUS_TEXT };", context);
+  vm.runInContext("globalThis.__api = { communitySectionHtml, communityHandleChoice, communityReadLocal, communitySubmitReport, communityRangeNoteHtml, communityFindPoints, COMMUNITY_STATUS_TEXT };", context);
   return { api: context.__api, outbox };
 }
 
@@ -159,4 +159,12 @@ test("a pin-off check from more than 10 m on the adventure tree promises no adve
     assert.equal(Boolean(outbox[0].payload.adventure), paid, `${metres} m payload`);
     assert.equal(/Adventure complete/.test(text(api.communitySectionHtml(LISTED))), paid, `${metres} m summary`);
   }
+});
+
+// A pin-off check can be made from up to 30 m, so its Your Finds line must not claim the 10 m of an ordinary verify.
+test("Your Finds words a pin-off check by the 30 m it can be made from, and an ordinary verify by 10 m", () => {
+  const { api } = loadCommunity({ fix: { accuracy: 8 } });
+  const line = (status) => api.communityFindPoints({ id: "report-0001", kind: "tree", status }, "pending").earned[0][0];
+  assert.equal(line("VERIFIED_OFFSET"), "Verified a tree within 30m of its pin");
+  assert.equal(line("VERIFIED"), "Verified a tree you stood next to within 10m");
 });

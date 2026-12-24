@@ -1408,6 +1408,7 @@ test.describe("Your Finds points snapshots", () => {
     await openYourFindsLog(page, 1);
     await openRow(page, rowFor(page, "English Oak"));
     await expect(rowFor(page, "English Oak")).toContainText("Verified here, pin a bit off");
+    await expect(page.locator("#communityLog")).toContainText("Verified a tree within 30m of its pin");
     await expect(page.locator("#communityLog")).toHaveScreenshot("community-your-finds-row-expanded-pin-off.png");
   });
 

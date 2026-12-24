@@ -4627,7 +4627,11 @@ function communityFindPoints(entry, outcome, known = true, adventurePaid = false
   } else if (communityIsVerifyStatus(entry.status)) {
     // The adventure flag is only the device's claim: +10 is shown once the server has paid it, the verify point until then.
     const paid = Boolean(entry.adventure && adventurePaid);
-    earned.push([paid ? "First nearby-tree adventure" : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`, paid ? P.adventure : P.verify]);
+    // A pin-off check can be made from further out than an ordinary verify.
+    const verified = entry.status === "VERIFIED_OFFSET"
+      ? `Verified a tree within ${COMMUNITY_MOVED_REACH_METRES}m of its pin`
+      : `Verified a tree you stood next to within ${COMMUNITY_NEAR_METRES}m`;
+    earned.push([paid ? "First nearby-tree adventure" : verified, paid ? P.adventure : P.verify]);
     if (firstPaid) earned.push(firstLine);
     if (serverSaid ? confirmPaid : outcome === "confirmed" || outcome === "validated") earned.push(["Another person confirmed the same tree", P.verifyConfirmed]);
     else later.push(["Another person confirms the same tree", P.verifyConfirmed]);
