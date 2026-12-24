@@ -1913,7 +1913,8 @@ reader's own input during the static hold is applied at once, see below, so that
 - **Boot failure.** Boot's error path ends the hold and leaves nothing busy. It never replaces server-rendered
   content: on the bare `/nearby` static index, a `/nearby/<slug>/` landing or a `/find/<slug>/` page the generated list or
   place stays on screen as it was, and the "Couldn't load the map" message appears only in an otherwise empty
-  panel (any other `app.html` route). That error stays until the reader navigates: later arrivals (walker data, a
+  panel (any other `app.html` route), with a **Reload** button (the Home Screen and native apps have no browser
+  reload). That error stays until the reader navigates: later arrivals (walker data, a
   location fix) that ask Nearby to render do not replace it (`selectOverview()` skips while it is showing; the Explore
   button, the back arrow, a map tap that refocuses Nearby or another screen clears it). Snapshot: "Nearby, map data failed" (static index, list retained).
 - Snapshots (`test/e2e/67-nearby-skeleton.spec.js`): "Nearby, loading skeleton", "Nearby, still locating after the wait",

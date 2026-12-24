@@ -1258,7 +1258,9 @@ async function boot() {
     const hasServerRenderedContent = _serverRenderedNearbyList || _staticNearbyIndex || Boolean(findLandingSlug());
     if (els.inspectorBody && !hasServerRenderedContent) {
       markBootFailureShown();
-      els.inspectorBody.innerHTML = `<p class="empty" data-boot-failed>Couldn't load the map. Check your connection and reload the page.</p>`;
+      // The Home Screen and native apps have no browser reload, so the message carries its own.
+      els.inspectorBody.innerHTML = `<div class="town-notice" role="alert" data-boot-failed><p>Couldn't load the map. Check your connection and reload the page.</p><button class="button button-small" type="button" data-boot-reload>Reload</button></div>`;
+      els.inspectorBody.querySelector("[data-boot-reload]").addEventListener("click", () => window.location.reload());
     }
     setStatus("Couldn't load the map. Check your connection and reload the page.");
   } finally {
