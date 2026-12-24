@@ -539,7 +539,7 @@ invisible control.
 - **The 2D map underneath.** While `map.covering` (and while a move back to the forest is in flight) the 2D canvases are not painted. On the forest the 2D camera lands at once (`moveCamera`). `map.mapDrawn()` follows each paint, and a paint made for a move takes its full detail with no fade.
 - **Town page.** Taps on the 2D map ask `map.hit(x, y)` first; a mouse hover calls `map.hover` and shows a pointer over a hit. A place with a monument (`map.monuments(slug)` returns `[{id, link}]`) has no 2D pin of its own, whether its link is its page or its Nearby address; clusters are unchanged. St Mary's in Woodford has no page, so its monument opens the town.
 - **Pins over trees.** A companion tree that would overlap a pin or cluster the 2D map last painted (`host.pins()`, CSS-pixel boxes of the markers `mapMarkersToPaint` returned) shrinks away, and grows back once the pin has moved off (at once under reduced motion). Monuments and cows stay.
-- **Station signs.** On the forest, a station town's name ends in the app's own sign: a forest green disc with a white ring round the front of a train, the same for every station.
+- **Station signs.** On the forest, a station town's name ends in its line's sign: a red ring with a dark blue bar for the Central line, an orange ring with a blue bar for the Overground.
 - **Size and memory.** The engine reads the panel insets and camera in CSS pixels; it is told to `resize()` when the stage or panel changes size. Sixty seconds away from Places and the town pages destroys the map (it is made again on return).
 
 ## Inspector Panel

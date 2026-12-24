@@ -242,7 +242,7 @@ test.describe("The 3D Places map, real engine", () => {
     await expect.poll(lone).toEqual({ grouped: true, painted: false });
   });
 
-  test("a station's sign is a green disc, with no blue bar @desktop", async ({ page }) => {
+  test("a Central line station's name carries its red ring and blue bar @desktop", async ({ page }) => {
     await openReal(page, "/places/");
     const at = await page.evaluate(() => placesMap3d.map.spots().find((spot) => spot.id === "lopping-hall").at);
     await page.mouse.move(at[0], at[1] - 8);
@@ -250,15 +250,15 @@ test.describe("The 3D Places map, real engine", () => {
       const canvas = document.querySelector(".places-map-3d-names");
       const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
       const near = (i, [r, g, b]) => data[i + 3] === 255 && Math.abs(data[i] - r) < 6 && Math.abs(data[i + 1] - g) < 6 && Math.abs(data[i + 2] - b) < 6;
-      let green = 0;
+      let red = 0;
       let blue = 0;
       for (let i = 0; i < data.length; i += 4) {
-        if (near(i, [47, 107, 57])) green += 1;
-        if (near(i, [0, 25, 168]) || near(i, [28, 63, 148])) blue += 1;
+        if (near(i, [220, 36, 31])) red += 1;
+        if (near(i, [0, 25, 168])) blue += 1;
       }
-      return { sign: green > 60, blue };
+      return { ring: red > 60, bar: blue > 60 };
     });
-    await expect.poll(colours).toEqual({ sign: true, blue: 0 });
+    await expect.poll(colours).toEqual({ ring: true, bar: true });
   });
 });
 

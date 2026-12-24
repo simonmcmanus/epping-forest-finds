@@ -1,6 +1,8 @@
 /* Sizes and colours. One map unit is a thousandth of a degree of latitude, about 111 m. */
 export const RED = '#dc241f',
-  ORANGE = '#ee7c10';
+  ORANGE = '#ee7c10',
+  BLUE = '#0019a8',
+  RAIL_BLUE = '#1c3f94';
 /* how thick the land is, how high the track lies, and the turn the forest rests at */
 export const DEPTH = 5,
   BED = 0.12,
