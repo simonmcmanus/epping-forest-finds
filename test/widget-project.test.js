@@ -124,7 +124,7 @@ test("the app embeds the widget extension and builds it first", () => {
   assert.equal(extension.productType, "com.apple.product-type.app-extension");
   const embed = app.buildPhases.map(get).find((phase) => phase.isa === "PBXCopyFilesBuildPhase" && phase.dstSubfolderSpec === "13");
   assert.deepEqual(embed.files.map((id) => get(id).fileRef), [extension.productReference]);
-  assert.deepEqual(app.dependencies.map((id) => get(get(id).target).name).sort(), ["EFFWidgets", "ForestWatch"]);
+  assert.deepEqual(app.dependencies.map((id) => get(get(id).target).name).sort(), ["Clip", "EFFWidgets", "ForestWatch"]);
 });
 
 test("the widget's identifiers and versions follow the app's", () => {

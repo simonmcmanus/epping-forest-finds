@@ -85,7 +85,7 @@ test("the association names the iOS app, and the app claims the website's domain
   assert.deepEqual(signed, ["App/App.entitlements", "App/App.entitlements"]);
   const entitlements = read("native/ios/App/App/App.entitlements");
   const domains = /<key>com\.apple\.developer\.associated-domains<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(entitlements)[1];
-  assert.deepEqual([...domains.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]), [`applinks:${new URL(ORIGIN).host}`]);
+  assert.deepEqual([...domains.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]), [`applinks:${new URL(ORIGIN).host}`, `appclips:${new URL(ORIGIN).host}`]);
 });
 
 test("Netlify serves the association as JSON", () => {

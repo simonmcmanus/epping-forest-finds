@@ -293,6 +293,19 @@ A shared website link opens the installed iPhone app; without the app it opens t
 - The app claims `applinks:www.eppingforestfinds.uk` (`ios/App/App/App.entitlements`). Only `www`: the apex redirects and Apple does not follow redirects for this file.
 - The app receives the link (`SceneDelegate` passes it to Capacitor) and opens the linked tree, place or walk, whether it was running or not ([Opening a screen from outside](#opening-a-screen-from-outside)).
 
+## App Clip
+
+A trail sign's QR code (spec.md "Arriving from a trail sign") can open a small iOS app, without installing anything, that shows the same walk. It is the `Clip` target (`native/ios/App/Clip/`, bundle id `uk.eppingforestfinds.app.Clip`, iOS 16, SwiftUI, no Capacitor and no third-party packages), embedded in the `App` target and built with it (including by `native-build.yml`). Apple's limits apply: 15 MB uncompressed for a physical code on iOS 16, no custom URL scheme registration, no CoreMotion (so no compass or 3D view; the web view refuses motion access), when-in-use location only.
+
+- **Invocation.** The address arrives as a browsing-web `NSUserActivity`. Only `https` on `www.eppingforestfinds.uk` or `eppingforestfinds.uk`, path `/sign/<id>`, id `a-z 0-9 -` is accepted (`WalkInvocation`); a shared `/walks/<id>` link is not. The page loaded is `/walks/<id>?from=sign`, where the site's own `/sign/` redirect leads, built from the id alone. Opened with no address (from the home screen) it says to scan a trail sign.
+- **Walks are not advertised.** Until the server has said "member", and for everyone who is not one, no screen mentions a walk or a private beta. With no stored token it shows "Sign in to Epping Forest Finds" with "Sign in" and "Not now". "Sign in" runs the [native sign-in](#native-sign-in-server) in `ASWebAuthenticationSession` (PKCE verifier and state checked as in `js/native.js`) and keeps the bearer token in the Keychain, this device only, until it expires; cancelling returns to that screen. "Not now" shows the website.
+- **Membership.** Every opening with a token asks `GET /api/features`. `community: true` opens the walk. A sure "no" is confirmed with `/api/auth/me`: a token the server no longer knows returns to "Sign in", otherwise the website is shown, with no refusal message. Offline, an error or `unsure` shows "Couldn't check your account" with "Try again" and "Not now", never a refusal. These calls send no `Origin`, so CORS does not apply to them.
+- **The web view.** For a member only, `beta-gate.js` runs before the page: it sets the page's own feature cache (`ff-features-v1`) and answers the page's `/api/features` request itself, so the walk is not closed by the page having no session. A redirect to `/` (where the [alpha gate](spec-alpha-access.md) sends a full load of a gated screen) reloads the walk. Everyone else gets the website with nothing injected and a non-persistent data store (nothing a member's view cached can reach it), so it behaves as on the web: the walk address lands on Nearby. The token never reaches the page, so the page is signed out either way (no account or coins there). The web view stays on the site: other links open in Safari. The page's sign-in link (`/api/auth/login`, for example Settings) runs the native sign-in instead, asking who is signing in when a token is already held (switching account). Other `/api/auth/*` addresses are refused. The Clip has no sign-out: the token stays until it expires, another account signs in, the server stops accepting it or iOS removes the Clip. A page that fails to load shows "Couldn't load the walk" (a member) or "Couldn't load the page", with "Try again". `/walks/<id>` itself is not gated.
+- **Stored data.** The token in the Keychain; the page's own local storage (walk progress) in the web view. Neither moves to the full app. The Clip ships the app's `PrivacyInfo.xcprivacy`.
+- **Domain.** `.well-known/apple-app-site-association` lists the Clip under `appclips`, as `CD4APQ3QUT.uk.eppingforestfinds.app.Clip` (served as JSON, `netlify.toml`). The `applinks` beside it (see [Universal links](#universal-links-ios)) leave out `/sign/`, so the installed app claims no sign address.
+- **Still needed before a scan works:** the App Clip experience in App Store Connect for the URL prefix `https://www.eppingforestfinds.uk/sign/`, and a released (or TestFlight) build. 
+- **Installed full app (not handled yet).** iOS launches an installed full app instead of the Clip for the same invocation, and the app does not yet handle `/sign/` addresses: it opens without the sign's walk. Link handling in the full app must map `/sign/<id>` to `/walks/<id>?from=sign`.
+
 ## Data Bundling
 
 Every dataset ships inside the binary, so the app is fully offline on first launch with nothing to download except live cows.
@@ -467,6 +480,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Android back button walks the screen history and exits at the end.
 - Android cold start on an API 31+ device and an API 30-or-lower device: no blank or white frame between tap and first paint; the launch screen releases once the first page has loaded; with the first page load blocked or delayed (a debug build that blocks or delays the first page, or a remote `server.url` pointing at an unreachable host; airplane mode alone does not stall it because Capacitor serves the bundle locally) it still releases after about 3 s rather than hanging.
 - Oldest supported OS on both platforms; one small and one tall screen (the tilt horizon is screen-height dependent).
+- App Clip (real iOS device; its native screens have no automated test): see each state, and check that none mentions a walk before the server has said "member": no sign scanned (opened from the home screen), sign in, sign-in failed, signing in, checking account, couldn't check, couldn't load the walk, couldn't load the page. Also scan a second sign while the sign-in sheet is up, then finish signing in: the second sign's walk opens.
 
 ## Store Submission Requirements
 
@@ -489,6 +503,6 @@ Data-safety form matching the same three data types. Play's prominent-disclosure
 
 - No change to the web build's behaviour, dependencies, or "no client build step" constraint.
 - No framework, bundler or TypeScript in the client.
-- No native UI on the phone: every pixel stays in the canvas renderer and the existing DOM. The Watch app is the one native UI.
+- No native UI on the phone: every pixel stays in the canvas renderer and the existing DOM. The exceptions are the Watch app and the [App Clip](#app-clip)'s few screens.
 - No push notifications (tree alerts are local ones), no native map SDK, no raster tile downloads.
 - No iPad or tablet layout work beyond not being broken.

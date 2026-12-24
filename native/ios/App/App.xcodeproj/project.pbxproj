@@ -57,6 +57,18 @@
 		EFF00000000000000000002C /* ForestWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFF000000000000000000016 /* ForestWidgetPlugin.swift */; };
 		E5FA00000000000000000016 /* EFFWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000005 /* EFFWidgetBundle.swift */; };
 		E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E5FA00000000000000000009 /* EFFWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C11F000002010000C11F0000 /* ClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001010000C11F0000 /* ClipApp.swift */; };
+		C11F000002020000C11F0000 /* ClipRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001020000C11F0000 /* ClipRootView.swift */; };
+		C11F000002030000C11F0000 /* ClipModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001030000C11F0000 /* ClipModel.swift */; };
+		C11F000002040000C11F0000 /* Invocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001040000C11F0000 /* Invocation.swift */; };
+		C11F000002050000C11F0000 /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001050000C11F0000 /* SignIn.swift */; };
+		C11F000002060000C11F0000 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001060000C11F0000 /* SessionStore.swift */; };
+		C11F000002070000C11F0000 /* BetaAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001070000C11F0000 /* BetaAPI.swift */; };
+		C11F000002080000C11F0000 /* WalkWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11F000001080000C11F0000 /* WalkWebView.swift */; };
+		C11F000002090000C11F0000 /* beta-gate.js in Resources */ = {isa = PBXBuildFile; fileRef = C11F000001090000C11F0000 /* beta-gate.js */; };
+		C11F000002100000C11F0000 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C11F000001100000C11F0000 /* Assets.xcassets */; };
+		C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1F0E0012F00000100C0FFEE /* PrivacyInfo.xcprivacy */; };
+		C11F000000020000C11F0000 /* Clip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = C11F000000010000C11F0000 /* Clip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +85,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = E5FA00000000000000000021;
 			remoteInfo = EFFWidgets;
+		};
+		C11F000000100000C11F0000 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C11F000000040000C11F0000;
+			remoteInfo = Clip;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -97,6 +116,17 @@
 				E5FA00000000000000000019 /* EFFWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000030000C11F0000 /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				C11F000000020000C11F0000 /* Clip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -160,6 +190,20 @@
 		E5FA00000000000000000005 /* EFFWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EFFWidgetBundle.swift; sourceTree = "<group>"; };
 		E5FA00000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E5FA00000000000000000009 /* EFFWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EFFWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11F000001010000C11F0000 /* ClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipApp.swift; sourceTree = "<group>"; };
+		C11F000001020000C11F0000 /* ClipRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipRootView.swift; sourceTree = "<group>"; };
+		C11F000001030000C11F0000 /* ClipModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipModel.swift; sourceTree = "<group>"; };
+		C11F000001040000C11F0000 /* Invocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Invocation.swift; sourceTree = "<group>"; };
+		C11F000001050000C11F0000 /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
+		C11F000001060000C11F0000 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		C11F000001070000C11F0000 /* BetaAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BetaAPI.swift; sourceTree = "<group>"; };
+		C11F000001080000C11F0000 /* WalkWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkWebView.swift; sourceTree = "<group>"; };
+		C11F000001090000C11F0000 /* beta-gate.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = beta-gate.js; sourceTree = "<group>"; };
+		C11F000001100000C11F0000 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C11F000001110000C11F0000 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C11F000001120000C11F0000 /* Clip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Clip.entitlements; sourceTree = "<group>"; };
+		C11F000000010000C11F0000 /* Clip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Clip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C11F000000140000C11F0000 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -185,6 +229,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C11F000000060000C11F0000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -196,6 +247,7 @@
 				FA7C0A7C2F00000100000005 /* ForestWatch */,
 				504EC3051FED79650016851F /* Products */,
 				E5FA0000000000000000002B /* EFFWidgets */,
+				C11F000000080000C11F0000 /* Clip */,
 			);
 			sourceTree = "<group>";
 		};
@@ -205,6 +257,7 @@
 				504EC3041FED79650016851F /* App.app */,
 				FA7C0A7C2F00000100000004 /* ForestWatch.app */,
 				E5FA00000000000000000009 /* EFFWidgets.appex */,
+				C11F000000010000C11F0000 /* Clip.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -236,6 +289,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				EFF000000000000000000016 /* ForestWidgetPlugin.swift */,
 				EFF000000000000000000017 /* App.entitlements */,
+				C11F000000140000C11F0000 /* App.entitlements */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -292,6 +346,25 @@
 			path = EFFWidgets;
 			sourceTree = "<group>";
 		};
+		C11F000000080000C11F0000 /* Clip */ = {
+			isa = PBXGroup;
+			children = (
+				C11F000001010000C11F0000 /* ClipApp.swift */,
+				C11F000001020000C11F0000 /* ClipRootView.swift */,
+				C11F000001030000C11F0000 /* ClipModel.swift */,
+				C11F000001040000C11F0000 /* Invocation.swift */,
+				C11F000001050000C11F0000 /* SignIn.swift */,
+				C11F000001060000C11F0000 /* SessionStore.swift */,
+				C11F000001070000C11F0000 /* BetaAPI.swift */,
+				C11F000001080000C11F0000 /* WalkWebView.swift */,
+				C11F000001090000C11F0000 /* beta-gate.js */,
+				C11F000001100000C11F0000 /* Assets.xcassets */,
+				C11F000001110000C11F0000 /* Info.plist */,
+				C11F000001120000C11F0000 /* Clip.entitlements */,
+			);
+			path = Clip;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -304,12 +377,14 @@
 				504EC3021FED79650016851F /* Resources */,
 				FA7C0A7C2F00000100000009 /* Embed Watch Content */,
 				E5FA00000000000000000025 /* Embed Foundation Extensions */,
+				C11F000000030000C11F0000 /* Embed App Clips */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				FA7C0A7C2F00000100000011 /* PBXTargetDependency */,
 				E5FA00000000000000000027 /* PBXTargetDependency */,
+				C11F000000090000C11F0000 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -353,6 +428,23 @@
 			productReference = E5FA00000000000000000009 /* EFFWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		C11F000000040000C11F0000 /* Clip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C11F000000110000C11F0000 /* Build configuration list for PBXNativeTarget "Clip" */;
+			buildPhases = (
+				C11F000000050000C11F0000 /* Sources */,
+				C11F000000060000C11F0000 /* Frameworks */,
+				C11F000000070000C11F0000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Clip;
+			productName = Clip;
+			productReference = C11F000000010000C11F0000 /* Clip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -362,6 +454,10 @@
 				LastSwiftUpdateCheck = 0920;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
+					C11F000000040000C11F0000 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
 					E5FA00000000000000000021 = {
 						CreatedOnToolsVersion = 14.1;
 						ProvisioningStyle = Automatic;
@@ -396,6 +492,7 @@
 				504EC3031FED79650016851F /* App */,
 				FA7C0A7C2F00000100000003 /* ForestWatch */,
 				E5FA00000000000000000021 /* EFFWidgets */,
+				C11F000000040000C11F0000 /* Clip */,
 			);
 		};
 /* End PBXProject section */
@@ -431,6 +528,16 @@
 				EFF000000000000000000029 /* PrivacyInfo.xcprivacy in Resources */,
 				EFF00000000000000000002A /* RobotoSlab-Bold.ttf in Resources */,
 				EFF00000000000000000002B /* Generated in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C11F000000070000C11F0000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11F000002090000C11F0000 /* beta-gate.js in Resources */,
+				C11F000002100000C11F0000 /* Assets.xcassets in Resources */,
+				C11F000003000000C11F0000 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -493,6 +600,21 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C11F000000050000C11F0000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11F000002010000C11F0000 /* ClipApp.swift in Sources */,
+				C11F000002020000C11F0000 /* ClipRootView.swift in Sources */,
+				C11F000002030000C11F0000 /* ClipModel.swift in Sources */,
+				C11F000002040000C11F0000 /* Invocation.swift in Sources */,
+				C11F000002050000C11F0000 /* SignIn.swift in Sources */,
+				C11F000002060000C11F0000 /* SessionStore.swift in Sources */,
+				C11F000002070000C11F0000 /* BetaAPI.swift in Sources */,
+				C11F000002080000C11F0000 /* WalkWebView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -505,6 +627,11 @@
 			isa = PBXTargetDependency;
 			target = E5FA00000000000000000021 /* EFFWidgets */;
 			targetProxy = E5FA00000000000000000026 /* PBXContainerItemProxy */;
+		};
+		C11F000000090000C11F0000 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C11F000000040000C11F0000 /* Clip */;
+			targetProxy = C11F000000100000C11F0000 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -780,6 +907,52 @@
 			};
 			name = Release;
 		};
+		C11F000000120000C11F0000 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Clip/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C11F000000130000C11F0000 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Clip/Clip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Clip/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.eppingforestfinds.app.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -815,6 +988,15 @@
 			buildConfigurations = (
 				E5FA00000000000000000029 /* Debug */,
 				E5FA0000000000000000002A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C11F000000110000C11F0000 /* Build configuration list for PBXNativeTarget "Clip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C11F000000120000C11F0000 /* Debug */,
+				C11F000000130000C11F0000 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
