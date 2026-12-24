@@ -90,23 +90,26 @@ test.describe("walks beta guard", () => {
     await expect(page).toHaveURL(/\/walks\/save-the-forest$/);
   });
 
-  test("without the beta Nearby has no Walks chip and no walks are loaded", async ({ page }) => {
+  test("without the beta Nearby's Events group wears the event icon, has no Walks chip and loads no walks", async ({ page }) => {
     const requested = [];
     page.on("request", (request) => { if (/data\/walks/.test(request.url())) requested.push(request.url()); });
     await open(page, "/nearby", { beta: false });
-    await page.locator(".rail-ico[data-rail-key='events']").click();
-    await expect(page.locator("[data-filter-key='walks'], .rail-chip[data-key='walks']")).toHaveCount(0);
-    await expect(page.locator("#appRail, body")).not.toContainText("Events & walks");
-    expect(await page.evaluate(() => ({ chip: FILTER_SUBFILTERS.some((s) => s.key === "walks"), walks: loadedWalks() }))).toEqual({ chip: false, walks: null });
-    expect(requested).toEqual([]);
-  });
-
-  for (const beta of [false, true]) {
-    test(`the rail's Events group wears the event icon with the beta ${beta ? "on" : "off"}: walks are not a category`, async ({ page }) => {
-      await open(page, "/nearby", { beta });
+    await test.step("the rail's Events group wears the event icon with the beta off: walks are not a category", async () => {
       await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", /\/event\.png$/);
     });
-  }
+    await test.step("without the beta Nearby has no Walks chip and no walks are loaded", async () => {
+      await page.locator(".rail-ico[data-rail-key='events']").click();
+      await expect(page.locator("[data-filter-key='walks'], .rail-chip[data-key='walks']")).toHaveCount(0);
+      await expect(page.locator("#appRail, body")).not.toContainText("Events & walks");
+      expect(await page.evaluate(() => ({ chip: FILTER_SUBFILTERS.some((s) => s.key === "walks"), walks: loadedWalks() }))).toEqual({ chip: false, walks: null });
+      expect(requested).toEqual([]);
+    });
+  });
+
+  test("the rail's Events group wears the event icon with the beta on: walks are not a category", async ({ page }) => {
+    await open(page, "/nearby", { beta: true });
+    await expect(page.locator(".rail-ico[data-rail-key='events'] img")).toHaveAttribute("src", /\/event\.png$/);
+  });
 
   test("the no-JS rail's Events group wears the event icon: the generated page is the page for a reader without the beta", async ({ browser, baseURL }) => {
     const context = await browser.newContext({ javaScriptEnabled: false, baseURL });
@@ -116,25 +119,57 @@ test.describe("walks beta guard", () => {
     await context.close();
   });
 
-  test("with the beta the Walks tab and the walks list are there", async ({ page }) => {
+  test("with the beta a town has a Walks tab with cards, and its slim category bar says what a tap does", async ({ page }) => {
     await open(page, "/places/loughton/walks/", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    await test.step("with the beta the Walks tab and the walks list are there", async () => {
+      await expect(page.locator("#inspectorBody .town-tabs").getByRole("link")).toHaveText(["About", "Nearby", "Walks"]);
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await expect(page).toHaveURL(/\/places\/loughton\/walks\/$/);
+    });
+    await test.step("on a place's Walks tab the slim category bar says what a tap does", async () => {
+      const fold = page.locator("#inspectorBody .rail-fold");
+      if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
+      await expect(page.locator("#inspectorBody .rail-summary")).toHaveText("Click to show locations");
+    });
   });
-  test("the Walks list re-renders after a back-forward cache restore", async ({ page }) => {
-    // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
+  test("the Walks list survives a restore without rebuilding its cards, and has no category bar while Nearby does", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await page.evaluate(() => {
-      els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+    await test.step("the Walks list re-renders after a back-forward cache restore", async () => {
+      // Simulates the bfcache restore (a stale empty Nearby state on /walks); it is not real Safari.
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await page.evaluate(() => {
+        els.inspectorBody.innerHTML = '<p class="empty">No nearby places found.</p>';
+      });
+      await expect(page.getByText("No nearby places found.")).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await expect(page.getByText("No nearby places found.")).toHaveCount(0);
     });
-    await expect(page.getByText("No nearby places found.")).toBeVisible();
-    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page.getByText("No nearby places found.")).toHaveCount(0);
+    await test.step("walk cards are not rebuilt on a refresh when nothing they show has changed", async () => {
+      const rebuilt = await page.evaluate(() => {
+        const entries = loadedWalks().map((walk) => ({ walk }));
+        walkCardsHtml(entries);
+        let calls = 0;
+        const original = window.walkCardMarkup;
+        window.walkCardMarkup = (...args) => { calls += 1; return original(...args); };
+        const first = walkCardsHtml(entries);
+        const second = walkCardsHtml(entries);
+        window.walkCardMarkup = original;
+        return { calls, same: first === second };
+      });
+      expect(rebuilt).toEqual({ calls: 0, same: true });
+    });
+    await test.step("the /walks tab has no category filter bar under the tabs, while Nearby keeps it", async () => {
+      await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toHaveCount(0);
+      await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
+      await expect(page).toHaveURL(/\/nearby/);
+      await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toBeVisible();
+    });
   });
   test("a first visit straight to a town's Walks tab shows the coin chip on a walk with tree checkpoints", async ({ page }) => {
     // The checkpoints arrive after the list has drawn and everything else has settled, as on a slow connection.
@@ -174,17 +209,6 @@ test.describe("walks beta guard", () => {
     await page.waitForFunction(() => loadedWalks());
     await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
     await expect(page.getByRole("searchbox", { name: "Search walks" })).toHaveCount(0);
-  });
-  test("the /walks tab has no category filter bar under the tabs, while Nearby keeps it", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .walk-card").first()).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toHaveCount(0);
-    await page.locator("#inspectorBody .town-tabs").getByRole("link", { name: "Nearby" }).click();
-    await expect(page).toHaveURL(/\/nearby/);
-    await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^(Hide|Show) categories/ })).toBeVisible();
   });
   test("a beta visitor whose feature answer is still unknown keeps /places/<town>/walks/ and sees the walks once it arrives", async ({ page }) => {
     await skipOnboarding(page);
@@ -522,25 +546,34 @@ test.describe("a walk's map once the reader has moved it", () => {
     await settleCamera(page);
   }
 
-  test("there is no Back to the walk button until the map is moved, and it frames the whole route again", async ({ page }) => {
+  test("a moved walk map offers Back to the walk, and leaving the walk takes it away", async ({ page }) => {
     await openWalkAndSettle(page);
-    const back = page.getByRole("button", { name: "Back to the walk" });
-    await expect(back).toBeHidden();
-    await panMap(page, 400, 300);
-    await expect(back).toBeVisible();
-    await clearPrompts(page);
-    const moved = await canvasViewport(page);
-    expect(await routePointsOutsideVisibleMap(page), "the reader has moved the route out of view").toBeGreaterThan(0);
-    const size = await back.boundingBox();
-    expect(size.height, "a touch-sized control").toBeGreaterThanOrEqual(44);
-    await back.click();
-    await expect(back).toBeHidden();
-    // The whole route is in the map the sheet leaves *now*: the sheet's height is not the one it had when the walk first opened
-    // (a phone's consent banner and location invite come and go), so the frame is judged by what is in view, not by the first camera.
-    await expect.poll(() => routePointsOutsideVisibleMap(page), "the whole route is in view above the sheet again").toBe(0);
-    await settleCamera(page);
-    const framed = await canvasViewport(page);
-    expect(Math.abs(framed.tx - moved.tx) + Math.abs(framed.ty - moved.ty), "the map came back from where it was moved to").toBeGreaterThan(10);
+    await test.step("there is no Back to the walk button until the map is moved, and it frames the whole route again", async () => {
+      const back = page.getByRole("button", { name: "Back to the walk" });
+      await expect(back).toBeHidden();
+      await panMap(page, 400, 300);
+      await expect(back).toBeVisible();
+      await clearPrompts(page);
+      const moved = await canvasViewport(page);
+      expect(await routePointsOutsideVisibleMap(page), "the reader has moved the route out of view").toBeGreaterThan(0);
+      const size = await back.boundingBox();
+      expect(size.height, "a touch-sized control").toBeGreaterThanOrEqual(44);
+      await back.click();
+      await expect(back).toBeHidden();
+      // The whole route is in the map the sheet leaves *now*: the sheet's height is not the one it had when the walk first opened
+      // (a phone's consent banner and location invite come and go), so the frame is judged by what is in view, not by the first camera.
+      await expect.poll(() => routePointsOutsideVisibleMap(page), "the whole route is in view above the sheet again").toBe(0);
+      await settleCamera(page);
+      const framed = await canvasViewport(page);
+      expect(Math.abs(framed.tx - moved.tx) + Math.abs(framed.ty - moved.ty), "the map came back from where it was moved to").toBeGreaterThan(10);
+    });
+    await test.step("leaving the walk takes the Back to the walk button away", async () => {
+      await panMap(page, 80, 50);
+      await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
+      await page.locator("#inspectorBack").click();
+      await expect(page.locator(".walk-detail")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Back to the walk" })).toBeHidden();
+    });
   });
 
   test("a map the reader has moved stays where they put it: a new GPS fix and a resize neither snap it to them nor to the whole route", async ({ page, context }) => {
@@ -557,15 +590,6 @@ test.describe("a walk's map once the reader has moved it", () => {
     expect(Math.abs(after.scale / placed.scale - 1), "zoom is where it was left").toBeLessThan(0.01);
     expect(Math.abs(after.tx - placed.tx) + Math.abs(after.ty - placed.ty) / 1000, "position is where it was left").toBeLessThan(60);
     await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
-  });
-
-  test("leaving the walk takes the Back to the walk button away", async ({ page }) => {
-    await openWalkAndSettle(page);
-    await panMap(page, 80, 50);
-    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeVisible();
-    await page.locator("#inspectorBack").click();
-    await expect(page.locator(".walk-detail")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Back to the walk" })).toBeHidden();
   });
 
   for (const scheme of ["light", "dark"]) {
@@ -608,22 +632,69 @@ test.describe("the /walks page", () => {
     expect(view.ringOff, "no walking radius on the all-walks page").toBe(true);
   });
 
-  test("the Walks page frames the whole forest, not a walking-radius area, while the walks are still loading", async ({ page }) => {
+  test("the /walks page frames the forest, lists every walk under its towns and hands over to Nearby", async ({ page }) => {
     await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await waitForUiToSettle(page);
-    const points = await page.evaluate(() => {
-      const real = walksRegistry.walks;
-      walksRegistry.walks = null;
-      try {
-        const box = (list) => ({ minX: Math.min(...list.map((p) => p.x)), maxX: Math.max(...list.map((p) => p.x)), minY: Math.min(...list.map((p) => p.y)), maxY: Math.max(...list.map((p) => p.y)) });
-        return { loading: box(nearbyCameraFitPoints()), towns: box(allTownsFitPoints()), ringOff: walkingRadiusOff() };
-      } finally { walksRegistry.walks = real; }
+    await test.step("opens straight from the address and without the beta is Nearby", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+      await expect(page).toHaveURL(/\/walks$/);
     });
-    expect(points.ringOff).toBe(true);
-    for (const side of ["minX", "maxX", "minY", "maxY"]) {
-      expect(points.loading[side], `the forest's towns frame the map (${side}) until the walks arrive`).toBeCloseTo(points.towns[side], 6);
-    }
+    await test.step("lists every walk under each town it passes through on the /walks page", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      const groups = page.locator("#inspectorBody .walks-town-group");
+      expect(await groups.count()).toBeGreaterThanOrEqual(9);
+      // The Boudica walk passes through Loughton and Theydon Bois: it is listed under both.
+      for (const slug of ["loughton", "theydon-bois"]) {
+        await expect(page.locator(`#inspectorBody [data-walks-town="${slug}"] .walk-card[data-walk-id="boudica-and-the-hillforts"]`)).toHaveCount(1);
+      }
+      const total = await page.evaluate(() => loadedWalks().length);
+      expect(total).toBeGreaterThanOrEqual(45);
+    });
+    await test.step("the /walks page has no title, no walk total and no nearest-to-you line, and heads each place's walks with the shared section heading", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      const group = page.locator("#inspectorBody .walks-town-group").first();
+      await expect(group).toBeVisible();
+      const body = page.locator("#inspectorBody");
+      await expect(body.locator(".nearby-walks > .nearby-walks-head h3")).toHaveCount(1);
+      expect((await body.locator(".nearby-walks > .nearby-walks-head h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
+      await expect(body.locator(".walks-count")).toHaveCount(0);
+      await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
+      const heading = group.locator(".detail-section-heading");
+      await expect(heading).toBeVisible();
+      await expect(heading).not.toBeEmpty();
+      const headBox = await heading.boundingBox();
+      const card = await group.locator(".walk-card").first().boundingBox();
+      expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
+    });
+    await test.step("ends with an Explore other places link to the towns map", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      const link = page.locator("#inspectorBody").getByRole("link", { name: "Explore other places" });
+      await expect(link).toHaveAttribute("href", "/places/");
+    });
+    await test.step("the Walks page frames the whole forest, not a walking-radius area, while the walks are still loading", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      await waitForUiToSettle(page);
+      const points = await page.evaluate(() => {
+        const real = walksRegistry.walks;
+        walksRegistry.walks = null;
+        try {
+          const box = (list) => ({ minX: Math.min(...list.map((p) => p.x)), maxX: Math.max(...list.map((p) => p.x)), minY: Math.min(...list.map((p) => p.y)), maxY: Math.max(...list.map((p) => p.y)) });
+          return { loading: box(nearbyCameraFitPoints()), towns: box(allTownsFitPoints()), ringOff: walkingRadiusOff() };
+        } finally { walksRegistry.walks = real; }
+      });
+      expect(points.ringOff).toBe(true);
+      for (const side of ["minX", "maxX", "minY", "maxY"]) {
+        expect(points.loading[side], `the forest's towns frame the map (${side}) until the walks arrive`).toBeCloseTo(points.towns[side], 6);
+      }
+    });
+    await test.step("tapping Nearby on the /walks page switches the panel to the Nearby list", async () => {
+      await page.waitForFunction(() => loadedWalks());
+      await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+      await page.locator("#nearbyToggle").click();
+      await expect(page).toHaveURL(/\/nearby/);
+      await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
+      await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
+    });
   });
 
   test("choosing another chip on the Walks page brings the walking radius back", async ({ page }) => {
@@ -636,99 +707,35 @@ test.describe("the /walks page", () => {
     expect(await page.evaluate(() => walkingRadiusOff()), "the ring applies to another filter").toBe(false);
   });
 
-  test("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async ({ page }) => {
+  test("All walks from an open walk returns to the grouped walks page without stacking history", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks());
-    const before = await page.evaluate(() => history.length);
-    await page.locator("#inspectorBody .walk-card").first().click();
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await page.evaluate(() => openWalksPage());
-    await expect(page).toHaveURL(/\/walks$/);
-    await waitForUiToSettle(page);
-    expect(await page.evaluate(() => history.length), "the walk, then one /walks entry").toBe(before + 2);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/walks\/[^/]+$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/walks$/);
-  });
-
-  test("All walks from an open walk shows the grouped walks page, not the plain Nearby list", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await page.locator("#inspectorBody .walk-card").first().click();
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await page.evaluate(() => openWalksPage());
-    await expect(page).toHaveURL(/\/walks$/);
-    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nearby", level: 2 })).toHaveCount(0);
-  });
-
-  test("lists every walk under each town it passes through on the /walks page", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const groups = page.locator("#inspectorBody .walks-town-group");
-    expect(await groups.count()).toBeGreaterThanOrEqual(9);
-    // The Boudica walk passes through Loughton and Theydon Bois: it is listed under both.
-    for (const slug of ["loughton", "theydon-bois"]) {
-      await expect(page.locator(`#inspectorBody [data-walks-town="${slug}"] .walk-card[data-walk-id="boudica-and-the-hillforts"]`)).toHaveCount(1);
-    }
-    const total = await page.evaluate(() => loadedWalks().length);
-    expect(total).toBeGreaterThanOrEqual(45);
-  });
-
-  test("the /walks page has no title, no walk total and no nearest-to-you line, and heads each place's walks with the shared section heading", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const group = page.locator("#inspectorBody .walks-town-group").first();
-    await expect(group).toBeVisible();
-    const body = page.locator("#inspectorBody");
-    await expect(body.locator(".nearby-walks > .nearby-walks-head h3")).toHaveCount(1);
-    expect((await body.locator(".nearby-walks > .nearby-walks-head h3").boundingBox()).height, "the heading is for screen readers only").toBeLessThanOrEqual(1);
-    await expect(body.locator(".walks-count")).toHaveCount(0);
-    await expect(page.locator("#inspectorType")).not.toContainText(/nearest|around/i);
-    const heading = group.locator(".detail-section-heading");
-    await expect(heading).toBeVisible();
-    await expect(heading).not.toBeEmpty();
-    const headBox = await heading.boundingBox();
-    const card = await group.locator(".walk-card").first().boundingBox();
-    expect(card.y, "the walks sit below the heading").toBeGreaterThanOrEqual(headBox.y + headBox.height - 1);
-  });
-
-  test("on a place's Walks tab the slim category bar says what a tap does", async ({ page }) => {
-    await open(page, "/places/loughton/walks/", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const fold = page.locator("#inspectorBody .rail-fold");
-    if ((await fold.getAttribute("aria-expanded")) === "true") await fold.click();
-    await expect(page.locator("#inspectorBody .rail-summary")).toHaveText("Click to show locations");
-  });
-
-  test("ends with an Explore other places link to the towns map", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const link = page.locator("#inspectorBody").getByRole("link", { name: "Explore other places" });
-    await expect(link).toHaveAttribute("href", "/places/");
-  });
-
-  test("opens straight from the address and without the beta is Nearby", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
-    await expect(page).toHaveURL(/\/walks$/);
+    await test.step("All walks from a walk opened on /walks does not stack a second /walks entry; Back goes to the walk's page before", async () => {
+      const before = await page.evaluate(() => history.length);
+      await page.locator("#inspectorBody .walk-card").first().click();
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await page.evaluate(() => openWalksPage());
+      await expect(page).toHaveURL(/\/walks$/);
+      await waitForUiToSettle(page);
+      expect(await page.evaluate(() => history.length), "the walk, then one /walks entry").toBe(before + 2);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/walks\/[^/]+$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/walks$/);
+    });
+    await test.step("All walks from an open walk shows the grouped walks page, not the plain Nearby list", async () => {
+      await page.locator("#inspectorBody .walk-card").first().click();
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await page.evaluate(() => openWalksPage());
+      await expect(page).toHaveURL(/\/walks$/);
+      await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Nearby", level: 2 })).toHaveCount(0);
+    });
   });
 
   test("a hard load of /nearby shows the Nearby list, not the walks, even when the Walks chip was the saved filter", async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem("forest-finds-filter-state-v1", JSON.stringify({ filters: ["walks"], expandedGroups: [] })));
     await open(page, "/nearby", { beta: true });
-    await expect(page).toHaveURL(/\/nearby/);
-    await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
-  });
-
-  test("tapping Nearby on the /walks page switches the panel to the Nearby list", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    await expect(page.locator("#inspectorBody .walks-town-group").first()).toBeVisible();
-    await page.locator("#nearbyToggle").click();
     await expect(page).toHaveURL(/\/nearby/);
     await expect(page.locator("#inspectorBody .walk-card, #inspectorBody .walks-town-group, #inspectorBody .nearby-walks")).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "Filter nearby places" })).toBeVisible();
@@ -786,38 +793,36 @@ test.describe("the /walks page", () => {
     await expect(page.locator("canvas.walk-confetti")).toHaveCount(1);
   });
 
-  test("walk cards are not rebuilt on a refresh when nothing they show has changed", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks());
-    const rebuilt = await page.evaluate(() => {
-      const entries = loadedWalks().map((walk) => ({ walk }));
-      walkCardsHtml(entries);
-      let calls = 0;
-      const original = window.walkCardMarkup;
-      window.walkCardMarkup = (...args) => { calls += 1; return original(...args); };
-      const first = walkCardsHtml(entries);
-      const second = walkCardsHtml(entries);
-      window.walkCardMarkup = original;
-      return { calls, same: first === second };
-    });
-    expect(rebuilt).toEqual({ calls: 0, same: true });
-  });
-
-  test("closing the town picker leaves the page behind an open share sheet inert", async ({ page }) => {
+  test("on an open walk the page stays inert behind a share sheet, and a stop pin opens its stop", async ({ page }) => {
     await open(page, "/walks/save-the-forest", { beta: true });
-    const stillInert = await page.evaluate(() => {
-      const sheet = document.createElement("div");
-      document.body.appendChild(sheet);
-      inertPageBehind(sheet);
-      const picker = document.createElement("div");
-      document.body.appendChild(picker);
-      restorePageBehind(picker); // what dismissing the picker does
-      const result = Boolean(document.getElementById("inspector").closest("[inert]"));
-      restorePageBehind(sheet);
-      sheet.remove(); picker.remove();
-      return { whileSheetOpen: result, afterSheetCloses: Boolean(document.getElementById("inspector").closest("[inert]")) };
+    await test.step("closing the town picker leaves the page behind an open share sheet inert", async () => {
+      const stillInert = await page.evaluate(() => {
+        const sheet = document.createElement("div");
+        document.body.appendChild(sheet);
+        inertPageBehind(sheet);
+        const picker = document.createElement("div");
+        document.body.appendChild(picker);
+        restorePageBehind(picker); // what dismissing the picker does
+        const result = Boolean(document.getElementById("inspector").closest("[inert]"));
+        restorePageBehind(sheet);
+        sheet.remove(); picker.remove();
+        return { whileSheetOpen: result, afterSheetCloses: Boolean(document.getElementById("inspector").closest("[inert]")) };
+      });
+      expect(stillInert).toEqual({ whileSheetOpen: true, afterSheetCloses: false });
     });
-    expect(stillInert).toEqual({ whileSheetOpen: true, afterSheetCloses: false });
+    await test.step("tapping a numbered stop pin on the walk map opens that stop, not the place beside it", async () => {
+      await settleCamera(page);
+      const at = await page.evaluate(() => {
+        const walk = loadedWalkById(state.selected.walkId);
+        const p = worldToScreen(projectLonLat(walk.stops[2].lon, walk.stops[2].lat));
+        const box = els.canvas.getBoundingClientRect();
+        const factor = box.width / state.canvasLogicalWidth;
+        return { x: box.left + p.x * factor, y: box.top + (p.y - 14 * pixelRatio()) * factor };
+      });
+      await page.evaluate(() => { const banner = document.getElementById("consentBanner"); if (banner) banner.remove(); }); // it would cover the pin
+      await page.mouse.click(at.x, at.y);
+      expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
+    });
   });
 
   test("a town's Walks tab says 'Walks in <Town>', with no ordering caption, no Explore button, no distance chip and no location marker", async ({ page, context }) => {
@@ -854,21 +859,6 @@ test.describe("the /walks page", () => {
     await bars.nth(0).click();
     expect(await page.evaluate(() => state.selected.stopIndex)).toBe(0);
     await expect(bars.nth(0)).toHaveAttribute("aria-current", "step");
-  });
-
-  test("tapping a numbered stop pin on the walk map opens that stop, not the place beside it", async ({ page }) => {
-    await open(page, "/walks/save-the-forest", { beta: true });
-    await settleCamera(page);
-    const at = await page.evaluate(() => {
-      const walk = loadedWalkById(state.selected.walkId);
-      const p = worldToScreen(projectLonLat(walk.stops[2].lon, walk.stops[2].lat));
-      const box = els.canvas.getBoundingClientRect();
-      const factor = box.width / state.canvasLogicalWidth;
-      return { x: box.left + p.x * factor, y: box.top + (p.y - 14 * pixelRatio()) * factor };
-    });
-    await page.evaluate(() => { const banner = document.getElementById("consentBanner"); if (banner) banner.remove(); }); // it would cover the pin
-    await page.mouse.click(at.x, at.y);
-    expect(await page.evaluate(() => ({ type: state.selected.type, stop: state.selected.stopIndex }))).toEqual({ type: "walk", stop: 2 });
   });
 
   // A town tile in the walk screen keeps its tagline on one line with an ellipsis (c6c5fdbcd), so it is clipped by design: every other line must fit.
@@ -1139,28 +1129,28 @@ test.describe("walk lines on the map", () => {
     expect(await page.evaluate(() => walkMapLines().length), "no walk line on Nearby").toBe(0);
   });
 
-  test("on the walks page each walk has its own route colour, shared by its card and its map line", async ({ page }) => {
+  test("each walk keeps its own route colour, while an open walk's button stays gold", async ({ page }) => {
     await open(page, "/walks", { beta: true });
     await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
-    const lines = await page.evaluate(() => walkMapLines().map((line) => ({ id: line.walk.id, colour: line.colour })));
-    expect(new Set(lines.map((line) => line.colour)).size, "different walks, different colours").toBeGreaterThan(1);
-    const card = await page.evaluate((id) => {
-      const el = document.querySelector(`.walk-card[data-walk-id="${id}"]`);
-      return el ? getComputedStyle(el).getPropertyValue("--walk-colour").trim() : null;
-    }, lines[0].id);
-    expect(card, "the card carries the same colour as its line").toBe(lines[0].colour);
+    await test.step("on the walks page each walk has its own route colour, shared by its card and its map line", async () => {
+      const lines = await page.evaluate(() => walkMapLines().map((line) => ({ id: line.walk.id, colour: line.colour })));
+      expect(new Set(lines.map((line) => line.colour)).size, "different walks, different colours").toBeGreaterThan(1);
+      const card = await page.evaluate((id) => {
+        const el = document.querySelector(`.walk-card[data-walk-id="${id}"]`);
+        return el ? getComputedStyle(el).getPropertyValue("--walk-colour").trim() : null;
+      }, lines[0].id);
+      expect(card, "the card carries the same colour as its line").toBe(lines[0].colour);
+    });
+    await test.step("an open walk's primary button is the shared gold, whatever the walk's colour", async () => {
+      const id = await page.evaluate(() => walkMapLines()[1].walk.id);
+      await page.evaluate((walkId) => openWalk(walkId), id);
+      await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
+      await waitForUiToSettle(page);
+      const gold = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--cta)"; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; });
+      await expect(page.locator("#inspectorBody .walk-btn-primary").first()).toHaveCSS("background-color", gold);
+    });
   });
 
-  test("an open walk's primary button is the shared gold, whatever the walk's colour", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks() && walkMapLines().length > 1);
-    const id = await page.evaluate(() => walkMapLines()[1].walk.id);
-    await page.evaluate((walkId) => openWalk(walkId), id);
-    await expect(page.locator("#inspectorBody .walk-detail")).toBeVisible();
-    await waitForUiToSettle(page);
-    const gold = await page.evaluate(() => { const probe = document.createElement("i"); probe.style.color = "var(--cta)"; document.body.append(probe); const out = getComputedStyle(probe).color; probe.remove(); return out; });
-    await expect(page.locator("#inspectorBody .walk-btn-primary").first()).toHaveCSS("background-color", gold);
-  });
 });
 
 test.describe("the walks lists keep their pictures while the reader's location updates", () => {
@@ -1183,21 +1173,27 @@ test.describe("the walks lists keep their pictures while the reader's location u
 
 test.describe("the walks pages keep the map in 2D", () => {
   test.use({ geolocation: { latitude: 51.6415, longitude: 0.0780, accuracy: 10 }, permissions: ["geolocation"] });
-  for (const urlPath of ["/walks", "/places/loughton/walks/"]) {
-    test(`${urlPath} flattens a tilted map and holds it flat`, async ({ page }) => {
-      await open(page, urlPath, { beta: true });
+  test("/places/loughton/walks/ flattens a tilted map and holds it flat", async ({ page }) => {
+    await open(page, "/places/loughton/walks/", { beta: true });
+    await page.waitForFunction(() => loadedWalks() && state.userLocation);
+    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
+    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), { message: "the pitch eases to flat", timeout: 20_000 }).toBe(0);
+    expect(await page.evaluate(() => tiltActive()), "the map is not drawn in 3D").toBe(false);
+  });
+  test("/walks flattens a tilted map and holds it flat, and leaving it gives the 3D view back", async ({ page }) => {
+    await open(page, "/walks", { beta: true });
+    await test.step("/walks flattens a tilted map and holds it flat", async () => {
       await page.waitForFunction(() => loadedWalks() && state.userLocation);
       await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
       await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed)), { message: "the pitch eases to flat", timeout: 20_000 }).toBe(0);
       expect(await page.evaluate(() => tiltActive()), "the map is not drawn in 3D").toBe(false);
     });
-  }
-  test("leaving the walks page gives the 3D view back", async ({ page }) => {
-    await open(page, "/walks", { beta: true });
-    await page.waitForFunction(() => loadedWalks() && state.userLocation);
-    await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
-    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
-    await page.evaluate(() => { state.walksPage = false; state.townSlug = null; history.replaceState({}, "", "/nearby"); setOverviewFilters([], { persist: false }); });
-    await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBeGreaterThan(30);
+    await test.step("leaving the walks page gives the 3D view back", async () => {
+      await page.waitForFunction(() => loadedWalks() && state.userLocation);
+      await page.evaluate(() => { state.tiltBetaSensor = state.tiltBetaTarget = state.tiltBetaSmoothed = 60; requestDraw(); startCompassSmoothing(); });
+      await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBe(0);
+      await page.evaluate(() => { state.walksPage = false; state.townSlug = null; history.replaceState({}, "", "/nearby"); setOverviewFilters([], { persist: false }); });
+      await expect.poll(() => page.evaluate(() => Math.round(state.tiltBetaSmoothed))).toBeGreaterThan(30);
+    });
   });
 });

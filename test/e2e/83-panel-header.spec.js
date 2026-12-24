@@ -60,25 +60,38 @@ function measureHeader() {
 }
 
 test.describe("panel header", () => {
-  for (const [label, path, act, shown] of PANELS) {
-    test(`${label} uses the shared header spacing and keeps its title copy centred against its icon`, async ({ page }) => {
-      await open(page, path);
-      if (act) {
-        await page.evaluate(act);
-        await expect(page.locator(`.inspector-screen:not(.inspector-screen-ghost) ${shown}`)).toBeVisible();
-        await waitForUiToSettle(page);
+  // One app start per batch: each panel after the first is reached inside the running app.
+  for (const [title, panels] of [
+    ["Nearby, Places, a town sheet, town Walks and All walks share the header spacing and centre their title copy", PANELS.slice(0, 5)],
+    ["a walk, a place, a tree, a town's category page and Settings share the header spacing and centre their title copy", PANELS.slice(5)],
+  ]) {
+    test(title, async ({ page }) => {
+      await open(page, panels[0][1]);
+      for (const [index, [label, path, act, shown]] of panels.entries()) {
+        await test.step(`${label} uses the shared header spacing and keeps its title copy centred against its icon`, async () => {
+          if (index > 0) {
+            await page.evaluate((next) => navigateInApp(next), path);
+            await page.waitForFunction((next) => location.pathname === next, path);
+            await waitForUiToSettle(page);
+          }
+          if (act) {
+            await page.evaluate(act);
+            await expect(page.locator(`.inspector-screen:not(.inspector-screen-ghost) ${shown}`)).toBeVisible();
+            await waitForUiToSettle(page);
+          }
+          await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
+          const m = await page.evaluate(measureHeader);
+          expect(Math.abs(m.iconCentre - m.textCentre), "the title copy is centred on the icon").toBeLessThanOrEqual(1.5);
+          expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
+          expect(m.paddingTop, "top padding is the small spacing step").toBe(8);
+          expect(m.paddingBottom, "bottom padding is the small spacing step").toBe(8);
+          expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
+          expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
+          if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
+          if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
+          expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
+        });
       }
-      await expect(page.locator("#inspectorTitleEmoji")).toBeVisible();
-      const m = await page.evaluate(measureHeader);
-      expect(Math.abs(m.iconCentre - m.textCentre), "the title copy is centred on the icon").toBeLessThanOrEqual(1.5);
-      expect(m.paddingLeft, "left padding is the small spacing step").toBe(8);
-      expect(m.paddingTop, "top padding is the small spacing step").toBe(8);
-      expect(m.paddingBottom, "bottom padding is the small spacing step").toBe(8);
-      expect(m.iconLeft, "the icon sits at the left padding").toBe(8);
-      expect(m.titleLeftGap, "the title sits half a medium step from the icon").toBe(6);
-      if (m.signSize != null) expect(m.signSize, "every header sign is the same size as the walk badge").toBe(84);
-      if (m.townSheet) expect(m.subtitleText, "a town sheet carries its one-line tagline").not.toBe("");
-      expect(m.headerClipped, "the header is not cut off by what follows it").toBe(false);
     });
   }
 

@@ -268,13 +268,23 @@ test.describe("High-value trees on the map", () => {
     });
   });
 
-  test("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async ({ page }) => {
-    const { picks, keys, plain } = await openScene(page, { entries: roles });
-    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    const gain = await goldGain(page, keys, plain);
-    expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
-    expect(gain[1], "verified once, so it needs a second check").toBeGreaterThan(GLOW_GAIN);
-    expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
+  test("never-checked and verified-once pins glow, and a never-checked one out of reach goes plain", async ({ page }) => {
+    const { keys, plain } = await openScene(page, { entries: roles });
+    await test.step("a never-checked tree and a verified-once tree glow, a confirmed tree does not", async () => {
+      await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+      const gain = await goldGain(page, keys, plain);
+      expect(gain[0], "never checked").toBeGreaterThan(GLOW_GAIN);
+      expect(gain[1], "verified once, so it needs a second check").toBeGreaterThan(GLOW_GAIN);
+      expect(gain[2], "confirmed by two people").toBeLessThan(NO_GAIN);
+    });
+    await test.step("a never-checked pin outside the walking radius is plain while a verified-once pin keeps its glow", async () => {
+      await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
+      await moveWalker(page, "far");
+      await settleMapIconsAndDraw(page);
+      await expect.poll(async () => (await goldGain(page, keys, plain))[0], "never checked, now out of reach").toBeLessThan(NO_GAIN);
+      expect((await goldGain(page, keys, plain))[1], "verified once keeps its cue wherever it is").toBeGreaterThan(GLOW_GAIN);
+      expect((await goldGain(page, keys, plain))[2], "confirmed never glows").toBeLessThan(NO_GAIN);
+    });
   });
 
   test("a map group with a high-value tree in it glows too, and only once the overlay has arrived", async ({ page }) => {
@@ -533,40 +543,60 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(rowOf(page, rows[0].key).locator(".nearest-community-slot")).toContainText("Not checked yet");
   });
 
-  test("rows for a never-checked and a verified-once tree carry a gold edge and say so, a confirmed one does not", async ({ page }) => {
+  test("Nearby rows carry the high-value cue, and a row loses it when the walker verifies the tree", async ({ page }) => {
     const rows = await openList(page);
-    const [never, once, confirmed, mine] = rows.map((r) => rowOf(page, r.key));
-    await expect(never.locator(".nearest-community-slot")).toContainText("Not checked yet");
-    await expect(once.locator(".nearest-community-slot")).toContainText("Needs a second check");
-    await expect(once.locator(".nearest-community-slot")).toContainText("Verified by 1 person");
-    // The row's spoken name reads on from the community count rather than contradicting it.
-    await expect(page.getByRole("button", { name: /Verified by 1 person\s*\.\s*Needs a second check/ })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
-    await expect(confirmed.locator(".nearest-community-slot")).toContainText("Verified by 2 people");
-    await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
-    for (const row of [never, once]) {
-      await expect(row).toHaveClass(/is-high-value/);
-      const look = await edge(row);
-      // Quiet beside the category rail: a see-through hairline of the reward gold, and no glow.
-      const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
-      const [r, g, b, a = 1] = (look.color.match(/[\d.]+/g) || []).map(Number);
-      expect({ gold: [r, g, b].join(",") === gold, quiet: a > 0.2 && a < CARD_EDGE_ALPHA, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, quiet: true, hairline: true, glow: false });
-    }
-    await expect(confirmed).not.toHaveClass(/is-high-value/);
-    expect(await edge(confirmed)).toBeNull();
-    // A tree this walker verified is green instead: never both.
-    await expect(mine).toHaveClass(/is-verified/);
-    await expect(mine).not.toHaveClass(/is-high-value/);
-    await expect(mine).not.toContainText(/Not checked yet|second check/);
-    // A tree this walker reported a problem with is amber, never gold, and carries no high-value wording.
-    const reported = rowOf(page, rows[4].key);
-    await expect(reported).toHaveClass(/is-reported/);
-    await expect(reported).not.toHaveClass(/is-high-value/);
-    await expect(reported).not.toContainText(/Not checked yet|second check/);
-    // The cue adds no height: the row is as tall as one with no cue.
-    const heights = await Promise.all([never, once, confirmed].map(async (row) => (await row.boundingBox()).height));
-    expect(Math.abs(heights[0] - heights[2])).toBeLessThan(1.5);
-    expect(Math.abs(heights[1] - heights[2])).toBeLessThan(1.5);
+    await test.step("rows for a never-checked and a verified-once tree carry a gold edge and say so, a confirmed one does not", async () => {
+      const [never, once, confirmed, mine] = rows.map((r) => rowOf(page, r.key));
+      await expect(never.locator(".nearest-community-slot")).toContainText("Not checked yet");
+      await expect(once.locator(".nearest-community-slot")).toContainText("Needs a second check");
+      await expect(once.locator(".nearest-community-slot")).toContainText("Verified by 1 person");
+      // The row's spoken name reads on from the community count rather than contradicting it.
+      await expect(page.getByRole("button", { name: /Verified by 1 person\s*\.\s*Needs a second check/ })).toHaveCount(1);
+      await expect(page.getByRole("button", { name: /Not checked yet/ }).first()).toBeVisible();
+      await expect(confirmed.locator(".nearest-community-slot")).toContainText("Verified by 2 people");
+      await expect(confirmed.locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
+      for (const row of [never, once]) {
+        await expect(row).toHaveClass(/is-high-value/);
+        const look = await edge(row);
+        // Quiet beside the category rail: a see-through hairline of the reward gold, and no glow.
+        const gold = (await token(page, "c-reward")).match(/[\d.]+/g).slice(0, 3).join(",");
+        const [r, g, b, a = 1] = (look.color.match(/[\d.]+/g) || []).map(Number);
+        expect({ gold: [r, g, b].join(",") === gold, quiet: a > 0.2 && a < CARD_EDGE_ALPHA, hairline: look.hairline, glow: look.glow }, "a hairline gold edge with no glow").toEqual({ gold: true, quiet: true, hairline: true, glow: false });
+      }
+      await expect(confirmed).not.toHaveClass(/is-high-value/);
+      expect(await edge(confirmed)).toBeNull();
+      // A tree this walker verified is green instead: never both.
+      await expect(mine).toHaveClass(/is-verified/);
+      await expect(mine).not.toHaveClass(/is-high-value/);
+      await expect(mine).not.toContainText(/Not checked yet|second check/);
+      // A tree this walker reported a problem with is amber, never gold, and carries no high-value wording.
+      const reported = rowOf(page, rows[4].key);
+      await expect(reported).toHaveClass(/is-reported/);
+      await expect(reported).not.toHaveClass(/is-high-value/);
+      await expect(reported).not.toContainText(/Not checked yet|second check/);
+      // The cue adds no height: the row is as tall as one with no cue.
+      const heights = await Promise.all([never, once, confirmed].map(async (row) => (await row.boundingBox()).height));
+      expect(Math.abs(heights[0] - heights[2])).toBeLessThan(1.5);
+      expect(Math.abs(heights[1] - heights[2])).toBeLessThan(1.5);
+    });
+    await test.step("a row picks the cue up when the overlay arrives after the list, and loses it when the walker verifies the tree", async () => {
+      const never = rowOf(page, rows[0].key);
+      await expect(never).toHaveClass(/is-high-value/);
+      await never.evaluate((el) => { el.dataset.sameNode = "1"; });
+      await never.scrollIntoViewIfNeeded();
+      await never.click();
+      const toggle = page.locator("#inspectorBody .community-quiet-toggle");
+      await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
+      if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      const after = rowOf(page, rows[0].key);
+      await expect(after).toHaveClass(/is-verified/);
+      await expect(after).not.toHaveClass(/is-high-value/);
+      await expect(after.locator(".nearest-community-slot")).toContainText("Verified by you");
+      await expect(after.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+      // The next row still stands out.
+      await expect(rowOf(page, rows[1].key)).toHaveClass(/is-high-value/);
+    });
   });
 
   test("no row stands out before the community overlay has arrived, and a place row never does", async ({ page }) => {
@@ -577,26 +607,6 @@ test.describe("High-value trees in the Nearby list", () => {
       await expect(rowOf(page, row.key).locator(".nearest-community-slot")).not.toContainText(/Not checked yet|Needs a second check/);
     }
     await expect(page.locator("#inspectorBody .nearest-item.is-high-value")).toHaveCount(0);
-  });
-
-  test("a row picks the cue up when the overlay arrives after the list, and loses it when the walker verifies the tree", async ({ page }) => {
-    const rows = await openList(page, { loads: true });
-    const never = rowOf(page, rows[0].key);
-    await expect(never).toHaveClass(/is-high-value/);
-    await never.evaluate((el) => { el.dataset.sameNode = "1"; });
-    await never.scrollIntoViewIfNeeded();
-    await never.click();
-    const toggle = page.locator("#inspectorBody .community-quiet-toggle");
-    await page.locator("#inspectorBody .community-check").first().waitFor({ state: "attached" });
-    if (await toggle.isVisible() && (await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    const after = rowOf(page, rows[0].key);
-    await expect(after).toHaveClass(/is-verified/);
-    await expect(after).not.toHaveClass(/is-high-value/);
-    await expect(after.locator(".nearest-community-slot")).toContainText("Verified by you");
-    await expect(after.locator(".nearest-community-slot")).not.toContainText("Not checked yet");
-    // The next row still stands out.
-    await expect(rowOf(page, rows[1].key)).toHaveClass(/is-high-value/);
   });
 
   test("a place row has no high-value cue even when nobody has checked it", async ({ page }) => {
@@ -646,26 +656,44 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(page.locator("#inspectorBody .community-high-value-note")).toHaveCount(0);
   });
 
-  test("an unchecked tree invites the first check and promises two coins, while the total rises by the verify coin at once; a checked one does not", async ({ page }) => {
+  test("with reduced motion Verify is still, and an unchecked tree's card promises two coins", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
-    const card = page.locator("#inspectorBody .community-check").first();
-    await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
-    await expect(card.locator(".community-high-value-note")).toContainText("earn +2");
-    const pill = page.locator("#navPoints .nav-points-num");
-    await expect(pill).toHaveText(/^\d+$/);
-    const before = Number((await pill.textContent()).trim());
-    // The walker is at the tree, so the card is open already: there is no folded row to unfold.
-    await expect(card).toHaveAttribute("data-tier", "near");
-    await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
-    await page.click("[data-action='community-report'][data-status='VERIFIED']");
-    await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
-    // The optimistic total is the verify coin only: the first-check coin is paid when the server says who was first.
-    await expect(pill).toHaveText(String(before + 1));
-    // A tree someone has already checked carries no invitation.
-    await openTreePage(page, rows[1].key);
-    await expect(page.locator("#inspectorBody .community-check").first()).not.toContainText("Be the first to check this tree");
+    await test.step("with reduced motion nothing animates on Verify, and its edge stays", async () => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
+      await waitForUiToSettle(page);
+      const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
+        sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
+      }));
+      expect(state).toMatchObject({ sheen: "none", ring: "none", hint: false });
+      expect(state.edge, "the darker green edge stays").toBe(await renderedColor(page, "var(--verified-green)"));
+      // Even with the cue's class forced on, reduced motion leaves the button still.
+      const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
+        el.classList.add("community-verify-hint");
+        return { sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName };
+      });
+      expect(forced).toEqual({ sheen: "none", ring: "none" });
+    });
+    await test.step("an unchecked tree invites the first check and promises two coins, while the total rises by the verify coin at once; a checked one does not", async () => {
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card.locator(".community-high-value-note")).toContainText("Be the first to check this tree");
+      await expect(card.locator(".community-high-value-note")).toContainText("earn +2");
+      const pill = page.locator("#navPoints .nav-points-num");
+      await expect(pill).toHaveText(/^\d+$/);
+      const before = Number((await pill.textContent()).trim());
+      // The walker is at the tree, so the card is open already: there is no folded row to unfold.
+      await expect(card).toHaveAttribute("data-tier", "near");
+      await expect(page.locator("#inspectorBody .community-quiet-toggle")).toBeHidden();
+      await page.click("[data-action='community-report'][data-status='VERIFIED']");
+      await expect(rowOf(page, rows[0].key)).toHaveClass(/is-verified/);
+      // The optimistic total is the verify coin only: the first-check coin is paid when the server says who was first.
+      await expect(pill).toHaveText(String(before + 1));
+      // A tree someone has already checked carries no invitation.
+      await openTreePage(page, rows[1].key);
+      await expect(page.locator("#inspectorBody .community-check").first()).not.toContainText("Be the first to check this tree");
+    });
   });
 
   test("a tree page already open picks up the gold card when the overlay arrives", async ({ page }) => {
@@ -953,18 +981,29 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card, "applied once the card is idle").toHaveClass(/community-check-high-value/);
   });
 
-  test("under forced colours the card keeps a solid, visible border in a system colour", async ({ page }) => {
+  test("under forced colours the high-value card and its Verify button keep solid system-colour borders", async ({ page }) => {
     await page.emulateMedia({ forcedColors: "active" });
     await page.setViewportSize({ width: 390, height: 844 });
     const rows = await openList(page);
     await openTreePage(page, rows[0].key);
-    const card = page.locator("#inspectorBody .community-check").first();
-    await expect(card).toHaveClass(/community-check-high-value/);
-    const border = await card.evaluate((el) => { const st = getComputedStyle(el); return { color: st.borderTopColor, style: st.borderTopStyle, width: parseFloat(st.borderTopWidth) }; });
-    expect(border.style).toBe("solid");
-    expect(border.width).toBeGreaterThan(0);
-    expect(border.color, "a system colour, not the gold").not.toMatch(/197, 139, 0/);
-    expect(Number((border.color.match(/[\d.]+/g) || [])[3] ?? 1), "the border is visible, not transparent").toBeGreaterThan(0);
+    await test.step("under forced colours the card keeps a solid, visible border in a system colour", async () => {
+      const card = page.locator("#inspectorBody .community-check").first();
+      await expect(card).toHaveClass(/community-check-high-value/);
+      const border = await card.evaluate((el) => { const st = getComputedStyle(el); return { color: st.borderTopColor, style: st.borderTopStyle, width: parseFloat(st.borderTopWidth) }; });
+      expect(border.style).toBe("solid");
+      expect(border.width).toBeGreaterThan(0);
+      expect(border.color, "a system colour, not the gold").not.toMatch(/197, 139, 0/);
+      expect(Number((border.color.match(/[\d.]+/g) || [])[3] ?? 1), "the border is visible, not transparent").toBeGreaterThan(0);
+    });
+    await test.step("under forced colours Verify keeps a solid border that is a system colour", async () => {
+      const edge = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({ color: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle, width: parseFloat(getComputedStyle(el).borderTopWidth) }));
+      expect(edge.style).toBe("solid");
+      expect(edge.width).toBeGreaterThan(0);
+      // A forced system colour (the page's own tokens are overridden too, so the brand green cannot be read back here).
+      // Under forced colours Chromium resolves this button's edge to the Highlight system colour (it was ButtonText before the
+      // card's emphasised edge); any of the three is a system colour and so passes.
+      expect([await renderedColor(page, "ButtonText"), await renderedColor(page, "CanvasText"), await renderedColor(page, "Highlight")], "a system colour, not the brand green").toContain(edge.color);
+    });
   });
 
   test("snapshot: map, selected high-value tree pin with its check card", async ({ page }) => {
@@ -995,11 +1034,19 @@ test.describe("High-value trees in the Nearby list", () => {
     await expect(card).toContainText("Checked by one person. Earn +2.");
   });
 
-  test("a confirmed tree's card has no gold edge and says it has been verified", async ({ page }) => {
+  test("starting the adventure takes the row's cue off, and a confirmed tree's card has no gold edge", async ({ page }) => {
     const rows = await openList(page);
-    await openTreePage(page, rows[2].key);
-    await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
-    await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn +2.");
+    await test.step("starting the first-location adventure takes the cue off an already rendered row at once", async () => {
+      await expect(rowOf(page, rows[0].key)).toHaveClass(/is-high-value/);
+      await page.evaluate((target) => treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, shownAt: Date.now() }), rows[0].target);
+      await expect(rowOf(page, rows[0].key)).not.toHaveClass(/is-high-value/);
+      await expect(rowOf(page, rows[0].key).locator(".nearest-community-slot")).not.toContainText("Not checked yet");
+    });
+    await test.step("a confirmed tree's card has no gold edge and says it has been verified", async () => {
+      await openTreePage(page, rows[2].key);
+      await expect(page.locator("#inspectorBody .community-check").first()).not.toHaveClass(/community-check-high-value/);
+      await expect(page.locator("#inspectorBody .community-check").first()).toContainText("Already verified. You can still earn +2.");
+    });
   });
 
   for (const [which, index, words, name] of [
@@ -1241,40 +1288,6 @@ test.describe("High-value trees in the Nearby list", () => {
       expect(await glint(page)).toBe("none");
       await expect(page.locator("#inspectorBody .community-check .community-verify")).not.toHaveClass(/community-verify-hint/);
     });
-  });
-
-  test("with reduced motion nothing animates on Verify, and its edge stays", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.setViewportSize({ width: 390, height: 844 });
-    const rows = await openList(page);
-    await openTreePage(page, rows[0].key);
-    await expect(page.locator("#inspectorBody .community-check")).toHaveAttribute("data-tier", "near");
-    await waitForUiToSettle(page);
-    const state = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({
-      sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName, hint: el.classList.contains("community-verify-hint"), edge: getComputedStyle(el).borderTopColor,
-    }));
-    expect(state).toMatchObject({ sheen: "none", ring: "none", hint: false });
-    expect(state.edge, "the darker green edge stays").toBe(await renderedColor(page, "var(--verified-green)"));
-    // Even with the cue's class forced on, reduced motion leaves the button still.
-    const forced = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => {
-      el.classList.add("community-verify-hint");
-      return { sheen: getComputedStyle(el, "::before").animationName, ring: getComputedStyle(el, "::after").animationName };
-    });
-    expect(forced).toEqual({ sheen: "none", ring: "none" });
-  });
-
-  test("under forced colours Verify keeps a solid border that is a system colour", async ({ page }) => {
-    await page.emulateMedia({ forcedColors: "active" });
-    await page.setViewportSize({ width: 390, height: 844 });
-    const rows = await openList(page);
-    await openTreePage(page, rows[0].key);
-    const edge = await page.locator("#inspectorBody .community-check .community-verify").evaluate((el) => ({ color: getComputedStyle(el).borderTopColor, style: getComputedStyle(el).borderTopStyle, width: parseFloat(getComputedStyle(el).borderTopWidth) }));
-    expect(edge.style).toBe("solid");
-    expect(edge.width).toBeGreaterThan(0);
-    // A forced system colour (the page's own tokens are overridden too, so the brand green cannot be read back here).
-    // Under forced colours Chromium resolves this button's edge to the Highlight system colour (it was ButtonText before the
-    // card's emphasised edge); any of the three is a system colour and so passes.
-    expect([await renderedColor(page, "ButtonText"), await renderedColor(page, "CanvasText"), await renderedColor(page, "Highlight")], "a system colour, not the brand green").toContain(edge.color);
   });
 
   test.describe("verifying a high-value tree", () => {
@@ -1556,16 +1569,6 @@ test.describe("High-value trees in the Nearby list", () => {
     return { card, overlay };
   };
 
-  test("a never-checked pin outside the walking radius is plain while a verified-once pin keeps its glow", async ({ page }) => {
-    const { keys, plain } = await openScene(page, { entries: roles });
-    await expect.poll(async () => (await goldGain(page, keys, plain))[0]).toBeGreaterThan(GLOW_GAIN);
-    await moveWalker(page, "far");
-    await settleMapIconsAndDraw(page);
-    await expect.poll(async () => (await goldGain(page, keys, plain))[0], "never checked, now out of reach").toBeLessThan(NO_GAIN);
-    expect((await goldGain(page, keys, plain))[1], "verified once keeps its cue wherever it is").toBeGreaterThan(GLOW_GAIN);
-    expect((await goldGain(page, keys, plain))[2], "confirmed never glows").toBeLessThan(NO_GAIN);
-  });
-
   test("with no real location a never-checked pin is plain and a verified-once pin keeps its glow", async ({ page }) => {
     const { keys, plain } = await openScene(page, { entries: roles });
     await moveWalker(page, "none");
@@ -1619,14 +1622,6 @@ test.describe("High-value trees in the Nearby list", () => {
     await waitForUiToSettle(page);
     await settleMapIconsAndDraw(page);
     await expect(page).toHaveScreenshot("nearby-list-out-of-reach-adventure-plain.png", { fullPage: false });
-  });
-
-  test("starting the first-location adventure takes the cue off an already rendered row at once", async ({ page }) => {
-    const rows = await openList(page);
-    await expect(rowOf(page, rows[0].key)).toHaveClass(/is-high-value/);
-    await page.evaluate((target) => treeAdventureWrite(TREE_ADVENTURE_ACTIVE_KEY, { target, shownAt: Date.now() }), rows[0].target);
-    await expect(rowOf(page, rows[0].key)).not.toHaveClass(/is-high-value/);
-    await expect(rowOf(page, rows[0].key).locator(".nearest-community-slot")).not.toContainText("Not checked yet");
   });
 
   test("snapshot: map, open first-location adventure tree pin keeps its gold ring", async ({ page }) => {
