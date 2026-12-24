@@ -12,8 +12,9 @@ exports.setStore = (store) => { storeOverride = store; };
 exports.handler = async (event) => {
   // A revoked or unverifiable native token reads as signed out (fail closed).
   let session;
+  let deleted = false;
   try {
-    session = await auth.sessionFromStore(event, () => getStore(event), Date.now(), { strict: true });
+    session = await auth.sessionFromStore(event, () => getStore(event), Date.now(), { strict: true, onDeleted: () => { deleted = true; } });
   } catch {
     // Cannot tell whether a bearer token was revoked: not an answer of "signed out", so the app keeps its token.
     return { statusCode: 503, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, body: JSON.stringify({ error: "Couldn't check your sign-in just now." }) };
@@ -24,6 +25,15 @@ exports.handler = async (event) => {
     try { account = await accountOf(getStore(event), session); } catch { account = accountKey(session.sub); }
   }
   const picture = session ? auth.safePicture(session.picture) : "";
+  // Another device of a deleted account: told once, so it forgets what it holds, and its cookie is cleared.
+  if (deleted) {
+    return {
+      statusCode: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      multiValueHeaders: { "Set-Cookie": [auth.clearSessionCookie(auth.isSecureRequest(event))] },
+      body: JSON.stringify({ signedIn: false, accountDeleted: true }),
+    };
+  }
   return {
     statusCode: 200,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },

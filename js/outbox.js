@@ -199,12 +199,34 @@ function outboxScheduleRetry(failures, delayOverride) {
   outboxRetryTimer = setTimeout(() => { outboxRetryTimer = null; outboxFlush(); }, delay);
 }
 
+// Account deletion holds the queue, so nothing is sent while the server is removing it and what was queued for it
+// can be dropped before it is ever sent. Waits for a send already under way (each request has its own timeout).
+let outboxHeld = false;
+
+async function outboxHold() {
+  outboxHeld = true;
+  while (Object.values(outboxLanes).some((lane) => lane.flushing)) await new Promise((resolve) => setTimeout(resolve, 100));
+}
+
+function outboxRelease({ flush = true } = {}) {
+  outboxHeld = false;
+  if (flush) outboxFlush();
+}
+
+// Drops every queued item `drop` says to, unsent.
+async function outboxPurge(drop) {
+  for (const item of await outboxList()) {
+    if (drop(item)) await outboxRemove(item);
+  }
+  await outboxNotify();
+}
+
 function outboxLaneOf(item) {
   return item.payload && item.payload.photo ? "photo" : "plain";
 }
 
 async function outboxFlush() {
-  if (!navigator.onLine) return;
+  if (!navigator.onLine || outboxHeld) return;
   await Promise.all(Object.keys(outboxLanes).map(outboxFlushLane));
 }
 
@@ -215,6 +237,7 @@ async function outboxFlushLane(name) {
   let nextDue = 0; // earliest moment a Retry-After wait ends, so a timer can wake the queue then
   try {
     for (const item of await outboxList()) {
+      if (outboxHeld) break;
       if (outboxLaneOf(item) !== name) continue;
       if (item.nextAttemptAt && item.nextAttemptAt > Date.now()) { nextDue = nextDue ? Math.min(nextDue, item.nextAttemptAt) : item.nextAttemptAt; continue; }
       let response;

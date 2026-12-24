@@ -371,7 +371,7 @@
   // header and that read the session (netlify/edge-functions/native-cors.js). native-token, which makes the
   // token, needs none.
   const BEARER_PATHS = [
-    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout",
+    "/api/auth/me", "/api/auth/link", "/api/auth/native-logout", "/api/auth/delete-account",
     "/api/community/overlay", "/api/features", "/api/beta/redeem", "/api/track",
   ];
   // Reading the stored token must not hold the app up if the keystore is slow: that launch starts signed out.

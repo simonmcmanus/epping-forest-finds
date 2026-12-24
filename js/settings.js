@@ -214,6 +214,7 @@ function settingsFormHtml() {
     <section class="settings-section" id="settingsAccount">
       <h3 class="settings-section-title">Your account</h3>
       <div id="settingsAccountBody">${settingsAccountHtml(typeof communityReadAccount === "function" ? communityReadAccount() : null)}</div>
+      ${settingsDeleteHtml()}
       <p id="settingsAccountOfflineNote" class="report-note" role="status" hidden></p>
     </section>
     <section class="settings-section settings-walking">
@@ -339,6 +340,94 @@ function setupSettingsVisitLogRow() {
   });
 }
 
+// Deleting the account (communityDeleteAccount, js/community.js). The phase outlives the screen, so leaving and coming
+// back shows where it got to. It sits outside #settingsAccountBody, whose repaints must not close an open question.
+let settingsDeletePhase = "idle"; // "idle" | "confirm" | "deleting" | "failed" | "ended" | "done"
+
+const SETTINGS_DELETE_MESSAGES = {
+  failed: "We couldn't delete everything. Try again.",
+  ended: "Your sign-in ended. Sign in again to delete your account.",
+  done: "Your account has been deleted and you have been signed out.",
+};
+const SETTINGS_OFFLINE_DELETE_NOTE = "You're offline. Deleting your account needs an internet connection.";
+
+function settingsDeleteHtml() {
+  return `<div id="settingsDelete" hidden>
+        <div id="settingsDeleteStart">
+          <p class="settings-description">Delete your account and everything we hold for it.</p>
+          <button id="settingsDeleteButton" class="button button-ghost button-small settings-btn" type="button">Delete account</button>
+        </div>
+        <div id="settingsDeleteConfirm" role="alertdialog" aria-label="Delete your account?" aria-describedby="settingsDeleteConfirmText" hidden>
+          <p class="report-note" id="settingsDeleteConfirmText">Delete your account? This removes your sign-in, coins, reports and photos from our servers. It can't be undone.</p>
+          <div class="settings-refresh-row">
+            <button id="settingsDeleteKeep" class="button button-ghost button-small settings-btn" type="button">Keep it</button>
+            <button id="settingsDeleteYes" class="button button-ghost button-small settings-btn" type="button">Yes, delete it</button>
+          </div>
+        </div>
+        <p id="settingsDeleteNote" class="report-note" role="status" tabindex="-1" hidden></p>
+      </div>`;
+}
+
+function settingsSyncDelete() {
+  const wrap = document.getElementById("settingsDelete");
+  if (!wrap || typeof communityReadAccount !== "function") return;
+  const account = Native.auth ? Native.auth.account : communityReadAccount();
+  const signedIn = Boolean(account && account.signedIn);
+  if (signedIn && (settingsDeletePhase === "done" || settingsDeletePhase === "ended")) settingsDeletePhase = "idle";
+  const phase = settingsDeletePhase;
+  const asking = phase === "confirm" || phase === "deleting";
+  const over = phase === "done" || phase === "ended";
+  wrap.hidden = !signedIn && !over && phase !== "deleting";
+  document.getElementById("settingsDeleteStart").hidden = asking || over;
+  document.getElementById("settingsDeleteConfirm").hidden = !asking;
+  const offline = !navigator.onLine;
+  document.getElementById("settingsDeleteButton").disabled = offline;
+  document.getElementById("settingsDeleteKeep").disabled = phase === "deleting";
+  const yes = document.getElementById("settingsDeleteYes");
+  yes.disabled = offline || phase === "deleting";
+  yes.textContent = phase === "deleting" ? "Deleting…" : "Yes, delete it";
+  const note = document.getElementById("settingsDeleteNote");
+  const text = offline && !over && phase !== "deleting" ? SETTINGS_OFFLINE_DELETE_NOTE : SETTINGS_DELETE_MESSAGES[phase] || "";
+  if (note.textContent !== text) note.textContent = text;
+  note.hidden = !text;
+}
+
+function settingsSetDeletePhase(phase, focusId) {
+  settingsDeletePhase = phase;
+  settingsSyncDelete();
+  const target = focusId && document.getElementById(focusId);
+  if (target) target.focus();
+}
+
+function setupSettingsDeleteRow() {
+  const wrap = document.getElementById("settingsDelete");
+  if (!wrap) return;
+  // A failure or a finished question is not carried into a new visit to the screen.
+  if (settingsDeletePhase !== "deleting") settingsDeletePhase = "idle";
+  const keep = () => settingsSetDeletePhase("idle", "settingsDeleteButton");
+  document.getElementById("settingsDeleteButton").addEventListener("click", () => settingsSetDeletePhase("confirm", "settingsDeleteKeep"));
+  document.getElementById("settingsDeleteKeep").addEventListener("click", keep);
+  document.getElementById("settingsDeleteConfirm").addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (settingsDeletePhase === "confirm") keep();
+  });
+  document.getElementById("settingsDeleteYes").addEventListener("click", async () => {
+    if (settingsDeletePhase !== "confirm") return;
+    settingsSetDeletePhase("deleting");
+    const result = await communityDeleteAccount();
+    settingsDeletePhase = result === "deleted" ? "done" : result === "signedOut" ? "ended" : "failed";
+    settingsRepaintAccount();
+    settingsSetDeletePhase(settingsDeletePhase, "settingsDeleteNote");
+  });
+  window.removeEventListener("online", settingsSyncDelete);
+  window.removeEventListener("offline", settingsSyncDelete);
+  window.addEventListener("online", settingsSyncDelete);
+  window.addEventListener("offline", settingsSyncDelete);
+  settingsSyncDelete();
+}
+
 // Auto / Light / Dark (js/theme.js owns the stored choice and applies it). Plain radios in one group, so
 // the arrow keys move between them and the screen reader hears "Auto, 1 of 3".
 const APPEARANCE_OPTIONS = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -400,6 +489,7 @@ function settingsClearOfflineNote() {
 
 // Unchanged markup is left alone so a keyboard user's focus (and the offline note) survives a repaint.
 function settingsSetAccountBody(body, html) {
+  settingsSyncDelete();
   if (body.innerHTML === html) return;
   body.innerHTML = html;
   settingsClearOfflineNote();
@@ -594,6 +684,7 @@ function bindSettingsHandlers() {
     });
   }
   setupSettingsAccountRow();
+  setupSettingsDeleteRow();
   setupSettingsVisitLogRow();
   setupSettingsAppearanceRow();
   setupSettingsLocationRow();

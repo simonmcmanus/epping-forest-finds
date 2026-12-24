@@ -1056,6 +1056,194 @@ test.describe("Settings Your account", () => {
     await snapshotAccess(page, "settings-access-offline-sign-out.png");
   });
 
+  const CONFIRM_TEXT = "Delete your account? This removes your sign-in, coins, reports and photos from our servers. It can't be undone.";
+  const DONE_TEXT = "Your account has been deleted and you have been signed out.";
+  const FAILED_TEXT = "We couldn't delete everything. Try again.";
+  const OFFLINE_DELETE = "You're offline. Deleting your account needs an internet connection.";
+
+  // Signed in until the delete endpoint says the account is gone. `answers` are its responses in turn (the last repeats);
+  // returns what was posted, and release() when `hold` keeps the answer back.
+  async function openSignedIn(page, { answers = [{ deleted: true }], community = true, hold = false } = {}) {
+    const posted = [];
+    let gone = false;
+    let release = () => {};
+    const gate = hold ? new Promise((resolve) => { release = resolve; }) : null;
+    await openAccess(page, { community, signedIn: true });
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json(gone ? { signedIn: false } : { signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    await page.route("**/api/auth/delete-account", async (route) => {
+      const request = route.request();
+      posted.push({ method: request.method(), body: request.postDataJSON() });
+      const answer = answers[Math.min(posted.length, answers.length) - 1];
+      if (gate) await gate;
+      gone = gone || answer.deleted === true;
+      await route.fulfill({ ...json(answer), status: answer.status || 200 });
+    });
+    await expect(page.locator("#settingsAccount")).toContainText("Signed in as Sam");
+    return { posted, release };
+  }
+
+  const askToDelete = (page) => page.locator("#settingsAccount").getByRole("button", { name: "Delete account" }).click();
+  const confirmDelete = (page) => page.getByRole("button", { name: "Yes, delete it" }).click();
+
+  test("Delete account asks first, and Keep it or Escape sends nothing", async ({ page }) => {
+    const { posted } = await openSignedIn(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Delete your account and everything we hold for it.");
+    await askToDelete(page);
+    const dialog = access.getByRole("alertdialog", { name: "Delete your account?" });
+    await expect(dialog).toContainText(CONFIRM_TEXT);
+    await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
+    await dialog.getByRole("button", { name: "Keep it" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(access.getByRole("button", { name: "Delete account" })).toBeFocused();
+    await askToDelete(page);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(posted).toEqual([]);
+  });
+
+  test("confirming deletes the account, signs out and forgets what this device held for it", async ({ page }) => {
+    const { posted } = await openSignedIn(page);
+    // A report that cannot be sent yet: it is waiting on this device when the account goes.
+    await page.route("**/api/community/report", (route) => route.abort());
+    const deviceId = await page.evaluate(async () => {
+      const id = communityDeviceId();
+      communityWriteLocal({ "tree:1": { id: "r1", status: "VERIFIED", ts: Date.now() } });
+      await outboxAdd({ id: "queued-1", url: "/api/community/report", payload: { id: "queued-1", deviceId: id } });
+      return id;
+    });
+    await askToDelete(page);
+    await confirmDelete(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access.getByRole("status").filter({ hasText: DONE_TEXT })).toBeVisible();
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+    await expect(access).not.toContainText("Signed in as");
+    await expect(access.getByRole("button", { name: "Delete account" })).toBeHidden();
+    expect(posted).toEqual([{ method: "POST", body: { confirm: "delete" } }]);
+    const left = await page.evaluate(async (id) => ({
+      queued: (await outboxList()).length,
+      stored: Object.entries(localStorage).filter(([key, value]) => key.includes(id) || String(value).includes(id) || String(value).includes("acct-aaaa") || String(value).includes("tree:1")).map(([key]) => key),
+      newId: communityDeviceId() !== id,
+    }), deviceId);
+    expect(left).toEqual({ queued: 0, stored: [], newId: true });
+  });
+
+  test("while it is deleting, both buttons are disabled", async ({ page }) => {
+    const { release } = await openSignedIn(page, { hold: true });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.getByRole("button", { name: "Deleting…" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Keep it" })).toBeDisabled();
+    release();
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+  });
+
+  test("an unfinished deletion is carried on until it is done", async ({ page }) => {
+    const { posted } = await openSignedIn(page, { answers: [{ deleted: false }, { deleted: true }] });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    expect(posted).toHaveLength(2);
+  });
+
+  test("a deletion that fails keeps you signed in and can be tried again", async ({ page }) => {
+    const answers = [{ status: 503, deleted: false }];
+    await openSignedIn(page, { answers });
+    await askToDelete(page);
+    await confirmDelete(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access.getByRole("status").filter({ hasText: FAILED_TEXT })).toBeVisible();
+    await expect(access).toContainText("Signed in as Sam");
+    await expect(access).not.toContainText(DONE_TEXT);
+    answers[0] = { deleted: true };
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(access).toContainText(DONE_TEXT);
+  });
+
+  test("offline, Delete account is disabled and says why", async ({ page, context }) => {
+    await openSignedIn(page);
+    await context.setOffline(true);
+    const access = page.locator("#settingsAccount");
+    await expect(access.getByRole("button", { name: "Delete account" })).toBeDisabled();
+    await expect(access).toContainText(OFFLINE_DELETE);
+    await context.setOffline(false);
+    await expect(access.getByRole("button", { name: "Delete account" })).toBeEnabled();
+    await expect(access).not.toContainText(OFFLINE_DELETE);
+  });
+
+  test("a sign-in that had already ended says so and shows Sign in", async ({ page }) => {
+    await openSignedIn(page);
+    // The sign-in ends between opening Settings and confirming: the delete request is the first to find out.
+    let ended = false;
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill(json(ended ? { signedIn: false } : { signedIn: true, name: "Sam", account: "acct-aaaa" })));
+    await page.route("**/api/auth/delete-account", (route) => {
+      ended = true;
+      return route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
+    });
+    await askToDelete(page);
+    await confirmDelete(page);
+    const access = page.locator("#settingsAccount");
+    await expect(access).toContainText("Your sign-in ended. Sign in again to delete your account.");
+    await expect(access.getByRole("link", { name: "Sign in" })).toBeVisible();
+  });
+
+  test("a signed-in person outside the beta can delete their account too", async ({ page }) => {
+    await openSignedIn(page, { community: false });
+    await expect(page.locator("#settingsAccount")).toContainText(NOT_IN_BETA);
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+  });
+
+  test("nobody signed in is offered account deletion", async ({ page }) => {
+    await openAccess(page, { community: true });
+    await expect(page.locator("#settingsSignIn")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete account" })).toBeHidden();
+  });
+
+  test("a second device of a deleted account signs out and forgets what it held", async ({ page }) => {
+    await openSignedIn(page);
+    await page.evaluate(() => communityWriteLocal({ "tree:1": { id: "r1", status: "VERIFIED", ts: Date.now() } }));
+    await page.route("**/api/auth/me", (route) => route.fulfill(json({ signedIn: false, accountDeleted: true })));
+    await page.evaluate(() => communityRefreshAccount());
+    expect(await page.evaluate(() => Object.values(localStorage).some((value) => value.includes("tree:1")))).toBe(false);
+  });
+
+  async function snapshotDelete(page, name) {
+    await page.locator("#settingsDelete").scrollIntoViewIfNeeded();
+    await snapshotAccess(page, name);
+  }
+
+  test("snapshot: settings delete account button", async ({ page }) => {
+    await openSignedIn(page);
+    await snapshotDelete(page, "settings-delete-account-button.png");
+  });
+
+  test("snapshot: settings delete account confirm", async ({ page }) => {
+    await openSignedIn(page);
+    await askToDelete(page);
+    await snapshotDelete(page, "settings-delete-account-confirm.png");
+  });
+
+  test("snapshot: settings delete account done", async ({ page }) => {
+    await openSignedIn(page);
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(DONE_TEXT);
+    await snapshotDelete(page, "settings-delete-account-done.png");
+  });
+
+  test("snapshot: settings delete account failed", async ({ page }) => {
+    await openSignedIn(page, { answers: [{ status: 503, deleted: false }] });
+    await askToDelete(page);
+    await confirmDelete(page);
+    await expect(page.locator("#settingsAccount")).toContainText(FAILED_TEXT);
+    await snapshotDelete(page, "settings-delete-account-failed.png");
+  });
+
   test("snapshot: settings troubleshooting open", async ({ page }) => {
     await openAccess(page, { community: true });
     await page.locator("#settingsTroubleshooting summary").click();

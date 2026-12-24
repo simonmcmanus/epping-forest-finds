@@ -2,6 +2,13 @@
 
 The privacy page (`/terms.html`, section 13) says a person can ask us to delete their Community reports, score and account link. This is the procedure. The code is `netlify/functions/community-delete.js` and `lib/community-delete.js`; it is covered by unit tests.
 
+## In-app deletion
+A signed-in person can delete their own account in Settings → Your account → Delete account, with no action from us (`netlify/functions/auth-delete-account.js`; behaviour in `spec/spec-community.md`, "Data deletion"). It covers everything section 3 lists, plus beta membership. The rest of this page is for requests by email. Two things can still need a person:
+- **Auth0:** the login record stays. Delete it in the Auth0 dashboard if they ask.
+- **Function log lines `[account-delete] check by hand`:** issue numbers that could not be tied to them, or that linked a photo with no stored id. Handle them as in section 4. Netlify keeps function logs only briefly.
+
+On the live site it needs `GITHUB_TOKEN`: without it, anyone who has filed a place change or feedback is told the deletion could not finish.
+
 ## 1. Check who is asking
 Email requests come to the address on the privacy page with "Privacy request" in the subject. Ask for the **recovery code** shown on their Community screen (Back up or restore your progress). Possession of the code is the proof, the same trust the app itself uses. If they are signed in and have several devices, one code is enough: use `includeAccount` below.
 
@@ -36,7 +43,7 @@ If an issue edit fails or is left for later, the request is not finished. The re
 - **Issues listed under `pending` or `failed`:** open each on GitHub and check it, including its comments. `pending` means nothing carried the person's reference (an older report, or the issue has gone or cannot be read), so nothing was changed: it may not be theirs alone, so edit only their part. If it links a photo of theirs, delete `photos/<id>` (the id is after `?photo=` in the link) from the `report-photos` store in Netlify Blobs. After a retry, an issue already dealt with can be listed here again. They contain no device id, but their text is the person's.
 - **Numbers under `issues.photosToCheck`:** the person's text linked a photo with no stored id (an issue filed before ids were stored, or a link someone typed), so nothing was deleted for that link. Note the numbers from every response. Open each issue (its edit history, if it has been redacted), find the `?photo=<id>` link and, only if the photo is theirs, delete `photos/<id>` from the `report-photos` store. Copies already cached by a browser can last up to a day (photos filed before that limit was set were cached for a year).
 - **Auth0:** if they signed in, delete their user in the Auth0 dashboard. The deletion above removes our link to it, not Auth0's record.
-- **Not covered by this endpoint, handled by hand:** usage tracking data held under their anonymous ID (privacy page section 1, own retention; a manual erasure covers both the `tracking` and `tracking-dev` Blobs stores, including the raw batches copied from one to the other, `raw/<type>/<day>/copy-tracking-dev.json`), beta membership records (`beta-user` and the code's claim), Google Analytics, and the mailing list (Brevo, section 12). Handle those through their own routes if the request includes them.
+- **Not covered by this endpoint, handled by hand:** usage tracking data held under their anonymous ID (privacy page section 1, own retention; a manual erasure covers both the `tracking` and `tracking-dev` Blobs stores, including the raw batches copied from one to the other, `raw/<type>/<day>/copy-tracking-dev.json`), beta membership records (`beta-user` and the code's claim; the in-app deletion removes these itself), Google Analytics, and the mailing list (Brevo, section 12). Handle those through their own routes if the request includes them.
 
 ## 5. Reply
 Tell the person it is done and what was and was not covered. Keep no copy of the recovery code.

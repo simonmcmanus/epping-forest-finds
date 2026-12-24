@@ -69,6 +69,10 @@
 
 [[edge_functions]]
   function = "native-cors"
+  path = "/api/auth/delete-account"
+
+[[edge_functions]]
+  function = "native-cors"
   path = "/.netlify/functions/report-missing-data"
 
 # /app is retired to a permanent redirect to /nearby, the app's new
@@ -387,6 +391,12 @@
 [[redirects]]
   from = "/api/auth/native-logout"
   to = "/.netlify/functions/auth-native-logout"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/auth/delete-account"
+  to = "/.netlify/functions/auth-delete-account"
   status = 200
   force = true
 

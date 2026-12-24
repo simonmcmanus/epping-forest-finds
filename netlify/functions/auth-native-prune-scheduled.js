@@ -1,5 +1,6 @@
-// Daily: delete the single-use code records (native-code-used/<jti>, written by auth-native-token.js) and the token
-// revocations (native-revoked/<jti>, written by auth-native-logout.js) whose own `exp` has passed. Both only matter until
+// Daily: delete the single-use code records (native-code-used/<jti>, written by auth-native-token.js), the token
+// revocations (native-revoked/<jti>, written by auth-native-logout.js and auth-delete-account.js) and the
+// deleted-account markers (account-deleted/<account>, auth-delete-account.js) whose own `exp` has passed. Both only matter until
 // the code or token would have expired anyway, so a record past its exp can never change an answer. An unexpired record is
 // never touched, and a record without a numeric exp (malformed, or unreadable right now) is left alone rather than guessed at.
 // Best effort: a failed read or delete is skipped and the next run tries again; at most PRUNE_MAX_PER_RUN per run.
@@ -8,8 +9,8 @@
 const { openStore } = require("./lib/community-store");
 const { mapLimit } = require("./lib/map-limit");
 
-const PREFIXES = ["native-code-used/", "native-revoked/"];
-// The cap is on deletions. Keys are listed page by page, the two prefixes interleaved so neither starves the other, and the
+const PREFIXES = ["native-code-used/", "native-revoked/", "account-deleted/"];
+// The cap is on deletions. Keys are listed page by page, the prefixes interleaved so none starves the others, and the
 // scan stops at PRUNE_MAX_PER_RUN deletions or PRUNE_MAX_SCANNED keys looked at, so unexpired records never hide expired ones
 // behind them (up to the scan bound) and a run stays bounded.
 const PRUNE_MAX_PER_RUN = 2000;

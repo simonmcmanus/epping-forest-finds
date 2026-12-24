@@ -5335,6 +5335,79 @@ async function communityPostLink(deviceId) {
 
 const COMMUNITY_NATIVE_ACCOUNT_NOTE = `Your ${POINTS_CURRENCY.plural} stay on this device. Signing in isn't available in the app yet.`;
 
+// --- Deleting the account (Settings > Your account; spec-community.md "Data deletion") ---
+const COMMUNITY_DELETE_URL = "/api/auth/delete-account";
+// A request that ran out of time answers "not finished"; the same request carries on where it stopped.
+const COMMUNITY_DELETE_ATTEMPTS = 3;
+
+// Everything this browser holds for a deleted account is forgotten, so nothing of it is sent again or shown: its
+// device ids, their reports, score, history and queued uploads. Another account's on a shared browser is left alone,
+// as are preferences and what was never tied to an account (walk progress, visit history).
+async function communityForgetDeletedAccount(account) {
+  const devices = communityAccountDevices();
+  const others = new Set(Object.entries(devices).filter(([key]) => key !== account).map(([, id]) => id));
+  const primary = communityPrimaryDeviceId();
+  const mine = new Set([devices[account], primary].filter((id) => id && !others.has(id)));
+  await outboxPurge((item) => !others.has(item.payload && item.payload.deviceId));
+  delete devices[account];
+  delete communityAccountDevicesMemory[account];
+  communityAccountMemory = { signedIn: false };
+  communityFeaturesMemory = { community: false, at: Date.now(), v: 2 };
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith("ff-community-") || key === COMMUNITY_NUDGE_OFF_KEY || key === COMMUNITY_ACCOUNT_DEVICES_KEY) continue;
+      const colon = key.indexOf(":");
+      if (mine.has(colon < 0 ? primary : key.slice(colon + 1))) localStorage.removeItem(key);
+    }
+    for (const key of [COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY, "ff-beta-name-v1", "ff-beta-welcome-v1"]) localStorage.removeItem(key);
+    localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices));
+    localStorage.setItem(COMMUNITY_FEATURES_KEY, JSON.stringify(communityFeaturesMemory));
+  } catch {}
+  if (mine.has(communityVolatileDeviceId)) communityVolatileDeviceId = null;
+  communityPreviousVisits.clear();
+  communityOutboxIds = new Set();
+  communityMarksInvalidate();
+  communityHighValueChanged();
+  if (typeof applyFeatureGates === "function") applyFeatureGates();
+  communityPointsHudSync();
+}
+
+// "deleted", "failed" (still signed in; try again) or "signedOut" (the sign-in had already ended).
+async function communityDeleteAccount() {
+  // Links this device first, if that had not happened, so its reports are the account's and go too.
+  await communityRefreshAccount().catch(() => {});
+  const known = Native.auth ? Native.auth.account : communityReadAccount();
+  if (!known || !known.signedIn) return "signedOut";
+  await outboxHold();
+  try {
+    for (let attempt = 0; attempt < COMMUNITY_DELETE_ATTEMPTS; attempt += 1) {
+      const response = await fetch(COMMUNITY_DELETE_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: "delete" }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (response.status === 401) {
+        await communityRefreshAccount().catch(() => {});
+        return "signedOut";
+      }
+      if (!response.ok) return "failed";
+      const body = await response.json();
+      if (body && body.deleted === true) {
+        await communityForgetDeletedAccount(known.account);
+        // Not waited for: the token is forgotten at once, and the server has already revoked it.
+        if (Native.auth) Native.auth.signOut();
+        return "deleted";
+      }
+    }
+    return "failed";
+  } catch {
+    return "failed";
+  } finally {
+    outboxRelease();
+  }
+}
+
 // Resolves "ok" once /api/auth/me has answered (and the device is linked), "offline" when there is no network
 // (the last known account stands), or "failed" when the network is there but who is signed in could not be found out.
 async function communityRefreshAccountOnce() {
@@ -5373,7 +5446,13 @@ async function communityRefreshAccountOnce() {
       }
       if (response.ok) account = await response.json();
     }
-    const previous = communityReadAccount();
+    let previous = communityReadAccount();
+    // The account was deleted from another device: what this one holds for it goes, and is never sent.
+    if (account.accountDeleted) {
+      if (previous && previous.signedIn && previous.account) await communityForgetDeletedAccount(previous.account);
+      account = { signedIn: false };
+      previous = null;
+    }
     // Signed out, or a different account on this browser: nothing of the last account's server history or
     // link stays behind. Cleared while the stored account still names the previous one, so it is that
     // account's own device scope that is cleaned.

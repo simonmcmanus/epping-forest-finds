@@ -178,7 +178,7 @@
     <p>If you are located in the UK or EU, you have the right to:</p>
     <ul>
       <li><strong>Access</strong> — request a copy of the data we hold about your anonymous ID</li>
-      <li><strong>Erasure</strong> — request deletion of all data linked to your anonymous ID, including your Community reports and any account link (section 13)</li>
+      <li><strong>Erasure</strong> — request deletion of all data linked to your anonymous ID, including your Community reports and any account link (section 13). If you are signed in, you can delete your account and its Community data yourself in <em>Settings → Your account</em></li>
       <li><strong>Withdraw consent</strong> — turn usage analytics off at any time via <em>Settings → Privacy</em> in the app; this stops all future data collection immediately and deletes the anonymous ID and analytics cookies from your device</li>
       <li><strong>Portability</strong> — request your data in machine-readable format</li>
       <li><strong>Objection</strong> — object to processing for direct marketing purposes</li>
@@ -245,7 +245,19 @@
       <li><strong>Who processes it</strong> — Auth0 processes your login under its own privacy policy. Our servers are hosted by Netlify.</li>
     </ul>
     <h3>Keeping and deleting it</h3>
-    <p>We keep Community reports, the Community ID's score and any account link until you ask us to delete them. To have them deleted, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. Deleting removes your reports, score and account link from our servers, and we will close or edit any public GitHub issue we filed from your report; the combined results already shown to others are recalculated without you. Requests are handled by hand, and we will tell you when it is done. Signing out does not delete anything. Deleting our records does not delete your account with the login provider you used (Auth0 and, through it, a social account): that is held by them and you can remove it with them.</p>
+    <p>We keep Community reports, the Community ID's score and any account link until you delete your account or ask us to delete them. Signing out does not delete anything.</p>
+    <p><strong>If you are signed in</strong>, choose <em>Settings → Your account → Delete account</em>. It happens straight away and cannot be undone. It removes, for every device and merged sign-in on your account: your reports and any photos you sent, your coins and score, the links between your account and your devices, your beta access and the name stored with your invite. It removes the content of the public GitHub issues and comments we filed from your reports, closes the issues that were yours, and recalculates the combined results others see. You are signed out everywhere.</p>
+    <p><strong>If you are not signed in</strong>, or cannot use the app, email us as described in section 7 with "Privacy request" in the subject and, if you can, your recovery code. These requests are handled by hand, and we will tell you when it is done.</p>
+    <p><strong>What remains after deletion:</strong></p>
+    <ul>
+      <li>Your account with the login provider you used (Auth0 and, through it, any social account). It is held by them; email us to have the Auth0 record removed, or remove a social account with its provider. Signing in again with it starts a new, empty account.</li>
+      <li>GitHub keeps the earlier versions and old titles of edited issues, as described above. An issue we cannot tie to you with certainty is left for a person to check.</li>
+      <li>An invite link you used stays used, with no record of who used it.</li>
+      <li>A one-way hash of your sign-in, kept for up to 31 days so that your other devices are signed out, and the deleted Community IDs, kept for up to a day so their coins are not paid again.</li>
+      <li>Copies of published results already downloaded by others, and photos already cached by a browser (up to a day, or longer for photos sent before that limit was set).</li>
+      <li>Anonymous usage data (section 1), Google Analytics and the mailing list (section 12), which are not linked to your account and are handled as those sections describe.</li>
+      <li>Anything on a device that has not opened the app since: it is cleared when that device next checks your sign-in. A report still waiting to be sent from it could be sent without a sign-in.</li>
+    </ul>
 
     <h2 id="iphone-app">14. The iPhone app</h2>
     <p>The iPhone app has some features the website does not. None of them sends your location, your route or any health data to us. Usage analytics, if you have it on, still records your position while the app is on screen, as in section 1.</p>
