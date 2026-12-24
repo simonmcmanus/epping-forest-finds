@@ -12,6 +12,7 @@ const features = require("../netlify/functions/features.js");
 const codes = require("../netlify/functions/beta-codes.js");
 const redeem = require("../netlify/functions/beta-redeem.js");
 const beta = require("../netlify/functions/lib/beta-access.js");
+const { GOOD_NAMES, BAD_NAMES } = require("./helpers/beta-names.js");
 
 const ADMIN = "beta-admin-pw";
 const KEY = "k".repeat(40);
@@ -772,4 +773,94 @@ test("the limit's records name neither the account nor the address, and are clea
     const { pruneDailyCaps } = require("../netlify/functions/lib/report-rate-limit");
     assert.equal(await pruneDailyCaps(inner, Date.now() + 3 * 24 * 60 * 60 * 1000), 2);
   });
+});
+
+// "Greet them as": the only text about a tester that their invite may show. The note stays private to the admin.
+const createGreeted = (greeting, note = "Sam, keeps losing his password") => adminPost({ action: "create", note, greeting });
+
+test("the greeting is stored, returned by create and list, and tidied", async () => {
+  const store = memoryStore();
+  await withStore(store, async () => {
+    const response = await createGreeted("  Mary   Jane \n");
+    assert.equal(response.statusCode, 200);
+    const made = JSON.parse(response.body);
+    assert.equal(made.greeting, "Mary Jane");
+    assert.equal((await adminList())[0].greeting, "Mary Jane");
+    assert.equal((await store.get(`beta-code/${made.code}`)).greeting, "Mary Jane");
+  });
+});
+
+test("names in any script, with apostrophes, hyphens and full stops, are accepted up to 30 characters", async () => {
+  await withStore(memoryStore(), async () => {
+    for (const name of ["Zoë", "O'Neill", "D’Arcy", "Anne-Marie", "J. R.", "Сергей", "प्रिया", "李雷", "a".repeat(30), "𠮷".repeat(30)]) {
+      const response = await createGreeted(name);
+      assert.equal(response.statusCode, 200, name);
+      assert.equal(JSON.parse(response.body).greeting, name);
+    }
+  });
+});
+
+test("a greeting that is not a plain name is refused with a clear message and nothing is written", async () => {
+  for (const greeting of ["<b>Sam</b>", "https://evil.example", "Sam2", "Sam!", "Sam, hi", "a".repeat(31), "-", "...", 42, { a: 1 }]) {
+    const store = memoryStore();
+    await withStore(store, async () => {
+      const response = await createGreeted(greeting);
+      assert.equal(response.statusCode, 400, JSON.stringify(greeting));
+      assert.deepEqual(JSON.parse(response.body), {
+        error: "Use up to 30 letters, with spaces, apostrophes, hyphens or full stops (like J. R.). Or leave it blank.",
+        field: "greeting",
+      });
+      assert.deepEqual(await store.list("beta-code/"), []);
+    });
+  }
+});
+
+test("a blank greeting stores none, and redeeming answers as before", async () => {
+  for (const greeting of [undefined, null, "", "   "]) {
+    const store = memoryStore();
+    await withStore(store, async () => {
+      const made = JSON.parse((await createGreeted(greeting)).body);
+      assert.ok(!("greeting" in made));
+      assert.ok(!("greeting" in (await adminList())[0]));
+      assert.ok(!("greeting" in (await store.get(`beta-code/${made.code}`))));
+      assert.deepEqual(JSON.parse((await redeemAs("auth0|a", made.code)).body), { ok: true });
+    });
+  }
+});
+
+test("a successful redeem answers with the greeting and never the note, and the record keeps the greeting", async () => {
+  const store = memoryStore();
+  await withStore(store, async () => {
+    const made = JSON.parse((await createGreeted("Sam")).body);
+    const response = await redeemAs("auth0|a", made.code);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.body), { ok: true, greeting: "Sam" });
+    assert.ok(!response.body.includes("password"), "the private note never reaches the tester");
+    assert.equal((await store.get(`beta-code/${made.code}`)).greeting, "Sam");
+    assert.equal((await adminList())[0].greeting, "Sam");
+  });
+});
+
+test("a used or withdrawn code answers without the greeting or the note", async () => {
+  await withStore(memoryStore(), async () => {
+    const used = JSON.parse((await createGreeted("Sam")).body);
+    await redeemAs("auth0|a", used.code);
+    const withdrawn = JSON.parse((await createGreeted("Sam")).body);
+    await adminPost({ action: "revoke", code: withdrawn.code });
+    const answers = [
+      [await redeemAs("auth0|a", used.code), 409], // the claimant again, marked member
+      [await redeemAs("auth0|b", used.code), 409],
+      [await redeemAs("auth0|b", withdrawn.code), 410],
+      [await redeemAs(null, used.code), 401],
+    ];
+    for (const [response, status] of answers) {
+      assert.equal(response.statusCode, status);
+      assert.ok(!/greeting|Sam|password/.test(response.body), response.body);
+    }
+  });
+});
+
+test("an invite name may hold initials and hyphens but never reads as a web address", () => {
+  for (const name of GOOD_NAMES) assert.equal(beta.cleanGreeting(name), name, JSON.stringify(name));
+  for (const name of BAD_NAMES) assert.equal(beta.cleanGreeting(name), null, JSON.stringify(name));
 });

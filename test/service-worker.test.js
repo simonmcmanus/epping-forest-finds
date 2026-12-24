@@ -1382,13 +1382,13 @@ test("no walk badge is downloaded ahead of use: they are saved when first shown"
   assert.deepEqual(urls.filter((url) => url.includes("/walk-badges/")), []);
 });
 
-test("every town badge is saved ahead of use at 96 and 192 px, not 384", () => {
+test("every town badge is saved ahead of use at all three sizes", () => {
   const sw = loadServiceWorker();
   const urls = new Set(sw.constant("RESPONSIVE_BADGE_URLS"));
   const ids = sw.constant("TOWN_BADGE_IDS");
   assert.equal(ids.length, 9, "all town badges should be registered");
   for (const id of ids) {
-    for (const size of [96, 192]) {
+    for (const size of [96, 192, 384]) {
       assert.ok(urls.has(`./data/icons/town-${id}-badge-${size}.png`), `${id}-${size}.png is precached`);
     }
   }
@@ -1424,7 +1424,7 @@ test("town badges are fetched smallest size first", () => {
   const urls = Array.from(sw.constant("RESPONSIVE_BADGE_URLS"));
   const sizeOf = (url) => Number(/-(\d+)\.png$/.exec(url)[1]);
   const sizes = urls.map(sizeOf);
-  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "96 px copies come before 192 px");
+  assert.equal(sizes.join(), [...sizes].sort((a, b) => a - b).join(), "smaller copies come before larger ones");
   assert.equal(new Set(urls).size, urls.length, "no badge listed twice");
 });
 
@@ -1466,12 +1466,21 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.deepEqual([...fetchedBadgeSizes(sw)], [192]);
   });
 
-  test("a device that never said what it needs gets the 96 and 192 px badges", async () => {
+  test("installing an update downloads no 384 px badge unless the device asked for it", async () => {
+    for (const [sizes, expected] of [[undefined, [96, 192]], [[96], [96]], [[96, 192], [96, 192]], [[96, 192, 384], [96, 192, 384]]]) {
+      const sw = loadServiceWorker({ update: true });
+      await warmWorker(sw, sizes);
+      await until(() => fetchedBadgeSizes(sw).size === expected.length);
+      assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), expected, `told ${sizes}`);
+    }
+  });
+
+  test("a device that never said what it needs gets every size on a sync", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
     sw.requested.length = 0;
     await sw.message({ type: "SYNC_DATA", force: true });
-    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192]);
+    assert.deepEqual([...fetchedBadgeSizes(sw)].sort((a, b) => a - b), [96, 192, 384]);
   });
 
   test("the sizes a device asked for are remembered by later syncs that do not repeat them", async () => {
@@ -1482,7 +1491,7 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.deepEqual([...fetchedBadgeSizes(sw)], [96]);
   });
 
-  test("a badge size nobody precached is saved when it is first used, and then works offline", async () => {
+  test("a badge size this device did not precache is saved when it is first used, and then works offline", async () => {
     let offline = false;
     const sw = loadServiceWorker({ update: true, network: (url) => { if (offline) throw new TypeError("offline"); return new Response(`body of ${url}`, { headers: { "content-type": "image/png" } }); } });
     await warmWorker(sw);
@@ -1548,13 +1557,13 @@ test.describe("saving for offline: one badge size per device", () => {
     assert.match(await body(result.response), /data\/icons\/tree\.png/);
   });
 
-  test("the amount a device has to save drops by half of the badges when it needs one size", async () => {
+  test("the amount a device has to save drops by two thirds of the badges when it needs one size", async () => {
     const sw = loadServiceWorker({ update: true });
     await warmWorker(sw);
     const [all] = await sw.message({ type: "SAVE_STATUS" });
     const [one] = await sw.message({ type: "SAVE_STATUS", badgeSizes: [192] });
     const badges = Array.from(sw.constant("RESPONSIVE_BADGE_URLS")).length;
-    assert.equal(all.total - one.total, badges / 2);
+    assert.equal(all.total - one.total, (badges * 2) / 3);
   });
 });
 

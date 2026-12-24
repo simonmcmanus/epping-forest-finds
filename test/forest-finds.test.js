@@ -21098,12 +21098,37 @@ test("a contributor's own report is Confirmed once others agree and stays Pendin
 
 test("contributors move up from Seedling by points", () => {
   assert.equal(app.communityRank(0).name, "Seedling");
-  assert.equal(app.communityRank(5).name, "Sapling");
-  assert.equal(app.communityRank(19).name, "Sapling");
-  assert.equal(app.communityRank(20).name, "Woodward");
-  assert.equal(app.communityRank(50).name, "Warden");
-  assert.equal(app.communityRank(50).next.name, "Verderer");
+  assert.equal(app.communityRank(11).name, "Seedling", "a first tree check with its adventure bonus earns no rank");
+  assert.equal(app.communityRank(25).name, "Sapling");
+  assert.equal(app.communityRank(59).name, "Sapling");
+  assert.equal(app.communityRank(60).name, "Woodward");
+  assert.equal(app.communityRank(120).name, "Warden");
+  assert.equal(app.communityRank(120).next.name, "Verderer");
   assert.equal(app.communityRank(3).next.name, "Sapling");
+});
+
+test("a kept rank holds until the coins pass it, in the name, the next rank and the coin picture", () => {
+  assert.equal(app.communityRank(11, 1).name, "Sapling");
+  assert.equal(app.communityRank(11, 1).next.name, "Woodward");
+  assert.equal(app.communityRank(60, 1).name, "Woodward", "coins past the kept rank move on as usual");
+  assert.equal(app.pointsCurrencyLevelCoin(11, 1), "sapling");
+  assert.equal(app.badgeMomentRankIndex(11, 1), 1);
+});
+
+test("a score stored before the rank targets went up keeps its rank offline, and a newer one does not invent one", () => {
+  const key = "ff-community-score-v1";
+  const saved = app.localStorage.getItem(key);
+  try {
+    // Every old target, against the server's own reading of the same coins.
+    for (const coins of [0, 4, 5, 19, 20, 49, 50, 99, 100, 249, 250, 499, 500]) {
+      app.localStorage.setItem(key, JSON.stringify({ points: coins, generatedAt: 1 }));
+      assert.equal(app.communityReadScore().keptRank || 0, require("../netlify/functions/lib/community-points").keptRankOf(coins), `${coins} coins`);
+    }
+    app.localStorage.setItem(key, JSON.stringify({ points: 11, keptRank: 0, generatedAt: 1 }));
+    assert.equal(app.communityReadScore().keptRank, undefined);
+  } finally {
+    if (saved == null) app.localStorage.removeItem(key); else app.localStorage.setItem(key, saved);
+  }
 });
 
 // A coin is a decorative picture: an <img> with an empty alt, hidden from assistive tech, never an SVG or a star character.
@@ -21113,16 +21138,16 @@ function assertShowsCoinImage(html, message) {
 }
 
 test("the rank follows the coins at every threshold, up to Master of the Forest", () => {
-  const expected = { 0: "Seedling", 4: "Seedling", 5: "Sapling", 19: "Sapling", 20: "Woodward", 49: "Woodward", 50: "Warden", 99: "Warden", 100: "Verderer", 249: "Verderer", 250: "Conservator", 499: "Conservator", 500: "Master of the Forest", 600: "Master of the Forest" };
+  const expected = { 0: "Seedling", 24: "Seedling", 25: "Sapling", 59: "Sapling", 60: "Woodward", 119: "Woodward", 120: "Warden", 249: "Warden", 250: "Verderer", 499: "Verderer", 500: "Conservator", 999: "Conservator", 1000: "Master of the Forest", 1200: "Master of the Forest" };
   for (const [points, name] of Object.entries(expected)) assert.equal(app.communityRank(Number(points)).name, name, `${points} coins`);
-  assert.equal(app.communityRank(499).next.name, "Master of the Forest");
-  assert.equal(app.communityRank(500).next, null, "Master of the Forest is the top rank");
+  assert.equal(app.communityRank(999).next.name, "Master of the Forest");
+  assert.equal(app.communityRank(1000).next, null, "Master of the Forest is the top rank");
 });
 
 test("each level shows its own coin picture, taken from the walker's coins", () => {
-  const coins = { 0: "seedling", 5: "sapling", 20: "woodward", 50: "warden", 100: "verderer", 250: "conservator", 500: "master-of-the-forest", 9999: "master-of-the-forest" };
+  const coins = { 0: "seedling", 25: "sapling", 60: "woodward", 120: "warden", 250: "verderer", 500: "conservator", 1000: "master-of-the-forest", 9999: "master-of-the-forest" };
   for (const [points, coin] of Object.entries(coins)) assert.equal(app.pointsCurrencyLevelCoin(Number(points)), coin, `${points} coins`);
-  const hero = app.communityLevelCoinHtml(app.communityRank(100), "community-level-coin", 96);
+  const hero = app.communityLevelCoinHtml(app.communityRank(250), "community-level-coin", 96);
   assert.ok(/src="data\/icons\/coin\/levels\/verderer-front-128\.png"/.test(hero) && /verderer-front-256\.png 2x/.test(hero), "a 96px coin uses the 128 file, 256 on sharp screens");
   assert.ok(/src="data\/icons\/coin\/levels\/master-of-the-forest-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "master-of-the-forest")));
   assert.ok(/src="data\/icons\/coin\/coin-front-16\.png"/.test(app.pointsCurrencyIconHtml("c", 14, "")), "no level asks for the generic coin");
@@ -25426,26 +25451,26 @@ test("the first score on a score-less device is taken silently only for what the
 });
 
 test("the rank-up card names the rank and says how far the next one is, or that this is the top", () => {
-  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 7);
+  const sapling = app.badgeMomentContent({ kind: "rank", index: 1 }, 47);
   assert.equal(sapling.title, "You're now a Sapling");
   assert.equal(sapling.body, "13 more coins to reach Woodward.");
-  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 19).body, "1 more coin to reach Woodward.");
-  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 60);
+  assert.equal(app.badgeMomentContent({ kind: "rank", index: 1 }, 59).body, "1 more coin to reach Woodward.");
+  const warden = app.badgeMomentContent({ kind: "rank", index: 3 }, 210);
   assert.equal(warden.body, "40 more coins to reach Verderer.");
   assert.equal("shareText" in warden, false);
-  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 100);
+  const verderer = app.badgeMomentContent({ kind: "rank", index: 4 }, 250);
   assert.equal(verderer.title, "You're now a Verderer");
   assert.ok(/verderer-front-256\.png/.test(verderer.visualHtml), "the card shows the new level's coin large");
-  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 600);
+  const master = app.badgeMomentContent({ kind: "rank", index: 6 }, 1100);
   assert.equal(master.title, "You're now a Master of the Forest");
   assert.equal(master.body, "This is the top rank.");
-  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 300);
+  const conservator = app.badgeMomentContent({ kind: "rank", index: 5 }, 600);
   assert.equal(conservator.title, "You're now a Conservator");
 });
 
 test("a walker already past several ranks gets one rank-up card, for their highest rank only", () => {
-  assert.equal(app.badgeMomentRankIndex(600), 6);
-  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(600));
+  assert.equal(app.badgeMomentRankIndex(1100), 6);
+  const step = app.badgeMomentStep({ badges: [], rank: 0 }, [], app.badgeMomentRankIndex(1100));
   assert.equal(step.rankUp, 6);
   assert.deepEqual(plain(app.badgeMomentList(step)), [{ kind: "rank", index: 6 }]);
   assert.equal(app.badgeMomentStep(step.record, [], 6).rankUp, null, "and not again");

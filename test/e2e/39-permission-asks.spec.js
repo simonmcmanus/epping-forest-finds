@@ -768,7 +768,7 @@ test.describe("the 3D offer after a blocking card leaves, on iPhone", () => {
     await expect(page.locator("#consentBanner")).toBeHidden();
     expect(await motionOfferCount(page)).toBe(0);
 
-    await page.getByRole("button", { name: "Got it" }).click();
+    await welcome.getByRole("button", { name: "Close" }).click();
     await expect(welcome).toHaveCount(0);
     await expect(page.locator("#consentBanner")).toContainText("Turn on the 3D view");
     await waitForFrames(page, 30);

@@ -1898,6 +1898,27 @@ test.describe("A location request that nothing answers", () => {
     await expect(page.locator("#inspectorBody .nearby-locating-inline")).toContainText("Finding your location");
   });
 
+  for (const [from, ask] of [
+    ["Try again", (page) => page.getByRole("button", { name: "Try again" }).click()],
+    ["Settings", async (page) => {
+      await page.locator("#settingsToggle").click();
+      await page.locator("#settingsLocateButton").click();
+      await page.locator("#nearbyToggle").click();
+    }],
+  ]) {
+    test(`a place opened while the request from ${from} is out stays open when the fix lands`, async ({ page }) => {
+      await slowOwnRequest(page);
+      await ask(page);
+      await page.locator("#inspectorBody .nearest-item").first().click();
+      await expect.poll(() => page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(true);
+      const title = await page.locator("#inspectorTitle").innerText();
+      await page.evaluate((fix) => window.__answers.at(-1).ok({ coords: { ...fix, altitude: null, altitudeAccuracy: null, heading: null, speed: null }, timestamp: Date.now() }), FOREST_LOCATION);
+      await expect.poll(() => page.evaluate(() => hasRealLocation())).toBe(true);
+      await expect(page.locator("#inspectorTitle")).toHaveText(title);
+      expect(await page.evaluate(() => Boolean(state.selected && state.selected.item))).toBe(true);
+    });
+  }
+
   test("the finding-your-location line goes instead of waiting for ever", async ({ page }) => {
     await page.clock.install();
     await startUnansweredRequest(page);
