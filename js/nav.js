@@ -4327,6 +4327,8 @@ function setupMapCanvasHandlers() {
   }
   els.canvas.addEventListener("pointerdown", (event) => {
     if (tapDebug) tapDebug.press(event);
+    // Before anything reads the pointers or starts a new gesture: a finger whose release was lost is let go first.
+    if (event.isPrimary) endStaleMapPointers(event.pointerType);
     // A radius glide still running from the wheel ends here, at the radius it has reached: left
     // to chase on, it would keep resizing the ring under the finger, and cancelled without
     // ending it the gesture would never finish (stale target, notice and settle never run).
@@ -4341,7 +4343,7 @@ function setupMapCanvasHandlers() {
     // A new press on a free-panned map holds the pins hidden until it lets go and settles again.
     if (state.freePan) clearPanSettleTimer();
     capturePointerSafely(els.canvas, event.pointerId);
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
 
     if (state.activePointers.size >= 2) {
       // A second (or third+) touch point arrived -- stop any single-finger drag in progress
@@ -4381,7 +4383,7 @@ function setupMapCanvasHandlers() {
 
   els.canvas.addEventListener("pointermove", (event) => {
     if (!state.activePointers.has(event.pointerId)) return;
-    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    state.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType });
 
     if (state.freePanPinch) {
       updateFreePanPinch();
@@ -4532,6 +4534,20 @@ function setupMapCanvasHandlers() {
     } else if (wasHeld && state.moved) {
       returnAnchoredMapAfterDrag();
     }
+  }
+
+  // A primary pointer goes down only when no other pointer of its type is down, so any still held is one whose
+  // pointerup/pointercancel/lostpointercapture never arrived (an iOS system gesture can swallow all three). Left in
+  // place it would make every later finger a second finger: a pinch that never pans or taps. Each is ended the way
+  // its own release would end it. Other types (a mouse held while a finger touches) are left alone.
+  function endStaleMapPointers(pointerType) {
+    const stale = Array.from(state.activePointers).filter(([, pointer]) => pointer.type === pointerType);
+    if (!stale.length) return;
+    // Safari's gesture over these fingers is over too: the pinch ends with them rather than being handed to it.
+    if (state.freePanPinch) delete state.freePanPinch.gestureBaseScale;
+    for (const [pointerId] of stale) endMapPointer({ pointerId });
+    if (state.activePointers.size === 0) state.multiTouchOccurred = false;
+    state.walkLongPressed = false;
   }
 
   els.canvas.addEventListener("pointerup", (event) => {

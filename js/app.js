@@ -1753,9 +1753,36 @@ function continueWithoutLocation() {
 
 // Metres from the forest boundary, or null while the outline has not loaded.
 function distanceToForestMetres(latitude, longitude) {
+  const features = forestOutlineFeatures();
+  return features ? getMinDistanceToForest(latitude, longitude, { data: { features } }) : null;
+}
+
+// The last full measurement against the outline: where it was taken, how far it came out, and the data measured.
+let forestMeasurement = null;
+// The measure (distanceToLineSegment picks its nearest point in degrees) can change up to 1.12 times as fast as the
+// ground distance moved, so a reused measurement is given this much room.
+const FOREST_MEASUREMENT_DRIFT = 1.25;
+
+function forestOutlineFeatures() {
   const forestLayer = state.layers.find(layer => layer.key === "forest");
-  if (!forestLayer || !forestLayer.data || !forestLayer.data.features) return null;
-  return getMinDistanceToForest(latitude, longitude, forestLayer);
+  return forestLayer?.data?.features || null;
+}
+
+// Whether a point is more than `metres` from the forest boundary, or null while the outline has not loaded. Measuring
+// every segment on every GPS fix costs tens of milliseconds on a phone, and a point m metres from the last one measured
+// (at d) is within [d - m, d + m]: the outline is measured again only when that range straddles the limit.
+function isBeyondForestDistance(latitude, longitude, metres) {
+  const features = forestOutlineFeatures();
+  if (!features) return null;
+  if (forestMeasurement && forestMeasurement.features === features) {
+    const moved = distanceMetres(forestMeasurement.latitude, forestMeasurement.longitude, latitude, longitude)
+      * FOREST_MEASUREMENT_DRIFT;
+    if (forestMeasurement.metres - moved > metres) return true;
+    if (forestMeasurement.metres + moved <= metres) return false;
+  }
+  const measured = distanceToForestMetres(latitude, longitude);
+  forestMeasurement = { features, latitude, longitude, metres: measured };
+  return measured > metres;
 }
 
 // Keeps state.farFromForest in step with a real fix (and re-run when the outline lands). When it
@@ -1805,8 +1832,8 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
 // Beach, and the map was blank for that whole stretch.
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
-  const metres = distanceToForestMetres(latitude, longitude);
-  if (metres != null) return metres > FAR_FROM_FOREST_METRES;
+  const beyond = isBeyondForestDistance(latitude, longitude, FAR_FROM_FOREST_METRES);
+  if (beyond != null) return beyond;
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -4470,6 +4497,10 @@ const HEADS_UP_BEHIND_PENALTY = 1;
 // deliberate turn crosses this in one movement, and the reorder animates (see
 // animateNearestItemReorder, js/inspector.js) so the change is legible rather than abrupt.
 const HEADS_UP_REORDER_DEGREES = 12;
+// Heading-driven re-sorts run at most this often; the first after a quiet spell is immediate.
+const HEADING_RESORT_INTERVAL_MS = 400;
+let headingResortAt = -Infinity;
+let headingResortTimer = null;
 
 // The heading the list is currently ordered by -- deliberately *not* the live compass value,
 // for the reason above. Latched to the live heading the first time one is available, and
@@ -4485,14 +4516,16 @@ function nearbyListHeading() {
 // Called from the compass smoothing loop. Adopts the live heading once it has moved a real
 // turn away from the one the list is ordered by, and reports whether it did, so the caller
 // can re-render.
-function syncNearbyListHeading() {
+function nearbyListHeadingTurned() {
   if (!Number.isFinite(state.compassHeading)) return false;
-  const live = normalizeDegrees(state.compassHeading);
   const settled = state.nearbyListHeading;
-  if (Number.isFinite(settled) && Math.abs(shortestCompassDelta(settled, live)) < HEADS_UP_REORDER_DEGREES) {
-    return false;
-  }
-  state.nearbyListHeading = live;
+  return !Number.isFinite(settled)
+    || Math.abs(shortestCompassDelta(settled, normalizeDegrees(state.compassHeading))) >= HEADS_UP_REORDER_DEGREES;
+}
+
+function syncNearbyListHeading() {
+  if (!nearbyListHeadingTurned()) return false;
+  state.nearbyListHeading = normalizeDegrees(state.compassHeading);
   return true;
 }
 
@@ -9681,7 +9714,8 @@ function wideFramingViewport(fromPoint, toPoint, focus, focusY, focusRect, start
       const viewport = viewportAbout(pivot, scale);
       if (showsBoth(viewport)) return viewport;
     }
-    if (scale <= floor) break;
+    // Written so that a NaN or infinite scale ends the search too: it must never be able to hang the page.
+    if (!(scale > floor) || !Number.isFinite(scale)) break;
   }
   return viewportAbout(toPoint, floor);
 }
@@ -11320,11 +11354,26 @@ function updateOverviewDirectionArrows({ snap = false } = {}) {
 // itself only re-sorts on a real turn, and selectOverview's own list-key check drops the
 // re-render when the new heading happens to leave the order alone.
 function refreshNearbyListForHeading() {
+  // A re-sort is already due: it reads whatever the heading is by then.
+  if (headingResortTimer != null) return;
   // A town category keeps its order (nearest first), whichever way the reader faces: nothing to re-sort.
   if (townCategoryScope()) return;
-  if (!syncNearbyListHeading()) return;
-  if (!isOverviewScreenActive()) return;
-  if (typeof selectOverview !== "function") return;
+  if (!nearbyListHeadingTurned()) return;
+  if (!isOverviewScreenActive() || typeof selectOverview !== "function") {
+    syncNearbyListHeading();
+    return;
+  }
+  // Turning quickly crosses the threshold many times a second, and each re-sort redraws the list.
+  const wait = headingResortAt + HEADING_RESORT_INTERVAL_MS - performance.now();
+  if (wait > 0) {
+    headingResortTimer = setTimeout(() => {
+      headingResortTimer = null;
+      refreshNearbyListForHeading();
+    }, wait);
+    return;
+  }
+  headingResortAt = performance.now();
+  syncNearbyListHeading();
   selectOverview();
 }
 

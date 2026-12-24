@@ -222,7 +222,7 @@ function betaTreeWishLeft(wish) {
 function betaTreeWishFromFix() {
   const { latitude, longitude } = state.userLocation;
   if (isFarFromForestFix(latitude, longitude)) return DEFAULT_LOCATION;
-  if (distanceToForestMetres(latitude, longitude) !== null) return state.userLocation;
+  if (forestOutlineFeatures()) return state.userLocation;
   const nearest = nearestTreeTo(latitude, longitude);
   return nearest && nearest.metres <= FAR_FROM_FOREST_METRES ? state.userLocation : null;
 }

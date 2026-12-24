@@ -656,6 +656,7 @@ globalThis.__forestFindsTest = {
   nearbyListHeading,
   syncNearbyListHeading,
   refreshNearbyListForHeading,
+  wideFramingViewport,
   HEADS_UP_BEHIND_PENALTY,
   HEADS_UP_REORDER_DEGREES,
   walkingDistanceToMetres,
@@ -1311,6 +1312,9 @@ globalThis.__forestFindsTest = {
 
   vm.runInContext(script, context, { filename: "js/app.js" });
   const api = context.__forestFindsTest;
+  // Runs a snippet in the app's context and interrupts it after `ms`, so a test of a loop that must end fails
+  // rather than hanging the whole run.
+  api.runWithTimeout = (source, ms) => vm.runInContext(source, context, { timeout: ms });
 
   // boot() is stripped from the source these tests run, so do the two things it does to the
   // router: give the landing entry a depth, and declare boot over -- until then the router
@@ -31566,6 +31570,136 @@ test("a comment GitHub accepted but answered with a server error is erased along
     assert.deepEqual([...summary.issues.redacted].sort((a, b) => a - b), [7, 41]);
     assert.deepEqual(summary.issues.photosToCheck, []);
   });
+});
+
+// The Nearby list under a fast turn: the clock and the trailing timer are driven by hand.
+let headingClockRuns = 0;
+function withHeadingClock(run) {
+  const clock = app.performance;
+  const realNow = clock.now;
+  // Each test starts well after the last one, as the page's monotonic clock would.
+  headingClockRuns += 1;
+  let now = Date.now() + headingClockRuns * 1e6;
+  const timers = [];
+  const renders = [];
+  clock.now = () => now;
+  const realSet = app.swapGlobalFunction("setTimeout", (fn, ms) => { timers.push({ fn, at: now + ms }); return timers.length; });
+  const realSelect = app.swapGlobalFunction("selectOverview", () => renders.push({ at: now, heading: app.state.nearbyListHeading }));
+  const advance = (ms) => {
+    const end = now + ms;
+    for (;;) {
+      const due = timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers.splice(timers.indexOf(due), 1);
+      now = due.at;
+      due.fn();
+    }
+    now = end;
+  };
+  const turnTo = (heading) => { app.state.compassHeading = heading; app.refreshNearbyListForHeading(); };
+  try {
+    resetData(app);
+    app.state.userLocation = makePoint(app, 0, 0);
+    run({ advance, turnTo, renders, timers });
+  } finally {
+    advance(10000);
+    clock.now = realNow;
+    app.swapGlobalFunction("setTimeout", realSet);
+    app.swapGlobalFunction("selectOverview", realSelect);
+  }
+}
+
+test("turning quickly re-orders the Nearby list at most once every 400ms and ends on the final heading", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    assert.equal(renders.length, 1, "the first turn after a quiet spell is immediate");
+    // 4 seconds of fast turning: 30 degrees every 100ms.
+    for (let step = 1; step <= 40; step += 1) {
+      advance(100);
+      turnTo((step * 30) % 360);
+    }
+    advance(1000);
+    for (let i = 1; i < renders.length; i += 1) {
+      assert.ok(renders[i].at - renders[i - 1].at >= 400, `re-sorts ${renders[i].at - renders[i - 1].at}ms apart`);
+    }
+    assert.ok(renders.length <= 12, `${renders.length} re-sorts in 4s of turning`);
+    assert.equal(renders.at(-1).heading, (40 * 30) % 360, "the list ends ordered by where the reader now faces");
+    assert.equal(timers.length, 0, "nothing is left waiting");
+  });
+});
+
+test("a turn after a quiet spell re-orders the Nearby list at once, and a turn taken back waits for nothing", () => {
+  withHeadingClock(({ advance, turnTo, renders, timers }) => {
+    turnTo(0);
+    advance(2000);
+    turnTo(90);
+    assert.equal(renders.length, 2);
+    advance(100);
+    turnTo(180);
+    turnTo(95);
+    advance(1000);
+    assert.equal(renders.length, 2, "facing the listed way again by the time it is due, nothing is re-drawn");
+    assert.equal(timers.length, 0);
+  });
+});
+
+test("a re-sort still waiting when the reader leaves the Nearby list does not redraw over the screen they went to", () => {
+  withHeadingClock(({ advance, turnTo, renders }) => {
+    turnTo(0);
+    advance(100);
+    turnTo(90);
+    app.state.selected = { type: "tree", item: { id: "t", ...makePoint(app, 0.001, 0) } };
+    advance(1000);
+    assert.equal(renders.length, 1);
+  });
+  app.state.selected = null;
+});
+
+test("walking about well inside the forest does not measure the whole outline again on every GPS fix", () => {
+  resetData(app);
+  useSmallForest(app);
+  let measured = 0;
+  const real = app.swapGlobalFunction("getMinDistanceToRing", (...args) => { measured += 1; return real(...args); });
+  try {
+    for (let step = 0; step < 50; step += 1) withRealFix(app, 51.6672 + step * 0.00002, 0.0375);
+    assert.equal(app.isFarFromForest(), false);
+    assert.equal(measured, 1, `${measured} full measurements for 50 fixes within a few hundred metres`);
+  } finally {
+    app.swapGlobalFunction("getMinDistanceToRing", real);
+  }
+});
+
+test("walking away from the forest and back still changes the far-away verdict at the 1,250 m line", () => {
+  resetData(app);
+  useSmallForest(app);
+  const north = 51.668;
+  const at = (metres) => { withRealFix(app, north + metres / 111320, 0.0375); return app.isFarFromForest(); };
+  for (let metres = 0; metres <= 3000; metres += 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking out, ${metres} m`);
+  }
+  for (let metres = 3000; metres >= 0; metres -= 10) {
+    assert.equal(at(metres), app.distanceToForestMetres(north + metres / 111320, 0.0375) > app.FAR_FROM_FOREST_METRES, `walking back, ${metres} m`);
+  }
+});
+
+test("a newly loaded forest outline is measured afresh", () => {
+  resetData(app);
+  useSmallForest(app);
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), false);
+  app.state.layers = [{ key: "forest", data: { features: [{ geometry: { type: "Polygon", coordinates: [[[0.2, 51.75], [0.201, 51.75], [0.201, 51.751], [0.2, 51.75]]] } }] } }];
+  withRealFix(app, 51.6675, 0.0375);
+  assert.equal(app.isFarFromForest(), true);
+});
+
+test("the framing search for a picked place ends even when the camera scale is not a number, so the page cannot hang", () => {
+  resetData(app);
+  for (const scales of ["NaN, 1", "1, NaN", "NaN, NaN", "Infinity, 1"]) {
+    assert.doesNotThrow(() => app.runWithTimeout(
+      `wideFramingViewport({ x: 0, y: 0 }, { x: 1000, y: 1000 }, { x: 50, y: 50 }, 50, { x: 0, y: 0, width: 100, height: 100 }, ${scales})`,
+      2000,
+    ), `scales ${scales}`);
+  }
 });
 
 runRegisteredTests().catch((error) => {
