@@ -452,7 +452,8 @@ for (const beta of [0, 60]) {
     const home = await look(page);
     await record(page);
     await loseHeading(page);
-    await page.waitForFunction(() => state.renderedNavigationHeading == null && !Number.isFinite(state.compassHeading), null, { timeout: 5000 });
+    await page.waitForFunction(() => state.renderedNavigationHeading == null && !Number.isFinite(state.compassHeading), null, { timeout: 20_000 });
+    expect(await page.evaluate(() => window.__frames.length), "north-up in under two seconds of frames").toBeLessThan(62);
     await expect(page.locator("#aheadHint"), "nothing says left or right without a heading").toBeHidden();
     await aim(page, 200, beta);
     await page.waitForFunction(() => Number.isFinite(state.compassHeading));
