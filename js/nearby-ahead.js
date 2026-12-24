@@ -23,8 +23,8 @@ const AHEAD_HELD_CLOSE_METRES = 4;
 const AHEAD_HELD_RATIO = 1.15;
 // A close find behind the reader: the ground it must have to spare above the bottom of the map to be chosen, and to stay.
 // Choosing again before that is walked away (aheadChoiceStale) keeps its pointer on the map.
-const AHEAD_BEHIND_ROOM_METRES = 2;
-const AHEAD_HELD_BEHIND_ROOM_METRES = 1;
+const AHEAD_BEHIND_ROOM_METRES = 1;
+const AHEAD_HELD_BEHIND_ROOM_METRES = 0.5;
 // When to choose again. Between two choices the finds and the scale are held.
 const AHEAD_TURN_DEG = 10;
 const AHEAD_MOVE_METRES = 4;

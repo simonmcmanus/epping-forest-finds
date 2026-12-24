@@ -114,9 +114,9 @@ test("a choice is held until the phone turns 10 degrees, the reader walks 4 metr
 test("a close find behind the reader is chosen with ground to spare, and chosen again before walking on takes it off the map", () => {
   const behind = (metres) => [at("ahead", 50, 0), at("behind", metres, 180)];
   assert.ok(choose(behind(3)).names.includes("behind"));
-  assert.ok(!choose(behind(5)).names.includes("behind"), "1 m short of the bottom of the map is too close to it to start");
-  assert.ok(choose(behind(4.5), { held: ["behind"] }).names.includes("behind"), "one already shown stays a little longer");
-  assert.ok(!choose(behind(5.5), { held: ["behind"] }).names.includes("behind"));
+  assert.ok(!choose(behind(5.2)).names.includes("behind"), "under 1 m short of the bottom of the map is too close to it to start");
+  assert.ok(choose(behind(5.2), { held: ["behind"] }).names.includes("behind"), "one already shown stays a little longer");
+  assert.ok(!choose(behind(5.7), { held: ["behind"] }).names.includes("behind"));
   const { roomMetres } = choose(behind(3));
   const was = { source: null, heading: 0, x: 0, y: 0, metresPerUnit: 1, beta: 0, tilted: false, width: 390, height: 300, rectStep: 4, at: 0, roomMetres };
   assert.equal(aheadChoiceStale(was, { ...was, y: -2.5 }, false), false);
