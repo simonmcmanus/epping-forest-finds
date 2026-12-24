@@ -449,8 +449,8 @@
   [headers.values]
     Cache-Control = "no-cache"
 
-# iOS universal links: Apple reads this file (no extension, so the type must be set) to learn which addresses open the
-# installed app. See spec/spec-native.md "Universal links".
+# iOS App Clip: Apple reads this file (no extension, so the type must be set) to check that this site agrees to open
+# the Clip from its addresses. See spec/spec-native.md "App Clip".
 [[headers]]
   for = "/.well-known/apple-app-site-association"
   [headers.values]

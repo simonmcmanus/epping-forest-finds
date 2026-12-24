@@ -32,8 +32,7 @@ struct ClipRootView: View {
     private func page(_ url: URL, member: Bool) -> some View {
         WalkWebView(url: url, member: member,
                     onFailure: { Task { @MainActor in model.pageDidFail() } },
-                    onSignIn: { Task { @MainActor in model.signIn() } },
-                    onSignOut: { Task { @MainActor in model.signOut() } })
+                    onSignIn: { Task { @MainActor in model.signIn() } })
             .ignoresSafeArea()
     }
 }

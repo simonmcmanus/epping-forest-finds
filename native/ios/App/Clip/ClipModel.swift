@@ -21,8 +21,6 @@ final class ClipModel: ObservableObject {
     private let signInSheet = SignIn()
     private var attempt = 0
     private var signingIn = false
-    /// After a sign-out the next sign-in must ask who it is, not reuse Safari's session.
-    private var signedOutHere = false
 
     func open(_ url: URL?) {
         guard let url = url, let next = WalkInvocation(url: url) else { return }
@@ -68,7 +66,7 @@ final class ClipModel: ObservableObject {
         signingIn = true
         attempt += 1
         let mine = attempt
-        let freshAccount = signedOutHere || SessionStore.load() != nil
+        let freshAccount = SessionStore.load() != nil
         let back = screen
         if case .signIn = back { screen = .working("Signing in…") }
         Task {
@@ -76,24 +74,14 @@ final class ClipModel: ObservableObject {
             do {
                 let session = try await signInSheet.run(freshAccount: freshAccount)
                 SessionStore.save(session)
-                signedOutHere = false
-                if mine == attempt { check() }
+                // A sign scanned while the sheet was up is checked now that there is a session.
+                check()
             } catch SignIn.Failure.cancelled {
                 if mine == attempt { screen = back }
             } catch {
                 if mine == attempt { screen = .signIn(failed: true) }
             }
         }
-    }
-
-    /// The web page's sign-out link: forget the token and carry on as the website.
-    func signOut() {
-        if let session = SessionStore.load() {
-            Task { await BetaAPI.revoke(token: session.token) }
-        }
-        SessionStore.clear()
-        signedOutHere = true
-        showWebsite()
     }
 
     func pageDidFail() {

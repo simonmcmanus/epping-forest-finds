@@ -4,16 +4,15 @@ import WebKit
 
 /// The website in a web view. With `member` (only after the native membership check has said so) beta-gate.js
 /// tells the page's own (client-side) gate the same, without giving it the token. Otherwise it is the website
-/// as anyone sees it. The page's sign-in and sign-out links are handed to the Clip.
+/// as anyone sees it. The page's sign-in link is handed to the Clip.
 struct WalkWebView: UIViewRepresentable {
     let url: URL
     let member: Bool
     let onFailure: () -> Void
     let onSignIn: () -> Void
-    let onSignOut: () -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn, onSignOut: onSignOut)
+        Coordinator(member: member, onFailure: onFailure, onSignIn: onSignIn)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -47,14 +46,12 @@ struct WalkWebView: UIViewRepresentable {
         let member: Bool
         var onFailure: () -> Void
         let onSignIn: () -> Void
-        let onSignOut: () -> Void
         var requested: URL?
 
-        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void, onSignOut: @escaping () -> Void) {
+        init(member: Bool, onFailure: @escaping () -> Void, onSignIn: @escaping () -> Void) {
             self.member = member
             self.onFailure = onFailure
             self.onSignIn = onSignIn
-            self.onSignOut = onSignOut
         }
 
         private func isSite(_ url: URL) -> Bool {
@@ -75,7 +72,6 @@ struct WalkWebView: UIViewRepresentable {
                 // Web sign-in would leave for the provider and come back to Safari, not here: the Clip signs in itself.
                 if target.path.hasPrefix("/api/auth/") {
                     if target.path == "/api/auth/login" { onSignIn() }
-                    if target.path == "/api/auth/logout" { onSignOut() }
                     return .cancel
                 }
                 // The homepage is where the closed-alpha gate sends a full load of a gated screen: a member stays on the walk.

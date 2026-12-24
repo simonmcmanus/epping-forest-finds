@@ -37,6 +37,13 @@ test("the app and the App Clip name each other, and the Clip claims the sign's d
   assert.ok(plistValues("Clip/Clip.entitlements", "com.apple.developer.associated-domains").includes("appclips:www.eppingforestfinds.uk"));
 });
 
+// The installed app has no handler for a website address, so claiming links would open it and lose the page.
+test("neither the site nor the app claims website links for the installed app", () => {
+  const association = JSON.parse(read(ROOT, ".well-known", "apple-app-site-association"));
+  assert.deepEqual(Object.keys(association), ["appclips"]);
+  assert.deepEqual(plistValues("App/App.entitlements", "com.apple.developer.associated-domains"), ["appclips:www.eppingforestfinds.uk"]);
+});
+
 test("the Clip asks for when-in-use location only and registers no URL scheme", () => {
   assert.equal(plistValues("Clip/Info.plist", "NSLocationWhenInUseUsageDescription").length, 1);
   const info = read(IOS, "Clip", "Info.plist");
