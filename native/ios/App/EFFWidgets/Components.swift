@@ -1,0 +1,357 @@
+import SwiftUI
+import UIKit
+import WidgetKit
+
+/// Where a model link goes. The paths are already percent-encoded.
+func link(_ url: String) -> URL {
+    URL(string: url) ?? URL(string: AroundYou.url("/nearby"))!
+}
+
+/// A picture from the bundled data folder, by the model's relative path. Decorative.
+struct Picture: View {
+    let path: String
+    var grey = false
+
+    var body: some View {
+        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent(path).path) {
+            fullColour(Image(uiImage: image).resizable())
+                .aspectRatio(contentMode: .fit)
+                .grayscale(grey ? 1 : 0)
+                .opacity(grey ? 0.35 : 1)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Without this a tinted Home Screen turns every picture into a white block.
+    @ViewBuilder private func fullColour(_ image: Image) -> some View {
+        if #available(iOS 18.0, *) {
+            image.widgetAccentedRenderingMode(.fullColor)
+        } else {
+            image
+        }
+    }
+}
+
+/// The walking figure after a distance: the app's artwork, plain white on dark.
+struct Walker: View {
+    @Environment(\.colorScheme) var scheme
+    @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 16
+
+    var body: some View {
+        if let image = UIImage(contentsOfFile: AroundYouProvider.dataFolder.appendingPathComponent("icons/walking-large.png").path) {
+            Image(uiImage: image)
+                .renderingMode(scheme == .dark ? .template : .original)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .foregroundStyle(Palette.ink)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(Fonts.rowTitle)
+            .foregroundStyle(Palette.muted)
+            .accessibilityHidden(true)
+    }
+}
+
+struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(Palette.line).frame(height: 1).accessibilityHidden(true)
+    }
+}
+
+/// The "+N" coin chip.
+struct CoinChip: View {
+    @Environment(\.widgetRenderingMode) var mode
+    @ScaledMetric(relativeTo: .footnote) var size: CGFloat = 14
+    let coins: Int
+
+    var body: some View {
+        HStack(spacing: Space.s1) {
+            Picture(path: "icons/coin.png").frame(width: size, height: size)
+            Text("+\(coins)").font(Fonts.strong).foregroundStyle(Palette.rewardInk)
+        }
+        .padding(.horizontal, Space.s2)
+        .background(RoundedRectangle(cornerRadius: Space.s2).fill(mode == .fullColor ? Palette.rewardTint : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Space.s2).strokeBorder(Palette.amberLine.opacity(0.6), lineWidth: 1))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(coins == 1 ? "plus 1 coin" : "plus \(coins) coins")
+    }
+}
+
+/// A capsule that opens a link. On a tinted Home Screen it is outlined, so its words stay readable.
+struct PillLink: View {
+    enum Style { case solid, verify }
+
+    @Environment(\.widgetRenderingMode) var mode
+    let button: AroundYouModel.Button
+    var style: Style = .solid
+
+    var body: some View {
+        let filled = style == .solid && mode == .fullColor
+        let ink = style == .verify ? Palette.rewardInk : filled ? Palette.onForest : Palette.ink
+        let edge = style == .verify ? Palette.amberLine : filled ? Color.clear : Palette.ink
+        Link(destination: link(button.url)) {
+            Text(button.title)
+                .font(Fonts.strong)
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .padding(.horizontal, Space.s4)
+                .padding(.vertical, Space.s1)
+                .background(Capsule().fill(filled ? Palette.forestInk : .clear))
+                .overlay(Capsule().strokeBorder(edge, lineWidth: 1.5))
+                .fixedSize()
+        }
+    }
+}
+
+/// The visit stamp: "3" over "VISITS", slightly askew.
+struct VisitStamp: View {
+    let stamp: AroundYouModel.Stamp
+    var diameter: CGFloat = 52
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(stamp.count).font(Fonts.heading(diameter / 3))
+            Text(stamp.label).font(.system(size: diameter / 6, weight: .bold))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .rotationEffect(.degrees(-8))
+        .foregroundStyle(Palette.forestInk)
+        .frame(width: diameter, height: diameter)
+        .overlay(Circle().strokeBorder(Palette.forestInk, lineWidth: 2))
+        .widgetAccentable()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(stamp.count) \(stamp.label.lowercased())")
+    }
+}
+
+struct HeaderView: View {
+    let header: AroundYouModel.Header
+    var compact = false
+
+    var body: some View {
+        Link(destination: link(header.url)) {
+            HStack(spacing: compact ? Space.s2 : Space.s3) {
+                Picture(path: header.icon).frame(width: compact ? 36 : 48, height: compact ? 44 : 56)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(header.title)
+                        .font(Fonts.heading(compact ? 16 : 19))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                    if let subtitle = header.subtitle {
+                        Text(subtitle)
+                            .font(header.subtitleStrong ? Fonts.strong : Fonts.detail)
+                            .foregroundStyle(header.subtitleStrong ? Palette.forestInk : Palette.muted)
+                            .lineLimit(compact ? 1 : 2)
+                    }
+                    if let asOf = header.asOf {
+                        Text(asOf)
+                            .font(Fonts.detail)
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(compact ? 1 : 2)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let stamp = header.stamp {
+                    VisitStamp(stamp: stamp, diameter: compact ? 40 : 52)
+                } else if header.chevron {
+                    Chevron()
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+struct RowView: View {
+    @ScaledMetric(relativeTo: .subheadline) var iconSize: CGFloat = 30
+    let row: AroundYouModel.Row
+
+    var body: some View {
+        HStack(spacing: Space.s2) {
+            Link(destination: link(row.url)) {
+                HStack(spacing: Space.s3) {
+                    Picture(path: row.icon).frame(width: iconSize, height: iconSize)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.title)
+                            .font(Fonts.rowTitle)
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        HStack(spacing: Space.s1) {
+                            // A story runs to two lines; a distance stays on one.
+                            Text(row.detail)
+                                .font(Fonts.detail)
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(row.walker ? 1 : 2)
+                                .accessibilityLabel(row.walker ? "\(row.detail) walk" : row.detail)
+                            if row.walker { Walker() }
+                            if let coins = row.coins { CoinChip(coins: coins).padding(.leading, Space.s1) }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if row.button == nil { Chevron() }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let button = row.button { PillLink(button: button, style: .verify) }
+        }
+    }
+}
+
+/// The dashed card.
+struct CardView: View {
+    let card: AroundYouModel.Card
+
+    var body: some View {
+        VStack(spacing: Space.s1) {
+            Text(card.title).font(Fonts.rowTitle).foregroundStyle(Palette.ink)
+            Text(card.text)
+                .font(Fonts.detail)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+            if let button = card.button { PillLink(button: button) }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Space.s3)
+        .padding(.vertical, Space.s2)
+        .overlay(RoundedRectangle(cornerRadius: Space.s4)
+            .strokeBorder(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+struct WalkCardView: View {
+    let walk: AroundYouModel.WalkCard
+    var showStops = true
+
+    var body: some View {
+        VStack(spacing: Space.s2) {
+            HStack(spacing: Space.s2) {
+                Link(destination: link(walk.url)) {
+                    HStack(spacing: Space.s2) {
+                        if let badge = walk.badge { Picture(path: badge).frame(width: 36, height: 40) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(walk.title)
+                                .font(Fonts.heading(15, relativeTo: .subheadline))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.8)
+                            HStack(spacing: Space.s1) {
+                                Text(walk.detail)
+                                    .font(Fonts.detail)
+                                    .foregroundStyle(Palette.muted)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                if walk.walker { Walker() }
+                                if let coins = walk.coins { CoinChip(coins: coins).padding(.leading, Space.s1) }
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                PillLink(button: walk.button)
+            }
+            if showStops && !walk.stops.isEmpty {
+                Link(destination: link(walk.url)) { StopsView(stops: walk.stops) }
+            }
+        }
+        .padding(Space.s3)
+        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Palette.walkCard).widgetAccentedFill())
+    }
+}
+
+private extension View {
+    /// A tinted Home Screen draws fills white: keep this one faint so the words on it can be read.
+    func widgetAccentedFill() -> some View { modifier(AccentedFill()) }
+}
+
+private struct AccentedFill: ViewModifier {
+    @Environment(\.widgetRenderingMode) var mode
+
+    func body(content: Content) -> some View {
+        content.opacity(mode == .fullColor ? 1 : 0.15)
+    }
+}
+
+/// Numbered dots joined by a dotted line, each over its stop's name.
+struct StopsView: View {
+    @Environment(\.widgetRenderingMode) var mode
+    let stops: [AroundYouModel.Stop]
+    let dot: CGFloat = 18
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.s1) {
+            ForEach(Array(stops.enumerated()), id: \.offset) { _, stop in
+                VStack(spacing: Space.s1) {
+                    Text(stop.mark)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(mode == .fullColor ? Palette.onForest : Palette.ink)
+                        .frame(width: dot, height: dot)
+                        .background(Circle().fill(mode == .fullColor ? Palette.forestInk : .clear))
+                        .overlay(Circle().strokeBorder(Palette.forestInk, lineWidth: 1))
+                    Text(stop.name)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .background(alignment: .top) {
+            // From the first dot's centre to the last's.
+            GeometryReader { space in
+                let column = space.size.width / CGFloat(max(stops.count, 1))
+                Path { path in
+                    path.move(to: CGPoint(x: column / 2 + dot / 2, y: dot / 2))
+                    path.addLine(to: CGPoint(x: max(space.size.width - column / 2 - dot / 2, column / 2 + dot / 2), y: dot / 2))
+                }
+                .stroke(Palette.forestInk, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stops: " + stops.map { "\($0.reached ? "reached" : $0.mark), \($0.name)" }.joined(separator: "; "))
+    }
+}
+
+/// The town badges, visited first, and how many of them.
+struct BadgesView: View {
+    @Environment(\.widgetRenderingMode) var mode
+    let badges: AroundYouModel.Badges
+
+    var body: some View {
+        HStack(spacing: Space.s1) {
+            ForEach(Array(badges.towns.enumerated()), id: \.offset) { _, town in
+                Picture(path: town.icon, grey: !town.visited).frame(maxWidth: .infinity, maxHeight: 44)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(badges.count)
+                Text(badges.caption)
+            }
+            .font(Fonts.small)
+            .foregroundStyle(Palette.muted)
+            .fixedSize()
+        }
+        .padding(Space.s2)
+        .background(RoundedRectangle(cornerRadius: Space.s4).fill(Palette.accentSoft.opacity(mode == .fullColor ? 1 : 0.15)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        let visited = badges.towns.filter { $0.visited }.map { $0.name }.joined(separator: ", ")
+        return "\(badges.count) \(badges.caption) visited" + (visited.isEmpty ? "" : ": \(visited)")
+    }
+}
