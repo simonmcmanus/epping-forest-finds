@@ -84,8 +84,10 @@ function directFraming(page) {
   });
 }
 
+const PLACE_ROW = "#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]";
+
 async function selectPlace(page) {
-  const row = page.locator("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").first();
+  const row = page.locator(PLACE_ROW).first();
   await expect(row).toBeVisible();
   await row.click();
   await page.waitForFunction(() => Boolean(state.selected));
@@ -105,16 +107,44 @@ async function goNorthUp(page) {
   await waitForUiToSettle(page);
 }
 
-/** The compass finishes calibrating on `heading`, as completeCompassCalibration does. */
-function trustHeading(page, heading) {
-  return page.evaluate((h) => {
-    state.compassHeadingTarget = h;
-    state.compassHeading = h;
-    state.compassLastEventAt = performance.now();
-    startCompassSmoothing();
-    requestDraw();
-  }, heading);
+/** In the page: the compass finishes calibrating on `h`, as completeCompassCalibration does. */
+function compassCalibrates(h) {
+  state.compassHeadingTarget = h;
+  state.compassHeading = h;
+  state.compassLastEventAt = performance.now();
+  startCompassSmoothing();
+  requestDraw();
 }
+
+const trustHeading = (page, heading) => page.evaluate(compassCalibrates, heading);
+
+/**
+ * For what has to happen while something brief is still going on (a camera move, an ease): the app is watched and acted
+ * on inside the page. Noticing from the test and acting in a second round trip let a slow machine finish the move in
+ * between. Each step is `[when, ...[action, argument]]`: on the first frame `when` holds, its actions run in that same
+ * frame, then the next step is watched for. Every function runs in the page, so it can use no test-side variable.
+ * Returns a function that waits for the last step to have run.
+ */
+async function armInPage(page, ...steps) {
+  const source = steps.map(([when, ...actions]) => {
+    const calls = actions.map(([action, arg]) => `(${action})(${JSON.stringify(arg ?? null)});`).join(" ");
+    return `[${when}, () => { ${calls} }]`;
+  });
+  await page.evaluate(`(() => {
+    const steps = [${source.join(", ")}];
+    window.__stepsLeft = steps.length;
+    const watch = () => {
+      const [when, run] = steps[steps.length - window.__stepsLeft];
+      if (when()) { run(); window.__stepsLeft -= 1; }
+      if (window.__stepsLeft > 0) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  })()`);
+  return () => page.waitForFunction(() => window.__stepsLeft === 0, null, { timeout: 5000 * steps.length });
+}
+
+const selectionMoveInFlight = () => state.selected != null && state.viewportAnimationTo != null;
+const losingHeadingBelow100 = () => state.headingUpEntryAnim != null && state.renderedNavigationHeading < 100;
 
 const landedHeading = (page) => page.waitForFunction(
   () => Number.isFinite(state.renderedNavigationHeading) && state.headingUpEntryAnim == null,
@@ -169,7 +199,7 @@ test("the first compass heading of the session turns the map in smoothly instead
  * The compass heading is lost for real: the sensor has gone stale and the walker has moved since the app was
  * backgrounded, so recoverStalledCompass drops it (the same path as a relocation).
  */
-const dropHeadingInPage = () => {
+function headingGoesStale() {
   clearInterval(window.__keepCompassFresh);
   const staleAt = performance.now() - (COMPASS_STALE_MS + 1000);
   state.compassLastEventAt = staleAt;
@@ -177,8 +207,9 @@ const dropHeadingInPage = () => {
   state.backgroundedUserLocation = { latitude: state.userLocation.latitude - 0.0018, longitude: state.userLocation.longitude };
   recoverStalledCompass();
   requestDraw();
-};
-const loseHeading = (page) => page.evaluate(dropHeadingInPage);
+}
+
+const loseHeading = (page) => page.evaluate(headingGoesStale);
 
 /**
  * Counts time in frames: from here performance.now() advances 64 ms per animation frame (about 16 frames to a second's ease), whatever each frame costs.
@@ -221,37 +252,6 @@ function useDrawClock(page, { fine = 64, fineFrom = 0 } = {}) {
     window.draw = function (...args) { now += step(); return drawn.apply(this, args); };
   }, { fine, fineFrom });
 }
-
-/**
- * Runs `act` in the page on the first animation frame that finds the ease back to north-up at `when`. A message from the
- * test sent once the ease was seen part-way can arrive after it has landed. Use with useDrawClock, so the ease cannot pass
- * `when` and land between two frames either. Both functions run in the page and close over nothing.
- */
-function onEaseFrame(page, when, act) {
-  return page.evaluate(({ whenSrc, actSrc }) => {
-    const reached = (0, eval)(`(${whenSrc})`);
-    const run = (0, eval)(`(${actSrc})`);
-    window.__easeActs ??= 0;
-    const watch = () => {
-      if (state.headingUpEntryAnim == null || !reached()) { requestAnimationFrame(watch); return; }
-      run();
-      window.__easeActs += 1;
-    };
-    requestAnimationFrame(watch);
-  }, { whenSrc: when.toString(), actSrc: act.toString() });
-}
-
-/** Resolves once `count` of the onEaseFrame acts have run. */
-const easeActsDone = (page, count = 1) => page.waitForFunction((n) => window.__easeActs >= n, count, { polling: "raf" });
-
-/** The compass comes back reading 40 degrees while the map, eased out from 130, is still drawn short of 100. */
-const headingReturnsPartWay = (page) => onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => {
-  state.compassHeadingTarget = 40;
-  state.compassHeading = 40;
-  state.compassLastEventAt = performance.now();
-  startCompassSmoothing();
-  requestDraw();
-});
 
 /**
  * Counts time in animation frames for a camera move: performance.now() and the timestamp each frame callback gets (what
@@ -357,9 +357,9 @@ test("a heading returning while the map eases back to north-up carries on from t
   await enter3d(page, { heading: 130 });
   await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
   await startTrace(page);
-  await headingReturnsPartWay(page);
+  const returned = await armInPage(page, [losingHeadingBelow100, [compassCalibrates, 40]]);
   await loseHeading(page);
-  await easeActsDone(page);
+  await returned();
   await landedHeading(page);
   await waitForFrames(page, 4);
   const { frames } = await stopTrace(page);
@@ -630,9 +630,12 @@ test("with a place selected in 3D, the heading returning mid-way through the eas
   await waitForUiToSettle(page);
   await waitForCameraStill(page);
   await startBasisTrace(page);
+  const returned = await armInPage(page, [
+    () => state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit && state.renderedNavigationHeading < 50,
+    [compassCalibrates, 70],
+  ]);
   await loseHeading(page);
-  await page.waitForFunction(() => state.headingUpEntryAnim != null && state.headingUpEntryAnim.exit && state.renderedNavigationHeading < 50, null, { polling: "raf", timeout: 5000 });
-  await trustHeading(page, 70);
+  await returned();
   await landedHeading(page);
   await waitForFrames(page, 6);
   await waitForUiToSettle(page);
@@ -714,11 +717,13 @@ test("a compass turn during the entry ease is followed and the ease lands on the
   await enter3d(page);
   await goNorthUp(page);
   await startTrace(page);
-  await trustHeading(page, 100);
-  await page.waitForFunction(() => state.headingUpEntryAnim != null, null, { polling: "raf" });
-  await page.waitForTimeout(250);
   // The user keeps turning while the map is still easing in: the compass filter carries the live heading on.
-  await page.evaluate(() => { state.compassHeadingTarget = 130; state.compassLastEventAt = performance.now(); });
+  const turned = await armInPage(page, [
+    () => state.headingUpEntryAnim != null && performance.now() - state.headingUpEntryAnim.startTime >= 250,
+    [() => { state.compassHeadingTarget = 130; state.compassLastEventAt = performance.now(); }],
+  ]);
+  await trustHeading(page, 100);
+  await turned();
   await landedHeading(page);
   await waitForFrames(page, 4);
   const { frames } = await stopTrace(page);
@@ -785,10 +790,10 @@ test("a first heading arriving while the selection's camera move is still runnin
   await page.evaluate(() => { ensureRoutingGraph(); });
   await page.waitForFunction(() => state.routingGraphReady === true, null, { timeout: 30000 });
   await startTrace(page);
-  await selectPlace(page);
   // The compass calibrates while the selection's tween is in flight.
-  await page.waitForFunction(() => state.viewportAnimationTo != null, null, { polling: "raf", timeout: 5000 });
-  await trustHeading(page, 130);
+  const calibrated = await armInPage(page, [selectionMoveInFlight, [compassCalibrates, 130]]);
+  await selectPlace(page);
+  await calibrated();
   await landedHeading(page);
   await waitForFrames(page, 4);
   await waitForUiToSettle(page);
@@ -800,6 +805,19 @@ test("a first heading arriving while the selection's camera move is still runnin
   expectNoSnap(frames);
 });
 
+/** In the page, during a camera move: holds the compass loop off the fit and lets the sensor go quiet as the move lands. */
+function quietOnceMoveLands() {
+  state.compassViewportAlignmentAt = Infinity;
+  const quietOnceLanded = () => {
+    if (state.viewportAnimationTo != null) { requestAnimationFrame(quietOnceLanded); return; }
+    clearInterval(window.__keepCompassFresh);
+    state.compassLastEventAt = performance.now() - 60000;
+    state.compassViewportAlignmentAt = performance.now() + 5000;
+  };
+  // Asked for in a later task, so it queues behind the move's own next frame and sees the landing in the frame it happens.
+  setTimeout(() => requestAnimationFrame(quietOnceLanded), 0);
+}
+
 test("the sensor going quiet as the selection's camera move lands still fits the map to the heading in one eased move, with no zoom or pivot jump", async ({ page }) => {
   await setup(page, "/nearby");
   await enter3d(page);
@@ -809,29 +827,9 @@ test("the sensor going quiet as the selection's camera move lands still fits the
   await startTrace(page);
   // The compass calibrates mid-move; the loop is held off the fit (as a slow sensor leaves it) until the move
   // lands, and the sensor goes quiet in that same frame, so the loop's settle call is the first align after it.
-  // The page watches for the move itself: on a busy machine it can land before a second call from the test arrives.
-  await page.evaluate((heading) => {
-    const quietOnceLanded = () => {
-      if (state.viewportAnimationTo != null) { window.__quietRaf = requestAnimationFrame(quietOnceLanded); return; }
-      clearInterval(window.__keepCompassFresh);
-      state.compassLastEventAt = performance.now() - 60000;
-      state.compassViewportAlignmentAt = performance.now() + 5000;
-    };
-    const calibrateOnceMoving = () => {
-      if (state.viewportAnimationTo == null) { window.__quietRaf = requestAnimationFrame(calibrateOnceMoving); return; }
-      state.compassViewportAlignmentAt = Infinity;
-      window.__calibratedMidMove = true;
-      state.compassHeadingTarget = heading;
-      state.compassHeading = heading;
-      state.compassLastEventAt = performance.now();
-      startCompassSmoothing();
-      requestDraw();
-      window.__quietRaf = requestAnimationFrame(quietOnceLanded);
-    };
-    window.__quietRaf = requestAnimationFrame(calibrateOnceMoving);
-  }, 130);
+  const calibrated = await armInPage(page, [selectionMoveInFlight, [quietOnceMoveLands], [compassCalibrates, 130]]);
   await selectPlace(page);
-  await page.waitForFunction(() => window.__calibratedMidMove === true, null, { polling: "raf", timeout: 5000 });
+  await calibrated();
   await landedHeading(page);
   await page.waitForFunction(() => state.compassLastEventAt < performance.now() - 30000, null, { polling: "raf", timeout: 10000 });
   await waitForFrames(page, 8);
@@ -1285,9 +1283,9 @@ test("a heading returning while the chrome eases back to north-up carries the ar
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
-  await headingReturnsPartWay(page);
+  const returned = await armInPage(page, [losingHeadingBelow100, [compassCalibrates, 40]]);
   await loseHeading(page);
-  await easeActsDone(page);
+  await returned();
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1353,10 +1351,9 @@ test("in 3D losing the heading turns the radar cone with the map and fades it ou
 
 test("in 3D a heading returning mid-exit carries the radar cone on without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
-  await useDrawClock(page, { fine: 32, fineFrom: 0.3 });
-  await headingReturnsPartWay(page);
+  const returned = await armInPage(page, [losingHeadingBelow100, [compassCalibrates, 40]]);
   await loseHeading(page);
-  await easeActsDone(page);
+  await returned();
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1376,16 +1373,19 @@ test("a heading returning within half a degree of the drawn one still brings the
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
   // The heading comes back exactly where the map is drawn, so no turn is needed.
-  await onEaseFrame(page, () => state.radarConeAlpha < 0.6, () => {
-    const h = state.renderedNavigationHeading;
-    state.compassHeadingTarget = h;
-    state.compassHeading = h;
-    state.compassLastEventAt = performance.now();
-    startCompassSmoothing();
-    requestDraw();
-  });
+  const returned = await armInPage(page, [
+    () => state.headingUpEntryAnim != null && state.radarConeAlpha < 0.6,
+    [() => {
+      const h = state.renderedNavigationHeading;
+      state.compassHeadingTarget = h;
+      state.compassHeading = h;
+      state.compassLastEventAt = performance.now();
+      startCompassSmoothing();
+      requestDraw();
+    }],
+  ]);
   await loseHeading(page);
-  await easeActsDone(page);
+  await returned();
   await landedHeading(page);
   await waitForFrames(page, 4);
   const frames = await stopChromeTrace(page);
@@ -1403,10 +1403,9 @@ const northUpBearingOf = (page, selector) => page.evaluate((sel) => {
 
 test("a free pan during the ease back to north-up lands the arrows on their north-up bearings with the map", async ({ page }) => {
   await flatHeadingUp(page);
-  await useDrawClock(page);
-  await onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => { beginFreePan(); requestDraw(); });
+  const panned = await armInPage(page, [losingHeadingBelow100, [() => { beginFreePan(); requestDraw(); }]]);
   await loseHeading(page);
-  await easeActsDone(page);
+  await panned();
   await waitForFrames(page, 3);
   const shown = await page.evaluate(() => {
     const arrow = document.querySelector("#inspectorBody .nearest-arrow[data-item-lat]:not([hidden])");
@@ -1449,17 +1448,14 @@ test("losing the heading right after a fast turn starts the cone where it was sh
 
 test("turning 3D off during the ease back to north-up swaps the cone to the flat one without a step", async ({ page }) => {
   await tiltedChromeTrace(page, 130);
-  // Neither the ease nor the switch may race the machine: the ease moves on per frame drawn, and 3D is turned off in the page on the
-  // frame that finds the map part-way round, not by a message from the test that can arrive after the ease has finished.
+  // The ease moves on per frame drawn, and 3D is turned off in the page on the frame that finds the map part-way round.
   await useDrawClock(page);
-  await page.evaluate(() => {
-    const switchPartWay = () => {
-      if (state.headingUpEntryAnim == null || !(state.renderedNavigationHeading < 100)) { requestAnimationFrame(switchPartWay); return; }
-      state.map3dEnabled = false; state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw();
-    };
-    requestAnimationFrame(switchPartWay);
-  });
+  const flattened = await armInPage(page, [
+    losingHeadingBelow100,
+    [() => { state.map3dEnabled = false; state.tiltBetaTarget = 0; state.tiltBetaSmoothed = 0; requestDraw(); }],
+  ]);
   await loseHeading(page);
+  await flattened();
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
@@ -1477,13 +1473,11 @@ test("selecting a place during the ease back to north-up settles the arrows and 
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
-  await onEaseFrame(page, () => state.renderedNavigationHeading < 100, () => {
-    document.querySelector("#inspectorBody [data-overview-type]:not([data-overview-type=cow])[data-overview-key]").click();
-    window.__selectedMidEase = Boolean(state.selected) && state.headingUpEntryAnim != null;
-  });
+  await expect(page.locator(PLACE_ROW).first()).toBeVisible();
+  const selected = await armInPage(page, [losingHeadingBelow100, [(row) => { document.querySelector(row).click(); }, PLACE_ROW]]);
   await loseHeading(page);
-  await easeActsDone(page);
-  expect(await page.evaluate(() => window.__selectedMidEase), "the place was opened while the map was still easing").toBe(true);
+  await selected();
+  await page.waitForFunction(() => Boolean(state.selected));
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
@@ -1502,10 +1496,11 @@ test("losing the heading, regaining it and losing it again keeps the cone and ar
   await startChromeTrace(page);
   await page.evaluate(() => requestDraw());
   await waitForFrames(page, 3);
-  await headingReturnsPartWay(page);
-  await onEaseFrame(page, () => state.headingUpEntryAnim.fromExit && state.renderedNavigationHeading < 80, dropHeadingInPage);
+  const lostAgain = await armInPage(page,
+    [losingHeadingBelow100, [compassCalibrates, 40]],
+    [() => state.headingUpEntryAnim != null && state.headingUpEntryAnim.fromExit && state.renderedNavigationHeading < 80, [headingGoesStale]]);
   await loseHeading(page);
-  await easeActsDone(page, 2);
+  await lostAgain();
   await backToNorthUp(page);
   await waitForFrames(page, 6);
   const frames = await stopChromeTrace(page);
