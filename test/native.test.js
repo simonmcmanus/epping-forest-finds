@@ -1148,3 +1148,17 @@ test("an iOS sheet nobody finishes for 5 minutes is dismissed and the attempt fa
   await settle();
   assert.equal(cancelled.Native.auth.status, "signedOut");
 });
+
+test("locked-phone tree alerts exist only in the iPhone app that has the plugin", async () => {
+  const started = [];
+  const ForestAlerts = { start: async (session) => { started.push(session); return { started: true }; }, status: async () => { throw new Error("no answer"); } };
+  const ios = loadNative({ capacitor: withPlugins({ ForestAlerts }) }).Native;
+  assert.equal(await ios.treeAlerts.start({ targets: [] }), true);
+  assert.equal(started.length, 1);
+  assert.equal((await ios.treeAlerts.status()).notifications, "prompt", "a failed answer is never read as granted");
+  const android = withPlugins({ ForestAlerts });
+  android.getPlatform = () => "android";
+  assert.equal(loadNative({ capacitor: android }).Native.treeAlerts, null);
+  assert.equal(loadNative({ capacitor: withPlugins({}) }).Native.treeAlerts, null);
+  assert.equal(loadNative().Native.treeAlerts, null);
+});

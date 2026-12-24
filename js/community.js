@@ -388,6 +388,7 @@ function communityWriteLocal(map) {
   communityMarksInvalidate();
   // A report written or removed changes which trees are still worth checking.
   communityHighValueChanged();
+  if (typeof treeAlertsRefresh === "function") treeAlertsRefresh();
 }
 
 // Always numbers, whatever was stored: the score comes from the network.
@@ -3433,6 +3434,7 @@ if (typeof document !== "undefined" && document.addEventListener) {
     if (!box) return;
     try { localStorage.setItem(COMMUNITY_NUDGE_OFF_KEY, box.checked ? "0" : "1"); } catch {}
     if (!box.checked) communityNudgeDismiss();
+    if (typeof treeAlertsSwitchChanged === "function") treeAlertsSwitchChanged(box.checked);
   });
 }
 

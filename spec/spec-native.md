@@ -83,10 +83,11 @@ Native.share({ title, url })     // native sheet, else Web Share, else clipboard
 Native.websiteUrl(path?)         // the website address of a path (the page's own on the web)
 Native.productionOrigin          // the public site's origin on every build (what a share points at, never a preview address)
 Native.appInfo()                 // { version, build } in the shell, null on web
+Native.treeAlerts                // iPhone app only, null elsewhere; { status(), requestPermission(), start(session), stop(), openSettings(), onOpenTree(fn) } (see Tree alerts)
 Native.data                      // null on web; { activeVersion, lastChecked(), resolve(url), checkForUpdates({ force }) }
 ```
 
-Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession`.
+Every accessor is safe on the web and returns the web behaviour unchanged. `Native.isNative` is true when `window.Capacitor.isNativePlatform()` is, or when `window.__FORCE_NATIVE_SHIM__` is set (see [Testing](#testing)). Plugins are reached at `window.Capacitor.Plugins`: `@capacitor/geolocation`, `@capacitor-community/keep-awake`, `@capacitor/haptics`, `@capacitor/share`, `@capacitor/app`, `@capacitor/filesystem`, and the app's own `ForestHeading` and (iOS only) `ForestAuthSession` and `ForestAlerts`.
 
 ## Changes to the Existing Client
 
@@ -105,6 +106,7 @@ The full set of native-specific edits to shipped client code. Anything beyond th
 11. **Data** — the `fetch` wrapper also answers `data/…` requests from downloaded copies (`Native.data.resolve`); boot calls `Native.data.checkForUpdates()` once the map is interactive; Settings shows a "Map data" row with "Check for map updates".
 12. **Version** — Settings → About and bug reports show `1.0.0 (build) · data vNN` from `Native.appInfo()` and `Native.data.activeVersion` (`setupPwa`, `js/nav.js`).
 13. **Safe areas** — the compass and nearby-event banners pinned to the top of the map clear `env(safe-area-inset-top)`.
+14. **Tree alerts** (iPhone only, `js/tree-alerts.js`) — the one reminder switch in Settings also offers locked-phone alerts; see [Tree alerts](#tree-alerts-iphone-only).
 
 ## Permissions Model
 
@@ -112,14 +114,15 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 - **Location: one system dialog, never two.** `navigator.geolocation` inside `WKWebView` shows the app's own location prompt and then WebKit's per-origin "localhost would like to use your current location" prompt on top, every launch. Location therefore always goes through `@capacitor/geolocation` (via `Native.geolocation`), which asks once, through the OS, and is remembered by the OS.
 - **Compass: no ask.** Capacitor's `WKWebView` delegate grants device-orientation access without a dialog; WebKit still only accepts `requestPermission()` from a tap, so `Native.unlockMotionOnFirstGesture` collects the grant silently on the first tap of a session and re-attaches the listeners. Android needs no permission for orientation.
-- **Foreground only.** Nothing in the app records a walk, so there is no background location, no foreground service and no notification permission. They are added only together with a user-started walk-recording feature, never for analytics (see below).
+- **Foreground only, with one opt-in.** Android and the website use location only on screen. The iPhone app follows the phone in the background only for [Tree alerts](#tree-alerts-iphone-only), which the person turns on; it asks for notification permission only then. There is no foreground service and nothing records a walk.
 
 ### iOS (`ios/App/App/Info.plist`)
 
 - `NSLocationWhenInUseUsageDescription` — "Shows where you are on the forest map and points you toward trees and places nearby."
 - `NSCameraUsageDescription` — "Lets you add a photo of a tree tag, sign or place to your report. The photo is only sent if you send the report."
 - Portrait only. `ITSAppUsesNonExemptEncryption` false (HTTPS only).
-- No `NSLocationAlways…`, no `UIBackgroundModes`, no `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
+- `UIBackgroundModes` `location` (tree alerts). Permission stays "While Using": no `NSLocationAlways…` key and no entitlement.
+- No `NSMotionUsageDescription` (WebKit's orientation events are not Core Motion activity data).
 
 ### Android (`android/app/src/main/AndroidManifest.xml`)
 
@@ -129,7 +132,30 @@ The point of the wrapper. The rules are the app's own and identical on every pla
 
 ### Hard constraint: background location is for the user, not for analytics
 
-Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a user-started walk recording whose result the user can see; usage analytics stays a separate, independently revocable, foreground-only consent.
+Both stores reject background location whose only beneficiary is the developer, and Play requires a written and video justification describing a user-facing feature. Background location may only ever serve a feature the person turned on and can see working (today: tree alerts); usage analytics stays a separate, independently revocable, foreground-only consent.
+
+**Nothing from background location leaves the phone.** The background mode can keep the page running while it is hidden, so inside the app, while `document.visibilityState` is `hidden`: no Capacitor location watch is started, no visit is recorded (`js/app.js`), and the usage tracker reads no position (`trackedLocation()`, `js/tracker.js`). Events queued while the app was on screen may still be sent. `ForestAlerts` itself stores and sends no positions.
+
+## Tree alerts (iPhone only)
+
+A locked iPhone can say when a tagged tree is near. It exists only where `Native.treeAlerts` does (iOS shell with the plugin) and Community is on; the website and Android are unchanged.
+
+**One switch.** Settings → Reminders → **Tree check reminders** (`#communityNudgeToggle`) covers the in-app nudge and these alerts. Its line reads "A nudge to verify trees near you, and earn a coin [coin]." and, while locked-phone alerts are on and nothing blocks them, goes on "Alerts your locked phone when one is a 5 min walk [walk icon] away, and again beside it."
+
+**Opting in.** With the switch on and no opt-in, a ghost button **Also alert me when my phone is locked** opens the floating ask card (the location invite's card, `showLocationInviteBanner`; it records no location answer): title "Tree check reminders", "For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a 5 min walk [walk icon] away. Verify the tree to earn a coin [coin]. This uses more battery. It stays on your iPhone.", **Turn on alerts** / **Not now**. iOS's notification dialog follows only **Turn on alerts**. The opt-in is `ff-tree-alerts-v1`. Turning the switch off stops the session and clears it.
+
+**Blocked.** Under the switch, a note and **Open iPhone Settings**: "Notifications are off for Forest Finds. Turn them on in iPhone Settings." or, for location denied or not precise, "Alerts need Precise Location. Turn it on in iPhone Settings." Permissions are read again when the app returns to the foreground.
+
+**Session.** The page sends the trees while the app is on screen with a real fix (accuracy within 30 m, under 2 minutes old): on opening or returning, when the filters change, after a report, and after a move of 250 m. Targets are veteran trees with a usable tag that the current filters show (no Trees filter, no alerts) and this device has not reported, nearest first, at most 500. Nothing starts, and a running session stops, when none is within 2 km. The session ends 3 hours after the app was last on screen. A relaunched app has no session until the page sends one.
+
+**Alerts** (`ForestAlertsPlugin.swift`; only while the app is in the background, ignoring fixes worse than 30 m or older than 15 s):
+
+| Stage | When | Title / body | Picture and button |
+| --- | --- | --- | --- |
+| Walk | 60 m to a 5 minute walk (the app's walking speed, straight line) | "Tree {tag} is a {n} min walk away" / "Verify the tree to earn a coin." | The walker with a small coin; no button |
+| Beside | within 15 m | "Find tree tag {tag}" / "You’re beside it. Verify the tree to earn a coin." | The coin; **Verify tree** (seal icon, opens the app) |
+
+One alert is on screen at a time (one request identifier). At most one new tree per 10 minutes, except the beside alert for the tree the walk alert just announced. Each tree alerts once per stage per 24 hours (kept in `UserDefaults`, which `PrivacyInfo.xcprivacy` declares). Tapping either alert or the button opens that tree's screen, where the person verifies it; nothing is verified for them. A tap that launches the app is held until the page listens and the trees have loaded.
 
 ## Native Heading Plugin (`forest-heading`)
 
@@ -244,6 +270,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - **Unit** — `test/native.test.js` (in `npm test`): `js/native.js` executed against a fake Capacitor (web identity; API URLs sent to the site and bundled files kept local; the plugin behind the browser's callback API, including refusal vs time-out codes and clearing a watch; permission states; the silent first-tap motion grant); the sync's output (entry page is the app, nothing forbidden ships, every file `app.html` links and every dataset the service worker caches is present, geometry-only rounding); and the CORS edge function (both native origins, preflight never reaching the function, only `Content-Type` granted as a request header, no grant for any other origin, no credentials).
   It also covers the heading adapter (one listener however often started, location re-sent only after a real move), keep-awake (each change sent once), share (the website address), app info, and data updates (only changed files downloaded, a checksum mismatch never adopted, files used from the next launch only, at most one check a day, downloads dropped after an app update).
 - **BDD** — `test/e2e/40-native-shell.spec.js` runs the client's native branches under `__FORCE_NATIVE_SHIM__` with fake plugins: location only through the plugin, no service worker, no compass card, live data from the site's origin, no web update controls, the native heading turning the map and outranking WebKit's, keep-awake and the arrival haptic while walking to a find, share with the website address, website-only links opening in the browser, and Settings' version and map-data rows. `test/e2e/41-native-signin.spec.js` covers native sign-in with fake Browser, App and SecureStorage plugins (and, for the iOS path, a fake `ForestAuthSession` whose sheet the test ends with a callback, `cancelled` or another error) and route-mocked `/api/auth/*`: sign in, wrong state ignored, cancel, failure and retry, offline, restore, sign out (server reachable or not), a rejected token, Settings, the bearer going only to the session-reading endpoints, no Cancel mid-exchange, a remembered sign-in surviving an unreachable or 503 `/me`, and the "sign-in ended" line; plus `"snapshot: ..."` tests for signed out, signing in, failed, offline, ended and signed in (Community, signed in also in dark) and signed out, signing in, failed, offline and signed in (Settings, signed in also in dark); the controls reuse the web's classes and theme variables, so dark needs no CSS of its own. The unit suite also covers the PKCE challenge against the RFC 7636 vector, replay and state checks, and token scoping. The no-plugin fallback copy is covered by the two `40-native-shell` specs, whose shim has no sign-in plugins. The ask rules themselves are covered on the web in `test/e2e/39-permission-asks.spec.js`.
+- **Tree alerts** — `test/e2e/121-tree-alerts.spec.js` runs the page's half with a fake `ForestAlerts` (ask order, switch off, blocked states, which trees are sent, tap to tree, no position recorded while hidden, web and Android unchanged, and `"snapshot: tree alerts ..."` for the offer, ask card, on and both blocked states); `test/tree-alerts.test.js` the target rules. The alert rules are Swift only and have no automated test: use the checklist below.
 - **Build** — `.github/workflows/native-build.yml` compiles both apps and keeps installable artifacts.
 
 **Manual device checklist** — before each store submission, since nothing automated covers the native half:
@@ -252,6 +279,7 @@ The alpha gate ([spec-alpha-access.md](spec-alpha-access.md)) guards the website
 - Exactly one system location dialog, and only after tapping the app's own "Enable location"; refusing leaves a usable map and is not asked again unprompted; Settings → Privacy → Use my location brings the dialog back while the OS still allows it, and explains where to turn it on once it does not.
 - No compass dialog on iOS; the map turns with true north (check against a known bearing); heading survives screen off/on and backgrounding; the OS calibration prompt appears when the magnetometer needs it.
 - Walking to a find keeps the screen on; arriving buzzes once; backgrounding releases the screen.
+- Tree alerts (real iPhone, outdoors): **Turn on alerts** shows one iOS notification dialog and no location dialog; with the phone locked, the blue location indicator shows, a walk alert arrives for a tree within a 5 minute walk and the beside alert replaces it at the tree, each with its picture; **Verify tree** and a tap on either alert open that tree, also after the app was swiped away from memory but the alert was left on screen; no alert while the app is on screen; no second new tree within 10 minutes; nothing after 3 hours or after the switch goes off, and the indicator goes; notifications off and Precise Location off show their notes; Settings → Battery is reasonable for an hour's walk.
 - Share from a find opens the native sheet with a `https://www.eppingforestfinds.uk/…` link; the Privacy Policy link opens in the browser.
 - Settings → About shows `1.0.0 (build) · data vNN`; after a data release on the website, "Check for map updates" downloads it and the next launch shows the new data version.
 - Sign in with an existing session (real devices): on iOS with the person already signed in to the site's Auth0 login in Safari, tapping Sign in shows one system "Sign In" confirmation and finishes signed in with no password; on Android with a Chrome session, the Custom Tab likewise finishes with no password. Cancelling the iOS system sheet (or closing the Custom Tab) returns signed out with no error line. The iOS plugin cannot be compiled or run in the Linux dev environment: run `native-build.yml` manually and check this on a device before relying on it.
@@ -283,5 +311,5 @@ Data-safety form matching the same three data types. Play's prominent-disclosure
 - No change to the web build's behaviour, dependencies, or "no client build step" constraint.
 - No framework, bundler or TypeScript in the client.
 - No native UI: every pixel stays in the canvas renderer and the existing DOM.
-- No push notifications, no native map SDK, no raster tile downloads.
+- No push notifications (tree alerts are local ones), no native map SDK, no raster tile downloads.
 - No iPad or tablet layout work beyond not being broken.

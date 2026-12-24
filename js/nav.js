@@ -1234,6 +1234,7 @@ function setupUiZoomLock() {
 function setupInteractions() {
   setupCompassListeners();
   setupVisibilityRecovery();
+  if (typeof treeAlertsBoot === "function") treeAlertsBoot();
   setupResizeHandler();
   setupReportKeyboardAvoidance();
   setupNavHighlightPressFeedback();

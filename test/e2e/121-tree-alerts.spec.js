@@ -1,0 +1,263 @@
+// @ts-check
+// Locked-phone tree alerts in the iPhone app (spec/spec-native.md "Tree alerts"). The native plugin is a
+// fake that records what it is asked and answers with whatever permissions the test sets; the alert rules
+// themselves live in ForestAlertsPlugin.swift and are covered by the manual device checklist.
+const { test, expect } = require("@playwright/test");
+const { skipOnboarding, mockCowApi, gotoAndWaitForMap, waitForUiToSettle, waitForFrames } = require("./helpers");
+
+const HERE = { latitude: 51.665, longitude: 0.045 };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Authorization" };
+const WEB_TEXT = "A gentle nudge to check trees you’re standing next to.";
+const APP_TEXT = "A nudge to verify trees near you, and earn a coin .";
+const LOCKED_TEXT = "Alerts your locked phone when one is a 5 min walk away, and again beside it.";
+const GRANTED = { notifications: "granted", location: "granted", precise: true };
+
+async function setup(page, { platform = "ios", native = true, permissions = null, optedIn = false, launchTap = "", analytics = "0", slowFix = false } = {}) {
+  await skipOnboarding(page);
+  await mockCowApi(page);
+  await page.route("**/api/features**", (route) => route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ community: true }) }));
+  await page.route("**/api/community/overlay**", (route) => route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ generatedAt: 1, targets: {} }) }));
+  await page.route("**/api/auth/**", (route) => route.fulfill({ contentType: "application/json", headers: CORS, body: JSON.stringify({ signedIn: false }) }));
+  await page.route("**/api/track**", (route) => route.fulfill({ contentType: "application/json", headers: CORS, body: "{}" }));
+  await page.addInitScript(({ platform, native, permissions, optedIn, launchTap, analytics, slowFix, here, granted }) => {
+    localStorage.setItem("ff-features-v1", JSON.stringify({ community: true, v: 2, at: Date.now() }));
+    localStorage.setItem("ff-track-v1", analytics);
+    localStorage.setItem("ff-tree-adventure-seen-v1", "1");
+    if (optedIn && !sessionStorage.getItem("seeded")) localStorage.setItem("ff-tree-alerts-v1", "1");
+    sessionStorage.setItem("seeded", "1");
+    const calls = window.__alerts = { requests: 0, starts: [], stops: 0, settings: 0, watches: 0 };
+    window.__permissions = permissions || { notifications: "prompt", location: "granted", precise: true };
+    window.__answer = granted;
+    let openTree = null;
+    window.__tapAlert = (id) => openTree && openTree({ id });
+    let watch = null;
+    const fix = () => ({ timestamp: Date.now(), coords: { ...here, accuracy: 8 } });
+    window.__emitFix = () => watch && watch(fix());
+    window.__visibility = (value) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    if (!native) return;
+    let answerFix = null;
+    window.__answerFix = () => answerFix && answerFix(fix());
+    window.__FORCE_NATIVE_SHIM__ = {
+      platform,
+      plugins: {
+        Geolocation: {
+          checkPermissions: async () => ({ location: "granted" }),
+          getCurrentPosition: () => (slowFix ? new Promise((resolve) => { answerFix = resolve; }) : Promise.resolve(fix())),
+          watchPosition: (options, callback) => { calls.watches += 1; watch = callback; setTimeout(() => callback(fix()), 0); return "w1"; },
+          clearWatch: async () => { watch = null; },
+        },
+        ForestAlerts: {
+          status: async () => window.__permissions,
+          requestPermission: async () => { calls.requests += 1; window.__permissions = window.__answer; return window.__permissions; },
+          start: async (session) => { calls.starts.push(session); return { started: true }; },
+          stop: async () => { calls.stops += 1; },
+          openSettings: async () => { calls.settings += 1; },
+          // The real plugin keeps a tap that launched the app until the page listens.
+          addListener: async (name, callback) => { openTree = callback; if (launchTap) callback({ id: launchTap }); },
+        },
+      },
+    };
+  }, { platform, native, permissions, optedIn, launchTap, analytics, slowFix, here: HERE, granted: GRANTED });
+}
+
+const alerts = (page) => page.evaluate(() => window.__alerts);
+const reminders = (page) => page.locator(".settings-section", { has: page.locator("#communityNudgeToggle") });
+const description = (page) => reminders(page).locator(".settings-description");
+const offerButton = (page) => page.getByRole("button", { name: "Also alert me when my phone is locked" });
+const card = (page) => page.locator("#locationInviteBanner");
+const starts = (page) => expect.poll(async () => (await alerts(page)).starts.length);
+const stops = (page) => expect.poll(async () => (await alerts(page)).stops);
+const lastTargets = (page) => page.evaluate(() => window.__alerts.starts.at(-1).targets.map((t) => t.id));
+
+test.describe("tree alerts for a locked iPhone", () => {
+  test("one switch offers locked-phone alerts, asking in the app's words before iOS asks", async ({ page }) => {
+    await setup(page);
+    await gotoAndWaitForMap(page, "/settings");
+
+    await expect(description(page)).toHaveText(APP_TEXT);
+    await expect(description(page).locator("img")).toHaveCount(1);
+    await expect(page.locator("#communityNudgeToggle")).toBeChecked();
+    await offerButton(page).click();
+    await expect(card(page)).toBeVisible();
+    await expect(card(page)).toContainText("Tree check reminders");
+    await expect(card(page)).toContainText("For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a 5 min walk away. Verify the tree to earn a coin . This uses more battery. It stays on your iPhone.");
+    expect((await alerts(page)).requests).toBe(0);
+
+    await card(page).getByRole("button", { name: "Not now" }).click();
+    await expect(card(page)).toBeHidden();
+    await expect(page.locator("#consentBanner")).toBeHidden();
+    expect((await alerts(page)).requests).toBe(0);
+    expect((await alerts(page)).starts).toEqual([]);
+
+    await offerButton(page).click();
+    await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+    await expect(description(page)).toContainText(LOCKED_TEXT);
+    await expect(offerButton(page)).toHaveCount(0);
+    expect((await alerts(page)).requests).toBe(1);
+    await starts(page).toBeGreaterThan(0);
+    const session = (await alerts(page)).starts.at(-1);
+    expect(session.sessionSeconds).toBe(3 * 60 * 60);
+    expect(Math.round(session.walkMetresPerMinute * session.walkMinutes)).toBe(417);
+    expect(session.targets.length).toBeGreaterThan(0);
+    expect(session.targets.length).toBeLessThanOrEqual(500);
+    expect(session.targets.every((t) => t.tag && t.tag !== "0" && !/no\s*tag/i.test(t.tag))).toBe(true);
+  });
+
+  test("turning the switch off stops the alerts and forgets the opt-in", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await starts(page).toBeGreaterThan(0);
+
+    await page.locator("#communityNudgeToggle").uncheck();
+    await stops(page).toBeGreaterThan(0);
+    await expect(description(page)).toHaveText(APP_TEXT);
+    await expect(offerButton(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("ff-tree-alerts-v1"))).toBeNull();
+
+    await page.locator("#communityNudgeToggle").check();
+    await expect(offerButton(page)).toBeVisible();
+  });
+
+  test("says when notifications are off, and again when they are turned on in iPhone Settings", async ({ page }) => {
+    await setup(page);
+    await gotoAndWaitForMap(page, "/settings");
+    await page.evaluate(() => { window.__answer = { notifications: "denied", location: "granted", precise: true }; });
+    await offerButton(page).click();
+    await card(page).getByRole("button", { name: "Turn on alerts" }).click();
+
+    await expect(reminders(page)).toContainText("Notifications are off for Forest Finds. Turn them on in iPhone Settings.");
+    await expect(description(page)).toHaveText(APP_TEXT);
+    await page.getByRole("button", { name: "Open iPhone Settings" }).click();
+    expect((await alerts(page)).settings).toBe(1);
+    expect((await alerts(page)).starts).toEqual([]);
+
+    await page.evaluate((granted) => { window.__visibility("hidden"); window.__permissions = granted; window.__visibility("visible"); }, GRANTED);
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toHaveCount(0);
+    await expect(description(page)).toContainText(LOCKED_TEXT);
+    await page.evaluate(() => window.__emitFix());
+    await starts(page).toBeGreaterThan(0);
+  });
+
+  test("says when Precise Location is off", async ({ page }) => {
+    await setup(page, { permissions: { ...GRANTED, precise: false }, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await expect(reminders(page)).toContainText("Alerts need Precise Location. Turn it on in iPhone Settings.");
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toBeVisible();
+    expect((await alerts(page)).starts).toEqual([]);
+  });
+
+  test("watches only the trees the current filters show and this phone has not reported", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await starts(page).toBeGreaterThan(0);
+    const nearest = (await lastTargets(page))[0];
+
+    await page.evaluate((id) => communityWriteLocal({ [communityTreeTarget(findTreeByHashKey(id))]: { status: "VERIFIED" } }), nearest);
+    await expect.poll(() => lastTargets(page)).not.toContain(nearest);
+
+    const before = (await alerts(page)).stops;
+    await page.evaluate(() => setOverviewFilters(["pubs"]));
+    await stops(page).toBeGreaterThan(before);
+    const sent = (await alerts(page)).starts.length;
+    await page.evaluate(() => window.__emitFix());
+    await waitForFrames(page, 5);
+    expect((await alerts(page)).starts.length).toBe(sent);
+
+    await page.evaluate(() => setOverviewFilters(["trees"]));
+    await starts(page).toBeGreaterThan(sent);
+  });
+
+  test("tapping an alert opens that tree, where it can be verified", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page, "/settings");
+    await starts(page).toBeGreaterThan(0);
+    const id = (await lastTargets(page))[0];
+
+    await page.evaluate((tree) => window.__tapAlert(tree), id);
+    await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+    await expect(page.locator(".community-check").getByRole("button", { name: /verify/i }).first()).toBeVisible();
+    expect(await page.evaluate(() => Object.keys(communityReadLocal()).length)).toBe(0);
+  });
+
+  test("a tap that launches the app opens the tree once the map has loaded", async ({ page }) => {
+    await setup(page, { permissions: GRANTED, optedIn: true });
+    await gotoAndWaitForMap(page);
+    await starts(page).toBeGreaterThan(0);
+    const id = (await lastTargets(page))[0];
+
+    await setup(page, { permissions: GRANTED, optedIn: true, launchTap: id });
+    await gotoAndWaitForMap(page);
+    await expect.poll(() => page.evaluate(() => state.selected?.type === "tree" && treeHashKey(state.selected.item))).toBe(id);
+  });
+
+  test("in the background no position is watched, recorded or sent", async ({ page }) => {
+    await setup(page, { analytics: "1", slowFix: true });
+    await page.goto("/nearby");
+    await page.waitForFunction(() => state.dataLoaded);
+    // Ask for a position, then lock the phone before it answers.
+    await page.evaluate(() => locateUser({ initial: false }));
+    const watchesBefore = await page.evaluate(() => window.__alerts.watches);
+    const locations = () => page.evaluate(() => JSON.parse(localStorage.getItem("ff-track-queue") || "[]").filter((e) => e.type === "location" || "userLat" in e && e.userLat !== null).length);
+    const sentBefore = await locations();
+    await page.evaluate(() => { window.__visibility("hidden"); window.__answerFix(); });
+    await page.waitForFunction(() => Boolean(state.userLocation && !state.userLocation.isDefault));
+    await waitForFrames(page, 5);
+    expect(await page.evaluate(() => window.__alerts.watches)).toBe(watchesBefore);
+    expect(await locations()).toBe(sentBefore);
+  });
+
+  for (const [name, options] of [["the website", { native: false }], ["the Android app", { platform: "android" }]]) {
+    test(`${name} keeps the reminder switch as it was`, async ({ page }) => {
+      await setup(page, options);
+      await gotoAndWaitForMap(page, "/settings");
+      await expect(description(page)).toHaveText(WEB_TEXT);
+      await expect(description(page).locator("img")).toHaveCount(0);
+      await expect(page.locator("#treeAlertsRow")).toHaveCount(0);
+      await expect(offerButton(page)).toHaveCount(0);
+    });
+  }
+});
+
+test.describe("tree alerts screens", () => {
+  async function openReminders(page, options) {
+    await setup(page, options);
+    await gotoAndWaitForMap(page, "/settings");
+    await reminders(page).scrollIntoViewIfNeeded();
+    await waitForUiToSettle(page);
+  }
+
+  test("snapshot: tree alerts offered", async ({ page }) => {
+    await openReminders(page);
+    await expect(offerButton(page)).toBeVisible();
+    await expect(reminders(page)).toHaveScreenshot("tree-alerts-offered.png");
+  });
+
+  test("snapshot: tree alerts ask card", async ({ page }) => {
+    await openReminders(page);
+    await offerButton(page).click();
+    await expect(card(page)).toBeVisible();
+    await waitForUiToSettle(page);
+    await expect(card(page)).toHaveScreenshot("tree-alerts-ask.png");
+  });
+
+  test("snapshot: tree alerts on", async ({ page }) => {
+    await openReminders(page, { permissions: GRANTED, optedIn: true });
+    await expect(description(page)).toContainText(LOCKED_TEXT);
+    await expect(reminders(page)).toHaveScreenshot("tree-alerts-on.png");
+  });
+
+  test("snapshot: tree alerts notifications off", async ({ page }) => {
+    await openReminders(page, { permissions: { ...GRANTED, notifications: "denied" }, optedIn: true });
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toBeVisible();
+    await expect(reminders(page)).toHaveScreenshot("tree-alerts-notifications-off.png");
+  });
+
+  test("snapshot: tree alerts precise location off", async ({ page }) => {
+    await openReminders(page, { permissions: { ...GRANTED, precise: false }, optedIn: true });
+    await expect(page.getByRole("button", { name: "Open iPhone Settings" })).toBeVisible();
+    await expect(reminders(page)).toHaveScreenshot("tree-alerts-location-off.png");
+  });
+});

@@ -1,0 +1,283 @@
+// Locked-phone tree alerts, iPhone app only (spec/spec-native.md "Tree alerts"). This file decides when a
+// session runs and which trees it watches; native/ios/App/App/ForestAlertsPlugin.swift follows the phone in
+// the background and posts the alerts. Everything here is inert unless Native.treeAlerts exists.
+// Loaded after settings.js, before app.js.
+
+const TREE_ALERTS_KEY = "ff-tree-alerts-v1";
+const TREE_ALERTS_SESSION_SECONDS = 3 * 60 * 60;
+const TREE_ALERTS_START_METRES = 2000;
+const TREE_ALERTS_MAX_TARGETS = 500;
+const TREE_ALERTS_WALK_MINUTES = 5;
+const TREE_ALERTS_WALK_MIN_METRES = 60;
+const TREE_ALERTS_BESIDE_METRES = 15;
+const TREE_ALERTS_RESYNC_METRES = 250;
+const TREE_ALERTS_FIX_MAX_AGE_MS = 2 * 60 * 1000;
+
+let treeAlertsStatus = null; // the plugin's last answer about permissions
+let treeAlertsRunning = false;
+let treeAlertsDirty = true; // targets or deadline need sending again
+let treeAlertsSentFrom = null; // where the last targets were measured from
+let treeAlertsSentFilters = "";
+let treeAlertsChain = Promise.resolve();
+let treeAlertsPendingTree = "";
+
+// The trees a session watches: a usable tag, not already reported by this device, nearest first.
+function treeAlertTargets(trees, { origin, reported = {}, distance, tagOf, targetOf, keyOf, limit = TREE_ALERTS_MAX_TARGETS }) {
+  const found = [];
+  for (const tree of trees) {
+    const tag = tagOf(tree);
+    const target = targetOf(tree);
+    const id = keyOf(tree);
+    if (!tag || /^no\s*tag/i.test(tag) || !id || !target || reported[target]) continue;
+    found.push({ id, tag, lat: tree.latitude, lon: tree.longitude, metres: distance(origin.latitude, origin.longitude, tree.latitude, tree.longitude) });
+  }
+  return found.sort((a, b) => a.metres - b.metres).slice(0, limit);
+}
+
+// What stops alerts working, from the plugin's status: "notifications", "location" or "". A permission not
+// yet asked for is not a problem.
+function treeAlertsProblem(status) {
+  if (!status) return "";
+  if (status.notifications === "denied") return "notifications";
+  if (status.location === "denied" || (status.location === "granted" && status.precise === false)) return "location";
+  return "";
+}
+
+function treeAlertsSupported() {
+  return Boolean(typeof Native !== "undefined" && Native.treeAlerts && communityEnabled());
+}
+
+function treeAlertsOptedIn() {
+  try { return localStorage.getItem(TREE_ALERTS_KEY) === "1"; } catch { return false; }
+}
+
+function treeAlertsSetOptedIn(on) {
+  try {
+    if (on) localStorage.setItem(TREE_ALERTS_KEY, "1");
+    else localStorage.removeItem(TREE_ALERTS_KEY);
+  } catch {}
+}
+
+function treeAlertsWanted() {
+  return treeAlertsSupported() && communityNudgesOn() && treeAlertsOptedIn();
+}
+
+// --- Settings: the one "Tree check reminders" switch (js/settings.js) ---
+
+function treeAlertsCoinHtml() {
+  return pointsCurrencyIconHtml("inline-icon", 16);
+}
+
+function treeAlertsWalkHtml() {
+  return appIconHtml("walking-large", "app-icon walk-icon inline-icon");
+}
+
+function treeCheckDescriptionHtml() {
+  if (!treeAlertsSupported()) return "A gentle nudge to check trees you’re standing next to.";
+  const live = treeAlertsWanted() && !treeAlertsProblem(treeAlertsStatus) && treeAlertsStatus?.notifications !== "prompt";
+  return `A nudge to verify trees near you, and earn a coin ${treeAlertsCoinHtml()}.${live
+    ? ` Alerts your locked phone when one is a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away, and again beside it.` : ""}`;
+}
+
+const TREE_ALERTS_PROBLEM_TEXT = {
+  notifications: "Notifications are off for Forest Finds. Turn them on in iPhone Settings.",
+  location: "Alerts need Precise Location. Turn it on in iPhone Settings.",
+};
+
+function treeAlertsRowHtml() {
+  if (!treeAlertsSupported() || !communityNudgesOn()) return "";
+  const problem = treeAlertsOptedIn() ? treeAlertsProblem(treeAlertsStatus) : "";
+  if (problem) {
+    return `<p class="report-note" role="status">${TREE_ALERTS_PROBLEM_TEXT[problem]}</p>
+      <button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="settings">Open iPhone Settings</button>`;
+  }
+  if (treeAlertsOptedIn() && treeAlertsStatus?.notifications !== "prompt") return "";
+  return `<button class="button button-ghost button-small settings-btn" type="button" data-tree-alerts="ask">Also alert me when my phone is locked</button>`;
+}
+
+// Redraws the Reminders section of an open Settings screen. Unchanged markup is left alone, so focus stays.
+function treeAlertsRenderSettings() {
+  const row = document.getElementById("treeAlertsRow");
+  if (!row) return;
+  const description = row.parentElement.querySelector(".community-nudge-setting .settings-description");
+  const set = (element, html) => {
+    if (!element || element.dataset.html === html) return;
+    element.dataset.html = html;
+    element.innerHTML = html;
+  };
+  set(description, treeCheckDescriptionHtml());
+  set(row, treeAlertsRowHtml());
+}
+
+// Asks the phone what is allowed (Settings opening, and coming back to the app from iPhone Settings).
+async function treeAlertsReadStatus() {
+  if (typeof Native === "undefined" || !Native.treeAlerts) return;
+  treeAlertsStatus = await Native.treeAlerts.status();
+  treeAlertsRenderSettings();
+}
+
+// The app's own ask, before iOS shows its notification dialog.
+function treeAlertsShowAsk() {
+  showLocationInviteBanner("", {
+    ask: "tree-alerts",
+    title: "Tree check reminders",
+    messageHtml: `For up to 3 hours after you open the app in the forest, your iPhone follows where you are, even when locked, to spot trees a ${TREE_ALERTS_WALK_MINUTES} min walk ${treeAlertsWalkHtml()} away. Verify the tree to earn a coin ${treeAlertsCoinHtml()}. This uses more battery. It stays on your iPhone.`,
+    acceptLabel: "Turn on alerts",
+    recordsChoice: false,
+    onAccept: async () => {
+      if (!treeAlertsSupported() || !communityNudgesOn()) return;
+      treeAlertsSetOptedIn(true);
+      treeAlertsStatus = await Native.treeAlerts.requestPermission();
+      treeAlertsRenderSettings();
+      treeAlertsRefresh();
+    },
+  });
+}
+
+function treeAlertsCloseAsk() {
+  const banner = document.getElementById("locationInviteBanner");
+  if (!banner || banner.hidden || banner.dataset.ask !== "tree-alerts") return;
+  if (locationInviteTeardown) locationInviteTeardown();
+  hideNoticeCard(banner);
+}
+
+// The switch itself: off stops everything and forgets the opt-in.
+function treeAlertsSwitchChanged(on) {
+  if (typeof Native === "undefined" || !Native.treeAlerts) return;
+  if (!on) {
+    treeAlertsSetOptedIn(false);
+    treeAlertsCloseAsk();
+    treeAlertsStop();
+  }
+  treeAlertsRenderSettings();
+}
+
+// --- The session ---
+
+function treeAlertsStop() {
+  treeAlertsRunning = false;
+  treeAlertsDirty = true;
+  return Native.treeAlerts.stop();
+}
+
+// A fix real, precise and recent enough to measure targets from, or null.
+function treeAlertsFix() {
+  if (!communityCurrentFix().ok) return null;
+  const fix = state.rawUserLocation || state.userLocation;
+  return fix && Date.now() - fix.receivedAt <= TREE_ALERTS_FIX_MAX_AGE_MS ? fix : null;
+}
+
+async function treeAlertsSyncNow() {
+  if (!treeAlertsWanted()) {
+    if (treeAlertsRunning) await treeAlertsStop();
+    treeAlertsRenderSettings();
+    return;
+  }
+  // A session can only be started, or moved on, while the app is on screen.
+  if (document.visibilityState === "hidden") return;
+  treeAlertsStatus = await Native.treeAlerts.status();
+  treeAlertsRenderSettings();
+  if (!treeAlertsWanted() || document.visibilityState === "hidden") return;
+  if (treeAlertsProblem(treeAlertsStatus) || treeAlertsStatus.notifications !== "granted") {
+    if (treeAlertsRunning) await treeAlertsStop();
+    // Only the switch, or a trip to iPhone Settings and back, changes this: no retry on every fix.
+    treeAlertsDirty = false;
+    treeAlertsSentFrom = null;
+    return;
+  }
+  const fix = treeAlertsFix();
+  if (!fix || !state.trees.length) return; // still dirty: the next fix tries again
+  const filters = pointFilterKeysForNearestFallback();
+  const targets = filters.includes("trees") ? treeAlertTargets(state.trees, {
+    origin: fix,
+    reported: communityReadLocal(),
+    distance: distanceMetres,
+    tagOf: treeTagLabel,
+    targetOf: communityTreeTarget,
+    keyOf: treeHashKey,
+  }) : [];
+  treeAlertsDirty = false;
+  treeAlertsSentFrom = { latitude: fix.latitude, longitude: fix.longitude };
+  treeAlertsSentFilters = filters.join();
+  if (!targets.length || targets[0].metres > TREE_ALERTS_START_METRES) {
+    // Also ends a session left from before the app was last closed.
+    await treeAlertsStop();
+    treeAlertsDirty = false;
+    return;
+  }
+  treeAlertsRunning = await Native.treeAlerts.start({
+    targets: targets.map(({ id, tag, lat, lon }) => ({ id, tag, lat, lon })),
+    sessionSeconds: TREE_ALERTS_SESSION_SECONDS,
+    walkMetresPerMinute: walkingDistanceToMetres(1),
+    walkMinutes: TREE_ALERTS_WALK_MINUTES,
+    walkMinMetres: TREE_ALERTS_WALK_MIN_METRES,
+    besideMetres: TREE_ALERTS_BESIDE_METRES,
+  });
+}
+
+function treeAlertsSync() {
+  if (typeof Native === "undefined" || !Native.treeAlerts) return Promise.resolve();
+  treeAlertsChain = treeAlertsChain.then(treeAlertsSyncNow).catch((error) => console.error(error));
+  return treeAlertsChain;
+}
+
+// Something a session depends on has changed (foreground, filters, a report, the trees arriving).
+function treeAlertsRefresh() {
+  if (typeof Native === "undefined" || !Native.treeAlerts) return;
+  treeAlertsDirty = true;
+  setTimeout(treeAlertsSync, 0);
+}
+
+// Called with every fresh fix.
+function treeAlertsOnFix() {
+  if (typeof Native === "undefined" || !Native.treeAlerts || !treeAlertsWanted()) return;
+  const fix = treeAlertsFix();
+  if (!fix) return;
+  const from = treeAlertsSentFrom;
+  const moved = from && distanceMetres(from.latitude, from.longitude, fix.latitude, fix.longitude) >= TREE_ALERTS_RESYNC_METRES;
+  const refiltered = from && treeAlertsSentFilters !== pointFilterKeysForNearestFallback().join();
+  if (treeAlertsDirty || moved || refiltered) treeAlertsSync();
+}
+
+// --- A tapped alert opens its tree, where the Verify button is ---
+
+function treeAlertsOpenPending() {
+  if (!treeAlertsPendingTree || !state.trees.length) return;
+  const id = treeAlertsPendingTree;
+  treeAlertsPendingTree = "";
+  if (!findTreeByHashKey(id)) return;
+  applyRoute(routeParam("tree", id), false);
+  syncHashFromSelection();
+}
+
+function treeAlertsOpenTree(id) {
+  treeAlertsPendingTree = String(id || "");
+  treeAlertsOpenPending();
+}
+
+function treeAlertsTreesLoaded() {
+  treeAlertsOpenPending();
+  treeAlertsRefresh();
+}
+
+function treeAlertsResume() {
+  treeAlertsRefresh();
+  // Coming back from iPhone Settings: the row says what is true now.
+  treeAlertsReadStatus();
+}
+
+function treeAlertsBoot() {
+  if (typeof Native === "undefined" || !Native.treeAlerts) return;
+  Native.treeAlerts.onOpenTree(treeAlertsOpenTree);
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-tree-alerts]");
+    if (!button) return;
+    if (button.dataset.treeAlerts === "ask") treeAlertsShowAsk();
+    else Native.treeAlerts.openSettings();
+  });
+  treeAlertsRefresh();
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { treeAlertTargets, treeAlertsProblem };
+}

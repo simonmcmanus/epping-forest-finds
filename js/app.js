@@ -3689,6 +3689,11 @@ function applyFeatureGates() {
   const tab = els.reportToggle;
   if (!tab) return;
   const on = communityEnabled();
+  // Tree alerts are part of the same beta.
+  if (typeof treeAlertsRefresh === "function") {
+    treeAlertsRefresh();
+    treeAlertsRenderSettings();
+  }
   // The Walks chip, tab, start pins and page belong to the same beta: shown with it, gone without it.
   const walksChanged = typeof setWalksFilterAvailable === "function" && setWalksFilterAvailable(on);
   if (!on && state.overviewFilters.includes(WALKS_FILTER_KEY)) setOverviewFilters(state.overviewFilters.filter((key) => key !== WALKS_FILTER_KEY), { persist: false, render: false });
@@ -6903,6 +6908,7 @@ function setupVisibilityRecovery() {
     }
     syncNearbySunsetLine();
     handleForegroundResume();
+    if (typeof treeAlertsResume === "function") treeAlertsResume();
   });
 
   // Two guards learned the hard way, both caught by the e2e suite. event.persisted:
@@ -7502,15 +7508,21 @@ function visitKeyForSelected(selected) {
   return "";
 }
 function recordVisitsForFix(coords) {
-  if (!hasRealLocation() || !coords) return;
+  if (!hasRealLocation() || !coords || nativeAppHidden()) return;
   const recorded = [];
   if (Array.isArray(state.landmarks)) recorded.push(...visitTracker.onFix(coords, state.landmarks, { key: (place) => (isEventCategory(place) ? "" : placeHashKey(place)) }));
   if (Array.isArray(state.trees)) recorded.push(...visitTracker.onFix(coords, state.trees, { key: treeVisitKey }));
   if (recorded.length) refreshVisitLogLine();
 }
 
+// In the app, tree alerts keep the page running behind a locked screen. Nothing may watch, record or send where
+// the phone is then (terms.html: no location while the app is not open); resuming the app starts it all again.
+function nativeAppHidden() {
+  return Native.isNative && typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
 function ensureLocationWatch() {
-  if (!Native.geolocation || state.locationWatchId != null) return;
+  if (!Native.geolocation || state.locationWatchId != null || nativeAppHidden()) return;
   startLocationTracking();
   state.locationWatchId = Native.geolocation.watchPosition(
     (position) => {
@@ -7538,6 +7550,7 @@ function ensureLocationWatch() {
       checkEventProximityAlert(latitude, longitude);
       recordVisitsForFix(position.coords);
       if (typeof communityNudgeCheck === "function") communityNudgeCheck();
+      if (typeof treeAlertsOnFix === "function") treeAlertsOnFix();
       // Walked out of a radius that was framing one nearby find? Grow it back to whatever is
       // still in reach before the list and camera are re-derived below (js/nav.js).
       ensureWalkingRadiusCoversNearest();
