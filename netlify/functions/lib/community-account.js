@@ -58,25 +58,30 @@ const accountOf = (store, session) => canonicalAccount(store, accountKey(session
 // Brings every device of one account under another, and aliases the first to the second. The caller is
 // responsible for having proved control of both logins. Order matters: devices are re-pointed and the alias
 // written before the old markers go, so a failure part-way never leaves a device without an owner.
-// Beta access is a record keyed by the account that redeemed the code, and the code names that account as claimant.
-// A merge moves both to the surviving account. The survivor's own grant always wins (the other is dropped, and
-// deleting it leaves its code claimed but granting nothing). A revoked code's grant is never carried over. Each
+// Beta access is a record keyed by the account that redeemed the code, and the code's claim names that account.
+// A merge moves the grant to the surviving account. The survivor's own grant always wins (the other is dropped, and
+// deleting it leaves its code claimed but granting nothing). Kept or dropped, the merged-away login's claim record and
+// claimedBy are re-pointed to the survivor, so the code does not depend on the alias (which deleting the account
+// removes) to stay used. The re-pointed claim is marked spent, so the survivor cannot redeem it either. A slow read of
+// the old claim still resolves through the alias (beta-access.js). A revoked code's grant is never carried over. Each
 // step is safe to repeat, so a retried merge finishes a move that stopped part-way.
 async function moveBetaGrant(store, from, into) {
   if (!from || from === into) return;
   const read = (key) => (store.getStrict ? store.getStrict(key) : store.get(key));
   const old = await read(`beta-user/${from}`);
   if (!old) return;
-  const { revokedAtOf } = require("./beta-access");
+  const { holderOf, revokedAtOf } = require("./beta-access");
   const record = await read(`beta-code/${old.code}`);
-  const live = record && (record.claimedBy === from || record.claimedBy === into) && !(await revokedAtOf(store, old.code, record));
-  let held = await read(`beta-user/${into}`);
-  if (live && !held) {
-    await store.put(`beta-user/${into}`, { code: old.code, at: old.at });
-    held = { code: old.code };
-  }
-  if (live && held && held.code === old.code && record.claimedBy === from) {
-    await store.put(`beta-code/${old.code}`, { ...record, claimedBy: into });
+  const holder = record && (await holderOf(store, old.code, record));
+  const live = (holder === from || holder === into) && !(await revokedAtOf(store, old.code, record));
+  if (live) {
+    if (!(await read(`beta-user/${into}`))) await store.put(`beta-user/${into}`, { code: old.code, at: old.at });
+    // An older code has no claim record; writing one (a new key) is readable at once.
+    const claim = await read(`beta-claim/${old.code}`);
+    if ((claim ? claim.account : record.claimedBy) === from) {
+      await store.put(`beta-claim/${old.code}`, { account: into, at: claim ? claim.at : record.claimedAt, spent: true });
+    }
+    if (record.claimedBy === from) await store.put(`beta-code/${old.code}`, { ...record, claimedBy: into });
   }
   await store.delete(`beta-user/${from}`);
 }

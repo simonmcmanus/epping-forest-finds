@@ -1222,11 +1222,21 @@ which addresses are on the list is an enumeration oracle.
   Only submitting the form sends the affirmative consent flag to the endpoint.
 - Single opt-in. A visitor who submits the form is added to the list straight
   away; no confirmation email is sent. The endpoint calls Brevo create-contact
-  with `listIds`, the consent attributes and `updateEnabled: false`, so a repeat
-  sign-up can never overwrite an existing contact's consent record. A created
+  with `listIds`, the consent attributes and `updateEnabled: false`, so the
+  create call never overwrites an existing contact's consent record (a contact
+  it then adds to the list has consent recorded again, below). A created
   contact (Brevo 201) gets 200 `{ok: true}`. An existing contact (Brevo 400 with
-  code `duplicate_parameter`) gets the same neutral 200, so the response does not
-  reveal whether the address is already listed. **UNVERIFIED:** Brevo's real
+  code `duplicate_parameter`) may not be on our list, so the endpoint then adds it
+  (`POST /v3/contacts/lists/{listId}/contacts/add`, the address only). Success, or a
+  400 (Brevo's answer when the contact is already on the list), gets the same neutral
+  200, so the response does not reveal whether the address is already listed; any
+  other status or a network failure gets the "temporarily unavailable" 502. When the
+  add succeeds, the endpoint records this sign-up's consent wording and time on the
+  contact (`PUT /v3/contacts/{email}`, those two attributes only, given up after 3
+  seconds); if only that call fails or times out the person is on the list, so the
+  answer is still the neutral 200 and only the failure is logged (the status, or a
+  fixed message). When the add answers 400 the stored consent attributes are left as
+  they are. Unsubscribe state is never changed. **UNVERIFIED:** Brevo's real
   response for an existing contact, and its behaviour with `updateEnabled: false`,
   are not confirmed; the mapping must be checked against a live account.
 - While sending, the form stays visible with a disabled submit button and busy

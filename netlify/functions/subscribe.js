@@ -5,8 +5,9 @@
  * added to the list straight away, with the consent wording and time recorded). The API key never
  * reaches the client, and the form never posts to a third party directly.
  *
- * An existing contact is answered with the same neutral success so the response does not reveal
- * membership. updateEnabled is false so a repeat sign-up can never overwrite an existing consent record.
+ * An existing contact is added to the list and answered with the same neutral success so the response does not
+ * reveal membership. updateEnabled is false so creating can never overwrite an existing contact; only a sign-up that
+ * newly adds one to the list records its consent on the record.
  *
  * See spec/spec-marketing.md section 9.
  */
@@ -62,6 +63,23 @@ function response(statusCode, body) {
 function logger(context) {
   const requestId = (context && context.awsRequestId) || "unknown";
   return (message) => console.info(`subscribe [${requestId}]: ${message}`);
+}
+
+// The consent given by an existing contact who has just joined the list. They are on it whatever happens here, so a
+// failure is only logged (status alone: never the address, URL or response text). The short time limit stops a hung
+// request from timing the function out after the person has been added.
+async function recordConsent(email, id) {
+  try {
+    const recorded = await fetch(`${API_BASE}/contacts/${encodeURIComponent(email)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
+      body: JSON.stringify({ attributes: { CONSENT_WORDING, CONSENT_AT: new Date().toISOString() } }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!recorded.ok) console.error(`subscribe [${id}]: Brevo consent record responded ${recorded.status}`);
+  } catch {
+    console.error(`subscribe [${id}]: Brevo consent record request failed`);
+  }
 }
 
 exports.handler = async (event, context) => {
@@ -145,8 +163,17 @@ exports.handler = async (event, context) => {
     // existing-contact answer. It gets the same neutral success as a new address, so this endpoint
     // cannot be used to test whether an address is a member. Confirm against a live account.
     if (upstream.status === 400 && code === "duplicate_parameter") {
-      log("Brevo reported an existing contact; existing record left untouched");
-      return response(200, { ok: true });
+      log("Brevo reported an existing contact");
+      // The contact may exist without being on our list. A 400 here is Brevo saying they are already on it.
+      const added = await fetch(`${API_BASE}/contacts/lists/${Number(LIST_ID)}/contacts/add`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json", "api-key": API_KEY },
+        body: JSON.stringify({ emails: [email] }),
+      });
+      if (added.ok) await recordConsent(email, requestId(context));
+      if (added.ok || added.status === 400) return response(200, { ok: true });
+      console.error(`subscribe [${requestId(context)}]: Brevo list add responded ${added.status}`);
+      return response(502, { error: "Sign-up is temporarily unavailable. Please try again later." });
     }
     // Brevo refusing the address itself is the visitor's to fix. Any other refusal (bad key, rate
     // limit, server fault) is ours or temporary, so it reads as unavailable.

@@ -35,6 +35,37 @@ test.describe("Beta sign-in page", () => {
     await expect(signIn).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e");
   });
 
+  test("a shared invite link previews with the invite title, description and picture", async ({ page, request }) => {
+    const res = await request.get("/beta/a234e");
+    expect(res.ok()).toBe(true);
+    // Parsed without running scripts, which is how a chat app reads the link.
+    const meta = await page.evaluate((html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const get = (sel) => doc.querySelector(sel)?.getAttribute("content") ?? null;
+      return {
+        title: get('meta[property="og:title"]'),
+        description: get('meta[property="og:description"]'),
+        plainDescription: get('meta[name="description"]'),
+        image: get('meta[property="og:image"]'),
+        card: get('meta[name="twitter:card"]'),
+        robots: get('meta[name="robots"]'),
+        url: doc.querySelectorAll('meta[property="og:url"], link[rel="canonical"]').length
+      };
+    }, await res.text());
+    const description = "Check the forest's veteran trees, follow walks and earn coins. Your invite is for you alone, so please don't pass it on.";
+    expect(meta.title).toBe("You’re invited to the Epping Forest Finds beta");
+    expect(meta.description).toBe(description);
+    expect(meta.plainDescription).toBe(description);
+    expect(meta.card).toBe("summary_large_image");
+    expect(meta.robots).toBe("noindex");
+    // Every invite has its own address: a fixed one would make apps drop the person's code.
+    expect(meta.url).toBe(0);
+    expect(meta.image).toMatch(/^https:\/\//);
+    const image = await request.get(new URL(meta.image).pathname);
+    expect(image.ok()).toBe(true);
+    expect(image.headers()["content-type"]).toBe("image/jpeg");
+  });
+
   test("signed in with a valid code, the code is redeemed and the person lands on Nearby", async ({ page }) => {
     await mockMe(page, true);
     await mockNearby(page);
@@ -58,7 +89,7 @@ test.describe("Beta sign-in page", () => {
     const status = page.getByRole("status");
     await expect(status).toContainText("That beta link has already been used.");
     await expect(status).toContainText("It may have been claimed by a different account. Sign in with the account you used first, or ask whoever sent you the link for a new one.");
-    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/logout?return=%2Fbeta%2Fa234e");
+    await expect(page.getByRole("link", { name: "Switch account" })).toHaveAttribute("href", "/api/auth/login?return=%2Fbeta%2Fa234e&switch=1");
     await expect(status).not.toContainText("you're in");
     await expect(page.getByRole("link", { name: "Open Community" })).toHaveCount(0);
   });
@@ -460,4 +491,52 @@ test.describe("Beta page: get the app choice on phones", () => {
       expect(await page.evaluate(() => localStorage.getItem("ff-beta-welcome-v1"))).toBe("pending");
     });
   });
+});
+
+// Google refuses sign-in inside another app's built-in browser, so the invite says where to open it instead.
+const IN_APP = {
+  "Facebook on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 [FBAN/FBIOS;FBAV/470.0.0.0]"), "Safari"],
+  "Instagram on iPhone": [UA.iphone.replace("Version/17.5 Mobile/15E148 Safari/604.1", "Mobile/15E148 Instagram 340.0.0.0"), "Safari"],
+  "Facebook on Android": [UA.android.replace("Pixel 8)", "Pixel 8; wv)") + " [FB_IAB/FB4A;FBAV/470.0.0.0;]", "Chrome"],
+  "an Android WebView": [UA.android.replace("Pixel 8)", "Pixel 8; wv)"), "Chrome"],
+};
+
+test.describe("Beta page: opened inside another app", () => {
+  for (const [where, [userAgent, browser]] of Object.entries(IN_APP)) {
+    test.describe(where, () => {
+      test.use({ userAgent });
+
+      test(`the invite says to open it in ${browser} for Google, and keeps the sign-in button`, async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByText(`Signing in with Google? Open this page in ${browser} first.`, { exact: true })).toBeVisible();
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+      });
+    });
+  }
+
+  test.describe("an error state", () => {
+    test.use({ userAgent: IN_APP["Instagram on iPhone"][0] });
+
+    test("the line is only on the invite", async ({ page }) => {
+      await mockMe(page, true);
+      trackRedeem(page, 410, { error: "That beta link has been withdrawn." });
+      await page.goto("/beta/a234e");
+      await expect(page.getByRole("status")).toContainText("withdrawn");
+      await expect(page.getByText("Signing in with Google?")).toBeHidden();
+    });
+  });
+
+  for (const [where, userAgent] of [["Safari", UA.iphone], ["Chrome", UA.android]]) {
+    test.describe(`in ${where} itself`, () => {
+      test.use({ userAgent });
+
+      test("the invite has no open-elsewhere line", async ({ page }) => {
+        await mockMe(page, false);
+        await page.goto("/beta/a234e");
+        await expect(page.getByRole("link", { name: "Sign in to join the beta" })).toBeVisible();
+        await expect(page.getByText("Signing in with Google?")).toBeHidden();
+      });
+    });
+  }
 });

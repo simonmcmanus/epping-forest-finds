@@ -1,17 +1,23 @@
 // Beta access: an admin makes a short code, one signed-in person redeems it, and that account then has every
 // gated feature. Kept in the community store:
 //   beta-code/<code> = { note, createdAt, claimedBy?, claimedAt? }
+//   beta-claim/<code> = { account, at, spent? }   (who holds the code; created once, re-pointed only by a merge,
+//                                                  which marks it spent: nothing is ever granted from it again)
 //   beta-revoked/<code> = { at }   (its own record, so a claim writing the code record can never erase a revoke)
 //   beta-user/<account key> = { code, at }   (its existence is the access)
 // Codes revoked before beta-revoked existed carry revokedAt on the code record; that still counts as revoked.
 // Beta membership is what shows Community (features.js).
+// The deployed store is eventually consistent: a new key is readable at once, an update to an existing key can take
+// up to 60 seconds. So a claim is its own new key, never something read back from the updated code record.
 const crypto = require("crypto");
+const { putIfNew } = require("./community-store");
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no i, l, o, 0, 1: easy to read aloud
 const CODE_RE = /^[abcdefghjkmnpqrstuvwxyz2-9]{5}$/;
 const CODE_PREFIX = "beta-code/";
 const USER_PREFIX = "beta-user/";
 const REVOKED_PREFIX = "beta-revoked/";
+const CLAIM_PREFIX = "beta-claim/";
 const NOTE_MAX = 80;
 
 // Lowercase input is accepted; anything that is not a valid code comes back as null.
@@ -31,6 +37,22 @@ async function revokedAtOf(store, code, record) {
   const revoked = await store.getStrict(`${REVOKED_PREFIX}${code}`);
   if (revoked) return Number(revoked.at) || 1;
   return (record && record.revokedAt) || 0;
+}
+
+// The claim on the code, as written: { account, spent? }, account null if unclaimed. The claim record decides; codes
+// claimed before it existed only have claimedBy.
+async function claimOf(store, code, record) {
+  const claim = await store.getStrict(`${CLAIM_PREFIX}${code}`);
+  return claim || { account: (record && record.claimedBy) || null };
+}
+
+// The account that holds the code now, or null. A claimant that has since been merged is followed to the surviving
+// account, so a merge the claim does not show yet (a slow read, or a dropped code) still resolves.
+async function holderOf(store, code, record) {
+  const claimant = (await claimOf(store, code, record)).account;
+  if (!claimant) return null;
+  const { canonicalAccount } = require("./community-account");
+  return canonicalAccount(store, claimant);
 }
 
 const WITHDRAWN = { ok: false, status: 410, error: "That beta link has been withdrawn." };
@@ -58,9 +80,11 @@ async function listCodes(store) {
     const record = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
     if (!record) continue;
     const revokedAt = await revokedAtOf(store, code, record);
+    const claim = await store.getStrict(`${CLAIM_PREFIX}${code}`);
+    const claimedAt = (claim && claim.at) || record.claimedAt;
     const item = { code, note: record.note || "", createdAt: record.createdAt || 0,
-      status: revokedAt ? "revoked" : record.claimedBy ? "claimed" : "open" };
-    if (record.claimedAt) item.claimedAt = record.claimedAt;
+      status: revokedAt ? "revoked" : claim || record.claimedBy ? "claimed" : "open" };
+    if (claimedAt) item.claimedAt = claimedAt;
     if (revokedAt) item.revokedAt = revokedAt;
     out.push(item);
   }
@@ -74,20 +98,20 @@ async function revokeCode(store, value) {
   const first = code && (await store.getStrict(`${CODE_PREFIX}${code}`));
   if (!first) return { ok: false, status: 404 };
   if (!(await store.getStrict(`${REVOKED_PREFIX}${code}`))) await store.put(`${REVOKED_PREFIX}${code}`, { at: Date.now() });
-  // Read the claimant fresh, after the revoke is in place: a claim that lands later sees the revoke and backs out.
-  const record = (await store.getStrict(`${CODE_PREFIX}${code}`)) || first;
-  if (record.claimedBy) {
+  // Read the claimant after the revoke is in place: a claim that lands later sees the revoke and backs out.
+  const holder = await holderOf(store, code, first);
+  if (holder) {
     // Only the grant for this code: the account may since have redeemed another code, which stays valid.
-    const grant = await store.getStrict(`${USER_PREFIX}${record.claimedBy}`);
-    if (grant && grant.code === code) await store.delete(`${USER_PREFIX}${record.claimedBy}`);
+    const grant = await store.getStrict(`${USER_PREFIX}${holder}`);
+    if (grant && grant.code === code) await store.delete(`${USER_PREFIX}${holder}`);
   }
   return { ok: true };
 }
 
 const INVALID = "That beta link isn't valid.";
 
-// The first account to redeem a code claims it. Two accounts can race, so claim, then re-read and check
-// that the claim is ours before granting (the same claim-then-verify as linkDevice).
+// The first account to redeem a code claims it, by creating beta-claim/<code>. The create is atomic, so of two
+// accounts racing exactly one gets it.
 async function redeem(store, session, value) {
   const code = normalizeCode(value);
   if (!code) return { ok: false, status: 400, error: INVALID };
@@ -100,33 +124,34 @@ async function redeem(store, session, value) {
   // A used code is used for everyone, including the account that claimed it; access is left as it is.
   // Anyone who already holds a valid grant (through this code or another) is told so (member: true), so the page
   // can send them on. Grants and writes nothing. The revoke check above stays first, so a revoked code is never member.
-  if (record.claimedBy) {
+  // A grant may be retried only by the recorded key itself, and never from a claim a merge has re-pointed.
+  const canRetry = (held) => held.account === account && !held.spent;
+  const held = await claimOf(store, code, record);
+  if (held.account) {
     if (await betaMember(store, session)) return { ...used, member: true };
-    if (record.claimedBy !== account) return used;
+    // The claimant whose grant never finished writing (a store error after the claim) retries the same link. A code a
+    // merge dropped must stay used.
+    return canRetry(held) ? grant(store, account, code) : used;
   }
-  // The claimant whose grant never finished writing (a store error after the claim) retries the same link and is granted.
-  if (record.claimedBy) return grant(store, account, code, used);
-  await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: Date.now() });
-  const held = await store.getStrict(`${CODE_PREFIX}${code}`);
-  if (await revokedAtOf(store, code, held)) return WITHDRAWN;
-  if (!held || held.claimedBy !== account) return used;
+  const claim = { account, at: Date.now() };
+  if (!(await putIfNew(store, `${CLAIM_PREFIX}${code}`, claim))) {
+    if (await revokedAtOf(store, code, record)) return WITHDRAWN;
+    // Lost the race, unless the claim is this account's own (a second tap, or a write retried by the store client).
+    return canRetry(await claimOf(store, code, record)) ? grant(store, account, code) : used;
+  }
+  // For the admin list and leaderboard names. Access never depends on reading this back.
+  await store.put(`${CODE_PREFIX}${code}`, { ...record, claimedBy: account, claimedAt: claim.at });
   if (await revokedAtOf(store, code, record)) return WITHDRAWN;
-  return grant(store, account, code, used);
+  return grant(store, account, code);
 }
 
-// Writes the grant, then re-reads the code: a revoke or a rival claim that landed meanwhile takes the access back.
-async function grant(store, account, code, used) {
+// Writes the grant, then checks for a revoke that landed meanwhile and takes the access back.
+async function grant(store, account, code) {
   await store.put(`${USER_PREFIX}${account}`, { code, at: Date.now() });
-  // A revoke may have landed since: take the access straight back.
   const after = await store.getStrict(`${CODE_PREFIX}${code}`);
   if (!after || (await revokedAtOf(store, code, after))) {
     await store.delete(`${USER_PREFIX}${account}`);
     return WITHDRAWN;
-  }
-  // A rival claim may have overwritten ours since: the last claim wins, so take the access back and refuse.
-  if (after.claimedBy !== account) {
-    await store.delete(`${USER_PREFIX}${account}`);
-    return used;
   }
   return { ok: true };
 }
@@ -139,9 +164,9 @@ async function betaMember(store, session) {
     const account = await accountOf(store, session);
     const member = await store.getStrict(`${USER_PREFIX}${account}`);
     if (!member) return false;
-    // The code is the authority: a revoked or re-claimed code ends access even if clean-up never ran.
+    // The code is the authority: a revoked code, or one held by someone else, ends access even if clean-up never ran.
     const record = await store.getStrict(`${CODE_PREFIX}${member.code}`);
-    return Boolean(record && record.claimedBy === account && !(await revokedAtOf(store, member.code, record)));
+    return Boolean(record && (await holderOf(store, member.code, record)) === account && !(await revokedAtOf(store, member.code, record)));
   } catch {
     return false;
   }
@@ -156,8 +181,12 @@ async function loadBetaNotes(store) {
   for (const key of await store.list(CODE_PREFIX)) {
     const code = normalizeCode(String(key).slice(-5));
     const record = code && (await store.get(`${CODE_PREFIX}${code}`));
-    if (!record || !record.claimedBy || !String(record.note || "").trim()) continue;
-    claims.push({ code, at: Number(record.claimedAt) || 0, note: String(record.note).trim(), account: await canonicalAccount(store, record.claimedBy) });
+    if (!record || !String(record.note || "").trim()) continue;
+    const claim = await store.get(`${CLAIM_PREFIX}${code}`);
+    const claimant = claim ? claim.account : record.claimedBy;
+    if (!claimant) continue;
+    const at = Number((claim && claim.at) || record.claimedAt) || 0;
+    claims.push({ code, at, note: String(record.note).trim(), account: await canonicalAccount(store, claimant) });
   }
   claims.sort((x, y) => x.at - y.at || (x.code < y.code ? -1 : x.code > y.code ? 1 : 0));
   const notes = new Map();
@@ -165,4 +194,4 @@ async function loadBetaNotes(store) {
   return notes;
 }
 
-module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, revokedAtOf };
+module.exports = { loadBetaNotes, ALPHABET, CODE_RE, normalizeCode, generateCode, createCode, listCodes, revokeCode, redeem, betaMember, holderOf, revokedAtOf };

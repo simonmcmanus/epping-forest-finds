@@ -1010,7 +1010,8 @@ test.describe("town page tabs", () => {
     await tabs(page).getByRole("link", { name: "Walks" }).click();
     await expect(page.locator("#inspectorBody .nearby-walks .walk-card").first()).toBeVisible();
     expect(await animationOf(".town-tabs")).toBe("none");
-    expect(await animationOf(".walk-card-map > svg")).toBe("walk-map-in");
+    // The first card's entrance starts once it is seen (a frame or two after it is drawn).
+    await expect.poll(() => animationOf(".walk-card-map > svg")).toBe("walk-map-in");
     expect(await animationOf(".walk-card-icon")).toBe("walk-icon-pop");
     expect(await animationOf(".walk-card-foot")).toBe("walk-text-in");
     await expect.poll(() => page.evaluate(() => window.__played.includes("walk-text-in"))).toBe(true);
