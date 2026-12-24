@@ -10,6 +10,9 @@
 // cache-version workflow commits the release marker and then explicitly calls
 // Netlify's build hook, so production deploys contain both the feature and its
 // cache invalidation without a redundant, earlier Git-triggered build.
+//
+// The marker commit itself must build: it changes only the version marker
+// files (under js/), and it is the commit that releases the merge.
 if (process.env.CONTEXT === "production") {
   skipProductionCacheMergeBuild();
 } else {
@@ -34,7 +37,12 @@ function skipProductionCacheMergeBuild() {
       ["diff-tree", "--no-commit-id", "--name-only", "-r", `${ref}^1`, ref],
       { encoding: "utf8" }
     );
-    if (/^(app\.html|manifest\.webmanifest|tree-icon\.svg|css\/|js\/|sw\.js|data\/)/m.test(changed)) {
+    const files = changed.split("\n").filter(Boolean);
+    const markers = ["js/app-cache-version.js", "js/data-cache-version.js"];
+    if (files.length && files.every((file) => markers.includes(file))) {
+      console.log("netlify/ignore-draft-pr.js: cache version bump — building the release");
+      process.exitCode = 1;
+    } else if (/^(app\.html|manifest\.webmanifest|tree-icon\.svg|css\/|js\/|sw\.js|data\/)/m.test(changed)) {
       console.log("netlify/ignore-draft-pr.js: cache-version workflow will release this production change — skipping Git build");
       process.exitCode = 0;
     } else {

@@ -102,3 +102,43 @@ test("a production merge that brings in app changes is left to the cache-version
     repo.cleanup();
   }
 });
+
+// One commit on top of a base, changing exactly `files`.
+function repoWithCommit(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "netlify-ignore-"));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  git("init", "-q");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "test");
+  write("README.md", "base\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  for (const file of files) write(file, "changed\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "chore: bump cache version");
+  return { dir, ref: git("rev-parse", "HEAD"), cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+const APP_MARKER = "js/app-cache-version.js";
+const DATA_MARKER = "js/data-cache-version.js";
+
+for (const [name, files, expected] of [
+  ["the app version bump is released", [APP_MARKER], 1],
+  ["the data version bump is released", [DATA_MARKER], 1],
+  ["a bump of both versions is released", [APP_MARKER, DATA_MARKER], 1],
+  ["a version marker changed along with app code waits for the cache-version workflow", [APP_MARKER, "js/app.js"], 0],
+  ["a version marker changed along with data waits for the cache-version workflow", [DATA_MARKER, "data/places.json"], 0],
+]) {
+  test(`in production, ${name}`, () => {
+    const repo = repoWithCommit(files);
+    try {
+      assert.equal(decide({ CONTEXT: "production", COMMIT_REF: repo.ref }, repo.dir), expected);
+    } finally {
+      repo.cleanup();
+    }
+  });
+}
