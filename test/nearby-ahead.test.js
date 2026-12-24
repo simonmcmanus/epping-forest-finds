@@ -1,7 +1,7 @@
 // Which finds the ahead view shows (js/nearby-ahead.js), as pure rules. Offsets are metres: `at(metres, bearing)` from the reader.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
+const { chooseAheadFinds, asideWorthSaying, aheadHeldScale, aheadHeldUp, aheadChoiceStale, aheadPinGroups } = require("../js/nearby-ahead.js");
 
 const at = (name, metres, bearing) => {
   const r = bearing * Math.PI / 180;
@@ -212,4 +212,14 @@ test("a pair at the limit does not part and rejoin while the map turns a little"
   assert.equal(apart(17, two), 2);
   assert.equal(apart(21, one), 2);
   assert.equal(apart(15, two), 1);
+});
+
+test("the view is entered above 25 degrees and left below 15, so a phone held between them does not flip it", () => {
+  assert.equal(aheadHeldUp(false, 0), false);
+  assert.equal(aheadHeldUp(false, 25), false);
+  assert.equal(aheadHeldUp(false, 26), true);
+  assert.equal(aheadHeldUp(true, 16), true);
+  assert.equal(aheadHeldUp(false, 24), false);
+  assert.equal(aheadHeldUp(true, 15), true);
+  assert.equal(aheadHeldUp(true, 14), false);
 });

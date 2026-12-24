@@ -483,6 +483,7 @@ const state = {
   headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
   aheadView: false, // the ahead view is what the Nearby map shows (js/nearby-ahead.js)
+  aheadHeldUp: false, // the phone is held up rather than flat (noteAheadPitch)
   aheadTransition: null, // the ease into or out of it
   renderedFreePan: false, // the last draw was of a free-panned map
   aheadRefitDue: false, // the view changed and no fit has been made for it yet
@@ -7181,6 +7182,7 @@ function onDeviceOrientation(event) {
     // Deadband: sub-degree pitch wobble would otherwise re-project the tilted map every frame.
     if (Math.abs(nextBeta - state.tiltBetaSensor) >= BETA_TARGET_DEADBAND_DEG) state.tiltBetaSensor = nextBeta;
     state.tiltBetaTarget = map3dPreferenceOn() ? state.tiltBetaSensor : 0;
+    noteAheadPitch(state.tiltBetaSensor);
     // Beta drives the 3D tilt by itself, but only startCompassSmoothing's loop eases
     // tiltBetaSmoothed toward it. Pitch is useful even while the magnetometer is still
     // calibrating (or when a browser exposes beta but not a north-referenced heading), so the

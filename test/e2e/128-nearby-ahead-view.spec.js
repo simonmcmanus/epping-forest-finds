@@ -10,7 +10,7 @@ const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 test.use({ geolocation: FOREST, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
 
-const aim = (page, heading, beta = 0) => page.evaluate(([h, b]) => {
+const aim = (page, heading, beta = 40) => page.evaluate(([h, b]) => {
   window.__aim = { heading: h, beta: b };
   if (window.__aimTimer) return;
   window.__aimTimer = setInterval(() => {
@@ -47,7 +47,7 @@ async function open(page) {
   });
 }
 
-async function openAhead(page, heading = 90, beta = 0) {
+async function openAhead(page, heading = 90, beta = 40) {
   await open(page);
   await aim(page, heading, beta);
   await page.waitForFunction(() => Number.isFinite(state.compassHeading));
@@ -143,7 +143,7 @@ const midMove = (page, share, then) => page.evaluate(([part, what]) => {
       if (start == null || performance.now() - start < state.viewportAnimationDuration * part) { requestAnimationFrame(wait); return; }
       window.__midFrame = window.__frames.length;
       if (what === "back") document.getElementById("nearbyToggle").click();
-      else window.__aim = { heading: 90, beta: 0 };
+      else window.__aim = { heading: 90, beta: 40 };
       done();
     };
     requestAnimationFrame(wait);
@@ -151,7 +151,7 @@ const midMove = (page, share, then) => page.evaluate(([part, what]) => {
 }, [share, then]);
 const midMoveReached = (page) => page.evaluate(() => window.__mid);
 
-for (const beta of [0, 30, 60]) {
+for (const beta of [30, 40, 60]) {
   test(`phone pitched at ${beta} degrees: up to five finds ahead, no big clusters, the dot low, no ring`, async ({ page }) => {
     await open(page);
     const ring = await look(page);
@@ -243,7 +243,7 @@ test("walking on: the finds follow and the zoom stays eased", async ({ page, con
 });
 
 test("tapping a find opens it, and coming back returns to the finds ahead", async ({ page }) => {
-  await openAhead(page, 90, 0);
+  await openAhead(page, 90, 40);
   const lone = await page.evaluate(() => {
     const marker = mapMarkersToPaint(worldToScreenForOverlay, true).find((m) => m.items.length === 1);
     const p = worldToScreenForOverlay(marker.items[0].point);
@@ -261,7 +261,7 @@ test.describe("where the finds ahead stand a few metres apart", () => {
 
   test("each find is a pin of its own, and a tap on any part of one that shows opens that find", async ({ page }) => {
     test.setTimeout(120_000);
-    await openAhead(page, 0, 0);
+    await openAhead(page, 0, 40);
     const view = await look(page);
     expectAheadView(view);
     expect(view.groups, "five pins, no badge").toEqual([1, 1, 1, 1, 1]);
@@ -290,7 +290,7 @@ test.describe("where the finds ahead stand a few metres apart", () => {
     expect(seen).toEqual(view.pins.map((pin) => pin.name));
   });
 
-  test("the pins ease to their smaller size as the view opens, leave a selection at it, and ease back with the ring", async ({ page }) => {
+  test("the pins take their smaller size as the view opens, leave a selection at it, and ease back with the ring", async ({ page }) => {
     await open(page);
     await useFrameClock(page);
     await page.evaluate(() => {
@@ -310,13 +310,11 @@ test.describe("where the finds ahead stand a few metres apart", () => {
         expect(Math.abs(list[i].size - list[i - 1].size), `${label}: size change at frame ${i}`).toBeLessThan(0.12);
       }
     };
-    await aim(page, 0, 0);
+    await aim(page, 0, 40);
     await page.waitForFunction(() => Number.isFinite(state.compassHeading));
     await settled(page);
     const opening = await sizes();
     expectNoJump(opening, "opening");
-    // The ring here is all badges, so the first pin seen is already a frame into the ease.
-    expect(opening[0].size, "the pins start at nearly the ring's size").toBeGreaterThan(0.9);
     expect(opening.at(-1).size, "smaller, and still readable").toBeCloseTo(0.72, 2);
     // The pins left behind by a tap go as they were: the same size, and not gathered into a badge on their way out.
     await page.evaluate(() => { window.__badges = 0; });
@@ -338,7 +336,7 @@ test.describe("where the finds ahead stand a few metres apart", () => {
 });
 
 test("a wheel or drag looks around freely, leaves the walking radius alone, and Recentre comes back", async ({ page }) => {
-  await openAhead(page, 90, 0);
+  await openAhead(page, 90, 40);
   const home = await look(page);
   const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
   const box = await page.locator("#mapCanvas").boundingBox();
@@ -368,7 +366,7 @@ test("after a look around, walking on brings the map back to the finds ahead by 
     window.requestAnimationFrame = (callback) => nextFrame((stamp) => callback(stamp + skipped));
     window.__passTime = (ms) => { skipped += ms; state.compassLastEventAt = performance.now(); };
   });
-  await openAhead(page, 90, 0);
+  await openAhead(page, 90, 40);
   const home = await look(page);
   const box = await page.locator("#mapCanvas").boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 120);
@@ -424,7 +422,7 @@ test("taking hold of the map while it is still closing in keeps the 3D horizon s
 });
 
 test("a two-finger pinch zooms the map, not the walking radius", async ({ page }) => {
-  await openAhead(page, 90, 0);
+  await openAhead(page, 90, 40);
   const home = await look(page);
   const minutes = await page.evaluate(() => state.walkingDistanceMinutes);
   await page.evaluate(() => {
@@ -447,7 +445,7 @@ test("a two-finger pinch zooms the map, not the walking radius", async ({ page }
 });
 
 test("tapping open ground browses that spot with its ring, and Use my location returns to the finds ahead", async ({ page }) => {
-  await openAhead(page, 90, 0);
+  await openAhead(page, 90, 40);
   const ground = await page.evaluate(() => {
     const rect = bestVisibleCanvasRect();
     for (let y = 0.15; y < 0.8; y += 0.05) for (let x = 0.1; x < 0.95; x += 0.05) {
@@ -484,7 +482,7 @@ const loseHeading = (page) => page.evaluate(() => {
   north();
 });
 
-for (const beta of [0, 60]) {
+for (const beta of [30, 60]) {
   test(`losing the compass for a moment turns the map to north but keeps its zoom and the dot low, phone pitched at ${beta}`, async ({ page }) => {
     await openAhead(page, 90, beta);
     const home = await look(page);
@@ -505,8 +503,15 @@ for (const beta of [0, 60]) {
 
 test("losing the compass for good eases the map out to the ring", async ({ page }) => {
   await open(page);
+  // The ring at the pitch the phone is held at, before there is a compass.
+  await page.evaluate(() => {
+    window.__pitchOnly = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: null, beta: 40, gamma: 0 })), 50);
+  });
+  await page.waitForFunction(() => Math.abs(state.tiltBetaSmoothed - 40) < 0.1);
+  await settled(page);
   const ring = await look(page);
-  await aim(page, 90, 0);
+  await page.evaluate(() => clearInterval(window.__pitchOnly));
+  await aim(page, 90, 40);
   await page.waitForFunction(() => Number.isFinite(state.compassHeading));
   await settled(page);
   await record(page);
@@ -518,7 +523,7 @@ test("losing the compass for good eases the map out to the ring", async ({ page 
   expectEased(frames, "easing out to the ring");
   const back = frames.slice(1).map((f, i) => f.scale / frames[i].scale - 1).filter((step) => step > 1e-9);
   expect(back, "the zoom only ever goes out").toEqual([]);
-  const fit = await page.evaluate(() => bottomEdgeRadiusFrame(bestVisibleCanvasRect()).scale * (1 - HEADING_UP_SCALE_BUFFER_RATIO));
+  const fit = await page.evaluate(() => { alignHeadingUpNavigationViewport({ force: true, animate: false }); return state.viewport.scale; });
   expect(Math.abs(frames.at(-1).scale / fit - 1), "the zoom rests on the ring's own fit").toBeLessThan(1e-6);
   const view = await look(page);
   expect(view.ring, "the walking ring is drawn again").toBe(1);
@@ -529,7 +534,7 @@ test("losing the compass for good eases the map out to the ring", async ({ page 
 
 test("opening a panel while the map is closing in leaves nothing running behind it, and Nearby comes back to the finds ahead", async ({ page }) => {
   await open(page);
-  await aim(page, 90, 0);
+  await aim(page, 90, 40);
   await page.waitForFunction(() => state.aheadTransition != null && aheadTransitionProgress() > 0.1);
   await page.evaluate(() => navigateInApp("/settings"));
   await page.waitForFunction(() => secondaryScreenActive() && !state.aheadView && !state.aheadTransition && !state.headingUpScaleEasing, null, { timeout: 5000 });
@@ -554,7 +559,7 @@ test("with nothing ahead inside the walk, the map zooms out to the nearest find 
     return null;
   });
   expect(bearing).not.toBeNull();
-  await aim(page, bearing, 0);
+  await aim(page, bearing, 40);
   await page.waitForFunction(() => Number.isFinite(state.compassHeading));
   await settled(page);
   expectAheadView(await look(page));
@@ -601,7 +606,7 @@ test("the compass reporting while the map is still on its way back from a town i
   await page.evaluate(() => chooseTown("loughton"));
   await settled(page);
   await record(page);
-  await aim(page, 0, 0);
+  await aim(page, 0, 40);
   await page.evaluate(() => { window.__aim = null; });
   await midMove(page, 0.3, "aim");
   await page.click("#nearbyToggle");
@@ -762,7 +767,7 @@ test("lifting a flat phone and laying it down again keeps every find on the map 
       window.__pitches.push(state.tiltBetaSmoothed);
       const before = chosen;
       chosen = new Map();
-      for (const { point } of aheadChoice().finds) {
+      for (const { point } of aheadViewActive() ? aheadChoice().finds : []) {
         const p = (tiltActive() ? worldToScreenForOverlayTilted : worldToScreenForOverlay)(point.item.point);
         const off = p.x < rect.x || p.x > rect.x + rect.width || p.y < rect.y || p.y > rect.y + rect.height;
         const frames = (before.get(point.item) || 0) + 1;
@@ -779,7 +784,7 @@ test("lifting a flat phone and laying it down again keeps every find on the map 
   await page.waitForFunction(() => Math.max(...window.__pitches) > 59 && window.__pitches.at(-1) < 0.1);
   await settled(page);
   expect(await page.evaluate(() => window.__off)).toEqual([]);
-  expectAheadView(await look(page));
+  await expectRingView(page);
 });
 
 test.describe("the framing changing while the map is still closing in", () => {
@@ -797,7 +802,7 @@ test.describe("the framing changing while the map is still closing in", () => {
           return window.__turned == null ? 120 : 270;
         };
       }, share);
-      await move(page, () => ({ heading: window.__heading(), beta: 0 }));
+      await move(page, () => ({ heading: window.__heading(), beta: 40 }));
       await page.waitForFunction(() => window.__turned != null && Math.abs(shortestCompassDelta(state.compassHeading, 270)) < 1);
       await settled(page);
       expect(await page.evaluate(() => window.__turned), "sanity: the map was still closing in").toBeLessThan(1);
@@ -810,7 +815,7 @@ test.describe("the framing changing while the map is still closing in", () => {
   test("turning a quarter round while the map closes in is smooth all the way", async ({ page }) => {
     await open(page);
     await record(page);
-    await move(page, (t) => ({ heading: 180 + 90 * Math.min(1, Math.max(0, t - 200) / 800), beta: 0 }));
+    await move(page, (t) => ({ heading: 180 + 90 * Math.min(1, Math.max(0, t - 200) / 800), beta: 40 }));
     await page.waitForFunction(() => Math.abs(shortestCompassDelta(state.compassHeading, 270)) < 1);
     await settled(page);
     expectEased(await recorded(page), "closing in while turning");
@@ -881,7 +886,7 @@ test("raising the sheet while the map is still closing in never leaves the dot b
     };
     tick();
   });
-  await aim(page, 90, 0);
+  await aim(page, 90, 40);
   await page.waitForFunction(() => window.__sheet.length > 70);
   await settled(page);
   expect(await page.evaluate(() => window.__raisedAt), "sanity: the map was still closing in").toBeLessThan(1);
@@ -921,6 +926,7 @@ test("the 3D camera does not jump as the map sets off back from a flat map with 
     state.map3dEnabled = true;
     state.compassHeading = state.compassHeadingTarget = 90;
     state.compassLastEventAt = performance.now();
+    state.aheadHeldUp = true;
     state.tiltBetaTarget = 62;
     state.tiltBetaSmoothed = 25;
     const before = tiltPerspectivePx();
@@ -956,4 +962,93 @@ test.describe("at the edge of the forest", () => {
     expect(work.chosenAgain).toBe(true);
     expect(work.turning).toBeLessThan(work.ring + 200);
   });
+});
+
+/** The ordinary Nearby map: the ring drawn and the dot in the middle of the visible map. */
+async function expectRingView(page) {
+  const view = await look(page);
+  expect(await page.evaluate(() => aheadViewActive())).toBe(false);
+  expect(view.ring, "the walking ring is drawn").toBeGreaterThan(0.9);
+  const middle = (view.map.top + view.map.bottom) / 2;
+  expect(Math.abs(view.dot.y - middle), "the dot is back in the middle").toBeLessThan((view.map.bottom - view.map.top) * 0.12);
+  await expect(page.locator("#aheadHint")).toBeHidden();
+  return view;
+}
+
+/** Holds the phone at a pitch and waits for the app to have read it and come to rest. */
+async function hold(page, beta, heading = 90) {
+  await aim(page, heading, beta);
+  await page.waitForFunction((b) => Math.abs(state.tiltBetaSensor - b) < 1, beta);
+  await waitForFrames(page, 5);
+  await settled(page);
+}
+
+test("a phone held flat keeps the ordinary Nearby view, the dot in the middle", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  await expectRingView(page);
+});
+
+test("raising the phone brings the finds ahead, and holding it flat again goes back, each in one eased move", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  const flat = await expectRingView(page);
+  await record(page);
+  await hold(page, 45);
+  expectEased(await recorded(page), "raising the phone");
+  expectAheadView(await look(page));
+  await record(page);
+  await hold(page, 0);
+  expectEased(await recorded(page), "lowering the phone");
+  const back = await expectRingView(page);
+  expect(back.scale / flat.scale).toBeCloseTo(1, 2);
+});
+
+test("a phone wavering between 16 and 24 degrees stays in whichever view it was in", async ({ page }) => {
+  await openAhead(page, 90, 0);
+  for (const beta of [24, 16, 24]) {
+    await hold(page, beta);
+    expect(await page.evaluate(() => aheadViewActive()), `from flat, at ${beta}`).toBe(false);
+  }
+  await hold(page, 40);
+  for (const beta of [24, 16, 24, 16]) {
+    await hold(page, beta);
+    expect(await page.evaluate(() => aheadViewActive()), `from held up, at ${beta}`).toBe(true);
+  }
+});
+
+test("with the 3D view switched off the phone's own pitch still changes the view", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ff-3d-off-v1", "1"));
+  await openAhead(page, 90, 0);
+  await expectRingView(page);
+  await hold(page, 45);
+  expect(await page.evaluate(() => tiltActive())).toBe(false);
+  expectAheadView(await look(page));
+  await hold(page, 0);
+  await expectRingView(page);
+});
+
+test("lowering the phone and raising it again half way is smooth all the way", async ({ page }) => {
+  await openAhead(page, 90, 40);
+  await record(page);
+  await aim(page, 90, 0);
+  await page.waitForFunction(() => state.aheadTransition && aheadTransitionProgress() > 0.4);
+  await hold(page, 40);
+  expectEased(await recorded(page), "reversing mid-ease");
+  expectAheadView(await look(page));
+});
+
+test("with reduced motion the view changes as the phone is raised and lowered", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openAhead(page, 90, 0);
+  await expectRingView(page);
+  await hold(page, 45);
+  expectAheadView(await look(page));
+  await hold(page, 0);
+  await expectRingView(page);
+});
+
+test("snapshot: nearby with a live compass and the phone held flat", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-06-13T11:00:00Z"));
+  await openAhead(page, 90, 0);
+  await expectRingView(page);
+  await expect(page).toHaveScreenshot("nearby-ahead-held-flat.png");
 });

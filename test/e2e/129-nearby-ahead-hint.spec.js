@@ -8,7 +8,7 @@ const FOREST = { latitude: 51.665, longitude: 0.045, accuracy: 10 };
 test.use({ geolocation: FOREST, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "no-preference" }); });
 
-const aim = (page, heading, beta = 0) => page.evaluate(([h, b]) => {
+const aim = (page, heading, beta = 40) => page.evaluate(([h, b]) => {
   window.__aim = { heading: h, beta: b };
   if (window.__aimTimer) return;
   window.__aimTimer = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent("deviceorientationabsolute", {
@@ -65,7 +65,7 @@ const closeTrees = (page, places) => page.evaluate((list) => {
 /** One tree close behind a reader who faces `heading`. */
 const treeBehind = (heading, metres = 16) => [[metres, (heading + 180) % 360]];
 
-async function openAhead(page, heading = 0, beta = 0, { near = null, ...options } = {}) {
+async function openAhead(page, heading = 0, beta = 40, { near = null, ...options } = {}) {
   await open(page, options);
   if (near) await closeTrees(page, near);
   await aim(page, heading, beta);
@@ -100,7 +100,7 @@ const mapNow = (page) => page.evaluate(() => {
 });
 
 for (const [width, height] of [[393, 727], [320, 568]]) {
-  for (const [heading, beta] of [[0, 0], [90, 60], [180, 30], [270, 60]]) {
+  for (const [heading, beta] of [[0, 40], [90, 60], [180, 30], [270, 60]]) {
     test(`${width}px wide, facing ${heading} at ${beta} degrees: the pill clears the dot and the pins and fits the map`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openAhead(page, heading, beta, { near: treeBehind(heading) });
@@ -126,7 +126,7 @@ for (const [width, height] of [[393, 727], [320, 568]]) {
 }
 
 test("the pill names the nearest find out of view, says where it is, and opens it as its row does", async ({ page }) => {
-  await openAhead(page, 180, 0, { near: treeBehind(180) });
+  await openAhead(page, 180, 40, { near: treeBehind(180) });
   await expect(pill(page)).toBeVisible();
   const said = (await pill(page).locator(".ahead-hint-text").innerText()).replace(/\s+/g, " ");
   const [, name, metres] = said.match(/^(.+) (\d+)m (behind you|to your left|to your right)$/) || [];
@@ -173,7 +173,7 @@ test("the pill's words follow a turn, and hold still for a wavering compass", as
 });
 
 test("the pill goes while the map is panned or another screen is open, and Recentre brings it back", async ({ page }) => {
-  await openAhead(page, 180, 0, { near: treeBehind(180) });
+  await openAhead(page, 180, 40, { near: treeBehind(180) });
   await expect(pill(page)).toBeVisible();
   const box = await page.locator("#mapCanvas").boundingBox();
   await page.mouse.move(box.x + 60, box.y + 60);
@@ -197,7 +197,7 @@ test("without a compass there is no pill and no line about the filters", async (
 });
 
 test("filters hiding something much closer: the list says so first, with the true distance, and Show everything clears it", async ({ page }) => {
-  await openAhead(page, 0, 0);
+  await openAhead(page, 0, 40);
   await expect(nudge(page), "nothing is hidden by the default filters nearby").toHaveCount(0);
   await only(page, ["pubs"]);
   await expect(nudge(page)).toHaveText(/^Your filters are hiding something \d+m away\.\s*Show everything$/);
@@ -211,7 +211,7 @@ test("filters hiding something much closer: the list says so first, with the tru
 });
 
 test("the line about the filters keeps keyboard focus on its button as the reader walks on", async ({ page, context }) => {
-  await openAhead(page, 0, 0);
+  await openAhead(page, 0, 40);
   await only(page, ["pubs"]);
   const button = nudge(page).getByRole("button", { name: "Show everything" });
   await button.focus();
@@ -353,7 +353,7 @@ for (const [width, height] of [[393, 727], [320, 568]]) {
 }
 
 test("focus on Show everything passes between the line at the top and the count at the foot, else to the first row", async ({ page }) => {
-  await openAhead(page, 0, 0);
+  await openAhead(page, 0, 40);
   await only(page, ["pubs"]);
   await expect(nudge(page)).toBeVisible();
   await nudge(page).getByRole("button", { name: "Show everything" }).focus();
@@ -372,7 +372,7 @@ test("focus on Show everything passes between the line at the top and the count 
 });
 
 test("the line about the filters is announced once as it arrives, not for each new distance", async ({ page }) => {
-  await openAhead(page, 0, 0);
+  await openAhead(page, 0, 40);
   await page.evaluate(() => {
     window.__said = [];
     const status = document.getElementById("inspectorStatus");
@@ -401,7 +401,7 @@ test("the line about the filters is announced once as it arrives, not for each n
 });
 
 test("the pill is announced again when it turns to another find, never sooner than ten seconds after the last time", async ({ page }) => {
-  await openAhead(page, 180, 0, { near: [[15, 0], [18, 0]] });
+  await openAhead(page, 180, 40, { near: [[15, 0], [18, 0]] });
   await expect(pill(page)).toBeVisible();
   await page.evaluate(() => {
     const status = document.getElementById("aheadHintStatus");
@@ -450,7 +450,7 @@ test("a cow the pill names is still the same cow when the herd is reported afres
 });
 
 test("dragging the sheet does not write the pill's words again", async ({ page }) => {
-  await openAhead(page, 0, 0, { near: treeBehind(0) });
+  await openAhead(page, 0, 40, { near: treeBehind(0) });
   await expect(pill(page)).toBeVisible();
   const seen = await page.evaluate(async () => {
     let writes = 0;
@@ -504,7 +504,7 @@ async function still(page) {
 
 for (const theme of ["light", "dark"]) {
   test(`snapshot: nearby facing five finds, something behind (${theme})`, async ({ page }) => {
-    await openAhead(page, 0, 0, { theme, frozen: true, near: treeBehind(0) }); // well inside "behind you", so the words do not depend on how the turn went
+    await openAhead(page, 0, 40, { theme, frozen: true, near: treeBehind(0) }); // well inside "behind you", so the words do not depend on how the turn went
     await still(page);
     await expect(pill(page)).toBeVisible();
     await expect(pill(page)).toContainText(/\d+m behind you/);
@@ -512,7 +512,7 @@ for (const theme of ["light", "dark"]) {
   });
 
   test(`snapshot: nearby filters hiding something closer (${theme})`, async ({ page }) => {
-    await openAhead(page, 0, 0, { theme, frozen: true });
+    await openAhead(page, 0, 40, { theme, frozen: true });
     await only(page, ["pubs"]);
     await expect(nudge(page)).toBeVisible();
     await still(page);
@@ -521,7 +521,7 @@ for (const theme of ["light", "dark"]) {
 }
 
 test("snapshot: nearby five finds ahead, nothing behind", async ({ page }) => {
-  await openAhead(page, 0, 0, { frozen: true });
+  await openAhead(page, 0, 40, { frozen: true });
   await page.evaluate(() => {
     // Nothing aside: only the finds on the map match.
     const ahead = new Set(aheadChoice().finds.map((find) => find.point.item));
@@ -581,7 +581,7 @@ test("snapshot: nearby zoomed out to a find beyond the walking radius", async ({
 });
 
 test("snapshot: nearby just after the heading is lost", async ({ page }) => {
-  await openAhead(page, 180, 0, { frozen: true });
+  await openAhead(page, 180, 40, { frozen: true });
   await page.evaluate(() => {
     clearInterval(window.__aimTimer);
     dropCompassHeading();
@@ -596,7 +596,7 @@ test("snapshot: nearby just after the heading is lost", async ({ page }) => {
 
 test("snapshot: nearby pill shortened on a small phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await openAhead(page, 90, 0, { frozen: true, near: treeBehind(90) });
+  await openAhead(page, 90, 40, { frozen: true, near: treeBehind(90) });
   await still(page);
   await expect(pill(page)).toHaveClass(/is-short/);
   await expect(page).toHaveScreenshot("nearby-ahead-short-pill.png");
