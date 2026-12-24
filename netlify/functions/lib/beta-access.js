@@ -197,13 +197,15 @@ async function holdsGrant(store, account, options) {
   return Boolean(record && (await holderOf(store, member.code, record, options)) === account && !(await revokedAtOf(store, member.code, record)));
 }
 
-// Does this signed-in account have beta access? A store that cannot be read never grants.
-async function betaMember(store, session) {
+// Does this signed-in account have beta access? A store that cannot be read never grants. With `{ strict: true }` it
+// throws instead, for callers (features.js) that must tell "not a member" from "cannot tell".
+async function betaMember(store, session, { strict = false } = {}) {
   if (!session || !session.sub) return false;
   try {
     const { accountOf } = require("./community-account");
-    return await holdsGrant(store, await accountOf(store, session));
-  } catch {
+    return await holdsGrant(store, await accountOf(store, session, { strict }), { strict });
+  } catch (error) {
+    if (strict) throw error;
     return false;
   }
 }

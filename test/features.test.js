@@ -61,11 +61,41 @@ test("the endpoint is read-only: an admin cannot switch Community on through it"
   });
 });
 
-test("when the store cannot be read, a signed-in person is not given Community", async () => {
+test("when the store cannot be read, a signed-in person is not given Community, and the answer says it is unsure", async () => {
   const fail = async () => { throw new Error("blob store unavailable"); };
   await withStore({ get: fail, getStrict: fail, put: fail, delete: fail, list: fail }, async () => {
     const response = await features.handler({ httpMethod: "GET", headers: { cookie: cookieFor("auth0|a") } });
     assert.equal(response.statusCode, 200);
-    assert.deepEqual(JSON.parse(response.body), { community: false });
+    assert.deepEqual(JSON.parse(response.body), { community: false, unsure: true });
+  });
+});
+
+const answerFor = async (store, headers) => JSON.parse((await features.handler({ httpMethod: "GET", headers })).body);
+
+test("a signed-in account that is simply not in the beta gets a sure answer", async () => {
+  const store = memoryStore();
+  await withStore(store, async () => {
+    assert.deepEqual(await answerFor(store, { cookie: cookieFor("auth0|a") }), { community: false });
+  });
+});
+
+test("a failed read of a merged account's alias is an unsure answer, not a sure no", async () => {
+  const store = memoryStore();
+  // The real store's get reads a failure as "nothing there"; only getStrict throws.
+  store.get = async () => null;
+  store.getStrict = async (key) => {
+    if (key.startsWith("accountalias/")) throw new Error("blob store unavailable");
+    return null;
+  };
+  await withStore(store, async () => {
+    assert.deepEqual(await answerFor(store, { cookie: cookieFor("auth0|a") }), { community: false, unsure: true });
+  });
+});
+
+test("an app token whose revocation cannot be checked gets an unsure answer", async () => {
+  const fail = async () => { throw new Error("blob store unavailable"); };
+  const token = auth.sign({ sub: "auth0|a", name: "Sam", kind: auth.NATIVE_KIND, jti: "j1", exp: Date.now() + 60000 }, KEY);
+  await withStore({ get: fail, getStrict: fail }, async () => {
+    assert.deepEqual(await answerFor(null, { authorization: `Bearer ${token}` }), { community: false, unsure: true });
   });
 });

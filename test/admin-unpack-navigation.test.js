@@ -56,3 +56,12 @@ test("unpacking marks beta events from the packed beta index and leaves old data
   // A plain array (older server, fixture) passes through, including its own marks.
   assert.deepEqual(unpackTrackingEvents([{ uid: "x", beta: true }]), [{ uid: "x", beta: true }]);
 });
+
+test("the admin dashboard unpacks packed app errors with every field the Errors page draws", () => {
+  const events = [
+    { type: "app_error", uid: "u1", ts: new Date(T0).toISOString(), message: "TypeError: x is not a function", source: "app.js", line: 12, column: 5, screen: "nearby", appVersion: "v12", device: "iOS" },
+    { type: "app_error", uid: "u2", ts: new Date(T0 + 60000).toISOString(), message: "RangeError: too deep", source: "other", line: null, column: null, screen: "walks", appVersion: "v13", device: "Android", beta: true },
+  ];
+  const unpacked = unpackTrackingEvents(JSON.parse(JSON.stringify(packEvents("error", events))));
+  assert.deepEqual(JSON.parse(JSON.stringify(unpacked)), events);
+});
