@@ -5249,6 +5249,35 @@ test("a live-compass zoom that follows a lift keeps easing to the fit after the 
   assert.equal(app.resolveHeadingUpTargetScale(target * 1.05 / buffer, target, false, now + 16), target, "held at rest");
 });
 
+test("with reduced motion, walking a route never steps the follow zoom in one frame, compass live or quiet", () => {
+  const real = app.swapGlobalFunction("prefersReducedMotion", () => true);
+  try {
+    const buffer = 1 - app.HEADING_UP_SCALE_BUFFER_RATIO;
+    for (const live of [true, false]) {
+      resetData(app);
+      app.state.headingUpScaleFitBeta = null;
+      app.state.headingUpScaleEasing = false;
+      app.state.headingUpScaleEaseAt = null;
+      app.state.tiltBetaVelocity = 0;
+      const target = 869; // just past the 13% hold
+      let scale = 1000;
+      let now = 20000;
+      let largestStep = 0;
+      for (let frame = 0; frame < 300; frame += 1) {
+        now += 16;
+        app.state.compassLastEventAt = live ? now : null;
+        const next = app.resolveHeadingUpTargetScale(target / buffer, scale, false, now, { follow: true });
+        largestStep = Math.max(largestStep, Math.abs(next - scale));
+        scale = next;
+      }
+      assert.ok(largestStep < 30, `compass ${live ? "live" : "quiet"}: no frame jumps (largest step ${largestStep})`);
+      assert.ok(Math.abs(scale - target) <= scale * 0.02 + 1e-6, `it still reaches the fit (${scale})`);
+    }
+  } finally {
+    app.swapGlobalFunction("prefersReducedMotion", real);
+  }
+});
+
 test("the loop's rest snap redraws even when it takes the pitch from just above the tilt threshold to just below it", () => {
   resetData(app);
   app.state.userLocation = makePoint(app, 0, 0);

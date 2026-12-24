@@ -482,6 +482,7 @@ const state = {
   headingUpScaleFitBeta: null, // tiltBetaSmoothed when the heading-up scale was last resolved: tells a tilt-driven zoom change from a settled one
   headingUpScaleFitBetaAt: null, // performance.now() of that record; an old one is ignored, so a selection or journey change never inherits a stale pitch
   headingUpScaleEasing: false, // latch: the heading-up scale ease is mid-glide (see resolveHeadingUpTargetScale)
+  headingUpFitFrameKey: null, // map area and 3D state of the last heading-up fit: with reduced motion a change of it is fitted at once
   headingUpScaleVelocity: 0, // log-scale units per second of that glide's spring
   headingUpScaleResolved: null, // the scale its last step returned, so a scale written by anyone else restarts it from rest
   aheadView: false, // the ahead view is what the Nearby map shows (js/nearby-ahead.js)
@@ -8760,10 +8761,11 @@ function headingUpCompassSensorActive(now = performance.now()) {
 
 // The follow (follow: compass ticks, GPS fixes and the draws between them) never snaps: the zoom goes to the fit on a critically damped spring in log scale (it eases in from rest and out
 // into the fit, the same at any frame rate), advanced by every draw while it runs (advanceHeadingUpScaleEase). Only a forced
-// fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate), a one-off framing
-// with the compass quiet and reduced motion take the fit outright. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
+// fit (an app-driven framing, whose caller moves the camera itself), the target of a camera tween (animate) and a one-off framing
+// with the compass quiet take the fit outright. With reduced motion so do the ahead view and a changed frame (reframed: the map
+// area, or 3D on or off), but not a walk within the same frame, which would step the zoom past the hold band at once. glide: the ahead view, whose finds change under a still camera; it has no hold band and ends
 // exactly on the fit, so a forced fit afterwards finds nothing left to correct.
-function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false } = {}) {
+function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now = performance.now(), { glide = false, animate = false, follow = false, reframed = false } = {}) {
   if (!Number.isFinite(maxScale) || maxScale <= 0) return previousScale;
   const bufferedScale = maxScale * (1 - HEADING_UP_SCALE_BUFFER_RATIO);
   const nextScale = Number.isFinite(bufferedScale) && bufferedScale > 0 ? bufferedScale : maxScale;
@@ -8791,7 +8793,7 @@ function resolveHeadingUpTargetScale(maxScale, previousScale, force = false, now
 
   // A one-off framing with the compass quiet (not the follow, and no ease under way) is the caller's own placement.
   const placed = !follow && !glide && !sensorActive && !state.headingUpScaleEasing;
-  if (force || animate || placed || prefersReducedMotion()) {
+  if (force || animate || placed || (prefersReducedMotion() && (glide || reframed))) {
     state.headingUpScaleFitBeta = state.tiltBetaSmoothed;
     state.headingUpScaleFitBetaAt = now;
     state.headingUpScaleEaseAt = null;
@@ -9808,10 +9810,14 @@ function alignHeadingUpNavigationViewportNow(options = {}) {
   const aheadChange = !options.animate && !selectedNavigationHeadingUpActive() && state.aheadTransition && !state.aheadTransition.anchorOnly
     ? state.aheadTransition : null;
   const outright = Boolean(options.force) || Boolean(aheadChange);
+  const frameKey = [focusRect.x, focusRect.y, focusRect.width, focusRect.height].map(Math.round).join()
+    + `,${Boolean(state.map3dEnabled)},${tiltActive()}`;
+  const reframed = frameKey !== state.headingUpFitFrameKey;
+  state.headingUpFitFrameKey = frameKey;
   let targetScale = ahead
     ? resolveAheadTargetScale(maxScale, previousScale, { force: outright, animate: Boolean(options.animate) })
     // Easing out to the ring heads for its exact fit: no scale to hold (0), or the target becomes the drawn zoom once near it.
-    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow) });
+    : resolveHeadingUpTargetScale(maxScale, (options.landSlide || aheadChange) && maxScale > 0 ? 0 : previousScale, outright, performance.now(), { animate: Boolean(options.animate), follow: Boolean(options.follow || options.gpsFollow), reframed });
   // A browse-origin slide that started from a different zoom carries the zoom change with it, on the
   // slide's own curve, so the map zooms and pans as one move instead of snapping to the final scale and
   // then sliding. Un-animated per-frame calls only: an animated call already hands the whole move to a tween.
