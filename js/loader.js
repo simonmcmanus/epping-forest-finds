@@ -528,6 +528,8 @@ async function loadMapData() {
     // A ?town= arrival waiting for the towns takes its default view now (the Walks chip) and frames the town.
     const arriving = state.townArrivalPending && Boolean(doc);
     settleTownArrival();
+    // A visitor inside a town is not far from the forest, however far its land is.
+    if (typeof settleFarFromForestForTowns === "function") settleFarFromForestForTowns();
     if (doc && state.farTownPending && typeof openNearestTownWhenFar === "function") openNearestTownWhenFar();
     if (doc && typeof openTownsPageMap === "function") openTownsPageMap();
     if (typeof syncTownTabsStrip === "function") syncTownTabsStrip(); // a generated town page's strip, drawn without the beta's Walks tab

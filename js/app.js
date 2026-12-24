@@ -1742,6 +1742,27 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
   return recentre;
 }
 
+// The forest towns are part of the app's ground: their pages list its places and cattle graze inside them, some
+// further than the walking limit from any forest land, so a visitor inside a town's border is never far.
+function pointInForestTown(latitude, longitude) {
+  return Boolean(townForPoint(loadedTowns() || [], longitude, latitude));
+}
+
+// True while the towns are still on their way and this fix could yet turn out to be inside one.
+function farVerdictAwaitsTowns() {
+  if (loadedTowns() || townsLoadFailed() || !hasRealLocation()) return false;
+  const { latitude, longitude } = state.userLocation;
+  return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
+    <= FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
+}
+
+// The towns have arrived, or are not coming: judge the fix again and say anything that was held back.
+function settleFarFromForestForTowns() {
+  if (!hasRealLocation()) return;
+  updateFarFromForest(state.userLocation.latitude, state.userLocation.longitude);
+  showFarFromForestNotice();
+}
+
 // Whether a real fix is far from the forest. Exact once the outline has loaded. Before that, a fix
 // beyond the outline's furthest reach plus the walking limit is already far: otherwise the camera
 // framed the raw fix (central London, say) until the outline arrived and then flew across to High
@@ -1749,7 +1770,7 @@ function updateFarFromForest(latitude, longitude, previousPoint = null) {
 function isFarFromForestFix(latitude, longitude) {
   if (!hasRealLocation()) return false;
   const metres = distanceToForestMetres(latitude, longitude);
-  if (metres != null) return metres > FAR_FROM_FOREST_METRES;
+  if (metres != null) return metres > FAR_FROM_FOREST_METRES && !pointInForestTown(latitude, longitude);
   return distanceMetres(DEFAULT_LOCATION.latitude, DEFAULT_LOCATION.longitude, latitude, longitude)
     > FOREST_OUTLINE_REACH_FROM_HIGH_BEACH_METRES + FAR_FROM_FOREST_METRES;
 }
@@ -1763,7 +1784,7 @@ const FAR_FROM_FOREST_NOTICE_TEXT = "Directions and walking times come back once
 // would only land the visitor back on the same far-away fix. Its OK does not record a location choice.
 // Raised once per page load, and held back while the consent card is up so the two never overlap.
 function showFarFromForestNotice() {
-  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest()) return;
+  if (state.farNoticeShown || state.farNoticeWaiting || !isFarFromForest() || farVerdictAwaitsTowns()) return;
   if (whenCardSlotFree(() => {
     state.farNoticeWaiting = false;
     showFarFromForestNotice();
