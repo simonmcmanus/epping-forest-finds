@@ -1268,3 +1268,19 @@ test.describe("New badge moment, history brought over from another device", () =
     await expect(page.getByRole("dialog", { name: "You're now a Sapling" })).toBeVisible();
   });
 });
+
+test.describe("New badge moment, after the records on this device are deleted", () => {
+  test("a badge earned again by the fresh Community ID is celebrated again, without a reload", async ({ page }) => {
+    await openApp(page, { path: TREE_PATH, points: 0 });
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+    await page.getByRole("button", { name: "Keep exploring" }).click();
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    // The server says this id was deleted (an account deletion): everything held under it is forgotten.
+    await page.evaluate(() => communityForgetDeletedDevice(communityDeviceId()));
+    // The check returned to Nearby: open the same tree again, staying in the same page.
+    await page.evaluate((key) => { location.hash = `tree=${key}`; }, FIXTURE_TREE.hashKey);
+    await (await readyToVerify(page)).click();
+    await expect(page.getByRole("dialog", { name: "First check" })).toBeVisible();
+  });
+});

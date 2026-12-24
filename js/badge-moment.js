@@ -250,6 +250,12 @@ function badgeMomentMark(moment) {
 // Per account: the same moment for another account of this page load is a different one.
 const badgeMomentKeyOf = (moment) => `${communityScoped(BADGE_MOMENT_KEY)}|${moment.kind === "rank" ? `rank:${moment.index}` : moment.kind === "patch" ? `patch:${moment.tree}` : `badge:${moment.id}`}`;
 
+// The records of deleted ids are gone, so what this page load holds for them goes too: a moment earned again by a fresh
+// id is celebrated again. `isGone(scope)` says whether a scoped storage key belongs to one of them.
+function badgeMomentForget(isGone) {
+  for (const key of badgeMomentState.shown) if (isGone(key.split("|")[0])) badgeMomentState.shown.delete(key);
+}
+
 // True when the stored record (re-read now, so another tab's celebration counts) already holds this moment.
 function badgeMomentRecorded(moment) {
   // Guard 4: the stored patch records, re-read at show time.

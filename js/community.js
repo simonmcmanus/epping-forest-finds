@@ -5368,11 +5368,14 @@ async function communityForgetDevices(gone) {
   }
   try {
     const primary = communityPrimaryDeviceId();
+    // Whether a scoped key (communityScoped) belongs to a deleted id.
+    const isGone = (key) => { const colon = key.indexOf(":"); return gone.has(colon < 0 ? primary : key.slice(colon + 1)); };
     for (const key of Object.keys(localStorage)) {
       if (!key.startsWith("ff-community-") || [COMMUNITY_NUDGE_OFF_KEY, COMMUNITY_ACCOUNT_DEVICES_KEY, COMMUNITY_ACCOUNT_KEY, COMMUNITY_LINKED_KEY].includes(key)) continue;
-      const colon = key.indexOf(":");
-      if (gone.has(colon < 0 ? primary : key.slice(colon + 1))) localStorage.removeItem(key);
+      if (isGone(key)) localStorage.removeItem(key);
     }
+    if (typeof badgeMomentForget === "function") badgeMomentForget(isGone);
+    if (typeof collectionsForgetPending === "function") collectionsForgetPending(isGone);
     if (gone.has(String(localStorage.getItem(COMMUNITY_LINKED_KEY)).split("|")[0])) localStorage.removeItem(COMMUNITY_LINKED_KEY);
     localStorage.setItem(COMMUNITY_ACCOUNT_DEVICES_KEY, JSON.stringify(devices));
   } catch {}

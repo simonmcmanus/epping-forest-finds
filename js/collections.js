@@ -172,6 +172,11 @@ function collectionsSeed() {
 // tagged with the account scope it was decided for, so another account of the same page load never shows or records it.
 const collectionsPatchPending = [];
 
+// Drops the pending patch cards of deleted ids (badge-moment.js, badgeMomentForget).
+function collectionsForgetPending(isGone) {
+  for (let i = collectionsPatchPending.length - 1; i >= 0; i -= 1) if (isGone(collectionsPatchPending[i].scope)) collectionsPatchPending.splice(i, 1);
+}
+
 // Called after a report is saved on the device. When it is a tree verified from nearby that clears its patch, queues the
 // card. `replaced` is the log entry it took the place of: a verify brought over from another device means the patch was
 // cleared there already, so it is only recorded.

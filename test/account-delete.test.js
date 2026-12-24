@@ -511,3 +511,20 @@ test("a deletion sees records written moments before it, where ordinary reads st
     assert.ok(!store.data.has(unfiled) && !store.data.has(`issues/${MINE}/7`) && !store.data.has(`mine/${MINE}`));
   });
 });
+
+test("deleting an account takes its moved and pin-off positions off the map, even while the tree register cannot be read", async () => {
+  const store = memoryStore();
+  const account = accountKey("auth0|me");
+  await linkDevice(store, account, MINE);
+  const target = { targetLat: 51.6, targetLon: 0, lat: 51.60005, lon: 0, newLat: 51.60005, newLon: 0, accuracy: 5 };
+  await store.put("reports/offset-report-1", { ...report("offset-report-1", MINE), ...target, status: "VERIFIED_OFFSET" });
+  await store.put("reports/offset-report-2", { ...report("offset-report-2", THEIRS), ...target, status: "VERIFIED_OFFSET" });
+  await store.put("computed", { overlay: {
+    "tree:1": { s: "confirmed", n: 2, t: 1, off: { n: 2, lat: 51.6001, lon: 0, tlat: 51.6, tlon: 0, t: 1 } },
+    "tree:2": { s: "questioned", st: "MOVED", moved: true, lat: 51.7, lon: 0.1, n: 3, t: 1 },
+  } });
+  await deleteAccountData(store, account, { fetchJson: async () => { throw new Error("register down"); } });
+  const { overlay } = await store.get("computed");
+  assert.equal(overlay["tree:1"].off, undefined);
+  assert.ok(!Object.values(overlay).some((entry) => entry.moved || entry.lat !== undefined));
+});
