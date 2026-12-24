@@ -49,7 +49,7 @@ Provide a fast, mobile-first field map that still works in poor signal condition
 - `data/local-paths.geojson`
 - `data/local-roads.geojson`
 - `data/local-environment.geojson`
-- `data/epping_forest_folklore_locations_v14_external_links.json` (enriched historical/cultural data)
+- `data/epping_forest_folklore_locations.json` (enriched historical/cultural data)
 - `data/events.json` (time-bound events at a fixed location — fairs, guided walks, markets — merged into the map's landmarks; see "Events" below)
 
 ### Local landmarks extraction (OpenStreetMap via Overpass)
@@ -194,6 +194,13 @@ job is to be a map:
   generated, never hand-edited, and are gitignored for that reason.
 - `robots.txt` keeps crawlers out of `/admin.html`, `/api/` and
   `/.netlify/`, and points them at the sitemap.
+- `admin.html`, `nuke.html` and `dev/palette-lab.html` carry a robots
+  `noindex` meta tag. `terms.html` carries the same Open Graph and Twitter
+  link-preview tags as `/contribute`.
+- `netlify.toml` sends `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: SAMEORIGIN` and
+  `Referrer-Policy: strict-origin-when-cross-origin` on every path: only the
+  site itself may frame its pages.
 - Only finished web pages are ever published under `reports/` — working
   notes and Markdown drafts are neither committed there nor listed.
 

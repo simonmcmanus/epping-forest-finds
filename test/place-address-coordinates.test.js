@@ -20,11 +20,9 @@ const MAX_SKIPPED = 6;
 // reason. An allow-listed place must not carry a high-confidence or mapped-point label (see below).
 // Keyed by `name` (most entries have no `id`).
 const STREET_ALLOW_LIST = [
-  { name: 'Blue Plaque: Charles Frederick Clark', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Epping Charter Market', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Sir William Addison', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
   { name: 'Blue Plaque: Ernest Wythes', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
-  { name: 'Blue Plaque: Percy Thompson', reason: 'unverified placeholder coordinate awaiting a source (#1183)' },
 ];
 
 const allowed = new Map(STREET_ALLOW_LIST.map(e => [e.name, e]));

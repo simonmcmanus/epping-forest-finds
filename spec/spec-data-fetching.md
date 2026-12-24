@@ -42,7 +42,7 @@ Data fetching is **not** responsible for:
 | Landmarks – historic | `data/local-landmarks-historic.geojson` | GeoJSON |
 | Landmarks – tourism | `data/local-landmarks-tourism.geojson` | GeoJSON |
 | Landmarks – misc | `data/local-landmarks-misc.geojson` | GeoJSON |
-| Folklore | `data/epping_forest_folklore_locations_v14_external_links.json` | Custom JSON |
+| Folklore | `data/epping_forest_folklore_locations.json` | Custom JSON |
 | Events | `data/events.json` | Custom JSON |
 | Paths | `data/local-paths.geojson` | GeoJSON |
 | Roads | `data/local-roads.geojson` | GeoJSON |

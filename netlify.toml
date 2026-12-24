@@ -414,6 +414,15 @@
   status = 200
   force = true
 
+# Sent with every path, alongside the path-specific blocks below. SAMEORIGIN: the site frames only itself (the design
+# system guide's stage, the palette lab), and no other site may frame it.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
 # The service worker and the version files it imports must always be revalidated: a stale copy
 # means installed apps never see a release. See spec/spec-data-fetching.md "Service Worker Caching".
 [[headers]]
